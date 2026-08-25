@@ -4,17 +4,23 @@
 #include <glm/glm.hpp>
 #include <string>
 
-namespace Engine::Rendering::Lighting
+namespace Engine::Model
 {
     inline constexpr uint32_t MaxRealtimeLights = 64;
 
-    // Shared CPU/GPU layout for point and global directional lights.
+    struct BakedLightingSettings
+    {
+        uint32_t lightmapResolution = 256;
+        float shadowBias = 0.002f;
+        uint32_t dilationPasses = 4;
+        bool accumulate = true;
+    };
+
     struct LightData
     {
-        // Point: xyz position, w range. Global: xyz direction toward the light.
         glm::vec4 positionRange{};
         glm::vec4 colorIntensity{};
-        glm::vec4 params{}; // falloff, type (0 point, 1 global), reserved
+        glm::vec4 params{};
     };
 
     struct BakeResult
