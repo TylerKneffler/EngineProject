@@ -2,6 +2,173 @@
 
 Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
 
+## Resume here (2026-11-27): LOD transitions still read as constant change
+
+State: everything up to here is committed (`c1d816d8`, "Enhance TAA and Motion Feedback Mechanisms").
+The flight/transition work below ("Fast flight", F1-F6) is done as far as the monitors can tell: no
+object or terrain set swaps in one frame any more, no handover restarts/toggles, no cell list overflow.
+
+**Open complaint (user, 2026-11-27):** "these transitions should be hidden as much as possible but
+every time I'm constantly seeing tree/landscape/bushes all changing constantly". Asked what and where:
+**all four kinds** (noisy/dotted shimmer, shape or size changes, colour/brightness shifts, appearing/
+disappearing), **close (< 100 m) and mid-distance (100-500 m)**. So the problem is no longer one-frame
+pops (the monitors measure those) but the continuous fades being visible and too many of them: objects
+keep changing representation in plain view.
+
+**User snapshots (2026-11-27, same treeline, camera barely moving, ~200-300 m away):** shot 1 the
+treeline is bright, puffy and see-through (reddish ground through the canopy, no shadows); shots 2-3 it
+turns darker, denser and varied, and dark shadows appear under the forest edge and the lone trees; a
+grid of dark dots on the hillside stays the same in all three. Scene layer settings explain it:
+`Landscape forest` and `Landscape forest edge` switch LOD at 60 m and **220 m** (LOD2 = impostor), and
+their near shadows end at **220 m** (fade 30 m) where the impostors take over into the far cascade, so
+the look, density and shadows all change at the same 220 m, in plain view. `Landscape forest edge` has
+`farObjects="false"`: the treeline trees have no far impostors and fade in from nothing when cells load.
+
+- [ ] 0. From the snapshots, in order: (a) `Landscape forest edge` farObjects -> true (check its
+      prefabs have an impostor last level) so treeline trees exist beyond the loaded cells; (b) match
+      the impostor's brightness/colour and density to the LOD1 mesh at 220 m (bake lighting, alpha
+      coverage); (c) separate the shadow change from the impostor switch (shadowDistance != lod2Distance,
+      or impostors cast into the near cascades for a band) so they do not stack; (d) consider moving
+      the impostor switch past the loaded radius or making it screen-size based. The dot grid on the
+      hillside is a static repetition (Step 3), not a transition.
+  - [x] (a) done 2026-11-27: `Landscape forest edge` farObjects -> true (scene; same prefabs as the
+        forest, all with impostor last levels). Vista 12.6 -> 13.8 ms (GPU terrain +0.5 from the edge
+        crowns in the canopy map, foliage depth +0.3, impostors +0.1); far view visually unchanged.
+  - [ ] (b) findings so far: an instanced chain of 4 levels is cut to {LOD0, LOD1, impostor}
+        (TerrainPrefabInstances "three resident bands"), so at 220 m every tree jumps LOD1 -> impostor,
+        skipping LOD2. The switch distances that apply are the per-asset `objectLods` distances baked
+        into the object archive templates (world.objects), which override both the scene's layer
+        settings (Settings::ApplyTo copies lod1/lod2Distance only; GetObjectLodProfile prefers authored
+        objectLods) and the prefabs' gpuLod1/2Distance: changing either moved nothing at ForestWall.
+        Decided (user): the scene's layer settings win. TerrainObjectLayer::layerLodDistances (set by
+        Settings::ApplyTo, copied to near blocks) + GetDrawLodDistances (used for the batches only, so
+        saved cell data keeps the baked values): lod1/lod2Distance from the scene decide the switches.
+        Verified: moving the forest's lod2Distance to 40 m drew the ForestWall treeline as impostors.
+        Measured there with fixed exposure (`ENGINE_AUTO_EXPOSURE=0`), foliage pixels relative to the
+        foreground grass: LOD1 0.770, impostors 0.920 (+19 %), contrast (std/mean) 0.76 vs 0.47: the
+        impostors are flat and bright (no dark crown interiors). A material tint alone only scaled the
+        mean (0.78 -> 0.852, contrast 0.52). Re-baking all 23 impostors with a stronger occlusion term
+        (tools/bake_octahedral_impostors.py OCCLUSION_FLOOR 0.42 -> 0.15, IMPOSTOR_TINT 0.92; backup of
+        the old assets in the session scratchpad). Re-baked (23 trees): foliage/grass 0.880, contrast
+        0.53 (LOD1 0.761 / 0.77): about a quarter of the gap closed; the rest is fine leaf detail and
+        real self-shadowing a flat impostor cannot carry. A further step would be a stronger term or
+        shading the impostor's direct light by its baked occlusion.
+  - [x] (c) shadows no longer change with the impostor switch: forest layers shadowDistance 220 ->
+        200, shadowFadeWidth 30 -> 100 (scene), so the near-to-far shadow cross-fade runs over
+        100-200 m and settles before the 220 m switch. The near cascades end at 250 m
+        (RealtimeShadowSettings::directionalDistance, a code default for every scene), so moving the
+        shadow end out past the switch would need a project-wide change. Look check pending.
+  - [x] (d) impostor switch 220 -> 300 m for both forest layers (scene lod2Distance): 100 m beyond the
+        shadow cross-fade (100-200 m) instead of on it. Cost: Vista 13.0 -> 13.7 ms, low flight GPU
+        opaque 8.7 -> 10.0 ms (frame unchanged, CPU-bound). Pull back in the editor if Vista's 80 fps
+        matters more.
+  - [ ] User, after watching the review flight (2026-11-27): objects still "disappear and reappear"
+        going from low to high quality, immediately. Ruled out so far (all `.local/routes/`):
+        block rebuilds (`ENGINE_DEBUG_BLOCK_REBUILD=30`, camera still, every block rebuilt with the
+        same trees every 30 frames: no change at rebuild frames, rebuild_30 vs rebuild_0); occlusion
+        culling (`ENGINE_GPU_OCCLUSION=0`, camera still: same change per frame); the detail budget
+        (scale stays 1.0 in every run, minimum is 1); flight bursts at 100 and 25 m/s
+        (burst_report.py, far_pops.py: the flagged pixels are near crowns and wind, no distant tree
+        seen vanishing). Need the user's example: which GIF in fly/review_1127/gifs and where.
+  - Check after (a)-(d) + hysteresis (FlightTourLow 100 m/s): 18.3 ms; 0 restarts, toggles or abrupt
+  - 2026-11-27 (later), distance-driven transitions (user: "two loaded and transitioning based on
+    the distance", no timers):
+    - Found with the LOD test scene (`tools/build_lod_test_scene.py`, `.local/tests/LodTestBake.cpp`,
+      `.local/routes/lodtest.py`): a 5.7 m small oak switched impostor -> mesh at 300 m like a 27 m oak,
+      and its mesh is a few pixels there: it vanished and grew back near 120 m. Fixed with the layer
+      setting `lodReferenceHeight` (20 m on the demo's forest layers): shorter trees switch
+      proportionally closer (small oak 85 m, medium 157 m). Verified on the lanes.
+    - Band widths were 4 % of the switch (2.4 m at 60 m, 6 m at 300 m): immediate at any speed.
+      Now `SceneSettings::lodTransitionFraction` (0.2, "LOD Transition Width" in the scene settings):
+      trees dissolve over 20 % of the switch distance (270-330 m), overlapped. Verified with
+      `.local/routes/track_trees.py` ("[Track]" per-frame state of chosen trees + crops): LOD1 share
+      0.24 -> 0.64 -> 0.96 over 314 -> 298 m, impostor 0.88 -> 0.10 over 295 -> 275 m. Cost: 19.4 ms
+      vs 17.6-18.0 before over the first 2 km (35k instances mid-fade vs 9k). Width is a scene knob.
+    - Terrain chunks: old and new mesh both resident, cross-fade by the chunk's distance over 20 % of
+      the level bound (reversible, old mesh taken back without a rebuild), overlapped dither (no pixel
+      left to the background). Far node sets: by camera travel over 20 % of the nearest changed node's
+      split distance, overlapped. A same-level reseam mid-fade replaces the incoming mesh and keeps
+      the fade. Every chunk edge now carries a skirt (user saw a sliver of sky through the forest
+      floor along a chunk edge: neighbours mid-fade at different progress). Not yet re-verified by the
+      user; my captures never held such a crack (`.local/routes/slivers.py` finds only lake edges).
+    - Still a timer: the near/far cell handover (lodTransitionSeconds 0.5 s). Next to convert.
+    - Debug: `--render-mode 7` (Levels): LOD0 blue, LOD1 red, impostor green, terrain levels the same;
+      bands resolve to the mix (purple ring between LOD0 and LOD1 that moves with the camera).
+      `fly.py --render-mode 7 --capture-every 40`.
+    - Open: the small oak impostor is ~40 % heavier/darker than its mesh (needs a re-bake with the leaf
+      transmission accounted for); the handover timer; frame rate (52 fps on FlightTourLow).
+    - User (evening): "transitions extremely visible" / "major work problem": most of the visible
+      changing in the user's frames is GROUND COVER and SMALL OBJECTS, not the tree switch: meadow
+      grass ended at 80 m against sparse far-grass dots (a moving ring), bushes/shrubs popped at
+      80 m. Changed in the demo scene: meadow grass 120 m (lod 10/20), far grass innerRadius 85 +
+      25 m fade, Landscape bushes + meadow shrubs 160 m. GrassField: sparse scatters clumped by a
+      6 m noise (ClumpNoise) so far grass is patches, not a lattice. Per-tree switch jitter +-8 %
+      (InstanceLodJitter) so switches scatter instead of a front; band share 0.12 + speed term.
+      Terrain chunk fades: one progress per step (LevelSteps::fadeProgress), next step waits; the
+      all-edge skirts were a bandaid (user) and are out again.
+    - `tools/match_impostor_look.py` (impostor tint/cutoff from in-engine measurement) is NOT
+      usable yet: crown box/sky reference failed for most species (zeros), heights only logged for
+      the species near the first camera, and it wrote bad tints (reverted to 0.92 / 0.5). Needs:
+      a way to show one level on demand in a capture (instanceLodDisplayOverride is editor-only),
+      heights from three positions along the line-up, and a validity check before writing.
+    - Holes (user: "the holes are from changing cell edges... the edge quality should stay the
+      same"): every per-chunk/step fade fix was the wrong layer; the edges themselves changed with
+      the neighbour's level and load state. TerrainManager::volumeFixedEdges (on): 4x4 chunks per
+      cell, ring at BorderLevel (4 m, the far nodes' spacing), middle level 0, other cells count as
+      missing for seams (each cell closes on its own faces from the shared face samples), geomorph
+      off. `.local/routes/water_strips.py` on the same 25 m/s route: 405 -> 0 real strips; the
+      ENGINE_VOLUME_TERRAIN_CHECK checker: 0 holes. Cost: the edge ring is 4 m (trails across a cell
+      edge blurrier). Frame time 23.5 vs 22.6 ms (a first run 29.3 not reproduced; session locked?);
+      gpu_opaque/leaves up in both runs, unexplained.
+    - Trees, "ground visible becomes hidden": `.local/routes/level_lineup.py` (lod_test copies
+      forcing L0/L1/L2) showed every impostor a solid darker blob vs lacy meshes. Cause: TextureCook
+      PreserveCoverage made far mips a solid core + hard alpha cutoff. Fix: TextureCook --alpha-fill
+      (plain-average alpha mips), bake cooks impostors with it, Object.hlsl SampleObjectBaseColor uses
+      the hashed AlphaCoverageThreshold for impostors (materialParams.w & 1024). Big oaks at 300 m:
+      impostor luma within 0.01 of the mesh (was 0.03-0.06 darker), gaps kept. Full re-bake of the
+      23 impostors in progress; then full line-up and a 25 m/s flight for the user.
+    handovers; chunk level changes 1,438 -> 1,268 /km. One 954 ms frame (first load of the re-baked
+    impostor textures?) - watch for it in the next run. Next: the user's look check.
+  - [x] Hysteresis (plan item 4, 2026-11-27, built, not yet measured): volume chunk levels keep their
+        shown level within +-10 % of a bound (VolumeTerrain::LevelAt via FindChunk: shared state, so
+        neighbours' seam strides agree), geomorph now completes by 0.88 of the bound (before the
+        finer switch at 0.9); far nodes shown whole split only 13 % inside their split distance and
+        merge only 15 % beyond it.
+- [ ] 1. Are the LOD switch distances too short? Every tree/bush switch inside 500 m is in plain view.
+      Find the authored distances (conifers: lod1 = height x 2.5, lod2 = height x 9 in
+      tools/generate_conifers.py; broadleaf/oaks/bushes: look in their prefabs / generators; bush layers
+      18/40 m, ground cover 7/13 m in Scripts/Grass/MeadowGrass.cpp) and the scale chain
+      (SceneRendering ~1755: lodScale = quality.geometry x viewCoverageScale x DetailBudget layer scale =
+      ProjectLayer::lodDistanceScale x global^budgetWeight). Quick A/B: `fly.py --env
+      ENGINE_DETAIL_SCALE=2` (pins the global scale) with burst captures; if the constant change drops,
+      raise distances per layer (lodDistanceScale, editor-first) and pay for it elsewhere.
+- [ ] 2. Colour/brightness differences between LOD0 / LOD1 / impostor / far impostor / cluster of the
+      same tree (baked impostor lighting vs live shading, material differences): compare one tree's
+      levels side by side at one distance; fix the bake or material so a switch changes shape only.
+- [ ] 3. Dither visibility while moving: the TAA fast-motion cap (`taaMotionFeedback` 0.6) keeps less
+      history, so dissolves show their dots. A/B `ENGINE_TAA_MOTION_FEEDBACK=0.9`; consider time-based
+      per-placement fades (research doc, technique 3) so fewer objects are mid-dissolve at once
+      (~7,400 instances mid-fade at a time on the low route at 100 m/s, incl. the 3 km cluster ring).
+- [ ] 4. Then the rest of the plan: ground texture switching at cell handover (F5b, brown patches);
+      hysteresis on far node split/merge and volume chunk levels; geomorph the far nodes; flight frame
+      rate (54-58 fps vs 80; walks meet it).
+
+**How to test (all in `.local/routes/`):** `fly.py [--route FlightTour|FlightTourLow] [--speed 100]
+[--km N] [--capture-every 500 --capture-burst 10] [--env K=V ...]` flies the 18 km tour and prints a
+per-km transition summary; `burst_report.py <run>` ranks frame batches by change the motion does not
+explain and writes overlays/strips; `transition_check.py <run.log>` (needs `ENGINE_TRANSITION_LOG=1`)
+finds per-object repeats/toggles; `perf_runner.py` for walks. Launch Game.exe with `--renderer dx12`.
+Run one engine instance at a time (overlapping runs halve both).
+
+**Baselines at `c1d816d8`:** walks forest 11.9-12.0 ms, meadow 10.7-10.9 ms (83-94 fps); FlightTourLow
+100 m/s 17.3-18.0 ms; Vista 12.6 ms; low route bursts: 15 of 22 under 0.3 % unexplained change.
+
+**Settings added this stretch (editor-visible):** scene `lodTransitionSeconds` (0.5, "LOD Transition
+(s)"); TerrainManager `unloadMarginCells` (1); project `taaMotionFeedback` (0.6). A/B env switches:
+`ENGINE_CELL_HANDOVER`, `ENGINE_FAR_FADE`, `ENGINE_TERRAIN_GEOMORPH`, `ENGINE_FAR_BLOCK_ASYNC`,
+`ENGINE_FAR_WORKER_BUFFERS`, `ENGINE_LOD_TRANSITION_SECONDS`, `ENGINE_TAA_MOTION_FEEDBACK`.
+Research: `.md/lod_transition_research.md`.
+
 ## Now: 80 fps while moving, and terrain that does not pop (2026-11-25)
 
 User, 2026-11-25: "a steady 80 fps average while moving and looking around"; "portions of terrain changing

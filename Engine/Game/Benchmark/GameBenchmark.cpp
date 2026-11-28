@@ -136,6 +136,7 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
         result.terrainChunkLevelChanges = Events::chunkLevelChanges.exchange(0);
         result.terrainChunkSeamChanges = Events::chunkSeamChanges.exchange(0);
         result.terrainStepSwaps = Events::volumeStepSwaps.exchange(0);
+        result.terrainChunkFadeReversals = Events::chunkFadeReversals.exchange(0);
         result.terrainFarSwaps = Events::farSwaps.exchange(0);
         result.terrainFarNodes = Events::farNodesShown.exchange(0);
         result.terrainCellHandovers = Events::cellHandovers.exchange(0);
@@ -424,6 +425,7 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"terrain_chunk_level_changes\":" << s.scene.terrainChunkLevelChanges
         << ",\"terrain_chunk_seam_changes\":" << s.scene.terrainChunkSeamChanges
         << ",\"terrain_step_swaps\":" << s.scene.terrainStepSwaps
+        << ",\"terrain_chunk_fade_reversals\":" << s.scene.terrainChunkFadeReversals
         << ",\"terrain_far_swaps\":" << s.scene.terrainFarSwaps
         << ",\"terrain_far_nodes\":" << s.scene.terrainFarNodes
         << ",\"terrain_cell_handovers\":" << s.scene.terrainCellHandovers;

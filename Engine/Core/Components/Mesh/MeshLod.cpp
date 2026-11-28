@@ -6,7 +6,8 @@
 
 namespace Engine::Components
 {
-bool Mesh::StoreRuntimeLod(int lod, std::unique_ptr<Mesh> geometry)
+bool Mesh::StoreRuntimeLod(int lod, std::unique_ptr<Mesh> geometry, bool keepCrossfade,
+    std::unique_ptr<Mesh>* replaced)
 {
     if (lod < 0 || lod >= MaximumRuntimeLods || !geometry || geometry.get() == this ||
         HasMorphTargets() || HasSurfaceOffsets() || geometry->HasMorphTargets() ||
@@ -18,15 +19,21 @@ bool Mesh::StoreRuntimeLod(int lod, std::unique_ptr<Mesh> geometry)
         m_activeRuntimeLod = 0;
     }
     if (m_runtimeLods.size() <= static_cast<size_t>(lod)) m_runtimeLods.resize(lod + 1);
-    if (lod == m_previousRuntimeLod || lod == m_activeRuntimeLod)
-    { m_previousRuntimeLod = -1; m_runtimeLodProgress = 1.f; }
+    if ((lod == m_previousRuntimeLod || lod == m_activeRuntimeLod) && !keepCrossfade)
+    { m_previousRuntimeLod = -1; m_runtimeLodProgress = 1.f; m_runtimeLodCrossfade = false; }
     if (m_activeRuntimeLod == lod)
     {
         if (!ExchangeStaticGeometry(*geometry)) return false;
-        // geometry now owns the replaced buffers; release them, retaining a holder.
+        // geometry now owns the replaced buffers: the caller's, or released
+        // here; a holder stays in the table.
+        if (replaced) *replaced = std::move(geometry);
         m_runtimeLods[lod] = std::make_unique<Mesh>();
     }
-    else m_runtimeLods[lod] = std::move(geometry);
+    else
+    {
+        if (replaced) *replaced = std::move(m_runtimeLods[lod]);
+        m_runtimeLods[lod] = std::move(geometry);
+    }
     MarkConfigurationDirty();
     return true;
 }
@@ -73,9 +80,60 @@ bool Mesh::BeginRuntimeLodTransition(int lod, float durationSeconds)
     return true;
 }
 
+bool Mesh::BeginRuntimeLodCrossfade(int lod)
+{
+    if (m_previousRuntimeLod >= 0) return false;
+    const int previous = m_activeRuntimeLod;
+    if (!SelectRuntimeLod(lod)) return false;
+    if (previous < 0) return true;
+    m_previousRuntimeLod = previous;
+    m_runtimeLodCrossfade = true;
+    m_runtimeLodProgress = 0.f;
+    m_runtimeLodIncoming = 0.f;
+    m_runtimeLodOutgoing = 1.f;
+    ++m_runtimeFadeRevision;
+    return true;
+}
+
+void Mesh::SetRuntimeLodCrossfade(float incoming, float outgoing)
+{
+    const float in = std::clamp(incoming, 0.f, 1.f), out = std::clamp(outgoing, 0.f, 1.f);
+    if ((in <= 0.f) != (m_runtimeLodIncoming <= 0.f) || (in >= 1.f) != (m_runtimeLodIncoming >= 1.f) ||
+        (out <= 0.f) != (m_runtimeLodOutgoing <= 0.f) || (out >= 1.f) != (m_runtimeLodOutgoing >= 1.f))
+        ++m_runtimeFadeRevision;
+    m_runtimeLodIncoming = in;
+    m_runtimeLodOutgoing = out;
+}
+
+bool Mesh::SwapRuntimeLodCrossfade()
+{
+    if (!IsRuntimeLodCrossfading()) return false;
+    const int previous = m_previousRuntimeLod, active = m_activeRuntimeLod;
+    const float incoming = m_runtimeLodIncoming, outgoing = m_runtimeLodOutgoing;
+    m_previousRuntimeLod = -1;
+    if (!SelectRuntimeLod(previous)) { m_previousRuntimeLod = previous; return false; }
+    m_previousRuntimeLod = active;
+    m_runtimeLodCrossfade = true;
+    m_runtimeLodProgress = 0.f;
+    m_runtimeLodIncoming = outgoing;
+    m_runtimeLodOutgoing = incoming;
+    ++m_runtimeFadeRevision;
+    return true;
+}
+
+void Mesh::EndRuntimeLodCrossfade()
+{
+    if (!m_runtimeLodCrossfade) return;
+    m_runtimeLodCrossfade = false;
+    m_runtimeLodIncoming = 1.f;
+    m_runtimeLodOutgoing = 0.f;
+    if (m_previousRuntimeLod >= 0) { m_previousRuntimeLod = -1; m_runtimeLodProgress = 1.f; }
+    ++m_runtimeFadeRevision;
+}
+
 bool Mesh::AdvanceRuntimeLodTransition(float deltaSeconds)
 {
-    if (m_previousRuntimeLod < 0 || deltaSeconds <= 0.f) return false;
+    if (m_previousRuntimeLod < 0 || deltaSeconds <= 0.f || m_runtimeLodCrossfade) return false;
     m_runtimeLodProgress = std::min(1.f, m_runtimeLodProgress +
         deltaSeconds / std::max(.001f, m_runtimeLodDuration));
     if (m_runtimeLodProgress >= 1.f)
@@ -85,6 +143,9 @@ bool Mesh::AdvanceRuntimeLodTransition(float deltaSeconds)
 
 Mesh* Mesh::GetPreviousRuntimeLodMesh() const
 {
+    // A cross-fade's outgoing level at 0 stays resident (the camera may turn
+    // back) but is not drawn.
+    if (m_runtimeLodCrossfade && m_runtimeLodOutgoing <= 0.f) return nullptr;
     return IsRuntimeLodResident(m_previousRuntimeLod)
         ? m_runtimeLods[m_previousRuntimeLod].get() : nullptr;
 }
@@ -101,7 +162,22 @@ void Mesh::SetRuntimeVisibility(float visibility, bool fromEnd)
 
 glm::vec4 Mesh::GetRuntimeGeometryFade(bool previous) const
 {
-    const float split = m_previousRuntimeLod >= 0 ? m_runtimeLodProgress : 1.f;
+    if (m_runtimeLodCrossfade && m_previousRuntimeLod >= 0)
+    {
+        // Overlapped: both levels keep the start of the dither range.
+        const float share = (previous ? m_runtimeLodOutgoing : m_runtimeLodIncoming) * m_runtimeVisibility;
+        return {0.f, share, 0.f, share < 1.f ? 1.f : 0.f};
+    }
+    // A timed level swap (grass tiles) overlaps as the distance-driven ones
+    // do: the new level is complete by the middle, then the old one leaves,
+    // both from the start of the dither range (a pixel either covers shows).
+    if (m_previousRuntimeLod >= 0)
+    {
+        const float share = (previous ? std::min(1.f, 2.f - 2.f * m_runtimeLodProgress)
+            : std::min(1.f, 2.f * m_runtimeLodProgress)) * m_runtimeVisibility;
+        return {0.f, share, 0.f, share < 1.f ? 1.f : 0.f};
+    }
+    const float split = 1.f;
     const float boundary = split * m_runtimeVisibility;
     // Complementary coverage intervals preserve opaque depth writes and avoid
     // transparent sorting. Ordinary, fully visible meshes use the fast path.

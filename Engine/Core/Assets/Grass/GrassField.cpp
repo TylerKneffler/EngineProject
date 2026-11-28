@@ -765,6 +765,24 @@ struct HashRandom
     }
 };
 
+// Smooth value noise in [0.4, 1.6] (mean 1) over 6 m cells of world columns
+// (wa, wb): bilinear between hashed corners, so a tile's edges agree.
+float ClumpNoise(uint32_t seed, int group, int wa, int wb)
+{
+    constexpr int Period = 6;
+    const auto floorDiv = [](int v) { constexpr int P = 6; return v >= 0 ? v / P : -((-v + P - 1) / P); };
+    const int ca = floorDiv(wa), cb = floorDiv(wb);
+    const float fa = float(wa - ca * Period) / Period, fb = float(wb - cb * Period) / Period;
+    const auto corner = [&](int a, int b) {
+        HashRandom r{HashKey(seed ^ 0x7a3c19u, group, a, b, 3u)};
+        return r.Next();
+    };
+    const float ta = fa * fa * (3.f - 2.f * fa), tb = fb * fb * (3.f - 2.f * fb);
+    const float v = (corner(ca, cb) * (1.f - ta) + corner(ca + 1, cb) * ta) * (1.f - tb) +
+        (corner(ca, cb + 1) * (1.f - ta) + corner(ca + 1, cb + 1) * ta) * tb;
+    return .4f + 1.2f * v;
+}
+
 // A surface normal counts as facing up (open ground) from here.
 constexpr float UpFacing = .55f;
 }
@@ -1001,7 +1019,11 @@ void GrassField::GenerateTile(Tile tile, std::vector<Placement>& out)
                 {
                     const int wa = worldA + ca, wb = worldB + cb;
                     HashRandom count{HashKey(static_cast<uint32_t>(seed), group * 4 + axis, wa, wb, 0u)};
-                    const int candidates = static_cast<int>(rate + count.Next());
+                    // One candidate per metre column at a low rate reads as a
+                    // lattice of dots from afar (far grass on hillsides, user,
+                    // 2026-11-27): a smooth 6 m noise clumps the rate (mean 1)
+                    // so the sparse scatters fall in patches, as meadows do.
+                    const int candidates = static_cast<int>(rate * ClumpNoise(seed, group, wa, wb) + count.Next());
                     for (int j = 0; j < candidates; ++j)
                     {
                         const uint32_t key = HashKey(static_cast<uint32_t>(seed) ^ 0x51ed27u, group * 4 + axis,

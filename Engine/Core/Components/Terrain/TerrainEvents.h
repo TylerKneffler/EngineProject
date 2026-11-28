@@ -1,6 +1,9 @@
 #pragma once
 
 #include <atomic>
+#include <string>
+#include <mutex>
+#include <map>
 #include <climits>
 #include <cstdint>
 #include <cstdio>
@@ -22,6 +25,14 @@ struct TerrainEvents
     static inline std::atomic<uint32_t> chunkLevelChanges{0};
     static inline std::atomic<uint32_t> chunkSeamChanges{0};
     static inline std::atomic<uint32_t> volumeStepSwaps{0};
+    // Chunks that took their held old mesh back (the camera turned around
+    // inside a cross-fade) instead of rebuilding.
+    static inline std::atomic<uint32_t> chunkFadeReversals{0};
+    // Each prefab asset's draw LOD distances as last built (TerrainPrefab-
+    // Instances: the layer's, scaled by lodReferenceHeight), for the tracked
+    // tree log (TerrainManager::TrackTrees).
+    static inline std::mutex drawDistanceMutex;
+    static inline std::map<std::string, std::vector<float>> drawDistances;
     // TerrainManager far volume: node sets swapped in, and nodes in them.
     static inline std::atomic<uint32_t> farSwaps{0};
     static inline std::atomic<uint32_t> farNodesShown{0};

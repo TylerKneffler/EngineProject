@@ -400,12 +400,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         m_farShownCells = shownCells;
         m_farDirty = false;
         std::vector<FarVolumeKey> wanted;
-        // ENGINE_FAR_VOLUME_DETAIL overrides farVolumeDetail (A/B runs).
-        static const float forcedDetail = [] {
-            const char* value = std::getenv("ENGINE_FAR_VOLUME_DETAIL");
-            return value ? static_cast<float>(std::atof(value)) : 0.f;
-        }();
-        const float detail = std::max(forcedDetail > 0.f ? forcedDetail : farVolumeDetail, 1.f);
+        const float detail = FarDetail();
         const int first = -m_farHalfExtentCells - 1, last = m_farHalfExtentCells + 1;
         const auto floorTo = [](int value, int step) {
             return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
@@ -423,7 +418,13 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             for (const Cell cell : shownCells)
                 if (cell.first >= key.x && cell.first < key.x + key.size &&
                     cell.second >= key.z && cell.second < key.z + key.size) { overLoaded = true; break; }
-            if (key.size > 1 && (overLoaded || distance < detail * key.size * spanX))
+            // Hysteresis: a node shown whole splits only 13 % inside its
+            // split distance, one split (or new) merges only 15 % beyond it,
+            // so a camera near the boundary does not swap the set back and
+            // forth (each swap a cross-fade; user, 2026-11-27).
+            const bool shownWhole = std::binary_search(m_farShown.begin(), m_farShown.end(), key);
+            const double splitAt = detail * key.size * spanX * (shownWhole ? 0.87 : 1.15);
+            if (key.size > 1 && (overLoaded || distance < splitAt))
             {
                 const int half = key.size / 2;
                 for (int cz = 0; cz < 2; ++cz)
@@ -497,12 +498,12 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
     m_lastFarUpdateTiming.preparationMs = std::chrono::duration<double, std::milli>(
         FarClock::now() - preparationStart).count();
 
-    // A set cross-fade under way (AdvanceFarFade): run it on.
+    // A set cross-fade under way (AdvanceFarFade): run it on by the
+    // camera's travel.
     if (m_farFading)
     {
-        const auto now = FarClock::now();
-        AdvanceFarFade(std::chrono::duration<float>(now - m_farFadeTime).count());
-        m_farFadeTime = now;
+        AdvanceFarFade(float(glm::length(eye - m_farFadeEye)));
+        m_farFadeEye = eye;
     }
     // Swap the wanted set in once every node of it is built.
     if (m_farWanted != m_farShown && !m_farFading)
@@ -516,11 +517,12 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         if (ready)
         {
             // Nodes in both sets stay as they are; the others cross-fade
-            // (lodTransitionSeconds; ENGINE_FAR_FADE=0 swaps in one frame).
+            // over lodTransitionFraction of the nearest changed node's split
+            // distance of travel (ENGINE_FAR_FADE=0 swaps in one frame).
             static const bool fadeEnabled = [] {
                 const char* value = std::getenv("ENGINE_FAR_FADE");
                 return !(value && value[0] == '0'); }();
-            const float fadeSeconds = fadeEnabled ? std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
+            const float fadeSeconds = fadeEnabled ? std::clamp(scene->settings.lodTransitionFraction, 0.f, 1.f) : 0.f;
             std::vector<FarVolumeKey> incoming, outgoing;
             std::set_difference(m_farWanted.begin(), m_farWanted.end(), m_farShown.begin(), m_farShown.end(),
                 std::back_inserter(incoming));
@@ -538,7 +540,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             for (const FarVolumeKey& key : outgoing)
                 if (const auto found = m_farNodes.find(key); found != m_farNodes.end() && found->second.object)
                 {
-                    if (fade && found->second.mesh) found->second.mesh->SetRuntimeVisibility(1.f, true);
+                    if (fade && found->second.mesh) found->second.mesh->SetRuntimeVisibility(1.f);
                     else found->second.object->enabled = false;
                 }
             m_farShown = m_farWanted;
@@ -548,8 +550,14 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                 m_farFadeIn = std::move(incoming);
                 m_farFadeOut = std::move(outgoing);
                 m_farFadeProgress = 0.f;
-                m_farFadeTime = FarClock::now();
+                m_farFadeEye = eye;
                 m_farFading = true;
+                double split = 1.e9;
+                for (const auto* set : {&m_farFadeIn, &m_farFadeOut})
+                    for (const FarVolumeKey& key : *set)
+                        split = std::min(split, double(FarDetail()) * key.size * spanX);
+                m_farFadeWidth = std::max({4.f, float(split) * fadeSeconds,
+                    TerrainEvents::cameraSpeed.load() * std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f)});
             }
             // Drop nodes no longer wanted (their builds finish first; fading
             // ones when their fade ends).
@@ -582,17 +590,30 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             m_farShown.size());
 }
 
-void TerrainManager::AdvanceFarFade(float seconds)
+// farVolumeDetail, or ENGINE_FAR_VOLUME_DETAIL over it (A/B runs).
+float TerrainManager::FarDetail() const
+{
+    static const float forcedDetail = [] {
+        const char* value = std::getenv("ENGINE_FAR_VOLUME_DETAIL");
+        return value ? static_cast<float>(std::atof(value)) : 0.f;
+    }();
+    return std::max(forcedDetail > 0.f ? forcedDetail : farVolumeDetail, 1.f);
+}
+
+void TerrainManager::AdvanceFarFade(float travelled)
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
-    const float duration = scene ? std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
-    m_farFadeProgress = duration > 0.f ? std::min(1.f, m_farFadeProgress + seconds / duration) : 1.f;
+    const float width = std::max(m_farFadeWidth, 1.e-3f);
+    m_farFadeProgress = std::min(1.f, m_farFadeProgress + travelled / width);
+    // Overlapped: the new nodes are complete by the middle, then the old
+    // ones leave (both from the start of the dither range, so a pixel both
+    // cover draws the nearer: no hole where the two surfaces differ).
     for (const FarVolumeKey& key : m_farFadeIn)
         if (const auto found = m_farNodes.find(key); found != m_farNodes.end() && found->second.mesh)
-            found->second.mesh->SetRuntimeVisibility(m_farFadeProgress);
+            found->second.mesh->SetRuntimeVisibility(std::min(1.f, 2.f * m_farFadeProgress));
     for (const FarVolumeKey& key : m_farFadeOut)
         if (const auto found = m_farNodes.find(key); found != m_farNodes.end() && found->second.mesh)
-            found->second.mesh->SetRuntimeVisibility(1.f - m_farFadeProgress, true);
+            found->second.mesh->SetRuntimeVisibility(std::min(1.f, 2.f - 2.f * m_farFadeProgress));
     if (m_farFadeProgress < 1.f) return;
     // Done: the old nodes go (unless wanted again meanwhile).
     for (const FarVolumeKey& key : m_farFadeOut)
