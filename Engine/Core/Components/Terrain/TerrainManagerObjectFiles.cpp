@@ -28,6 +28,7 @@ TerrainObjectLayer::Settings TerrainObjectLayer::Settings::From(const TerrainObj
     Settings s;
     s.viewDistance = layer.viewDistance; s.lod1Distance = layer.lod1Distance;
     s.lod2Distance = layer.lod2Distance; s.lodHysteresis = layer.lodHysteresis;
+    s.lodReferenceHeight = layer.lodReferenceHeight;
     s.screenLodSelection = layer.screenLodSelection;
     s.screenLod1Pixels = layer.screenLod1Pixels; s.screenLod2Pixels = layer.screenLod2Pixels;
     s.shadowDistance = layer.shadowDistance; s.farShadowDistance = layer.farShadowDistance;
@@ -81,6 +82,11 @@ void TerrainObjectLayer::Settings::ApplyTo(TerrainObjectLayer& layer) const
     }
     if (snapToGround >= 0) layer.snapToGround = snapToGround != 0;
     if (conformToGround >= 0) layer.conformToGround = conformToGround != 0;
+    if (!layer.layerLodDistances)
+    {
+        layer.layerLodDistances = true;   // these settings' LOD distances decide the switches
+        layer.MarkConfigurationDirty();
+    }
     Settings current = From(layer);
     current.components = components;
     current.detailLayer = detailLayer;
@@ -91,6 +97,7 @@ void TerrainObjectLayer::Settings::ApplyTo(TerrainObjectLayer& layer) const
     layer.lod1Distance = std::clamp(lod1Distance, 0.f, layer.viewDistance);
     layer.lod2Distance = std::clamp(lod2Distance, layer.lod1Distance, layer.viewDistance);
     layer.lodHysteresis = std::clamp(lodHysteresis, 0.f, 10.f);
+    layer.lodReferenceHeight = std::clamp(lodReferenceHeight, 0.f, 500.f);
     layer.screenLodSelection = screenLodSelection;
     layer.screenLod1Pixels = screenLod1Pixels; layer.screenLod2Pixels = screenLod2Pixels;
     layer.shadowDistance = std::clamp(shadowDistance, 0.f, layer.viewDistance);
@@ -106,6 +113,7 @@ JsonValue TerrainObjectLayer::Settings::Serialize() const
     return JsonValue::MakeObject()
         .Set("viewDistance", JsonValue(viewDistance)).Set("lod1Distance", JsonValue(lod1Distance))
         .Set("lod2Distance", JsonValue(lod2Distance)).Set("lodHysteresis", JsonValue(lodHysteresis))
+        .Set("lodReferenceHeight", JsonValue(lodReferenceHeight))
         .Set("screenLodSelection", JsonValue(screenLodSelection))
         .Set("screenLod1Pixels", JsonValue(screenLod1Pixels)).Set("screenLod2Pixels", JsonValue(screenLod2Pixels))
         .Set("shadowDistance", JsonValue(shadowDistance)).Set("farShadowDistance", JsonValue(farShadowDistance))
@@ -125,6 +133,7 @@ TerrainObjectLayer::Settings TerrainObjectLayer::Settings::Deserialize(const Jso
     s.lod1Distance = number("lod1Distance", s.lod1Distance);
     s.lod2Distance = number("lod2Distance", s.lod2Distance);
     s.lodHysteresis = number("lodHysteresis", s.lodHysteresis);
+    s.lodReferenceHeight = number("lodReferenceHeight", s.lodReferenceHeight);
     s.screenLodSelection = value.Has("screenLodSelection") && value["screenLodSelection"].AsBool();
     s.screenLod1Pixels = number("screenLod1Pixels", s.screenLod1Pixels);
     s.screenLod2Pixels = number("screenLod2Pixels", s.screenLod2Pixels);
@@ -310,7 +319,8 @@ uint64_t TerrainManager::HashCellObjects(const Engine::Core::Object& cellObject)
         const auto settings = TerrainObjectLayer::Settings::From(*layer);
         const float values[] = {settings.viewDistance, settings.lod1Distance, settings.lod2Distance,
             settings.lodHysteresis, settings.screenLod1Pixels, settings.screenLod2Pixels,
-            settings.shadowDistance, settings.farShadowDistance, settings.shadowFadeWidth};
+            settings.shadowDistance, settings.farShadowDistance, settings.shadowFadeWidth,
+            settings.lodReferenceHeight};
         mix(values, sizeof(values));
         const int flags[] = {settings.screenLodSelection, settings.shadowLod, layer->conformToGround,
             layer->snapToGround, settings.farObjects};

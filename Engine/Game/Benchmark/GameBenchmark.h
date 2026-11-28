@@ -41,6 +41,7 @@ struct GameBenchmarkSceneSample
     // Components/Terrain/TerrainEvents.h, taken this frame.
     uint32_t terrainChunkLevelChanges = 0, terrainChunkSeamChanges = 0, terrainStepSwaps = 0;
     uint32_t terrainFarSwaps = 0, terrainFarNodes = 0, terrainCellHandovers = 0;
+    uint32_t terrainChunkFadeReversals = 0;
     // TerrainEvents::TakeTransitions: object representation changes (transition_*).
     std::vector<std::pair<const char*, double>> transitions;
     // Far objects of all managers; settled when every one reports settled.

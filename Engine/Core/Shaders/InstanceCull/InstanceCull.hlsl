@@ -187,17 +187,20 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
                 // plants only for the pixel shader to discard them.
                 const bool rootDistance=(constants.selection.w & 64)!=0;
                 const float rootRange=length(root-constants.cameraPosition.xyz);
-                const float nearest=rootDistance ? rootRange : (shadowPass ? length(max(delta-worldExtent,0.0))
-                    : length(delta)-radius)/coverage;
-                const float farthest=rootDistance ? rootRange : (shadowPass ? length(delta+worldExtent)
-                    : length(delta)+radius)/coverage;
+                // Each placement's switch distance is jittered by up to
+                // InstanceLodJitter (Object.hlsl): widen the tile's range by it.
+                const float nearest=(rootDistance ? rootRange : (shadowPass ? length(max(delta-worldExtent,0.0))
+                    : length(delta)-radius)/coverage)*(1.0-0.08);
+                const float farthest=(rootDistance ? rootRange : (shadowPass ? length(delta+worldExtent)
+                    : length(delta)+radius)/coverage)*(1.0+0.08);
                 // Object.hlsl picks each placement's band from the distance to
                 // its origin and dissolves the whole placement over
                 // InstanceLodFadeWidth either side of a switch; keep in sync.
-                // Speed-scaled extra width (SceneRendering lodFadeExtraWidth).
-                const float extra=max(0.0,asfloat(constants.selection.z));
-                const float widthX=max(clamp(lodData.lod.x*.04,.5,6.0),min(extra,lodData.lod.x*.12));
-                const float widthY=max(clamp(lodData.lod.y*.04,.5,6.0),min(extra,lodData.lod.y*.12));
+                // Half of SceneSettings::lodTransitionFraction of the switch distance.
+                // (packed: floor = speed half-width in metres, frac = share; Object.hlsl InstanceLodFadeWidth)
+                const float packed=max(0.0,asfloat(constants.selection.z));
+                const float widthX=clamp(max(lodData.lod.x*frac(packed)*.5,floor(packed)),.5,lodData.lod.x*.5);
+                const float widthY=clamp(max(lodData.lod.y*frac(packed)*.5,floor(packed)),.5,lodData.lod.y*.5);
                 isTransitionPlacement = constants.selection.x>=0 &&
                     ((nearest <= lodData.lod.x+widthX && farthest >= lodData.lod.x-widthX) ||
                      (nearest <= lodData.lod.y+widthY && farthest >= lodData.lod.y-widthY));

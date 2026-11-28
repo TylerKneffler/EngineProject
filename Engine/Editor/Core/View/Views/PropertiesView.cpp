@@ -549,7 +549,10 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             ui.Tooltip("Main-thread time per frame for building streamed object layers (trees, props) while cells stream in. Lower spreads the work over more frames; far blocks keep drawing until a cell is ready.");
             if (ui.DragFloat("LOD Transition (s)", &m_scene->settings.lodTransitionSeconds, .01f, 0.f, 2.f) && OnComponentsChanged)
                 OnComponentsChanged();
-            ui.Tooltip("How long an instanced object (tree, shrub, rock) takes to cross-fade between detail levels, whatever the camera's speed: the fade band widens as the camera moves faster (up to 12 % of the switch distance). 0 keeps fixed-width bands, which a fast camera crosses in a frame or two.");
+            ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");
+            if (ui.DragFloat("LOD Transition Width", &m_scene->settings.lodTransitionFraction, .01f, 0.f, 1.f) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Width of every distance-driven detail transition as a share of its switch distance: a tree's levels dissolve into each other over this share centred on the switch (0.2: 270-330 m at 300 m), a terrain chunk's old and new mesh cross-fade over this share of the level's distance as the camera moves on, the distant terrain's node sets likewise. Both levels are drawn across the band; the fades follow the camera's distance only, so a still camera holds them and turning back runs them back.");
             ui.Separator();
             ui.Label("Texture LOD");
             auto& textureLod = m_scene->settings.textureLod;

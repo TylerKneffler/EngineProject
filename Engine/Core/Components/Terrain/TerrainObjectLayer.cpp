@@ -21,6 +21,7 @@ TerrainObjectLayer::TerrainObjectLayer()
     RegisterField("lod1Distance", lod1Distance, "Object LOD");
     RegisterField("lod2Distance", lod2Distance, "Object LOD");
     RegisterField("lodHysteresis", lodHysteresis, "Object LOD");
+    RegisterField("lodReferenceHeight", lodReferenceHeight, "Object LOD");
     RegisterField("screenLodSelection", screenLodSelection, "Object LOD");
     RegisterField("distanceLodOverride", distanceLodOverride, "Object LOD");
     RegisterField("conformToGround", conformToGround, "Placement");
@@ -200,6 +201,22 @@ std::vector<float> TerrainObjectLayer::GetObjectLodDistances(const std::string& 
         result.push_back(std::clamp(distance, result.empty() ? 0.f : result.back(), maximum));
     }
     return result;
+}
+
+std::vector<float> TerrainObjectLayer::GetDrawLodDistances(const std::string& asset, size_t lodCount,
+    float assetHeight) const
+{
+    if (!layerLodDistances || lodCount < 2 || lodCount > 3) return GetObjectLodDistances(asset, lodCount);
+    const float maximum = std::isfinite(viewDistance) ? std::clamp(viewDistance, 1.f, 100000.f) : 18.f;
+    // Shorter than the reference: switches proportionally closer (see
+    // lodReferenceHeight), never further.
+    const float scale = lodReferenceHeight > 0.f && assetHeight > 0.f
+        ? std::clamp(assetHeight / lodReferenceHeight, .2f, 1.f) : 1.f;
+    // Three levels: lod1Distance and lod2Distance; two (a mesh and its
+    // impostor): the impostor takes over at lod2Distance, as in a chain of three.
+    if (lodCount == 2) return {std::clamp(lod2Distance * scale, 0.f, maximum)};
+    const float first = std::clamp(lod1Distance * scale, 0.f, maximum);
+    return {first, std::clamp(lod2Distance * scale, first, maximum)};
 }
 
 glm::quat TerrainObjectLayer::SurfaceRotation(const glm::vec3& normal,
@@ -476,6 +493,7 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
     lod1Distance = std::clamp(lod1Distance, 0.f, viewDistance);
     lod2Distance = std::clamp(lod2Distance, lod1Distance, viewDistance);
     lodHysteresis = std::clamp(lodHysteresis, 0.f, 10.f);
+    lodReferenceHeight = std::clamp(lodReferenceHeight, 0.f, 500.f);
     shadowDistance = std::clamp(shadowDistance, 0.f, viewDistance);
     farShadowDistance = std::clamp(farShadowDistance, 0.f, viewDistance);
     shadowFadeWidth = GetShadowFadeWidth();
@@ -560,6 +578,7 @@ void TerrainObjectLayer::InstallPrepared(TerrainObjectLayer&& source)
     lod1Distance = source.lod1Distance;
     lod2Distance = source.lod2Distance;
     lodHysteresis = source.lodHysteresis;
+    lodReferenceHeight = source.lodReferenceHeight;
     screenLodSelection = source.screenLodSelection;
     distanceLodOverride = source.distanceLodOverride;
     conformToGround = source.conformToGround;
@@ -684,6 +703,9 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
     }
     changed |= ui.DragFloat("LOD transition buffer (m)", &lodHysteresis,
         .1f, 0.f, 10.f);
+    changed |= ui.DragFloat("LOD reference height (m)", &lodReferenceHeight,
+        .5f, 0.f, 500.f);
+    ui.Tooltip("The LOD distances are for an object this tall; shorter ones switch proportionally closer (down to a fifth), so every object changes level at about the same size on screen. 0 uses the same distances for all.");
     changed |= ui.DragFloat("Shadow distance (m)", &shadowDistance,
         .25f, 0.f, viewDistance);
     ui.Tooltip("Objects stop casting shadows beyond this distance. Zero disables object shadows. Shadow quality is set in Preferences > Rendering > Realtime Shadows.");

@@ -413,6 +413,8 @@ private:
     // Height fog of the current lit camera view, packed for
     // AtmosphereFog.hlsli; zero when the view has no fog. Particles read it.
     std::array<glm::vec4, 4> m_viewAtmosphereFog{};
+    // SceneRenderMode::Levels this frame: terrain draws carry their chunk level.
+    bool m_levelDebugDraws = false;
     std::unique_ptr<IPipelineState> m_particlePipeline;
     std::unique_ptr<IPipelineState> m_particleAlphaPipeline;
     std::unique_ptr<IPipelineState> m_particlePortalPipeline;
