@@ -7,7 +7,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <algorithm>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -95,10 +98,29 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
             Number(value(), "frames between the two moving snapshots", 1000);
         else if (key == "--capture-every") options.captureEvery =
             Number(value(), "frames between drive snapshots", 10000);
+        else if (key == "--capture-frames")
+        {
+            // Comma-separated benchmark frames, or @file with one per line.
+            std::string list = value();
+            if (!list.empty() && list[0] == '@')
+            {
+                std::ifstream file(list.substr(1));
+                list.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+            }
+            for (char& c : list) if (c == '\n' || c == '\r') c = ',';
+            size_t at = 0;
+            while (at < list.size())
+            {
+                const size_t end = std::min(list.find(',', at), list.size());
+                if (end > at) options.captureFrames.push_back(std::stoull(list.substr(at, end - at)));
+                at = end + 1;
+            }
+            std::sort(options.captureFrames.begin(), options.captureFrames.end());
+        }
         else if (key == "--capture-burst") options.captureBurst =
             Number(value(), "consecutive frames per drive snapshot", 10000);
         else if (key == "--render-mode") options.renderMode =
-            static_cast<int>(Number(value(), "render mode", 6, true));
+            static_cast<int>(Number(value(), "render mode", 7, true));
         else if (key == "--max-fps") options.maxFpsOverride = Number(value(), "max fps", 1000, true);
         else if (key == "--profile") options.profile = value();
         else if (key == "--require-terrain") options.requireTerrain = true;

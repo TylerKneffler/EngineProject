@@ -2,6 +2,7 @@
 #include "Core/Components/Terrain/TerrainEvents.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/TerrainObjectLayer.h"
+#include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Terrain/TerrainObjectArchive.h"
 #include "Core/Components/Terrain/TerrainSurfaceSample.h"
 #include "Core/Scene/Object.h"
@@ -45,6 +46,9 @@ struct FarObjectInputs
     // Move placements onto the far tiles' two-triangle cells. Off when far
     // cells draw their own heights (TerrainManager::farCellDetailPixels).
     bool snapToFarSurface = true;
+    // TerrainManager::farObjectMeshes: placements keep their own asset (the
+    // whole chain) instead of their last level.
+    bool keepMeshes = false;
     // Ground queries of cells volume edits reach (ObjectLayerContext::field).
     std::shared_ptr<const TerrainField> field;
 };
@@ -180,7 +184,7 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
             if (chain.size() < 2 && !culled) continue;
             if (chain.empty()) chain.push_back(placement.asset);
             auto distant = placement;
-            distant.asset = chain.back();
+            if (!(inputs.keepMeshes && !culled)) distant.asset = chain.back();
             if (culled && cullDistances)
             {
                 auto& distance = (*cullDistances)[distant.asset];
@@ -402,10 +406,170 @@ bool TerrainManager::NearObjectsReady(Cell cell, const Terrain& terrain) const
 // layers' settings. A block rebuilds when a member cell loads, unloads or
 // changes its placements; the prefab instancer keeps the previous batches
 // on screen until the new ones are ready, as it does for far blocks.
+// Over at least 25 m of camera travel, or the distance the camera covers in
+// lodTransitionSeconds if longer; a slow clock fallback (four times that)
+// completes cells that load while the camera stands still.
+float TerrainManager::HandoverProgress(const HandoverStart& start) const
+{
+    const auto* scene = Owner ? Owner->GetScene() : nullptr;
+    const float seconds = scene ? std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
+    if (seconds <= 0.f) return 1.f;
+    const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - start.time).count();
+    float travelled = 0.f;
+    if (const auto* camera = scene ? const_cast<Engine::Scene::Scene*>(scene)->FindGameCamera() : nullptr;
+        camera && camera->Owner)
+        travelled = float(glm::length(camera->Owner->transform.GetWorldPositionD() - start.eye));
+    const float width = std::max(25.f, TerrainEvents::cameraSpeed.load() * seconds);
+    return std::clamp(std::max(travelled / width, elapsed / (4.f * seconds)), 0.f, 1.f);
+}
+
+void TerrainManager::TrackTrees()
+{
+    static const std::vector<glm::dvec2> points = [] {
+        std::vector<glm::dvec2> result;
+        const char* value = std::getenv("ENGINE_TRACK_TREES");
+        if (!value) return result;
+        std::string text = value;
+        size_t at = 0;
+        while (at < text.size())
+        {
+            const size_t end = std::min(text.find(';', at), text.size());
+            const std::string item = text.substr(at, end - at);
+            const size_t comma = item.find(',');
+            if (comma != std::string::npos)
+                result.emplace_back(std::atof(item.substr(0, comma).c_str()), std::atof(item.substr(comma + 1).c_str()));
+            at = end + 1;
+        }
+        return result;
+    }();
+    if (points.empty()) return;
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    const auto* camera = scene ? scene->FindGameCamera() : nullptr;
+    if (!camera || !camera->Owner) return;
+    if (m_trackedTrees.size() != points.size())
+    {
+        m_trackedTrees.clear();
+        for (const auto& point : points) m_trackedTrees.push_back({point});
+    }
+    const glm::dvec3 eye = camera->Owner->transform.GetWorldPositionD();
+    const double spanX = cellsX * static_cast<double>(cellWidth), spanZ = cellsY * static_cast<double>(cellDepth);
+    const float fraction = std::clamp(scene->settings.lodTransitionFraction, 0.f, 1.f);
+    const auto smoothstep = [](float a, float b, float x) {
+        const float t = std::clamp((x - a) / std::max(b - a, 1.e-6f), 0.f, 1.f);
+        return t * t * (3.f - 2.f * t);
+    };
+    const int blockCells = std::clamp(farObjectBlockCells, 1, 32);
+    const auto floorDiv = [](int value, int divisor) {
+        return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
+    };
+    for (size_t i = 0; i < m_trackedTrees.size(); ++i)
+    {
+        auto& tree = m_trackedTrees[i];
+        const Cell cell{int(std::floor(tree.point.x / spanX)), int(std::floor(tree.point.y / spanZ))};
+        if (!tree.searched)
+        {
+            // The archive's placement nearest the point (the cell may not be loaded).
+            tree.searched = true;
+            if (const auto archive = GetObjectArchive())
+            {
+                std::vector<TerrainObjectArchive::Layer> layers;
+                if (archive->ReadCell(cell, layers))
+                {
+                    double best = 4.0;
+                    for (const auto& layer : layers)
+                        for (const auto& placement : layer.placements)
+                        {
+                            const glm::dvec3 world = glm::dvec3(placement.position) +
+                                glm::dvec3(cell.first * spanX, 0.0, cell.second * spanZ);
+                            const double distance = glm::length(glm::dvec2(world.x, world.z) - tree.point);
+                            if (distance < best)
+                            {
+                                best = distance;
+                                tree.found = true;
+                                tree.asset = placement.asset;
+                                tree.layer = layer.name;
+                                tree.position = world;
+                            }
+                        }
+                }
+            }
+            std::printf("[Track] t%zu %s at %.1f,%.1f: %s\n", i, tree.found ? "found" : "no placement within 4 m of",
+                tree.point.x, tree.point.y, tree.found ? tree.asset.c_str() : "");
+        }
+        if (!tree.found) continue;
+        const float distance = float(glm::length(eye - tree.position));
+        std::vector<float> lods;
+        {
+            std::lock_guard lock(TerrainEvents::drawDistanceMutex);
+            if (const auto found = TerrainEvents::drawDistances.find(tree.asset); found != TerrainEvents::drawDistances.end())
+                lods = found->second;
+        }
+        // The shader's bands (Object.hlsl ApplyGeometryFade, overlapped):
+        // the share of each level's pixels drawn at this distance.
+        float share[3] = {1.f, 0.f, 0.f};
+        if (lods.size() == 1) lods = {lods[0], lods[0]};
+        if (lods.size() >= 2)
+        {
+            const float speedHalf = std::floor(TerrainEvents::lodFadeExtraWidth.load());   // packed by the renderer
+            const auto half = [&](float d) { return std::clamp(std::max(d * fraction * .5f, speedHalf), .5f, d * .5f); };
+            const float first = smoothstep(lods[0] - half(lods[0]), lods[0] + half(lods[0]), distance);
+            const float second = smoothstep(lods[1] - half(lods[1]), lods[1] + half(lods[1]), distance);
+            const float firstIn = std::min(1.f, 2.f * first), firstOut = std::clamp(2.f * first - 1.f, 0.f, 1.f);
+            const float secondIn = std::min(1.f, 2.f * second), secondOut = std::clamp(2.f * second - 1.f, 0.f, 1.f);
+            share[0] = 1.f - firstOut;
+            share[1] = distance < lods[1] - half(lods[1]) ? firstIn : 1.f - secondOut;
+            share[2] = secondIn;
+        }
+        const auto loaded = m_loaded.find(cell);
+        const bool ready = loaded != m_loaded.end() && loaded->second && NearObjectsReady(cell, *loaded->second);
+        char handover[24] = "-";
+        if (const auto started = m_handoverStart.find(cell); started != m_handoverStart.end())
+        {
+            std::snprintf(handover, sizeof(handover), "%.2f", HandoverProgress(started->second));
+        }
+        const Cell blockKey{floorDiv(cell.first, blockCells), floorDiv(cell.second, blockCells)};
+        const auto block = m_farObjectBlocks.find(blockKey);
+        std::printf("[Track] f%llu t%zu d%.1f cell %d,%d loaded %d ready %d handover %s await %d covered %d block %s "
+            "bands %.2f/%.2f/%.2f lods %.0f,%.0f\n",
+            static_cast<unsigned long long>(scene->GetFrameIndex()), i, distance, cell.first, cell.second,
+            loaded != m_loaded.end() ? 1 : 0, ready ? 1 : 0, handover, m_handoverAwaitBlock.count(cell) ? 1 : 0,
+            m_farNearCovered.count(cell) ? 1 : 0,
+            block == m_farObjectBlocks.end() ? "none" : block->second.prepared ? "ready" : "preparing",
+            share[0], share[1], share[2], lods.size() >= 1 ? lods[0] : 0.f, lods.size() >= 2 ? lods[1] : 0.f);
+    }
+}
+
 void TerrainManager::UpdateNearObjects()
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
     if (!scene) return;
+    // ENGINE_DEBUG_BLOCK_REBUILD=<frames>: every that many frames, rebuild
+    // every near and far object block with the same placements (reversed
+    // order: same trees, a real rebuild). With the camera still, any change
+    // on screen is the rebuild itself: a gap between the old and the new
+    // batches (diagnostic for "trees disappear and reappear", 2026-11-27).
+    static const uint64_t debugRebuild = [] {
+        const char* value = std::getenv("ENGINE_DEBUG_BLOCK_REBUILD");
+        return value ? static_cast<uint64_t>(std::max(0, std::atoi(value))) : 0ull; }();
+    // Only once the far objects have settled (captures wait for that).
+    static bool debugArmed = false;
+    if (debugRebuild && !debugArmed) debugArmed = GetFarObjectStatus().settled;
+    if (debugRebuild && debugArmed && scene->GetFrameIndex() % debugRebuild == 0)
+    {
+        const auto rebuild = [&](TerrainObjectLayer* layer, const char* kind) {
+            if (!layer || layer->placements.size() < 2) return;
+            std::reverse(layer->placements.begin(), layer->placements.end());
+            layer->MarkConfigurationDirty();
+            TerrainEvents::Log(scene->GetFrameIndex(), kind, 0, 0, -1);
+        };
+        for (auto& [key, block] : m_nearObjectBlocks) rebuild(block.layer, "debug_rebuild_near");
+        for (auto& [key, block] : m_farObjectBlocks)
+        {
+            rebuild(block.layer, "debug_rebuild_far");
+            rebuild(block.clusterLayer, "debug_rebuild_far");
+        }
+    }
+    TrackTrees();
     const int blockCells = m_editorStreaming ? 1 : ForcedNearObjectBlocks()
         ? ForcedNearObjectBlocks() : std::clamp(nearObjectBlockCells, 1, 8);
     const bool active = blockCells >= 2;
@@ -490,6 +654,7 @@ void TerrainManager::UpdateNearObjects()
         target.lod1Distance = source.lod1Distance;
         target.lod2Distance = source.lod2Distance;
         target.lodHysteresis = source.lodHysteresis;
+        target.lodReferenceHeight = source.lodReferenceHeight;
         target.screenLodSelection = source.screenLodSelection;
         target.distanceLodOverride = source.distanceLodOverride;
         target.screenLod1Pixels = source.screenLod1Pixels;
@@ -499,6 +664,7 @@ void TerrainManager::UpdateNearObjects()
         target.farShadowDistance = source.farShadowDistance;
         target.shadowFadeWidth = source.shadowFadeWidth;
         target.shadowLod = source.shadowLod;
+        target.layerLodDistances = source.layerLodDistances;
         target.objectLods.clear();
         std::vector<TerrainObjectLayer::Placement> placements;
         size_t total = 0;
@@ -564,8 +730,7 @@ void TerrainManager::PublishCellHandover(int centerX, int centerY)
     struct Entry { Cell cell; float progress; int rank; };
     std::vector<Entry> entries;
     for (const auto& [cell, started] : m_handoverStart)
-        entries.push_back({cell, seconds > 0.f
-            ? std::clamp(std::chrono::duration<float>(now - started).count() / seconds, 0.f, 1.f) : 1.f, 0});
+        entries.push_back({cell, seconds > 0.f ? HandoverProgress(started) : 1.f, 0});
     // Covered cells whose far block still draws them: hidden far impostors
     // (p = 1). Only while the cell is still covered (it leaves the grid when
     // it is handed back, and its block rebuilds with it at once).
@@ -627,7 +792,8 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     // Placements depend on the cell sources, builder, generator and layers.
     const uint64_t signature = m_cacheSignature ^
         (static_cast<uint64_t>(m_objectLayerNames.size()) << 56) ^
-        (m_objectLayerGenerator ? 0x9e3779b97f4a7c15ull : 0ull);
+        (m_objectLayerGenerator ? 0x9e3779b97f4a7c15ull : 0ull) ^
+        (farObjectMeshes ? 0x5bd1e9955bd1e995ull : 0ull);
     if (radius <= 0 || m_editorStreaming || signature != m_farObjectSignature)
     {
         if (!m_farObjectCells.empty() || !m_farObjectBlocks.empty() ||
@@ -806,6 +972,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         inputs.field = GetTerrainField();
         inputs.layerNames = m_objectLayerNames;
         inputs.nearReach = std::max(0, loadedRadius) * std::min(cellsX * cellWidth, cellsY * cellDepth);
+        inputs.keepMeshes = farObjectMeshes;
         while (m_farObjectJobs.size() < maximumJobs && m_farObjectQueueNext < m_farObjectQueue.size())
         {
             std::vector<FarCellInput> batch;
@@ -924,14 +1091,17 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             continue;
         if (handoverSeconds > 0.f)
         {
-            const auto [entry, started] = m_handoverStart.emplace(cell, handoverNow);
+            glm::dvec3 startEye(0.0);
+            if (const auto* camera = scene->FindGameCamera(); camera && camera->Owner)
+                startEye = camera->Owner->transform.GetWorldPositionD();
+            const auto [entry, started] = m_handoverStart.emplace(cell, HandoverStart{handoverNow, startEye});
             if (started)
             {
                 ++TerrainEvents::handoverStarted;
                 TerrainEvents::Nearest(TerrainEvents::handoverNearest, cellDistance);
                 TerrainEvents::Log(scene->GetFrameIndex(), "handover_start", cell.first, cell.second, cellDistance);
             }
-            if (std::chrono::duration<float>(handoverNow - entry->second).count() < handoverSeconds) continue;
+            if (HandoverProgress(entry->second) < 1.f) continue;
             m_handoverStart.erase(cell);
             ++TerrainEvents::handoverFaded;
             TerrainEvents::Log(scene->GetFrameIndex(), "handover_done", cell.first, cell.second, cellDistance);
@@ -1096,8 +1266,25 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             block.layer->placementsChangeOnlyWhenMarked = true;
         }
         // The two forms as bands of one LOD switch at farClusterDistance.
-        block.layer->forcedLodBand = clusters ? 0 : -1;
+        block.layer->forcedLodBand = clusters && !farObjectMeshes ? 0 : -1;
         block.layer->forcedLodDistance = farClusterDistance;
+        // Whole chains (farObjectMeshes): the tree layer's switches and
+        // height scaling, so a far tree changes level where a near one does.
+        if (farObjectMeshes)
+        {
+            const TerrainObjectLayer::Settings* source = nullptr;
+            for (const auto& [name, settings] : m_objectLayerSettings)
+                if (settings.farObjects && (!source || settings.lod2Distance > source->lod2Distance))
+                    source = &settings;
+            if (source)
+            {
+                block.layer->layerLodDistances = true;
+                block.layer->lod1Distance = source->lod1Distance;
+                block.layer->lod2Distance = std::min(source->lod2Distance, block.layer->viewDistance);
+                block.layer->lodReferenceHeight = source->lodReferenceHeight;
+                block.layer->lodHysteresis = source->lodHysteresis;
+            }
+        }
         if (clustered && !block.clusterObject)
         {
             block.clusterObject = scene->AddObject("Far clusters " +

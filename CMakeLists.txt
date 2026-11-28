@@ -2450,6 +2450,15 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_compile_definitions(LandscapeBushBake PRIVATE NOMINMAX)
 endif()
 
+# Bakes the LOD test map's lanes of trees and bushes (a tool, not a test).
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LodTestBake.cpp")
+    add_executable(LodTestBake EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/LodTestBake.cpp")
+    target_link_libraries(LodTestBake PRIVATE Engine)
+    target_include_directories(LodTestBake PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LodTestBake PRIVATE NOMINMAX)
+endif()
+
 # Stamps the stamp test block's walls with the terrain brushes (a tool, not a test).
 if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/StampWallsTool.cpp")

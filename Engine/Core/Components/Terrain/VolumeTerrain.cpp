@@ -251,6 +251,21 @@ void ApplyGeomorphTargets(std::vector<Mesh::Vertex>& vertices, const TerrainVolu
     double travel = 0.0;
     for (auto& vertex : vertices)
     {
+        // Seams and skirts stay put: a block's outer ring of cells is shared
+        // with its neighbours (the finer block meshes the seam from the
+        // coarser block's outer vertices, SurfaceNetsSeams), and vertices
+        // past the block are the neighbours' own. Each block morphs toward
+        // its own coarse level, so moving them opened cracks (the lake's
+        // sky-white staircases, 2026-11-27). The second ring morphs half
+        // way so the frozen rim has no step.
+        float rim = 1.f;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            const float s = (vertex.pos[axis] - volume.origin[axis]) / volume.spacing - float(first[axis]);
+            const float inward = std::min(s, float(cells) - s) / float(stride);   // cells to the nearer face
+            rim = std::min(rim, std::clamp(inward - 1.f, 0.f, 1.f));
+        }
+        if (rim <= 0.f) continue;
         const float px = vertex.pos[0], pz = vertex.pos[2];
         const int bx = int((px - minX) / bin), bz = int((pz - minZ) / bin);
         if (bx < 0 || bz < 0 || bx >= binsX || bz >= binsZ) continue;
@@ -278,6 +293,8 @@ void ApplyGeomorphTargets(std::vector<Mesh::Vertex>& vertices, const TerrainVolu
         // Nothing under it, or a different sheet (an overhang's other side):
         // no morph rather than a long jump.
         if (bestDistance > volume.spacing * coarseStride * 2.f) continue;
+        bestDelta *= rim;
+        bestNormal = glm::mix(glm::vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]), bestNormal, rim);
         ++assigned;
         travel += std::abs(bestDelta);
         const float length = glm::length(bestNormal);
@@ -328,6 +345,15 @@ struct LevelSteps
     bool swap = false;      // this frame shows `step`
     bool check = false;     // ENGINE_VOLUME_TERRAIN_CHECK: check the shown step next frame
     uint64_t frame = UINT64_MAX;
+    // The shown step's cross-fade: every chunk that changed in it dissolves
+    // from its old mesh to its new one with this one progress, by the
+    // camera's travel since the swap over fadeWidth metres. One progress for
+    // all, so at every seam both sides make the same old-or-new choice per
+    // pixel (the old sheet and the new sheet are each consistent) and no
+    // crack can open; the next step waits until the fade is done.
+    bool fading = false;
+    glm::dvec3 fadeEye{0.0};
+    float fadeWidth = 1.f, fadeProgress = 1.f;
 };
 std::map<const void*, LevelSteps> g_steps;   // by scene; main thread only
 
@@ -343,6 +369,18 @@ void Advance(LevelSteps& steps, uint64_t frame, const glm::dvec3& eye, float ste
         for (const auto& [key, volume] : steps.members) volumes.push_back(volume);
         VolumeTerrain::CheckLayer(volumes);
     }
+    if (steps.fading)
+    {
+        steps.fadeProgress = std::min(1.f, float(glm::length(eye - steps.fadeEye)) / std::max(steps.fadeWidth, 1.e-3f));
+        if (steps.fadeProgress >= 1.f) steps.fading = false;
+        // Every volume ends this fade this frame (its chunks see progress 1)
+        // before the next step may swap: a swap on the same frame restarted
+        // the progress at 0 under chunks still fading from this step, which
+        // then showed their mesh from two steps back beside neighbours that
+        // showed the last step's: their edges missed and the water showed
+        // through in lines along the chunk borders (2026-11-27).
+        if (!steps.fading) return;
+    }
     if (steps.shown == steps.step)
     {
         if (steps.cells.empty()) return;
@@ -355,8 +393,22 @@ void Advance(LevelSteps& steps, uint64_t frame, const glm::dvec3& eye, float ste
     }
     for (const auto& [key, volume] : steps.members)
         if (!volume->PreparedFor(steps.step)) return;
+    if (steps.fading) return;   // the last step's fade first (one progress per seam)
     steps.swap = true;
     steps.shown = steps.step;
+    // The fade's width: the band's share of the first level bound, or what
+    // the camera's speed asks for (lodTransitionSeconds of travel).
+    if (!steps.members.empty())
+    {
+        const VolumeTerrain* first = steps.members.begin()->second;
+        const auto* scene = first->Owner ? first->Owner->GetScene() : nullptr;
+        const float fraction = scene ? std::clamp(scene->settings.lodTransitionFraction, 0.f, 1.f) : .12f;
+        const float seconds = scene ? std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
+        steps.fadeWidth = std::max({2.f, first->lod1Distance * fraction, TerrainEvents::cameraSpeed.load() * seconds});
+    }
+    steps.fadeEye = eye;
+    steps.fadeProgress = 0.f;
+    steps.fading = true;
     static const bool check = std::getenv("ENGINE_VOLUME_TERRAIN_CHECK") != nullptr;
     steps.check = check;
 }
@@ -384,7 +436,6 @@ VolumeTerrain::VolumeTerrain()
     RegisterField("lod3Distance", lod3Distance, "Detail");
     RegisterField("drawDistance", drawDistance, "Detail");
     RegisterField("collisionDistance", collisionDistance, "Detail");
-    RegisterField("lodFadeSeconds", lodFadeSeconds, "Detail");
     RegisterField("lodStepMetres", lodStepMetres, "Detail");
 }
 
@@ -441,6 +492,20 @@ void VolumeTerrain::DropChunk(Chunk& chunk)
     chunk.shown = Key{};
     chunk.slot = 0;
     chunk.triangles = 0;
+    chunk.fading = false;
+}
+
+void VolumeTerrain::EndCrossfade(Chunk& chunk, bool release)
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (chunk.mesh)
+    {
+        chunk.mesh->EndRuntimeLodCrossfade();
+        if (release && scene)
+            if (auto replaced = chunk.mesh->TakeRuntimeLod(1 - chunk.slot))
+                g_retiredMeshes[scene].meshes.push_back(std::move(replaced));
+    }
+    chunk.fading = false;
 }
 
 void VolumeTerrain::Rebuild()
@@ -611,24 +676,51 @@ glm::dvec3 VolumeTerrain::Anchor() const
 
 int VolumeTerrain::LevelAt(const glm::ivec3& world, const glm::dvec3& camera) const
 {
+    if (fixedEdges)
+    {
+        const glm::ivec3 grid = ChunkGrid();
+        if (grid.x <= 0 || grid.z <= 0) return -1;
+        const int lx = world.x - cellX * grid.x, lz = world.z - cellZ * grid.z;
+        const bool ring = lx == 0 || lz == 0 || lx == grid.x - 1 || lz == grid.z - 1;
+        const int border = BorderLevel();
+        return ring && border >= 0 ? border : 0;
+    }
     const double size = std::clamp(chunkCells, 4, 256) * static_cast<double>(m_volume->spacing);
     const glm::dvec3 low = Anchor() + glm::dvec3(world) * size;
     const glm::dvec3 outside = glm::max(glm::max(low - camera, camera - (low + size)), glm::dvec3(0.0));
     const double distance = glm::length(outside);
     const float bounds[LevelCount] = {lod1Distance, lod2Distance, lod3Distance, drawDistance};
-    for (int level = 0; level < LevelCount; ++level)
-        if (distance <= bounds[level])
-        {
-            // A chunk on the border with distant terrain (a neighbouring
-            // cell that is not loaded) meshes at the distant nodes' spacing
-            // (a one-cell node: NodeGrid = 32 cells across the cell), so its
-            // border samples are the node's and both put their border
-            // vertices at the same points (MeshSurfaceNets snaps them onto
-            // the face from the face's own crossings).
-            const int border = BorderLevel();
-            return border >= 0 && BordersDistant(world) ? border : level;
-        }
-    return -1;
+    // The first level whose bound, scaled, reaches the chunk (LevelCount: none).
+    const auto levelWithin = [&](double scale) {
+        for (int level = 0; level < LevelCount; ++level)
+            if (distance <= bounds[level] * scale) return level;
+        return LevelCount;
+    };
+    // Hysteresis (user, 2026-11-27: "a buffer between load and unload"): a
+    // chunk keeps its shown level while it is within 10 % of a bound; it
+    // turns coarser only 10 % past the bound and finer only 10 % inside it,
+    // so a camera near a bound does not swap it back and forth. The shown
+    // level is shared state: neighbours computing this chunk's stride for
+    // their seams (StrideAt) get the same answer. Geomorph (Object.hlsl)
+    // completes by 0.88 of the bound, before either switch point.
+    int level = levelWithin(1.0);
+    if (const auto* chunk = FindChunk(world); chunk && chunk->shown.level >= 0)
+        level = std::clamp(chunk->shown.level, levelWithin(1.1), levelWithin(0.9));
+    if (level >= LevelCount) return -1;
+    // A chunk on the border with distant terrain (a neighbouring cell that is
+    // not loaded) meshes at the distant nodes' spacing (a one-cell node:
+    // NodeGrid = 32 cells across the cell), so its border samples are the
+    // node's and both put their border vertices at the same points
+    // (MeshSurfaceNets snaps them onto the face from the face's own crossings).
+    const int border = BorderLevel();
+    return border >= 0 && BordersDistant(world) ? border : level;
+}
+
+const VolumeTerrain::Chunk* VolumeTerrain::FindChunk(const glm::ivec3& world) const
+{
+    for (const auto& chunk : m_chunks)
+        if (chunk.world == world) return &chunk;
+    return nullptr;
 }
 
 int VolumeTerrain::BorderLevel() const
@@ -669,6 +761,9 @@ int VolumeTerrain::StrideAt(const glm::ivec3& world, const glm::dvec3& camera) c
     if (grid.x <= 0 || grid.z <= 0) return 0;
     const int x = FloorDiv(world.x, grid.x), z = FloorDiv(world.z, grid.z);
     const VolumeTerrain* volume = this;
+    // Fixed edges: another cell's chunks never join this cell's sheet (it
+    // closes on its own faces, as toward a cell that is not loaded).
+    if (fixedEdges && (x != cellX || z != cellZ)) return 0;
     if (x != cellX || z != cellZ)
     {
         auto* scene = Owner ? Owner->GetScene() : nullptr;
@@ -804,15 +899,26 @@ void VolumeTerrain::SwapIn(const glm::vec3& eye)
         // Normally installed when it arrived (Update); a late one here.
         if (!built.installed && provider) InstallBuilt(built, provider);
         auto geometry = std::move(built.mesh);
-        // Two slots in turn: the new mesh fades in over the old one.
-        if (fade) chunk.mesh->AdvanceRuntimeLodTransition(1.e3f);   // finish the last fade first
+        // Two slots in turn: the new mesh cross-fades in over the old one
+        // with the step's progress (LevelSteps). Steps wait for the fade, so
+        // a held one here is a step that ended early: end it.
+        if (fade && chunk.fading) EndCrossfade(chunk, false);
         const int slot = fade ? 1 - chunk.slot : 0;
         // The level this replaces goes to the retired queue, released later.
         if (auto replaced = chunk.mesh->TakeRuntimeLod(slot))
             g_retiredMeshes[scene].meshes.push_back(std::move(replaced));
         chunk.mesh->StoreRuntimeLod(slot, std::move(geometry));
-        if (!fade || !chunk.mesh->BeginRuntimeLodTransition(slot, lodFadeSeconds))
+        if (fade && chunk.mesh->BeginRuntimeLodCrossfade(slot))
+        {
+            chunk.fading = true;
+            chunk.fadeStep = g_steps[scene].shown;
+            chunk.mesh->SetRuntimeLodCrossfade(0.f, 1.f);
+        }
+        else
+        {
             chunk.mesh->SelectRuntimeLod(slot);
+            chunk.fading = false;
+        }
         chunk.slot = slot;
         storeMs += std::chrono::duration<double, std::milli>(SwapClock::now() - storeStart).count();
         chunk.object->enabled = true;
@@ -1057,7 +1163,8 @@ void VolumeTerrain::Update()
             const char* value = std::getenv("ENGINE_TERRAIN_GEOMORPH");
             return !(value && value[0] == '0'); }();
         const float levelBounds[LevelCount] = {lod1Distance, lod2Distance, lod3Distance, drawDistance};
-        const bool morphs = geomorph && key.level >= 0 && key.level + 1 < LevelCount &&
+        // Fixed edges: levels never change, so nothing to morph toward.
+        const bool morphs = geomorph && !fixedEdges && key.level >= 0 && key.level + 1 < LevelCount &&
             !(BorderLevel() >= 0 && BordersDistant(chunk.world));
         const float morphDistance = morphs ? levelBounds[key.level] : 0.f;
         chunk.job = std::async(std::launch::async,
@@ -1109,7 +1216,17 @@ void VolumeTerrain::Update()
     m_stats = {};
     for (auto& chunk : m_chunks)
     {
-        if (chunk.mesh) chunk.mesh->AdvanceRuntimeLodTransition(delta);
+        if (chunk.fading && chunk.mesh)
+        {
+            // Overlapped: the incoming level is complete by the middle of
+            // the step's fade, then the outgoing one leaves; done, the old
+            // mesh goes.
+            // Only the shown step's fade is under way; a chunk still fading
+            // from an earlier one is done.
+            const float progress = steps.fading && chunk.fadeStep == steps.shown ? steps.fadeProgress : 1.f;
+            chunk.mesh->SetRuntimeLodCrossfade(std::min(1.f, 2.f * progress), std::min(1.f, 2.f - 2.f * progress));
+            if (progress >= 1.f) EndCrossfade(chunk, true);
+        }
         const float distance = DistanceToBox(eye, chunk.minimum, chunk.maximum);
         if (chunk.collision && (distance > collisionDistance * 1.5f || chunk.shown.level != 0))
         {

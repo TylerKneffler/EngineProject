@@ -687,7 +687,7 @@ def find_texture_cook():
 
 
 def cook(source: Path, output: Path, usage: str, alpha_cutoff: float | None = None,
-         max_size: int | None = None):
+         max_size: int | None = None, alpha_fill: bool = False):
     """PNG source -> KTX2 asset. Falls back to copying the PNG if TextureCook
     is not built (the asset then loads with runtime box-filtered mips)."""
     tool = find_texture_cook()
@@ -699,7 +699,7 @@ def cook(source: Path, output: Path, usage: str, alpha_cutoff: float | None = No
         return fallback
     args = [str(tool), "--usage", usage]
     if alpha_cutoff is not None:
-        args += ["--alpha-cutoff", f"{alpha_cutoff:g}"]
+        args += ["--alpha-fill" if alpha_fill else "--alpha-cutoff", f"{alpha_cutoff:g}"]
     if max_size:
         args += ["--max-size", str(max_size)]
     args += [str(source), str(output)]

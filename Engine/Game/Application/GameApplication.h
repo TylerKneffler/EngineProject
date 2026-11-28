@@ -7,6 +7,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Engine::Game
 {
@@ -36,6 +37,10 @@ struct GameBenchmarkOptions
     // that frame). Bursts keep neighbouring frames for pop/flicker checks
     // without writing the whole walk.
     uint32_t captureBurst = 1;
+    // Captures at these benchmark frames (from the first frame of the run,
+    // warmup included): at_<frame>.ppm. Sorted. For captures planned where
+    // switches should happen (.local/routes/lodtest.py).
+    std::vector<uint64_t> captureFrames;
     // Sequence captures without waiting for the GPU (async readback ring,
     // half resolution, written on a thread), so frames stay in flight and
     // the run keeps its real speed. DX12 only; others fall back to waiting.

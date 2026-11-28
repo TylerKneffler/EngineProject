@@ -82,6 +82,13 @@ public:
     // scene. At least one cell commits each update; more only within this.
     float maxCommitMilliseconds = 2.f;
     int farObjectBlockCells = 8;
+    // Far blocks draw each tree's whole LOD chain (its prefab, not only its
+    // impostor) with the tree layer's switch distances and height scaling,
+    // so trees beyond the loaded cells stay meshes out to the layer's
+    // impostor distance and the near/far handover changes nothing (user,
+    // 2026-11-27: impostors at 1 km, for far blocks too; reverted to off the same
+    // day: 40 ms a frame with full detail to 500 m). Off: impostors only.
+    bool farObjectMeshes = false;
     // Near object blocks: the prefab placements of the loaded cells are drawn
     // by one layer per nearObjectBlockCells x nearObjectBlockCells cells (and
     // layer name) instead of one per cell. A prefab batch is a scene object
@@ -106,6 +113,15 @@ public:
     float volumeLod1Distance = 64.f;
     float volumeLod2Distance = 128.f;
     float volumeLod3Distance = 256.f;
+    // Loaded cells keep fixed detail levels and edges (VolumeTerrain::
+    // fixedEdges): the ring of chunks along a cell's faces at the distant
+    // terrain's spacing, the rest at full detail, each cell closing on its
+    // own faces. A cell edge is then the same whatever its neighbour does
+    // (loads, unloads, changes level), so no strip can open along it
+    // (user, 2026-11-27: "the holes are from changing cell edges... the
+    // edge quality should stay the same"). The volume LOD distances above
+    // apply only with this off.
+    bool volumeFixedEdges = true;
     // Pushes the level distances above to every loaded cell's volume.
     void ApplyVolumeLevelDistances();
     // Volume edits (caves, arches; TerrainVolumeEdit), kept per cell in
@@ -930,6 +946,20 @@ private:
     // Keyed by block (cell coordinates divided by the block size) and layer name.
     std::map<std::pair<Cell, std::string>, NearObjectBlock> m_nearObjectBlocks;
     void UpdateNearObjects();
+    // ENGINE_TRACK_TREES="x,z;x,z;...": each frame, one "[Track]" line per
+    // point with the state of the placement nearest it (within 4 m): its
+    // distance, which cell holds it and whether that cell is loaded, its
+    // near objects ready, its handover running, its far block built, and
+    // the share of each of its LOD bands the shader draws at that distance.
+    struct TrackedTree
+    {
+        glm::dvec2 point{0.0};
+        bool searched = false, found = false;
+        std::string asset, layer;
+        glm::dvec3 position{0.0};
+    };
+    std::vector<TrackedTree> m_trackedTrees;
+    void TrackTrees();
     void ClearNearObjects();
     // True when every layer of the cell that a near block draws is drawn by a
     // block that has finished building with that cell in it.
@@ -945,7 +975,13 @@ private:
     // SceneSettings::lodTransitionSeconds before it counts as covered (and its
     // far block drops it); then its impostors stay hidden (p = 1) until that
     // block has rebuilt and prepared without it.
-    std::map<Cell, std::chrono::steady_clock::time_point> m_handoverStart;
+    // A cell's handover: when it started and where the camera was. Its
+    // progress follows the camera's travel since (HandoverProgress), not
+    // the clock: a cell loads exactly when frames are slowest, and a timed
+    // half second ran out in a few frames, so the trees popped (2026-11-27).
+    struct HandoverStart { std::chrono::steady_clock::time_point time; glm::dvec3 eye{0.0}; };
+    std::map<Cell, HandoverStart> m_handoverStart;
+    float HandoverProgress(const HandoverStart& start) const;
     std::map<Cell, Cell> m_handoverAwaitBlock;   // cell -> its far block key
     void PublishCellHandover(int centerX, int centerY);
     std::set<Cell> m_farObjectPending;
@@ -1046,10 +1082,12 @@ private:
     // While it runs no other swap starts and no loaded cell counts as
     // covered by the far terrain (so none unloads under a half-faded node).
     std::vector<FarVolumeKey> m_farFadeIn, m_farFadeOut;
-    float m_farFadeProgress = 1.f;
-    std::chrono::steady_clock::time_point m_farFadeTime{};
+    float m_farFadeProgress = 1.f, m_farFadeWidth = 1.f;   // width: metres of travel
+    glm::dvec3 m_farFadeEye{0.0};
     bool m_farFading = false;
-    void AdvanceFarFade(float seconds);
+    // travelled: camera metres since the last call (farFadeMetres completes).
+    void AdvanceFarFade(float travelled);
+    float FarDetail() const;
     struct FarVolumeJobInput;
     static std::shared_ptr<FarVolumeMesh> BuildFarVolumeNode(const FarVolumeJobInput& input);
     std::map<FarVolumeKey, FarVolumeNode> m_farNodes;

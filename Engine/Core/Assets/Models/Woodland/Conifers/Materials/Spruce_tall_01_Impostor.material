@@ -1,9 +1,9 @@
 {
   "version": 1,
   "baseColor": [
-    1,
-    1,
-    1
+    0.92,
+    0.92,
+    0.92
   ],
   "specularModel": "MetallicRoughness",
   "metallic": 0,

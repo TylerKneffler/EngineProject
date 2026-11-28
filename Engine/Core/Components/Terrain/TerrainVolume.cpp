@@ -654,7 +654,10 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             }
     // Faces toward a missing block on the same level (a cell that is not
     // loaded: distant terrain meshes it): the sheet ends there, so a skirt
-    // closes it onto whatever draws beyond.
+    // closes it onto whatever draws beyond. Between loaded blocks the edges
+    // join exactly, in the old sheet and in the new one alike (every chunk
+    // of a step fades with one progress: VolumeTerrain LevelSteps), so no
+    // skirt is needed there.
     if (seams.skirt > 0.f)
     {
         const auto missing = [&](int dx, int dz) {

@@ -520,7 +520,7 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
     // ENGINE_TERRAIN_LEVEL_DEBUG=1: flat colour by chunk level / distant node
     // size (Object.hlsl, terrainTrailReserved.w 20 + level).
     static const bool levelDebug = std::getenv("ENGINE_TERRAIN_LEVEL_DEBUG") != nullptr;
-    if (levelDebug)
+    if (levelDebug || renderer.m_levelDebugDraws)
         objectData.terrainTrailReserved = glm::vec4(0.f, 0.f, 0.f,
             20.f + float(batch && batch->debugLevel >= 0 ? batch->debugLevel : 9));
     // Compact terrain vertices carry no layer weights: only a cell with a

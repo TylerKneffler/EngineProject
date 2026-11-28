@@ -692,7 +692,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // keep the same width; capped there at a quarter of the switch distance),
     // so a crossing takes about that long at any speed. The camera pass
     // measures the speed; its shadow passes reuse it.
-    float lodFadeExtraWidth = 0.f;
+    // Packed for ObjectData skinParams.w and the cull constants: the integer
+    // part is the half-width in metres the camera's speed asks for (half the
+    // distance it covers in lodTransitionSeconds), the fraction the band as
+    // a share of the switch distance (lodTransitionFraction); a band is the
+    // larger of the two, capped at half the switch (InstanceLodFadeWidth).
+    float lodFadeFraction = 0.f;
+    // Plus the per-placement switch jitter (Object.hlsl InstanceLodJitter).
+    constexpr float InstanceLodJitter = .08f;
+    const auto lodFadeHalf = [&](float switchDistance) {
+        return std::clamp(std::max(switchDistance * std::fmod(lodFadeFraction, 1.f) * .5f,
+            std::floor(lodFadeFraction)), .5f, switchDistance * .5f) + switchDistance * InstanceLodJitter;
+    };
     {
         auto& fade = m_lodFadeViews[cam];
         if (!shadowOnly)
@@ -712,12 +723,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             fade.time = now;
             fade.valid = true;
         }
-        lodFadeExtraWidth = static_cast<float>(fade.speed *
+        // The band width as a share of the switch distance
+        // (SceneSettings::lodTransitionFraction); the speed is for the record.
+        const float speedHalf = static_cast<float>(fade.speed *
             std::clamp(m_scene.settings.lodTransitionSeconds, 0.f, 2.f) * .5);
+        lodFadeFraction = std::floor(std::min(speedHalf, 999.f)) +
+            std::clamp(m_scene.settings.lodTransitionFraction, 0.f, .999f);
         if (!shadowOnly)
         {
             Engine::Components::TerrainEvents::cameraSpeed = static_cast<float>(fade.speed);
-            Engine::Components::TerrainEvents::lodFadeExtraWidth = lodFadeExtraWidth;
+            Engine::Components::TerrainEvents::lodFadeExtraWidth = lodFadeFraction;   // the share, for the record
         }
     }
     {
@@ -1136,6 +1151,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         Engine::Model::SceneRenderMode::Triangles;
     const bool coverageMode = !shadowOnly && renderMode ==
         Engine::Model::SceneRenderMode::Coverage;
+    const bool levelMode = !shadowOnly && renderMode ==
+        Engine::Model::SceneRenderMode::Levels;
+    m_levelDebugDraws = levelMode;   // terrain draws tag their chunk level
     const auto cascadePreparation = Engine::Rendering::SceneRendererShadows::PrepareDirectionalShadowCascades(
         *this,
         context,
@@ -1820,14 +1838,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const float farDistance = glm::length(farthest);
             // Covers the per-tree dissolve either side of a switch
             // (InstanceLodFadeWidth in Object.hlsl: 6 m, or wider while the
-            // camera moves, lodFadeExtraWidth), in placement-scaled distance.
+            // camera moves, lodFadeFraction), in placement-scaled distance.
             // A fixed 6.5 m skipped a block's incoming or outgoing band inside
             // the widened dissolve: its trees lost that band's pixels and
             // vanished mid-transition when moving fast (user, 2026-11-27).
             const glm::vec2 scales = mesh->GetInstanceData() && !mesh->instanceLodPlainDistance
                 ? placementLodScaleRange(*mesh->GetInstanceData()) : glm::vec2(1.f);
-            const float margin = (std::max(6.f, lodFadeExtraWidth) + .5f) * scales.y;
             const glm::vec2 band = mesh->instanceLodDistances * (mesh->instanceLodPlainDistance ? 1.f : lodScale);
+            const float margin = (std::max(6.f, lodFadeHalf(std::max(band.x, band.y))) + .5f) * scales.y;
             const int lod = mesh->instanceLodBand;
             // A placement scaled by s keeps a band out to s times its distance.
             const float bandStart = (lod == 0 ? 0.f : lod == 1 ? band.x : band.y) * scales.x;
@@ -2550,6 +2568,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraws[performanceHeatDraws[index]].objectData.morphParams.z =
                 -(1.f + heat[index]);
     }
+    if (levelMode)
+    {
+        // Object.hlsl PerformanceHeatColor: flat colour by level (morphParams.z -150).
+        for (auto& draw : preparedDraws)
+            if (draw.objectData.morphParams.z <= 0.f) draw.objectData.morphParams.z = -150.f;
+    }
     if (detailHeatMode)
     {
         // Object.hlsl colours each pixel by its geometry and texture detail.
@@ -2668,8 +2692,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 instanceLodDisplayOverride);
     if (temporalDitherFrame > 0.f)
         for (auto& draw : preparedDraws) draw.objectData.skinParams.z = temporalDitherFrame;
-    if (lodFadeExtraWidth > 0.f)
-        for (auto& draw : preparedDraws) draw.objectData.skinParams.w = lodFadeExtraWidth;
+    for (auto& draw : preparedDraws) draw.objectData.skinParams.w = lodFadeFraction;
     {
         // Near/far cell handover (Rendering/CellHandover.h), camera views only.
         const auto& handover = Engine::Rendering::CellHandover::Get();
@@ -2942,8 +2965,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                                 const float nearest=closest>=0.f ? closest/coverageMaximum:closest/coverageMinimum;
                                 const float farthest=furthest/coverageMinimum;
                                 // InstanceCull.hlsl's band widths (speed-scaled), plus a margin.
-                                const float widthX=std::max(std::clamp(tile.lod.x*.04f,.5f,6.f),std::min(lodFadeExtraWidth,tile.lod.x*.12f))+.5f;
-                                const float widthY=std::max(std::clamp(tile.lod.y*.04f,.5f,6.f),std::min(lodFadeExtraWidth,tile.lod.y*.12f))+.5f;
+                                const float widthX=lodFadeHalf(tile.lod.x)+.5f;
+                                const float widthY=lodFadeHalf(tile.lod.y)+.5f;
                                 if((band==0 && nearest>tile.lod.x+widthX) ||
                                    (band==1 && (farthest<tile.lod.x-widthX || nearest>tile.lod.y+widthY)) ||
                                    (band==2 && farthest<tile.lod.y-widthY)) continue;
@@ -2961,8 +2984,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         if(!shadowOnly && draw.objectData.geometryFade.w>=5.5f)
                         {
                             const float first=tile.lod.x,second=tile.lod.y; // what the cull compares
-                            const float firstWidth=std::max(std::clamp(first*.04f,.5f,6.f),std::min(lodFadeExtraWidth,first*.12f))+.5f;
-                            const float secondWidth=std::max(std::clamp(second*.04f,.5f,6.f),std::min(lodFadeExtraWidth,second*.12f))+.5f;
+                            const float firstWidth=lodFadeHalf(first)+.5f;
+                            const float secondWidth=lodFadeHalf(second)+.5f;
                             if((residentLod==0 && distance.x>first+firstWidth) ||
                                (residentLod==1 && (distance.y<first-firstWidth || distance.x>second+secondWidth)) ||
                                (residentLod==2 && distance.y<second-secondWidth)) continue;
@@ -3231,7 +3254,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     Engine::Rendering::InstanceCullConstants cull;
                     cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1);
                     cull.counts={uint32_t(tiles.size()),sourceRange.vertexCount,sourceRange.firstVertex,1};
-                    int lodFadeBits=0; std::memcpy(&lodFadeBits,&lodFadeExtraWidth,sizeof(lodFadeBits));
+                    int lodFadeBits=0; std::memcpy(&lodFadeBits,&lodFadeFraction,sizeof(lodFadeBits));
                     cull.selection={screenColor ? -1:gpuLod ? residentLod:representative.gpuLod,2,lodFadeBits,
                         (shadowOnly ? 1:0) | (representative.mesh->instanceLodBand>=0 ? (placementCoverageLod && !representative.mesh->instanceLodPlainDistance ? 2|32:2) : representative.objectData.geometryFade.w >= 5.5f ? 2|64:0) | cullOcclusionFlag | int(reachBits<<16) | (sourceRange.thinned?0:(1<<26))};
                     // w: where this range's plants have faded out (0 = no shorter reach).

@@ -346,7 +346,12 @@ public:
     // selecting a resident level exchanges buffers without copies or uploads.
     // These caches are transient and do not change the mesh asset's file path.
     static constexpr int MaximumRuntimeLods = 32;
-    bool StoreRuntimeLod(int lod, std::unique_ptr<Mesh> geometry);
+    // keepCrossfade: storing into a level of a running cross-fade keeps the
+    // fade (a rebuilt mesh of the same level takes its place); `replaced`
+    // receives the geometry it displaced (the active level's buffers), for
+    // the caller to release once no frame in flight draws them.
+    bool StoreRuntimeLod(int lod, std::unique_ptr<Mesh> geometry, bool keepCrossfade = false,
+        std::unique_ptr<Mesh>* replaced = nullptr);
     // Takes a stored level that is neither drawn nor fading out, so its owner
     // can release its buffers later (StoreRuntimeLod releases the level it
     // replaces at once). Null when there is none or it is in use.
@@ -358,6 +363,19 @@ public:
     int GetActiveRuntimeLod() const { return m_activeRuntimeLod; }
     bool BeginRuntimeLodTransition(int lod, float durationSeconds);
     bool AdvanceRuntimeLodTransition(float deltaSeconds);
+    // A cross-fade the owner drives (terrain chunks: by the camera's
+    // distance, not time): `lod` becomes the active level, the level it
+    // replaces stays resident as the previous one, and both draw with the
+    // shares set by SetRuntimeLodCrossfade, overlapped (each from the start
+    // of the screen dither range, so pixels both cover draw the nearer):
+    // no pixel is left to neither. Swap exchanges their roles (the camera
+    // turned back); End drops the previous level from drawing (TakeRuntimeLod
+    // then releases it).
+    bool BeginRuntimeLodCrossfade(int lod);
+    void SetRuntimeLodCrossfade(float incoming, float outgoing);
+    bool SwapRuntimeLodCrossfade();
+    void EndRuntimeLodCrossfade();
+    bool IsRuntimeLodCrossfading() const { return m_runtimeLodCrossfade && m_previousRuntimeLod >= 0; }
     Mesh* GetPreviousRuntimeLodMesh() const;
     glm::vec4 GetRuntimeGeometryFade(bool previous = false) const;
     // fromEnd: the visible share is the end of the dither range ([1 - v, 1))
@@ -540,6 +558,8 @@ private:
     float m_runtimeLodDuration = 0.f;
     float m_runtimeVisibility = 1.f;
     bool m_runtimeVisibilityFromEnd = false;
+    bool m_runtimeLodCrossfade = false;
+    float m_runtimeLodIncoming = 1.f, m_runtimeLodOutgoing = 0.f;
     uint64_t m_runtimeFadeRevision = 0;
     // PrepareAuthoredLods state: the base file and lodMeshes it installed.
     uint64_t m_authoredLodSignature = 0;

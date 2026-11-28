@@ -31,8 +31,13 @@ class Material;
 //     so levels are chosen for every volume in the scene together, from one
 //     camera position that moves on in steps of `lodStepMetres` once the last
 //     step is shown; the chunks that change are meshed on worker threads (at
-//     most a few at once, nearest first) and all swap in on one frame,
-//     cross-fading over `lodFadeSeconds`. Cells join the next step once their
+//     most a few at once, nearest first) and all swap in on one frame. The
+//     old mesh stays and the two cross-fade (overlapped, so no pixel shows
+//     what is behind the terrain) by the camera's travel, not time: over
+//     SceneSettings::lodTransitionFraction of the first level bound (or what
+//     the camera's speed asks for), one progress for every chunk of the
+//     step, so both sides of every seam choose old or new alike per pixel;
+//     the next step waits for the fade. Cells join the next step once their
 //     volume is built.
 //   * Collision: level-0 chunks within `collisionDistance` get a hidden copy
 //     with a MeshObjectCollider on a static RigidBody.
@@ -100,12 +105,17 @@ public:
     float worldExtent = 128.f;
     // Must divide 32 (cells share chunk boundaries) and the volume's width.
     int chunkCells = 32;
+    // Fixed levels and edges (TerrainManager::volumeFixedEdges): chunks
+    // along the cell's faces at BorderLevel, the rest at level 0, whatever
+    // the distance; neighbouring cells count as missing for the seams, so
+    // every cell closes on its own faces from the face samples, as the
+    // distant nodes do, and its edges never depend on a neighbour.
+    bool fixedEdges = false;
     float lod1Distance = 64.f;
     float lod2Distance = 128.f;
     float lod3Distance = 256.f;
     float drawDistance = 600.f;
     float collisionDistance = 96.f;
-    float lodFadeSeconds = .35f;
     float lodStepMetres = 16.f;
 
     // A chunk's mesh: its level and its 26 neighbours' strides (0: none).
@@ -145,6 +155,11 @@ private:
         Engine::Core::Object* collision = nullptr;
         Key shown;                  // drawn now
         int slot = 0;               // the drawn mesh's runtime-LOD slot
+        // The old mesh is held in the other slot while the step's cross-fade
+        // runs (LevelSteps::fadeProgress); released when it ends. fadeStep:
+        // the step it swapped in.
+        bool fading = false;
+        uint64_t fadeStep = 0;
         size_t triangles = 0;
         Key wanted;                 // for the step being prepared
         std::future<Built> job;
@@ -170,6 +185,8 @@ private:
     void Register();
     void Unregister();
     int LevelAt(const glm::ivec3& world, const glm::dvec3& camera) const;
+    // This volume's chunk at `world` (group chunk coordinates), or null.
+    const Chunk* FindChunk(const glm::ivec3& world) const;
     int StrideAt(const glm::ivec3& world, const glm::dvec3& camera) const;
     // The level whose spacing is a one-cell distant node's (-1: none), and
     // whether a chunk lies on the border with a cell that is not loaded.
@@ -181,6 +198,8 @@ private:
     // step; null where there is none.
     std::array<std::shared_ptr<const TerrainVolume>, 9> m_cellVolumes;
     void SwapIn(const glm::vec3& eye);
+    // Ends a held cross-fade; release: the other slot's mesh is retired.
+    void EndCrossfade(Chunk& chunk, bool release);
     glm::ivec3 ChunkGrid() const;
     int ChunkYBase() const;
     glm::dvec3 Anchor() const;   // world position of the group's chunk (0, 0, 0)

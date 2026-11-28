@@ -297,6 +297,10 @@ void TerrainManager::ConfigureCellPhysics(Engine::Core::Object& object) const
     volume->lod1Distance = volumeLod1Distance;
     volume->lod2Distance = volumeLod2Distance;
     volume->lod3Distance = volumeLod3Distance;
+    volume->fixedEdges = volumeFixedEdges;
+    // Fixed edges: 4 x 4 chunks a cell, so the ring along the faces is a
+    // quarter of the cell deep and the full-detail middle a quarter of it.
+    if (volumeFixedEdges) volume->chunkCells = 16;
     // Nothing else draws a loaded cell (far tiles leave it out), so its
     // volume draws at any distance, coarsest level past lod3: at 600 m the
     // loaded area's far corners (up to ~720 m from a viewer at its cell's
@@ -506,6 +510,12 @@ void TerrainManager::ApplyVolumeLevelDistances()
                 volume->lod1Distance = volumeLod1Distance;
                 volume->lod2Distance = volumeLod2Distance;
                 volume->lod3Distance = volumeLod3Distance;
+                if (volume->fixedEdges != volumeFixedEdges)
+                {
+                    volume->fixedEdges = volumeFixedEdges;
+                    volume->chunkCells = volumeFixedEdges ? 16 : 32;
+                    volume->Rebuild();
+                }
             }
 }
 }

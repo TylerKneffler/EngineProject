@@ -56,11 +56,13 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("farObjectRadius", JsonValue(farObjectRadius))
         .Set("maxCommitMilliseconds", JsonValue(maxCommitMilliseconds))
         .Set("farObjectBlockCells", JsonValue(farObjectBlockCells))
+        .Set("farObjectMeshes", JsonValue(farObjectMeshes))
         .Set("nearObjectBlockCells", JsonValue(nearObjectBlockCells))
         .Set("volumeSampleSpacing", JsonValue(volumeSampleSpacing))
         .Set("volumeLod1Distance", JsonValue(volumeLod1Distance))
         .Set("volumeLod2Distance", JsonValue(volumeLod2Distance))
         .Set("volumeLod3Distance", JsonValue(volumeLod3Distance))
+        .Set("volumeFixedEdges", JsonValue(volumeFixedEdges))
         .Set("volumeSteepLayer", JsonValue(volumeSteepLayer))
         .Set("farObjectProjectLayer", JsonValue(farObjectProjectLayer))
         .Set("farClusterDistance", JsonValue(farClusterDistance))
@@ -340,6 +342,7 @@ void TerrainManager::Deserialize(const JsonValue& value)
         ? std::clamp(value["farObjectRadius"].AsInt(), 0, 64) : 0;
     farObjectBlockCells = value.Has("farObjectBlockCells")
         ? std::clamp(value["farObjectBlockCells"].AsInt(), 1, 32) : 8;
+    farObjectMeshes = value.Has("farObjectMeshes") && value["farObjectMeshes"].AsBool();
     nearObjectBlockCells = value.Has("nearObjectBlockCells")
         ? std::clamp(value["nearObjectBlockCells"].AsInt(), 1, 8) : 1;
     volumeSampleSpacing = value.Has("volumeSampleSpacing")
@@ -350,6 +353,7 @@ void TerrainManager::Deserialize(const JsonValue& value)
         ? std::clamp(value["volumeLod2Distance"].AsFloat(), volumeLod1Distance, 4000.f) : 128.f;
     volumeLod3Distance = value.Has("volumeLod3Distance")
         ? std::clamp(value["volumeLod3Distance"].AsFloat(), volumeLod2Distance, 4000.f) : 256.f;
+    volumeFixedEdges = !value.Has("volumeFixedEdges") || value["volumeFixedEdges"].AsBool();
     volumeSteepLayer = value.Has("volumeSteepLayer")
         ? std::clamp(value["volumeSteepLayer"].AsInt(), 0, 5) : 4;
     farObjectProjectLayer = value.Has("farObjectProjectLayer")
@@ -669,6 +673,8 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed |= ui.SliderInt("Low detail ends (cells)", &lod4Radius, 0, 32);
         ui.Tooltip("Loaded cells beyond medium detail use quarter-resolution terrain (LOD 4) through this radius, then eighth-resolution terrain. Keep this at least as large as the medium detail radius.");
         changed |= ui.SliderInt("Far object distance (cells)", &farObjectRadius, 0, 64);
+        changed |= ui.Checkbox("Far blocks draw meshes", &farObjectMeshes);
+        ui.Tooltip("Trees beyond the loaded cells keep their meshes out to their layer's impostor distance (the far blocks draw each tree's whole detail chain with the layer's switch distances); off, the far blocks draw impostors only.");
         ui.Tooltip("Beyond the full-detail cells, object layer placements with LOD chains (trees) draw as their last level (impostors) out to this radius, batched into large blocks. 0 disables.");
         changed |= ui.DragFloat("Forest cluster distance (m)", &farClusterDistance, 10.f, 0.f, 100000.f);
         changed |= ui.DragFloat("Far canopy distance (m)", &farCanopyDistance, 10.f, 0.f, 100000.f);
@@ -695,7 +701,9 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed |= ui.SliderInt("Mesh cache budget MiB", &cacheBudgetMiB, 1, 16384);
         changed |= ui.Checkbox("Batch far terrain cells", &batchFarCells);
         changed |= ui.SliderFloat("Volume sample spacing (m)", &volumeSampleSpacing, .25f, 8.f);
-        bool levels = ui.DragFloat("Volume full detail to (m)", &volumeLod1Distance, 1.f, 8.f, 4000.f);
+        bool levels = ui.Checkbox("Fixed terrain cell edges", &volumeFixedEdges);
+        ui.Tooltip("Loaded cells keep fixed detail: full detail inside, the distant terrain's spacing in a ring along each cell's edges, and every cell closes on its own edges, so an edge never changes when a neighbour loads, unloads or changes detail (no gaps open along cell borders). The distances below apply only with this off.");
+        levels |= ui.DragFloat("Volume full detail to (m)", &volumeLod1Distance, 1.f, 8.f, 4000.f);
         levels |= ui.DragFloat("Volume half detail to (m)", &volumeLod2Distance, 1.f, 8.f, 4000.f);
         levels |= ui.DragFloat("Volume quarter detail to (m)", &volumeLod3Distance, 1.f, 8.f, 4000.f);
         ui.Tooltip("Loaded terrain cells mesh every sample within the first distance, every 2nd, 4th and 8th beyond each. Larger is finer terrain further out, at more triangles and meshing work.");

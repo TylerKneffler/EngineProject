@@ -81,6 +81,13 @@ std::string CsvField(const std::string& value)
     return escaped;
 }
 
+// Route viewer (benchmark route runs, window in the foreground): P pauses and
+// resumes the walk, N steps one frame while paused, C captures the frame and
+// the next ViewerCaptureFrames ones (pause_<frame>.ppm in the run folder),
+// so a moment can be held and captured frame by frame (user, 2026-11-27).
+std::atomic<uint64_t> g_viewerCaptureStart{UINT64_MAX}, g_viewerCaptureEnd{0};
+constexpr uint64_t ViewerCaptureFrames = 10;
+
 // GameBenchmarkOptions::route: the SplinePath sampled every Step metres at
 // constant speed, so a pose is a lookup (the scene belongs to the simulation
 // worker once frames run).
@@ -1073,6 +1080,19 @@ private:
     {
         const auto* options = m_benchmarkOptions;
         if (!options) return {};
+        if (std::binary_search(options->captureFrames.begin(), options->captureFrames.end(), benchmarkFrame))
+        {
+            char name[40];
+            std::snprintf(name, sizeof(name), "at_%06llu.ppm", static_cast<unsigned long long>(benchmarkFrame));
+            return name;
+        }
+        // Route viewer captures (C: this frame and the next ones), named by frame.
+        if (benchmarkFrame >= g_viewerCaptureStart.load() && benchmarkFrame < g_viewerCaptureEnd.load())
+        {
+            char name[40];
+            std::snprintf(name, sizeof(name), "pause_%06llu.ppm", static_cast<unsigned long long>(benchmarkFrame));
+            return name;
+        }
         const uint64_t start = uint64_t(options->warmup);
         // Without a drive, over the measured frames (a still camera: flicker).
         const uint64_t span = options->driveForwardFrames ? options->driveForwardFrames : options->frames;
@@ -1568,12 +1588,50 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             input.hasRawMouse = false;
             if (input.hasCenter) input.cursor = input.center;
         }
+        // Route viewer controls (see g_viewerCaptureStart): read straight from
+        // the window, as benchmarks replace the input snapshot.
+        static bool routePaused = false;
+        static uint64_t routePausedFrames = 0;
+        static bool viewerKeysDown[3]{};
+        if (benchmarkRoute)
+        {
+            const bool focused = GetForegroundWindow() == window->GetHWND();
+            const auto pressed = [&](int key, int slot) {
+                const bool down = focused && (GetAsyncKeyState(key) & 0x8000) != 0;
+                const bool edge = down && !viewerKeysDown[slot];
+                viewerKeysDown[slot] = down;
+                return edge;
+            };
+            const bool togglePause = pressed('P', 0);
+            const bool step = pressed('N', 1);
+            const bool capture = pressed('C', 2);
+            if (togglePause)
+            {
+                routePaused = !routePaused;
+                std::cout << "[viewer] " << (routePaused ? "paused" : "resumed") << " at frame "
+                    << benchmarkFrame << std::endl;
+            }
+            if (capture && benchmarkStarted && benchmarkReady)
+            {
+                g_viewerCaptureEnd = benchmarkFrame + ViewerCaptureFrames;
+                g_viewerCaptureStart = benchmarkFrame;
+                std::cout << "[viewer] capturing frames " << benchmarkFrame << "-"
+                    << benchmarkFrame + ViewerCaptureFrames - 1 << " (pause_<frame>.ppm)" << std::endl;
+            }
+            // Paused: the walk holds (each paused frame is added back), the
+            // run is extended by as much; N lets one frame through.
+            if (routePaused && benchmarkStarted && benchmarkReady && !step) ++routePausedFrames;
+            if (routePaused)
+                simulation.SetFlagOverlay(true, "PAUSED  -  P resume, N step, C capture 10 frames");
+            else if (!flagButton)   // the hint only while it can be used (not in captures)
+                simulation.SetFlagOverlay(focused, "P pause, C capture 10 frames");
+        }
         // A route walk moves the camera itself, from the frame W would go
         // down, routeSpeed / 60 metres per frame (see GameBenchmarkOptions).
         std::optional<::Engine::Components::Camera::Pose> routePose;
         if (benchmarkRoute)
         {
-            const uint64_t moveStart = uint64_t(benchmark->warmup) + 8u;
+            const uint64_t moveStart = uint64_t(benchmark->warmup) + 8u + routePausedFrames;
             const uint64_t walked = benchmarkStarted && benchmarkReady && benchmarkFrame > moveStart
                 ? std::min<uint64_t>(benchmarkFrame - moveStart,
                     benchmark->driveForwardFrames ? benchmark->driveForwardFrames : UINT64_MAX) : 0u;
@@ -1668,7 +1726,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         if (width && height)
             renderLoop.Render(width, height, std::move(tick));
         if (benchmarkStarted && benchmarkFrame >
-            uint64_t(benchmark->warmup) + benchmark->frames)
+            uint64_t(benchmark->warmup) + benchmark->frames + routePausedFrames)
             PostQuitMessage(0);
     };
 

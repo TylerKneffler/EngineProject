@@ -25,7 +25,14 @@ enum class SceneRenderMode
     // Ground cover check: terrain renders red, everything drawn on it
     // (grass, shrubs, trees, props) green. Where foliage should hide the
     // ground, red showing through is bare terrain.
-    Coverage = 6
+    Coverage = 6,
+    // Detail levels in flat colours: instanced LOD0 blue, LOD1 red, LOD2 or
+    // impostor green; terrain chunks by level the same way (level 3 yellow),
+    // distant nodes cyan to navy by size; everything else grey. A dithered
+    // band between two levels resolves (TAA) to their mix: blue to red reads
+    // purple, red to green yellow, so each switch shows as a coloured ring
+    // around the camera that moves with it.
+    Levels = 7
 };
 
 enum class SceneDimension
@@ -306,6 +313,16 @@ struct SceneSettings
     // flying, so each tree swapped LOD in one step, at its own moment: the
     // forest flickered (2026-11-26). 0 keeps the fixed bands.
     float lodTransitionSeconds = .5f;
+    // Width of every distance-driven detail transition as a share of its
+    // switch distance (user, 2026-11-27: "two loaded and transitioning based
+    // on the distance"): a tree's bands dissolve over this share of the
+    // switch distance centred on it (0.12: 282-318 m at a 300 m switch), a
+    // terrain chunk's old and new mesh cross-fade over this share of the
+    // level's bound as the camera moves on, the distant terrain's node sets
+    // over this share of the nearest changed node's split distance. The
+    // fades depend on the camera's distance only: a still camera holds them
+    // and turning back runs them back, so none can flicker.
+    float lodTransitionFraction = .12f;
 
     // Editor-only debug overlays for portals, matrix links, and warp volumes.
     bool portalDebugVisuals = false;

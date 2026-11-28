@@ -23,7 +23,10 @@
 #include <limits>
 #include <cmath>
 #include <future>
+#include "Core/Components/Terrain/TerrainEvents.h"
+#include <cstdio>
 #include <mutex>
+#include <set>
 #include <optional>
 #include <unordered_set>
 #include "Core/Graphics/IGraphicsProvider.h"
@@ -109,11 +112,12 @@ struct TerrainObjectLayer::PrefabInstances
     std::string sourceProbeCursor;
     std::map<std::string,Source> sourceProbeResults;
     std::map<std::string,ObjectLods> lods;
-    float viewDistance=0, lod1Distance=0, lod2Distance=0, lodHysteresis=0;
+    float viewDistance=0, lod1Distance=0, lod2Distance=0, lodHysteresis=0, lodReferenceHeight=0;
     bool screenLodSelection=false, distanceLodOverride=false;
     float screenLod1Pixels=0, screenLod2Pixels=0, screenLodHysteresis=0;
     float shadowDistance=0, shadowFadeWidth=0, farShadowDistance=0;
     int shadowLod=0, handoverRole=0, forcedLodBand=-1;
+    bool layerLodDistances=false;
     float forcedLodDistance=0;
     bool suppressRendering=false, suppressColliders=false;
     bool HasSameConfiguration(const TerrainObjectLayer& layer) const
@@ -122,6 +126,7 @@ struct TerrainObjectLayer::PrefabInstances
             suppressColliders==layer.suppressPrefabColliders &&
             viewDistance==layer.viewDistance && lod1Distance==layer.lod1Distance &&
             lod2Distance==layer.lod2Distance && lodHysteresis==layer.lodHysteresis &&
+            lodReferenceHeight==layer.lodReferenceHeight &&
             screenLodSelection==layer.screenLodSelection &&
             distanceLodOverride==layer.distanceLodOverride &&
             screenLod1Pixels==layer.screenLod1Pixels &&
@@ -131,6 +136,7 @@ struct TerrainObjectLayer::PrefabInstances
             farShadowDistance==layer.farShadowDistance &&
             shadowFadeWidth==layer.GetShadowFadeWidth() && shadowLod==layer.shadowLod &&
             handoverRole==layer.handoverRole && forcedLodBand==layer.forcedLodBand &&
+            layerLodDistances==layer.layerLodDistances &&
             forcedLodDistance==layer.forcedLodDistance;
     }
     bool HasGeneratedObjects(const Engine::Scene::Scene& scene) const
@@ -143,6 +149,7 @@ struct TerrainObjectLayer::PrefabInstances
     {
         viewDistance=layer.viewDistance; lod1Distance=layer.lod1Distance;
         lod2Distance=layer.lod2Distance; lodHysteresis=layer.lodHysteresis;
+        lodReferenceHeight=layer.lodReferenceHeight;
         screenLodSelection=layer.screenLodSelection;
         distanceLodOverride=layer.distanceLodOverride;
         screenLod1Pixels=layer.screenLod1Pixels;
@@ -153,6 +160,7 @@ struct TerrainObjectLayer::PrefabInstances
         shadowFadeWidth=layer.GetShadowFadeWidth(); shadowLod=layer.shadowLod;
         handoverRole=layer.handoverRole;
         forcedLodBand=layer.forcedLodBand; forcedLodDistance=layer.forcedLodDistance;
+        layerLodDistances=layer.layerLodDistances;
         suppressRendering=layer.suppressPrefabRendering;
         suppressColliders=layer.suppressPrefabColliders;
     }
@@ -1065,8 +1073,45 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
         if (shadowChain.size()>3) shadowChain={shadowChain.front(),shadowChain[1],shadowChain.back()};
         // What the per-layer instance data ends with once both chains ran.
         const int sharedMaximumLod=int(std::max(chain.size(),shadowChain.size()))-1;
-        const auto distances=GetObjectLodDistances(asset,chain.size());
-        const auto shadowDistances=GetObjectLodDistances(asset,shadowChain.size());
+        // LOD0's height above its origin, for lodReferenceHeight: from the
+        // prototype's own meshes (their vertices, placed by their parts'
+        // transforms), measured once per asset; 0 while the prototype loads.
+        float assetHeight=0.f;
+        if (lodReferenceHeight>0.f)
+        {
+            static std::mutex heightMutex;
+            static std::map<std::string,float> heights;
+            {
+                std::lock_guard lock(heightMutex);
+                if (const auto found=heights.find(chain.front()); found!=heights.end()) assetHeight=found->second;
+            }
+            if (assetHeight<=0.f)
+                if (auto* lodRoot=definition(chain.front()))
+                {
+                    for (auto* original:lodRoot->GetComponentsInChildren<Mesh>())
+                    {
+                        if (!original->Owner->IsEnabledInHierarchy()) continue;
+                        const auto part=original->Owner->transform.GetWorldMatrix();
+                        for (const auto& vertex:original->GetVertices())
+                            assetHeight=std::max(assetHeight,
+                                (part*glm::vec4(vertex.pos[0],vertex.pos[1],vertex.pos[2],1.f)).y);
+                    }
+                    if (assetHeight>0.f)
+                    {
+                        std::lock_guard lock(heightMutex);
+                        heights[chain.front()]=assetHeight;
+                        if (std::getenv("ENGINE_LOD_HEIGHT_LOG"))
+                            std::printf("[LodHeight] %s %.1f m, distances x%.2f\n",asset.c_str(),assetHeight,
+                                std::clamp(assetHeight/lodReferenceHeight,.2f,1.f));
+                    }
+                }
+        }
+        const auto distances=GetDrawLodDistances(asset,chain.size(),assetHeight);
+        {
+            std::lock_guard lock(TerrainEvents::drawDistanceMutex);
+            TerrainEvents::drawDistances[asset]=distances;
+        }
+        const auto shadowDistances=GetDrawLodDistances(asset,shadowChain.size(),assetHeight);
         size_t partIndex = 0;
         bool processedPart = false;
         bool moreParts = false;

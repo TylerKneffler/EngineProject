@@ -39,6 +39,17 @@ Usage: python tools/bake_octahedral_impostors.py [--only Name] [--grid 8] [--fra
 """
 from __future__ import annotations
 
+# Brightness of the baked views against the LOD1 meshes they replace: at one
+# distance the impostors came out ~8 % brighter than LOD1 (mean luma 0.352 vs
+# 0.326 at the ForestWall treeline, 2026-11-27), which read as the forest
+# changing colour at the switch. Written into each impostor material's
+# baseColor, so it is tunable in the editor.
+IMPOSTOR_TINT = 0.92
+# Brightness kept deep inside the crown (the occlusion term's floor). At 0.42
+# the impostors came out flat and bright next to LOD1, whose crowns are dark
+# inside from the sun's real self-shadowing (contrast 0.47 vs 0.76, foliage 19 %
+# brighter at ForestWall with fixed exposure, 2026-11-27).
+OCCLUSION_FLOOR = 0.15
 import argparse
 import json
 import math
@@ -188,7 +199,8 @@ def bake(prefab: Path, grid: int, frame: int):
             relative = (position - center) / half
             depth_in_crown = np.linalg.norm(relative, axis=-1)
             height = np.clip((position[..., 1] - lo[1]) / max(hi[1] - lo[1], 1e-3), 0, 1)
-            occlusion = (0.42 + 0.58 * np.clip((depth_in_crown - 0.25) / 0.7, 0, 1) ** 0.8) * \
+            occlusion = (OCCLUSION_FLOOR + (1.0 - OCCLUSION_FLOOR) *
+                         np.clip((depth_in_crown - 0.25) / 0.7, 0, 1) ** 0.8) * \
                 (0.72 + 0.28 * height)
             rounded = relative / np.maximum(depth_in_crown[..., None], 1e-6)
             n = wa.normalize(n * 0.55 + rounded * 0.45)
@@ -228,13 +240,19 @@ def bake(prefab: Path, grid: int, frame: int):
     wa.write_png(normal_png, nfill * 0.5 + 0.5)
     family = prefab.parent.name
     textures = wa.ASSETS / "Models" / "Woodland" / family / "Textures"
-    color_asset = wa.cook(color_png, textures / f"{name}_Octa_Color.ktx2", "color", alpha_cutoff=cutoff)
+    # Alpha stays each texel's covered share at every mip (--alpha-fill):
+    # the impostor shader tests it with hashed alpha as the leaves do, so its
+    # coverage is LOD0's at every distance and a crown's gaps stay gaps. The
+    # coverage-preserving rescale made far crowns a solid core (user,
+    # 2026-11-27: ground visible through the trees hid at the impostor switch).
+    color_asset = wa.cook(color_png, textures / f"{name}_Octa_Color.ktx2", "color", alpha_cutoff=cutoff,
+                          alpha_fill=True)
     normal_asset = wa.cook(normal_png, textures / f"{name}_Octa_Normal.ktx2", "normal")
     write_mesh(wa.ASSETS / impostor_mesh.removeprefix("Assets/"), center, radius, grid)
     material_path = wa.ROOT / impostor_material
     material = json.loads(material_path.read_text(encoding="utf-8"))
     material.update(baseColorTexture=wa.asset_path(color_asset), normalTexture=wa.asset_path(normal_asset),
-                    baseColor=[1, 1, 1], useVertexColors=False, alphaMode="Mask", alphaCutoff=cutoff,
+                    baseColor=[IMPOSTOR_TINT] * 3, useVertexColors=False, alphaMode="Mask", alphaCutoff=cutoff,
                     normalScale=1.0, doubleSided=True, impostorBillboard=True)
     material_path.write_text(json.dumps(material, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"{name}: {grid}x{grid} views of {frame} px, radius {radius:.2f} m, cutoff {cutoff} "

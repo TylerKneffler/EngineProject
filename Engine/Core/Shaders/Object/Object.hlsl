@@ -469,6 +469,16 @@ float HandoverProgress(ObjectData data, float3 worldPosition, float fallback)
     const uint value = (data.handoverCells[index / 40u][(index / 10u) % 4u] >> ((index % 10u) * 3u)) & 7u;
     return value == 7u ? fallback : (float)value / 6.0;
 }
+// Per-placement switch distance jitter, as a share (see VSMain). Keep in
+// step with InstanceCull.hlsl and SceneRendering.cpp InstanceLodJitter.
+#define InstanceLodJitter 0.08
+float InstanceLodJitterHash(float3 root)
+{
+    const float3 cell = floor(root * 4.0);
+    return frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+
 void VSMain(
     float3 pos : POSITION,
     float3 normal : NORMAL,
@@ -576,15 +586,17 @@ void VSMain(
         }
     }
     // Terrain geomorph (VolumeTerrain ApplyGeomorphTargets): a volume chunk's
-    // vertex moves to the next coarser level's surface over the last 30 % of
-    // its level's range, so the level swap happens between matching shapes.
+    // vertex moves to the next coarser level's surface over 60-88 % of its
+    // level's range, so the level swap happens between matching shapes.
     // uvChannels3.z: height to the coarse surface; .w: the switch distance
     // (negative: coarse surface faces down); uvChannels0.xy: coarse normal x, z.
     [branch] if (objectData.terrainSteep.w > 0.5 && uvChannels3.w != 0.0)
     {
         const float switchDistance = abs(uvChannels3.w);
         const float3 placed = mul(objectData.world, localPosition).xyz;
-        const float morph = smoothstep(switchDistance * 0.7, switchDistance * 0.97,
+        // Complete by 0.88 of the switch: the level swaps 10 % either side of
+        // it (VolumeTerrain::LevelAt hysteresis), finer at 0.9.
+        const float morph = smoothstep(switchDistance * 0.6, switchDistance * 0.88,
             length(placed - objectData.viewPositionAlphaCutoff.xyz));
         localPosition.y += uvChannels3.z * morph;
         const float coarseY = sqrt(saturate(1.0 - dot(uvChannels0.xy, uvChannels0.xy))) * sign(uvChannels3.w);
@@ -617,8 +629,14 @@ void VSMain(
     // divides the same way.
     if ((draw.drawFlags & 0x20000000u) != 0u && objectData.geometryFade.w >= 4.0)
     {
-        oInstanceLodDistance = length(mul(objectData.world, float4(grassRoot, 1.0)).xyz -
-            objectData.viewPositionAlphaCutoff.xyz);
+        const float3 placementRoot = mul(objectData.world, float4(grassRoot, 1.0)).xyz;
+        oInstanceLodDistance = length(placementRoot - objectData.viewPositionAlphaCutoff.xyz);
+        // Each placement switches at its own distance, up to InstanceLodJitter
+        // either side of the layer's (a hash of where it stands), so a
+        // forest's switches scatter through it instead of sweeping it as one
+        // front the eye follows (user, 2026-11-27). InstanceCull.hlsl and
+        // SceneRendering widen their tile tests by the same share.
+        oInstanceLodDistance *= 1.0 + InstanceLodJitter * (InstanceLodJitterHash(placementRoot) * 2.0 - 1.0);
         // 5 and 7 are the screen-coverage variants of 4 (instanced bands)
         // and 6 (ground cover with a detail level per placement).
         if ((objectData.geometryFade.w >= 4.5 && objectData.geometryFade.w < 5.5) ||
@@ -1407,7 +1425,19 @@ float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias
     [branch] if ((uint)data.materialParams.w & 32u)
     {
         float4 color = baseColorMap.SampleBias(materialSampler, sourceUv, alphaBias);
-        clip(color.a * alphaMultiplier - data.viewPositionAlphaCutoff.w);
+        // Octahedral impostors (atlases cooked with --alpha-fill, alpha the
+        // covered share): the leaves' hashed threshold, so a crown covers
+        // what its mesh does at any distance and its gaps stay gaps. A hard
+        // cutoff turned every partly covered texel solid (user, 2026-11-27:
+        // ground seen through the trees hid at the impostor switch).
+        const float threshold = ((uint)data.materialParams.w & 1024u) != 0u
+            ? max(AlphaCoverageThreshold(sourceUv, ddx(sourceUv), ddy(sourceUv)), 0.02)
+            : data.viewPositionAlphaCutoff.w;
+        clip(color.a * alphaMultiplier - threshold);
+        // A surviving impostor pixel is wholly covered: its alpha was the
+        // covered share, which shading must not read as thin or translucent
+        // leaf (faint pixels lit pale: far forests looked frosted).
+        if (((uint)data.materialParams.w & 1024u) != 0u) color.a = 1.0;
         // Only surviving pixels fetch a separate color mip when needed.
         [branch] if (textureBias != alphaBias)
             color.rgb = baseColorMap.SampleBias(materialSampler, sourceUv, textureBias).rgb;
@@ -2828,15 +2858,15 @@ float HandoverThreshold(float2 screenPosition, float frame)
     return frac(52.9829189 * frac(0.06711056 * p.x + 0.00583715 * p.y) + frame * 0.61803399);
 }
 
-// Half-width of the dissolve at an instanced LOD switch distance: the fixed
-// band, or wider while the camera moves (extra: half the distance it covers
-// in SceneSettings::lodTransitionSeconds, ObjectData skinParams.w), capped at
-// 12 % of the switch distance (at a quarter, the ring of forest between two
-// levels held ~9,000 trees mid-dissolve seen from a hill crest at 100 m/s).
-// Must match InstanceCull.hlsl.
-float InstanceLodFadeWidth(float switchDistance, float extra)
+// Half-width of the dissolve at an instanced LOD switch distance: half of
+// SceneSettings::lodTransitionFraction (ObjectData skinParams.w) of the
+// switch distance, so both levels draw across that share of it centred on
+// the switch, whatever the camera's speed. Must match InstanceCull.hlsl.
+// packed: integer part the half-width the camera's speed asks for (metres),
+// fraction the band's share of the switch distance; the larger wins.
+float InstanceLodFadeWidth(float switchDistance, float packed)
 {
-    return max(clamp(switchDistance * 0.04, 0.5, 6.0), min(extra, switchDistance * 0.12));
+    return clamp(max(switchDistance * frac(packed) * 0.5, floor(packed)), 0.5, switchDistance * 0.5);
 }
 
 // A fixed threshold per screen pixel for complementary dissolves (LOD bands,
@@ -2953,7 +2983,9 @@ void ApplyGeometryFade(ObjectData data, float3 worldPosition, float2 screenPosit
         // its pixels and looked thinned; a ring of forest did at once from a
         // hill crest (user, 2026-11-27). Ground cover keeps the even split
         // (its levels match and it is the larger pixel cost).
-        const bool overlap=data.geometryFade.w>=4.0 && data.geometryFade.w<5.5;
+        // Ground cover overlaps too (user, 2026-11-27: bushes faded out and
+        // back in at a switch instead of the new level covering first).
+        const bool overlap=true;
         const float firstOut=overlap ? saturate(2.0*first-1.0):first, firstIn=overlap ? saturate(2.0*first):first;
         const float secondOut=overlap ? saturate(2.0*second-1.0):second, secondIn=overlap ? saturate(2.0*second):second;
         if(lod==0) data.geometryFade=float4(0,(1-firstOut)*visibility,0,1);
@@ -3047,7 +3079,16 @@ float4 PSShadowMain(
         if (flags & 1u)
             alpha *= baseColorMap.SampleBias(materialSampler, baseUv, AlphaLodBias(objectData, worldPos)).a *
                 objectData.pmxTextureTint.a;
-        clip(alpha - objectData.viewPositionAlphaCutoff.w);
+        // Impostors: the same hashed threshold as their colour pass
+        // (SampleObjectBaseColor). This shader is also the foliage coverage
+        // depth pass, whose pixels the depth-equal colour pass then shades:
+        // a hard cutoff here kept pixels the hashed colour test dropped, so
+        // nothing painted them and the clear colour showed as white rims
+        // round every mid and far tree (user, 2026-11-27).
+        const float threshold = (flags & 1024u) != 0u
+            ? max(AlphaCoverageThreshold(baseUv, baseUvDx, baseUvDy), 0.02)
+            : objectData.viewPositionAlphaCutoff.w;
+        clip(alpha - threshold);
         ApplyMaskedAlphaTransmission(objectData, baseUv, baseUvDx, baseUvDy, edgeFade);
     }
     return 0.0;
@@ -3100,6 +3141,33 @@ float4 PerformanceHeatColor(ObjectData data, float3 worldPos, float3 normal,
 {
     if (IsTriangleDraw(data))
         return float4(TriangleColor(data, worldPos, normal, frontFace), alpha);
+    // Levels mode (SceneRenderMode::Levels, morphParams.z -150): flat colour
+    // by level, so a dithered band between two levels resolves to their mix
+    // (blue to red: purple). Instanced bands carry their level in
+    // geometryFade.x (4, 5) or the draw flags (ground cover); terrain in
+    // terrainTrailReserved.w (20 + level, PrepareTerrainMaterial).
+    [branch] if (data.morphParams.z > -150.5 && data.morphParams.z < -149.5)
+    {
+        int level = -1;
+        if (data.geometryFade.w >= 4.0 && data.geometryFade.w < 5.5) level = (int)data.geometryFade.x;
+        else if (data.geometryFade.w >= 2.0) level = (int)((draw.drawFlags >> 21u) & 3u);
+        else if (data.terrainTrailReserved.w >= 19.5)
+        {
+            // Terrain: the grey ramp of the terrain pass (level 9: cell height mesh).
+            const int terrainLevel = (int)round(data.terrainTrailReserved.w - 20.0);
+            const float3 grey = terrainLevel == 9 ? float3(0.6, 0.6, 0.6)
+                : terrainLevel <= 3 ? float3(0.2, 0.2, 0.2) + 0.25 * terrainLevel
+                : lerp(float3(0.5, 0.9, 1.0), float3(0.05, 0.1, 0.6), saturate((terrainLevel - 10) / 6.0));
+            return float4(grey * (0.55 + 0.45 * saturate(normalize(normal).y)), alpha);
+        }
+        float3 color = level == 0 ? float3(0.1, 0.2, 1.0) : level == 1 ? float3(1.0, 0.1, 0.05)
+            : level == 2 ? float3(0.1, 0.9, 0.2) : level == 3 ? float3(1.0, 0.85, 0.05)
+            : level >= 10 ? lerp(float3(0.5, 0.9, 1.0), float3(0.05, 0.1, 0.6), saturate((level - 10) / 6.0))
+            : float3(0.5, 0.5, 0.5);
+        const float3 nn = normalize(frontFace ? normal : -normal);
+        const float3 vv = normalize(data.viewPositionAlphaCutoff.xyz - worldPos);
+        return float4(color * (0.5 + 0.5 * saturate(abs(dot(nn, vv)))), alpha);
+    }
     // Cold-to-hot ramp: blue, cyan, green, yellow, red at quarter steps.
     // Keep in sync with the legend swatch in EditToolsViewTemplate.cpp.
     float heat = saturate(-data.morphParams.z - 1.0);
@@ -3188,7 +3256,13 @@ float4 PSFoliageMain(
             objectData.pmxTextureTint;
     if (flags & 32u)
     {
-        clip(base.a - objectData.viewPositionAlphaCutoff.w);
+        // Impostors (octahedral atlases cooked with --alpha-fill): alpha is
+        // the covered share, tested with the leaves' hashed threshold, so
+        // the crown covers what its mesh does at any distance.
+        if (((uint)objectData.materialParams.w & 1024u) != 0u)
+            clip(base.a - max(AlphaCoverageThreshold(uv, uvDx, uvDy), 0.02));
+        else
+            clip(base.a - objectData.viewPositionAlphaCutoff.w);
         ApplyMaskedAlphaTransmission(objectData, uv, uvDx, uvDy, edgeFade);
     }
     if (IsPerformanceHeatDraw(objectData))
@@ -3290,7 +3364,13 @@ float4 PSGrassMain(
             objectData.pmxTextureTint;
     if (flags & 32u)
     {
-        clip(base.a - objectData.viewPositionAlphaCutoff.w);
+        // Impostors (octahedral atlases cooked with --alpha-fill): alpha is
+        // the covered share, tested with the leaves' hashed threshold, so
+        // the crown covers what its mesh does at any distance.
+        if (((uint)objectData.materialParams.w & 1024u) != 0u)
+            clip(base.a - max(AlphaCoverageThreshold(uv, uvDx, uvDy), 0.02));
+        else
+            clip(base.a - objectData.viewPositionAlphaCutoff.w);
         ApplyMaskedAlphaTransmission(objectData, uv, uvDx, uvDy, edgeFade);
     }
     if (IsPerformanceHeatDraw(objectData))
@@ -3475,14 +3555,16 @@ float4 ObjectSurfacePS(
     g_triangleObject = (draw.drawFlags & 0x13080000u) != 0u ? objectIndex : draw.objectIndex;
     ObjectData objectData = objects[g_triangleObject];
     // Terrain level debug view (ENGINE_TERRAIN_LEVEL_DEBUG=1): volume chunk
-    // levels 0-3 red, orange, yellow, green; distant nodes by size, light to
-    // dark blue; cell height meshes (9) grey. Shaded only by the normal.
+    // levels 0-3 a grey ramp, dark to light (the Levels render mode colours
+    // instanced LODs blue, red, green: terrain stays apart from the trees,
+    // and a chunk cross-fade reads as the grey between its two levels);
+    // distant nodes by size, light to dark blue; cell height meshes (9)
+    // mid grey. Shaded only by the normal.
     [branch] if (objectData.terrainTrailReserved.w >= 19.5)
     {
         const int level = (int)round(objectData.terrainTrailReserved.w - 20.0);
         float3 color = level == 9 ? float3(0.6, 0.6, 0.6)
-            : level == 0 ? float3(0.9, 0.1, 0.1) : level == 1 ? float3(0.95, 0.5, 0.1)
-            : level == 2 ? float3(0.95, 0.9, 0.1) : level == 3 ? float3(0.2, 0.8, 0.2)
+            : level >= 0 && level <= 3 ? float3(0.2, 0.2, 0.2) + 0.25 * level
             : lerp(float3(0.5, 0.9, 1.0), float3(0.05, 0.1, 0.6), saturate((level - 10) / 6.0));
         color *= 0.55 + 0.45 * saturate(normalize(normal).y);
         return float4(color, 1.0);

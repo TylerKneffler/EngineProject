@@ -65,6 +65,7 @@ public:
     struct Settings
     {
         float viewDistance = 18.f, lod1Distance = 8.f, lod2Distance = 13.f, lodHysteresis = .75f;
+        float lodReferenceHeight = 0.f;
         bool screenLodSelection = false;
         float screenLod1Pixels = 300.f, screenLod2Pixels = 80.f;
         float shadowDistance = 8.f, farShadowDistance = 0.f, shadowFadeWidth = 1.f;
@@ -90,6 +91,7 @@ public:
         {
             return viewDistance == o.viewDistance && lod1Distance == o.lod1Distance &&
                 lod2Distance == o.lod2Distance && lodHysteresis == o.lodHysteresis &&
+                lodReferenceHeight == o.lodReferenceHeight &&
                 screenLodSelection == o.screenLodSelection && screenLod1Pixels == o.screenLod1Pixels &&
                 screenLod2Pixels == o.screenLod2Pixels && shadowDistance == o.shadowDistance &&
                 farShadowDistance == o.farShadowDistance && shadowFadeWidth == o.shadowFadeWidth &&
@@ -106,6 +108,13 @@ public:
     float lod1Distance = 8.f;
     float lod2Distance = 13.f;
     float lodHysteresis = .75f;
+    // Switch distances are for an object this tall (m): a shorter one's LOD
+    // and impostor switches come proportionally closer (down to a fifth), so
+    // each switches at about the same size on screen. A small tree's mesh
+    // levels thin to a few pixels where a big tree's are still solid, so at
+    // one shared distance it vanished at the impostor switch and grew back
+    // closer (LOD test lanes, 2026-11-27). 0: one distance for all.
+    float lodReferenceHeight = 0.f;
     bool screenLodSelection = false;
     bool distanceLodOverride = false;
     // Warp instance vertices across the sampled ground plane while retaining
@@ -183,6 +192,19 @@ public:
     std::vector<std::string> GetObjectShadowLodMeshes(
         const std::string& asset, const std::vector<std::string>& visibleMeshes) const;
     std::vector<float> GetObjectLodDistances(const std::string& asset, size_t lodCount) const;
+    // The distances the batches are drawn with: GetObjectLodDistances, unless
+    // the scene's settings for this layer apply (layerLodDistances), whose
+    // lod1Distance / lod2Distance then win over the per-asset distances baked
+    // into the object archive.
+    // assetHeight: the asset's LOD0 height (m), for lodReferenceHeight (0: unknown).
+    std::vector<float> GetDrawLodDistances(const std::string& asset, size_t lodCount,
+        float assetHeight = 0.f) const;
+    // Set while the scene's object layer settings (TerrainManager) apply to
+    // this layer: its lod1Distance / lod2Distance are what the editor shows
+    // and tunes, so they decide the switches (GetDrawLodDistances). The
+    // baked per-asset distances overrode them and the layer sliders moved
+    // nothing (2026-11-27). Not serialized.
+    bool layerLodDistances = false;
 
     struct PreparedPlacement { uint32_t index=0; Mesh::InstanceTransform transform{}; };
     struct PreparedTile
