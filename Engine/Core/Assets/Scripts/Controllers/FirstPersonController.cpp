@@ -99,6 +99,21 @@ void FirstPersonController::Update()
     const SHORT leftMouseState = Engine::Core::ReadNativeKeyState(VK_LBUTTON);
     const bool leftMouseDown = (leftMouseState & 0x8000) != 0;
     const bool leftMousePressed = (leftMouseState & 0x0001) != 0;
+    if (pointerReleased && focused)
+    {
+        // A UI has the pointer: no look, keys still move.
+        if (m_cursorLocked) SetCursorLock(false);
+        m_wasPointerReleased = true;
+        m_leftMouseWasDown = leftMouseDown;
+        UpdateMovement(dt);
+        return;
+    }
+    if (m_wasPointerReleased)
+    {
+        m_wasPointerReleased = false;
+        m_inputSuspended = false;
+        SetCursorLock(lockCursor && focused);
+    }
     if (!focused || IsKeyDown(VK_ESCAPE))
     {
         m_inputSuspended = true;

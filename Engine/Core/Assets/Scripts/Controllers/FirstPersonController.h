@@ -26,6 +26,9 @@ public:
 
     PROPERTY(Inspector, EditAnywhere, Category = "Movement")
     bool lockCursor = true;
+    // Set by an on-screen panel (LodReviewPanel): frees the cursor for the UI
+    // and stops mouse-look; the keys still move. Not serialized.
+    bool pointerReleased = false;
 
     // Free flight for exploring large maps: no gravity, Space climbs, Shift
     // descends, Ctrl boosts by sprintMultiplier. Velocity eases toward the
@@ -46,8 +49,10 @@ public:
     void Start() override;
     void Update() override;
     void Disabled() override;
+    bool WaitsForWorld() const override { return true; }
 
 private:
+    bool m_wasPointerReleased = false;
     void UpdateLook();
     void UpdateMovement(float deltaTime);
     void SetCursorLock(bool locked);
