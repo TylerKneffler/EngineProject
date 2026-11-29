@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <Scene xmlns:components="urn:engine-components" version="1">
-  <settings dimension="0" showGrid="false" gridHalfSize="10" gridCellSize="1" gridOpacity="0.40000000596046448" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="Assets/Textures/Skyboxes/editor-default-sky.png" hdriLightingEnabled="true" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" textureLodEnabled="false" textureLodNearDistance="12" textureLodFarDistance="48" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="-0.75" bloomEnabled="true" bloomIntensity="0.039999999105930328" colorGradingEnabled="true" gradingBalance="0" gradingContrast="1" gradingSaturation="1.1000000238418579" sunDiscEnabled="true" sunDiscAngularDiameter="0.80000001192092896" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="false" prefabBuildBudgetMs="1.5" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" portalDebugVisuals="false" sceneCameraWarpLookThrough="false" portalDebugWireframe="false" portalDebugTintRemoteView="true" portalDebugOverlayAlpha="0.44999998807907104" portalRecursionDepth="2" portalConnectionRepeatLimit="2" portalMaxViewsPerFrame="24">
+  <settings dimension="0" showGrid="false" gridHalfSize="10" gridCellSize="1" gridOpacity="0.40000000596046448" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="Assets/Textures/Skyboxes/editor-default-sky.png" hdriLightingEnabled="true" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" textureLodEnabled="false" textureLodNearDistance="12" textureLodFarDistance="48" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="-0.75" bloomEnabled="true" bloomIntensity="0.039999999105930328" colorGradingEnabled="true" gradingBalance="0" gradingContrast="1" gradingSaturation="1.1000000238418579" sunDiscEnabled="true" sunDiscAngularDiameter="0.80000001192092896" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="false" prefabBuildBudgetMs="1.5" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" waitForWorldBeforePlay="true" portalDebugVisuals="false" sceneCameraWarpLookThrough="false" portalDebugWireframe="false" portalDebugTintRemoteView="true" portalDebugOverlayAlpha="0.44999998807907104" portalRecursionDepth="2" portalConnectionRepeatLimit="2" portalMaxViewsPerFrame="24">
     <graphicsQuality preset="0" geometry="-1" vegetation="-1" viewDistance="-1" texture="-1" material="-1" shadows="-1" renderScale="-1" />
     <gridColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</gridColor>
     <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
@@ -42,6 +42,77 @@
           <RigidBody.initialAngularVelocity _arrayEncoding="spaceSeparatedNumbers">0 0 0</RigidBody.initialAngularVelocity>
           <RigidBody.frictionBehaviors _arrayEncoding="spaceSeparatedNumbers"></RigidBody.frictionBehaviors>
         </components:RigidBody>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Path camera FlightTourLow" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-368 156 -1032</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-363 156 -990</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="FlightTourLow" PathCamera.speed="25" PathCamera.lookAhead="150" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="false" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Path camera FlightTour" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-368 156 -1032</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-363 156 -990</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="FlightTour" PathCamera.speed="60" PathCamera.lookAhead="150" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="false" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Path camera ForestTrailWalk" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 10</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="ForestTrailWalk" PathCamera.speed="3" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="1.7000000476837158" PathCamera.fixedFrameStep="false" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Path camera MeadowTrailWalk" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 10</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="MeadowTrailWalk" PathCamera.speed="3" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="1.7000000476837158" PathCamera.fixedFrameStep="false" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Performance overlay" enabled="false">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:PerformanceOverlayView />
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
@@ -108,7 +179,7 @@
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Camera Camera.active="true" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
           <Camera.target _arrayEncoding="spaceSeparatedNumbers">-36.696998596191406 -26.400999069213867 -203.17999267578125</Camera.target>
           <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
         </components:Camera>
@@ -49289,7 +49360,7 @@
       </transform>
       <components>
         <components:Mesh Mesh.file="Assets/Mesh/plane.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
-        <components:Material Material.useVertexColors="false" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.baseColorAlpha="0.81999999284744263" Material.baseColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Blend" Material.alphaCutoff="0" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.impostorBillboard="false" Material.triplanarScale="0" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.doubleSided="false" Material.shaderUsesTime="true" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="false" Material.unlit="false" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="0.059999998658895493" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="0.5" Material.occlusionStrength="1" Material.reflectionStrength="0" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.baseColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="Engine/Core/Assets/Materials/Water/LakeWater.material" Material.shader="Assets/Shaders/Water.hlsl" Material.sphereTexture="" Material.toonTexture="" Material.baseColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+        <components:Material Material.useVertexColors="false" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.baseColorAlpha="0.81999999284744263" Material.baseColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Blend" Material.alphaCutoff="0" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.doubleSided="false" Material.shaderUsesTime="true" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="false" Material.unlit="false" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="0.059999998658895493" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="0.5" Material.occlusionStrength="1" Material.reflectionStrength="0" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.baseColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="Engine/Core/Assets/Materials/Water/LakeWater.material" Material.shader="Assets/Shaders/Water.hlsl" Material.sphereTexture="" Material.toonTexture="" Material.baseColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
           <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.012000000104308128 0.054999999701976776 0.064999997615814209</Material.diffuse>
           <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.ambient>
           <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
@@ -49312,7 +49383,7 @@
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:TerrainManager TerrainManager.cellsX="32" TerrainManager.cellsY="32" TerrainManager.cellWidth="4" TerrainManager.cellDepth="4" TerrainManager.loadedRadius="3" TerrainManager.unloadMarginCells="1" TerrainManager.editorRadius="3" TerrainManager.farRadius="32" TerrainManager.lod2Radius="2" TerrainManager.lod4Radius="3" TerrainManager.maxLodChangesPerUpdate="4" TerrainManager.maxLoadsPerUpdate="6" TerrainManager.maxUnloadsPerUpdate="4" TerrainManager.asyncStreaming="true" TerrainManager.prefetchAdjacentCells="true" TerrainManager.proceduralOakMeadow="false" TerrainManager.maxPreparedCells="4" TerrainManager.maxUploadsPerUpdate="4" TerrainManager.farVolumeDetail="2" TerrainManager.farVolumeStepMetres="32" TerrainManager.farVolumeInstallMilliseconds="1.5" TerrainManager.virtualTexture="false" TerrainManager.distantGrass="true" TerrainManager.virtualTextureLevels="6" TerrainManager.virtualTextureResolution="2048" TerrainManager.virtualTextureTexelMillimetres="4" TerrainManager.farObjectRadius="64" TerrainManager.maxCommitMilliseconds="2" TerrainManager.farObjectBlockCells="8" TerrainManager.farObjectMeshes="true" TerrainManager.nearObjectBlockCells="2" TerrainManager.volumeSampleSpacing="2" TerrainManager.volumeLod1Distance="160" TerrainManager.volumeLod2Distance="320" TerrainManager.volumeLod3Distance="640" TerrainManager.volumeFixedEdges="true" TerrainManager.volumeSteepLayer="4" TerrainManager.farObjectProjectLayer="Trees" TerrainManager.farClusterDistance="3000" TerrainManager.farCanopyDistance="2200" TerrainManager.farClusterSize="40" TerrainManager.farClusterMinimumTrees="5" TerrainManager.batchFarCells="true" TerrainManager.fastRuntimeLighting="true" TerrainManager.longRangeShadows="true" TerrainManager.longRangeShadowSoftness="1.5" TerrainManager.stochasticTerrainVariation="true" TerrainManager.terrainMacroColorEnabled="true" TerrainManager.macroColorMap="true" TerrainManager.macroColorNear="256" TerrainManager.macroColorFar="640" TerrainManager.canopyRelief="0.60000002384185791" TerrainManager.paintResolution="0" TerrainManager.reliefMapping="true" TerrainManager.reliefShadows="false" TerrainManager.measurementGrid="false" TerrainManager.generateColliders="true" TerrainManager.streamCollidersByDistance="true" TerrainManager.manageAuthoredCellColliders="false" TerrainManager.streamedPrefabPath="" TerrainManager.reuseStreamedPrefabCells="false" TerrainManager.streamedPrefabCellName="Terrain Cell" TerrainManager.streamedPrefabHalfExtent="0" TerrainManager.streamedPrefabRadius="1" TerrainManager.colliderActivationDistance="1" TerrainManager.cpuBudgetMiB="512" TerrainManager.gpuBudgetMiB="256" TerrainManager.cacheBudgetMiB="1024" TerrainManager.viewerObjectName="Landscape Explorer" TerrainManager.cellDataDirectory="Engine/Core/Assets/TerrainData/Landscape" TerrainManager.objectArchive="Assets/TerrainData/Landscape/world.objects" TerrainManager.heightArchive="Assets/TerrainData/Landscape/world.heights" TerrainManager.paintArchive="Assets/TerrainData/Landscape/world.paint" TerrainManager.cacheDirectory=".local/cache/landscape_demo" TerrainManager.defaultPaintLayer="2" TerrainManager.layerRepeatMetres="2" TerrainManager.archiveFarTerrain="true" TerrainManager.archiveColorBrightness="0.85000002384185791" TerrainManager.steepMaterial="Assets/TerrainData/Sculpts/cliff_rock.material" TerrainManager.canopyCrownTable="Assets/Prefabs/Woodland/tree_crowns.json" TerrainManager.runtimeBakeDirectory="" TerrainManager.requireRuntimeBake="false" TerrainManager.cellDataGeneration="0">
+        <components:TerrainManager TerrainManager.cellsX="32" TerrainManager.cellsY="32" TerrainManager.cellWidth="4" TerrainManager.cellDepth="4" TerrainManager.loadedRadius="3" TerrainManager.unloadMarginCells="1" TerrainManager.editorRadius="3" TerrainManager.farRadius="32" TerrainManager.lod2Radius="2" TerrainManager.lod4Radius="3" TerrainManager.maxLodChangesPerUpdate="4" TerrainManager.maxLoadsPerUpdate="6" TerrainManager.maxUnloadsPerUpdate="4" TerrainManager.asyncStreaming="true" TerrainManager.prefetchAdjacentCells="true" TerrainManager.proceduralOakMeadow="false" TerrainManager.maxPreparedCells="4" TerrainManager.maxUploadsPerUpdate="4" TerrainManager.farVolumeDetail="2" TerrainManager.farVolumeStepMetres="32" TerrainManager.farVolumeInstallMilliseconds="1.5" TerrainManager.virtualTexture="false" TerrainManager.distantGrass="true" TerrainManager.virtualTextureLevels="6" TerrainManager.virtualTextureResolution="2048" TerrainManager.virtualTextureTexelMillimetres="4" TerrainManager.farObjectRadius="64" TerrainManager.maxCommitMilliseconds="2" TerrainManager.farObjectBlockCells="8" TerrainManager.farObjectMeshes="false" TerrainManager.nearObjectBlockCells="2" TerrainManager.volumeSampleSpacing="2" TerrainManager.volumeLod1Distance="160" TerrainManager.volumeLod2Distance="320" TerrainManager.volumeLod3Distance="640" TerrainManager.volumeFixedEdges="true" TerrainManager.volumeSteepLayer="4" TerrainManager.farObjectProjectLayer="Trees" TerrainManager.farCanopyDistance="2200" TerrainManager.batchFarCells="true" TerrainManager.fastRuntimeLighting="true" TerrainManager.longRangeShadows="true" TerrainManager.longRangeShadowSoftness="1.5" TerrainManager.stochasticTerrainVariation="true" TerrainManager.terrainMacroColorEnabled="true" TerrainManager.macroColorMap="true" TerrainManager.macroColorNear="256" TerrainManager.macroColorFar="640" TerrainManager.canopyRelief="0.60000002384185791" TerrainManager.paintResolution="0" TerrainManager.reliefMapping="true" TerrainManager.reliefShadows="false" TerrainManager.measurementGrid="false" TerrainManager.generateColliders="true" TerrainManager.streamCollidersByDistance="true" TerrainManager.manageAuthoredCellColliders="false" TerrainManager.streamedPrefabPath="" TerrainManager.reuseStreamedPrefabCells="false" TerrainManager.streamedPrefabCellName="Terrain Cell" TerrainManager.streamedPrefabHalfExtent="0" TerrainManager.streamedPrefabRadius="1" TerrainManager.colliderActivationDistance="1" TerrainManager.cpuBudgetMiB="512" TerrainManager.gpuBudgetMiB="256" TerrainManager.cacheBudgetMiB="1024" TerrainManager.viewerObjectName="Landscape Explorer" TerrainManager.viewerFollowsGameCamera="true" TerrainManager.cellDataDirectory="Engine/Core/Assets/TerrainData/Landscape" TerrainManager.objectArchive="Assets/TerrainData/Landscape/world.objects" TerrainManager.heightArchive="Assets/TerrainData/Landscape/world.heights" TerrainManager.paintArchive="Assets/TerrainData/Landscape/world.paint" TerrainManager.cacheDirectory=".local/cache/landscape_demo" TerrainManager.defaultPaintLayer="2" TerrainManager.layerRepeatMetres="2" TerrainManager.archiveFarTerrain="true" TerrainManager.archiveColorBrightness="0.85000002384185791" TerrainManager.steepMaterial="Assets/TerrainData/Sculpts/cliff_rock.material" TerrainManager.canopyCrownTable="Assets/Prefabs/Woodland/tree_crowns.json" TerrainManager.runtimeBakeDirectory="" TerrainManager.requireRuntimeBake="false" TerrainManager.cellDataGeneration="0">
           <TerrainManager.objectLayerNames>
             <item>Landscape forest</item>
             <item>Landscape forest edge</item>
@@ -49398,15 +49469,6 @@
           <TerrainManager.foliageFiles _arrayEncoding="spaceSeparatedNumbers"></TerrainManager.foliageFiles>
           <TerrainManager.objectFiles _arrayEncoding="spaceSeparatedNumbers"></TerrainManager.objectFiles>
           <TerrainManager.objectLayerCells _arrayEncoding="spaceSeparatedNumbers"></TerrainManager.objectLayerCells>
-          <TerrainManager.farClusters>
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Oak_01.prefab" match="/Oaks/" trees="14" />
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Oak_02.prefab" match="/Oaks/" trees="14" />
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Oak_03.prefab" match="/Oaks/" trees="14" />
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Oak_04.prefab" match="/Oaks/" trees="14" />
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Conifer_01.prefab" match="/Conifers/" trees="14" />
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Conifer_02.prefab" match="/Conifers/" trees="14" />
-            <item asset="Assets/Prefabs/Woodland/Clusters/ForestCluster_Conifer_03.prefab" match="/Conifers/" trees="14" />
-          </TerrainManager.farClusters>
           <TerrainManager.volumeEdits _arrayEncoding="spaceSeparatedNumbers"></TerrainManager.volumeEdits>
           <TerrainManager.terrainLayers>
             <item material="Assets/Materials/Terrain/PBR/sand.material">
