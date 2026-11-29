@@ -385,7 +385,7 @@ void TerrainPerformanceDriver::OnAfterDeserialize(IGraphicsProvider*)
 namespace
 {
 // Oak Meadow's forest: 48 oaks of three species per unsaved cell, on full
-// geometry levels only (LOD0-2 of each prefab, skipping its impostor),
+// geometry levels only (LOD0-2 of each prefab),
 // grounded once. Saved placements keep the height they were authored at.
 void GenerateOakForest(const Engine::Components::TerrainManager::ObjectLayerContext& context,
     Engine::Components::TerrainObjectLayer& layer)
