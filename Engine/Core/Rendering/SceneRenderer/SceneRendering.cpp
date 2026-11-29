@@ -3180,13 +3180,23 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(!sourceRange.vertexCount) continue;
                 auto* sourceIndexBuffer=sourceMesh->GetIndexBuffer();
                 const bool indexed=sourceIndexBuffer!=nullptr;
-                std::vector<Engine::Rendering::InstanceTileRecord> tiles;
+                // Scratch kept per recording thread (the shadow pass records on
+                // a worker): cleared, not reallocated, for every range of every
+                // group each frame (allocation was ~10 % of the simulation
+                // thread, 2026-11-29 profile).
+                static thread_local std::vector<Engine::Rendering::InstanceTileRecord> tileScratch;
+                static thread_local std::vector<float> tileKeyScratch;
+                auto& tiles=tileScratch;
+                tiles.clear();
                 // Nearest distance from the camera to each tile's block (0 for
                 // others): tiles are culled and drawn nearest first, so the
                 // depth pre-pass sees near forest before far and early depth
                 // rejects the far trees' alpha-tested pixels (48 M
                 // pre-pass pixel invocations at Vista, ~24 per screen pixel).
-                std::vector<float> tileKeys;
+                auto& tileKeys=tileKeyScratch;
+                tileKeys.clear();
+                // Only ENGINE_SORT_BLOCK_TILES reads the keys.
+                static const bool sortBlockTiles=ReadEnvFlag("ENGINE_SORT_BLOCK_TILES",false);
                 uint32_t count=0;
                 for(auto index:group.members)
                 {
@@ -3220,7 +3230,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     const auto& tile=(*instanceTiles[index])[rangeIndex*blockCount+block];
                     if(!tile.range.y) continue;
                     float tileKey=0.f;
-                    if(blocked)
+                    if(blocked && sortBlockTiles)
                     {
                         const auto& keyBounds=draw.mesh->GetInstanceBlocks()[block];
                         tileKey=glm::length(glm::max(glm::max(keyBounds.minimum-cameraPosition,
@@ -3402,7 +3412,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                                 selectedTile.range.x+=offset-run;
                                 selectedTile.range.y=run;
                                 tiles.push_back(selectedTile); count+=run; run=0;
-                                tileKeys.resize(tiles.size(),tileKey);
+                                if(sortBlockTiles) tileKeys.resize(tiles.size(),tileKey);
                             }
                         }
                     }
@@ -3412,7 +3422,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         // Keep compute work bounded per group without creating
                         // more CPU objects, materials, draws or placement copies.
                         Engine::Rendering::AppendInstanceCullChunks(tiles, tile);
-                        tileKeys.resize(tiles.size(),tileKey);
+                        if(sortBlockTiles) tileKeys.resize(tiles.size(),tileKey);
                         count += tile.range.y;
                     }
                     }
@@ -3421,7 +3431,6 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 // Off by default: measured no change at Vista (pre-pass pixels
                 // 48.3 M either way; each species is its own draw over the whole
                 // landscape, so ordering within a draw cannot stop the overlap).
-                static const bool sortBlockTiles=ReadEnvFlag("ENGINE_SORT_BLOCK_TILES",false);
                 if(sortBlockTiles && tileKeys.size()==tiles.size() && tiles.size()>1 &&
                     std::any_of(tileKeys.begin(),tileKeys.end(),[](float key){ return key>0.f; }))
                 {
@@ -3447,9 +3456,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 viewStats.placementTrianglesByLod[lodMetric] +=
                     uint64_t(sourceRange.vertexCount / 3u) * count;
                 // Camera sorting must not invalidate unchanged tile metadata.
-                std::sort(tiles.begin(),tiles.end(),[](const auto& first,const auto& second) {
+                // Usually already in order (members and blocks keep theirs).
+                const auto tileOrder=[](const auto& first,const auto& second) {
                     return std::tie(first.range.z,first.range.x)<std::tie(second.range.z,second.range.x);
-                });
+                };
+                if(!std::is_sorted(tiles.begin(),tiles.end(),tileOrder))
+                    std::sort(tiles.begin(),tiles.end(),tileOrder);
                 // GPU grass blade carriers (Rendering/GpuGrassBlades.h): the
                 // blade generation pass writes their visible list. Camera only.
                 const auto bladeField=representative.mesh->gpuBladeField;
@@ -3502,17 +3514,20 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     ? std::clamp(uint32_t(std::max(0.f,sourceRange.reachScale)*1024.f+.5f),1u,1023u):0u;
                 constants.padding=reachBits|(sourceRange.thinned?0u:1024u);
                 if(shadowOnly) { constants.lightCount=0; constants.flags&=~kClusteredLightingFlag; }
-                Engine::Rendering::PersistentInstanceBatches::Key key{
+                // Scratch per recording thread (Acquire copies it only for a
+                // new batch).
+                static thread_local Engine::Rendering::PersistentInstanceBatches::Key key;
+                key.assign({
                     uintptr_t(cam),uintptr_t(shadowOnly),instanceViewOrdinal,objectBase/m_objectCapacity,
                     uintptr_t(sourceMesh->GetGraphicsBuffer()),uintptr_t(pipeline),sourceRange.firstVertex,sourceRange.vertexCount,
-                    uintptr_t(residentLod) | (uintptr_t(representative.mesh->instanceLodBand+1)<<8),representative.drawData.flags,representative.drawData.lightCount,uintptr_t(representative.doubleSided),uintptr_t(representative.castsShadow)};
+                    uintptr_t(residentLod) | (uintptr_t(representative.mesh->instanceLodBand+1)<<8),representative.drawData.flags,representative.drawData.lightCount,uintptr_t(representative.doubleSided),uintptr_t(representative.castsShadow)});
                 for(auto* texture:representative.textures) key.push_back(uintptr_t(texture));
                 if(indexed) key.push_back(uintptr_t(sourceIndexBuffer));
                 if(!automaticInstancing) key.push_back(uintptr_t(representative.object));
                 const auto uploadStart=RenderClock::now();
                 auto* pool=residentPlacementPool;
                 auto acquireLock=LockRecordingShared();
-                auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,std::move(key),gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
+                auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
                     bladeField ? bladeField->capacity : 0u);
                 acquireLock.unlock();
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object) && buffers.input)

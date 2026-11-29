@@ -70,6 +70,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             draw.drawData.flags | (draw.terrain ? 0x08000000u : 0u) | (draw.doubleSided ? 0x04000000u : 0u),draw.castsShadow,draw.gpuLod,{},{},automaticInstancing ? nullptr:draw.object};
         if(draw.mesh->IsInstanced())
         {
+            std::get<11>(key).reserve(draw.mesh->GetInstanceRanges().size());
             for(const auto& range:draw.mesh->GetInstanceRanges()) std::get<11>(key).emplace_back(range.firstVertex,range.vertexCount);
             if(draw.drawData.flags & 0x00100000u) for(int lod=0;lod<=draw.gpuMaximumLod;++lod)
                 std::get<12>(key)[lod]=draw.mesh->GetRuntimeLodMesh(lod)->GetGraphicsBuffer();
@@ -148,8 +149,14 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     renderer.PassTimings().instanceTileRegistrations=0;
     renderer.PassTimings().instanceTileRanges=0;
     using TilePreparation=Engine::Rendering::InstanceTilePreparation;
-    std::vector<TilePreparation::Input> tileInputs;
-    std::vector<size_t> tileDrawIndexes;
+    // Scratch per recording thread (the shadow pass records on a worker):
+    // the inputs and their range lists keep their capacity between frames
+    // (allocation was ~10 % of the simulation thread, 2026-11-29 profile).
+    static thread_local std::vector<TilePreparation::Input> tileInputs;
+    static thread_local std::vector<size_t> tileDrawIndexes;
+    static thread_local std::vector<uint32_t> bases;
+    size_t inputCount=0;
+    tileDrawIndexes.clear();
     // Each placement source registers once per frame: a stamp on the data, as
     // a shared part's blocks are visited by every part drawing them, and the
     // shadow and camera views of a frame see the same placements (the stamp
@@ -174,7 +181,10 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             }
             return data->poolBase;
         };
-        TilePreparation::Input input;
+        if(tileInputs.size()<=inputCount) tileInputs.emplace_back();
+        auto& input=tileInputs[inputCount];
+        input.ranges.clear();
+        input.base=0;
         input.slot=draw.drawData.objectIndex;
         if(draw.mesh->UsesInstanceBlocks())
         {
@@ -182,7 +192,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             // (SceneRendering reads tile rangeIndex*blocks+block). Records
             // address the pool directly, so the base stays 0.
             const auto& blocks=draw.mesh->GetInstanceBlocks();
-            std::vector<uint32_t> bases; bases.reserve(blocks.size());
+            bases.clear();
             for(const auto& block:blocks) bases.push_back(registerPlacements(block.data));
             for(size_t range=0;range<draw.mesh->GetInstanceRanges().size();++range)
                 for(size_t block=0;block<blocks.size();++block)
@@ -220,9 +230,11 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         if(!draw.mesh->UsesInstanceBlocks())
             for(const auto& range:draw.mesh->GetInstanceRanges())
                 input.ranges.emplace_back(range.firstInstance,range.instanceCount);
-        tileInputs.push_back(std::move(input));
+        ++inputCount;
         tileDrawIndexes.push_back(index);
     }
+    // Unused inputs past this frame's count go (their capacity with them).
+    tileInputs.resize(inputCount);
     renderer.PassTimings().instanceTileInputMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
     for(const auto& input:tileInputs) renderer.PassTimings().instanceTileRanges+=input.ranges.size();
     const auto tileResult=renderer.m_instanceTilePreparation.Prepare(tileInputs,
