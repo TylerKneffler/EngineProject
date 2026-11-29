@@ -401,9 +401,10 @@ TerrainManager::MemoryUsage TerrainManager::GetMemoryUsage() const
     for (const auto& [key, node] : m_farNodes)
         if (node.mesh)
         {
-            usage.cpuBytes += node.mesh->GetCpuMeshMemoryBytes() +
-                node.mesh->GetUploadShadowMemoryBytes();
-            usage.gpuBytes += node.mesh->GetGpuBufferMemoryBytes();
+            const uint64_t cpu = node.mesh->GetCpuMeshMemoryBytes() + node.mesh->GetUploadShadowMemoryBytes();
+            const uint64_t gpu = node.mesh->GetGpuBufferMemoryBytes();
+            usage.cpuBytes += cpu; usage.farCpuBytes += cpu;
+            usage.gpuBytes += gpu; usage.farGpuBytes += gpu;
         }
     std::lock_guard<std::mutex> lock(m_prepareMutex);
     for (const auto& prepared : m_preparedCells)
@@ -449,7 +450,7 @@ void TerrainManager::TrimMemoryBudget(int centerX, int centerY)
     for (;;)
     {
         const auto usage = GetMemoryUsage();
-        if ((usage.cpuBytes <= cpuLimit && usage.gpuBytes <= gpuLimit) ||
+        if ((usage.CellCpuBytes() <= cpuLimit && usage.CellGpuBytes() <= gpuLimit) ||
             m_loaded.empty()) break;
         auto farthest = m_loaded.end();
         int distance = -1;

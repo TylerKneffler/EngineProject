@@ -2302,7 +2302,8 @@ float3 UnpackTerrainNormal(float2 encoded)
 // the macro colour, so far ground reads as the near cells' materials instead
 // of a flat 16 m colour. Fades out between 1.2 and 2.5 km.
 void ApplyDistantLayerDetail(ObjectData objectData, float3 worldPos, float3 positionDx,
-    float3 positionDy, inout float3 ground, inout float3 surfaceNormal, inout float occlusion)
+    float3 positionDy, inout float3 ground, inout float3 surfaceNormal, inout float occlusion,
+    bool known = false, float4 knownA = 0.0, float2 knownB = 0.0)
 {
     const float viewDistance = distance(worldPos, objectData.viewPositionAlphaCutoff.xyz);
     // The fine grain resolves to ~2.5 km; the macro variation (4x and 16x
@@ -2328,6 +2329,8 @@ void ApplyDistantLayerDetail(ObjectData objectData, float3 worldPos, float3 posi
         const float brightness = log2(groundLuma / meanLuma);
         float weight = exp(-(dot(chroma, chroma) * 6.0 + brightness * brightness * 0.5));
         weight = layer == steepLayer ? max(weight, steep) : weight * (1.0 - steep);
+        // The baked paint (distant paint; its steep layer already blended in).
+        if (known) weight = layer < 4u ? knownA[layer] : knownB[layer - 4u];
         if (weight > w1) { w2 = w1; second = first; w1 = weight; first = layer; }
         else if (weight > w2) { w2 = weight; second = layer; }
     }
@@ -3553,14 +3556,88 @@ float4 ObjectSurfacePS(
             // The near cells' materials as detail on the ground (not the
             // painted canopy): albedo and normal from the inferred layers.
             float3 ground = macro.rgb;
+            // Distant paint (TerrainManager::distantPaint, flag 524288 here,
+            // the baked paint in the paint slot on the macro map's samples):
+            // the loaded cells' material at 16 m. Their layers' measured
+            // colours by the paint weights, the steep layer from the slope,
+            // lushness and ground cover as there, instead of a colour averaged
+            // into the map and layers guessed from it (user, 2026-11-29: near
+            // and far ground looked like two materials).
+            const bool distantPaint = (flags & 524288u) != 0u;
+            float paintWeights[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            float paintSum = 0.0;
+            [branch] if (distantPaint)
+            {
+                const float2 paintScale = objectData.terrainMacroMap.zw;
+                const float2 paintUv = (worldPos.xz - objectData.terrainMacroMap.xy) * paintScale;
+                const float4 paintA = terrainPaint.SampleGrad(materialSampler, float3(paintUv, 0.0),
+                    positionDx.xz * paintScale, positionDy.xz * paintScale);
+                const float4 paintB = terrainPaint.SampleGrad(materialSampler, float3(paintUv, 1.0),
+                    positionDx.xz * paintScale, positionDy.xz * paintScale);
+                paintWeights[0] = paintA.x; paintWeights[1] = paintA.y;
+                paintWeights[2] = paintA.z; paintWeights[3] = paintA.w;
+                paintWeights[4] = paintB.x; paintWeights[5] = paintB.y;
+                float3 painted = 0.0;
+                [unroll] for (uint layer = 0u; layer < 6u; ++layer)
+                    painted += objectData.terrainMacroColors[layer].rgb * paintWeights[layer];
+                // Lush valley floors, as the loaded cells tint them.
+                painted *= lerp(float3(1.0, 1.0, 1.0), float3(0.72, 0.92, 0.55), saturate(paintB.z));
+                // Steep faces: the loaded cells draw them as the scanned rock
+                // (triplanar rock), not a paint layer; the macro colour
+                // carries that rock's colour there (MacroGroundColor's steep
+                // band), so the steep share takes it from the map. The steep
+                // layer's weight stands in for the rock in the detail and
+                // ground cover below.
+                float steepShare = 0.0;
+                [branch] if (objectData.terrainSteep.w > 0.5)
+                {
+                    const float t = saturate((1.0 - surfaceNormal.y - objectData.terrainSteep.x) /
+                        max(objectData.terrainSteep.y - objectData.terrainSteep.x, 0.001));
+                    steepShare = t * t * (3.0 - 2.0 * t);
+                    const uint steepLayer = (uint)objectData.terrainSteep.z;
+                    [unroll] for (uint layer = 0u; layer < 6u; ++layer)
+                        paintWeights[layer] = paintWeights[layer] * (1.0 - steepShare) +
+                            (layer == steepLayer ? steepShare : 0.0);
+                }
+                [unroll] for (uint layer = 0u; layer < 6u; ++layer) paintSum += paintWeights[layer];
+                ground = lerp(painted, macro.rgb, steepShare);
+            }
             [branch] if ((flags & 4194304u) != 0u)
                 ApplyDistantLayerDetail(objectData, worldPos, positionDx, positionDy,
-                    ground, surfaceNormal, distantOcclusion);
+                    ground, surfaceNormal, distantOcclusion, distantPaint,
+                    float4(paintWeights[0], paintWeights[1], paintWeights[2], paintWeights[3]),
+                    float2(paintWeights[4], paintWeights[5]));
             // Grass to the horizon (G1-G2): where the macro map says grass
             // grows, the ground takes the cover colour (the blades' mean, with
             // their dry/lush patches) and the wind's gust fronts as sheen, as
             // the loaded cells do past their blades.
-            [branch] if (objectData.groundCoverColor.w > 0.0 && objectData.terrainMacroParams.w > 0.5)
+            // With the paint: the cover share and blend of the loaded cells
+            // past their blades (their ground-cover block, beyond = 1).
+            [branch] if (distantPaint && objectData.groundCoverColor.w > 0.0 && paintSum > 0.00001)
+            {
+                float coverShare;
+                float3 layerMean;
+                TerrainCoverShare(objectData, paintWeights, paintSum, coverShare, layerMean);
+                coverShare *= 1.0 - canopyCover;
+                g_fieldShare = coverShare * objectData.groundCoverColor.w;
+                [branch] if (coverShare > 0.0)
+                {
+                    const float3 luma = float3(0.2126, 0.7152, 0.0722);
+                    const float detail = clamp(dot(ground, luma) /
+                        max(dot(layerMean, luma) * paintSum, 0.002), 0.6, 1.4);
+                    float3 tinted = GrassPatchVariation(objectData.groundCoverColor.rgb, worldPos) *
+                        lerp(1.0, detail, 0.5);
+                    tinted *= GrassGroundShells(worldPos,
+                        normalize(objectData.viewPositionAlphaCutoff.xyz - worldPos), surfaceNormal,
+                        min(length(positionDx.xz), length(positionDy.xz)));
+                    [branch] if (objectData.grassAnimation.x > 0.0)
+                        tinted *= GrassGroundWind(worldPos, objectData.grassAnimation.x,
+                            normalize(objectData.viewPositionAlphaCutoff.xyz - worldPos),
+                            sqrt(max(length(positionDx.xz) * length(positionDy.xz), 1e-8)));
+                    ground = lerp(ground, tinted * paintSum, coverShare);
+                }
+            }
+            else if (objectData.groundCoverColor.w > 0.0 && objectData.terrainMacroParams.w > 0.5)
             {
                 const float grass = SampleTerrainMacroGrass(objectData, worldPos, positionDx, positionDy) *
                     objectData.groundCoverColor.w * (1.0 - canopyCover);

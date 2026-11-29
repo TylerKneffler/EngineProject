@@ -182,6 +182,14 @@ void TerrainManager::SetMacroColorSource(MacroColorSource source)
     }
 }
 
+bool TerrainManager::DistantPaintActive() const
+{
+    static const int forced = [] {
+        const char* value = std::getenv("ENGINE_DISTANT_PAINT");
+        return value && value[0] ? (value[0] != '0' ? 1 : 0) : -1; }();
+    return forced >= 0 ? forced == 1 : distantPaint;
+}
+
 TerrainManager::MacroColorBinding TerrainManager::GetMacroColorMap(
     IGraphicsProvider* provider)
 {
@@ -219,6 +227,16 @@ TerrainManager::MacroColorBinding TerrainManager::GetMacroColorMap(
                                 uint32_t(image.width), uint32_t(image.height),
                                 image.normalMips.data(), image.mipLevels,
                                 Engine::Graphics::GraphicsTextureFormat::Rgba8, false);
+                        // The paint slices come with whole builds; a patch
+                        // keeps the previous ones (same samples).
+                        if (whole) m_macroPaintTexture.reset();
+                        if (!image.paintMips.empty())
+                            m_macroPaintTexture = factory->CreateTexture2DArray(
+                                uint32_t(image.width), uint32_t(image.height), 2,
+                                image.paintMips.data(), image.mipLevels,
+                                Engine::Graphics::GraphicsTextureFormat::Rgba8, false);
+                        image.paintMips.clear();
+                        image.paintMips.shrink_to_fit();
                         image.mips.clear();
                         image.mips.shrink_to_fit();
                         image.normalMips.clear();
@@ -281,6 +299,7 @@ TerrainManager::MacroColorBinding TerrainManager::GetMacroColorMap(
     const float spacing = m_macroImage.spacing;
     result.texture = m_macroTexture.get();
     result.normalTexture = m_macroNormalTexture.get();
+    result.paintTexture = m_macroPaintTexture.get();
     result.mapping = glm::vec4(
         float(origin.x) + m_macroImage.originX - .5f * spacing,
         float(origin.z) + m_macroImage.originZ - .5f * spacing,

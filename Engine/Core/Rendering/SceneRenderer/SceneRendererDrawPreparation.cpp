@@ -711,9 +711,20 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
             // as set; the fade is clamped to the edge.
             const float loadedEdge = std::max(1.f, float(terrainManager->loadedRadius)) *
                 float(terrainManager->cellsX) * terrainManager->cellWidth;
-            const float macroFar = std::min(std::max(terrainManager->macroColorFar,
+            float macroFar = std::min(std::max(terrainManager->macroColorFar,
                 terrainManager->macroColorNear + 1.f), loadedEdge);
-            const float macroNear = std::min(terrainManager->macroColorNear, macroFar * 0.6f);
+            float macroNear = std::min(terrainManager->macroColorNear, macroFar * 0.6f);
+            // Distant tiles shaded from the paint (distantPaint): they are
+            // the loaded cells' material at 16 m, so the cells keep their
+            // layers to their edge and do not fade to the macro colour.
+            const bool distantPaint = macro.paintTexture && terrainManager->DistantPaintActive();
+            if (distantPaint) { macroNear = 1.e6f; macroFar = 1.e6f + 1.f; }
+            if (distantPaint && batch && batch->distantVisual && textured && arrays)
+            {
+                draw.textures[15] = macro.paintTexture;
+                draw.textureSlotCount = std::max(draw.textureSlotCount, 16u);
+                objectData.materialParams.w += 524288.f;
+            }
             objectData.terrainMacroParams = glm::vec4(macroNear, macroFar,
                 // z: bound (> 0.5) and the far canopy distance (Object.hlsl
                 // paints canopy over its last 10 %; 1 = everywhere).

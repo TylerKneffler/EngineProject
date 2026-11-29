@@ -110,6 +110,34 @@ A-B-A count, near/far boundary colour ratio).
         1.62 ms; simulation update 3.36 ms. Terrain-only flicker 213 px (735 at step 2, 4,344 at
         step 1); magenta-sky gaps 5 px, no frame with a hole.
 
+## Near and far ground as one material (2026-11-29)
+
+User: near and distant ground looked like two materials (a hard break in colour and shading where
+the texture detail ends). Cause: distant tiles had no paint. Their colour was the macro map (material
+macro colours x 0.85 averaged per 16 m, not the layer textures' measured means), the layers for detail
+were guessed from that colour and the slope, and the grass cover was blended at its strength (the
+loaded cells blend it in full past the blades). The loaded cells faded to that colour by their edge.
+
+- [x] Distant paint (TerrainManager::distantPaint, editor "Distant ground from paint", default on;
+      ENGINE_DISTANT_PAINT=0/1): BuildMacroColors also bakes the paint (6 weights + lushness) at the
+      macro samples into a 2-slice array (MacroColorImage::paintMips), bound in the paint slot for
+      distant tiles (flag 524288 there). Object.hlsl distant path: colour from the paint weights and
+      the layers' measured colours, lushness tint, steep share from the macro colour (the loaded cells
+      draw steep faces as scanned rock), real layers into ApplyDistantLayerDetail, ground cover as the
+      loaded cells past their blades. The loaded cells no longer fade to the macro colour.
+      Matched-position captures: the pale far meadow band and the light far hillside are gone.
+      1 km FlightTourLow: 14.4 / 14.4 ms on vs 14.6 / 14.7 off (no cost).
+- [ ] Left: mountains a little darker than with the macro map; the tuft dot grid on slopes past the
+      blades (also under Meadow) still marks the near cells' slopes; lighting paths still differ in
+      detail (near: canopy sky term, 4 m normals + normal maps, specular to 96 m; far: 16 m normals).
+      The paint slices update on whole macro builds only (edits in unloaded cells show once loaded).
+- [x] Tried first and reverted: near leaves painted from the paint archive out to 6 cells
+      (texturedRadius): +3 ms (hundreds of extra leaves). Patch kept in the session scratchpad.
+- [x] Found on the way: the cell memory budget counted the distant quadtree, so with a large far set
+      the trim unloaded every cell (the camera's too) and loads stopped. The load gate and the trim
+      now leave the far share out (MemoryUsage::CellCpuBytes/CellGpuBytes). Budgets are still 512 MiB
+      CPU / 256 MiB GPU (small for the 4090).
+
 ## Meadow: line where the grass blades end (2026-11-28)
 
 - [x] User: "close and medium terrain very differently coloured or shadowed... an obvious line". The
