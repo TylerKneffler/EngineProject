@@ -50,16 +50,14 @@ struct TerrainEvents
     static inline std::atomic<uint32_t> handoverAbrupt{0};
     static inline std::atomic<uint32_t> handoverActive{0};
     static inline std::atomic<int> handoverNearest{INT_MAX};
-    // A loaded cell's objects given back to the far impostors (unload or no
+    // A loaded cell's objects given back to the far trees (unload or no
     // longer ready): one frame, no fade; and the nearest, in cells.
     static inline std::atomic<uint32_t> uncovered{0};
     static inline std::atomic<int> uncoveredNearest{INT_MAX};
-    // Far impostor blocks: rebuilt on the main thread, installed from a
-    // worker, and blocks switching between forest clusters and single trees
-    // (farClusterDistance: one frame, no fade). Near object blocks rebuilt.
+    // Far tree blocks: rebuilt on the main thread, installed from a worker.
+    // Near object blocks rebuilt.
     static inline std::atomic<uint32_t> farBlockRebuilds{0};
     static inline std::atomic<uint32_t> farBlockInstalls{0};
-    static inline std::atomic<uint32_t> farClusterFlips{0};
     static inline std::atomic<uint32_t> nearBlockRebuilds{0};
     // The camera's smoothed speed (m/s) and the extra half-width of the
     // instanced LOD fade band it gives (SceneSettings::lodTransitionSeconds).
@@ -105,7 +103,6 @@ struct TerrainEvents
             {"uncovered_nearest_cells", nearest(uncoveredNearest)},
             {"far_block_rebuilds", farBlockRebuilds.exchange(0)},
             {"far_block_installs", farBlockInstalls.exchange(0)},
-            {"far_cluster_flips", farClusterFlips.exchange(0)},
             {"near_block_rebuilds", nearBlockRebuilds.exchange(0)},
             {"handover_wanted", handoverWanted.load()},
             {"handover_dropped", handoverDropped.load()},

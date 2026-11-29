@@ -966,6 +966,7 @@ void TerrainManager::UnloadCell(Cell cell)
 {
     const auto found = m_loaded.find(cell);
     if (found == m_loaded.end()) return;
+    DropNearLeaves(cell);   // its children
     Terrain* terrain = found->second;
     // Cell data files (edits, objects) are the editor's: play (a game, a
     // capture) never writes them.

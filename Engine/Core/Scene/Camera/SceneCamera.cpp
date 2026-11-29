@@ -1,3 +1,5 @@
+#include "Core/Rendering/TextureResidency.h"
+#include <cstdio>
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Camera/Camera.h"
 #include <algorithm>
@@ -44,6 +46,52 @@ void Scene::SetMode2D(bool enabled)
     editorCamera.transform.position = enabled
         ? glm::vec3(0.f, 0.f, -10.f)
         : glm::vec3(0.f, 1.5f, 3.f);
+}
+
+void Scene::UpdateWorldReadyGate()
+{
+    if (!settings.waitForWorldBeforePlay || m_worldReadyLatched)
+    {
+        m_scriptsHeld = false;
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (m_worldWaitFrames++ == 0)
+    {
+        m_worldWaitStart = now;
+        m_texturesQuietSince = now;
+        m_textureUploadsSeen = Engine::Rendering::TextureResidency::Snapshot().uploads;
+    }
+    // Textures: none uploaded for half a second.
+    const uint64_t uploads = Engine::Rendering::TextureResidency::Snapshot().uploads;
+    if (uploads != m_textureUploadsSeen) { m_textureUploadsSeen = uploads; m_texturesQuietSince = now; }
+    const float quiet = std::chrono::duration<float>(now - m_texturesQuietSince).count();
+    bool ready = FindGameCamera() != nullptr && quiet >= .5f;
+    const Engine::Core::Component* waitingOn = nullptr;
+    for (const auto& object : m_objects)
+    {
+        if (!object || !object->IsEnabledInHierarchy()) continue;
+        for (const auto* component : object->Components)
+            if (component && !component->IsReadyForPlay()) { waitingOn = component; break; }
+        if (waitingOn) break;
+    }
+    if (waitingOn) ready = false;
+    // Once a second while held: what it waits for.
+    if (!ready && m_worldWaitFrames % 60 == 1)
+        std::printf("[Play] waiting %.0f s: %s%s%s (%s), textures quiet %.1f s\n",
+            std::chrono::duration<float>(now - m_worldWaitStart).count(),
+            waitingOn ? waitingOn->GetTypeName().c_str() : (FindGameCamera() ? "textures" : "no game camera"),
+            waitingOn && waitingOn->Owner ? " on " : "", waitingOn && waitingOn->Owner ? waitingOn->Owner->name.c_str() : "",
+            waitingOn ? waitingOn->NotReadyReason() : "", quiet);
+    const float waited = std::chrono::duration<float>(now - m_worldWaitStart).count();
+    if (ready || waited >= 30.f)
+    {
+        m_worldReadyLatched = true;
+        m_scriptsHeld = false;
+        std::printf("[Play] world %s after %.1f s; scripts start\n", ready ? "ready" : "not ready (timed out)", waited);
+        return;
+    }
+    m_scriptsHeld = true;
 }
 
 Scene::Camera* Scene::FindGameCamera()

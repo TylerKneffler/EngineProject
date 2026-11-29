@@ -47,6 +47,7 @@ const Engine::Rendering::ShaderSourceCache::Source& SceneRendererMaterialShaders
     scene.AssertOwnerThread();
     static const Engine::Rendering::ShaderSourceCache::Source builtin{};
     if(path.empty()) return builtin;
+    auto cacheLock = renderer.LockRecordingShared();   // shared source cache
     const auto before = renderer.m_materialShaderSources.GetStatistics().resolutions;
     const auto& source = renderer.m_materialShaderSources.Resolve(material.GetFilePath(), path,
         [&]{ return material.ShaderSearchPaths(path); });
@@ -114,6 +115,7 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
         error.clear();
         return base;
     }
+    auto cacheLock = renderer.LockRecordingShared();   // shared pipeline cache
     const auto& source = requestedSource.path.empty()
         ? renderer.m_materialShaderSources.Resolve(EngineShaderPath("Object.hlsl"))
         : requestedSource;
@@ -124,12 +126,12 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
     auto found = renderer.m_materialShaderPipelines.find(key);
     if (found != renderer.m_materialShaderPipelines.end() && found->second.sourceStamp == stamp)
     {
-        ++renderer.m_lastRenderCpuTimings.materialShaderPipelineCacheHits;
+        ++renderer.PassTimings().materialShaderPipelineCacheHits;
         error = found->second.error;
         // While a changed source recompiles, keep drawing the old pipeline.
         return found->second.pipeline ? found->second.pipeline.get() : found->second.previous.get();
     }
-    ++renderer.m_lastRenderCpuTimings.materialShaderPipelineCacheMisses;
+    ++renderer.PassTimings().materialShaderPipelineCacheMisses;
     auto& cached = renderer.m_materialShaderPipelines[key];
     // The old pipeline keeps drawing until the new one is built (Publish
     // retires it then): a shader edit swaps in place instead of the draws

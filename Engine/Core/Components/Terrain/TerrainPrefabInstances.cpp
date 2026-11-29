@@ -116,9 +116,8 @@ struct TerrainObjectLayer::PrefabInstances
     bool screenLodSelection=false, distanceLodOverride=false;
     float screenLod1Pixels=0, screenLod2Pixels=0, screenLodHysteresis=0;
     float shadowDistance=0, shadowFadeWidth=0, farShadowDistance=0;
-    int shadowLod=0, handoverRole=0, forcedLodBand=-1;
+    int shadowLod=0, handoverRole=0;
     bool layerLodDistances=false;
-    float forcedLodDistance=0;
     bool suppressRendering=false, suppressColliders=false;
     bool HasSameConfiguration(const TerrainObjectLayer& layer) const
     {
@@ -135,9 +134,8 @@ struct TerrainObjectLayer::PrefabInstances
             shadowDistance==layer.shadowDistance &&
             farShadowDistance==layer.farShadowDistance &&
             shadowFadeWidth==layer.GetShadowFadeWidth() && shadowLod==layer.shadowLod &&
-            handoverRole==layer.handoverRole && forcedLodBand==layer.forcedLodBand &&
-            layerLodDistances==layer.layerLodDistances &&
-            forcedLodDistance==layer.forcedLodDistance;
+            handoverRole==layer.handoverRole &&
+            layerLodDistances==layer.layerLodDistances;
     }
     bool HasGeneratedObjects(const Engine::Scene::Scene& scene) const
     {
@@ -159,7 +157,6 @@ struct TerrainObjectLayer::PrefabInstances
         farShadowDistance=layer.farShadowDistance;
         shadowFadeWidth=layer.GetShadowFadeWidth(); shadowLod=layer.shadowLod;
         handoverRole=layer.handoverRole;
-        forcedLodBand=layer.forcedLodBand; forcedLodDistance=layer.forcedLodDistance;
         layerLodDistances=layer.layerLodDistances;
         suppressRendering=layer.suppressPrefabRendering;
         suppressColliders=layer.suppressPrefabColliders;
@@ -835,7 +832,8 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
         {
             const auto addResidentLods = [&](std::vector<std::string> paths) {
                 paths.erase(std::remove(paths.begin(), paths.end(), std::string{}), paths.end());
-                if (paths.size() > 3) paths = {paths.front(), paths[1], paths.back()};
+                // As the bands below: the last of a longer chain is far blocks' only.
+                if (paths.size() > 3) paths = {paths.front(), paths[1], paths[paths.size() - 2]};
                 required.insert(required.end(), paths.begin(), paths.end());
             };
             addResidentLods(found->second.meshes);
@@ -1069,8 +1067,15 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
         const bool dedicatedShadowProxy=!shadowChain.empty();
         if(!dedicatedShadowProxy) shadowChain=chain;
         // The renderer's three resident bands support material changes per level.
-        if (chain.size()>3) chain={chain.front(),chain[1],chain.back()};
-        if (shadowChain.size()>3) shadowChain={shadowChain.front(),shadowChain[1],shadowChain.back()};
+        // Every level is geometry (tools/bake_card_crowns.py), the same from
+        // every side, so nothing changes as the camera moves round a tree.
+        // A chain of more than three ends with its far crown (a few big
+        // cards), which only far blocks draw (TerrainManager FarObjects:
+        // chain.back()); the near bands end with the level before it, the
+        // full card crown. Near crowns in the far blocks cost 80-100 ms of
+        // GPU a frame over a wide forest view (2026-11-27).
+        if (chain.size()>3) chain={chain.front(),chain[1],chain[chain.size()-2]};
+        if (shadowChain.size()>3) shadowChain={shadowChain.front(),shadowChain[1],shadowChain[shadowChain.size()-2]};
         // What the per-layer instance data ends with once both chains ran.
         const int sharedMaximumLod=int(std::max(chain.size(),shadowChain.size()))-1;
         // LOD0's height above its origin, for lodReferenceHeight: from the
@@ -1197,7 +1202,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                             mesh->fixedShadowLodBand=shadowLod<0 ? -1:std::min(shadowLod,int(meshes.size())-1);
                         else mesh->fixedShadowLodBand=-1;
                         // Far casters: the chain's last level (a tree's
-                        // impostor) keeps casting out to farShadowDistance,
+                        // card crown) keeps casting out to farShadowDistance,
                         // into the far cascade. With a fixed shadow band it
                         // starts where that band's shadows fade out.
                         const bool farCaster = !shadowProxyOnly &&
@@ -1216,12 +1221,6 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                         {
                             mesh->instanceLodBand=int(lod);
                             mesh->instanceLodDistances={lodDistances[0],lodDistances.size()>1 ? lodDistances[1]:1.e20f};
-                        }
-                        else if (forcedLodBand>=0)
-                        {
-                            mesh->instanceLodBand=std::min(forcedLodBand,1);
-                            mesh->instanceLodDistances={forcedLodDistance,1.e20f};
-                            mesh->instanceLodPlainDistance=true;
                         }
                         };
                         const auto addMaterial=[&](Engine::Core::Object* object, Mesh* mesh) {
@@ -1261,7 +1260,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                 const auto* material=original->Owner->GetComponent<Material>();
                                 char buffer[640];
                                 std::snprintf(buffer,sizeof(buffer),
-                                    "%p|%p|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d",
+                                    "%p|%p|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d",
                                     static_cast<const void*>(source.get()),static_cast<const void*>(material),
                                     lod,int(shadowProxyOnly),Owner->layer,int(probe.screenLodSelection),
                                     int(probe.distanceLodOverride),int(probe.useBoundsForShadowCulling),
@@ -1272,7 +1271,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                     probe.fixedShadowLodBand,int(probe.farShadowCaster),probe.instanceLodBand,
                                     int(shadowDistance<=0 && !probe.farShadowCaster),probe.farShadowMinDistance,
                                     int(meshes.size()),probe.instanceLodDistances.x,probe.instanceLodDistances.y,
-                                    sharedMaximumLod,probe.handoverRole,int(probe.instanceLodPlainDistance));
+                                    sharedMaximumLod,probe.handoverRole);
                                 sharedKey=buffer;
                             }
                             auto& world=runtime->worldBlocks[tile];

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Core/Rendering/VisibilityMonitor.h"
+#include <cstdlib>
 #include <cstring>
 #include <sstream>
 #include <unordered_set>
@@ -31,7 +32,11 @@ void PersistentInstanceBatches::CompleteMonitorReadback(Batch& batch, const uint
     for (size_t i = 0; i < monitor.expected.size(); ++i)
     {
         if (gpu.count(monitor.expected[i])) continue;
-        if (missing < 8)
+        // ENGINE_VISIBILITY_MONITOR_SAMPLES=<n>: missing placements listed per batch (8).
+        static const uint32_t sampleLimit = [] {
+            const char* value = std::getenv("ENGINE_VISIBILITY_MONITOR_SAMPLES");
+            return value && value[0] ? uint32_t(std::strtoul(value, nullptr, 10)) : 8u; }();
+        if (missing < sampleLimit)
         {
             const auto& info = monitor.info[i];
             samples << (missing ? "," : "") << "{\"pool\":" << monitor.expected[i] << ",\"tile\":\""

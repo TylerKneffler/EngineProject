@@ -588,6 +588,8 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> DX12GameRenderer::CreateFram
         native->SetSceneDepth(m_depthStencil.Get());
     auto context = factory->CreateContext();
     if (auto* native = dynamic_cast<D3D12GraphicsContext*>(context.get()))
+        native->SetSceneDepthView(m_dsvHeap->GetCPUDescriptorHandleForHeapStart());
+    if (auto* native = dynamic_cast<D3D12GraphicsContext*>(context.get()))
         native->SetDepthOnlyPassRestore([this] {
             m_postProcess.RebindScene(m_commandList.Get(), m_dsvHeap->GetCPUDescriptorHandleForHeapStart());
             m_commandList->RSSetViewports(1, &m_viewport);

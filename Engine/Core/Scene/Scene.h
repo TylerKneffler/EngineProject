@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include "Core/Components/TransformHierarchy.h"
 #include "Core/Scene/ComponentRegistry.h"
 #include "Core/Components/SpatialUpdate.h"
@@ -211,7 +212,11 @@ public:
     void BindGame(Engine::Runtime::Game* game) { m_game = game; }
     // True once Game::Start ran; objects added afterwards start on commit.
     bool HasStarted() const { return m_hasStarted; }
-    void MarkStarted() { m_hasStarted = true; }
+    void MarkStarted() { m_hasStarted = true; m_worldReadyLatched = false; m_worldWaitFrames = 0; }
+    // SceneSettings::waitForWorldBeforePlay: decided once a frame before the
+    // updates (UpdateWorldReadyGate); scripts skip their Update while held.
+    void UpdateWorldReadyGate();
+    bool ScriptsHeld() const { return m_scriptsHeld; }
 
     // ---- Simulation-step support (used by Game::Update) ----------------------
     // Marks the update pass: structural edits are deferred to the next commit.
@@ -395,11 +400,25 @@ public:
     // at the next update or render-preparation commit. Workers use the queue.
     void AssertOwnerThread() const
     {
-        if (std::this_thread::get_id() != m_ownerThread)
+        if (std::this_thread::get_id() != m_ownerThread && t_readDelegate != this)
             throw std::logic_error("Live scene mutation requires the scene owner thread");
     }
     bool IsOwnerThread() const
-    { return std::this_thread::get_id() == m_ownerThread; }
+    { return std::this_thread::get_id() == m_ownerThread || t_readDelegate == this; }
+    // Owner access lent to another thread for a scope (ReadDelegate): the
+    // parallel shadow recording (.md/parallel_recording.md) reads the scene
+    // on a worker while the owner records the camera pass. Only for code that
+    // reads the scene (and renderer state the recording mutex guards); the
+    // owner must not mutate the scene meanwhile.
+    inline static thread_local const Scene* t_readDelegate = nullptr;
+    struct ReadDelegate
+    {
+        const Scene* previous;
+        explicit ReadDelegate(const Scene& scene) : previous(t_readDelegate) { t_readDelegate = &scene; }
+        ~ReadDelegate() { t_readDelegate = previous; }
+        ReadDelegate(const ReadDelegate&) = delete;
+        ReadDelegate& operator=(const ReadDelegate&) = delete;
+    };
     void FenceBackgroundWork();
     void WaitForSceneJobs();
     // Call only while the current owner is idle and no scene readers are active.
@@ -623,6 +642,9 @@ private:
     bool m_isUpdating = false;
     bool m_updateProfilingEnabled = false;
     bool m_hasStarted = false;
+    bool m_scriptsHeld = false, m_worldReadyLatched = false;
+    uint64_t m_worldWaitFrames = 0, m_textureUploadsSeen = 0;
+    std::chrono::steady_clock::time_point m_worldWaitStart{}, m_texturesQuietSince{};
     bool m_graphicsPreparationPending = false;
     bool m_graphicsPreparationRestart = false;
     double m_graphicsPreparationBudgetMs = 0;

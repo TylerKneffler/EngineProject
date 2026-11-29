@@ -2,6 +2,219 @@
 
 Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
 
+## Unified terrain LOD (2026-11-28; plan and reasons in landscape_notes.md "Unified terrain LOD")
+
+One shape-aware hierarchy for all terrain distances instead of loaded-cell chunks + distant tiles
+meeting at a radius. Measure each phase on the 3 km FlightTourLow (frame time, terrain GPU, flicker
+A-B-A count, near/far boundary colour ratio).
+
+- [ ] Phase 1: shading continuity in today's structures.
+  - [ ] Distant tiles' canopy sky-visibility: tried (boundary colour far/near 1.15/1.20/1.43 ->
+        1.08/1.11/1.20 RGB) and taken out again: its shadow-map taps above a coarse tile fell inside the
+        terrain's shadow and large dark patches popped in (user, 2026-11-28). Needs taps from the real
+        (fine) surface height, or the shading unified.
+  - [ ] Distant tiles take the near layers' material occlusion (terrainRoughAo) on their ambient
+        (applied; no measurable change: boundary +12/14/22 % RGB, within run variation). Remaining
+        offset looks like albedo: check the loaded cells' macro colour fade (macroColorNear/Far
+        256-640 m) at the cell edge.
+  - [x] Loaded cells' macro colour fade clamped to the loaded edge (macroColorFar 640 m ran past the
+        edge at ~384 m: the fade was a third done at the border). Boundary colour unchanged within
+        noise (+8/11/20 % RGB): the macro fade is not the remaining cause.
+  - [ ] Remaining near/far offset (+~10 %, bluer): likely sun shadowing (near terrain takes the
+        realtime cascades incl. trees; distant tiles only the long-range terrain shadow). Belongs to
+        the unified shading (Phase 4) rather than another per-path patch.
+  - [ ] Per chunk level colour continuity (level-coloured masks vs shaded frames).
+- [ ] Phase 2: error-driven selection in today's structures.
+  - [x] Build-time geometric error (metres) per chunk level (VolumeTerrain ChunkLevelErrors, worker
+        job at InstallVolume).
+  - [ ] Build-time geometric error per distant tile.
+  - [x] TerrainManager `volumeScreenError` (px at 1080 lines, 0 = off; ENGINE_TERRAIN_SCREEN_ERROR):
+        loaded chunks beyond volumeLod1Distance take the coarsest level within it (inside the fixed
+        edge ring too), with hysteresis and geomorph to the error's switch distance.
+        First A/B (1.5 px, 3 km, same conditions): terrain GPU 3.60 -> 3.04 ms, draws 253 -> 225,
+        triangles 376k -> 355k (-5 %); frame 18.7 -> 18.2 ms (both runs throttled, see note).
+  - [x] Tile splits by projected error (distant terrain): TerrainManager::MeasureFarNodeError on
+        workers, cached per tile, same setting. Sweep (3 km): off 381k tris / terrain 3.67 ms / frame
+        15.83; 1.5 px 2.14M / 5.84 / 18.83; 6 px 586k / 4.15 / 15.85; 12 px 255k / 3.34 / 15.30.
+  - [x] Default 12 px (user look check 2026-11-28; no gaps: magenta-sky test 0 hole px at 12 px).
+  - [ ] Measure triangles, terrain GPU and visible detail (flat ground coarser, ridges finer).
+- [ ] Phase 3: 2:1 balance, stitched seams (transition cells), per-vertex morph across every level;
+      remove skirts, overlaps and set swaps.
+  - [x] 2:1 balance of the distant tiles (and against loaded cells), ENGINE_FAR_BALANCE=0 for A/B:
+        +10 % terrain triangles at 12 px (257k -> 283k), frame unchanged (15.7 / 15.5 ms).
+  - [x] Per-vertex morph for distant tiles (parent surface as morph target, in the tiles' unused uv:
+        (metres, -distance where the parent would split); VSTerrainMain eases to it over the outer
+        30 %). ENGINE_FAR_MORPH=0 for A/B; flicker count not worse (7.1k on vs 12.1k off, run noise).
+        Found on the way: VSTerrainMain lacked the "behind" push, so distant tiles under loaded cells
+        were never pushed back (added; behind tiles do not morph).
+  - [x] Seams measured instead of replaced (magenta sky, terrain only, fog off, 28 frames over 3 km,
+        sky pixels with terrain above, clouds/snow excluded): vertical skirts 63 px total (1 frame);
+        no skirts + morph 3,939 px (23 frames); no skirts, no morph 9,797 px (26 frames). Today's
+        terrain has no cracks; the morph closes ~60 % of raw seam gaps; skirts stay as the crack
+        cover (ENGINE_FAR_SKIRT=<scale>, 0 none). Transition-cell stitching only if a seam artefact
+        shows that skirts cannot cover.
+- [ ] Phase 4: one quadtree for near and far; cells only stream and edit data.
+  - [x] 4a One shading path at the boundary: distant tiles take the realtime cascade shadows too.
+        Boundary far/near RGB +8/11/20 % -> +4/7/17 %; most frames within a few % in red/green.
+  - [x] 4a' Closed (2026-11-28): the "+15-26 % blue" was mostly the measurement. The edge finder
+        paired runs that drift ~25 m apart and counted hill silhouettes against ground far behind
+        (more aerial blue). Measured on true ground edges only (ENGINE_TERRAIN_LEVEL_DEBUG=3: shaded,
+        level colours, distance frames in turn; burst 3; boundary_triples in the session
+        scratchpad): far/near 0.94 / 0.92 / 0.98 RGB, within the measurement noise. Tried and
+        reverted: the macro map from the layer textures' means instead of the materials' flat
+        colours (default orange on most layers, grass twice its texture's blue) plus the near tuft
+        shading on distant grass: edge 0.89 / 0.87 / 1.25 (the near ground fades to the macro
+        colours too, so it changed with it) and a yellower mid-distance landscape. A material colour
+        cleanup would be a look change of its own, judged by eye.
+  - [x] 4b Distant tiles below cell size: keys in half-cell units (TerrainManager::FarUnitsPerCell =
+        2; a one-unit tile is 64 m at 2 m spacing, the loaded cells' full detail), FarVolumeKey helpers
+        (OverlapsCell, InsideCell, ContainsUnit, cell range) for every cell relation (exclusion,
+        forced splits, balance, edits, dirty marking, streaming's far-coverage test). 3 km: frame 15.2,
+        terrain 3.36 ms, tris 283k (unchanged at 12 px: few tiles outside loaded cells need it).
+  - [x] Gaps at 12 px (user saw seams): distant-tile morph moved skirt vertices to the parent's
+        surface (offset = parent - vertex height), closing the skirts; now parent - own surface at
+        the vertex's x/z. Magenta-sky check 12 px: 1,386 -> 178 hole px (all one frame, the lake's
+        sky reflection). Near/far split overrides for such checks: ENGINE_NEAR_SCREEN_ERROR,
+        ENGINE_FAR_SCREEN_ERROR.
+  - [ ] 4c Loaded cells stop drawing their own chunks (collision, paint and edit data only); the
+        quadtree draws everything, the near leaves with the near material and paint attributes.
+    - [x] Step 1, atomic handover: a cell's chunks and the distant tiles covering it switch in the
+          same frame, at the far set swap (VolumeTerrain::SetDrawn, IsReady vs IsShowing). The
+          selection treats ready cells as loaded; new cells wait for the swap; disabling distant
+          terrain draws every cell again; the behind push stays as a safety net. 3 km: frame 15.0 ms;
+          terrain-only A-B-A flicker 7,107 -> 4,344 px; magenta-sky gaps 164 px (the lake frame).
+    - [x] Step 2: near leaves in the quadtree, cell chunks off (TerrainManager `unifiedTerrain`,
+          default on; "One terrain hierarchy" in the editor; ENGINE_TERRAIN_UNIFIED=0/1 for A/B).
+          Tiles inside a ready loaded cell are near leaves (FarVolumeKey::nearShaded): split by the
+          same screen error down to 64 m / 2 m spacing, built with the cell's paint
+          (VolumeTerrain::PaintVertices) and the chunks' geomorph channels, children of the cell
+          (paint map, ground cover, steep layer as the chunks had). Cells over loaded ground split to
+          cell size at least; near leaves never count as cover for unloading (DropNearLeaves at
+          UnloadCell). Back-to-back 3 km (machine slow that hour): frame 19.4 -> 17.6 ms, terrain
+          GPU 3.41 -> 1.93 ms, draws 488 -> 302; terrain-only flicker 4,344 -> 735 px; magenta-sky
+          gaps 164 -> 6 px (no frame with a hole). Look matches (paths, grass, rock).
+    - [x] Chunks mesh only for collision (VolumeTerrain::collisionOnly, set with unifiedTerrain while
+          distant terrain is on): level 0 within collisionDistance (kept to 1.5 x), no other chunk.
+          Meshed chunks ~1,000 -> ~65; colliders 10-23 -> 48-61 (the fixed-edge rings were level 1
+          and had no collision at all). 3 km: simulation update 6.0 -> 5.1 ms, update objects
+          4.5 -> 3.6 ms, frames > 33 ms 157 -> 90, p99 44 -> 35 ms, frame 17.6 -> 17.2 ms (machine
+          still slow). ENGINE_VOLUME_TERRAIN_LOG prints colliders / meshed chunks every 600 frames.
+    - [x] Rerun the 3 km timing on a quiet machine: see 4d.
+  - [x] 4d Removed the near/far handover: the mixed mode (cells drawing chunks beside distant tiles;
+        `unifiedTerrain` and ENGINE_TERRAIN_UNIFIED gone: with distant terrain on, the quadtree draws
+        everything), the behind push (Mesh::SetRuntimeBehind, VSMain and VSTerrainMain), the cells'
+        selective SetDrawn and the loaded-cell stamps in the 2:1 balance. Kept: fixed-edge rings and
+        chunk levels (only with distant terrain off: archive map, terrain perf driver), the macro fade
+        clamp (shading at the near-leaf / distant-tile edge, 4a'). 3 km (quiet machine): frame
+        15.0 (step 1) -> 13.7 ms (73 fps), p95 20.1, p99 25.7, frames > 33 ms 77 -> 31; terrain GPU
+        1.62 ms; simulation update 3.36 ms. Terrain-only flicker 213 px (735 at step 2, 4,344 at
+        step 1); magenta-sky gaps 5 px, no frame with a hole.
+
+## Meadow: line where the grass blades end (2026-11-28)
+
+- [x] User: "close and medium terrain very differently coloured or shadowed... an obvious line". The
+      line is the blade field's edge (GrassField visibleRadius 160 m), not the near/far terrain
+      boundary (ENGINE_TERRAIN_LEVEL_DEBUG=3 triples: the colour step sits where the blades stop).
+      Ground past the blades was lit by plain n.l on the slope (blades: sky-leaned normal, wrapped
+      diffuse) and kept part of the soil texture (tint strength < 1): a darker brown band on slopes
+      away from the sun. Fixes (Object.hlsl): FieldSunFacing (the blades' lean and wrap, by the
+      share of ground standing in for grass: past the blades near, the macro grass share far); the
+      cover at full strength past the blades; the distant grass takes the near tuft shading
+      (GrassGroundShells). Hill at frame 3000, band past the blades vs blade field: R/G 0.87/0.78 ->
+      0.95/0.88, no longer brown. Near/far terrain edge unchanged (0.93/0.92/0.98). Frame unchanged.
+- [ ] Still visible: the tuft shells' regular dot grid on slopes past the blades; sunlit slopes
+      further out read paler than the field.
+
+## Tree leaves: white glints and start-of-route flicker (2026-11-28)
+
+- [x] White/cream specks over sunlit crowns (user: "reduce tree reflective/white effect"): the
+      sun's GGX specular on leaves (cooked crown normals point every way, so cards glinted near-white
+      across the crown). Found by elimination: unlit clean; specks stay with the sky reflection or
+      leaf transmission off, go with the sun specular off. Fix: Material::foliageSpecular (0-1,
+      default 1; scales the leaves' sun highlight in the lit path and the baked sun), 0.25 on the 34
+      Woodland leaf/card materials (Broadleaf, Oaks, Conifers, Bushes). Frame time unchanged.
+- [ ] Distant forest patches vanish for 1-2 frames and come back (user's circled forest edge right
+      of the lake, frames ~800-830 of FlightTourLow; always the same clusters). Measured by the
+      brown-ground pixel count in the crop (x 1440-1740, y 210-440): ~1,300 normal, ~3,500 when
+      bare.
+  - Cause: last frame's GPU depth occlusion (gpuOcclusionCulling). ENGINE_GPU_OCCLUSION=0: no
+    vanish in 3 of 3 runs; on: 1-5 bare frames every run. Not the cause: prepass visibility, block
+    terrain occlusion, the near/far handover (it vanishes with no handover active), dither, LOD
+    brightness. The trees are drawn by far tree blocks (Levels mode grey).
+  - Tried: occluders too near to trust (parallax over a texel ignored): no change. Far blocks
+    against this frame's CPU terrain pyramid instead: vanish gone (1 weak frame in 3 runs) but
+    frame 17 -> 21.8 ms (last frame's depth hides much far forest behind nearer trees). Both
+    reverted.
+  - Pinned to InstanceCull.hlsl IsBoxOccluded: a temporary `return false` there removes it (2/2
+    runs) with the GPU pyramid still bound. Ruled out inside it (each tried and reverted, vanish
+    stayed): moving near occluders (screen rect grown by move x focal / farthest, even x4), wind
+    on near leaves (occluders nearer than 25 m ignored), a thin depth gap (needs 2 m + 2 %). So the
+    occluder is > 25 m away and clearly in front: likely the forest's own last-frame depth in
+    front of the tested box (a drawn card or LOD reaching outside the bounds the cull uses).
+    ENGINE_OCCLUSION_DEBUG marks on pool placements never showed the patch: the culled draws are
+    probably whole objects (the automatic-instance path, sphere test), not pool placements.
+  - 2026-11-29: the depth is sound. ENGINE_DUMP_PYRAMID (per render serial) shows normal forest /
+    meadow depths over the patch on vanish frames; ENGINE_PYRAMID_LOG: one build a frame, main
+    camera, full size, before any cull reads it. Visibility monitor (ENGINE_VISIBILITY_MONITOR,
+    ENGINE_TRACE_LAYER on shared part names such as "(lod 2)" / "(lod 0)",
+    ENGINE_VISIBILITY_MONITOR_SAMPLES) against the dumped pyramid: every traced culled tree had depth
+    >= 20 m in front of its centre (no false culls found in those batches; the lod 0 run had the
+    world unready at ~670 ms a frame). Far trees draw through "Shared prefab part: Primitive N (lod
+    N)" objects, not the "Far objects" blocks.
+  - Multi-frame confirmation added (SceneSettings::gpuOcclusionConfirmFrames, editor "Occlusion
+    Confirm Frames", ENGINE_OCCLUSION_CONFIRM; DX12 u1 history buffer, IGraphicsContext::
+    SetComputeWriteBuffer1). Engaged (7 frames: +0.5 ms GPU) but the patch still vanished at 3:
+    the wrong cull lasts 3+ frames. Default 1 (off). 3 km after: 13.4 ms.
+  - 2026-11-29, occlusion probe (ENGINE_OCCLUSION_PROBE=<x>,<z>,<r>;<dir>;<first>;<last>, logs
+    every occlusion test near a point from InstanceCull.hlsl via the u1 buffer): on the vanish
+    frame (serial 1012 = frame 817 + 195) the patch's 120 trees were all tested (155 tests, the
+    same as the frames around it) and **none was occluded**. GPU occlusion does not remove them.
+  - Confound: every change that "fixed" it (occlusion off, IsBoxOccluded false, far blocks on the
+    CPU pyramid) also slowed frames ~16 -> ~22 ms; the ones at normal speed did not fix it. Likely
+    a wall-clock driven system (handover fade time fallback, far block swaps, streaming). A
+    --max-fps cap (fly.py, new) moves where the route is at a given frame, so the crop no longer
+    sees the patch: detect the patch by world position next (project it through the pyramid VP).
+  - Confirmation (gpuOcclusionConfirmFrames) was built on the wrong diagnosis: removed 2026-11-29
+    (setting, editor slider, ENGINE_OCCLUSION_CONFIRM, InstanceCull.hlsl ConfirmOccluded). The
+    occlusion probe keeps the u1 buffer (SetComputeWriteBuffer1, DX12 root UAV 5).
+  - Diagnostics: ENGINE_TRACK_TREES now also prints far/near block membership and the published
+    handover value per point; ENGINE_TERRAIN_LEVEL_DEBUG=2/3 alternate shaded/level/distance
+    frames.
+  - Tooling: capture frame numbers shift when a run is paused (the route holds), so a paused
+    run's frames map to (frame - paused frames) in an unpaused one.
+  - [x] 2026-11-29, cause A found and fixed: the CellHandover grid's +x +z corner cell. The patch
+    sits 5.5 cells from the camera (camera cell -3,-6; patch cells 2..3,-1..0), so cell (2,-1) is
+    grid cell (+5,+5) = index 120. At 10 cells per uint the 3 uint4 held only 120 cells: Set()
+    wrote index 120 past the std::array and Object.hlsl HandoverProgress read it from the next
+    field of the object record, so whatever stood there hid that cell's far trees and bushes on
+    some frames (both, in depth and colour). Now packed bit after bit (CellHandover::Value, 363
+    of 384 bits; the record is at the 2048-byte limit). Evidence: depth pyramid dumps
+    (scratchpad depth_vanish.py: patch depth height per serial, crowns ~-14, bare ground ~-33):
+    16-51 bare serials in every run before (6 runs), 0 with ENGINE_HANDOVER_OFF=1 (new
+    diagnostic), 0 in 2 runs with the fix; every bare captured image before was also depth-bare.
+    The earlier "not the handover" came from runs where the patch was not on the grid corner.
+    Not the cause (A/B, all still bare): prepass visibility, CPU terrain/block occlusion, depth
+    EQUAL (ENGINE_FOLIAGE_EQUAL_ALWAYS=1, new), parallel shadow recording, hoisted culls.
+  - [ ] Cause B (unconfirmed): in the first 2 runs after the fix, 3 captured images (fix2 826-827,
+    fix1 815, during ~90 ms capture stalls) showed the clump bare while the matched pyramid had
+    the crowns. 3 runs after (2 plain, 1 with prepass visibility off; 483 matched images, ~1,800
+    depth serials) and 1 with ENGINE_FOLIAGE_EQUAL_ALWAYS=1 (89 images): none bare. Recheck in
+    flight; if seen, compare the prepass and colour depth of the clump (depth EQUAL).
+  - Diagnostics added: ENGINE_HANDOVER_LOG=1 (published grid per update), ENGINE_HANDOVER_OFF=1,
+    ENGINE_FOLIAGE_EQUAL_ALWAYS=1, ENGINE_REPLAY_TEXTURE_LOG=1 (no mismatches found).
+  - Latent: Object.hlsl packs the handover into the LOD distance at 4096 m steps; an unpacked
+    distance >= 4096 (after the screen-coverage division by small scales) decodes as handover.
+
+## Parallel shadow recording: random shadows (2026-11-28)
+
+- [ ] Find the race: with parallelShadowRecording on, shadows with no caster appear on terrain
+      (gone with it off; default is off again). Suspects in parallel_recording.md "Open".
+  - [x] Likely cause fixed, unconfirmed: SceneRendererGeometrySubmission::SubmitGeometry rebuilt and
+        read an instanced mesh's slices outside the recording mutex (the shadow shown was under a bush
+        cluster: a bush bound another range's instance buffer). Now locked for instanced meshes.
+  - [x] User check with ENGINE_PARALLEL_SHADOW_RECORDING=1: no random shadows (2026-11-28); default
+        on again. Distant tree flicker at the route start: not reported since, recheck if seen.
+
 ## Resume here (2026-11-27): LOD transitions still read as constant change
 
 State: everything up to here is committed (`c1d816d8`, "Enhance TAA and Motion Feedback Mechanisms").

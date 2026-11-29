@@ -106,6 +106,14 @@ struct RenderCpuTimings
     uint64_t workerJobs=0, workerTasks=0;
     uint64_t gpuGrassBatches=0, grassBatchCacheHits=0, grassPlacementUploadBytes=0;
     uint64_t automaticBatches=0, automaticInstances=0, gpuBatches=0, changedUploadBytes=0;
+    // Camera view: whether the instance cull used last frame's GPU depth
+    // pyramid (1) or culled without it (0), and the margin it grew boxes by.
+    uint32_t gpuOcclusionUsed=0; float gpuOcclusionMargin=0.f;
+    // Camera view: placement blocks (and their placements) dropped before the
+    // GPU cull because this frame's terrain hides them (CPU occlusion buffer).
+    uint64_t terrainHiddenBlocks=0, terrainHiddenPlacements=0;
+    // Camera view: draws timed as GpuTimingStage::Terrain, and their triangles.
+    uint64_t terrainDraws=0, terrainTriangles=0;
     uint64_t foliageDepthDraws=0;
     uint64_t candidateDraws=0, physicalDraws=0, candidateTriangles=0, views=0;
     uint64_t visibilityFrameItems=0,visibilityCandidates=0,visibilityAccepted=0;

@@ -97,17 +97,6 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha", Range = "0.0, 2.0")
     float alphaEdgeFade { 0.f };
 
-    // View-baked impostor cards (a tree's far level): every vertical card of
-    // the mesh is a plane through the object's up axis whose normal is the
-    // direction its view was baked from. The vertex shader turns each card
-    // about that axis to face the camera and shows only the one or two views
-    // nearest the camera direction, cross-faded through vertex alpha, so the
-    // object never shows a card edge-on or a crossed-plane seam. Horizontal
-    // (top-down) cards appear only when looking steeply down. Needs Mask
-    // alpha and vertex colors (white) for the cross-fade.
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha")
-    bool impostorBillboard { false };
-
     // World-space triplanar mapping for rock and cliff props: base color,
     // metallic-roughness, occlusion and normal textures are projected along
     // the three world axes and blended by the surface normal, so scaled or
@@ -119,7 +108,7 @@ public:
 
     // Masked foliage: varies hue (yellow-green to blue-green) and value with
     // world-space noise at crown (~9 m) and stand (~70 m) scales, so forests
-    // are not one flat green. Near leaf cards, impostors and forest clusters
+    // are not one flat green. Near leaf cards and card crowns
     // that share the amount vary identically. 0 disables; 1 is about
     // +-20% value and a clear hue spread.
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha", Range = "0.0, 1.0")
@@ -139,6 +128,12 @@ public:
     // take 0, or they glow under the canopy while the ground beside them is dark.
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha", Range = "0.0, 1.0")
     float foliageCrownScatter { 1.f };
+    // Leaf lighting: strength of the sun's specular highlight on the leaves
+    // (1 = the plain GGX lobe). A crown's cooked normals point every way, so
+    // the lobe lit scattered cards near-white across sunny crowns (user,
+    // 2026-11-28: "tree reflective/white effect"); leaf materials use less.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha", Range = "0.0, 1.0")
+    float foliageSpecular { 1.f };
 
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 4.0")
     float     environmentDiffuseStrength { 1.f };

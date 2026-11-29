@@ -88,6 +88,17 @@ public:
     // (e.g. "Grass" for ground cover), or null for no preference. Generated
     // owners such as terrain object layers honour it.
     virtual const char* PreferredDetailLayer() const { return nullptr; }
+    // Whether the world this component streams is ready for play (cells,
+    // meshes, far objects loaded). Scripts wait for every component to say
+    // so (SceneSettings::waitForWorldBeforePlay). Most have nothing to wait for.
+    virtual bool IsReadyForPlay() const { return true; }
+    // A word on what IsReadyForPlay waits for, for logs (empty: nothing).
+    virtual const char* NotReadyReason() const { return ""; }
+    // Whether this component's Update waits for the world on Play (the player
+    // and cameras: FirstPersonController, PathCamera). Opt-in: components that
+    // build the world (trails, terrain generators) must run while it loads,
+    // or grass grew over trails that registered late (2026-11-27).
+    virtual bool WaitsForWorld() const { return false; }
     virtual void Enabled() {}
     virtual void Disabled() {}
     virtual void OnDestroy() {}

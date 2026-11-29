@@ -305,8 +305,6 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         if (allowParallaxMapping) prepareTexture(5, mat->heightTexture, 64u);
         if (alphaMode == Engine::Components::MaterialAlphaMode::Mask)
             textureFlags |= 32u;
-        // Camera-facing view-baked impostor cards (Object.hlsl VSMain).
-        if (mat->impostorBillboard) textureFlags |= 1024u;
 
         data.baseColor = glm::vec4(mat->diffuseColor, mat->baseColorAlpha);
         data.pmxTextureTint = glm::vec4(mat->baseColorTextureTint,
@@ -340,6 +338,9 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
             data.subsurfaceTransmission.y = std::clamp(mat->foliageTranslucency, 0.f, 2.f);
             // z: crown scatter (Material::foliageCrownScatter, FoliageTransmission).
             data.subsurfaceTransmission.z = std::clamp(mat->foliageCrownScatter, 0.f, 1.f);
+            // w: how much the leaves' sun specular is reduced (1 -
+            // Material::foliageSpecular; 0, the default, keeps it whole).
+            data.subsurfaceTransmission.w = 1.f - std::clamp(mat->foliageSpecular, 0.f, 1.f);
         }
         data.viewPositionAlphaCutoff = glm::vec4(cameraPosition, mat->alphaCutoff);
         // w: parallax flags in the integer part (1 = height texture stores
@@ -519,10 +520,14 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
         return;
     // ENGINE_TERRAIN_LEVEL_DEBUG=1: flat colour by chunk level / distant node
     // size (Object.hlsl, terrainTrailReserved.w 20 + level).
-    static const bool levelDebug = std::getenv("ENGINE_TERRAIN_LEVEL_DEBUG") != nullptr;
-    if (levelDebug || renderer.m_levelDebugDraws)
+    // (2: odd frames only, SceneRendering sets PassLevelDebugDraws.)
+    static const bool levelDebug = [] {
+        const char* value = std::getenv("ENGINE_TERRAIN_LEVEL_DEBUG");
+        return value != nullptr && value[0] != '2' && value[0] != '3'; }();
+    if (levelDebug || renderer.PassLevelDebugDraws())
         objectData.terrainTrailReserved = glm::vec4(0.f, 0.f, 0.f,
-            20.f + float(batch && batch->debugLevel >= 0 ? batch->debugLevel : 9));
+            (renderer.m_levelDistanceDraws && !levelDebug ? 40.f : 20.f) +
+            float(batch && batch->debugLevel >= 0 ? batch->debugLevel : 9));
     // Compact terrain vertices carry no layer weights: only a cell with a
     // paint map (Terrain::compactMesh) can be shaded with its layers.
     // Distant terrain tiles carry no layers at all (vertex colour only), so
@@ -698,8 +703,18 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
             // Its normals (slot 2, also unused by terrain) light distant tiles.
             if (macro.normalTexture) draw.textures[2] = macro.normalTexture;
             objectData.terrainMacroMap = macro.mapping;
-            objectData.terrainMacroParams = glm::vec4(terrainManager->macroColorNear,
-                std::max(terrainManager->macroColorFar, terrainManager->macroColorNear + 1.f),
+            // The fade must be complete where the loaded cells end (their
+            // nearest edge: loadedRadius cells past the camera's cell), or
+            // the two sides of the border differ: with 256-640 m and the edge
+            // at ~384 m the loaded side was a third of the way to the map's
+            // colour (user, 2026-11-28: a colour seam). The properties stay
+            // as set; the fade is clamped to the edge.
+            const float loadedEdge = std::max(1.f, float(terrainManager->loadedRadius)) *
+                float(terrainManager->cellsX) * terrainManager->cellWidth;
+            const float macroFar = std::min(std::max(terrainManager->macroColorFar,
+                terrainManager->macroColorNear + 1.f), loadedEdge);
+            const float macroNear = std::min(terrainManager->macroColorNear, macroFar * 0.6f);
+            objectData.terrainMacroParams = glm::vec4(macroNear, macroFar,
                 // z: bound (> 0.5) and the far canopy distance (Object.hlsl
                 // paints canopy over its last 10 %; 1 = everywhere).
                 // w: 0 without normals, else 1 + canopy relief.

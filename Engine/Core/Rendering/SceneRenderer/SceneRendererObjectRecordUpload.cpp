@@ -99,7 +99,7 @@ void SceneRendererObjectRecordUpload::EnsureUploaded()
         return;
 
     using Clock = std::chrono::steady_clock;
-    auto& timings = m_renderer.m_lastRenderCpuTimings;
+    auto& timings = m_renderer.PassTimings();
     const auto waitStart = Clock::now();
     for (auto& job : m_recordSnapshot.jobs)
     {
@@ -119,7 +119,7 @@ void SceneRendererObjectRecordUpload::EnsureUploaded()
             sizeof(ObjectGPUData);
         m_renderer.m_objectDataBuffer->FlushMappedWrites(
             uint64_t(m_firstDirtyObject) * sizeof(ObjectGPUData), bytes);
-        m_renderer.m_lastObjectDataUploadBytes += bytes;
+        m_renderer.PassObjectDataUploadBytes() += bytes;
         timings.changedUploadBytes += bytes;
         m_renderer.RecordFrameUploadBytes(bytes);
     }

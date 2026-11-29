@@ -201,12 +201,28 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.sceneViewUiOverlay));
     value.Set("cpuOcclusionCulling",
         Engine::Serialization::JsonValue(settings.cpuOcclusionCulling));
+    value.Set("gpuOcclusionCulling",
+        Engine::Serialization::JsonValue(settings.gpuOcclusionCulling));
+    value.Set("gpuOcclusionMaxCameraMove",
+        Engine::Serialization::JsonValue(settings.gpuOcclusionMaxCameraMove));
+    value.Set("gpuOcclusionMaxTurnDegrees",
+        Engine::Serialization::JsonValue(settings.gpuOcclusionMaxTurnDegrees));
+    value.Set("gpuOcclusionPyramidWidth",
+        Engine::Serialization::JsonValue(settings.gpuOcclusionPyramidWidth));
+    value.Set("parallelShadowRecording",
+        Engine::Serialization::JsonValue(settings.parallelShadowRecording));
+    value.Set("prepassVisibilityCulling",
+        Engine::Serialization::JsonValue(settings.prepassVisibilityCulling));
+    value.Set("terrainSeamlessSwaps",
+        Engine::Serialization::JsonValue(settings.terrainSeamlessSwaps));
     value.Set("prefabBuildBudgetMs",
         Engine::Serialization::JsonValue(settings.prefabBuildBudgetMs));
     value.Set("lodTransitionSeconds",
         Engine::Serialization::JsonValue(settings.lodTransitionSeconds));
     value.Set("lodTransitionFraction",
         Engine::Serialization::JsonValue(settings.lodTransitionFraction));
+    value.Set("waitForWorldBeforePlay",
+        Engine::Serialization::JsonValue(settings.waitForWorldBeforePlay));
     value.Set("portalDebugVisuals",
         Engine::Serialization::JsonValue(settings.portalDebugVisuals));
     value.Set("sceneCameraWarpLookThrough",
@@ -493,12 +509,28 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.sceneViewUiOverlay = sceneViewUiOverlay->AsBool();
     if (const auto* cpuOcclusion = FindField(value, "cpuOcclusionCulling"))
         settings.cpuOcclusionCulling = cpuOcclusion->AsBool();
+    if (const auto* gpuOcclusion = FindField(value, "gpuOcclusionCulling"))
+        settings.gpuOcclusionCulling = gpuOcclusion->AsBool();
+    if (const auto* parallelShadow = FindField(value, "parallelShadowRecording"))
+        settings.parallelShadowRecording = parallelShadow->AsBool();
+    if (const auto* prepassVisibility = FindField(value, "prepassVisibilityCulling"))
+        settings.prepassVisibilityCulling = prepassVisibility->AsBool();
+    if (const auto* seamless = FindField(value, "terrainSeamlessSwaps"))
+        settings.terrainSeamlessSwaps = seamless->AsBool();
+    if (const auto* gpuMove = FindField(value, "gpuOcclusionMaxCameraMove"))
+        settings.gpuOcclusionMaxCameraMove = std::clamp(gpuMove->AsFloat(), 0.f, 1000.f);
+    if (const auto* gpuTurn = FindField(value, "gpuOcclusionMaxTurnDegrees"))
+        settings.gpuOcclusionMaxTurnDegrees = std::clamp(gpuTurn->AsFloat(), 0.f, 180.f);
+    if (const auto* gpuWidth = FindField(value, "gpuOcclusionPyramidWidth"))
+        settings.gpuOcclusionPyramidWidth = std::clamp(gpuWidth->AsInt(), 128, 1024);
     if (const auto* prefabBudget = FindField(value, "prefabBuildBudgetMs"))
         settings.prefabBuildBudgetMs = std::clamp(prefabBudget->AsFloat(), 0.25f, 50.f);
     if (const auto* lodTransition = FindField(value, "lodTransitionSeconds"))
         settings.lodTransitionSeconds = std::clamp(lodTransition->AsFloat(), 0.f, 2.f);
     if (const auto* lodFraction = FindField(value, "lodTransitionFraction"))
         settings.lodTransitionFraction = std::clamp(lodFraction->AsFloat(), 0.f, 1.f);
+    if (const auto* waitForWorld = FindField(value, "waitForWorldBeforePlay"))
+        settings.waitForWorldBeforePlay = waitForWorld->AsBool();
     if (const auto* portalDebugVisuals = FindField(value, "portalDebugVisuals"))
         settings.portalDebugVisuals = portalDebugVisuals->AsBool();
     if (const auto* sceneCameraWarpLookThrough = FindField(value,

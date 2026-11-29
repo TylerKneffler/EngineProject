@@ -36,7 +36,10 @@
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Rendering/RenderFramePlan.h"
 #include <atomic>
+#include <cstdlib>
 #include <condition_variable>
+#include <functional>
+#include <future>
 #include <chrono>
 #include <deque>
 #include <exception>
@@ -52,6 +55,7 @@
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
 #include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
+#include "Core/Assets/Scripts/Utilities/PerformanceOverlayView.h"
 #include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
 #include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
@@ -64,6 +68,19 @@
 
 // Benchmark-only scene view render mode for the game camera (-1 = normal).
 static int g_benchmarkRenderMode = -1;
+
+
+namespace
+{
+// Scene setting parallelShadowRecording; ENGINE_PARALLEL_SHADOW_RECORDING=0/1
+// overrides it.
+bool ParallelShadowRecording(const Engine::Scene::Scene& scene)
+{
+    static const char* overrideValue = std::getenv("ENGINE_PARALLEL_SHADOW_RECORDING");
+    if (overrideValue && overrideValue[0]) return overrideValue[0] != '0';
+    return scene.settings.parallelShadowRecording;
+}
+}
 
 namespace Engine::Game
 {
@@ -422,19 +439,72 @@ private:
                             Engine::Rendering::RenderSystem::For(m_scene).SetDetailResolutionScale(
                                 m_renderHeight ? static_cast<float>(m_input.clientHeight) /
                                     static_cast<float>(m_renderHeight) : 1.f);
-                            Engine::Rendering::RenderSystem::For(m_scene).Render(shadowCommands.get(), aspect,
-                                gameCamera, false, m_renderWidth,
-                                m_renderHeight, true, drawPacket.get());
-                            const auto shadowRecorded = std::chrono::steady_clock::now();
-                            m_timings.shadowRecordingMs = std::chrono::duration<double,
-                                std::milli>(shadowRecorded - packetPrepared).count();
-                            Engine::Rendering::RenderSystem::For(m_scene).Render(sceneCommands.get(), aspect,
-                                gameCamera, false, m_renderWidth,
-                                m_renderHeight, false,
-                                drawPacket.get(), -1, g_benchmarkRenderMode);
-                            m_postProcess = ::Engine::Graphics::GetPostProcessSettings();
-                            m_timings.cameraRecordingMs = std::chrono::duration<double,
-                                std::milli>(std::chrono::steady_clock::now() - shadowRecorded).count();
+                            auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
+                            const auto renderShadow = [&] {
+                                renderSystem.Render(shadowCommands.get(), aspect,
+                                    gameCamera, false, m_renderWidth,
+                                    m_renderHeight, true, drawPacket.get());
+                            };
+                            const auto renderCamera = [&] {
+                                renderSystem.Render(sceneCommands.get(), aspect,
+                                    gameCamera, false, m_renderWidth,
+                                    m_renderHeight, false,
+                                    drawPacket.get(), -1, g_benchmarkRenderMode);
+                            };
+                            if (ParallelShadowRecording(m_scene))
+                            {
+                                // The shadow pass records on a worker; the
+                                // camera pass starts once it has prepared its
+                                // cascades (.md/parallel_recording.md).
+                                std::promise<void> prepared;
+                                auto preparedFuture = prepared.get_future();
+                                double shadowMs = 0.0;
+                                auto shadowJob = std::async(std::launch::async, [&] {
+                                    Engine::Scene::Scene::ReadDelegate delegate(m_scene);
+                                    std::function<void()> signal = [&] { prepared.set_value(); };
+                                    Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = &signal;
+                                    struct ClearSignal { ~ClearSignal() {
+                                        Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = nullptr; } } clear;
+                                    const auto start = std::chrono::steady_clock::now();
+                                    renderShadow();
+                                    shadowMs = std::chrono::duration<double, std::milli>(
+                                        std::chrono::steady_clock::now() - start).count();
+                                });
+                                preparedFuture.wait();
+                                const auto split = std::chrono::steady_clock::now();
+                                // A shadow pass that failed before the split
+                                // throws here, before the camera records.
+                                if (shadowJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                                    shadowJob.get();
+                                else
+                                {
+                                    struct ShareBuffers {
+                                        ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = true; }
+                                        ~ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = false; }
+                                    };
+                                    try { ShareBuffers share; renderCamera(); }
+                                    catch (...) { shadowJob.wait(); throw; }
+                                    shadowJob.get();
+                                }
+                                m_postProcess = ::Engine::Graphics::GetPostProcessSettings();
+                                const auto end = std::chrono::steady_clock::now();
+                                // Shadow: the worker's whole pass; camera:
+                                // the main thread from the split on.
+                                m_timings.shadowRecordingMs = shadowMs;
+                                m_timings.cameraRecordingMs = std::chrono::duration<double,
+                                    std::milli>(end - split).count();
+                            }
+                            else
+                            {
+                                renderShadow();
+                                const auto shadowRecorded = std::chrono::steady_clock::now();
+                                m_timings.shadowRecordingMs = std::chrono::duration<double,
+                                    std::milli>(shadowRecorded - packetPrepared).count();
+                                renderCamera();
+                                m_postProcess = ::Engine::Graphics::GetPostProcessSettings();
+                                m_timings.cameraRecordingMs = std::chrono::duration<double,
+                                    std::milli>(std::chrono::steady_clock::now() - shadowRecorded).count();
+                            }
                         }
                     const auto retainStart = std::chrono::steady_clock::now();
                     Engine::Rendering::RenderSystem::For(m_scene).RetainNativePacketMeshBuffers(*drawPacket,
@@ -883,7 +953,6 @@ private:
             sample.gpuOpaqueMs = telemetry.OpaqueMilliseconds() - stage(Stage::InstanceCull);
             sample.gpuShadowMs = stage(Stage::Shadow);
             sample.gpuSkyCloudsMs = stage(Stage::Sky) + stage(Stage::Clouds);
-            sample.gpuImpostorMs = stage(Stage::Impostor);
             sample.updateMs = packet.simulationTimings.simulationUpdateMs;
             sample.prepareMs = packet.simulationTimings.scenePreparationMs;
             sample.cameraRecordMs = packet.simulationTimings.cameraRecordingMs;
@@ -1462,9 +1531,25 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     // Performance overlay: the project setting, overridden per run by
     // ENGINE_PERF_OVERLAY=0/1 (look captures turn it off); F3 toggles it.
     PerformanceOverlay performanceOverlay;
+    // A scene object with a PerformanceOverlayView controls it (shown while
+    // the object is enabled, F3 flips the object); without one, the project
+    // setting. ENGINE_PERF_OVERLAY=0/1 overrides both.
+    const char* overlayOverride = std::getenv("ENGINE_PERF_OVERLAY");
+    // Found again only when the scene's structure changes.
+    Engine::Core::Object* overlayCached = nullptr;
+    uint64_t overlayRevision = UINT64_MAX;
+    const auto overlayObject = [&]() -> Engine::Core::Object* {
+        if (scene.GetStructureRevision() == overlayRevision) return overlayCached;
+        overlayRevision = scene.GetStructureRevision();
+        overlayCached = nullptr;
+        for (const auto& object : scene.GetObjects())
+            if (object && object->GetComponent<PerformanceOverlayView>()) { overlayCached = object.get(); break; }
+        return overlayCached;
+    };
     {
-        const char* value = std::getenv("ENGINE_PERF_OVERLAY");
-        performanceOverlay.SetEnabled(value ? value[0] == '1' : settings.showPerformanceOverlay);
+        auto* controller = overlayObject();
+        performanceOverlay.SetEnabled(overlayOverride ? overlayOverride[0] == '1'
+            : controller ? controller->enabled : settings.showPerformanceOverlay);
     }
     RenderLoop renderLoop(*renderer, loadedScenePath, gameBenchmark.get(), benchmark);
     renderLoop.SetPerformanceOverlay(&performanceOverlay);
@@ -1529,8 +1614,16 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         {
             const bool f3 = GetForegroundWindow() == window->GetHWND() &&
                 (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
-            if (f3 && !overlayKeyWasDown) performanceOverlay.Toggle();
+            auto* controller = overlayOverride ? nullptr : overlayObject();
+            if (f3 && !overlayKeyWasDown)
+            {
+                if (controller) controller->enabled = !controller->enabled;
+                else performanceOverlay.Toggle();
+            }
             overlayKeyWasDown = f3;
+            // The scene object decides (also when the editor or a script flips it).
+            if (controller && controller->enabled != performanceOverlay.IsEnabled())
+                performanceOverlay.SetEnabled(controller->enabled);
         }
         // Flicker flag (F8 or the button): read straight from the window, as
         // benchmark routes replace the input snapshot with scripted input.

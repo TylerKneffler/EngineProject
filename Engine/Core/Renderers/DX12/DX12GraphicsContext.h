@@ -70,6 +70,7 @@ public:
     void SetComputeConstants(const void* data, uint32_t size) override;
     void SetComputeReadBuffer(const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t slot = 0) override;
     void SetComputeWriteBuffer(const Engine::Graphics::IGraphicsBuffer* buffer) override;
+    void SetComputeWriteBuffer1(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     void DispatchCompute(uint32_t x, uint32_t y = 1, uint32_t z = 1) override;
     void StorageBarrier(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     bool SupportsIndirectDraws() const override { return true; }
@@ -101,6 +102,12 @@ public:
     void SetSceneDepth(ID3D12Resource* depth) { m_sceneDepth = depth; }
     bool SupportsSceneDepthCopy() const override { return m_sceneDepth != nullptr; }
     void CopySceneDepth(Engine::Graphics::IGraphicsBuffer* destination,
+        uint32_t width, uint32_t height) override;
+    // The scene depth's DSV, for passes that bind their own colour target
+    // against it (BeginSceneIdPass). Without it those passes are unsupported.
+    void SetSceneDepthView(D3D12_CPU_DESCRIPTOR_HANDLE dsv) { m_sceneDsv = dsv; }
+    bool BeginSceneIdPass() override;
+    bool EndSceneIdPass(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
 
     void SetViewport(const Viewport& vp) override;
@@ -165,6 +172,8 @@ private:
     D3D12GraphicsTexture* m_activeColorDepth = nullptr;
     std::function<void()> m_restoreDepthOnlyPass;
     ID3D12Resource* m_sceneDepth = nullptr;
+    D3D12_CPU_DESCRIPTOR_HANDLE m_sceneDsv{};
+    ID3D12Resource* m_sceneIdTexture = nullptr;   // while a scene ID pass is open
 
     D3D12_RESOURCE_STATES ConvertResourceState(ResourceState state) const;
 };
@@ -195,7 +204,11 @@ public:
     // contexts created afterwards can copy it (CopySceneDepth).
     void SetSceneDepth(ID3D12Resource* depth) { m_sceneDepth = depth; }
     bool SupportsSceneDepthCopy() const override { return m_sceneDepth != nullptr; }
+    // Single-sample scene depth only (BeginSceneIdPass binds one R32_UINT target).
+    bool SupportsSceneIdPass() const override
+    { return m_sceneDepth && m_sceneDepth->GetDesc().SampleDesc.Count == 1u; }
     bool SupportsTemporalAntiAliasing() const override { return true; }
+    bool SupportsComputeWriteBuffer1() const override { return true; }
 
 private:
     uint32_t m_preparedFrameSlot = 0;

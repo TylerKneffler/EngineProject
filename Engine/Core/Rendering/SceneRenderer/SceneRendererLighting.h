@@ -98,7 +98,8 @@ public:
         const void* camera,
         const glm::mat4& view,
         uint32_t viewportWidth,
-        uint32_t viewportHeight);
+        uint32_t viewportHeight,
+        float* margin = nullptr);
     // The buffer draws read at structured slot 47.
     static const Engine::Graphics::IGraphicsBuffer* AmbientOcclusionBuffer(
         SceneRenderer& renderer);
