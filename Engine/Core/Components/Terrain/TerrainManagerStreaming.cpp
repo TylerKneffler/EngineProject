@@ -366,8 +366,8 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
     // meshes and locking both worker queues for a budget we will not use.
     const auto beforeLoads = pending.empty() ? MemoryUsage{} : GetMemoryUsage();
     const bool memoryFull =
-        beforeLoads.cpuBytes >= (static_cast<uint64_t>(std::max(1, cpuBudgetMiB)) << 20) ||
-        beforeLoads.gpuBytes >= (static_cast<uint64_t>(std::max(1, gpuBudgetMiB)) << 20);
+        beforeLoads.CellCpuBytes() >= (static_cast<uint64_t>(std::max(1, cpuBudgetMiB)) << 20) ||
+        beforeLoads.CellGpuBytes() >= (static_cast<uint64_t>(std::max(1, gpuBudgetMiB)) << 20);
     // Finished prefetch results waiting outside the current window do not
     // occupy worker slots, so they must not count against maxPreparedCells.
     size_t parkedPrefetches = 0;

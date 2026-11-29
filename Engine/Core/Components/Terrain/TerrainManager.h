@@ -253,6 +253,15 @@ public:
     bool macroColorMap = true;
     float macroColorNear = 256.f;
     float macroColorFar = 640.f;
+    // Distant ground shaded from the baked paint (the macro map's paint
+    // slices): the same layers, their measured colours, lushness and ground
+    // cover as the loaded cells, at the map's 16 m, instead of a colour
+    // averaged into the map and layers guessed from it. With it the loaded
+    // cells keep their layers to their edge (no fade to the macro colour):
+    // both sides are one material at two levels of detail (user, 2026-11-29).
+    // ENGINE_DISTANT_PAINT=0/1 overrides.
+    bool distantPaint = true;
+    bool DistantPaintActive() const;
     // Distant forest (macro map alpha) shades as a bumpy canopy: crown- and
     // clump-scale relief in its normals plus crown occlusion, so wooded hills
     // read as forest beyond the far trees. 0 disables.
@@ -273,6 +282,11 @@ public:
         // edited cells can be recomposed without a whole build.
         std::shared_ptr<const std::vector<glm::vec4>> linear;
         std::shared_ptr<const std::vector<glm::vec3>> normals;
+        // Optional: the baked paint at the same samples, for distant tiles
+        // (distantPaint): a 2-slice RGBA8 array as Terrain::GetPaintTexture
+        // lays it out (slice 0 layers 0-3; slice 1 layers 4-5, lushness,
+        // 1), each slice's mip chain in turn. Whole builds only.
+        std::vector<uint8_t> paintMips;
     };
     // Encodes linear RGB + alpha samples (rows along +Z), and optional unit
     // normals, into a MacroColorImage.
@@ -322,6 +336,9 @@ public:
         const Engine::Graphics::IGraphicsTexture* texture = nullptr;
         // Surface normals over the same mapping (texture slot 2), or null.
         const Engine::Graphics::IGraphicsTexture* normalTexture = nullptr;
+        // The baked paint over the same mapping (MacroColorImage::paintMips),
+        // or null.
+        const Engine::Graphics::IGraphicsTexture* paintTexture = nullptr;
         // World X/Z of the texture corner, 1 / extent X, 1 / extent Z.
         glm::vec4 mapping{ 0.f };
     };
@@ -368,6 +385,13 @@ public:
     {
         uint64_t cpuBytes = 0, gpuBytes = 0, preparedBytes = 0;
         uint64_t cacheBytes = 0;
+        // The distant quadtree's share of cpuBytes / gpuBytes. The budgets
+        // bound the loaded cells, so the load gate and the trim leave it
+        // out: unloading cells frees none of it (a far set over the GPU
+        // budget unloaded every cell, the camera's too, 2026-11-29).
+        uint64_t farCpuBytes = 0, farGpuBytes = 0;
+        uint64_t CellCpuBytes() const { return cpuBytes - std::min(cpuBytes, farCpuBytes); }
+        uint64_t CellGpuBytes() const { return gpuBytes - std::min(gpuBytes, farGpuBytes); }
     };
     MemoryUsage GetMemoryUsage() const;
     // Main-thread duration of the most recent near-terrain streaming update.
@@ -1173,6 +1197,7 @@ private:
     MacroColorImage m_macroImage; // geometry of the uploaded texture
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_macroTexture;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_macroNormalTexture;
+    std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_macroPaintTexture;
     IGraphicsProvider* m_macroProvider = nullptr;
     uint64_t m_macroRequested = 0;
     std::chrono::steady_clock::time_point m_macroChecked{};
