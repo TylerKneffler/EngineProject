@@ -27,7 +27,7 @@ enum class SceneRenderMode
     // ground, red showing through is bare terrain.
     Coverage = 6,
     // Detail levels in flat colours: instanced LOD0 blue, LOD1 red, LOD2 or
-    // impostor green; terrain chunks by level the same way (level 3 yellow),
+    // far level green; terrain chunks by level the same way (level 3 yellow),
     // distant nodes cyan to navy by size; everything else grey. A dithered
     // band between two levels resolves (TAA) to their mix: blue to red reads
     // purple, red to green yellow, so each switch shows as a coloured ring
@@ -301,6 +301,49 @@ struct SceneSettings
     // thread before camera recording; instanced vegetation has GPU Hi-Z
     // occlusion either way. ENGINE_VISIBILITY_OCCLUSION_BUFFER=0/1 overrides.
     bool cpuOcclusionCulling = true;
+    // GPU occlusion culling for instanced objects (trees, bushes, grass):
+    // placements hidden behind last frame's depth (a max-depth pyramid built
+    // from the scene's own depth, trees included) are not drawn. It saves
+    // about half the frame in a dense forest (41.7 -> 20.6 ms on the
+    // low flight, 2026-11-28). ENGINE_GPU_OCCLUSION=0/1 overrides.
+    bool gpuOcclusionCulling = true;
+    // Last frame's depth is used while the camera has moved at most this far
+    // (metres) and turned at most this much (degrees) since; past either the
+    // frame culls without it and draws every placement in view (~40 ms in
+    // the forest). Each placement's test box grows by the distance moved, so
+    // what slid out from behind a tree is not hidden; turning is safe (what
+    // last frame's view did not see counts as visible). Was 1.5 m and 8
+    // degrees without the margin: sprint flight lost occlusion every frame.
+    float gpuOcclusionMaxCameraMove = 10.f;
+    float gpuOcclusionMaxTurnDegrees = 45.f;
+    // Width of the pyramid's finest level in cells (height follows the
+    // view's aspect): finer hides more behind thin trunks and gaps, coarser
+    // costs less to build and test. 128 to 1024.
+    int gpuOcclusionPyramidWidth = 256;
+    // Records the shadow pass on a worker thread alongside the camera pass
+    // (the camera starts once the shadow pass has prepared its cascades).
+    // Saves most of the shadow recording on the main thread: 15.9 -> 15.2-15.5
+    // ms on the 3 km low flight once the GPU stopped being the limit
+    // (2026-11-28). Large caster-less shadows it caused (instanced meshes'
+    // slices rebuilt by both passes at once) are fixed: SubmitGeometry locks
+    // them (user confirmed, 2026-11-28; .md/parallel_recording.md).
+    // ENGINE_PARALLEL_SHADOW_RECORDING=0/1 overrides.
+    bool parallelShadowRecording = true;
+    // The foliage depth prepass also records which placement won each pixel;
+    // the colour pass after it then draws only the placements that own a
+    // pixel. The colour pass draws with depth EQUAL, so the others would draw
+    // nothing: nothing on screen changes, the vertex work goes.
+    // ENGINE_PREPASS_VISIBILITY=0/1 overrides. DX12 only.
+    bool prepassVisibilityCulling = true;
+    // Terrain changes of detail swap in one frame, without overlap: a chunk's
+    // new level replaces the old in the frame it is ready (every chunk of a
+    // step together), the distant tiles swap their whole set at once once
+    // every new tile is built, and a distant tile over a loaded cell sits
+    // behind the cell's own chunks until that swap drops it. Off, both
+    // representations cross-fade through a screen dither, which flickered
+    // between the old and new triangles while moving (user, 2026-11-28).
+    // ENGINE_TERRAIN_SEAMLESS_SWAPS=0/1 overrides.
+    bool terrainSeamlessSwaps = true;
     // Main-thread time per frame for building streamed object layers' prefab
     // instances while any is still building (cell crossings). Lower spreads
     // the work over more frames; the far blocks keep drawing until a cell's
@@ -323,6 +366,12 @@ struct SceneSettings
     // fades depend on the camera's distance only: a still camera holds them
     // and turning back runs them back, so none can flicker.
     float lodTransitionFraction = .12f;
+    // On Play (editor and game), the player and cameras (components that
+    // opt in: WaitsForWorld) wait until the world has loaded: every component ready for play
+    // (terrain cells, their meshes and trees, far objects) and no texture
+    // uploads for half a second. Streaming and rendering run meanwhile. Once
+    // released it holds no more until the next Play; 30 s at most.
+    bool waitForWorldBeforePlay = true;
 
     // Editor-only debug overlays for portals, matrix links, and warp volumes.
     bool portalDebugVisuals = false;

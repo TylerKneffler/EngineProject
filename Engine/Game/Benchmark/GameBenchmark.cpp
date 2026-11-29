@@ -393,7 +393,7 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
     gpuStage("clouds", Engine::Graphics::GpuTimingStage::Clouds);
     gpuStage("ambient_occlusion", Engine::Graphics::GpuTimingStage::AmbientOcclusion);
     gpuStage("instance_cull", Engine::Graphics::GpuTimingStage::InstanceCull);
-    gpuStage("impostor", Engine::Graphics::GpuTimingStage::Impostor);
+    gpuStage("prepass_visibility", Engine::Graphics::GpuTimingStage::PrepassVisibility);
     s.gpu.WriteOpaqueJson(m_log);
     m_log << ",\"scene_objects_loaded\":" << s.scene.objects
         << ",\"scene_generation\":" << s.scene.sceneGeneration
@@ -488,6 +488,9 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"render_record_wait_ms\":" << r.recordWaitMs
         << ",\"render_instance_tile_prepare_ms\":" << r.instanceTilePrepareMs
         << ",\"render_gpu_cull_batches\":" << r.gpuBatches
+        << ",\"gpu_occlusion_used\":" << r.gpuOcclusionUsed << ",\"gpu_occlusion_margin\":" << r.gpuOcclusionMargin
+        << ",\"terrain_hidden_blocks\":" << r.terrainHiddenBlocks << ",\"terrain_hidden_placements\":" << r.terrainHiddenPlacements
+        << ",\"terrain_draws\":" << r.terrainDraws << ",\"terrain_triangles\":" << r.terrainTriangles
         << ",\"shadow_cpu_ms\":" << s.scene.shadow.totalMs
         << ",\"shadow_scene_prepare_ms\":" << s.scene.shadow.scenePreparationMs
         << ",\"shadow_culling_ms\":" << s.scene.shadow.cascadeCullingMs

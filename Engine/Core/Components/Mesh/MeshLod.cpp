@@ -95,6 +95,7 @@ bool Mesh::BeginRuntimeLodCrossfade(int lod)
     return true;
 }
 
+
 void Mesh::SetRuntimeLodCrossfade(float incoming, float outgoing)
 {
     const float in = std::clamp(incoming, 0.f, 1.f), out = std::clamp(outgoing, 0.f, 1.f);

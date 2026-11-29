@@ -199,7 +199,12 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // While building: the scene's budget (Properties > Visibility).
     const auto prefabDeadline = prefabBudgetStart + (m_prefabPreparationSettled
         ? std::chrono::microseconds(750)
-        : std::chrono::microseconds(static_cast<int64_t>(1000.0 * std::clamp(m_scene.settings.prefabBuildBudgetMs, .25f, 50.f))));
+        : std::chrono::microseconds(static_cast<int64_t>(1000.0 * std::clamp(
+            // While Play waits for the world (Scene::ScriptsHeld) nothing
+            // moves: build at 12 ms a frame or more (the 1.5 ms play budget
+            // took 20+ s to prepare the trees around the viewer).
+            m_scene.ScriptsHeld() ? std::max(m_scene.settings.prefabBuildBudgetMs, 12.f) : m_scene.settings.prefabBuildBudgetMs,
+            .25f, 50.f))));
     // One background re-stat of every prefab source a second (settled
     // layers skip their own re-checks while nothing moved).
     Engine::Components::TerrainObjectLayer::PollPrefabSources();

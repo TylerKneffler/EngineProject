@@ -128,6 +128,14 @@ public:
         m_slots[slot].retiredRanges.clear();
         m_slots[slot].retired.clear();
         m_slots[slot].stagingUsed=0;
+        // Expired sources are swept every fourth frame: walking all ~5k
+        // sources and their weak references was 2.6 % of the simulation
+        // thread (0.4 ms a frame, profile 2026-11-28). A range retired a few
+        // frames late is still freed only after its slot's fence, and a new
+        // source registered meanwhile at a dead one's address gets a new
+        // revision, so Register rewrites that entry in place (as it would
+        // for any change).
+        if((m_frameEpoch&3u)!=0u) return;
         for(auto it=m_sources.begin();it!=m_sources.end();)
             if(it->second->lifetime.expired())
             {

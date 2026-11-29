@@ -1,6 +1,7 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/SceneRendererObjectPipelines.h"
 #include "Core/Graphics/DepthConvention.h"
+#include <cstdlib>
 
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Rendering/SceneRenderer/SceneRendererDebugPipelines.h"
@@ -54,6 +55,9 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
     if (!shadowPsShader)
         throw std::runtime_error("Failed to compile shadow pixel shader: " +
             shaderCompiler->GetLastError());
+    // Optional: without it prepass visibility culling stays off.
+    auto foliageIdPsShader = shaderCompiler->CompileFromFile(shaderPath.c_str(),
+        "PSFoliageIdMain", Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
     auto equalPsShader = shaderCompiler->CompileFromFile(shaderPath.c_str(),
         "PSDepthEqualMain", Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
     if (!equalPsShader)
@@ -196,7 +200,12 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                 stencilMode == PortalStencilMode::Increment
                     ? false : (!overlay && !blend))
             .SetDepthFunc(
-                depthEqual ? Engine::Graphics::Depth::CompareEqual :
+                // ENGINE_FOLIAGE_EQUAL_ALWAYS=1 (diagnostic): the foliage
+                // colour pass ignores the prepass depth, to tell a depth
+                // mismatch between the passes from a colour-pass discard.
+                depthEqual ? (blendMode == "DepthEqual" && std::getenv("ENGINE_FOLIAGE_EQUAL_ALWAYS") &&
+                    std::getenv("ENGINE_FOLIAGE_EQUAL_ALWAYS")[0] == '1'
+                    ? Engine::Graphics::Depth::CompareAlways : Engine::Graphics::Depth::CompareEqual) :
                 stencilMode == PortalStencilMode::ResetDepth
                     ? Engine::Graphics::Depth::CompareAlways :
                 stencilMode == PortalStencilMode::Write ||
@@ -316,6 +325,27 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
             vsShader.get(), equalPsShader.get(), sided != 0, false, false,
             PortalStencilMode::None, true, "foliage visible-surface lighting", false, false,
             "DepthEqual");
+        // The prepass with its placement ID target (R32_UINT): the foliage
+        // depth pipeline's state, one uint colour target.
+        renderer.m_foliageIdPipelines[sided].reset();
+        if (foliageIdPsShader)
+            if (auto idBuilder = pipelineFactory->CreateBuilder())
+                renderer.m_foliageIdPipelines[sided] = idBuilder->SetVertexShader(vsShader.get())
+                    .SetPixelShader(foliageIdPsShader.get())
+                    .SetFillMode(false)
+                    .SetCullMode(sided == 0)
+                    .SetFrontCounterClockwise(false)
+                    .SetDepthClipEnable(true)
+                    .SetBlendEnable(false)
+                    .SetColorWriteMask(0x0F)
+                    .SetStencilEnable(false)
+                    .SetDepthEnable(true)
+                    .SetDepthWriteEnable(true)
+                    .SetDepthFunc(Engine::Graphics::Depth::CompareNearer)
+                    .SetInputLayout(layout, 18u)
+                    .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
+                    .SetRenderTargetFormat(42, 20)   // R32_UINT, D32_FLOAT_S8X24_UINT
+                    .Build();
     }
     renderer.m_objectBlendDoubleSidedPipeline =
         buildMaterialPipeline(true, true, false, PortalStencilMode::None,

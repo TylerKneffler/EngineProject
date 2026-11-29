@@ -101,7 +101,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         renderer.m_portalApertureBuffer->FlushMappedWrites();
 
     auto portalViewJobs = ScenePortalViewScheduling::Build(renderer, portalPasses, view, proj, cam, cameraUsesSourceWarpChart);
-    auto& viewVisibility = renderer.m_lastRenderCpuTimings.cameraVisibility;
+    auto& viewVisibility = renderer.PassTimings().cameraVisibility;
     for (size_t jobIndex=0; jobIndex<portalViewJobs.size(); ++jobIndex)
     {
         const auto* source=portalViewJobs[jobIndex].portal
@@ -137,10 +137,10 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         if (iterator->objectBuffer && iterator->objectMapped)
             iterator->objectBuffer->Unmap();
         if (iterator->constantBuffer)
-            renderer.RetiredSceneBuffers().push_back(
+            renderer.RetireSceneBuffer(
                 std::move(iterator->constantBuffer));
         if (iterator->objectBuffer)
-            renderer.RetiredSceneBuffers().push_back(
+            renderer.RetireSceneBuffer(
                 std::move(iterator->objectBuffer));
         if (iterator->atlas)
             renderer.m_retiredShadowTextures.push_back(std::move(iterator->atlas));
@@ -381,7 +381,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
                 portalRenderSlotsPerView + 2u + preparedDraws.size();
         const uint64_t portalBytes = portalRecords * sizeof(ObjectGPUData);
         renderer.m_portalObjectDataBuffer->FlushMappedWrites(0, portalBytes);
-        renderer.m_lastObjectDataUploadBytes += portalBytes;
+        renderer.PassObjectDataUploadBytes() += portalBytes;
         renderer.RecordFrameUploadBytes(portalBytes);
         // Aperture-mask draws are the first portal commands and also index
         // portal object data, so switch before issuing any portal work.
@@ -396,7 +396,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
                 static_cast<size_t>(SceneRenderer::kMaxSpatialDebugDraws));
         const uint64_t debugBytes = debugRecords * sizeof(ObjectGPUData);
         renderer.m_objectDataBuffer->FlushMappedWrites(0, debugBytes);
-        renderer.m_lastObjectDataUploadBytes += debugBytes;
+        renderer.PassObjectDataUploadBytes() += debugBytes;
         renderer.RecordFrameUploadBytes(debugBytes);
     }
 
@@ -848,7 +848,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
             : static_cast<uint64_t>(renderer.m_renderObjectSlotCount);
         const uint64_t restoredBytes = restoredRecords * sizeof(ObjectGPUData);
         renderer.m_objectDataBuffer->FlushMappedWrites(0, restoredBytes);
-        renderer.m_lastObjectDataUploadBytes += restoredBytes;
+        renderer.PassObjectDataUploadBytes() += restoredBytes;
         renderer.RecordFrameUploadBytes(restoredBytes);
         context->SetStructuredBuffer(6, renderer.m_lightDataBuffer.get());
         context->SetStructuredBuffer(7, renderer.m_objectDataBuffer.get());
@@ -923,7 +923,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         context->DrawInstanced(3, 1, 0, 0);
     }
 
-    renderer.m_lastRenderCpuTimings.portalMs=std::chrono::duration<double,std::milli>(RenderClock::now()-portalWorkStart).count();
+    renderer.PassTimings().portalMs=std::chrono::duration<double,std::milli>(RenderClock::now()-portalWorkStart).count();
     // Render phase 10: composite retained UI and close per-view timing.
 
 }

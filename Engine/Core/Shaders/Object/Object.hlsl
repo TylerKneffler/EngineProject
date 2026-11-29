@@ -463,10 +463,14 @@ float HandoverProgress(ObjectData data, float3 worldPosition, float fallback)
     const int2 cell = int2(floor((worldPosition.xz - data.viewTextureParams.yz) *
         abs(data.viewTextureParams.w)));
     // CellHandover: an 11 x 11 grid of 3-bit cells around the camera's cell,
-    // 10 cells per uint.
+    // packed bit after bit (a cell may straddle two uints; CellHandover::Value).
     if (abs(cell.x) > 5 || abs(cell.y) > 5) return fallback;
     const uint index = uint((cell.y + 5) * 11 + cell.x + 5);
-    const uint value = (data.handoverCells[index / 40u][(index / 10u) % 4u] >> ((index % 10u) * 3u)) & 7u;
+    const uint bit = index * 3u, word = bit >> 5u, shift = bit & 31u;
+    uint value = data.handoverCells[word >> 2u][word & 3u] >> shift;
+    [branch] if (shift > 29u)
+        value |= data.handoverCells[(word + 1u) >> 2u][(word + 1u) & 3u] << (32u - shift);
+    value &= 7u;
     return value == 7u ? fallback : (float)value / 6.0;
 }
 // Per-placement switch distance jitter, as a share (see VSMain). Keep in
@@ -476,6 +480,28 @@ float InstanceLodJitterHash(float3 root)
 {
     const float3 cell = floor(root * 4.0);
     return frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+// Review position (ObjectData skinParams.w packed as -(1 + position); C++
+// ScreenCoverage.h ReviewLodPosition): the distance at which a placement with
+// switches `first` and `second` shows that point of its level scale. A node
+// (0, 1, 2) sits just outside a dissolve, so it shows one level whole; between
+// two nodes the distance crosses that switch's dissolve (half-width
+// ReviewLodFadeWidth, as InstanceLodFadeWidth uses in review), so the
+// placement shows the real transition at that progress. Chains of two
+// (second unused, >= 1e19) stop at their last level.
+float ReviewLodFadeWidth(float switchDistance)
+{
+    return clamp(switchDistance * 0.06, 0.5, switchDistance * 0.5);
+}
+float ReviewLodDistance(float position, float first, float second)
+{
+    const float last = second >= 1.0e19 ? 1.0 : 2.0;
+    const float p = clamp(position, 0.0, last);
+    const float w1 = ReviewLodFadeWidth(first);
+    if (p <= 1.0) return lerp(first - w1, first + w1, p);
+    const float w2 = ReviewLodFadeWidth(second);
+    return lerp(second - w2, second + w2, p - 1.0);
 }
 
 
@@ -513,22 +539,20 @@ void VSMain(
     out float4 oUvChannels3 : TEXCOORD6,
     out float4 oUvChannels4 : TEXCOORD7,
     out nointerpolation uint oObjectIndex : TEXCOORD11,
-    out float oInstanceLodDistance : TEXCOORD12)
+    out float oInstanceLodDistance : TEXCOORD12,
+    // Prepass visibility (PSFoliageIdMain): pool index + 1, 0 off the pool.
+    out nointerpolation uint oPlacement : TEXCOORD13)
 {
     oObjectIndex = ResolveObjectIndex(instanceId);
     ObjectData objectData = objects[oObjectIndex];
     oInstanceLodDistance = -1.0;
+    oPlacement = 0u;
     float4 localPosition = float4(pos, 1.0);
     float3 localNormal = normal;
     float3 localTangent = tangent.xyz;
     float3 grassRoot = float3(0, 0, 0);
     float3 grassUp = float3(0, 1, 0);
     float3 grassScaleRow = float3(1, 0, 0);
-    // Octahedral impostors (below): the crown centre (uvChannels2.xyz) and the
-    // placement's own X and Z axes, through the instance transform.
-    float3 octahedralCenter = uvChannels2.xyz;
-    float3 instanceAxisX = float3(1, 0, 0);
-    float3 instanceAxisZ = float3(0, 0, 1);
     [branch] if ((draw.drawFlags & 0x20000000u) != 0u)
     {
         InstanceTransform instance = meshInstances[(draw.drawFlags & 0x01000000u) != 0u ? instanceId * 2 + 1 :
@@ -536,16 +560,12 @@ void VSMain(
         [branch] if((draw.drawFlags & 0x00080000u) != 0u)
         {
             PersistentInstance placement=persistentInstances[asuint(meshInstances[instanceId+1].row0.y)];
+            oPlacement = asuint(meshInstances[instanceId+1].row0.y) + 1u;
             instance.row0=placement.row0; instance.row1=placement.row1; instance.row2=placement.row2;
         }
         grassRoot = float3(instance.row0.w, instance.row1.w, instance.row2.w);
         grassUp = float3(instance.row0.y, instance.row1.y, instance.row2.y);
         grassScaleRow = instance.row0.xyz;
-        instanceAxisX = float3(instance.row0.x, instance.row1.x, instance.row2.x);
-        instanceAxisZ = float3(instance.row0.z, instance.row1.z, instance.row2.z);
-        octahedralCenter = float3(dot(instance.row0, float4(octahedralCenter, 1.0)),
-            dot(instance.row1, float4(octahedralCenter, 1.0)),
-            dot(instance.row2, float4(octahedralCenter, 1.0)));
         localPosition = float4(dot(instance.row0, localPosition),
             dot(instance.row1, localPosition), dot(instance.row2, localPosition), 1.0);
         localNormal = float3(dot(instance.row0.xyz, localNormal),
@@ -642,6 +662,9 @@ void VSMain(
         if ((objectData.geometryFade.w >= 4.5 && objectData.geometryFade.w < 5.5) ||
             objectData.geometryFade.w >= 6.5)
             oInstanceLodDistance /= clamp(length(grassScaleRow), 0.25, 4.0);
+        if (objectData.skinParams.w < 0.0)
+            oInstanceLodDistance = ReviewLodDistance(-objectData.skinParams.w - 1.0,
+                objectData.geometryFade.y, objectData.geometryFade.z);
     }
     // Near/far cell handover (Rendering/CellHandover.h): this placement's
     // cell's progress, packed into the LOD distance (ReadInstanceLodDistance).
@@ -723,151 +746,6 @@ void VSMain(
     float3 worldTangent = mul((float3x3)objectData.world, localTangent);
     float3 worldUp = mul((float3x3)objectData.world, grassUp);
     float upLength = max(length(worldUp), 0.0001);
-    // View-baked impostor cards (Material::impostorBillboard). Each vertical
-    // card is a plane through the placement's up axis, and its normal is the
-    // direction its view was baked from. Turn every card about that axis to
-    // face the camera, and keep only the views nearest the camera direction:
-    // a view owns +-20 degrees and hands over to its neighbour (60 degrees
-    // apart for the 6-view oak atlases) across the next 20. The two weights
-    // are w and 1 - w, so the pixel shader splits the screen between them
-    // with one dither (ApplyGeometryFade, billboardFade): the card turned
-    // one way keeps hash < w, the other hash >= 1 - w. No pixel is drawn by
-    // both coplanar cards, so they cannot depth-fight at any distance.
-    // Cards with no weight collapse to a point and rasterize nothing; the
-    // horizontal top-down card only shows when looking steeply down.
-    float billboardAlpha = 1.0;
-    float billboardFade = 1.0;
-    float billboardStart = 0.0;
-    [branch] if (((uint)objectData.materialParams.w & 1024u) != 0u)
-    {
-        const float3 axis = worldUp / upLength;
-        const float3 root = mul(objectData.world, float4(grassRoot, 1.0)).xyz;
-        // Shadow views turn the cards toward the light so the caster has the
-        // tree's silhouette as the sun sees it: light-space depth is
-        // dot(viewProjection[2], p), so that row is the light axis (either
-        // sign gives a valid, mirrored silhouette).
-        const float3 toCamera = objectData.shadowCasterFade.z > 0.5
-            ? -objectData.viewProjection[2].xyz * (1000.0 /
-                max(length(objectData.viewProjection[2].xyz), 1.0e-8))
-            : objectData.viewPositionAlphaCutoff.xyz - root;
-        const float cameraDistance = max(length(toCamera), 1.0e-4);
-        float3 cameraFlat = toCamera - axis * dot(toCamera, axis);
-        const float flatLength = length(cameraFlat);
-        const float axisFacing = dot(worldNormal, axis);
-        [branch] if (fullUv3.x > 0.5)
-        {
-            // Hemi-octahedral impostor (tools/bake_octahedral_impostors.py):
-            // N x N views of the tree over the upper hemisphere, view (i, j)
-            // from the direction that decodes from (i, j) / (N - 1). The
-            // mesh is three quads; each takes one of the three views around
-            // the direction to the camera (or the light, for shadows), lies
-            // in that view's image plane through the crown centre, and draws
-            // the screen pixels of its barycentric weight's dither interval,
-            // so the three views blend without overlapping. The view's
-            // camera basis becomes the quad's tangent frame, so the baked
-            // normals light as the tree's own.
-            const float gridSize = fullUv3.x;
-            const uint quad = (uint)(fullUv3.y + 0.5);
-            const float3 center = mul(objectData.world, float4(octahedralCenter, 1.0)).xyz;
-            const float3 worldAxisX = mul((float3x3)objectData.world, instanceAxisX);
-            const float radius = uvChannels2.w * length(worldAxisX);
-            const float3 objectX = normalize(worldAxisX);
-            const float3 objectZ = normalize(cross(objectX, axis));
-            float3 toView = objectData.shadowCasterFade.z > 0.5 ? toCamera
-                : objectData.viewPositionAlphaCutoff.xyz - center;
-            // The light axis: either sign is the same line; take the upper one.
-            if (objectData.shadowCasterFade.z > 0.5 && dot(toView, axis) < 0.0)
-                toView = -toView;
-            float3 local = float3(dot(toView, objectX), max(dot(toView, axis), 0.0),
-                dot(toView, objectZ));
-            local /= max(abs(local.x) + abs(local.y) + abs(local.z), 1.0e-6);
-            const float2 encoded = float2(local.x + local.z, local.x - local.z) * 0.5 + 0.5;
-            const float2 grid = saturate(encoded) * (gridSize - 1.0);
-            const float2 base = clamp(floor(grid), 0.0, gridSize - 2.0);
-            const float2 f = saturate(grid - base);
-            float2 cells[3];
-            float weights[3];
-            if (f.x + f.y < 1.0)
-            {
-                cells[0] = base; cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
-                weights[0] = 1.0 - f.x - f.y; weights[1] = f.x; weights[2] = f.y;
-            }
-            else
-            {
-                cells[0] = base + float2(1, 1); cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
-                weights[0] = f.x + f.y - 1.0; weights[1] = 1.0 - f.y; weights[2] = 1.0 - f.x;
-            }
-            // Sharpen the blend (weights^4, renormalized): the nearest view
-            // draws the whole tree most of the time and the dither only runs
-            // near the boundaries between views. Plain barycentric weights
-            // kept nearly every far tree split three ways, a constant
-            // dither that read as grain wherever TAA history was rejected.
-            [unroll] for (uint k = 0u; k < 3u; ++k)
-                weights[k] = pow(saturate(weights[k]), 4.0);
-            // Views under 5 % are dropped, and past 600 m only the nearest
-            // view draws: a zero-weight quad collapses to the centre and is
-            // not rasterized. All three quads cover the whole tree, so the
-            // depth pre-pass rasterized and alpha-tested each far tree three
-            // times (Vista: ~390k impostors, 9 ms of GPU; todo.md Step 0).
-            const bool singleView = length(objectData.viewPositionAlphaCutoff.xyz - center) > 600.0;
-            const uint nearest = weights[0] >= weights[1] && weights[0] >= weights[2] ? 0u
-                : (weights[1] >= weights[2] ? 1u : 2u);
-            [unroll] for (uint d = 0u; d < 3u; ++d)
-                weights[d] = singleView ? (d == nearest ? 1.0 : 0.0) : (weights[d] < 0.05 ? 0.0 : weights[d]);
-            const float weightSum = max(weights[0] + weights[1] + weights[2], 1.0e-6);
-            [unroll] for (uint m = 0u; m < 3u; ++m)
-                weights[m] /= weightSum;
-            const float2 cell = quad == 0u ? cells[0] : (quad == 1u ? cells[1] : cells[2]);
-            const float weight = quad == 0u ? weights[0] : (quad == 1u ? weights[1] : weights[2]);
-            const float start = quad == 0u ? 0.0 : (quad == 1u ? weights[0] : weights[0] + weights[1]);
-            // The view's direction and camera basis (as the baker's).
-            const float2 centered = cell / (gridSize - 1.0) - 0.5;
-            const float px = centered.x + centered.y, pz = centered.x - centered.y;
-            const float3 viewLocal = normalize(float3(px, max(1.0 - abs(px) - abs(pz), 0.0), pz));
-            const float3 forward = normalize(objectX * viewLocal.x + axis * viewLocal.y +
-                objectZ * viewLocal.z);
-            const float3 referenceUp = viewLocal.y > 0.999 ? -objectZ : axis;
-            const float3 right = normalize(cross(referenceUp, forward));
-            const float3 up = cross(forward, right);
-            const float2 corner = localUv.xy; // 0..1, v down
-            worldPosition.xyz = weight > 0.0 ? center + (right * (corner.x * 2.0 - 1.0) +
-                up * (1.0 - corner.y * 2.0)) * radius : center;
-            localUv.xy = (cell + corner) / gridSize;
-            worldNormal = forward;
-            worldTangent = right;
-            billboardAlpha = weight;
-            // Interval mode for ApplyGeometryFade: w = 3 + end, z = start.
-            billboardFade = 3.0 + start + weight;
-            billboardStart = start;
-        }
-        else if (abs(axisFacing) > 0.7)
-        {
-            // sin(50) .. sin(70): top card fades in as the view steepens.
-            billboardAlpha = smoothstep(0.77, 0.94, dot(toCamera, axis) / cameraDistance);
-            billboardFade = billboardAlpha;
-        }
-        else if (flatLength > 1.0e-4)
-        {
-            cameraFlat /= flatLength;
-            const float3 viewFlat = normalize(worldNormal - axis * axisFacing);
-            const float cosine = clamp(dot(viewFlat, cameraFlat), -1.0, 1.0);
-            const float sine = dot(cross(viewFlat, cameraFlat), axis);
-            billboardAlpha = saturate((40.0 - degrees(acos(cosine))) / 20.0);
-            // Neighbouring views turn opposite ways toward the camera.
-            billboardFade = sine >= 0.0 ? billboardAlpha : -billboardAlpha;
-            // Rodrigues rotation about the placement axis: viewFlat -> cameraFlat.
-            const float3 offset = worldPosition.xyz - root;
-            worldPosition.xyz = root + offset * cosine + cross(axis, offset) * sine +
-                axis * (dot(axis, offset) * (1.0 - cosine));
-            worldTangent = worldTangent * cosine + cross(axis, worldTangent) * sine +
-                axis * (dot(axis, worldTangent) * (1.0 - cosine));
-            // A canopy seen from afar is lit like a dome, not a wall: bend the
-            // card normal up so a back-lit card does not turn black.
-            worldNormal = normalize(cameraFlat + axis * 0.5);
-        }
-        if (billboardAlpha <= 0.0)
-            worldPosition.xyz = root;
-    }
 #ifdef GRASS_CAPSULE_INTERACTION
     float3 restWorldPosition = worldPosition.xyz;
     float3 restWorldNormal = worldNormal;
@@ -967,16 +845,9 @@ void VSMain(
     oUvChannels3 = fullUv3;
     oUvChannels4 = fullUv4;
     oColor = color;
-    // Billboard impostor cards carry their signed dither weight in the spare
-    // w of UV set 4 (their materials never sample that set).
-    if (((uint)objectData.materialParams.w & 1024u) != 0u)
-    {
-        oUvChannels4.z = billboardStart;
-        oUvChannels4.w = billboardFade;
-    }
     // Shrubs and bushes: their range-edge opacity (see placementDissolve).
     // Ground-cover materials never sample UV set 4.
-    else if (placementDissolve)
+    if (placementDissolve)
         oUvChannels4.w = placementOpacity;
 #ifdef GRASS_SURFACE_SHADING
     if ((draw.drawFlags & 0x20000000u) != 0u)
@@ -1063,7 +934,20 @@ void VSTerrainMain(
             localNormal * localNormal.z;
     }
     localTangent = normalize(localTangent);
-    const float4 worldPosition = mul(objectData.world, float4(pos, 1.0));
+    float3 morphed = pos;
+    // Distant tiles' per-vertex morph (TerrainManagerFarVolume, todo.md
+    // "Unified terrain LOD" Phase 3): uv = (metres to the parent's surface,
+    // -distance at which the parent would split). At and past that distance
+    // the vertex lies on the parent's surface, so a split or merge swaps
+    // identical shapes; it eases to its own over the 30 % nearer.
+    [branch] if ((((uint)objectData.materialParams.w) & 16384u) != 0u && uv.y < 0.0)
+    {
+        const float3 placed = mul(objectData.world, float4(pos, 1.0)).xyz;
+        const float range = -uv.y;
+        morphed.y += uv.x * smoothstep(range * 0.7, range,
+            distance(placed, objectData.viewPositionAlphaCutoff.xyz));
+    }
+    const float4 worldPosition = mul(objectData.world, float4(morphed, 1.0));
     oPos = mul(objectData.viewProjection, worldPosition);
     if ((draw.drawFlags & 0x40000000u) != 0u && oPos.w > 0.0)
         oPos.z = min(oPos.z, oPos.w); // reverse-Z: the near plane is z = w
@@ -1425,19 +1309,7 @@ float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias
     [branch] if ((uint)data.materialParams.w & 32u)
     {
         float4 color = baseColorMap.SampleBias(materialSampler, sourceUv, alphaBias);
-        // Octahedral impostors (atlases cooked with --alpha-fill, alpha the
-        // covered share): the leaves' hashed threshold, so a crown covers
-        // what its mesh does at any distance and its gaps stay gaps. A hard
-        // cutoff turned every partly covered texel solid (user, 2026-11-27:
-        // ground seen through the trees hid at the impostor switch).
-        const float threshold = ((uint)data.materialParams.w & 1024u) != 0u
-            ? max(AlphaCoverageThreshold(sourceUv, ddx(sourceUv), ddy(sourceUv)), 0.02)
-            : data.viewPositionAlphaCutoff.w;
-        clip(color.a * alphaMultiplier - threshold);
-        // A surviving impostor pixel is wholly covered: its alpha was the
-        // covered share, which shading must not read as thin or translucent
-        // leaf (faint pixels lit pale: far forests looked frosted).
-        if (((uint)data.materialParams.w & 1024u) != 0u) color.a = 1.0;
+        clip(color.a * alphaMultiplier - data.viewPositionAlphaCutoff.w);
         // Only surviving pixels fetch a separate color mip when needed.
         [branch] if (textureBias != alphaBias)
             color.rgb = baseColorMap.SampleBias(materialSampler, sourceUv, textureBias).rgb;
@@ -1956,7 +1828,7 @@ float CanopyValueNoise(float2 p)
 // textureUvSets1.w): world-space noise at crown (~9 m) and stand (~70 m)
 // scales trades red against blue around the green (yellow-green to
 // blue-green) and scales the value, so a forest is not one flat green.
-// World-anchored, so near leaf cards, impostors and forest clusters that
+// World-anchored, so near leaf cards and card crowns that
 // share the amount agree as LODs change.
 float3 ApplyFoliageVariation(float3 color, float3 worldPosition, float amount)
 {
@@ -1982,6 +1854,7 @@ struct FoliageLeaf
     float translucency;
     float occlusion;
     float crownScatter; // Material::foliageCrownScatter
+    float specular;     // Material::foliageSpecular (sun highlight strength)
 };
 
 FoliageLeaf GetFoliageLeaf(ObjectData data, uint flags, float2 uv1)
@@ -1989,6 +1862,7 @@ FoliageLeaf GetFoliageLeaf(ObjectData data, uint flags, float2 uv1)
     FoliageLeaf leaf;
     leaf.translucency = data.subsurfaceTransmission.y;
     leaf.crownScatter = saturate(data.subsurfaceTransmission.z);
+    leaf.specular = 1.0 - saturate(data.subsurfaceTransmission.w);
     leaf.on = leaf.translucency > 0.0 && (flags & 32u) != 0u;
     leaf.cooked = leaf.on && uv1.y > 3.5;
     leaf.occlusion = leaf.cooked ? saturate(uv1.x) : 1.0;
@@ -2108,12 +1982,6 @@ float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
     [branch] if (light.params.z < 0.0 || light.params.w <= 0.0)
         return 1.0;
 
-    // A billboard impostor's camera-facing card lies inside its own caster
-    // (that card turned toward the light). Test from a point beyond the crown
-    // toward the light, so hills and neighbouring trees still shade it but
-    // its own caster cannot.
-    if (((uint)objectData.materialParams.w & 1024u) != 0u)
-        worldPosition += lightDirection * 14.0;
     float normalFacing = saturate(dot(surfaceNormal, lightDirection));
     // Normal offset in world units, grown with each cascade's extent: far
     // cascades have proportionally larger texels, and a fixed offset that
@@ -2434,7 +2302,7 @@ float3 UnpackTerrainNormal(float2 encoded)
 // the macro colour, so far ground reads as the near cells' materials instead
 // of a flat 16 m colour. Fades out between 1.2 and 2.5 km.
 void ApplyDistantLayerDetail(ObjectData objectData, float3 worldPos, float3 positionDx,
-    float3 positionDy, inout float3 ground, inout float3 surfaceNormal)
+    float3 positionDy, inout float3 ground, inout float3 surfaceNormal, inout float occlusion)
 {
     const float viewDistance = distance(worldPos, objectData.viewPositionAlphaCutoff.xyz);
     // The fine grain resolves to ~2.5 km; the macro variation (4x and 16x
@@ -2497,6 +2365,16 @@ void ApplyDistantLayerDetail(ObjectData objectData, float3 worldPos, float3 posi
     const float macro2 = dot(terrainAlbedoHeight.SampleGrad(materialSampler, float3(uv2, (float)first),
         -positionX * scale2, -positionY * scale2).rgb, luma) / lumaFirst;
     ground *= lerp(1.0, clamp(ratio, 0.45, 1.9), amount);
+    // The layers' own occlusion (terrainRoughAo .g), as the loaded cells
+    // shade their ambient with it: mip-filtered at this scale it is the
+    // material's average, so the distant tiles' sky light matches theirs.
+    float layerOcclusion = terrainRoughAo.SampleGrad(materialSampler, float3(position * scale0, (float)first),
+        positionX * scale0, positionY * scale0).g * (w1 / total);
+    [branch] if (w2 > 1e-4)
+        layerOcclusion += terrainRoughAo.SampleGrad(materialSampler, float3(position * scale0, (float)second),
+            positionX * scale0, positionY * scale0).g * (w2 / total);
+    else layerOcclusion += w2 / total;
+    occlusion = lerp(1.0, saturate(layerOcclusion), macroAmount);
     ground *= lerp(1.0, clamp(lerp(1.0, macro1, 0.6) * lerp(1.0, macro2, 0.5), 0.5, 1.8), macroAmount);
     // Normal detail from the 32 m scale (resolves where the fine one is flat).
     const float3 detail = UnpackTerrainNormal(terrainNormal.SampleGrad(materialSampler,
@@ -2807,13 +2685,6 @@ TerrainLayerSample SampleTerrainLayer(TerrainProjection projection, uint layer,
 // shaded, or negative when unknown. Pixel-shader entry points set it from the
 // vertex shader's TEXCOORD12 before any shading function runs.
 static float g_instanceLodDistance = -1.0;
-// Billboard impostor card dither weight (VSMain, billboardFade): w > 0
-// keeps screen hash < w, w < 0 keeps hash >= 1 - |w|. Set by the same entry
-// points from TEXCOORD7.w; only read for impostorBillboard materials.
-static float g_billboardFade = 1.0;
-// Octahedral impostor views (g_billboardFade >= 2): the start of this view's
-// dither interval, from TEXCOORD7.z; its end is g_billboardFade - 3.
-static float g_billboardStart = 0.0;
 // Shrub and bush range-edge opacity (VSMain placementDissolve), read from
 // TEXCOORD7.w by the pixel entry points; 1 for everything else.
 static float g_placementOpacity = 1.0;
@@ -2838,6 +2709,20 @@ float GroundCoverVisibility(float w)
 // distance + HandoverPackStep * (1 + round(62 p)): handover cells lie within
 // the loaded cells, far under 4096 m. g_handover is -1 when none.
 static float g_handover = -1.0;
+// Ground standing in for grass blades (past the blade field, and the distant
+// tiles' grass share) is lit as the blades light a field (PSGrassMain): a
+// normal leaned toward the sky and wrapped diffuse. Plain n.l on the slope
+// made the ground past the blades darker than the field on slopes away from
+// the sun and brighter on flat sunlit ground: a line where the blades end
+// (user, 2026-11-28). g_fieldShare: how much of the pixel is such ground.
+static float g_fieldShare = 0.0;
+float FieldSunFacing(float3 normal, float3 sunDirection, float share)
+{
+    const float plain = saturate(dot(normal, sunDirection));
+    [branch] if (share <= 0.0) return plain;
+    const float3 leaned = normalize(lerp(normal, float3(0.0, 1.0, 0.0), 0.55));
+    return lerp(plain, saturate((dot(leaned, sunDirection) + 0.35) / 1.35), saturate(share));
+}
 void ReadInstanceLodDistance(float packed)
 {
     g_handover = -1.0;
@@ -2850,8 +2735,8 @@ void ReadInstanceLodDistance(float packed)
     g_instanceLodDistance = packed;
 }
 // The handover's own dither (interleaved gradient noise, rotating with the TAA
-// frame): independent of the Bayer thresholds the LOD bands and impostor
-// views split pixels with, so stacked dissolves keep their proportions.
+// frame): independent of the Bayer thresholds the LOD bands split
+// pixels with, so stacked dissolves keep their proportions.
 float HandoverThreshold(float2 screenPosition, float frame)
 {
     const float2 p = floor(screenPosition);
@@ -2866,11 +2751,12 @@ float HandoverThreshold(float2 screenPosition, float frame)
 // fraction the band's share of the switch distance; the larger wins.
 float InstanceLodFadeWidth(float switchDistance, float packed)
 {
+    if (packed < 0.0) return ReviewLodFadeWidth(switchDistance);   // review position
     return clamp(max(switchDistance * frac(packed) * 0.5, floor(packed)), 0.5, switchDistance * 0.5);
 }
 
 // A fixed threshold per screen pixel for complementary dissolves (LOD bands,
-// impostor view hand-over): an 8x8 Bayer matrix. Interleaved gradient noise
+// runtime level swaps): an 8x8 Bayer matrix. Interleaved gradient noise
 // was used before; without TAA its diagonal line structure showed through as
 // dark bottom-left-to-top-right stripes across dissolving crowns (the forest
 // behind showing between them). The ordered matrix has no line structure: at
@@ -2919,8 +2805,8 @@ void ApplyGeometryFade(ObjectData data, float3 worldPosition, float2 screenPosit
     const float fadeMode = data.geometryFade.w;
     ApplyNearFoliageFade(data, worldPosition, screenPosition);
     // Near/far cell handover, overlapped: over the first half the cell's own
-    // objects dissolve in over its full far impostors, over the second the
-    // impostors dissolve out behind them. A plain split (near < p, far >= p)
+    // objects dissolve in over its full far trees, over the second the
+    // far trees dissolve out behind them. A plain split (near < p, far >= p)
     // left pixels only one of the two shapes covers at p or 1 - p: the
     // cell's forest thinned to see-through mid-fade (user, 2026-11-27).
     [branch] if (g_handover >= 0.0 && data.viewTextureParams.w != 0.0 && data.shadowCasterFade.z < 0.5)
@@ -2933,24 +2819,6 @@ void ApplyGeometryFade(ObjectData data, float3 worldPosition, float2 screenPosit
     // opacity, rotating screen dither: TAA resolves it to a blend).
     [branch] if (g_placementOpacity < 1.0)
         clip(g_placementOpacity - ScreenDitherThreshold(screenPosition, data.skinParams.z) - 1.0e-4);
-    // Billboard impostors hand one view to the next with complementary
-    // screen dither (weights w and 1 - w), so coplanar cards never overlap.
-    [branch] if (((uint)data.materialParams.w & 1024u) != 0u &&
-        abs(g_billboardFade) < 1.0)
-    {
-        const float threshold = ScreenDitherThreshold(screenPosition, data.skinParams.z);
-        clip(g_billboardFade >= 0.0
-            ? g_billboardFade - threshold
-            : threshold - (1.0 + g_billboardFade));
-    }
-    // Octahedral impostor views keep the pixels whose threshold falls in
-    // their interval [start, end) of the three views' weights.
-    [branch] if (((uint)data.materialParams.w & 1024u) != 0u && g_billboardFade >= 2.0)
-    {
-        const float threshold = ScreenDitherThreshold(screenPosition, data.skinParams.z);
-        clip(min(threshold - g_billboardStart + 1.0e-4,
-            (g_billboardFade - 3.0) - threshold - 1.0e-4));
-    }
     // Screen LOD candidates were selected with per-view hysteresis. Preserve
     // appearance/range fade, but do not apply the authored distance LOD again.
     // Shadow records retain their independent distance/fixed-proxy policy.
@@ -3031,7 +2899,10 @@ void ApplyGeometryFade(ObjectData data, float3 worldPosition, float2 screenPosit
     }
 }
 
-float4 PSShadowMain(
+// The prepass coverage test (alpha, fades, clip planes): the shadow
+// casters' and the foliage depth prepass's, and the prepass ID target's
+// (prepass visibility culling), identical by construction.
+void ShadowCoverage(
     float4 pos : SV_POSITION,
     float3 worldPos : TEXCOORD2,
     float3 normal : NORMAL,
@@ -3045,11 +2916,9 @@ float4 PSShadowMain(
     float4 uvChannels3 : TEXCOORD6,
     float4 uvChannels4 : TEXCOORD7,
     nointerpolation uint objectIndex : TEXCOORD11,
-    float instanceLodDistance : TEXCOORD12) : SV_TARGET
+    float instanceLodDistance : TEXCOORD12)
 {
     ReadInstanceLodDistance(instanceLodDistance);
-    g_billboardFade = uvChannels4.w;
-    g_billboardStart = uvChannels4.z;
     ReadPlacementOpacity(uvChannels4);
     g_triangleObject = (draw.drawFlags & 0x13080000u) != 0u ? objectIndex : draw.objectIndex;
     ObjectData objectData = objects[g_triangleObject];
@@ -3079,19 +2948,52 @@ float4 PSShadowMain(
         if (flags & 1u)
             alpha *= baseColorMap.SampleBias(materialSampler, baseUv, AlphaLodBias(objectData, worldPos)).a *
                 objectData.pmxTextureTint.a;
-        // Impostors: the same hashed threshold as their colour pass
-        // (SampleObjectBaseColor). This shader is also the foliage coverage
-        // depth pass, whose pixels the depth-equal colour pass then shades:
-        // a hard cutoff here kept pixels the hashed colour test dropped, so
-        // nothing painted them and the clear colour showed as white rims
-        // round every mid and far tree (user, 2026-11-27).
-        const float threshold = (flags & 1024u) != 0u
-            ? max(AlphaCoverageThreshold(baseUv, baseUvDx, baseUvDy), 0.02)
-            : objectData.viewPositionAlphaCutoff.w;
-        clip(alpha - threshold);
+        clip(alpha - objectData.viewPositionAlphaCutoff.w);
         ApplyMaskedAlphaTransmission(objectData, baseUv, baseUvDx, baseUvDy, edgeFade);
     }
+}
+
+float4 PSShadowMain(
+    float4 pos : SV_POSITION,
+    float3 worldPos : TEXCOORD2,
+    float3 normal : NORMAL,
+    float2 uv : TEXCOORD,
+    float2 uv1 : TEXCOORD1,
+    float4 vertexColor : COLOR,
+    float4 tangent : TANGENT,
+    float4 uvChannels0 : TEXCOORD3,
+    float4 uvChannels1 : TEXCOORD4,
+    float4 uvChannels2 : TEXCOORD5,
+    float4 uvChannels3 : TEXCOORD6,
+    float4 uvChannels4 : TEXCOORD7,
+    nointerpolation uint objectIndex : TEXCOORD11,
+    float instanceLodDistance : TEXCOORD12) : SV_TARGET
+{
+    ShadowCoverage(pos, worldPos, normal, uv, uv1, vertexColor, tangent, uvChannels0, uvChannels1, uvChannels2, uvChannels3, uvChannels4, objectIndex, instanceLodDistance);
     return 0.0;
+}
+
+// Foliage depth prepass with an ID target (SceneRenderer prepass
+// visibility culling): the winning placement of each pixel, pool index + 1.
+uint PSFoliageIdMain(
+    float4 pos : SV_POSITION,
+    float3 worldPos : TEXCOORD2,
+    float3 normal : NORMAL,
+    float2 uv : TEXCOORD,
+    float2 uv1 : TEXCOORD1,
+    float4 vertexColor : COLOR,
+    float4 tangent : TANGENT,
+    float4 uvChannels0 : TEXCOORD3,
+    float4 uvChannels1 : TEXCOORD4,
+    float4 uvChannels2 : TEXCOORD5,
+    float4 uvChannels3 : TEXCOORD6,
+    float4 uvChannels4 : TEXCOORD7,
+    nointerpolation uint objectIndex : TEXCOORD11,
+    float instanceLodDistance : TEXCOORD12,
+    nointerpolation uint placement : TEXCOORD13) : SV_TARGET
+{
+    ShadowCoverage(pos, worldPos, normal, uv, uv1, vertexColor, tangent, uvChannels0, uvChannels1, uvChannels2, uvChannels3, uvChannels4, objectIndex, instanceLodDistance);
+    return placement;
 }
 
 // Opaque foliage keeps the shared instancing and LOD vertex path, but skips
@@ -3176,7 +3078,7 @@ float4 PerformanceHeatColor(ObjectData data, float3 worldPos, float3 normal,
         // Detail view: red = full geometry and full texture detail, blue =
         // least; the lower of the two decides.
         // Geometry: instanced LOD bands rate by band (LOD0 1, LOD1 .55,
-        // impostor .2), which is what the detail budget moves. Other meshes
+        // LOD2 .2), which is what the detail budget moves. Other meshes
         // (terrain cells and far tiles, props) carry their mean triangle
         // edge in metres (morphParams.z = -1000 - edge) and rate by its size
         // on screen here: up to 3 pixels is full detail, 96 pixels none.
@@ -3256,13 +3158,7 @@ float4 PSFoliageMain(
             objectData.pmxTextureTint;
     if (flags & 32u)
     {
-        // Impostors (octahedral atlases cooked with --alpha-fill): alpha is
-        // the covered share, tested with the leaves' hashed threshold, so
-        // the crown covers what its mesh does at any distance.
-        if (((uint)objectData.materialParams.w & 1024u) != 0u)
-            clip(base.a - max(AlphaCoverageThreshold(uv, uvDx, uvDy), 0.02));
-        else
-            clip(base.a - objectData.viewPositionAlphaCutoff.w);
+        clip(base.a - objectData.viewPositionAlphaCutoff.w);
         ApplyMaskedAlphaTransmission(objectData, uv, uvDx, uvDy, edgeFade);
     }
     if (IsPerformanceHeatDraw(objectData))
@@ -3364,13 +3260,7 @@ float4 PSGrassMain(
             objectData.pmxTextureTint;
     if (flags & 32u)
     {
-        // Impostors (octahedral atlases cooked with --alpha-fill): alpha is
-        // the covered share, tested with the leaves' hashed threshold, so
-        // the crown covers what its mesh does at any distance.
-        if (((uint)objectData.materialParams.w & 1024u) != 0u)
-            clip(base.a - max(AlphaCoverageThreshold(uv, uvDx, uvDy), 0.02));
-        else
-            clip(base.a - objectData.viewPositionAlphaCutoff.w);
+        clip(base.a - objectData.viewPositionAlphaCutoff.w);
         ApplyMaskedAlphaTransmission(objectData, uv, uvDx, uvDy, edgeFade);
     }
     if (IsPerformanceHeatDraw(objectData))
@@ -3560,6 +3450,11 @@ float4 ObjectSurfacePS(
     // and a chunk cross-fade reads as the grey between its two levels);
     // distant nodes by size, light to dark blue; cell height meshes (9)
     // mid grey. Shaded only by the normal.
+    // ENGINE_TERRAIN_LEVEL_DEBUG=3's distance frames (40 + level): metres to
+    // the camera / 2000 in red (monotonic through the tonemap, so equal
+    // distances read equal).
+    [branch] if (objectData.terrainTrailReserved.w >= 39.5)
+        return float4(distance(worldPos, objectData.viewPositionAlphaCutoff.xyz) / 2000.0, 0.0, 0.0, 1.0);
     [branch] if (objectData.terrainTrailReserved.w >= 19.5)
     {
         const int level = (int)round(objectData.terrainTrailReserved.w - 20.0);
@@ -3630,6 +3525,7 @@ float4 ObjectSurfacePS(
     // has no other texture or per-pixel lighting work.
     if (flags & 16384u)
     {
+        float distantOcclusion = 1.0;   // the layers' material occlusion (ApplyDistantLayerDetail)
         const bool macroMap = objectData.terrainMacroParams.z > 0.5;
         const bool sunMap = objectData.terrainSunShadow.z > 0.0;
         float3 surfaceNormal = normalize(normal);
@@ -3659,7 +3555,7 @@ float4 ObjectSurfacePS(
             float3 ground = macro.rgb;
             [branch] if ((flags & 4194304u) != 0u)
                 ApplyDistantLayerDetail(objectData, worldPos, positionDx, positionDy,
-                    ground, surfaceNormal);
+                    ground, surfaceNormal, distantOcclusion);
             // Grass to the horizon (G1-G2): where the macro map says grass
             // grows, the ground takes the cover colour (the blades' mean, with
             // their dry/lush patches) and the wind's gust fronts as sheen, as
@@ -3668,9 +3564,16 @@ float4 ObjectSurfacePS(
             {
                 const float grass = SampleTerrainMacroGrass(objectData, worldPos, positionDx, positionDy) *
                     objectData.groundCoverColor.w * (1.0 - canopyCover);
+                g_fieldShare = grass;
                 [branch] if (grass > 0.01)
                 {
                     float3 cover = GrassPatchVariation(objectData.groundCoverColor.rgb, worldPos);
+                    // The tufts the loaded cells shade their cover with past the
+                    // blades (GrassGroundShells): without them the distant grass
+                    // was ~1.4x as bright as the near ground beside it.
+                    cover *= GrassGroundShells(worldPos,
+                        normalize(objectData.viewPositionAlphaCutoff.xyz - worldPos), surfaceNormal,
+                        min(length(positionDx.xz), length(positionDy.xz)));
                     [branch] if (objectData.grassAnimation.x > 0.0)
                         cover *= GrassGroundWind(worldPos, objectData.grassAnimation.x,
                             normalize(objectData.viewPositionAlphaCutoff.xyz - worldPos),
@@ -3699,19 +3602,30 @@ float4 ObjectSurfacePS(
         // Lit per pixel whenever a map is bound (VSMain leaves the light out).
         [branch] if (sunMap || macroMap)
         {
-            const float sunFacing = saturate(dot(surfaceNormal,
-                objectData.bakedLightDirection.xyz));
+            const float sunFacing = FieldSunFacing(surfaceNormal,
+                objectData.bakedLightDirection.xyz, g_fieldShare);
             float shadow = sunMap ? TerrainLongRangeShadow(objectData, worldPos) : 1.0;
-            [branch] if (!sunMap && sunFacing > 0.0 && objectData.bakedDirectional.w > 0.5 &&
+            // The realtime cascades too (trees, nearby ground), as the loaded
+            // cells take them (one shading path, todo.md "Unified terrain LOD"
+            // Phase 4): beside the loaded cells the distant side was sunlit
+            // where the near side lay in the forest's shadow, ~10 % lighter.
+            // The cascades fade out at their range on their own.
+            [branch] if (sunFacing > 0.0 && objectData.bakedDirectional.w > 0.5 &&
                 objectData.shadowParams.z > 0.5)
             {
                 SceneLightData sun = sceneLights[
                     (uint)objectData.bakedDirectional.w - 1u];
-                shadow = EvaluateDirectionalShadow(objectData, sun, worldPos,
+                shadow *= EvaluateDirectionalShadow(objectData, sun, worldPos,
                     surfaceNormal, objectData.bakedLightDirection.xyz, 0);
             }
             shadow *= SunCookie(objectData, worldPos);
-            base.rgb *= objectData.ambientUnlit.rgb * ScreenAmbientOcclusion(worldPos) +
+            // No canopy sky term here (the loaded cells' CanopySkyVisibility):
+            // on a distant tile its shadow-map taps 2.5 m above a coarse,
+            // averaged surface fell below the real ground and inside the
+            // terrain's own shadow, so large dark patches came and went
+            // (user, 2026-11-28). The boundary colour it narrowed is left to
+            // the unified shading (todo.md "Unified terrain LOD", Phase 1).
+            base.rgb *= objectData.ambientUnlit.rgb * ScreenAmbientOcclusion(worldPos) * distantOcclusion +
                 objectData.bakedDirectional.rgb * (sunFacing * shadow * 0.31830988618);
             return float4(base.rgb + objectData.emissiveOcclusion.rgb, base.a);
         }
@@ -4184,6 +4098,7 @@ float4 ObjectSurfacePS(
                 const float3 coverColor = objectData.groundCoverColor.rgb;
                 const float3 target = GrassPatchVariation(lerp(
                     coverColor * objectData.groundCoverRange.w, coverColor, beyond), worldPos);
+                g_fieldShare = cover * objectData.groundCoverColor.w * beyond;
                 // Keep more texture detail up close, where it reads as soil.
                 float3 tinted = target * lerp(1.0, detail, lerp(0.8, 0.5, beyond));
                 // Where the blades thin out and beyond them the ground is
@@ -4204,8 +4119,12 @@ float4 ObjectSurfacePS(
                             toCamera, sqrt(max(length(ddx(worldPos.xz)) * length(ddy(worldPos.xz)), 1e-8))),
                             beyond);
                 }
+                // Past the blades the cover stands in for them in full: at the
+                // tint strength alone the soil texture showed through and the
+                // band past the blade field read brown against the green
+                // field (user, 2026-11-28).
                 base.rgb = lerp(base.rgb, tinted * originalWeightSum,
-                    cover * objectData.groundCoverColor.w);
+                    cover * lerp(objectData.groundCoverColor.w, 1.0, beyond));
             }
         }
         // Triplanar rock (VolumeTerrain's steep faces) marks its vertices
@@ -4298,7 +4217,7 @@ float4 ObjectSurfacePS(
                 smoothstep(0.72, 0.9, terrainNormal.y));
         float3 specularLight = 0.0;
         float3 sunDirection = objectData.bakedLightDirection.xyz;
-        float sunFacing = saturate(dot(terrainNormal, sunDirection));
+        float sunFacing = FieldSunFacing(terrainNormal, sunDirection, g_fieldShare);
         if (sunFacing > 0.0)
         {
             float shadow = 1.0;
@@ -4669,10 +4588,16 @@ float4 ObjectSurfacePS(
                 parallaxHit.fetches += shadowSteps;
         }
         if (index == terrainReliefLight) centerShadow *= terrainReliefShadow;
+        // Leaves: the highlight scaled by Material::foliageSpecular (the
+        // diffuse part stays; a crown's scattered normals glinted white).
         [branch] if (nDotL > 0.0)
-        directLight += EvaluatePbrBrdf(
-            base.rgb, metallic, roughness, f0, n, v, lightDirection, materialDetail) *
-            radiance * centerShadow * nDotL * leafDirect;
+        {
+            float3 brdf = EvaluatePbrBrdf(
+                base.rgb, metallic, roughness, f0, n, v, lightDirection, materialDetail);
+            if (leaf.on)
+                brdf = lerp(base.rgb * (1.0 - metallic) / PI, brdf, leaf.specular);
+            directLight += brdf * radiance * centerShadow * nDotL * leafDirect;
+        }
         [branch] if (leaf.on)
             directLight += radiance * centerShadow * base.rgb *
                 ((1.0 - metallic) / PI * FoliageWrapExtra(nDotLRaw) * leafDirect) +
@@ -4708,9 +4633,11 @@ float4 ObjectSurfacePS(
         objectData.bakedDirectional.rgb) > 0.000001)
     {
         float3 bakedDirection = normalize(objectData.bakedLightDirection.xyz);
-        bakedDirect = EvaluatePbrBrdf(
-            base.rgb, metallic, roughness, f0, n, v, bakedDirection, materialDetail) *
-            objectData.bakedDirectional.rgb * saturate(dot(n, bakedDirection));
+        float3 bakedBrdf = EvaluatePbrBrdf(
+            base.rgb, metallic, roughness, f0, n, v, bakedDirection, materialDetail);
+        if (leaf.on)
+            bakedBrdf = lerp(base.rgb * (1.0 - metallic) / PI, bakedBrdf, leaf.specular);
+        bakedDirect = bakedBrdf * objectData.bakedDirectional.rgb * saturate(dot(n, bakedDirection));
     }
     const float screenOcclusionFactor = ScreenAmbientOcclusion(worldPos);
     float3 ambient = objectData.ambientUnlit.rgb *
@@ -4821,8 +4748,6 @@ float4 PSMain(
 {
     g_primitiveId = primitiveId;
     ReadInstanceLodDistance(instanceLodDistance);
-    g_billboardFade = uvChannels4.w;
-    g_billboardStart = uvChannels4.z;
     ReadPlacementOpacity(uvChannels4);
     return ApplyObjectAtmosphereFog(ObjectSurfacePS(pos, worldPos, normal, uv,
         uv1, vertexColor, tangent, uvChannels0, uvChannels1, uvChannels2,
@@ -4852,14 +4777,15 @@ void VSTerrainVirtualTexture(
     out float4 oUvChannels2 : TEXCOORD5, out float4 oUvChannels3 : TEXCOORD6,
     out float4 oUvChannels4 : TEXCOORD7,
     out nointerpolation uint oObjectIndex : TEXCOORD11,
-    out float oInstanceLodDistance : TEXCOORD12)
+    out float oInstanceLodDistance : TEXCOORD12,
+    out nointerpolation uint oPlacement : TEXCOORD13)   // VSMain's prepass ID; unused
 {
     VSMain(pos, normal, uv, tangent, uv1, color, joints0, weights0, joints1, weights1,
         uvChannels0, uvChannels1, uvChannels2, uvChannels3, uvChannels4,
         sdefCenterAndMode, sdefRadius0, sdefRadius1, vertexId, instanceId,
         oPos, oWorldPos, oNormal, oUv, oUv1, oColor, oTangent,
         oUvChannels0, oUvChannels1, oUvChannels2, oUvChannels3, oUvChannels4,
-        oObjectIndex, oInstanceLodDistance);
+        oObjectIndex, oInstanceLodDistance, oPlacement);
     const float4 rect = draw.virtualTextureRect;
     const float2 v = (oWorldPos.xz - rect.xy) * rect.zw;
     oPos = float4(v.x * 2.0 - 1.0, 1.0 - v.y * 2.0,
@@ -4919,8 +4845,6 @@ float4 PSDepthEqualMain(
 {
     g_primitiveId = primitiveId;
     ReadInstanceLodDistance(instanceLodDistance);
-    g_billboardFade = uvChannels4.w;
-    g_billboardStart = uvChannels4.z;
     ReadPlacementOpacity(uvChannels4);
     return ApplyObjectAtmosphereFog(ObjectSurfacePS(pos, worldPos, normal, uv,
         uv1, vertexColor, tangent, uvChannels0, uvChannels1, uvChannels2,
@@ -4947,8 +4871,6 @@ float4 PSParallaxDepthMain(
 {
     g_primitiveId = primitiveId;
     ReadInstanceLodDistance(instanceLodDistance);
-    g_billboardFade = uvChannels4.w;
-    g_billboardStart = uvChannels4.z;
     ReadPlacementOpacity(uvChannels4);
     float4 color = ObjectSurfacePS(pos, worldPos, normal, uv, uv1, vertexColor,
         tangent, uvChannels0, uvChannels1, uvChannels2, uvChannels3,

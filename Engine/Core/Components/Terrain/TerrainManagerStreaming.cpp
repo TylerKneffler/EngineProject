@@ -252,14 +252,22 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
         // fully faded in: not one still fading in under a set cross-fade
         // (refusing every cell while any fade ran kept cells from unloading
         // at all when flying, as swaps follow one another).
-        for (const auto& key : m_farShown)
-            if (cell.first >= key.x && cell.first < key.x + key.size &&
-                cell.second >= key.z && cell.second < key.z + key.size &&
-                !(m_farFading && std::find(m_farFadeIn.begin(), m_farFadeIn.end(), key) != m_farFadeIn.end()))
-                if (const auto found = m_farNodes.find(key); found != m_farNodes.end() &&
-                    found->second.object && found->second.object->enabled)
-                    return true;
-        return false;
+        // Keys are in sub-cell units (FarUnitsPerCell): every unit of the
+        // cell must lie in such a node.
+        const auto unitCovered = [&](int ux, int uz) {
+            // Not a near leaf: it is the cell's child and goes with it.
+            for (const auto& key : m_farShown)
+                if (!key.nearShaded && key.ContainsUnit(ux, uz) &&
+                    !(m_farFading && std::find(m_farFadeIn.begin(), m_farFadeIn.end(), key) != m_farFadeIn.end()))
+                    if (const auto found = m_farNodes.find(key); found != m_farNodes.end() &&
+                        found->second.object && found->second.object->enabled)
+                        return true;
+            return false;
+        };
+        for (int uz = 0; uz < FarUnitsPerCell; ++uz)
+            for (int ux = 0; ux < FarUnitsPerCell; ++ux)
+                if (!unitCovered(cell.first * FarUnitsPerCell + ux, cell.second * FarUnitsPerCell + uz)) return false;
+        return true;
     };
     const auto wanted = [&](Cell cell) {
         const auto inside = [&](Cell center) {
@@ -489,10 +497,53 @@ int TerrainManager::KeptRadius() const
         : std::clamp(loadedRadius + std::clamp(unloadMarginCells, 0, 8), 0, 32);
 }
 
+Engine::Core::Object* TerrainManager::StreamingViewer() const
+{
+    if (!Owner) return nullptr;
+    if (viewerFollowsGameCamera)
+        if (auto* scene = Owner->GetScene())
+            if (const auto* camera = scene->FindGameCamera(); camera && camera->Owner)
+                return camera->Owner;
+    return viewerObjectName.empty() ? nullptr : Owner->FindObjectInSceneByName(viewerObjectName);
+}
+
+bool TerrainManager::IsReadyForPlay() const
+{
+    const auto* viewer = StreamingViewer();
+    if (!viewer || !Owner) return true;
+    const double spanX = cellsX * static_cast<double>(cellWidth), spanZ = cellsY * static_cast<double>(cellDepth);
+    if (spanX <= 0.0 || spanZ <= 0.0) return true;
+    const glm::dvec3 local = glm::dvec3(glm::inverse(Owner->transform.GetWorldMatrixD()) *
+        glm::dvec4(viewer->transform.GetWorldPositionD(), 1.0));
+    const int cx = int(std::floor(local.x / spanX)), cz = int(std::floor(local.z / spanZ));
+    // The cells around the viewer (3 x 3): all loadedRadius rings took 20-60 s
+    // to prepare their trees; the outer ones stream in with their handover
+    // fades once play has started.
+    const int radius = std::clamp(loadedRadius, 0, 1);
+    for (int z = cz - radius; z <= cz + radius; ++z)
+        for (int x = cx - radius; x <= cx + radius; ++x)
+        {
+            // Cells the world does not have (past its edge, or a review
+            // scene's handful) never load: nothing to wait for.
+            if (!HasCell(x, z)) continue;
+            const auto found = m_loaded.find({x, z});
+            if (found == m_loaded.end() || !found->second) { m_notReadyReason = "cell not loaded"; return false; }
+            if (!NearObjectsReady({x, z}, *found->second)) { m_notReadyReason = "near objects"; return false; }
+            if (const auto* owner = found->second->Owner)
+                if (const auto* volume = owner->GetComponent<VolumeTerrain>(); volume && !volume->ChunksReady())
+                { m_notReadyReason = "terrain meshes"; return false; }
+        }
+    if (!GetFarObjectStatus().settled) { m_notReadyReason = "far objects"; return false; }
+    if (m_farFading) { m_notReadyReason = "far terrain fading"; return false; }
+    if (m_farWanted != m_farShown) { m_notReadyReason = "far terrain set"; return false; }
+    m_notReadyReason = "";
+    return true;
+}
+
 void TerrainManager::Update()
 {
-    if (!Owner || viewerObjectName.empty()) return;
-    auto* viewer = Owner->FindObjectInSceneByName(viewerObjectName);
+    if (!Owner) return;
+    auto* viewer = StreamingViewer();
     if (!viewer) return;
     if (manageAuthoredCellColliders)
         UpdateColliderStreamingAtPosition(viewer->transform.GetWorldPositionD());

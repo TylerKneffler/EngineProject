@@ -544,6 +544,29 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.Checkbox("CPU Occlusion Culling", &m_scene->settings.cpuOcclusionCulling) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Rasterizes the drawn terrain on the CPU each frame and skips objects wholly behind it. Saves GPU work behind hills; costs ~1 ms of main-thread time before the camera records. Instanced vegetation uses GPU occlusion either way.");
+            if (ui.Checkbox("GPU Occlusion Culling", &m_scene->settings.gpuOcclusionCulling) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Instanced objects (trees, bushes, grass) hidden behind last frame's depth are not drawn. Trees hide trees: about half the frame in a dense forest.");
+            ui.BeginDisabled(!m_scene->settings.gpuOcclusionCulling);
+            if (ui.DragFloat("Occlusion Max Camera Move (m)", &m_scene->settings.gpuOcclusionMaxCameraMove, .05f, 0.f, 1000.f) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Last frame's depth is used only while the camera moved at most this far since; past it the frame draws every placement in view.");
+            if (ui.DragFloat("Occlusion Max Turn (deg)", &m_scene->settings.gpuOcclusionMaxTurnDegrees, .1f, 0.f, 180.f) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Last frame's depth is used only while the camera turned at most this much since.");
+            if (ui.SliderInt("Occlusion Pyramid Width", &m_scene->settings.gpuOcclusionPyramidWidth, 128, 1024) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Cells across the finest level of the depth pyramid (height follows the view). Finer hides more behind thin trunks and gaps; coarser is cheaper to build and test.");
+            ui.EndDisabled();
+            if (ui.Checkbox("Seamless Terrain Swaps", &m_scene->settings.terrainSeamlessSwaps) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Terrain detail changes swap in a single frame with no overlap: a chunk's new level replaces the old one as soon as it is built, the distant tiles swap as a set once all are built, and distant terrain under a loaded cell stays behind the cell's own ground. Off, the two cross-fade through a dither, which can flicker while the camera moves.");
+            if (ui.Checkbox("Prepass Visibility Culling", &m_scene->settings.prepassVisibilityCulling) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("The foliage depth pre-pass records which tree or plant won each pixel; the colour pass then skips every one that won none (it would draw nothing there). Saves colour-pass vertex work behind leaves; nothing on screen changes. DX12.");
+            if (ui.Checkbox("Parallel Shadow Recording", &m_scene->settings.parallelShadowRecording) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Records the sun shadow pass on a worker thread while the camera pass records (the game player's frame). Saves most of the shadow recording on the main thread.");
             if (ui.DragFloat("Prefab Build Budget (ms)", &m_scene->settings.prefabBuildBudgetMs, .1f, .25f, 50.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Main-thread time per frame for building streamed object layers (trees, props) while cells stream in. Lower spreads the work over more frames; far blocks keep drawing until a cell is ready.");
@@ -552,6 +575,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");
             if (ui.DragFloat("LOD Transition Width", &m_scene->settings.lodTransitionFraction, .01f, 0.f, 1.f) && OnComponentsChanged)
                 OnComponentsChanged();
+            if (ui.Checkbox("Wait for world before play", &m_scene->settings.waitForWorldBeforePlay) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("On Play (editor and game) scripts such as the player and path cameras wait until the terrain, trees and textures around the viewer have loaded; streaming and rendering run meanwhile.");
             ui.Tooltip("Width of every distance-driven detail transition as a share of its switch distance: a tree's levels dissolve into each other over this share centred on the switch (0.2: 270-330 m at 300 m), a terrain chunk's old and new mesh cross-fade over this share of the level's distance as the camera moves on, the distant terrain's node sets likewise. Both levels are drawn across the band; the fades follow the camera's distance only, so a still camera holds them and turning back runs them back.");
             ui.Separator();
             ui.Label("Texture LOD");

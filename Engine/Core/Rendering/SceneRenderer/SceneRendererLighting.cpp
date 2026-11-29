@@ -233,7 +233,7 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         // the old buffer: resizing the window while loading freed it under
         // them (crash in packet replay, 2026-11-25). Retire it instead.
         if (renderer.m_ambientOcclusionDepth)
-            renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_ambientOcclusionDepth));
+            renderer.RetireSceneBuffer(std::move(renderer.m_ambientOcclusionDepth));
         renderer.m_ambientOcclusionDepth = buffers->CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
             IGraphicsBuffer::AccessMode::Default, depthBytes, zeros.data(), sizeof(float));
         renderer.m_ambientOcclusionDepthBytes = renderer.m_ambientOcclusionDepth ? depthBytes : 0;
@@ -242,7 +242,7 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     {
         const std::vector<uint8_t> zeros(size_t(occlusionBytes), 0u);
         for (auto& buffer : renderer.m_ambientOcclusionBuffers)
-            if (buffer) renderer.RetiredSceneBuffers().push_back(std::move(buffer));
+            if (buffer) renderer.RetireSceneBuffer(std::move(buffer));
         for (auto& buffer : renderer.m_ambientOcclusionBuffers)
             buffer =buffers->CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
                 IGraphicsBuffer::AccessMode::Default, occlusionBytes, zeros.data(), sizeof(uint32_t));
@@ -309,11 +309,20 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
 
 namespace
 {
-// Level-0 width of the GPU pyramid (matches OcclusionBuffer::Width) and its
-// level count: 256 x 144 down to 32 x 18 at 16:9. Coarser levels would make
-// single cells read too many pixels (each cell reads its footprint directly).
-constexpr uint32_t DepthPyramidWidth = 256u;
-constexpr uint32_t DepthPyramidLevels = 4u;
+// Level-0 width of the GPU pyramid (SceneSettings::gpuOcclusionPyramidWidth,
+// 256 by default, as OcclusionBuffer::Width) and its level count: down to
+// about 32 cells wide (256 x 144 to 32 x 18 at 16:9). Coarser levels would
+// make single cells read too many pixels (each cell reads its footprint).
+uint32_t DepthPyramidWidth(const SceneRenderer& renderer)
+{
+    return uint32_t(std::clamp(renderer.GetScene().settings.gpuOcclusionPyramidWidth, 128, 1024));
+}
+uint32_t DepthPyramidLevels(uint32_t width)
+{
+    uint32_t levels = 1u;
+    while ((width >> levels) >= 32u && levels < 6u) ++levels;
+    return levels;
+}
 constexpr uint32_t DepthPyramidHeaderFloats = 80u;
 
 glm::vec3 ViewForward(const glm::mat4& view)
@@ -350,11 +359,13 @@ void SceneRendererLighting::BuildDepthPyramid(
         ? renderer.m_graphicsProvider->GetContextFactory() : nullptr;
     if (!buffers || !contexts)
         return;
+    const uint32_t pyramidWidth = DepthPyramidWidth(renderer);
+    const uint32_t pyramidLevels = DepthPyramidLevels(pyramidWidth);
     const uint32_t height0 = std::max(1u, static_cast<uint32_t>(std::lround(
-        float(DepthPyramidWidth) * float(viewportHeight) / float(viewportWidth))));
+        float(pyramidWidth) * float(viewportHeight) / float(viewportWidth))));
     uint32_t cells = 0;
-    for (uint32_t level = 0; level < DepthPyramidLevels; ++level)
-        cells += std::max(1u, (DepthPyramidWidth + (1u << level) - 1u) >> level) *
+    for (uint32_t level = 0; level < pyramidLevels; ++level)
+        cells += std::max(1u, (pyramidWidth + (1u << level) - 1u) >> level) *
             std::max(1u, (height0 + (1u << level) - 1u) >> level);
     const uint64_t bytes = uint64_t(DepthPyramidHeaderFloats + cells) * sizeof(float);
     if (!renderer.m_depthPyramid || renderer.m_depthPyramidBytes < bytes)
@@ -362,7 +373,7 @@ void SceneRendererLighting::BuildDepthPyramid(
         // Zero-filled: zero levels reads as "no pyramid" until written.
         const std::vector<uint8_t> zeros(size_t(bytes), 0u);
         if (renderer.m_depthPyramid)
-            renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_depthPyramid));
+            renderer.RetireSceneBuffer(std::move(renderer.m_depthPyramid));
         renderer.m_depthPyramid = buffers->CreateBuffer(
             Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
             Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, zeros.data(), sizeof(float));
@@ -382,8 +393,8 @@ void SceneRendererLighting::BuildDepthPyramid(
     // View depth w = B / (depth - A), as for ambient occlusion.
     constants.depth = glm::vec4(proj[2][2] / proj[2][3], proj[3][2], 0.f, 0.f);
     constants.extent = glm::uvec4(viewportWidth, viewportHeight,
-        Engine::Graphics::SceneDepthRowPitch(viewportWidth), DepthPyramidLevels);
-    constants.pyramid = glm::uvec4(DepthPyramidWidth, height0, cells, 0u);
+        Engine::Graphics::SceneDepthRowPitch(viewportWidth), pyramidLevels);
+    constants.pyramid = glm::uvec4(pyramidWidth, height0, cells, 0u);
     if (!context->BeginComputePass())
         return;
     if (context->SetComputePipeline(renderer.m_depthPyramidPipeline.get()))
@@ -400,6 +411,15 @@ void SceneRendererLighting::BuildDepthPyramid(
         renderer.m_depthPyramidViewportWidth = viewportWidth;
         renderer.m_depthPyramidViewportHeight = viewportHeight;
         renderer.m_depthPyramidFrameSerial = contexts->GetPreparedFrameSerial();
+        // ENGINE_PYRAMID_LOG=1: every build (which view wrote the pyramid).
+        static const bool pyramidLog = std::getenv("ENGINE_PYRAMID_LOG") != nullptr;
+        if (pyramidLog)
+        {
+            const glm::vec3 position = ViewPosition(view), forward = ViewForward(view);
+            std::printf("[Pyramid] serial %llu camera %p pos %.2f,%.2f,%.2f fwd %.3f,%.3f,%.3f %ux%u\n",
+                static_cast<unsigned long long>(renderer.m_depthPyramidFrameSerial), camera,
+                position.x, position.y, position.z, forward.x, forward.y, forward.z, viewportWidth, viewportHeight);
+        }
     }
     context->EndComputePass();
 }
@@ -409,9 +429,14 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::DepthPyramidForC
     const void* camera,
     const glm::mat4& view,
     uint32_t viewportWidth,
-    uint32_t viewportHeight)
+    uint32_t viewportHeight,
+    float* margin)
 {
-    static const bool enabled = ReadEnvFlag("ENGINE_GPU_OCCLUSION", true);
+    if (margin) *margin = 0.f;
+    // The scene setting; ENGINE_GPU_OCCLUSION=0/1 overrides it.
+    static const char* overrideValue = std::getenv("ENGINE_GPU_OCCLUSION");
+    const auto& settings = renderer.GetScene().settings;
+    const bool enabled = overrideValue ? overrideValue[0] != '0' : settings.gpuOcclusionCulling;
     auto* contexts = renderer.m_graphicsProvider
         ? renderer.m_graphicsProvider->GetContextFactory() : nullptr;
     if (!enabled || !contexts || !renderer.m_depthPyramidValid || !renderer.m_depthPyramid ||
@@ -424,9 +449,16 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::DepthPyramidForC
     // turned little (a cut, teleport or fast turn falls back to the CPU
     // terrain pyramid for one frame instead of hiding newly visible things).
     const glm::vec3 position = ViewPosition(view);
-    if (glm::length(position - renderer.m_depthPyramidPosition) > 1.5f ||
-        glm::dot(ViewForward(view), renderer.m_depthPyramidForward) < 0.99f)
+    // Turning is safe (the test reprojects through last frame's view, and
+    // what that view did not see counts as visible); moving is covered by
+    // the margin (the distance moved, InstanceCullConstants::occlusion), up
+    // to the limit, past which the boxes would grow too large to hide much.
+    const float maxTurn = glm::radians(std::clamp(settings.gpuOcclusionMaxTurnDegrees, 0.f, 180.f));
+    const float moved = glm::length(position - renderer.m_depthPyramidPosition);
+    if (moved > std::max(0.f, settings.gpuOcclusionMaxCameraMove) ||
+        glm::dot(ViewForward(view), renderer.m_depthPyramidForward) < std::cos(maxTurn))
         return nullptr;
+    if (margin) *margin = moved;
     return renderer.m_depthPyramid.get();
 }
 
@@ -451,7 +483,7 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::SceneDepthForPix
         // the old buffer: resizing the window while loading freed it under
         // them (crash in packet replay, 2026-11-25). Retire it instead.
         if (renderer.m_ambientOcclusionDepth)
-            renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_ambientOcclusionDepth));
+            renderer.RetireSceneBuffer(std::move(renderer.m_ambientOcclusionDepth));
         renderer.m_ambientOcclusionDepth = buffers->CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
             IGraphicsBuffer::AccessMode::Default, depthBytes, zeros.data(), sizeof(float));
         renderer.m_ambientOcclusionDepthBytes = renderer.m_ambientOcclusionDepth ? depthBytes : 0;
@@ -503,7 +535,7 @@ void SceneRendererLighting::MarchVolumetricClouds(
             return;
         // The previous buffer may still be read by frames in flight.
         if (renderer.m_cloudSamples)
-            renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_cloudSamples));
+            renderer.RetireSceneBuffer(std::move(renderer.m_cloudSamples));
         renderer.m_cloudSamples = buffers->CreateBuffer(
             Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
             Engine::Graphics::IGraphicsBuffer::AccessMode::Default,

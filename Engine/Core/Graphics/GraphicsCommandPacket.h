@@ -26,6 +26,7 @@ public:
         m_seenTextures.clear();
         m_phase = NativePhase::Other;
         m_depthRectangleClearSupported=false;
+        m_sceneIdPassSupported=false;
         m_replayOcclusionCulled.store(0, std::memory_order_relaxed);
     }
     void RetainBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
@@ -86,6 +87,7 @@ public:
             case Op::ComputeConstants: target.SetComputeConstants(command.bytes.data(), static_cast<uint32_t>(command.bytes.size())); break;
             case Op::ComputeRead: target.SetComputeReadBuffer(static_cast<const IGraphicsBuffer*>(command.pointer), static_cast<uint32_t>(command.n[0])); break;
             case Op::ComputeWrite: target.SetComputeWriteBuffer(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
+            case Op::ComputeWrite1: target.SetComputeWriteBuffer1(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
             case Op::Dispatch: target.DispatchCompute(static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]), static_cast<uint32_t>(command.n[2])); break;
             case Op::StorageBarrier: target.StorageBarrier(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
             case Op::BeginCompute: target.BeginComputePass(); break;
@@ -106,6 +108,16 @@ public:
                     skippedDepthPasses = 1;
                 break;
             case Op::EndDepthOnlyPass: target.EndDepthOnlyPass(); break;
+            case Op::BeginSceneIdPass:
+                // Recorded only when the factory supported it; the prepass
+                // draws after it use the ID target's pipelines.
+                if (!target.BeginSceneIdPass())
+                    throw std::logic_error("Recorded scene ID pass unsupported by replay target");
+                break;
+            case Op::EndSceneIdPass:
+                target.EndSceneIdPass(static_cast<IGraphicsBuffer*>(command.mutablePointer),
+                    static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]));
+                break;
             case Op::BeginColorPass:
             {
                 const IGraphicsTexture* targets[4]{};
@@ -167,6 +179,8 @@ public:
     { TrackBuffer(buffer); auto& c = Add(Op::ComputeRead); c.pointer = buffer; c.n[0] = slot; }
     void SetComputeWriteBuffer(const IGraphicsBuffer* buffer) override
     { TrackBuffer(buffer); Add(Op::ComputeWrite).pointer = buffer; }
+    void SetComputeWriteBuffer1(const IGraphicsBuffer* buffer) override
+    { TrackBuffer(buffer); Add(Op::ComputeWrite1).pointer = buffer; }
     void DispatchCompute(uint32_t x, uint32_t y = 1, uint32_t z = 1) override
     { auto& c = Add(Op::Dispatch); c.n[0] = x; c.n[1] = y; c.n[2] = z; }
     void StorageBarrier(const IGraphicsBuffer* buffer) override
@@ -211,6 +225,17 @@ public:
         c.f[0] = depth; return true;
     }
     void EndDepthOnlyPass() override { Add(Op::EndDepthOnlyPass); }
+    void SetSceneIdPassSupported(bool supported) { m_sceneIdPassSupported = supported; }
+    bool BeginSceneIdPass() override
+    { if (!m_sceneIdPassSupported) return false; Add(Op::BeginSceneIdPass); return true; }
+    bool EndSceneIdPass(IGraphicsBuffer* destination, uint32_t width, uint32_t height) override
+    {
+        if (!destination) return false;
+        TrackBuffer(destination);
+        auto& c = Add(Op::EndSceneIdPass); c.mutablePointer = destination;
+        c.n[0] = width; c.n[1] = height;
+        return true;
+    }
     bool BeginColorPass(const IGraphicsTexture* const* targets, uint32_t count, uint32_t slice,
         const IGraphicsTexture* depth) override
     {
@@ -270,9 +295,10 @@ private:
     {
         NativePhase, Pipeline, Stencil, PrepareConstants, ConstantBuffer,
         StructuredBuffer, ComputePipeline, ComputeConstants, ComputeRead,
-        ComputeWrite, Dispatch, StorageBarrier, BeginCompute, EndCompute, CopySceneDepth,
+        ComputeWrite, ComputeWrite1, Dispatch, StorageBarrier, BeginCompute, EndCompute, CopySceneDepth,
         DrawIndirect, CopyBuffer, CopyBufferRegion, VertexBuffer, IndexBuffer, Texture,
-        BeginDepthOnlyPass, EndDepthOnlyPass, ClearDepthRectangle, Viewport, Scissor, Clear,
+        BeginDepthOnlyPass, EndDepthOnlyPass, BeginSceneIdPass, EndSceneIdPass,
+        ClearDepthRectangle, Viewport, Scissor, Clear,
         BeginColorPass, EndColorPass, ClearColorPassRectangle,
         Draw, DrawIndexed, BeginOcclusionFrame, OcclusionDecision,
         BeginOcclusionQuery, EndOcclusionQuery,
@@ -315,6 +341,7 @@ private:
     NativePhase m_phase = NativePhase::Other;
     bool m_depthRectangleClearSupported=false;
     bool m_sceneDepthCopySupported = false;
+    bool m_sceneIdPassSupported = false;
     mutable std::atomic<uint32_t> m_replayOcclusionCulled{0};
 };
 

@@ -169,7 +169,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
             if (slot.particleCount > slot.vertexCapacity)
             {
                 if (slot.vertices)
-                    renderer.RetiredSceneBuffers().push_back(std::move(slot.vertices));
+                    renderer.RetireSceneBuffer(std::move(slot.vertices));
                 slot.vertexCapacity = ExpandedCapacity(slot.vertexCapacity,
                     slot.particleCount);
                 slot.vertices = bufferFactory->CreateBuffer(
@@ -199,7 +199,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
     if (requiredConstants > slot.constantCapacity)
     {
         if (slot.constants)
-            renderer.RetiredSceneBuffers().push_back(std::move(slot.constants));
+            renderer.RetireSceneBuffer(std::move(slot.constants));
         slot.constantCapacity = ExpandedCapacity(slot.constantCapacity,
             requiredConstants);
         slot.constants = bufferFactory->CreateBuffer(
@@ -284,7 +284,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
             static_cast<uint64_t>(batch.first) * sizeof(ParticleGPUData));
         context->DrawInstanced(6, batch.count);
         if (portalView)
-            renderer.m_lastParticlePortalDrawCount += batch.count;
+            renderer.PassParticlePortalDraws() += batch.count;
     }
     // GPU-simulated and fluid draws are not soft.
     constants.cameraRight.w = 0.f;
@@ -305,7 +305,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetStructuredBuffer(6, surface.particles.get());
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, 1);
-        if (portalView) renderer.m_lastParticlePortalDrawCount += surface.count;
+        if (portalView) renderer.PassParticlePortalDraws() += surface.count;
     }
     for (auto* emitter : emitters)
     {
@@ -337,7 +337,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, emitter->GetGpuDrawCapacity());
         if (portalView)
-            renderer.m_lastParticlePortalDrawCount += emitter->GetGpuDrawCapacity();
+            renderer.PassParticlePortalDraws() += emitter->GetGpuDrawCapacity();
     }
     if (!portalView)
         context->EndGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);

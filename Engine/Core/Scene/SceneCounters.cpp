@@ -12,10 +12,16 @@ void SceneCounters::Reset()
 SceneCounter& SceneCounters::Declare(std::string_view key, std::string_view group,
     std::string_view label, CounterUnit unit)
 {
-    const auto [found, inserted] = m_index.try_emplace(std::string(key), m_counters.size());
-    if (inserted)
-        m_counters.push_back({ std::string(key), std::string(group), std::string(label), unit, 0 });
-    return m_counters[found->second];
+    // Looked up through a reused string: a new std::string per Add was
+    // ~0.4 % of the simulation thread in allocations (2026-11-28); the map
+    // takes a copy only when a counter is first declared.
+    static thread_local std::string lookup;
+    lookup.assign(key.data(), key.size());
+    if (const auto found = m_index.find(lookup); found != m_index.end())
+        return m_counters[found->second];
+    m_index.emplace(lookup, m_counters.size());
+    m_counters.push_back({ std::string(key), std::string(group), std::string(label), unit, 0 });
+    return m_counters.back();
 }
 
 void SceneCounters::Add(std::string_view key, std::string_view group,

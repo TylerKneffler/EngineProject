@@ -270,15 +270,15 @@ void SceneRendererResources::EnsureObjectRenderCapacity(SceneRenderer& renderer,
     if (renderer.m_shadowObjectDataBuffer && renderer.m_shadowObjectDataMapped)
         renderer.m_shadowObjectDataBuffer->Unmap();
     if (renderer.m_objectConstantBuffer)
-        renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_objectConstantBuffer));
+        renderer.RetireSceneBuffer(std::move(renderer.m_objectConstantBuffer));
     if (renderer.m_objectDataBuffer)
-        renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_objectDataBuffer));
+        renderer.RetireSceneBuffer(std::move(renderer.m_objectDataBuffer));
     if (renderer.m_portalObjectDataBuffer)
-        renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_portalObjectDataBuffer));
+        renderer.RetireSceneBuffer(std::move(renderer.m_portalObjectDataBuffer));
     if (renderer.m_shadowConstantBuffer)
-        renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_shadowConstantBuffer));
+        renderer.RetireSceneBuffer(std::move(renderer.m_shadowConstantBuffer));
     if (renderer.m_shadowObjectDataBuffer)
-        renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_shadowObjectDataBuffer));
+        renderer.RetireSceneBuffer(std::move(renderer.m_shadowObjectDataBuffer));
     renderer.m_objectConstantBuffer = std::move(constantBuffer);
     renderer.m_objectDataBuffer = std::move(objectBuffer);
     renderer.m_portalObjectDataBuffer = std::move(portalBuffer);
@@ -390,7 +390,7 @@ void SceneRendererResources::EnsureSkinPaletteCapacity(SceneRenderer& renderer, 
     if (renderer.m_boneDataBuffer && renderer.m_boneDataMapped)
         renderer.m_boneDataBuffer->Unmap();
     if (renderer.m_boneDataBuffer)
-        renderer.RetiredSceneBuffers().push_back(std::move(renderer.m_boneDataBuffer));
+        renderer.RetireSceneBuffer(std::move(renderer.m_boneDataBuffer));
     renderer.m_boneDataBuffer = std::move(buffer);
     renderer.m_boneDataMapped = mapped;
     renderer.m_boneMatrixCapacity = capacity;

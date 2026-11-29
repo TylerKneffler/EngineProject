@@ -324,6 +324,13 @@ private:
     size_t SpeciesOf(const std::string& asset) const;
     Engine::Core::Object* m_cachedViewer = nullptr;
     Engine::Components::Terrain* m_cachedTerrain = nullptr;
+    // DescribeSpatialRegion's height range of m_cachedTerrain, and what it
+    // was taken from (the terrain, its heights and configuration revision).
+    const void* m_heightRangeTerrain = nullptr;
+    const float* m_heightRangeData = nullptr;
+    size_t m_heightRangeCount = 0;
+    uint64_t m_heightRangeRevision = 0;
+    float m_heightRangeLow = 0.f, m_heightRangeHigh = 0.f;
     // The terrain field where volume edits reach this cell (null: the cell
     // is its heights), its cell origin, and the field revision it is from.
     std::shared_ptr<const Engine::Components::TerrainField> m_field;

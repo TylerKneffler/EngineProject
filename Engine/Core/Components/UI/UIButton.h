@@ -32,6 +32,11 @@ public:
     bool IsHovered() const { return m_hovered; }
     bool IsPressed() const { return m_pressed; }
     bool ConsumeClick();
+    // The pointer over this button's rect at the last interaction update:
+    // (0, 0) top-left, (1, 1) bottom-right, unclamped (a drag past the edge
+    // reads below 0 or above 1). Sliders read it while pressed.
+    glm::vec2 PointerPosition() const { return m_pointer; }
+    void SetPointerPosition(const glm::vec2& position) { m_pointer = position; }
 
     void AddOnClickListener(ButtonEvent listener);
     void AddOnHoverEnterListener(ButtonEvent listener);
@@ -43,6 +48,7 @@ public:
 private:
     void Notify(const std::vector<ButtonEvent>& listeners);
 
+    glm::vec2 m_pointer { 0.f };
     bool m_hovered = false;
     bool m_pressed = false;
     bool m_clicked = false;

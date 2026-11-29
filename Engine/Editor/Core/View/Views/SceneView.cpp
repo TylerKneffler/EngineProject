@@ -995,7 +995,7 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 settings.viewDistance, "%.0f");
             ImGui::PopItemWidth();
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Beyond the shadow distance, the last detail level (a tree's impostor)\n"
+                ImGui::SetTooltip("Beyond the shadow distance, the last detail level (a tree's card crown)\n"
                     "keeps casting out to this distance. 0: off.");
             if (changed)
             {

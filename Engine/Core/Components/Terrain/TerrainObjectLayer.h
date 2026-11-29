@@ -109,10 +109,10 @@ public:
     float lod2Distance = 13.f;
     float lodHysteresis = .75f;
     // Switch distances are for an object this tall (m): a shorter one's LOD
-    // and impostor switches come proportionally closer (down to a fifth), so
+    // switches come proportionally closer (down to a fifth), so
     // each switches at about the same size on screen. A small tree's mesh
     // levels thin to a few pixels where a big tree's are still solid, so at
-    // one shared distance it vanished at the impostor switch and grew back
+    // one shared distance it vanished at the far-level switch and grew back
     // closer (LOD test lanes, 2026-11-27). 0: one distance for all.
     float lodReferenceHeight = 0.f;
     bool screenLodSelection = false;
@@ -132,7 +132,7 @@ public:
     float screenLod1Pixels = 300.f, screenLod2Pixels = 80.f;
     float screenLodHysteresis = .1f;
     float shadowDistance = 8.f;
-    // Beyond shadowDistance, the last LOD of each prefab (a tree's impostor)
+    // Beyond shadowDistance, the last LOD of each prefab (a tree's card crown)
     // keeps casting out to this distance, into the far shadow cascade
     // (RealtimeShadowSettings::directionalFarDistance). It takes over where
     // the regular casters fade out. 0 (or <= shadowDistance) disables.
@@ -147,13 +147,6 @@ public:
     // Rendering/CellHandover.h): TerrainManager's near blocks 1, far blocks 2.
     // Not serialized.
     int handoverRole = 0;
-    // Draws this layer's batches as one instanced LOD band at a fixed world
-    // distance (Mesh::instanceLodPlainDistance): band 0 inside
-    // forcedLodDistance, band 1 beyond it; -1 none. TerrainManager's far
-    // blocks: single trees inside farClusterDistance, forest clusters beyond,
-    // dissolved per placement like any LOD switch. Not serialized.
-    int forcedLodBand = -1;
-    float forcedLodDistance = 0.f;
     // Near object blocks (TerrainManager::nearObjectBlockCells): a streamed
     // cell's layer keeps its placements and colliders but leaves the instanced
     // batches to a block layer that holds the placements of several cells, and

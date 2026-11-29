@@ -76,8 +76,8 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         }
         batchInput.push_back({std::move(key),draw.drawData.objectIndex,index});
     }
-    renderer.m_lastRenderCpuTimings.batchEligibleDraws=batchInput.size();
-    renderer.m_lastRenderCpuTimings.batchSnapshotMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
+    renderer.PassTimings().batchEligibleDraws=batchInput.size();
+    renderer.PassTimings().batchSnapshotMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
     auto& batchCache=renderer.m_drawBatchPreparation[shadowOnly ? 1:0];
     BatchPreparation::Result batchResult;
     std::future<BatchPreparation::Result> batchJob;
@@ -87,14 +87,14 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     // draw statistics below; workers never inspect live meshes or materials.
     if(batchInput.size()>=256 && batchScheduler.WorkerCount() && batchScheduler.ParallelForEnabled())
     {
-        renderer.m_lastRenderCpuTimings.batchWorkerJobs=1;
+        renderer.PassTimings().batchWorkerJobs=1;
         batchJob=batchScheduler.Submit([&batchCache,input=std::move(batchInput)]() mutable {
             return batchCache.Prepare(std::move(input));
         });
     }
     else batchResult=batchCache.Prepare(std::move(batchInput));
-    renderer.m_lastOrdinaryDrawCount = 0;
-    renderer.m_lastOrdinaryTriangleCount = 0;
+    renderer.PassOrdinaryDraws() = 0;
+    renderer.PassOrdinaryTriangles() = 0;
     for (const PreparedDraw& draw : preparedDraws)
     {
         if (draw.mesh && draw.mesh->IsInstanced())
@@ -102,14 +102,14 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             for (const auto& range : draw.mesh->GetInstanceRanges())
                 if (range.instanceCount && range.vertexCount)
                 {
-                    ++renderer.m_lastOrdinaryDrawCount;
-                    renderer.m_lastOrdinaryTriangleCount += uint64_t(range.vertexCount / 3) * range.instanceCount;
+                    ++renderer.PassOrdinaryDraws();
+                    renderer.PassOrdinaryTriangles() += uint64_t(range.vertexCount / 3) * range.instanceCount;
                 }
         }
         else
         {
-            ++renderer.m_lastOrdinaryDrawCount;
-            renderer.m_lastOrdinaryTriangleCount += (draw.indexBuffer ? draw.indexCount : draw.vertexCount) / 3;
+            ++renderer.PassOrdinaryDraws();
+            renderer.PassOrdinaryTriangles() += (draw.indexBuffer ? draw.indexCount : draw.vertexCount) / 3;
         }
     }
     if(shadowOnly)
@@ -124,10 +124,10 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
 
     const auto batchWaitStart=RenderClock::now();
     if(batchJob.valid()) batchResult=batchJob.get();
-    renderer.m_lastRenderCpuTimings.batchWaitMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchWaitStart).count();
-    renderer.m_lastRenderCpuTimings.batchBuildMs=batchResult.buildMs;
-    renderer.m_lastRenderCpuTimings.batchCacheHits=batchResult.reused ? 1:0;
-    renderer.m_lastRenderCpuTimings.batchReusedKeys=batchResult.reusedKeys;
+    renderer.PassTimings().batchWaitMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchWaitStart).count();
+    renderer.PassTimings().batchBuildMs=batchResult.buildMs;
+    renderer.PassTimings().batchCacheHits=batchResult.reused ? 1:0;
+    renderer.PassTimings().batchReusedKeys=batchResult.reusedKeys;
     auto& automaticGroups = result.automaticGroups;
     automaticGroups=std::move(batchResult.groups);
     for (uint32_t group=0;group<automaticGroups.size();++group)
@@ -137,13 +137,16 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             preparedDraws[automaticGroups[group].members.front()].mesh->UsesInstanceBlocks() ||
             preparedDraws[automaticGroups[group].members.front()].mesh->gpuBladeField)
             for(auto index:automaticGroups[group].members) preparedDraws[index].automaticGroup=group;
-    renderer.m_lastRenderCpuTimings.batchingMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
+    renderer.PassTimings().batchingMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
 
     // Register resident placements once per source/view, not once per species,
     // LOD and cascade. Camera changes are compute constants, not placement edits.
     const auto tilePrepareStart=RenderClock::now();
-    renderer.m_lastRenderCpuTimings.instanceTileRegistrations=0;
-    renderer.m_lastRenderCpuTimings.instanceTileRanges=0;
+    // Registrations stamp the shared placement data, and the tile
+    // preparation and pool upload are shared (SceneRenderer::m_recordingMutex).
+    auto sharedLock=renderer.LockRecordingShared();
+    renderer.PassTimings().instanceTileRegistrations=0;
+    renderer.PassTimings().instanceTileRanges=0;
     using TilePreparation=Engine::Rendering::InstanceTilePreparation;
     std::vector<TilePreparation::Input> tileInputs;
     std::vector<size_t> tileDrawIndexes;
@@ -164,7 +167,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         {
             if(data->poolPass!=pass)
             {
-                ++renderer.m_lastRenderCpuTimings.instanceTileRegistrations;
+                ++renderer.PassTimings().instanceTileRegistrations;
                 data->poolBase=renderer.m_persistentInstances.Register(data,data->revision,data->transforms.data(),
                     uint32_t(data->transforms.size()),data->stableId,data->placementIds,&data->poolHandle);
                 data->poolPass=pass;
@@ -212,7 +215,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             ? draw.object->GetComponent<Engine::Components::Mesh>() : draw.mesh;
         const float finalCullDistance = lodPolicy && lodPolicy->cullAfterLastLod
             ? std::max(0.f, lodPolicy->finalLodCullDistance) * draw.lodScale : 0.f;
-        input.lod={ScaleShadowLodDistances(draw.gpuLodDistances, shadowOnly && !draw.mesh->instanceLodPlainDistance),
+        input.lod={ScaleShadowLodDistances(draw.gpuLodDistances, shadowOnly),
             shadowRange,finalCullDistance};
         if(!draw.mesh->UsesInstanceBlocks())
             for(const auto& range:draw.mesh->GetInstanceRanges())
@@ -220,26 +223,26 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         tileInputs.push_back(std::move(input));
         tileDrawIndexes.push_back(index);
     }
-    renderer.m_lastRenderCpuTimings.instanceTileInputMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
-    for(const auto& input:tileInputs) renderer.m_lastRenderCpuTimings.instanceTileRanges+=input.ranges.size();
+    renderer.PassTimings().instanceTileInputMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
+    for(const auto& input:tileInputs) renderer.PassTimings().instanceTileRanges+=input.ranges.size();
     const auto tileResult=renderer.m_instanceTilePreparation.Prepare(tileInputs,
         renderer.m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial(),shadowOnly ? 1u:0u);
     auto& instanceTiles = result.instanceTiles;
     instanceTiles.resize(preparedDraws.size());
     for(size_t i=0;i<tileDrawIndexes.size();++i)
         instanceTiles[tileDrawIndexes[i]]=tileResult.records[i];
-    renderer.m_lastRenderCpuTimings.instanceTileReused=tileResult.reused;
-    renderer.m_lastRenderCpuTimings.instanceTileBuilt=tileResult.built;
-    renderer.m_lastRenderCpuTimings.instanceTileWorkerPasses=tileResult.workerBatches;
-    renderer.m_lastRenderCpuTimings.instanceTilePrepareMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
+    renderer.PassTimings().instanceTileReused=tileResult.reused;
+    renderer.PassTimings().instanceTileBuilt=tileResult.built;
+    renderer.PassTimings().instanceTileWorkerPasses=tileResult.workerBatches;
+    renderer.PassTimings().instanceTilePrepareMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
     auto& residentPlacementPool = result.residentPlacementPool;
     if(!tileInputs.empty())
     {
         const auto uploadStart=RenderClock::now();
         const auto allocations=renderer.m_persistentInstances.stats.allocations;
         residentPlacementPool=renderer.m_persistentInstances.Upload(renderer.m_graphicsProvider);
-        renderer.m_lastRenderCpuTimings.instances.allocations+=renderer.m_persistentInstances.stats.allocations-allocations;
-        renderer.m_lastRenderCpuTimings.uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-uploadStart).count();
+        renderer.PassTimings().instances.allocations+=renderer.m_persistentInstances.stats.allocations-allocations;
+        renderer.PassTimings().uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-uploadStart).count();
     }
 
     return result;

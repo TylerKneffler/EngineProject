@@ -120,8 +120,11 @@ void TerrainManager::ClearFarTerrain()
     FenceFarVolumeJobs();
     if (Owner && Owner->GetScene())
         for (const auto& [key, node] : m_farNodes)
-            if (node.object) Owner->GetScene()->RemoveObject(node.object);
+            // A near leaf went with its cell if that is gone.
+            if (node.object && (!key.nearShaded || m_loaded.count({key.FirstCellX(), key.FirstCellZ()})))
+                Owner->GetScene()->RemoveObject(node.object);
     m_farNodes.clear();
+    m_nearPaint.clear();
     m_farWanted.clear();
     m_farShown.clear();
     m_farBuildOrder.clear();
@@ -147,14 +150,33 @@ void TerrainManager::SetFarTerrainEnabled(bool enabled)
     if (m_farEnabled == enabled) return;
     m_farEnabled = enabled;
     if (!enabled)
+    {
         for (const auto& [key, node] : m_farNodes)
             if (node.object) node.object->enabled = false;
+        // No distant tiles: every loaded cell draws its own ground.
+        for (const auto& [cell, terrain] : m_loaded)
+            if (terrain && terrain->Owner)
+                if (auto* volume = terrain->Owner->GetComponent<VolumeTerrain>())
+                {
+                    volume->SetDrawn(true);
+                    volume->collisionOnly = false;   // full chunks again (next level step)
+                }
+    }
     if (enabled)
     {
         // Show the last set again.
         for (const auto& key : m_farShown)
             if (const auto found = m_farNodes.find(key); found != m_farNodes.end() && found->second.object)
                 found->second.object->enabled = found->second.hasGeometry;
+        // The cells hand their ground to the quadtree again.
+        if (!m_farShown.empty())
+            for (const auto& [cell, terrain] : m_loaded)
+                if (terrain && terrain->Owner)
+                    if (auto* volume = terrain->Owner->GetComponent<VolumeTerrain>())
+                    {
+                        volume->SetDrawn(false);
+                        volume->collisionOnly = true;
+                    }
         m_farDirty = true;
     }
 }
@@ -162,7 +184,8 @@ void TerrainManager::SetFarTerrainEnabled(bool enabled)
 size_t TerrainManager::GetVisibleFarTileCountForStride(int stride) const
 {
     size_t count = 0;
-    for (const auto& key : m_farShown) count += key.size == stride;
+    // stride in cells; keys in units (FarUnitsPerCell a cell).
+    for (const auto& key : m_farShown) count += key.size == stride * FarUnitsPerCell;
     return count;
 }
 size_t TerrainManager::GetQueuedFarTileCount() const { return 0; }

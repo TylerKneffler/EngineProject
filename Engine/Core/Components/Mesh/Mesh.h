@@ -87,14 +87,8 @@ public:
     // 1 to placementThinMinimum (1 disables), and survivors widen by
     // 1 / sqrt(share) so the cover stays as dense on screen.
     // Near/far cell handover role (Rendering/CellHandover.h): 1 a streamed
-    // cell's own objects, 2 the far impostor blocks; 0 none. Runtime only.
+    // cell's own objects, 2 the far tree blocks; 0 none. Runtime only.
     int handoverRole = 0;
-    // The instanced LOD band distances (instanceLodDistances) are world
-    // metres for every placement: not scaled by the layer or view LOD scale,
-    // the placement's own scale, or the shadow pass. Far tree blocks and
-    // their forest clusters split at TerrainManager::farClusterDistance with
-    // it, so a tree and the cluster that stands for it agree on the boundary.
-    bool instanceLodPlainDistance = false;
     float placementThinStart = 0.f;
     float placementThinEnd = 0.f;
     float placementThinMinimum = 1.f;
@@ -103,8 +97,8 @@ public:
     bool placementThinKeepWidth = false;
     // Detail levels carried by the prefab that owns this part: entry i is the
     // mesh asset used at LOD i + 1. An empty entry, or a level past the end of
-    // a non-empty list, hides the part at that level (e.g. bark under an
-    // impostor card). Placement systems address a level of the prefab as
+    // a non-empty list, hides the part at that level (e.g. a leaf part
+    // at a level its tree draws as one card crown). Placement systems address a level of the prefab as
     // "X.prefab#lodN"; see Core/Serialization/PrefabLod.h.
     //
     // An ordinary scene object switches levels itself: the mesh keeps LOD 1

@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/Components/Terrain/VolumeTerrain.h"
 #include "Core/Component.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainObjectLayer.h"
@@ -74,7 +75,7 @@ public:
     int maxUploadsPerUpdate = 2;
     // Far objects: beyond the loaded cells, out to this radius (cells), the
     // object layers' placements are drawn with only the last level of their
-    // LOD chains (tree impostors), batched into blocks of
+    // LOD chains (a tree's card crown), batched into blocks of
     // farObjectBlockCells x farObjectBlockCells cells. Only placements whose
     // asset has a LOD chain take part. 0 disables.
     int farObjectRadius = 0;
@@ -83,11 +84,9 @@ public:
     float maxCommitMilliseconds = 2.f;
     int farObjectBlockCells = 8;
     // Far blocks draw each tree's whole LOD chain (its prefab, not only its
-    // impostor) with the tree layer's switch distances and height scaling,
-    // so trees beyond the loaded cells stay meshes out to the layer's
-    // impostor distance and the near/far handover changes nothing (user,
-    // 2026-11-27: impostors at 1 km, for far blocks too; reverted to off the same
-    // day: 40 ms a frame with full detail to 500 m). Off: impostors only.
+    // last level) with the tree layer's switch distances and height scaling,
+    // so the near/far handover changes nothing (user, 2026-11-27; off the
+    // same day: 40 ms a frame with full detail to 500 m). Off: last level only.
     bool farObjectMeshes = false;
     // Near object blocks: the prefab placements of the loaded cells are drawn
     // by one layer per nearObjectBlockCells x nearObjectBlockCells cells (and
@@ -113,6 +112,10 @@ public:
     float volumeLod1Distance = 64.f;
     float volumeLod2Distance = 128.f;
     float volumeLod3Distance = 256.f;
+    // Shape-driven terrain detail (VolumeTerrain::screenError for loaded
+    // chunks, distant tile splits in UpdateFarTerrain): pixels of geometric
+    // error allowed at 1080 lines; 0 = the distances above and farVolumeDetail.
+    float volumeScreenError = 12.f;
     // Loaded cells keep fixed detail levels and edges (VolumeTerrain::
     // fixedEdges): the ring of chunks along a cell's faces at the distant
     // terrain's spacing, the rest at full detail, each cell closing on its
@@ -122,6 +125,14 @@ public:
     // edge quality should stay the same"). The volume LOD distances above
     // apply only with this off.
     bool volumeFixedEdges = true;
+    // One terrain hierarchy (todo.md "Unified terrain LOD" 4c, 4d): while
+    // distant terrain is on, its quadtree draws all terrain, the loaded
+    // cells too, down to its finest tiles (64 m at the volume's 2 m
+    // spacing), split by the screen error. Tiles inside a loaded cell are its
+    // near leaves: children of the cell, painted with its layers (paint map,
+    // steep layer, scanned rock, ground cover). The cells' chunks are only
+    // collision (VolumeTerrain::collisionOnly). With distant terrain off the
+    // cells draw their own chunks (fixed edges and levels above apply).
     // Pushes the level distances above to every loaded cell's volume.
     void ApplyVolumeLevelDistances();
     // Volume edits (caves, arches; TerrainVolumeEdit), kept per cell in
@@ -177,31 +188,13 @@ public:
         float& originX, float& originZ);
     // Project layer for far object blocks (see Rendering::DetailBudget).
     std::string farObjectProjectLayer = "Trees";
-    // Far forest clusters: far blocks beyond farClusterDistance (metres from
-    // the viewer) group their trees on a farClusterSize grid, and each square
-    // with at least farClusterMinimumTrees becomes one cluster impostor: a
-    // baked stand of trees (Tools/generate_forest_clusters.py) scaled to the
-    // square's tree count. A cluster stands in for placements whose far asset
-    // path contains its match text; a square is clustered when one match
-    // covers most of its trees, and the others stay individual impostors.
-    // Several clusters with the same match alternate. 0 distance disables.
-    struct FarCluster
-    {
-        std::string asset;
-        std::string match;
-        float trees = 12.f; // trees baked into the cluster
-    };
-    std::vector<FarCluster> farClusters;
-    float farClusterDistance = 0.f;
     // Far canopy (fair visibility, 2026-11-24): far blocks draw every real
-    // tree as its impostor out to this distance from the camera; past it the
+    // tree as its last level out to this distance from the camera; past it the
     // terrain shows the canopy the macro color map splats from the same
     // placements (canopyCrownTable), fading in over its last 10 %. Nothing
     // stands in for trees that are not there. 0: trees to the far-object
     // radius and the canopy everywhere (as before).
     float farCanopyDistance = 0.f;
-    float farClusterSize = 40.f;
-    int farClusterMinimumTrees = 5;
     // Negative values inherit the legacy shared threshold.
     // Distant terrain (TerrainManagerFarVolume.cpp): volume nodes 1 to 64
     // cells across split while the viewer is within farVolumeDetail of their
@@ -262,7 +255,7 @@ public:
     float macroColorFar = 640.f;
     // Distant forest (macro map alpha) shades as a bumpy canopy: crown- and
     // clump-scale relief in its normals plus crown occlusion, so wooded hills
-    // read as forest beyond the far tree impostors. 0 disables.
+    // read as forest beyond the far trees. 0 disables.
     float canopyRelief = .6f;
     struct MacroColorImage
     {
@@ -408,6 +401,20 @@ public:
     { return m_lastStreamingTiming; }
     uint64_t GetTerrainTextureMemoryBytes() const;
     std::string viewerObjectName;
+    // Stream around the scene's game camera (its object) when there is one,
+    // so a PathCamera that takes over the view keeps its terrain loaded;
+    // viewerObjectName is the fallback.
+    bool viewerFollowsGameCamera = false;
+    // The object streaming centres on (viewerFollowsGameCamera, else the
+    // named viewer); null when there is none.
+    Engine::Core::Object* StreamingViewer() const;
+    // Ready for play: every cell within loadedRadius of the viewer loaded
+    // with its trees ready, the far objects settled, the distant terrain's
+    // wanted node set shown and not fading.
+    bool IsReadyForPlay() const override;
+    // Why IsReadyForPlay last said no (for the [Play] wait log).
+    mutable const char* m_notReadyReason = "";
+    const char* NotReadyReason() const override { return m_notReadyReason; }
     // When set, procedural brush edits are stored as independent sparse files.
     std::string cellDataDirectory;
     // Persistent, distributable cells written by the inspector bake action.
@@ -539,7 +546,7 @@ public:
         const std::vector<float>* weights = nullptr; // per vertex and terrain layer
         size_t terrainLayerCount = 0;
         // True when the layer is generated only to collect far-object
-        // placements (impostors beyond the loaded cells). Generators can skip
+        // placements (last levels beyond the loaded cells). Generators can skip
         // layers that never draw that far.
         bool farObjects = false;
         // The terrain field, set when volume edits reach this cell (a crater,
@@ -887,24 +894,15 @@ private:
         // layer's reach), by asset. Others draw as far as the far radius.
         std::map<std::string, float> cullDistances;
     };
-    // A far block's placements in both forms (BuildFarBlockPlacements):
-    // single trees and forest clusters; either may be empty.
+    // A far block's placements (BuildFarBlockPlacements).
     struct FarBlockBuilt
     {
-        std::vector<TerrainObjectLayer::Placement> trees, clusters;
+        std::vector<TerrainObjectLayer::Placement> trees;
     };
     struct FarObjectBlock
     {
         Engine::Core::Object* object = nullptr;
         TerrainObjectLayer* layer = nullptr;
-        // Its forest clusters, on a second layer (farClusterDistance): the
-        // tree layer draws inside that distance and this one beyond it, as
-        // two bands of one LOD switch (TerrainObjectLayer::forcedLodBand), so
-        // the change is a per-placement dissolve instead of a block switching
-        // form in one frame. A block carries a form only while part of it can
-        // lie on that form's side of the boundary.
-        Engine::Core::Object* clusterObject = nullptr;
-        TerrainObjectLayer* clusterLayer = nullptr;
         uint64_t membership = 0;
         // The cells it showed at its last walk and their cull distances:
         // a crossing re-checks blocks away from the radius edge from these
@@ -922,7 +920,6 @@ private:
         uint64_t buildMembership = 0;
         std::map<std::string, float> buildCullDistances;
         std::set<std::string> buildBeyondCull;
-        int forms = 0;   // 1 single trees, 2 forest clusters (wanted at the last evaluation)
     };
     struct FarObjectJob
     {
@@ -971,9 +968,9 @@ private:
     // "preparing" again; latching keeps far blocks from rebuilding each time.
     std::map<Cell, const Terrain*> m_farNearCovered;
     // Near/far cell handover (Rendering/CellHandover.h): a cell whose own
-    // objects are ready cross-fades from the far impostors over
+    // objects are ready cross-fades from the far trees over
     // SceneSettings::lodTransitionSeconds before it counts as covered (and its
-    // far block drops it); then its impostors stay hidden (p = 1) until that
+    // far block drops it); then its far trees stay hidden (p = 1) until that
     // block has rebuilt and prepared without it.
     // A cell's handover: when it started and where the camera was. Its
     // progress follows the camera's travel since (HandoverProgress), not
@@ -1015,9 +1012,9 @@ private:
     std::set<Cell> m_farDirtyBlocks;
     std::set<Cell> m_farUrgentBlocks;
     // Blocks that must rebuild on the main thread this update: a cell handed
-    // back to them (its impostors must show in the frame its own objects go)
+    // back to them (its far trees must show in the frame its own objects go)
     // or covered without a handover fade. A cell covered after its fade keeps
-    // its impostors hidden through the handover list until the rebuilt block
+    // its far trees hidden through the handover list until the rebuilt block
     // is prepared, so its block builds on a worker.
     std::set<Cell> m_farSyncBlocks;
     std::string m_cacheDirectory;
@@ -1045,18 +1042,52 @@ private:
     };
     std::map<Cell, RenderBatch> m_renderBatches;
     // Distant terrain nodes (TerrainManagerFarVolume.cpp).
+    // Distant tile keys are in units of 1/FarUnitsPerCell of a cell (todo.md
+    // "Unified terrain LOD" 4b): a one-unit tile is 64 m of a 128 m cell, 32
+    // samples at 2 m, the loaded cells' full detail.
+    static constexpr int FarUnitsPerCell = 2;
     struct FarVolumeKey
     {
-        int x = 0, z = 0, size = 1;   // first cell and cells across
+        int x = 0, z = 0, size = 1;   // first unit and units across (FarUnitsPerCell a cell)
+        // A near leaf: inside a loaded cell, painted with
+        // its layers and a child of it. The same ground as the distant tile
+        // of this x, z, size, but another node.
+        bool nearShaded = false;
+        // The ground it covers (errors are measured per shape).
+        FarVolumeKey Shape() const { FarVolumeKey shape; shape.x = x; shape.z = z; shape.size = size; return shape; }
+        // The cell (x, z) and this key share ground / the key lies in it.
+        bool OverlapsCell(int cx, int cz) const
+        {
+            const int u = FarUnitsPerCell;
+            return cx * u < x + size && cx * u + u > x && cz * u < z + size && cz * u + u > z;
+        }
+        bool InsideCell(int cx, int cz) const
+        {
+            const int u = FarUnitsPerCell;
+            return x >= cx * u && x + size <= cx * u + u && z >= cz * u && z + size <= cz * u + u;
+        }
+        bool ContainsUnit(int ux, int uz) const { return ux >= x && ux < x + size && uz >= z && uz < z + size; }
+        // Cells it reaches, inclusive.
+        int FirstCellX() const { return FloorCell(x); }
+        int LastCellX() const { return FloorCell(x + size - 1); }
+        int FirstCellZ() const { return FloorCell(z); }
+        int LastCellZ() const { return FloorCell(z + size - 1); }
+        static int FloorCell(int unit)
+        { return unit >= 0 ? unit / FarUnitsPerCell : -((-unit + FarUnitsPerCell - 1) / FarUnitsPerCell); }
         bool operator<(const FarVolumeKey& other) const
-        { return x != other.x ? x < other.x : z != other.z ? z < other.z : size < other.size; }
+        {
+            return x != other.x ? x < other.x : z != other.z ? z < other.z :
+                size != other.size ? size < other.size : nearShaded < other.nearShaded;
+        }
         bool operator==(const FarVolumeKey& other) const
-        { return x == other.x && z == other.z && size == other.size; }
+        { return x == other.x && z == other.z && size == other.size && nearShaded == other.nearShaded; }
         bool operator!=(const FarVolumeKey& other) const { return !(*this == other); }
     };
     struct FarVolumeMesh
     {
         Mesh::TerrainMeshData geometry;
+        // A near leaf's mesh instead (full vertices with the cell's paint).
+        std::unique_ptr<Mesh> nearMesh;
         std::vector<uint32_t> occluderIndices;
         size_t occluderVertexCount = 0;
         double buildMilliseconds = 0.0;
@@ -1083,6 +1114,8 @@ private:
     // covered by the far terrain (so none unloads under a half-faded node).
     std::vector<FarVolumeKey> m_farFadeIn, m_farFadeOut;
     float m_farFadeProgress = 1.f, m_farFadeWidth = 1.f;   // width: metres of travel
+    // Clock fallback for a still camera (4 x lodTransitionSeconds).
+    std::chrono::steady_clock::time_point m_farFadeStart{};
     glm::dvec3 m_farFadeEye{0.0};
     bool m_farFading = false;
     // travelled: camera metres since the last call (farFadeMetres completes).
@@ -1090,9 +1123,28 @@ private:
     float FarDetail() const;
     struct FarVolumeJobInput;
     static std::shared_ptr<FarVolumeMesh> BuildFarVolumeNode(const FarVolumeJobInput& input);
+    // Heights as a node at `spacing` reads them (full-detail cells where the
+    // spacing is finer than a cell, else the corner grid), for one thread.
+    static std::function<float(double, double)> FarHeights(const FarVolumeJobInput& input, float spacing);
+    // Shape-driven distant tiles (volumeScreenError): metres the node's
+    // surface departs from its children's (heights at half its spacing
+    // against its own, interpolated). Measured on workers, cached by key.
+    static float MeasureFarNodeError(const FarVolumeJobInput& input);
+    std::map<FarVolumeKey, float> m_farNodeErrors;
+    std::map<FarVolumeKey, std::future<float>> m_farErrorJobs;
     std::map<FarVolumeKey, FarVolumeNode> m_farNodes;
     std::vector<FarVolumeKey> m_farWanted, m_farShown, m_farBuildOrder;
     std::set<Cell> m_farShownCells;
+    // Near leaves: each loaded cell's paint as the leaves
+    // read it, by the cell's surface revision (an edit builds them again).
+    std::map<Cell, std::pair<uint64_t, std::shared_ptr<const VolumeTerrain::Paint>>> m_nearPaint;
+    // Replaced near leaf meshes, released once the frames in flight are done.
+    std::vector<std::pair<uint64_t, std::unique_ptr<Mesh>>> m_retiredNearMeshes;
+public:
+    // Removes the near leaves of a cell about to unload (they are its
+    // children); a wanted set that needed them is dropped and chosen again.
+    void DropNearLeaves(Cell cell);
+private:
     glm::dvec3 m_farStep{0.0};
     bool m_farStepValid = false, m_farDirty = false;
     std::shared_ptr<const FarCellDetail::Archive> m_farArchive;

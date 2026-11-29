@@ -228,3 +228,48 @@ record 5.9 (camera 4.5, shadow 1.1); GPU opaque 5.4.
   march are done (todo_history.md). Open:
 
 ### 7. Demo composition
+
+## Unified terrain LOD (plan, 2026-11-28; todo.md "Unified terrain LOD")
+
+Why. Terrain is drawn by two systems that meet at the loaded-cell radius: loaded cells
+(`VolumeTerrain`, chunks at levels 0-3 chosen by fixed distances, geomorphed, swapped in steps)
+and distant tiles (`TerrainManagerFarVolume`, a quadtree of surface-nets tiles 1-256 cells wide,
+split by distance x size, the whole set swapped once every tile is built). They have their own
+crack handling (skirts) and their own shading (near layers and full lighting; distant macro
+colour and simplified lighting). Every terrain problem of 2026-11-28 came from that split:
+flicker where two representations covered the same ground during handovers, a hole in a
+distant mountain (tile seams covered only by skirts), colour seams where the two shading
+models met (distant tiles had no canopy or material occlusion on their sky light: ~17 %
+brighter, ~40 % bluer at the boundary), and detail chosen by distance alone (a flat meadow as
+dense as a ridge at the same distance).
+
+Target (user, 2026-11-28: "using the terrain shape makeup, large triangles break down into
+smaller ones or combine into larger ones based on view distance"):
+1. One hierarchy for all distances. Cells stay the unit of streaming and editing (data); drawing
+   uses one quadtree of patches from the finest near level to the horizon, no near/far boundary.
+2. Refine by on-screen error, not fixed distances. Each patch stores at build how far its
+   surface departs from its children's (geometric error, metres). A patch refines while that
+   error projected to the screen exceeds a threshold (about a pixel; scene setting). Flat ground
+   coarsens early, ridges and cliffs keep their triangles.
+3. Neighbours differ by at most one level (2:1 balance), so border vertices are stitched
+   (Transvoxel-style transition cells for the volume data) instead of skirts: no cracks, holes
+   or buried skirt geometry.
+4. Smooth level changes without overlap (CDLOD-style): each vertex slides to its coarser
+   position as a patch nears its switch error, so the swap is between identical shapes. Never
+   two representations at once: no dither, no priority, no flicker.
+5. One shading path whose detail fades with distance, not with which representation drew the
+   pixel: no colour seams by construction.
+
+Not per-triangle split/merge (ROAM): CPU-heavy, re-uploads geometry every frame, defeats
+batching, awkward with volume (overhang) terrain. Fixed-size patches give the same result in
+GPU-friendly batches (a refined patch is replaced by four children).
+
+Phases, each shippable and measured (3 km FlightTourLow; flicker by the terrain-only level-colour
+A-B-A count, colour by the near/far boundary ratio, tools in the session scratchpad):
+- Phase 1: shading continuity inside today's structures (distant tiles get the loaded cells'
+  canopy and material occlusion; then compare per-level colour).
+- Phase 2: error-driven selection inside today's structures: build-time geometric error per
+  chunk level and per distant tile; level choice and tile splits by projected error.
+- Phase 3: 2:1 balance + stitched seams + per-vertex morph everywhere; remove skirts, overlaps
+  and set swaps.
+- Phase 4: one quadtree for near and far (cells only stream data).

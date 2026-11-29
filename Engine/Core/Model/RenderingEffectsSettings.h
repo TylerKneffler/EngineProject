@@ -30,7 +30,7 @@ struct AntiAliasingSettings
     // frame and each pixel blends with its reprojected history, which also
     // removes the shimmer of thin moving detail (grass). Needs single-sample
     // depth, so it is not combined with MSAA (MSAA wins when both are set).
-    // On by default: instanced LOD cross-fades and impostor view hand-overs
+    // On by default: instanced LOD cross-fades and cell handovers
     // dither per pixel and rely on the history to blend (Object.hlsl
     // ScreenDitherThreshold); without it they show a fixed dot pattern.
     // (The laggy turning of 2026-11-26 was mouse input, not TAA.)

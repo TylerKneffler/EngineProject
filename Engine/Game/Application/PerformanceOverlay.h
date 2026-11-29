@@ -23,7 +23,7 @@ public:
         double frameMs = 0.0;          // interval since the last frame
         double gpuMs = 0.0;            // sum of the timed GPU stages
         double gpuTerrainMs = 0.0, gpuGrassMs = 0.0, gpuCullMs = 0.0, gpuOpaqueMs = 0.0;
-        double gpuShadowMs = 0.0, gpuSkyCloudsMs = 0.0, gpuImpostorMs = 0.0;
+        double gpuShadowMs = 0.0, gpuSkyCloudsMs = 0.0;
         double updateMs = 0.0, prepareMs = 0.0, cameraRecordMs = 0.0, shadowRecordMs = 0.0;
         double renderThreadMs = 0.0;
         uint32_t width = 0, height = 0;
