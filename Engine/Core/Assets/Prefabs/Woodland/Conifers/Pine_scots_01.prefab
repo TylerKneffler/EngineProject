@@ -15,16 +15,10 @@
             <Mesh.lodMeshes>
               <item>Assets/Models/Woodland/Conifers/Meshes/Pine_scots_01_LOD1_Trunk.mesh</item>
               <item>Assets/Models/Woodland/Conifers/Meshes/Pine_scots_01_LOD2_Trunk.mesh</item>
-              <item>Assets/Models/Woodland/Conifers/Meshes/Pine_scots_01_Impostor.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Conifers/Materials/Conifer_Bark.material">
-            <Material.lodMaterials>
-              <item _valueType="string" />
-              <item _valueType="string" />
-              <item>Engine/Core/Assets/Models/Woodland/Conifers/Materials/Pine_scots_01_Impostor.material</item>
-            </Material.lodMaterials>
-          </components:Material>
+            </components:Material>
         </components>
         <children />
       </item>
@@ -39,9 +33,16 @@
             <Mesh.lodMeshes>
               <item>Assets/Models/Woodland/Conifers/Meshes/Pine_scots_01_LOD1_Needles.mesh</item>
               <item>Assets/Models/Woodland/Conifers/Meshes/Pine_scots_01_LOD2_Needles.mesh</item>
+              <item>Assets/Models/Woodland/Conifers/Meshes/Pine_scots_01_FarCards.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
-          <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Conifers/Materials/Conifer_Needles.material" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Conifers/Materials/Conifer_Needles.material">
+            <Material.lodMaterials>
+              <item _valueType="string" />
+              <item _valueType="string" />
+              <item>Engine/Core/Assets/Models/Woodland/Conifers/Materials/Pine_scots_01_FarCards.material</item>
+            </Material.lodMaterials>
+          </components:Material>
         </components>
         <children />
       </item>

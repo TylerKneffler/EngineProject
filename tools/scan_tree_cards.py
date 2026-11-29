@@ -16,11 +16,9 @@ cluster is rendered into a card that stands where the cluster was. This tool:
      packed into one atlas (graded toward the meadow's greens, depth-shaded
      inside each cluster). The same card set serves every mesh level: the
      cards are a few hundred triangles, and what they cost is screen area;
-  4. bakes a view impostor (woodland_assets.bake_impostor) of the full tree
-     for the last level;
-  5. writes materials and a prefab (Trunk, Branches, Leaves parts; the trunk
-     carries the impostor), then bakes crown normals and occlusion into the
-     cards (cook_foliage_lighting).
+  4. writes materials and a prefab (Trunk, Branches, Leaves parts), then
+     bakes crown normals and occlusion into the cards (cook_foliage_lighting).
+     Run tools/bake_card_crowns.py afterwards for the far level.
 
 Rendering two million leaf triangles with the per-triangle rasterizer in
 woodland_assets would take hours, so this tool splats triangles as dense
@@ -29,7 +27,7 @@ barycentric point lattices instead (vectorised, same outputs).
 Needs .local/polyhaven/tree_small_02/gltf (the 2k glTF and its textures,
 plus textures/tree_small_02_leaves_alpha_2k.png), PropCook, TextureCook, scipy.
 
-Usage: python tools/scan_tree_cards.py [--preview out.png] [--no-impostor]
+Usage: python tools/scan_tree_cards.py [--preview out.png]
 """
 
 import argparse
@@ -58,8 +56,6 @@ CLUSTERS = 160
 ATLAS = 4096
 SUPERSAMPLE = 2
 LEAF_CUTOFF = 0.4
-IMPOSTOR_CUTOFF = 0.4
-IMPOSTOR_TINT = [0.58, 0.58, 0.54]
 CARD_GRADE = 0.6
 TREE_WIND = 0.1
 FOLIAGE_VARIATION = 0.55
@@ -448,7 +444,6 @@ def stretched(part, sxz, sy):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--preview", help="also write the card atlas as a PNG here")
-    parser.add_argument("--no-impostor", action="store_true")
     parser.add_argument("--only", help="one variant")
     args = parser.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
@@ -465,7 +460,6 @@ def main():
     print("crown cards")
     leaf_texture = texture_rgba("tree_small_02_leaves_diff", "tree_small_02_leaves_alpha_2k.png")
     tri_cluster, means, label, assign = make_clusters(leaves)
-    vertex_cluster = assign[label]
     cards = build_cards(leaves, leaf_texture, tri_cluster, means)
     rgb, alpha = render_atlas(leaves, leaf_texture, cards)
     family = "Broadleaf"
@@ -494,10 +488,6 @@ def main():
         MATERIALS / f"{family}_{key}.material",
         baseColorTexture=tex(f"{family}_{key}_Color.ktx2"), normalTexture=tex(f"{family}_{key}_Normal.ktx2"),
         useVertexColors=False, roughness=0.9, normalScale=1.0) for key in ("Trunk", "Branches")}
-    trunk_tex = texture_rgba("tree_small_02_diff")
-    branch_tex = texture_rgba("tree_small_02_branch_diff")
-    graded_leaves = wa.Texture(leaf_texture.data.copy())
-    graded_leaves.data[..., :3] = grade(graded_leaves.data[..., :3], CARD_GRADE)
     wa.rasterize = rasterize_splat
 
     for name, (sxz, sy) in VARIANTS.items():
@@ -512,39 +502,12 @@ def main():
         leaves_mesh = MESHES / f"{name}_Leaves.mesh"
         print(f"  {leaves_mesh.name}: {card_mesh(cards, offsets).write_native(leaves_mesh)} triangles")
 
-        impostor_mesh = MESHES / f"{name}_Impostor.mesh"
-        impostor_material = wa.write_material(
-            MATERIALS / f"{name}_Impostor.material",
-            baseColorTexture=tex(f"{name}_Impostor_Color.ktx2"), normalTexture=tex(f"{name}_Impostor_Normal.ktx2"),
-            # The cards are darkened inside the crown by cook_foliage_lighting
-            # (occlusion ~0.54 on average); the flat impostor matches that here.
-            baseColor=IMPOSTOR_TINT,
-            useVertexColors=False, alphaMode="Mask", alphaCutoff=IMPOSTOR_CUTOFF, doubleSided=True,
-            roughness=0.86, normalScale=0.55, alphaEdgeFade=1.0, impostorBillboard=True,
-            foliageColorVariation=FOLIAGE_VARIATION)
-        if not args.no_impostor or not impostor_mesh.exists():
-            print("  impostor")
-            ones = lambda part: np.ones((len(part["p"]), 4))
-            surfaces = []
-            for key, texture in (("trunk", trunk_tex), ("branches", branch_tex)):
-                part = stretched(parts[key], sxz, sy)
-                surfaces.append(wa.Surface(part["p"], part["n"], part["uv"], ones(part), part["tri"],
-                                           texture=texture, use_vertex_colors=False))
-            surfaces.append(wa.Surface(leaves["p"] + offsets[vertex_cluster], leaves["n"], leaves["uv"],
-                                       ones(leaves), leaves["tri"], texture=graded_leaves, alpha_cutoff=0.5,
-                                       use_vertex_colors=False))
-            color_png, normal_png, _ = wa.bake_impostor(surfaces, name, WORK, impostor_mesh,
-                                                        atlas_size=1024, supersample=2)
-            wa.cook(color_png, TEXTURES / f"{name}_Impostor_Color.ktx2", "color", alpha_cutoff=IMPOSTOR_CUTOFF)
-            wa.cook(normal_png, TEXTURES / f"{name}_Impostor_Normal.ktx2", "normal")
-
         leaves_asset = wa.asset_path(leaves_mesh)
         lod1, lod2 = 60, 220
         wa.write_prefab(PREFABS / f"{name}.prefab", name, [
             dict(name="Trunk", mesh=wa.asset_path(trunk_paths[0]),
-                 lods=[wa.asset_path(trunk_paths[1]), wa.asset_path(trunk_paths[2]), wa.asset_path(impostor_mesh)],
-                 material=wa.engine_path(bark_materials["Trunk"]),
-                 lod_materials=["", "", wa.engine_path(impostor_material)], lod1=lod1, lod2=lod2,
+                 lods=[wa.asset_path(trunk_paths[1]), wa.asset_path(trunk_paths[2])],
+                 material=wa.engine_path(bark_materials["Trunk"]), lod1=lod1, lod2=lod2,
                  wind=TREE_WIND, tree_wind=True),
             dict(name="Branches", mesh=wa.asset_path(branch_paths[0]),
                  lods=[wa.asset_path(branch_paths[1]), wa.asset_path(branch_paths[2])],

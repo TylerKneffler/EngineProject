@@ -18,7 +18,7 @@ than one egg. The same crown is applied to every LOD of a mesh chain, so LOD
 transitions keep their lighting.
 
 Leaf meshes are found through the woodland prefabs: every Mesh whose material
-is alpha-masked and not an impostor. Cooked meshes are skipped (normals are
+is alpha-masked. Cooked meshes are skipped (normals are
 overwritten, so cooking twice would bend them twice); regenerate or restore a
 mesh from git before cooking it again.
 
@@ -58,16 +58,16 @@ def resolve(asset_path: str) -> Path:
 
 
 def leaf_chains(prefab: Path):
-    """(mesh, [lod meshes]) for each alpha-masked, non-impostor Mesh in a prefab."""
+    """(mesh, [lod meshes]) for each alpha-masked Mesh in a prefab."""
     text = prefab.read_text(encoding="utf-8")
     for match in re.finditer(
             r'Mesh\.file="([^"]+)"(.*?)(?:</components:Mesh>|/>)\s*'
             r'<components:Material[^>]*materialAsset="([^"]+)"', text, re.S):
         material = json.loads(resolve(match.group(3)).read_text(encoding="utf-8"))
-        if material.get("alphaMode") != "Mask" or material.get("impostorBillboard"):
+        if material.get("alphaMode") != "Mask":
             continue
         lods = [m for m in re.findall(r"<item>([^<]+\.mesh)</item>", match.group(2))
-                if "Impostor" not in m]
+                if not m.endswith("Cards.mesh")]  # card crowns (near, far) carry baked normals
         yield resolve(match.group(1)), [resolve(m) for m in lods]
 
 

@@ -19,5 +19,6 @@
     "alphaEdgeFade": 0.75,
     "reflectionStrength": 0.1,
     "foliageColorVariation": 0.55,
-    "foliageTranslucency": 0.8
+    "foliageTranslucency": 0.8,
+    "foliageSpecular": 0.25
 }

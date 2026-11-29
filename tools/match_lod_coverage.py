@@ -16,7 +16,7 @@ sides and above, the same scale for every level) equal LOD0's. The mesh is
 rewritten in place (positions only); the original is kept once under
 .local/woodland-gen/lod_coverage_src and every run starts from it.
 Opaque parts (trunks, branches) and meshes LOD0 shares are left alone. The
-impostor matches LOD0 through its bake (bake_octahedral_impostors.py).
+card crown matches LOD0 through its bake (bake_card_crowns.py).
 
 Usage: python tools/match_lod_coverage.py [--only Name]
 """
@@ -34,7 +34,6 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import woodland_assets as wa  # noqa: E402
-import bake_octahedral_impostors as bo  # noqa: E402
 
 PREFABS = wa.ASSETS / "Prefabs" / "Woodland"
 FAMILIES = ("Oaks", "Conifers", "Broadleaf")
@@ -102,14 +101,14 @@ def parts_at(prefab: Path, level: int):
             mat = (lod_mats[level - 1] if level - 1 < len(lod_mats) else "") or base_mat
         else:
             continue
-        if not mesh or "Impostor" in mesh:
+        if not mesh or mesh.endswith("Cards.mesh"):
             continue
         material = json.loads((wa.ROOT / mat).read_text(encoding="utf-8"))
         path = wa.ASSETS / mesh.removeprefix("Assets/")
         source = original(path) if level > 0 else path
         p, n, uv, c, idx = wa.read_native_mesh(source)
         masked = material.get("alphaMode") == "Mask"
-        surface = wa.Surface(p, n, uv, c, idx, texture=bo.load_texture(material.get("baseColorTexture", "")),
+        surface = wa.Surface(p, n, uv, c, idx, texture=wa.load_material_texture(material.get("baseColorTexture", "")),
                              base_color=material.get("baseColor", [1, 1, 1])[:3],
                              alpha_cutoff=material.get("alphaCutoff", 0.5) if masked else 0.0,
                              use_vertex_colors=bool(material.get("useVertexColors", False)))

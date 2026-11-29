@@ -24,11 +24,6 @@
 //                   mips and filtering never bleed in the background colour,
 //                   and each mip's alpha is rescaled to keep the share of
 //                   texels above C, so cutouts do not thin out with distance
-//   --alpha-fill C  as --alpha-cutoff, but the mips keep the plain average of
-//                   alpha (each texel's covered share): for hashed alpha
-//                   testing (impostors), where coverage is the mean alpha at
-//                   every distance and a crown's gaps stay gaps, instead of
-//                   the rescale's solid core
 //   --orm <ao|-> <roughness> <metal|->
 //                   pack grayscale maps into one glTF mask texture (R occlusion,
 //                   G roughness, B metal; "-" gives 1 for AO, 0 for metal) in
@@ -567,7 +562,6 @@ int main(int argc, char** argv)
     std::vector<fs::path> orm;
     bool flipGreen = false;
     float alphaCutoff = -1.f;
-    bool alphaFillOnly = false;
     fs::path source, output, toksvigNormal;
     for (int i = 1; i < argc; ++i)
     {
@@ -593,7 +587,6 @@ int main(int argc, char** argv)
         else if (arg == "--no-zstd") zstd = false;
         else if (arg == "--flip-green") flipGreen = true;
         else if (arg == "--alpha-cutoff") alphaCutoff = std::stof(next());
-        else if (arg == "--alpha-fill") { alphaCutoff = std::stof(next()); alphaFillOnly = true; }
         else if (arg == "--orm")
         {
             for (int c = 0; c < 3; ++c) orm.push_back(next());
@@ -639,7 +632,7 @@ int main(int argc, char** argv)
         return Fail("--alpha-cutoff applies to color textures only");
     if (alphaCutoff > 0.f) FillTransparent(base, alphaCutoff);
     std::vector<Image> chain = BuildChain(std::move(base), usage, heightMax);
-    if (alphaCutoff > 0.f && !alphaFillOnly) PreserveCoverage(chain, alphaCutoff);
+    if (alphaCutoff > 0.f) PreserveCoverage(chain, alphaCutoff);
     if (!toksvigNormal.empty())
     {
         Image normal;

@@ -103,5 +103,6 @@
   "occlusionTexture": "Assets/Models/Woodland/Oaks/Textures/Texture 5 5.png",
   "shader": "",
   "foliageColorVariation": 0.7,
-  "foliageTranslucency": 1
+  "foliageTranslucency": 1,
+    "foliageSpecular": 0.25
 }
