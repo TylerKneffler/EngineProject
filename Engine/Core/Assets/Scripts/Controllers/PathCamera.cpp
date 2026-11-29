@@ -63,7 +63,7 @@ void PathCamera::Start()
     m_reportedStart = false;
     m_hasGround = false;
     m_suspendedCameras.clear();
-    if (!takeOverOnPlay || !Owner) return;
+    if (suspended || !takeOverOnPlay || !Owner) return;
     auto* own = Owner->GetComponent<Engine::Components::Camera>();
     auto* scene = Owner->GetScene();
     if (!own || !scene) return;
@@ -81,7 +81,7 @@ void PathCamera::Start()
 
 void PathCamera::Update()
 {
-    if (!Owner) return;
+    if (suspended || !Owner) return;
     auto* camera = Owner->GetComponent<Engine::Components::Camera>();
     auto* scene = Owner->GetScene();
     if (!camera || !scene) return;

@@ -8,6 +8,9 @@
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/Json.h"
+#include "Core/Components/Materials/Texture.h"
+
+#include <stb_image.h>
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +18,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <set>
 
 // What a map stored as archives shows beyond its loaded cells, read from the
@@ -27,11 +31,59 @@ namespace
 {
 using Cell = TerrainManager::Cell;
 
+// Linear mean of an image's colour (sRGB decoded), sampled on a sparse grid;
+// cached by path. Zero when it cannot be read.
+glm::vec3 TextureLinearMean(const std::string& path)
+{
+    static std::mutex mutex;
+    static std::map<std::string, glm::vec3> cache;
+    {
+        std::lock_guard lock(mutex);
+        if (const auto found = cache.find(path); found != cache.end()) return found->second;
+    }
+    glm::vec3 mean(0.f);
+    int width = 0, height = 0, channels = 0;
+    if (stbi_uc* pixels = stbi_load(path.c_str(), &width, &height, &channels, 3))
+    {
+        const auto linear = [](float v) {
+            v /= 255.f;
+            return v <= .04045f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f);
+        };
+        const int step = std::max(1, std::max(width, height) / 256);
+        double sum[3] = {0, 0, 0};
+        size_t count = 0;
+        for (int y = 0; y < height; y += step)
+            for (int x = 0; x < width; x += step)
+            {
+                const stbi_uc* p = pixels + (size_t(y) * width + x) * 3;
+                for (int c = 0; c < 3; ++c) sum[c] += linear(p[c]);
+                ++count;
+            }
+        stbi_image_free(pixels);
+        if (count) mean = glm::vec3(float(sum[0] / count), float(sum[1] / count), float(sum[2] / count));
+    }
+    std::lock_guard lock(mutex);
+    cache[path] = mean;
+    return mean;
+}
+
+// A layer's colour as the loaded cells show it from afar: an authored
+// terrainMacroColor, else the mean of its base colour texture (the layer
+// arrays the cells sample are that texture), else its diffuse colour. The
+// diffuse colour alone was up to 5x the texture's mean (rock 0.40 against
+// 0.08), so distant rock, soil and scree read pale where the near cells are
+// dark (user, 2026-11-29).
 glm::vec3 MaterialMacroColor(const std::string& path)
 {
     Material material;
     if (path.empty() || !material.LoadFromFile(Mesh::ResolveFilePath(path))) return glm::vec3(.2f);
-    return glm::length(material.terrainMacroColor) > 0.f ? material.terrainMacroColor : material.diffuseColor;
+    if (glm::length(material.terrainMacroColor) > 0.f) return material.terrainMacroColor;
+    if (material.baseColorTexture)
+    {
+        const glm::vec3 mean = TextureLinearMean(material.baseColorTexture->GetFilePath());
+        if (glm::length(mean) > 0.f) return mean;
+    }
+    return material.diffuseColor;
 }
 
 // What the far terrain and the macro map are composed from (scene thread
@@ -356,6 +408,9 @@ uint64_t TerrainManager::ArchiveMapKey() const
     const uint64_t objectKey = objects ? objects->Signature() : 0;
     mix(&objectKey, sizeof(objectKey));
     for (const auto& layer : terrainLayers) mix(layer.material.data(), layer.material.size() + 1);
+    // How a layer's colour is found (MaterialMacroColor): 2 = its texture's mean.
+    const uint32_t colorSource = 2;
+    mix(&colorSource, sizeof(colorSource));
     mix(&defaultPaintLayer, sizeof(defaultPaintLayer));
     mix(&archiveColorBrightness, sizeof(archiveColorBrightness));
     mix(steepMaterial.data(), steepMaterial.size() + 1);

@@ -29,30 +29,57 @@ class SpatialUpdateScheduler
     std::vector<Entry> m_entries;
     std::unordered_set<SpatialUpdate*> m_active;
     uint64_t m_structure=UINT64_MAX;
+    uint64_t m_poll=0;
     Rendering::RenderSpatialIndex m_index;
 public:
     size_t activeCount=0, dormantCount=0;
+    // Dormant entries' revisions are checked one in DormantPollStride a frame
+    // (active ones every frame): a dormant field's region only decides when
+    // it wakes, a few frames late at worst.
+    static constexpr uint64_t DormantPollStride=16;
     template<class Scene> bool Tick(Scene& scene,bool editor)
     {
-        bool changed=false, rebuild=m_structure!=scene.GetStructureRevision();
+        bool changed=false, rebuild=false;
         const auto& sources=scene.template GetComponents<SpatialUpdate>();
-        if(rebuild)
+        // The scene's structure changes most frames while terrain streams
+        // (any object added or removed anywhere). Entries whose source is
+        // still there keep their region; only new sources are described.
+        // Describing every source on each change, and polling every revision
+        // each frame, was ~30 % of the simulation thread with 300 cells of
+        // grass fields loaded (2026-11-29). A source's object goes with it, so
+        // its references stay valid while it is listed.
+        if(m_structure!=scene.GetStructureRevision())
         {
+            std::unordered_map<SpatialUpdate*,size_t> previous;
+            previous.reserve(m_entries.size());
+            for(size_t i=0;i<m_entries.size();++i) previous.emplace(m_entries[i].source,i);
+            std::vector<Entry> next; next.reserve(sources.size());
+            for(auto* source:sources)
+            {
+                if(const auto found=previous.find(source); found!=previous.end())
+                    next.push_back(m_entries[found->second]);
+                else
+                {
+                    Entry entry{source,UINT64_MAX,{}};
+                    entry.region=source->DescribeSpatialRegion();
+                    entry.revision=source->SpatialRegionRevision();
+                    next.push_back(entry);
+                    rebuild=true;
+                }
+            }
+            if(next.size()!=m_entries.size()) rebuild=true;
             std::unordered_set<SpatialUpdate*> live(sources.begin(),sources.end());
             for(auto it=m_active.begin();it!=m_active.end();)
                 if(!live.count(*it)) it=m_active.erase(it); else ++it;
-            m_entries.clear(); m_entries.reserve(sources.size());
-            for(auto* source:sources) m_entries.push_back({source,UINT64_MAX,{}});
+            m_entries=std::move(next);
             m_structure=scene.GetStructureRevision();
         }
-        const bool describeAll=rebuild;
-        for(auto& entry:m_entries)
+        const uint64_t poll=m_poll++;
+        for(size_t i=0;i<m_entries.size();++i)
         {
-            // Refresh component references before examining their revision
-            // after removals/reloads; old cached references may have expired.
-            if(describeAll)
-            { entry.region=entry.source->DescribeSpatialRegion(); entry.revision=entry.source->SpatialRegionRevision(); }
-            else if(entry.revision!=entry.source->SpatialRegionRevision())
+            auto& entry=m_entries[i];
+            if(!m_active.count(entry.source) && (i+poll)%DormantPollStride!=0) continue;
+            if(entry.revision!=entry.source->SpatialRegionRevision())
             { entry.region=entry.source->DescribeSpatialRegion(); entry.revision=entry.source->SpatialRegionRevision(); rebuild=true; }
         }
         if(rebuild)

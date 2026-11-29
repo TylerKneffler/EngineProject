@@ -772,14 +772,20 @@ void VSMain(
     // against its own unmoved caster shadows itself in diagonal acne bands.
     float3 shadingPosition = 0.0;
     bool shadeAtRest = false;
+    // All vertex wind fades out from WindFadeStart to WindFadeEnd from the
+    // camera: farther off the sway is under a pixel, and TAA (which follows
+    // only the camera's motion) cannot settle moving edges, so swaying
+    // distant foliage edges crawled (2026-11-29). The ground's wind sheen
+    // (GrassGroundWind) still shows gusts out there.
+    static const float WindFadeStart = 60.0, WindFadeEnd = 100.0;
     [branch] if (useTreeWind)
     {
         shadingPosition = worldPosition.xyz;
         shadeAtRest = true;
-        // Fades out from 60 to 100 m: far crowns are too small to show it and
-        // skip the work. Cooked leaf meshes carry their canopy shell in uv1.
+        // Far crowns are too small to show it and skip the work. Cooked leaf
+        // meshes carry their canopy shell in uv1.
         const float3 treeRoot = mul(objectData.world, float4(grassRoot, 1)).xyz;
-        const float fade = 1.0 - smoothstep(60.0, 100.0,
+        const float fade = 1.0 - smoothstep(WindFadeStart, WindFadeEnd,
             distance(treeRoot, objectData.viewPositionAlphaCutoff.xyz));
         const float leafShell = uv1.y > 3.5 ? saturate(uv1.x) : 0.0;
         if (fade > 0.0)
@@ -789,11 +795,14 @@ void VSMain(
     if (useGrassWind)
     {
         const float3 windRoot = mul(objectData.world, float4(grassRoot, 1)).xyz;
-        ApplyGrassWind(objectData.grassAnimation.x, objectData.grassAnimation.z,
-            windRoot, worldUp / upLength,
-            windHeight, GrassBladePhase(pos),
-            worldPosition.xyz, worldNormal, worldTangent,
-            GrassWindBladeDetail(distance(windRoot, objectData.viewPositionAlphaCutoff.xyz)));
+        const float windDistance = distance(windRoot, objectData.viewPositionAlphaCutoff.xyz);
+        const float fade = 1.0 - smoothstep(WindFadeStart, WindFadeEnd, windDistance);
+        if (fade > 0.0)
+            ApplyGrassWind(objectData.grassAnimation.x, objectData.grassAnimation.z * fade,
+                windRoot, worldUp / upLength,
+                windHeight, GrassBladePhase(pos),
+                worldPosition.xyz, worldNormal, worldTangent,
+                GrassWindBladeDetail(windDistance));
     }
 #ifdef GRASS_CAPSULE_INTERACTION
     if (objectData.shadowCasterFade.z <= 0.5)
@@ -2367,7 +2376,9 @@ void ApplyDistantLayerDetail(ObjectData objectData, float3 worldPos, float3 posi
         float2(positionX.y, -positionX.x) * scale1, float2(positionY.y, -positionY.x) * scale1).rgb, luma) / lumaFirst;
     const float macro2 = dot(terrainAlbedoHeight.SampleGrad(materialSampler, float3(uv2, (float)first),
         -positionX * scale2, -positionY * scale2).rgb, luma) / lumaFirst;
-    ground *= lerp(1.0, clamp(ratio, 0.45, 1.9), amount);
+    // With the paint (known) the caller built the colour as the loaded cells
+    // do; only the normal detail and occlusion are added here.
+    if (!known) ground *= lerp(1.0, clamp(ratio, 0.45, 1.9), amount);
     // The layers' own occlusion (terrainRoughAo .g), as the loaded cells
     // shade their ambient with it: mip-filtered at this scale it is the
     // material's average, so the distant tiles' sky light matches theirs.
@@ -2378,7 +2389,7 @@ void ApplyDistantLayerDetail(ObjectData objectData, float3 worldPos, float3 posi
             positionX * scale0, positionY * scale0).g * (w2 / total);
     else layerOcclusion += w2 / total;
     occlusion = lerp(1.0, saturate(layerOcclusion), macroAmount);
-    ground *= lerp(1.0, clamp(lerp(1.0, macro1, 0.6) * lerp(1.0, macro2, 0.5), 0.5, 1.8), macroAmount);
+    if (!known) ground *= lerp(1.0, clamp(lerp(1.0, macro1, 0.6) * lerp(1.0, macro2, 0.5), 0.5, 1.8), macroAmount);
     // Normal detail from the 32 m scale (resolves where the fine one is flat).
     const float3 detail = UnpackTerrainNormal(terrainNormal.SampleGrad(materialSampler,
         float3(uv1, (float)first), float2(positionX.y, -positionX.x) * scale1,
@@ -3580,6 +3591,75 @@ float4 ObjectSurfacePS(
                 float3 painted = 0.0;
                 [unroll] for (uint layer = 0u; layer < 6u; ++layer)
                     painted += objectData.terrainMacroColors[layer].rgb * paintWeights[layer];
+                // The layer textures as the loaded cells sample them at this
+                // distance (SampleTerrainLayer, top projection): each layer
+                // at its own tiling, half blended with itself at 0.37 of the
+                // scale turned 37 degrees (dual scale), the two strongest
+                // layers by the paint; then the strongest layer's 16x and
+                // 64x variation (the cells' macroFade). Layer means times a
+                // ratio from a quarter-scale sample left a band of darker
+                // sand and gravel past the cells' edge and a larger pattern
+                // (user, 2026-11-29: blend like the grass). Distant tiles
+                // mark their bound layer arrays with 4194304.
+                [branch] if ((flags & 4194304u) != 0u)
+                {
+                    uint first = 0u, second = 0u;
+                    float w1 = 0.0, w2 = 0.0;
+                    [unroll] for (uint layer = 0u; layer < 6u; ++layer)
+                    {
+                        if ((objectData.terrainMapMasks.w & (1u << layer)) == 0u) continue;
+                        const float w = paintWeights[layer];
+                        if (w > w1) { w2 = w1; second = first; w1 = w; first = layer; }
+                        else if (w > w2) { w2 = w; second = layer; }
+                    }
+                    [branch] if (w1 > 0.0)
+                    {
+                        const float repeats = objectData.textureUvSets1.x > 0.0
+                            ? objectData.textureUvSets1.z / objectData.textureUvSets1.x : 0.5;
+                        const float2x2 turn = float2x2(0.7986, -0.6018, 0.6018, 0.7986);
+                        const float2 uv = worldPos.xz, uvDx = positionDx.xz, uvDy = positionDy.xz;
+                        float3 textured = 0.0;
+                        [unroll] for (uint k = 0u; k < 2u; ++k)
+                        {
+                            const uint layer = k == 0u ? first : second;
+                            const float w = k == 0u ? w1 : w2;
+                            [branch] if (w > 0.0)
+                            {
+                                const float layerScale = objectData.terrainLayerParams[layer].w > 0.0
+                                    ? objectData.terrainLayerParams[layer].w : 1.0;
+                                const float scale = repeats * layerScale;
+                                const float3 one = terrainAlbedoHeight.SampleGrad(materialSampler,
+                                    float3(uv * scale, (float)layer), uvDx * scale, uvDy * scale).rgb;
+                                const float scale2 = 0.37 * scale;
+                                const float3 two = terrainAlbedoHeight.SampleGrad(materialSampler,
+                                    float3(mul(turn, uv) * scale2 + float2(0.31, 0.67), (float)layer),
+                                    mul(turn, uvDx) * scale2, mul(turn, uvDy) * scale2).rgb;
+                                textured += lerp(one, two, 0.5) * w;
+                            }
+                        }
+                        // The other layers' share at their means; the whole
+                        // paint sums to paintSum.
+                        float rest = 0.0;
+                        float3 restColor = 0.0;
+                        [unroll] for (uint layer = 0u; layer < 6u; ++layer)
+                            if (layer != first && !(layer == second && w2 > 0.0))
+                            {
+                                rest += paintWeights[layer];
+                                restColor += objectData.terrainMacroColors[layer].rgb * paintWeights[layer];
+                            }
+                        painted = textured + restColor;
+                        // The strongest layer's large-scale variation.
+                        const float3 luma = float3(0.2126, 0.7152, 0.0722);
+                        const float meanLuma = max(dot(objectData.terrainMacroColors[first].rgb, luma), 0.02);
+                        const float scale1 = repeats / 16.0, scale2 = repeats / 64.0;
+                        const float macro1 = dot(terrainAlbedoHeight.SampleGrad(materialSampler,
+                            float3(float2(uv.y, -uv.x) * scale1, (float)first),
+                            float2(uvDx.y, -uvDx.x) * scale1, float2(uvDy.y, -uvDy.x) * scale1).rgb, luma) / meanLuma;
+                        const float macro2 = dot(terrainAlbedoHeight.SampleGrad(materialSampler,
+                            float3(-uv * scale2 + 0.37, (float)first), -uvDx * scale2, -uvDy * scale2).rgb, luma) / meanLuma;
+                        painted *= clamp(lerp(1.0, macro1, 0.6) * lerp(1.0, macro2, 0.5), 0.5, 1.8);
+                    }
+                }
                 // Lush valley floors, as the loaded cells tint them.
                 painted *= lerp(float3(1.0, 1.0, 1.0), float3(0.72, 0.92, 0.55), saturate(paintB.z));
                 // Steep faces: the loaded cells draw them as the scanned rock
@@ -3600,7 +3680,27 @@ float4 ObjectSurfacePS(
                             (layer == steepLayer ? steepShare : 0.0);
                 }
                 [unroll] for (uint layer = 0u; layer < 6u; ++layer) paintSum += paintWeights[layer];
-                ground = lerp(painted, macro.rgb, steepShare);
+                // The scanned rock itself where bound (slice + 1 and tint in
+                // terrainTrailOffset.z, repeats per metre in w): the near
+                // cells' triplanar rock, here from the side the face looks
+                // to (the top on gentle slopes); mips give its distant colour.
+                float3 steepColor = macro.rgb;
+                const uint rockPacked = asuint(objectData.terrainTrailOffset.z);
+                [branch] if ((rockPacked & 255u) != 0u && steepShare > 0.0)
+                {
+                    const float rockSlice = (float)((rockPacked & 255u) - 1u);
+                    const float3 rockTint = float3((rockPacked >> 8) & 255u, (rockPacked >> 16) & 255u,
+                        (rockPacked >> 24) & 255u) / 255.0 * 2.0;
+                    const float repeats = objectData.terrainTrailOffset.w;
+                    const bool alongX = abs(surfaceNormal.x) > abs(surfaceNormal.z);
+                    const bool top = surfaceNormal.y > 0.8;
+                    const float2 rockUv = top ? worldPos.xz : (alongX ? worldPos.zy : worldPos.xy);
+                    const float2 rockDx = top ? positionDx.xz : (alongX ? positionDx.zy : positionDx.xy);
+                    const float2 rockDy = top ? positionDy.xz : (alongX ? positionDy.zy : positionDy.xy);
+                    steepColor = terrainAlbedoHeight.SampleGrad(materialSampler, float3(rockUv * repeats, rockSlice),
+                        rockDx * repeats, rockDy * repeats).rgb * rockTint;
+                }
+                ground = lerp(painted, steepColor, steepShare);
             }
             [branch] if ((flags & 4194304u) != 0u)
                 ApplyDistantLayerDetail(objectData, worldPos, positionDx, positionDy,
