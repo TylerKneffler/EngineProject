@@ -84,7 +84,7 @@ private:
 public:
     // minimumCandidates: room in the visible list beyond the tiles' placements
     // (GPU grass blade carriers write blades, not placements).
-    Batch& Acquire(Graphics::IGraphicsProvider* provider,Key key,bool gpu,
+    Batch& Acquire(Graphics::IGraphicsProvider* provider,const Key& key,bool gpu,
         const std::vector<InstanceTileRecord>& tiles,const void* drawData,
         const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0)
     {
@@ -140,7 +140,12 @@ public:
                 }
                 else ++it;
         }
-        auto [found,inserted]=slot.batches.try_emplace(std::move(key));
+        // Found by the caller's key; copied only for a new batch (nearly
+        // every batch exists already: a key per call was ~2 % of the
+        // simulation thread in allocations, 2026-11-29).
+        auto found=slot.batches.find(key);
+        const bool inserted=found==slot.batches.end();
+        if(inserted) found=slot.batches.emplace(key,Batch{}).first;
         auto& batch=found->second;
         if(inserted && !slot.spare.empty())
         {
