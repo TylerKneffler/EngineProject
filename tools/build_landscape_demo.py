@@ -783,16 +783,13 @@ def write_scene(world):
             # (it only sizes the fallback ring, and is capped at 32).
             "loadedRadius": "3", "nearObjectBlockCells": "2", "editorRadius": "3", "farRadius": str(min(EXTENT, 32)),
             "lod2Radius": "2", "lod4Radius": "3", "farTileScreenErrorPixels": "6",
-            # Trees beyond the loaded cells, as impostor blocks, up to 8 km
-            # (the engine's cap is 64 cells).
+            # Trees beyond the loaded cells, as far blocks of their last
+            # level (card crowns), up to 8 km (the engine's cap is 64 cells).
             "farObjectRadius": str(min(EXTENT, 64)),
-            # Real trees draw as impostors out to 2.2 km; past that the
-            # terrain shows the canopy splatted from the same placements
-            # (fair visibility, 2026-11-24). The generic forest-cluster
-            # impostors (Tools/generate_forest_clusters.py), stands at
-            # made-up positions, are off.
-            "farClusterDistance": "3000", "farCanopyDistance": "2200", "farClusterSize": "40",
-            "farClusterMinimumTrees": "5",
+            # Real trees draw out to 2.2 km; past that the terrain shows the
+            # canopy splatted from the same placements (fair visibility,
+            # 2026-11-24).
+            "farCanopyDistance": "2200",
             "maxLodChangesPerUpdate": "4", "maxLoadsPerUpdate": "6",
             "maxUnloadsPerUpdate": "4", "asyncStreaming": "true",
             "maxPreparedCells": "4", "maxUploadsPerUpdate": "4",
@@ -818,11 +815,6 @@ def write_scene(world):
             "canopyCrownTable": "Assets/Prefabs/Woodland/tree_crowns.json",
             "runtimeBakeDirectory": "", "requireRuntimeBake": "false"}.items()})
     ET.SubElement(manager, "TerrainManager.cells")
-    far_clusters = ET.SubElement(manager, "TerrainManager.farClusters")
-    for kind in ("Oak_01", "Oak_02", "Oak_03", "Oak_04", "Conifer_01", "Conifer_02", "Conifer_03"):
-        ET.SubElement(far_clusters, "item", {
-            "asset": f"Assets/Prefabs/Woodland/Clusters/ForestCluster_{kind}.prefab",
-            "match": "/Oaks/" if kind.startswith("Oak") else "/Conifers/", "trees": "14"})
     # Each layer's draw settings and ground-cover field (GrassField) are
     # authored scene data: carried over from the source scene as they are.
     source_terrain = find_item(source_objects, "Landscape")

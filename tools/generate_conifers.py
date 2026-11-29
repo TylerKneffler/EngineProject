@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """Generate conifers for the landscape: trunk + layered branch whorls with
-needle cards, four species/size variants, each with an LOD chain and a
-view-baked impostor.
+needle cards, four species/size variants, each with an LOD chain.
 
 Writes (under Engine/Core/Assets):
   Models/Woodland/Conifers/Meshes/<Tree>_LOD{0,1,2}_{Trunk,Needles}.mesh
-  Models/Woodland/Conifers/Meshes/<Tree>_Impostor.mesh
   Models/Woodland/Conifers/Textures/Conifer_Needles_Color.ktx2   (shared atlas)
   Models/Woodland/Conifers/Textures/Conifer_Bark_{Color,Normal}.ktx2
-  Models/Woodland/Conifers/Textures/<Tree>_Impostor_{Color,Normal}.ktx2
   Models/Woodland/Conifers/Materials/*.material
   Prefabs/Woodland/Conifers/<Tree>.prefab
 
@@ -18,11 +15,9 @@ Levels (prefab Mesh.lodMeshes, like the oak pack):
   LOD1     the same whorls, two or three larger sprays per branch and no
            branch wood: the mid band (60-220 m). Card area is kept close to
            LOD0's so the crown neither thins nor darkens at the switch;
-  LOD2     per-whorl star of big clump cards (non-instanced use);
-  Impostor six baked views + top view, used beyond the mid band and by
-           TerrainManagerFarObjects for distant forests.
-Instanced terrain layers keep three bands (LOD0, LOD1, last level), so the
-instanced chain is LOD0 -> LOD1 -> impostor.
+  LOD2     per-whorl star of big clump cards: the far level, also what
+           TerrainManagerFarObjects draws for distant forests. Geometry, so
+           it looks the same from every side (the engine has no impostors).
 
 Colour: the needle atlas holds neutral detail, species colour comes from
 vertex colours (linear). Palettes are muted, measured-style conifer albedos
@@ -31,9 +26,9 @@ per-tree variation, darker toward the trunk and lower crown, lighter new
 growth at the tips.
 
 Every tree draws its layout (whorls, branches) from a fixed seed before any
-detail decision, so all LODs and the impostor agree.
+detail decision, so all LODs agree.
 
-Usage: python Tools/generate_conifers.py [--no-impostors] [--only Name]
+Usage: python Tools/generate_conifers.py [--only Name]
 """
 from __future__ import annotations
 
@@ -57,7 +52,6 @@ PREFABS = wa.ASSETS / "Prefabs" / "Woodland" / "Conifers"
 SOURCES = wa.WORK / "conifers"
 
 NEEDLE_CUTOFF = 0.42
-IMPOSTOR_CUTOFF = 0.4
 # Material.foliageColorVariation: crown/stand hue and value spread (Object.hlsl).
 FOLIAGE_VARIATION = 0.55
 # Material.foliageTranslucency: sunlight through backlit needles, plus crown
@@ -773,19 +767,8 @@ def write_materials():
     return needles, bark
 
 
-def write_impostor_material(name):
-    tex = lambda suffix: wa.asset_path(TEXTURES / f"{name}_Impostor_{suffix}.ktx2")
-    return wa.write_material(
-        MATERIALS / f"{name}_Impostor.material",
-        baseColorTexture=tex("Color"), normalTexture=tex("Normal"), useVertexColors=False,
-        alphaMode="Mask", alphaCutoff=IMPOSTOR_CUTOFF, doubleSided=True, roughness=0.86,
-        normalScale=0.55, alphaEdgeFade=1.0, impostorBillboard=True,
-        foliageColorVariation=FOLIAGE_VARIATION)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--no-impostors", action="store_true", help="skip impostor baking")
     parser.add_argument("--only", help="generate one species")
     args = parser.parse_args()
 
@@ -804,8 +787,6 @@ def main():
     wa.cook(bark_n_png, TEXTURES / "Conifer_Bark_Normal.ktx2", "normal")
     needles_material, bark_material = write_materials()
 
-    needle_texture = wa.Texture(np.concatenate([rgb, alpha[..., None]], axis=2))
-    bark_texture = wa.Texture(np.concatenate([bark_rgb, np.ones(bark_rgb.shape[:2] + (1,))], axis=2))
 
     for sp in SPECIES:
         if args.only and sp.name != args.only:
@@ -814,7 +795,6 @@ def main():
         counts = []
         areas = []
         lod_paths = []
-        surfaces0 = None
         for lod in range(3):
             trunk, needles = build_lod(tree, lod)
             tp = MESHES / f"{sp.name}_LOD{lod}_Trunk.mesh"
@@ -822,34 +802,20 @@ def main():
             counts.append(trunk.write_native(tp) + needles.write_native(np_))
             areas.append(getattr(needles, "card_area", 0.0))
             lod_paths.append((wa.asset_path(tp), wa.asset_path(np_)))
-            if lod == 0:
-                surfaces0 = [wa.Surface.from_builder(trunk, texture=bark_texture),
-                             wa.Surface.from_builder(needles, texture=needle_texture,
-                                                     alpha_cutoff=NEEDLE_CUTOFF)]
-        impostor_mesh = MESHES / f"{sp.name}_Impostor.mesh"
-        impostor_material = write_impostor_material(sp.name)
-        if not args.no_impostors or not impostor_mesh.exists():
-            color_png, normal_png, tris = wa.bake_impostor(surfaces0, sp.name, SOURCES, impostor_mesh,
-                                                           atlas_size=1024, supersample=2)
-            wa.cook(color_png, TEXTURES / f"{sp.name}_Impostor_Color.ktx2", "color",
-                    alpha_cutoff=IMPOSTOR_CUTOFF)
-            wa.cook(normal_png, TEXTURES / f"{sp.name}_Impostor_Normal.ktx2", "normal")
-            counts.append(tris)
-        # Prefab: trunk part carries the impostor as its last level; the
-        # needle part has no entry there and is hidden.
+        # Prefab: three mesh levels; LOD2 is the far level (geometry, the same
+        # from every side: no impostors).
         lod1, lod2 = (sp.height * 2.5, sp.height * 9)
         wa.write_prefab(PREFABS / f"{sp.name}.prefab", sp.name, [
             dict(name="Trunk", mesh=lod_paths[0][0],
-                 lods=[lod_paths[1][0], lod_paths[2][0], wa.asset_path(impostor_mesh)],
-                 material=wa.engine_path(bark_material),
-                 lod_materials=["", "", wa.engine_path(impostor_material)], lod1=lod1, lod2=lod2,
+                 lods=[lod_paths[1][0], lod_paths[2][0]],
+                 material=wa.engine_path(bark_material), lod1=lod1, lod2=lod2,
                  wind=TREE_WIND, tree_wind=True),
             dict(name="Needles", mesh=lod_paths[0][1], lods=[lod_paths[1][1], lod_paths[2][1]],
                  material=wa.engine_path(needles_material), lod1=lod1, lod2=lod2,
                  wind=TREE_WIND, tree_wind=True),
         ])
         print(f"{sp.name}: {sp.height:.0f} m, {len(tree.branches)} branches; "
-              f"triangles LOD0/1/2/impostor = {'/'.join(str(c) for c in counts)}; "
+              f"triangles LOD0/1/2 = {'/'.join(str(c) for c in counts)}; "
               f"card area LOD1/LOD0 = {areas[1] / max(areas[0], 1e-6):.2f}")
     # Crown normals and canopy occlusion for the freshly written needle meshes
     # (cooked meshes are skipped, so species not regenerated keep theirs).

@@ -374,7 +374,7 @@ def fbm_3d(points, frequency, octaves, seed, gain=0.5):
     return total / norm
 
 
-# --- software rasterizer (impostor and cluster baking) --------------------
+# --- software rasterizer (card crown baking) --------------------------------
 
 class Texture:
     """Linear RGBA texture sampled bilinearly with uv (v = 0 top row)."""
@@ -505,159 +505,6 @@ def rasterize(surfaces, right, up, forward, origin_uv, scale, size):
     return albedo, alpha, normal, depth
 
 
-# --- impostor atlases ------------------------------------------------------
-
-def bake_impostor(surfaces, name, texture_dir: Path, mesh_path: Path, views=6,
-                  atlas_size=1024, supersample=2, bands=3, ambient_occlusion=True):
-    """Bake a View-baked impostor (Material.impostorBillboard) like the oak pack's:
-    `views` vertical cards through the placement axis, each facing the
-    direction it was baked from, plus a horizontal card seen from above.
-
-    Writes <name>_Impostor_Color.png / _Normal.png into texture_dir (sources)
-    and the card mesh to mesh_path. Returns (color_png, normal_png).
-    """
-    allp = np.concatenate([s.p for s in surfaces if len(s.p)])
-    top = float(allp[:, 1].max())
-    bottom = min(0.0, float(allp[:, 1].min()))
-    radius = float(np.max(np.linalg.norm(allp[:, [0, 2]], axis=1))) * 1.02
-    height = top - bottom
-    # Layout: side views in a grid (whichever of 6x1, 3x2, 2x3 gives the
-    # most texels per metre for this silhouette), top view in the space
-    # left over. Cells share one scale so all views match.
-    side_w = 2 * radius
-    margin = 4
-
-    def fit(cols, rows):
-        # Top view goes beside the grid if there is room, else below it.
-        below = min((atlas_size - margin * (cols + 1)) / (cols * side_w),
-                    (atlas_size - margin * (rows + 2)) / (rows * height + 2 * radius))
-        beside = min((atlas_size - margin * (cols + 2)) / (cols * side_w + 2 * radius),
-                     (atlas_size - margin * (rows + 1)) / (rows * height))
-        return max((below, "below"), (beside, "beside"))
-
-    candidates = [(fit(c, -(-views // c)), c) for c in (views, 3, 2) if c <= views]
-    (scale, top_place), cols = max(candidates, key=lambda e: e[0][0])
-    rows = -(-views // cols)
-    while True:
-        cell_w = int(math.ceil(side_w * scale))
-        cell_h = int(math.ceil(height * scale))
-        top_px = int(math.ceil(2 * radius * scale))
-        grid_w = margin + cols * (cell_w + margin)
-        grid_h = margin + rows * (cell_h + margin)
-        fits = (grid_w + (top_px + margin if top_place == "beside" else 0) <= atlas_size and
-                grid_h + (top_px + margin if top_place == "below" else 0) <= atlas_size)
-        if fits:
-            break
-        scale *= 0.995
-    ss = supersample
-    color = np.zeros((atlas_size, atlas_size, 3))
-    alpha = np.zeros((atlas_size, atlas_size))
-    nmap = np.zeros((atlas_size, atlas_size, 3))
-    nmap[...] = (0.5, 0.5, 1.0)
-    mesh = MeshBuilder()
-    up = np.array([0.0, 1.0, 0.0])
-
-    def place(img_a, img_c, img_n, x0, y0):
-        h, w = img_a.shape
-        color[y0:y0 + h, x0:x0 + w] = img_c
-        alpha[y0:y0 + h, x0:x0 + w] = img_a
-        nmap[y0:y0 + h, x0:x0 + w] = img_n
-
-    def render(right, upaxis, forward, origin, w_px, h_px, tangent, bitangent, card_normal):
-        alb, a, n, _ = rasterize(surfaces, right, upaxis, forward, origin, scale * ss, (w_px * ss, h_px * ss))
-        a_small = downsample(a, ss)
-        alb_small = downsample(alb * a[..., None], ss) / np.maximum(a_small, 1e-6)[..., None]
-        n_small = normalize(downsample(n * a[..., None], ss) + 1e-9)
-        # Tangent-space normals against the card frame.
-        ts = np.stack([n_small @ tangent, n_small @ bitangent, n_small @ card_normal], axis=-1)
-        ts[..., 2] = np.maximum(ts[..., 2], 0.05)
-        ts = normalize(ts)
-        if ambient_occlusion:
-            # Darken toward the inside of the silhouette: cheap self-occlusion
-            # so the flat card keeps the crown's depth.
-            occl = 0.72 + 0.28 * blur(a_small, 6)
-            alb_small = alb_small * occl[..., None]
-        return a_small, alb_small, ts * 0.5 + 0.5
-
-    # Silhouette bands per card for a tight polygon (less overdraw).
-    for k in range(views):
-        yaw = 2 * math.pi * k / views
-        card_normal = np.array([math.cos(yaw), 0.0, math.sin(yaw)])   # toward the baking camera
-        tangent = np.cross(up, card_normal)                               # u direction
-        tangent = tangent / np.linalg.norm(tangent)
-        # cross(N, T) * w must be +Y (v grows with height).
-        w_sign = 1.0 if np.dot(np.cross(card_normal, tangent), up) > 0 else -1.0
-        x0 = margin + (k % cols) * (cell_w + margin)
-        y0 = margin + (k // cols) * (cell_h + margin)
-        a, c, n = render(tangent, up, card_normal, (-radius, bottom), cell_w, cell_h, tangent, up, card_normal)
-        place(a, c, n, x0, y0)
-        # Card polygon: `bands` horizontal slices fitted to the silhouette.
-        rows = np.nonzero(a.max(axis=1) > 0.02)[0]
-        top_row = (rows.max() + 1) if len(rows) else cell_h
-        band_edges = np.linspace(0, top_row, bands + 1).round().astype(int)
-        extents = []
-        for b0, b1 in zip(band_edges[:-1], band_edges[1:]):
-            slab = a[max(0, b0 - 2):min(cell_h, b1 + 2)]
-            cols_on = np.nonzero(slab.max(axis=0) > 0.02)[0]
-            if len(cols_on):
-                extents.append((max(0, cols_on.min() - 2), min(cell_w, cols_on.max() + 3)))
-            else:
-                extents.append((cell_w // 2, cell_w // 2 + 1))
-        # Boundary rows take the union of the bands they join.
-        verts = []
-        for i, row in enumerate(band_edges):
-            lo = min(extents[max(0, i - 1)][0], extents[min(bands - 1, i)][0])
-            hi = max(extents[max(0, i - 1)][1], extents[min(bands - 1, i)][1])
-            yw = bottom + row / scale
-            left = -radius + lo / scale
-            right_ = -radius + hi / scale
-            vrow = (y0 + row) / atlas_size
-            tan4 = (tangent[0], tangent[1], tangent[2], w_sign)
-            l = mesh.vertex(tangent * left + up * yw, card_normal, ((x0 + lo) / atlas_size, vrow), tangent=tan4)
-            r = mesh.vertex(tangent * right_ + up * yw, card_normal, ((x0 + hi) / atlas_size, vrow), tangent=tan4)
-            verts.append((l, r))
-        for (l0, r0), (l1, r1) in zip(verts[:-1], verts[1:]):
-            mesh.quad(l0, r0, r1, l1)
-
-    # Top view: looking down -Y. Card normal +Y, u along tangent, v along
-    # bitangent = cross(N, T) * w.
-    card_normal = up
-    tangent = np.array([0.0, 0.0, -1.0])
-    bitangent = np.cross(card_normal, tangent)          # (-1, 0, 0) ... choose w=+1
-    if top_place == "beside":
-        x0, y0 = grid_w, margin
-    else:
-        x0, y0 = margin, grid_h
-    size_px = min(top_px, atlas_size - y0 - margin, atlas_size - x0 - margin)
-    a, c, n = render(tangent, bitangent, card_normal, (-radius, -radius), size_px, size_px,
-                     tangent, bitangent, card_normal)
-    place(a, c, n, x0, y0)
-    # A horizontal card at 55% of the crown height.
-    yc = bottom + height * 0.55
-    tan4 = (tangent[0], tangent[1], tangent[2], 1.0)
-    corners = []
-    for (cu, cv) in ((0, 0), (1, 0), (1, 1), (0, 1)):
-        pu, pv = -radius + cu * size_px / scale, -radius + cv * size_px / scale
-        pos = tangent * pu + bitangent * pv + up * yc
-        corners.append(mesh.vertex(pos, card_normal,
-                                   ((x0 + cu * size_px) / atlas_size, (y0 + cv * size_px) / atlas_size),
-                                   tangent=tan4))
-    mesh.quad(*corners)
-
-    # Fill the background so mips and filtering never pull in black.
-    filled = push_pull_fill(color, alpha)
-    rgba = np.concatenate([linear_to_srgb(filled), alpha[..., None]], axis=2)
-    nfill = push_pull_fill(nmap, alpha)
-    nfill = normalize(nfill * 2 - 1) * 0.5 + 0.5
-    texture_dir.mkdir(parents=True, exist_ok=True)
-    color_png = texture_dir / f"{name}_Impostor_Color.png"
-    normal_png = texture_dir / f"{name}_Impostor_Normal.png"
-    write_png(color_png, rgba)
-    write_png(normal_png, nfill)
-    triangles = mesh.write_native(mesh_path)
-    return color_png, normal_png, triangles
-
-
 def blur(image, radius):
     """Separable box blur (3 passes ~ Gaussian)."""
     out = np.asarray(image, dtype=np.float64)
@@ -674,6 +521,48 @@ def blur(image, radius):
     return out
 
 
+# --- material textures --------------------------------------------------------
+
+MATERIAL_TEXTURE_MAX = 1024
+_material_textures: dict = {}
+
+
+def load_material_texture(asset: str) -> "Texture | None":
+    """A material texture as linear RGBA (sRGB colour textures)."""
+    if not asset:
+        return None
+    if asset in _material_textures:
+        return _material_textures[asset]
+    path = ASSETS / asset.removeprefix("Assets/")
+    png = path.with_suffix(".png")
+    if png.exists():
+        image = read_png(png)
+        factor = 1
+        while image.shape[0] // factor > MATERIAL_TEXTURE_MAX:
+            factor *= 2
+        if factor > 1:
+            a = image[..., 3:4]
+            rgb = downsample(image[..., :3] * a, factor) / np.maximum(downsample(a, factor), 1e-6)
+            image = np.concatenate([rgb, downsample(a, factor)], axis=2)
+    else:
+        # Cooked KTX2 without its PNG source: TextureCook --decode.
+        tool = find_texture_cook()
+        if tool is None:
+            raise RuntimeError("TextureCook is needed to read " + asset)
+        (WORK / "decoded").mkdir(parents=True, exist_ok=True)
+        raw_path = WORK / "decoded" / (path.stem + ".rgba")
+        subprocess.run([str(tool), "--decode", str(path), str(raw_path), str(MATERIAL_TEXTURE_MAX)], check=True)
+        raw = raw_path.read_bytes()
+        assert raw[:4] == b"RGBA"
+        width, height = struct.unpack_from("<II", raw, 4)
+        image = np.frombuffer(raw, dtype=np.uint8, offset=12).reshape(height, width, 4) / 255.0
+    image = np.array(image, dtype=np.float64)
+    image[..., :3] = srgb_to_linear(image[..., :3])
+    texture = Texture(image)
+    _material_textures[asset] = texture
+    return texture
+
+
 # --- texture cooking --------------------------------------------------------
 
 def find_texture_cook():
@@ -687,7 +576,7 @@ def find_texture_cook():
 
 
 def cook(source: Path, output: Path, usage: str, alpha_cutoff: float | None = None,
-         max_size: int | None = None, alpha_fill: bool = False):
+         max_size: int | None = None):
     """PNG source -> KTX2 asset. Falls back to copying the PNG if TextureCook
     is not built (the asset then loads with runtime box-filtered mips)."""
     tool = find_texture_cook()
@@ -699,7 +588,7 @@ def cook(source: Path, output: Path, usage: str, alpha_cutoff: float | None = No
         return fallback
     args = [str(tool), "--usage", usage]
     if alpha_cutoff is not None:
-        args += ["--alpha-fill" if alpha_fill else "--alpha-cutoff", f"{alpha_cutoff:g}"]
+        args += ["--alpha-cutoff", f"{alpha_cutoff:g}"]
     if max_size:
         args += ["--max-size", str(max_size)]
     args += [str(source), str(output)]
