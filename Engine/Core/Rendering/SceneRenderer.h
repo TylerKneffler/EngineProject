@@ -1,4 +1,6 @@
 #pragma once
+#include <mutex>
+#include "Core/Rendering/PreparedInstanceDraw.h"
 #include "Core/Rendering/Atmosphere/PhysicalSky.h"
 #include "Core/Rendering/VegetationInteraction.h"
 #include "Core/Rendering/OcclusionBuffer.h"
@@ -188,7 +190,7 @@ public:
     std::shared_ptr<const NativeRenderPacket> TakeNativeRenderPacket();
     void RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
         Engine::Graphics::GraphicsCommandPacket& commands) const;
-    bool IsRecordingNativeCommands() const { return m_recordingNativeCommands; }
+    bool IsRecordingNativeCommands() const { return t_recordingNativeCommands; }
     // Record queued GPU particle steps before a Vulkan render pass begins.
     void RecordGpuParticleSimulation(IGraphicsContext* context);
     void Render(IGraphicsContext* context, float aspect,
@@ -415,6 +417,64 @@ private:
     std::array<glm::vec4, 4> m_viewAtmosphereFog{};
     // SceneRenderMode::Levels this frame: terrain draws carry their chunk level.
     bool m_levelDebugDraws = false;
+    // ENGINE_TERRAIN_LEVEL_DEBUG=3, every third frame: terrain draws output
+    // their distance to the camera instead (boundary measurements).
+    bool m_levelDistanceDraws = false;
+    // Occlusion probe log (ENGINE_OCCLUSION_PROBE; SceneRendering, InstanceCull.hlsl).
+    std::unique_ptr<Engine::Graphics::IGraphicsBuffer> m_occlusionHistory;
+    // Per-pass state (.md/parallel_recording.md, stage 2). Render marks the
+    // thread recording a shadow pass (t_shadowPass); these accessors give the
+    // camera pass the members above and below (what the benchmark, overlay
+    // and editor read) and a shadow pass its own copies, so the two passes
+    // can record on different threads without writing the same state. A
+    // shadow pass's copies are never read: every Render reset them before,
+    // and the camera pass, recorded after it, overwrote them.
+    static thread_local bool t_shadowPass;
+    struct ShadowPassState
+    {
+        RenderCpuTimings timings;
+        std::array<uint64_t,3> screenLodCounts{};
+        uint64_t objectDataUploadBytes = 0;
+        uint32_t occlusionCulled = 0, terrainOcclusionCulled = 0;
+        uint32_t ordinaryDraws = 0;
+        uint64_t ordinaryTriangles = 0;
+        uint32_t particlePortalDraws = 0;
+        bool levelDebugDraws = false;
+    } m_shadowPassState;
+    RenderCpuTimings& PassTimings() { return t_shadowPass ? m_shadowPassState.timings : m_lastRenderCpuTimings; }
+    std::array<uint64_t,3>& PassScreenLodCounts() { return t_shadowPass ? m_shadowPassState.screenLodCounts : m_screenLodCounts; }
+    uint64_t& PassObjectDataUploadBytes() { return t_shadowPass ? m_shadowPassState.objectDataUploadBytes : m_lastObjectDataUploadBytes; }
+    uint32_t& PassOcclusionCulled() { return t_shadowPass ? m_shadowPassState.occlusionCulled : m_lastOcclusionCulledCount; }
+    uint32_t& PassTerrainOcclusionCulled() { return t_shadowPass ? m_shadowPassState.terrainOcclusionCulled : m_lastTerrainOcclusionCulledCount; }
+    uint32_t& PassOrdinaryDraws() { return t_shadowPass ? m_shadowPassState.ordinaryDraws : m_lastOrdinaryDrawCount; }
+    uint64_t& PassOrdinaryTriangles() { return t_shadowPass ? m_shadowPassState.ordinaryTriangles : m_lastOrdinaryTriangleCount; }
+    uint32_t& PassParticlePortalDraws() { return t_shadowPass ? m_shadowPassState.particlePortalDraws : m_lastParticlePortalDrawCount; }
+    bool& PassLevelDebugDraws() { return t_shadowPass ? m_shadowPassState.levelDebugDraws : m_levelDebugDraws; }
+    auto& PassScreenLodHistory() { return t_shadowPass ? m_shadowScreenLodHistory : m_screenLodHistory; }
+    // State both passes share (.md/parallel_recording.md, stage 3): the
+    // placement pool's registrations and uploads, persistent and automatic
+    // instance batches, the placement LOD-range cache, lazily created
+    // pipelines and the retired-buffer lists. Recursive: guarded sections
+    // nest (a batch rebuild retires buffers). Uncontended while the passes
+    // record one after the other.
+    std::recursive_mutex m_recordingMutex;
+public:
+    // Parallel recording (.md/parallel_recording.md): set on the thread that
+    // records a shadow pass; Render calls it once the pass has collected its
+    // lights, prepared and committed its cascades (the split), or on exit.
+    // The camera pass may start recording from then on.
+    static thread_local std::function<void()>* t_shadowPreparedSignal;
+    // Set on the thread recording the camera pass alongside a parallel
+    // shadow pass: the camera pass keeps the render pass buffers the shadow
+    // pass selected instead of exchanging in its own set (an exchange swaps
+    // the shadow buffers out from under the worker). The passes write
+    // disjoint halves of a set: the shadow pass the shadow records and
+    // constants, the camera pass the object ones.
+    static thread_local bool t_shareRenderPassBuffers;
+private:
+    std::unique_lock<std::recursive_mutex> LockRecordingShared() { return std::unique_lock<std::recursive_mutex>(m_recordingMutex); }
+    template<class Buffer> void RetireSceneBuffer(Buffer&& buffer)
+    { auto lock = LockRecordingShared(); RetiredSceneBuffers().push_back(std::forward<Buffer>(buffer)); }
     std::unique_ptr<IPipelineState> m_particlePipeline;
     std::unique_ptr<IPipelineState> m_particleAlphaPipeline;
     std::unique_ptr<IPipelineState> m_particlePortalPipeline;
@@ -502,6 +562,18 @@ private:
     uint64_t m_terrainVirtualTextureSerial = UINT64_MAX;
     std::array<std::unique_ptr<IPipelineState>, 2> m_foliageDepthPipelines;
     std::array<std::unique_ptr<IPipelineState>, 2> m_foliageEqualPipelines;
+    // Prepass visibility culling (SceneSettings::prepassVisibilityCulling):
+    // the foliage depth prepass with a placement ID target
+    // (Object.hlsl PSFoliageIdMain), PrepassVisibility.hlsl's mark and
+    // compaction, the copied IDs and the per-placement flags.
+    std::array<std::unique_ptr<IPipelineState>, 2> m_foliageIdPipelines;
+    std::unique_ptr<IPipelineState> m_prepassMarkPipeline, m_prepassCompactPipeline;
+    bool m_prepassVisibilityAttempted = false;
+    std::unique_ptr<IGraphicsBuffer> m_prepassIds, m_prepassFlags;
+    bool PreparePrepassVisibility(uint32_t width, uint32_t height, const IGraphicsBuffer* placementPool);
+    bool RunPrepassVisibility(Engine::Graphics::IGraphicsContext* context, uint32_t width, uint32_t height,
+        const std::vector<std::vector<Engine::Rendering::PreparedInstanceDraw>>& prepassDraws);
+    uint64_t m_prepassIdsBytes = 0, m_prepassFlagCount = 0;
     std::unique_ptr<IPipelineState> m_objectBlendPipeline;
     std::unique_ptr<IPipelineState> m_objectBlendDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectWirePipeline;
@@ -900,6 +972,7 @@ private:
     Engine::Rendering::InstanceTilePreparation m_instanceTilePreparation;
     // Camera/view, geometry identity, placement, domain. Never shared with shadows.
     std::map<std::array<uint64_t,4>,std::pair<int,uint64_t>> m_screenLodHistory;
+    std::map<std::array<uint64_t,4>,std::pair<int,uint64_t>> m_shadowScreenLodHistory;
     std::array<uint64_t,3> m_screenLodCounts{};
     // Per instanced tile (InstanceData::lodIdentity): the range of its
     // placements' LOD scales (ScreenCoverage.h), so band skipping stays
@@ -1006,6 +1079,7 @@ private:
         bool blended = false;
     };
     std::vector<ViewRenderItem> m_viewRenderItemScratch;
+    std::vector<ViewRenderItem> m_shadowViewRenderItemScratch;   // the shadow pass's (parallel recording)
 
     struct WarpedRenderMesh
     {
@@ -1061,7 +1135,10 @@ private:
     std::vector<Engine::Rendering::VegetationBendCapsule> m_frameGrassCapsules;
     bool m_nativeRenderPacketTaken = false;
     std::shared_ptr<NativePacketRecycler> m_nativePacketRecycler;
-    bool m_recordingNativeCommands = false;
+    // Whether this thread is recording a native command packet (Render sets
+    // it for the pass). Per thread: the shadow and camera passes may record
+    // on different threads (.md/parallel_recording.md).
+    static thread_local bool t_recordingNativeCommands;
     bool m_diagnosticOpaqueDepthEqual = false;
     bool m_diagnosticOpaqueDepthEqualReady = true;
     PrepareTimings m_lastPrepareTimings{};

@@ -3,27 +3,58 @@
 #include "Core/Components/Terrain/TerrainPaintArchive.h"
 #include "Core/Components/Mesh/Mesh.h"
 
+#include <chrono>
 #include <cstdio>
+#include <map>
+#include <mutex>
 #include <stdexcept>
+#include <tuple>
 
 // A map stored as archives: heights, paint and layers as scene data, read by
 // the manager itself (TerrainManager.h, ConfigureArchiveTerrain).
 namespace Engine::Components
 {
-int TerrainManager::ArchiveHalfExtent() const
+namespace
 {
+// The height archive's header (half extent, signature; both 0 without one).
+// The far terrain and the macro colour map ask for the signature every frame:
+// opening the archive each time was ~1 % of the simulation thread while
+// moving (2026-11-28). Read again at most once a second, so a rebaked
+// archive is still picked up.
+std::pair<int, uint64_t> ReadArchiveHeader(const std::string& archive, int cellsX, int cellsY)
+{
+    if (archive.empty()) return {0, 0};
+    using Key = std::tuple<std::string, int, int>;
+    struct Entry { int extent = 0; uint64_t signature = 0; std::chrono::steady_clock::time_point read{}; };
+    static std::mutex mutex;
+    static std::map<Key, Entry> cache;
+    const Key key{archive, cellsX, cellsY};
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard lock(mutex);
+        const auto found = cache.find(key);
+        if (found != cache.end() && now - found->second.read < std::chrono::seconds(1))
+            return {found->second.extent, found->second.signature};
+    }
     int extent = 0;
     uint64_t signature = 0;
-    return !heightArchive.empty() && TerrainHeightArchive::ReadHeader(
-        Engine::Components::Mesh::ResolveFilePath(heightArchive), cellsX, cellsY, extent, signature) ? extent : 0;
+    if (!TerrainHeightArchive::ReadHeader(Engine::Components::Mesh::ResolveFilePath(archive),
+            cellsX, cellsY, extent, signature))
+        extent = 0, signature = 0;
+    std::lock_guard lock(mutex);
+    cache[key] = Entry{extent, signature, now};
+    return {extent, signature};
+}
+}
+
+int TerrainManager::ArchiveHalfExtent() const
+{
+    return ReadArchiveHeader(heightArchive, cellsX, cellsY).first;
 }
 
 uint64_t TerrainManager::ArchiveSignature() const
 {
-    int extent = 0;
-    uint64_t signature = 0;
-    return !heightArchive.empty() && TerrainHeightArchive::ReadHeader(
-        Engine::Components::Mesh::ResolveFilePath(heightArchive), cellsX, cellsY, extent, signature) ? signature : 0;
+    return ReadArchiveHeader(heightArchive, cellsX, cellsY).second;
 }
 
 std::shared_ptr<const TerrainPaintArchive> TerrainManager::GetPaintArchive() const

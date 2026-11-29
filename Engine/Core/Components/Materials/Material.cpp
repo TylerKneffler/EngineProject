@@ -7,8 +7,11 @@
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <unordered_map>
 
 namespace Engine::Components
 {
@@ -34,11 +37,11 @@ Material::Material()
     RegisterField("alphaCutoff", alphaCutoff, "Surface");
     RegisterField("alphaCoverageTransmission", alphaCoverageTransmission, "Alpha");
     RegisterField("alphaEdgeFade", alphaEdgeFade, "Alpha");
-    RegisterField("impostorBillboard", impostorBillboard, "Alpha");
     RegisterField("triplanarScale", triplanarScale, "PBR");
     RegisterField("foliageColorVariation", foliageColorVariation, "Alpha");
     RegisterField("foliageTranslucency", foliageTranslucency, "Alpha");
     RegisterField("foliageCrownScatter", foliageCrownScatter, "Alpha");
+    RegisterField("foliageSpecular", foliageSpecular, "Alpha");
     RegisterField("doubleSided", doubleSided, "Surface");
     RegisterField("shaderUsesTime", shaderUsesTime, "Surface");
     RegisterField("overrideTextureLod", overrideTextureLod, "Texture LOD");
@@ -178,13 +181,59 @@ namespace
     }
 }
 
+namespace
+{
+// Parsed material files by path. Ground cover gives every new tile its own
+// Material loaded from the field's file: reading, resolving and parsing it
+// each time was ~0.8 % of the simulation thread while moving (2026-11-28).
+// A file is looked at again at most once a second (its modification time),
+// so edits still show.
+Engine::Serialization::JsonValue ParseMaterialFile(const std::string& path)
+{
+    struct Entry
+    {
+        Engine::Serialization::JsonValue root;
+        std::filesystem::file_time_type written{};
+        std::chrono::steady_clock::time_point checked{};
+    };
+    static std::mutex mutex;
+    static std::unordered_map<std::string, Entry> cache;
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard lock(mutex);
+        const auto found = cache.find(path);
+        if (found != cache.end() && now - found->second.checked < std::chrono::seconds(1))
+            return found->second.root;
+    }
+    // Scenes store project-relative paths ("Assets/Materials/x.material");
+    // resolve them like textures and meshes instead of against the CWD.
+    const std::string resolved = ResolveTexturePath(path);
+    std::error_code error;
+    const auto written = std::filesystem::last_write_time(resolved, error);
+    {
+        std::lock_guard lock(mutex);
+        const auto found = cache.find(path);
+        if (found != cache.end() && !error && found->second.written == written)
+        {
+            found->second.checked = now;
+            return found->second.root;
+        }
+    }
+    Engine::Serialization::JsonValue root = Engine::Serialization::JsonParseFile(resolved);
+    std::lock_guard lock(mutex);
+    auto& entry = cache[path];
+    entry.root = root;
+    entry.written = error ? std::filesystem::file_time_type{} : written;
+    entry.checked = now;
+    return root;
+}
+}
+
 bool Material::LoadFromFile(const std::string& path)
 {
     try
     {
-        // Scenes store project-relative paths ("Assets/Materials/x.material");
-        // resolve them like textures and meshes instead of against the CWD.
-        const JsonValue root = Engine::Serialization::JsonParseFile(ResolveTexturePath(path));
+        const JsonValue root = ParseMaterialFile(path);
         overrideTextureLod = false;
         textureLod = {};
         shader = ReadSurfaceShader(root);
@@ -259,7 +308,6 @@ bool Material::LoadFromFile(const std::string& path)
         alphaCoverageTransmission = root.Has("alphaCoverageTransmission")
             ? root["alphaCoverageTransmission"].AsFloat() : 0.f;
         alphaEdgeFade = root.Has("alphaEdgeFade") ? root["alphaEdgeFade"].AsFloat() : 0.f;
-        impostorBillboard = root.Has("impostorBillboard") && root["impostorBillboard"].AsBool();
         triplanarScale = root.Has("triplanarScale") ? std::max(0.f, root["triplanarScale"].AsFloat()) : 0.f;
         foliageColorVariation = root.Has("foliageColorVariation")
             ? std::clamp(root["foliageColorVariation"].AsFloat(), 0.f, 1.f) : 0.f;
@@ -267,6 +315,8 @@ bool Material::LoadFromFile(const std::string& path)
             ? std::clamp(root["foliageTranslucency"].AsFloat(), 0.f, 2.f) : 0.f;
         foliageCrownScatter = root.Has("foliageCrownScatter")
             ? std::clamp(root["foliageCrownScatter"].AsFloat(), 0.f, 1.f) : 1.f;
+        foliageSpecular = root.Has("foliageSpecular")
+            ? std::clamp(root["foliageSpecular"].AsFloat(), 0.f, 1.f) : 1.f;
         if (root.Has("overrideTextureLod")) overrideTextureLod = root["overrideTextureLod"].AsBool();
         if (root.Has("textureLodEnabled")) textureLod.enabled = root["textureLodEnabled"].AsBool();
         if (root.Has("textureLodNearDistance")) textureLod.nearDistance = root["textureLodNearDistance"].AsFloat();
@@ -375,7 +425,6 @@ bool Material::SaveToFile(const std::string& path) const
     if (alphaCoverageTransmission != 0.f)
         root.Set("alphaCoverageTransmission", JsonValue(alphaCoverageTransmission));
     if (alphaEdgeFade != 0.f) root.Set("alphaEdgeFade", JsonValue(alphaEdgeFade));
-    if (impostorBillboard) root.Set("impostorBillboard", JsonValue(true));
     if (triplanarScale > 0.f) root.Set("triplanarScale", JsonValue(triplanarScale));
     if (foliageColorVariation > 0.f)
         root.Set("foliageColorVariation", JsonValue(foliageColorVariation));
@@ -383,6 +432,8 @@ bool Material::SaveToFile(const std::string& path) const
         root.Set("foliageTranslucency", JsonValue(foliageTranslucency));
     if (foliageCrownScatter < 1.f)
         root.Set("foliageCrownScatter", JsonValue(foliageCrownScatter));
+    if (foliageSpecular < 1.f)
+        root.Set("foliageSpecular", JsonValue(foliageSpecular));
     root.Set("overrideTextureLod", JsonValue(overrideTextureLod));
     root.Set("textureLodEnabled", JsonValue(textureLod.enabled));
     root.Set("textureLodNearDistance", JsonValue(textureLod.nearDistance));

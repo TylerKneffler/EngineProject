@@ -179,7 +179,7 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
             if (culled && profile.finalLodCullDistance <= inputs.nearReach) continue;
             auto chain = profile.meshes;
             chain.erase(std::remove(chain.begin(), chain.end(), std::string{}), chain.end());
-            // Only assets with a cheaper last level (impostors) draw far away,
+            // Only assets with a cheaper last level (a tree's card crown) draw far away,
             // or ones with their own reach (above): those draw as they are.
             if (chain.size() < 2 && !culled) continue;
             if (chain.empty()) chain.push_back(placement.asset);
@@ -198,93 +198,13 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
     return result;
 }
 
-// Far forest clusters (TerrainManager::farClusters). Block-local far
-// placements are grouped on a square grid; a square holding enough trees, most
-// of which match one cluster's text, becomes a single cluster impostor at the
-// trees' centroid, scaled by the square's tree count against the baked count
-// (so a stand keeps roughly its density). Trees of other kinds in that square,
-// and every tree of sparse or mixed squares, stay individual impostors.
-std::vector<TerrainObjectLayer::Placement> ClusterFarPlacements(
-    const std::vector<TerrainObjectLayer::Placement>& placements,
-    const std::vector<TerrainManager::FarCluster>& clusters, float size,
-    int minimum, Cell block)
-{
-    std::vector<std::string> matches;
-    for (const auto& cluster : clusters)
-        if (!cluster.match.empty() &&
-            std::find(matches.begin(), matches.end(), cluster.match) == matches.end())
-            matches.push_back(cluster.match);
-    std::map<std::pair<int64_t, int64_t>, std::vector<size_t>> squares;
-    for (size_t i = 0; i < placements.size(); ++i)
-        squares[{ static_cast<int64_t>(std::floor(placements[i].position.x / size)),
-            static_cast<int64_t>(std::floor(placements[i].position.z / size)) }].push_back(i);
-    std::vector<TerrainObjectLayer::Placement> result;
-    result.reserve(placements.size() / 4 + squares.size());
-    const auto matchOf = [&](const std::string& asset) -> int {
-        for (size_t m = 0; m < matches.size(); ++m)
-            if (asset.find(matches[m]) != std::string::npos) return static_cast<int>(m);
-        return -1;
-    };
-    for (const auto& [square, members] : squares)
-    {
-        std::vector<int> family(members.size());
-        std::vector<int> counts(matches.size(), 0);
-        for (size_t k = 0; k < members.size(); ++k)
-            if ((family[k] = matchOf(placements[members[k]].asset)) >= 0) ++counts[family[k]];
-        const auto best = std::max_element(counts.begin(), counts.end());
-        const int bestFamily = best == counts.end() ? -1 : static_cast<int>(best - counts.begin());
-        const int count = bestFamily < 0 ? 0 : *best;
-        // Mixed squares (no family above 70%) stay as individual trees.
-        if (count < minimum || count * 10 < static_cast<int>(members.size()) * 7)
-        {
-            for (size_t index : members) result.push_back(placements[index]);
-            continue;
-        }
-        std::vector<const TerrainManager::FarCluster*> candidates;
-        for (const auto& cluster : clusters)
-            if (cluster.match == matches[bestFamily]) candidates.push_back(&cluster);
-        uint64_t hash = (static_cast<uint64_t>(block.first) * 0x9e3779b97f4a7c15ull) ^
-            (static_cast<uint64_t>(block.second) * 0xc2b2ae3d27d4eb4full) ^
-            (static_cast<uint64_t>(square.first) * 0x165667b19e3779f9ull) ^
-            (static_cast<uint64_t>(square.second) * 0x27d4eb2f165667c5ull);
-        hash ^= hash >> 31; hash *= 0x94d049bb133111ebull; hash ^= hash >> 29;
-        const auto& cluster = *candidates[hash % candidates.size()];
-        glm::vec3 centroid(0.f);
-        for (size_t k = 0; k < members.size(); ++k)
-        {
-            if (family[k] == bestFamily) centroid += placements[members[k]].position;
-            else result.push_back(placements[members[k]]);
-        }
-        TerrainObjectLayer::Placement stand;
-        stand.asset = cluster.asset;
-        stand.position = centroid / static_cast<float>(count);
-        stand.normal = glm::vec3(0.f, 1.f, 0.f);
-        stand.yawDegrees = static_cast<float>((hash >> 16) % 3600u) * .1f;
-        stand.scale = std::clamp(std::sqrt(static_cast<float>(count) / cluster.trees), .85f, 1.2f);
-        result.push_back(std::move(stand));
-    }
-    return result;
-}
-
 // A far block's inputs for BuildFarBlockPlacements: each member cell's offset
-// in the block and its shared placements (FarObjectCell), and the clustering.
+// in the block and its shared placements (FarObjectCell).
 using BlockSources = std::vector<std::pair<glm::vec3,
     std::shared_ptr<const std::vector<TerrainObjectLayer::Placement>>>>;
-struct ClusterSettings
-{
-    bool trees = true;        // keep the single trees
-    bool clustered = false;   // make the forest clusters
-    std::vector<TerrainManager::FarCluster> clusters;
-    float size = 0.f;
-    int minimum = 1;
-    Cell block{};
-};
-
 // Thread-safe: reads only its arguments.
-// first: single trees, second: forest clusters (TerrainManager::FarBlockBuilt).
-std::pair<std::vector<TerrainObjectLayer::Placement>, std::vector<TerrainObjectLayer::Placement>>
-BuildFarBlockPlacements(const BlockSources& sources,
-    const std::set<std::string>& beyondCull, const ClusterSettings& settings)
+std::vector<TerrainObjectLayer::Placement> BuildFarBlockPlacements(const BlockSources& sources,
+    const std::set<std::string>& beyondCull)
 {
     size_t total = 0;
     for (const auto& [offset, placements] : sources) total += placements->size();
@@ -299,11 +219,7 @@ BuildFarBlockPlacements(const BlockSources& sources,
             placement.position += offset;
             placement.id = ++id;
         }
-    std::pair<std::vector<TerrainObjectLayer::Placement>, std::vector<TerrainObjectLayer::Placement>> built;
-    if (settings.clustered)
-        built.second = ClusterFarPlacements(result, settings.clusters, settings.size, settings.minimum, settings.block);
-    if (settings.trees) built.first = std::move(result);
-    return built;
+    return result;
 }
 }
 
@@ -311,22 +227,16 @@ void TerrainManager::RemoveFarBlockObjects(FarObjectBlock& block)
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
     if (scene && block.object) scene->RemoveObject(block.object);
-    if (scene && block.clusterObject) scene->RemoveObject(block.clusterObject);
-    block.object = block.clusterObject = nullptr;
-    block.layer = block.clusterLayer = nullptr;
+    block.object = nullptr;
+    block.layer = nullptr;
 }
 
 void TerrainManager::InstallFarBlockPlacements(FarObjectBlock& block,
     FarBlockBuilt built, const std::map<std::string, float>& cullDistances,
     const std::set<std::string>& beyondCull, uint64_t membership)
 {
-    // A form the block does not carry now: its object off, placements freed.
-    const auto install = [&](Engine::Core::Object* object, TerrainObjectLayer* layer,
-        std::vector<TerrainObjectLayer::Placement>& placements, bool wanted)
+    if (auto* layer = block.layer; block.object && layer)
     {
-        if (!object || !layer) return;
-        object->enabled = wanted;
-        if (!wanted && layer->placements.empty()) return;
         layer->objectLods.clear();
         for (const auto& [asset, distance] : cullDistances)
         {
@@ -335,11 +245,9 @@ void TerrainManager::InstallFarBlockPlacements(FarObjectBlock& block,
             lod.cullAfterLastLod = true;
             lod.finalLodCullDistance = distance;
         }
-        layer->placements = wanted ? std::move(placements) : std::vector<TerrainObjectLayer::Placement>();
+        layer->placements = std::move(built.trees);
         layer->MarkConfigurationDirty();
-    };
-    install(block.object, block.layer, built.trees, (block.forms & 1) != 0);
-    install(block.clusterObject, block.clusterLayer, built.clusters, (block.forms & 2) != 0);
+    }
     block.membership = membership;
     block.prepared = false;
 }
@@ -529,6 +437,30 @@ void TerrainManager::TrackTrees()
         }
         const Cell blockKey{floorDiv(cell.first, blockCells), floorDiv(cell.second, blockCells)};
         const auto block = m_farObjectBlocks.find(blockKey);
+        // Who holds the cell: a member of its far block, of a near block
+        // (2: prepared), and the handover value published for it (0-6, 7
+        // unlisted).
+        const bool farMember = block != m_farObjectBlocks.end() &&
+            std::find(block->second.members.begin(), block->second.members.end(), cell) != block->second.members.end();
+        int nearState = 0;
+        for (const auto& [nearKey, nearBlock] : m_nearObjectBlocks)
+            if (std::find(nearBlock.members.begin(), nearBlock.members.end(), cell) != nearBlock.members.end())
+                nearState = std::max(nearState, nearBlock.prepared ? 2 : 1);
+        int published = 7;
+        {
+            using Engine::Rendering::CellHandover;
+            const auto& table = CellHandover::Get();
+            const glm::dvec3 origin = Owner->transform.GetWorldPositionD();
+            const int dx = int(std::floor((origin.x + (cell.first + .5) * spanX - table.grid.x) * table.grid.z));
+            const int dz = int(std::floor((origin.z + (cell.second + .5) * spanZ - table.grid.y) * table.grid.z));
+            if (std::abs(dx) <= CellHandover::Radius && std::abs(dz) <= CellHandover::Radius)
+            {
+                const uint32_t index = uint32_t((dz + CellHandover::Radius) * CellHandover::Side + dx + CellHandover::Radius);
+                published = int(table.Value(index));
+            }
+        }
+        std::printf("[Track] f%llu t%zu far %d near %d p %d\n", static_cast<unsigned long long>(scene->GetFrameIndex()), i,
+            farMember ? 1 : 0, nearState, published);
         std::printf("[Track] f%llu t%zu d%.1f cell %d,%d loaded %d ready %d handover %s await %d covered %d block %s "
             "bands %.2f/%.2f/%.2f lods %.0f,%.0f\n",
             static_cast<unsigned long long>(scene->GetFrameIndex()), i, distance, cell.first, cell.second,
@@ -563,11 +495,7 @@ void TerrainManager::UpdateNearObjects()
             TerrainEvents::Log(scene->GetFrameIndex(), kind, 0, 0, -1);
         };
         for (auto& [key, block] : m_nearObjectBlocks) rebuild(block.layer, "debug_rebuild_near");
-        for (auto& [key, block] : m_farObjectBlocks)
-        {
-            rebuild(block.layer, "debug_rebuild_far");
-            rebuild(block.clusterLayer, "debug_rebuild_far");
-        }
+        for (auto& [key, block] : m_farObjectBlocks) rebuild(block.layer, "debug_rebuild_far");
     }
     TrackTrees();
     const int blockCells = m_editorStreaming ? 1 : ForcedNearObjectBlocks()
@@ -731,7 +659,7 @@ void TerrainManager::PublishCellHandover(int centerX, int centerY)
     std::vector<Entry> entries;
     for (const auto& [cell, started] : m_handoverStart)
         entries.push_back({cell, seconds > 0.f ? HandoverProgress(started) : 1.f, 0});
-    // Covered cells whose far block still draws them: hidden far impostors
+    // Covered cells whose far block still draws them: hidden far trees
     // (p = 1). Only while the cell is still covered (it leaves the grid when
     // it is handed back, and its block rebuilds with it at once).
     for (const auto& [cell, block] : m_handoverAwaitBlock)
@@ -739,7 +667,7 @@ void TerrainManager::PublishCellHandover(int centerX, int centerY)
     // Only cells within the loaded radius, where a handover will start once
     // they are ready: a loaded cell further out (the unload margin, or
     // uncovered while loaded) never starts one, and listing it at 0 hid its
-    // near objects for good, bushes and rocks with no far impostor included
+    // near objects for good, bushes and rocks with no far level included
     // (objects vanished, 2026-11-27). Unlisted, they draw.
     // And only cells a near block holds: otherwise no near object draws
     // there yet and there is nothing to hide (fewer entries: the list holds
@@ -765,6 +693,17 @@ void TerrainManager::PublishCellHandover(int centerX, int centerY)
     for (const Entry& entry : entries)
         if (!handover.Set(entry.cell.first - centerX, entry.cell.second - centerY, entry.progress)) ++outside;
     TerrainEvents::handoverDropped = outside;   // beyond the grid (a larger loaded radius + margin)
+    // ENGINE_HANDOVER_LOG=1 (diagnostic): the published grid each update.
+    static const bool handoverLog = std::getenv("ENGINE_HANDOVER_LOG") != nullptr;
+    if (handoverLog)
+    {
+        std::string line;
+        for (const Entry& entry : entries)
+            line += " " + std::to_string(entry.cell.first) + "," + std::to_string(entry.cell.second) + "=" +
+                std::to_string(int(std::lround(std::clamp(entry.progress, 0.f, 1.f) * 6.f))) + "r" + std::to_string(entry.rank);
+        std::printf("[Handover] f%llu center %d,%d grid %.1f,%.1f%s\n", static_cast<unsigned long long>(scene->GetFrameIndex()),
+            centerX, centerY, handover.grid.x, handover.grid.y, line.c_str());
+    }
 }
 
 TerrainManager::FarObjectStatus TerrainManager::GetFarObjectStatus() const
@@ -1032,7 +971,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     }
 
     // A loaded cell takes over from the far block only once its own object
-    // layers have built their instances; until then the far impostors stay,
+    // layers have built their instances; until then the far trees stay,
     // so trees never blink out while a cell streams in. Only loaded and
     // latched cells can change state, so only they are checked. Latching
     // keeps periodic source re-checks from rebuilding far blocks.
@@ -1081,10 +1020,10 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                 TerrainEvents::Log(scene->GetFrameIndex(), "handover_hold", cell.first, cell.second, cellDistance);
             continue;
         }
-        // Cross-fade from the far impostors first (CellHandover); the far
+        // Cross-fade from the far trees first (CellHandover); the far
         // block keeps the cell until the fade is done. Only within the loaded
         // radius: a cell kept by the unload margin is on its way out and stays
-        // with the far impostors (it finished its handover and unloaded a few
+        // with the far trees (it finished its handover and unloaded a few
         // frames later).
         if (handoverSeconds > 0.f && !m_handoverStart.count(cell) && !m_editorStreaming &&
             cellDistance > std::max(0, loadedRadius))
@@ -1113,7 +1052,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             TerrainEvents::Log(scene->GetFrameIndex(), "handover_abrupt", cell.first, cell.second, cellDistance);
         }
         // ENGINE_FAR_OBJECT_LOG=1: how close to the camera's cell a cell's own
-        // trees take over from the far impostors (in cells).
+        // trees take over from the far trees (in cells).
         static const bool takeoverLog = std::getenv("ENGINE_FAR_OBJECT_LOG") != nullptr;
         if (takeoverLog)
             std::printf("[FarObjects] takeover at %d cells\n",
@@ -1134,7 +1073,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     const int projectLayer = Engine::Rendering::DetailBudget::Get().FindLayerOrDefault(
         farObjectProjectLayer);
     double gatherMs = 0.0;
-    size_t clusteredRebuilds = 0, plainRebuilds = 0, rebuiltPlacements = 0, asyncRebuilds = 0, installedBuilds = 0;
+    size_t localRebuilds = 0, rebuiltPlacements = 0, asyncRebuilds = 0, installedBuilds = 0;
     // ENGINE_FAR_BLOCK_ASYNC=0 builds every block on the main thread (A/B runs).
     static const bool asyncBlockBuilds = [] {
         const char* value = std::getenv("ENGINE_FAR_BLOCK_ASYNC");
@@ -1174,24 +1113,10 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         // New data waits for the rest of the block; coverage and radius
         // changes apply at once so near and far never overlap or leave holes.
         if (outstanding && !urgent) return false;
-        // Blocks wholly beyond the cluster distance draw forest clusters.
+        // How far the block lies from the camera's cell, in cells.
         const int gapCells = std::max({0, key.first * blockCells - centerX,
             centerX - ((key.first + 1) * blockCells - 1), key.second * blockCells - centerY,
             centerY - ((key.second + 1) * blockCells - 1)});
-        // Which forms the block carries (FarObjectBlock::clusterLayer): single
-        // trees while part of it can be inside farClusterDistance plus the
-        // dissolve band (at most 12 % of the distance, InstanceLodFadeWidth),
-        // clusters while part can be beyond it less the band. The camera is
-        // somewhere in its cell, so both bounds are loose by a cell.
-        const bool clusters = !farClusters.empty() && farClusterDistance > 0.f;
-        const double cellSpan = std::min(spanX, spanZ);
-        const double nearLow = static_cast<double>(std::max(0, gapCells - 1)) * cellSpan;
-        const double farHigh = static_cast<double>(gapCells + blockCells + 1) * std::max(spanX, spanZ) * 1.4143;
-        const double bandMargin = farClusterDistance * .12 + 16.0;
-        const int forms = !clusters ? 1 : (nearLow < farClusterDistance + bandMargin ? 1 : 0) |
-            (farHigh > farClusterDistance - bandMargin ? 2 : 0);
-        const bool clustered = (forms & 2) != 0;
-        membership = (membership ^ (0x636c7573ull + static_cast<uint64_t>(forms))) * 1099511628211ull;
         // Assets with a cull distance (cliff pieces) leave blocks that lie
         // wholly beyond it, so those blocks carry no batches for them.
         std::map<std::string, float> cullDistances;
@@ -1229,15 +1154,6 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             DrainFarBlockBuild(block);   // superseded
         }
         if (block.object && block.membership == membership) return true;
-        // A form added or dropped: every placement of it is beyond its band
-        // then (nothing changes on screen); counted to keep an eye on it.
-        if (block.object && block.forms != forms)
-        {
-            ++TerrainEvents::farClusterFlips;
-            TerrainEvents::Log(scene->GetFrameIndex(), (forms & ~block.forms) ? "cluster_on" : "cluster_off",
-                key.first, key.second, gapCells);
-        }
-        block.forms = forms;
         if (!block.object)
         {
             block.object = scene->AddObject("Far objects " +
@@ -1251,7 +1167,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                 static_cast<double>(key.second) * blockCells * spanZ};
             block.layer = block.object->AddComponent<TerrainObjectLayer>();
             block.layer->layerName = "Far objects";
-            block.layer->handoverRole = 2;   // far impostors (CellHandover)
+            block.layer->handoverRole = 2;   // far trees (CellHandover)
             // Single-level chains: the far assets are already the last LOD.
             // Out to the far canopy distance when there is one: past it
             // the terrain's canopy (from these same placements) takes over.
@@ -1265,9 +1181,6 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             // Placements are only ever replaced below, then marked dirty.
             block.layer->placementsChangeOnlyWhenMarked = true;
         }
-        // The two forms as bands of one LOD switch at farClusterDistance.
-        block.layer->forcedLodBand = clusters && !farObjectMeshes ? 0 : -1;
-        block.layer->forcedLodDistance = farClusterDistance;
         // Whole chains (farObjectMeshes): the tree layer's switches and
         // height scaling, so a far tree changes level where a near one does.
         if (farObjectMeshes)
@@ -1285,38 +1198,9 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                 block.layer->lodHysteresis = source->lodHysteresis;
             }
         }
-        if (clustered && !block.clusterObject)
-        {
-            block.clusterObject = scene->AddObject("Far clusters " +
-                std::to_string(key.first) + "," + std::to_string(key.second));
-            block.clusterObject->runtimeOnly = true;
-            block.clusterObject->layer = projectLayer;
-            scene->MoveObject(block.clusterObject, Owner, Engine::Scene::Scene::ObjectPlacement::AsChild);
-            block.clusterObject->transform.position = block.object->transform.position;
-            block.clusterLayer = block.clusterObject->AddComponent<TerrainObjectLayer>();
-            block.clusterLayer->layerName = "Far clusters";
-            block.clusterLayer->handoverRole = 2;
-            block.clusterLayer->viewDistance = block.layer->viewDistance;
-            block.clusterLayer->lod1Distance = 100000.f;
-            block.clusterLayer->lod2Distance = 100000.f;
-            block.clusterLayer->shadowDistance = 0.f;
-            block.clusterLayer->placementsChangeOnlyWhenMarked = true;
-            block.clusterObject->enabled = false;
-        }
-        if (block.clusterLayer)
-        {
-            block.clusterLayer->forcedLodBand = 1;
-            block.clusterLayer->forcedLodDistance = farClusterDistance;
-            // Clusters lie beyond farClusterDistance: when the far casters
-            // stop before that (the view distance), they can never cast, so
-            // they leave the shadow view instead of being prepared and
-            // culled there every frame (+0.3 ms at 23 m/s).
-            const float casterReach = block.clusterLayer->viewDistance;
-            block.clusterLayer->farShadowDistance = casterReach <= farClusterDistance ? 0.f : casterReach;
-        }
         // The block's placements: its cells' (shared, read-only) placements
-        // moved into the block, then clustered past farClusterDistance. Copying
-        // ~17k placements and clustering took 5-8 ms of the main thread a
+        // moved into the block. Copying ~17k placements (and the clustering
+        // the far forest had then) took 5-8 ms of the main thread a
         // frame flying at 250 m/s (2026-11-26), so blocks away from the loaded
         // cells build on a worker and install when ready. Blocks next to them
         // build at once: a loaded cell's takeover must hide its far trees in
@@ -1328,8 +1212,6 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                 sources.push_back({glm::vec3(
                     static_cast<float>((cell.first - key.first * blockCells) * spanX), 0.f,
                     static_cast<float>((cell.second - key.second * blockCells) * spanZ)), shared});
-        const ClusterSettings clusterSettings{(forms & 1) != 0, clustered, farClusters,
-            std::clamp(farClusterSize, 4.f, 1000.f), std::max(1, farClusterMinimumTrees), key};
         // On the main thread only when a coverage change needs this frame
         // (m_farSyncBlocks); before handover fades every block next to the
         // loaded cells did (the camera's block rebuilt ~1 frame in 5 at 250 m/s).
@@ -1340,19 +1222,17 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             block.buildCullDistances = cullDistances;
             block.buildBeyondCull = beyondCull;
             block.build = std::async(std::launch::async,
-                [sources = std::move(sources), beyondCull, clusterSettings]() {
-                    auto forms = BuildFarBlockPlacements(sources, beyondCull, clusterSettings);
-                    return FarBlockBuilt{std::move(forms.first), std::move(forms.second)};
+                [sources = std::move(sources), beyondCull]() {
+                    return FarBlockBuilt{BuildFarBlockPlacements(sources, beyondCull)};
                 });
             ++asyncRebuilds;
             return true;
         }
         const auto gatherStart = std::chrono::steady_clock::now();
-        auto bothForms = BuildFarBlockPlacements(sources, beyondCull, clusterSettings);
-        FarBlockBuilt built{std::move(bothForms.first), std::move(bothForms.second)};
+        FarBlockBuilt built{BuildFarBlockPlacements(sources, beyondCull)};
         gatherMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gatherStart).count();
-        rebuiltPlacements += built.trees.size() + built.clusters.size();
-        if (clustered) ++clusteredRebuilds; else ++plainRebuilds;
+        rebuiltPlacements += built.trees.size();
+        ++localRebuilds;
         InstallFarBlockPlacements(block, std::move(built), cullDistances, beyondCull, membership);
         ++TerrainEvents::farBlockRebuilds;
         TerrainEvents::Log(scene->GetFrameIndex(), "far_block", key.first, key.second, gapCells);
@@ -1408,11 +1288,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         if (!block.prepared && block.layer)
         {
             ++unprepared;
-            // Both forms the block carries (a form it does not carry is off).
-            const bool treesReady = !(block.forms & 1) || block.layer->IsPrefabPreparationComplete(provider);
-            const bool clustersReady = !(block.forms & 2) || !block.clusterLayer ||
-                block.clusterLayer->IsPrefabPreparationComplete(provider);
-            if (treesReady && clustersReady) { block.prepared = true; ++latched; }
+            if (block.layer->IsPrefabPreparationComplete(provider)) { block.prepared = true; ++latched; }
         }
     for (auto it = m_handoverAwaitBlock.begin(); it != m_handoverAwaitBlock.end(); )
     {
@@ -1429,11 +1305,11 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         const double latchMs = std::chrono::duration<double, std::milli>(now - latchStart).count();
         if (std::chrono::duration<double, std::milli>(now - scanStart).count() > 5.0)
             std::printf("[FarObjects] scan %.1f, schedule %zu cells %.1f, covered %.1f, rebuild %zu blocks %.1f "
-                "(%zu plain + %zu clustered here, %zu placements %.1f ms; %zu to workers, %zu installed), latch %zu/%zu %.1f ms\n",
+                "(%zu here, %zu placements %.1f ms; %zu to workers, %zu installed), latch %zu/%zu %.1f ms\n",
                 std::chrono::duration<double, std::milli>(scheduleStart - scanStart).count(),
                 scheduledCells, std::chrono::duration<double, std::milli>(coveredStart - scheduleStart).count(),
                 std::chrono::duration<double, std::milli>(rebuildStart - coveredStart).count(),
-                dirtyCount, rebuildMs, plainRebuilds, clusteredRebuilds, rebuiltPlacements, gatherMs,
+                dirtyCount, rebuildMs, localRebuilds, rebuiltPlacements, gatherMs,
                 asyncRebuilds, installedBuilds, latched, unprepared, latchMs);
     }
 }

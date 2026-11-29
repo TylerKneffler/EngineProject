@@ -631,11 +631,19 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         throw std::runtime_error("Prepared draw count exceeds renderer index range");
     if(renderer.m_renderObjectSlotsRevision!=scene.GetStructureRevision())
     {
-        std::unordered_set<uintptr_t> owners,charts;
-        for(const auto& object:renderer.GetScene().GetObjects()) owners.insert(uintptr_t(object.get()));
-        for(auto* chart:renderer.m_frameSpatialManipulatorScratch) charts.insert(uintptr_t(chart));
+        // Sorted vectors, kept between frames: streaming changes the
+        // structure almost every frame, and hash sets of every scene object
+        // (one node each, ~9k) were ~2 % of the simulation thread (2026-11-28).
+        static thread_local std::vector<uintptr_t> owners, charts;
+        owners.clear(); charts.clear();
+        owners.reserve(renderer.GetScene().GetObjects().size());
+        for(const auto& object:renderer.GetScene().GetObjects()) owners.push_back(uintptr_t(object.get()));
+        for(auto* chart:renderer.m_frameSpatialManipulatorScratch) charts.push_back(uintptr_t(chart));
+        std::sort(owners.begin(),owners.end()); std::sort(charts.begin(),charts.end());
+        const auto has=[](const std::vector<uintptr_t>& sorted,uintptr_t value)
+        { return std::binary_search(sorted.begin(),sorted.end(),value); };
         for(auto it=renderer.m_renderObjectSlots.begin();it!=renderer.m_renderObjectSlots.end();)
-            if(!owners.count(std::get<0>(it->first)) || (std::get<2>(it->first) && !charts.count(std::get<2>(it->first))))
+            if(!has(owners,std::get<0>(it->first)) || (std::get<2>(it->first) && !has(charts,std::get<2>(it->first))))
             { renderer.m_freeRenderObjectSlots.push_back(it->second); it=renderer.m_renderObjectSlots.erase(it); }
             else ++it;
         renderer.m_renderObjectSlotsRevision=scene.GetStructureRevision();

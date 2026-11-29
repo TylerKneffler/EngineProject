@@ -297,6 +297,12 @@ void TerrainManager::ConfigureCellPhysics(Engine::Core::Object& object) const
     volume->lod1Distance = volumeLod1Distance;
     volume->lod2Distance = volumeLod2Distance;
     volume->lod3Distance = volumeLod3Distance;
+    volume->screenError = volumeScreenError;
+    // With distant tiles showing, a new cell waits for the swap that hands
+    // its ground over in one frame (4c); otherwise it draws once built.
+    volume->SetDrawn(!m_farEnabled || m_farShown.empty());
+    // One hierarchy: the quadtree draws the cell; its chunks are collision.
+    volume->collisionOnly = m_farEnabled;
     volume->fixedEdges = volumeFixedEdges;
     // Fixed edges: 4 x 4 chunks a cell, so the ring along the faces is a
     // quarter of the cell deep and the full-detail middle a quarter of it.
@@ -510,6 +516,7 @@ void TerrainManager::ApplyVolumeLevelDistances()
                 volume->lod1Distance = volumeLod1Distance;
                 volume->lod2Distance = volumeLod2Distance;
                 volume->lod3Distance = volumeLod3Distance;
+                volume->screenError = volumeScreenError;
                 if (volume->fixedEdges != volumeFixedEdges)
                 {
                     volume->fixedEdges = volumeFixedEdges;

@@ -354,8 +354,80 @@ struct LevelSteps
     bool fading = false;
     glm::dvec3 fadeEye{0.0};
     float fadeWidth = 1.f, fadeProgress = 1.f;
+    // Clock fallback: a still camera (the editor, standing in the game)
+    // finishes the fade over fadeSeconds; travel finishes it sooner. Travel
+    // alone left the editor's first fade open forever, which held every later
+    // step back: loaded terrain never showed (user, 2026-11-27).
+    std::chrono::steady_clock::time_point fadeStart{};
+    float fadeSeconds = 2.f;
 };
 std::map<const void*, LevelSteps> g_steps;   // by scene; main thread only
+int g_reviewLevel = -1;   // VolumeTerrain::SetReviewLevel
+// Pixels per radian of the camera at 1080 lines (screenError), from the
+// game camera's field of view; updated every VolumeTerrain::Update.
+float g_errorPixelsPerRadian = 935.f;
+
+// VolumeTerrain::screenError, or ENGINE_NEAR_SCREEN_ERROR (loaded chunks only)
+// or ENGINE_TERRAIN_SCREEN_ERROR over it (A/B).
+float ScreenErrorPixels(float property)
+{
+    static const float forced = [] {
+        for (const char* name : {"ENGINE_NEAR_SCREEN_ERROR", "ENGINE_TERRAIN_SCREEN_ERROR"})
+            if (const char* value = std::getenv(name); value && value[0]) return static_cast<float>(std::atof(value));
+        return -1.f; }();
+    return forced >= 0.f ? forced : property;
+}
+
+// Per level, the largest height gap (metres) between a chunk's surface as
+// that level samples it (every 2nd, 4th, 8th sample) and at full detail: the
+// topmost air-to-ground crossing in each column within the chunk's height,
+// coarse columns interpolated to the fine ones. Coarser levels count at
+// least their finer level's, so a level choice is monotonic in distance.
+std::array<float, LevelCount> ChunkLevelErrors(const TerrainVolume& volume, const glm::ivec3& first, int cells)
+{
+    std::array<float, LevelCount> errors{};
+    const auto crossing = [&](int x, int z, int step) {
+        float above = volume.At(x, first.y + cells + step, z);
+        for (int y = first.y + cells; y >= first.y; y -= step)
+        {
+            const float here = volume.At(x, y, z);
+            if (above < 0.f && here >= 0.f) return float(y) + float(step) * (here / (here - above));
+            above = here;
+        }
+        return std::numeric_limits<float>::quiet_NaN();
+    };
+    const int side = cells + 1;
+    std::vector<float> fine(size_t(side) * side);
+    for (int z = 0; z < side; ++z)
+        for (int x = 0; x < side; ++x)
+            fine[size_t(z) * side + x] = crossing(first.x + x, first.z + z, 1);
+    for (int level = 1; level < LevelCount; ++level)
+    {
+        const int step = 1 << level;
+        if (step > cells) { errors[level] = errors[level - 1]; continue; }
+        const int coarseSide = cells / step + 1;
+        std::vector<float> coarse(size_t(coarseSide) * coarseSide);
+        for (int z = 0; z < coarseSide; ++z)
+            for (int x = 0; x < coarseSide; ++x)
+                coarse[size_t(z) * coarseSide + x] = crossing(first.x + x * step, first.z + z * step, step);
+        float worst = 0.f;
+        for (int z = 0; z < side; ++z)
+            for (int x = 0; x < side; ++x)
+            {
+                const float h = fine[size_t(z) * side + x];
+                if (std::isnan(h)) continue;
+                const int cx = std::min(x / step, coarseSide - 2), cz = std::min(z / step, coarseSide - 2);
+                const float u = float(x - cx * step) / float(step), v = float(z - cz * step) / float(step);
+                const float c00 = coarse[size_t(cz) * coarseSide + cx], c10 = coarse[size_t(cz) * coarseSide + cx + 1];
+                const float c01 = coarse[size_t(cz + 1) * coarseSide + cx], c11 = coarse[size_t(cz + 1) * coarseSide + cx + 1];
+                if (std::isnan(c00) || std::isnan(c10) || std::isnan(c01) || std::isnan(c11)) continue;
+                const float hc = (c00 * (1.f - u) + c10 * u) * (1.f - v) + (c01 * (1.f - u) + c11 * u) * v;
+                worst = std::max(worst, std::abs(hc - h));
+            }
+        errors[level] = std::max(errors[level - 1], worst * volume.spacing);
+    }
+    return errors;
+}
 
 void Advance(LevelSteps& steps, uint64_t frame, const glm::dvec3& eye, float stepMetres)
 {
@@ -371,7 +443,10 @@ void Advance(LevelSteps& steps, uint64_t frame, const glm::dvec3& eye, float ste
     }
     if (steps.fading)
     {
-        steps.fadeProgress = std::min(1.f, float(glm::length(eye - steps.fadeEye)) / std::max(steps.fadeWidth, 1.e-3f));
+        const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - steps.fadeStart).count();
+        steps.fadeProgress = std::min(1.f, std::max(
+            float(glm::length(eye - steps.fadeEye)) / std::max(steps.fadeWidth, 1.e-3f),
+            steps.fadeSeconds > 0.f ? elapsed / steps.fadeSeconds : 1.f));
         if (steps.fadeProgress >= 1.f) steps.fading = false;
         // Every volume ends this fade this frame (its chunks see progress 1)
         // before the next step may swap: a swap on the same frame restarted
@@ -405,7 +480,9 @@ void Advance(LevelSteps& steps, uint64_t frame, const glm::dvec3& eye, float ste
         const float fraction = scene ? std::clamp(scene->settings.lodTransitionFraction, 0.f, 1.f) : .12f;
         const float seconds = scene ? std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
         steps.fadeWidth = std::max({2.f, first->lod1Distance * fraction, TerrainEvents::cameraSpeed.load() * seconds});
+        steps.fadeSeconds = 4.f * seconds;
     }
+    steps.fadeStart = std::chrono::steady_clock::now();
     steps.fadeEye = eye;
     steps.fadeProgress = 0.f;
     steps.fading = true;
@@ -476,6 +553,14 @@ void VolumeTerrain::ReleaseChunks()
         }
         list->clear();
     }
+}
+
+bool VolumeTerrain::ChunksReady() const
+{
+    if (!m_volume) return !fromTerrain;   // a cell still building its volume
+    for (const auto& chunk : m_chunks)
+        if (chunk.wanted != chunk.shown || chunk.meshing) return false;
+    return true;
 }
 
 void VolumeTerrain::DropChunk(Chunk& chunk)
@@ -645,6 +730,17 @@ void VolumeTerrain::InstallVolume()
             }
     m_keysStep = 0;
     m_preparedStep = 0;
+    // Each chunk's level errors (screenError), measured on a worker; until
+    // then the chunks keep the distance (or fixed) levels.
+    std::vector<glm::ivec3> firsts;
+    firsts.reserve(m_chunks.size());
+    for (const auto& chunk : m_chunks) firsts.push_back(m_volume->interiorFirst + chunk.index * cells);
+    m_errorJob = std::async(std::launch::async, [volume = m_volume, firsts = std::move(firsts), cells] {
+        std::vector<std::array<float, 4>> errors;
+        errors.reserve(firsts.size());
+        for (const auto& first : firsts) errors.push_back(ChunkLevelErrors(*volume, first, cells));
+        return errors;
+    });
     Register();
 }
 
@@ -676,6 +772,15 @@ glm::dvec3 VolumeTerrain::Anchor() const
 
 int VolumeTerrain::LevelAt(const glm::ivec3& world, const glm::dvec3& camera) const
 {
+    if (collisionOnly)
+    {
+        const double size = std::clamp(chunkCells, 4, 256) * static_cast<double>(m_volume->spacing);
+        const glm::dvec3 low = Anchor() + glm::dvec3(world) * size;
+        const glm::dvec3 outside = glm::max(glm::max(low - camera, camera - (low + size)), glm::dvec3(0.0));
+        const auto* chunk = FindChunk(world);
+        const double reach = collisionDistance * (chunk && chunk->shown.level == 0 ? 1.5 : 1.0);
+        return glm::length(outside) <= reach ? 0 : -1;
+    }
     if (fixedEdges)
     {
         const glm::ivec3 grid = ChunkGrid();
@@ -683,7 +788,10 @@ int VolumeTerrain::LevelAt(const glm::ivec3& world, const glm::dvec3& camera) co
         const int lx = world.x - cellX * grid.x, lz = world.z - cellZ * grid.z;
         const bool ring = lx == 0 || lz == 0 || lx == grid.x - 1 || lz == grid.z - 1;
         const int border = BorderLevel();
-        return ring && border >= 0 ? border : 0;
+        if (ring && border >= 0) return border;
+        if (g_reviewLevel < 0)
+            if (const int level = ErrorLevel(world, camera); level >= 0) return level;
+        return std::max(g_reviewLevel, 0);
     }
     const double size = std::clamp(chunkCells, 4, 256) * static_cast<double>(m_volume->spacing);
     const glm::dvec3 low = Anchor() + glm::dvec3(world) * size;
@@ -706,6 +814,9 @@ int VolumeTerrain::LevelAt(const glm::ivec3& world, const glm::dvec3& camera) co
     int level = levelWithin(1.0);
     if (const auto* chunk = FindChunk(world); chunk && chunk->shown.level >= 0)
         level = std::clamp(chunk->shown.level, levelWithin(1.1), levelWithin(0.9));
+    if (level < LevelCount)
+        if (const int shaped = ErrorLevel(world, camera); shaped >= 0) level = shaped;
+    if (g_reviewLevel >= 0 && level < LevelCount) level = g_reviewLevel;
     if (level >= LevelCount) return -1;
     // A chunk on the border with distant terrain (a neighbouring cell that is
     // not loaded) meshes at the distant nodes' spacing (a one-cell node:
@@ -714,6 +825,64 @@ int VolumeTerrain::LevelAt(const glm::ivec3& world, const glm::dvec3& camera) co
     // (MeshSurfaceNets snaps them onto the face from the face's own crossings).
     const int border = BorderLevel();
     return border >= 0 && BordersDistant(world) ? border : level;
+}
+
+void VolumeTerrain::PaintVertices(std::vector<Mesh::Vertex>& vertices, const Paint& paint,
+    int steepLayer, float start, float end, const RockSlice& rock)
+{
+    ApplyPaintWeights(vertices, paint, steepLayer, start, end, rock);
+}
+
+void VolumeTerrain::SetDrawn(bool drawn)
+{
+    if (drawn == m_drawn) return;
+    m_drawn = drawn;
+    for (auto& chunk : m_chunks)
+        if (chunk.object && chunk.mesh && chunk.shown.level >= 0) chunk.object->enabled = drawn;
+}
+
+bool VolumeTerrain::IsRingChunk(const glm::ivec3& world) const
+{
+    const glm::ivec3 grid = ChunkGrid();
+    if (grid.x <= 0 || grid.z <= 0) return false;
+    const int lx = world.x - cellX * grid.x, lz = world.z - cellZ * grid.z;
+    return lx == 0 || lz == 0 || lx == grid.x - 1 || lz == grid.z - 1;
+}
+
+int VolumeTerrain::ErrorLevel(const glm::ivec3& world, const glm::dvec3& camera) const
+{
+    const float threshold = ScreenErrorPixels(screenError);
+    if (threshold <= 0.f || !m_volume) return -1;
+    const Chunk* chunk = FindChunk(world);
+    if (!chunk || !chunk->errorReady) return -1;
+    const double size = std::clamp(chunkCells, 4, 256) * static_cast<double>(m_volume->spacing);
+    const glm::dvec3 low = Anchor() + glm::dvec3(world) * size;
+    const glm::dvec3 outside = glm::max(glm::max(low - camera, camera - (low + size)), glm::dvec3(0.0));
+    const double distance = glm::length(outside);
+    // Full detail near the camera (collision, paint): lod1Distance.
+    if (distance <= lod1Distance) return 0;
+    // The coarsest level whose error projects within threshold * scale.
+    const auto levelFor = [&](double scale) {
+        for (int level = LevelCount - 1; level > 0; --level)
+            if (double(chunk->error[size_t(level)]) * g_errorPixelsPerRadian <= threshold * scale * distance)
+                return level;
+        return 0;
+    };
+    int level = levelFor(1.0);
+    // Hysteresis as the distance bounds': finer only 10 % inside, coarser 10 % past.
+    if (chunk->shown.level >= 0) level = std::clamp(chunk->shown.level, levelFor(0.9), levelFor(1.1));
+    return level;
+}
+
+float VolumeTerrain::ErrorMorphDistance(const Chunk& chunk, int level) const
+{
+    const float threshold = ScreenErrorPixels(screenError);
+    if (threshold <= 0.f || !chunk.errorReady || level < 0 || level + 1 >= LevelCount) return 0.f;
+    if (fixedEdges && IsRingChunk(chunk.world)) return 0.f;
+    // Where the next level's error projects to the threshold (it turns
+    // coarser 10 % past it); the vertices meet that surface by 0.88 of it.
+    const float switchAt = chunk.error[size_t(level + 1)] * g_errorPixelsPerRadian / threshold * 1.1f;
+    return std::max(switchAt, lod1Distance);
 }
 
 const VolumeTerrain::Chunk* VolumeTerrain::FindChunk(const glm::ivec3& world) const
@@ -840,6 +1009,14 @@ void VolumeTerrain::ChooseKeys(const glm::dvec3& camera)
     }
 }
 
+// SceneSettings::terrainSeamlessSwaps; ENGINE_TERRAIN_SEAMLESS_SWAPS=0/1 overrides.
+static bool TerrainSeamlessSwaps(const Engine::Scene::Scene& scene)
+{
+    static const char* overrideValue = std::getenv("ENGINE_TERRAIN_SEAMLESS_SWAPS");
+    if (overrideValue && overrideValue[0]) return overrideValue[0] != '0';
+    return scene.settings.terrainSeamlessSwaps;
+}
+
 void VolumeTerrain::SwapIn(const glm::vec3& eye)
 {
     using SwapClock = std::chrono::steady_clock;
@@ -908,7 +1085,14 @@ void VolumeTerrain::SwapIn(const glm::vec3& eye)
         if (auto replaced = chunk.mesh->TakeRuntimeLod(slot))
             g_retiredMeshes[scene].meshes.push_back(std::move(replaced));
         chunk.mesh->StoreRuntimeLod(slot, std::move(geometry));
-        if (fade && chunk.mesh->BeginRuntimeLodCrossfade(slot))
+        // Seamless (SceneSettings::terrainSeamlessSwaps): the new level,
+        // built and installed, replaces the old one in this frame (every
+        // chunk of the step swaps here together); the old one goes to the
+        // retired queue, released once the frames in flight are done. Its
+        // vertices meet the coarser surface near the switch (geomorph), so
+        // the swap is between matching shapes.
+        const bool seamless = TerrainSeamlessSwaps(*scene);
+        if (fade && !seamless && chunk.mesh->BeginRuntimeLodCrossfade(slot))
         {
             chunk.fading = true;
             chunk.fadeStep = g_steps[scene].shown;
@@ -918,10 +1102,13 @@ void VolumeTerrain::SwapIn(const glm::vec3& eye)
         {
             chunk.mesh->SelectRuntimeLod(slot);
             chunk.fading = false;
+            if (fade && seamless)
+                if (auto replaced = chunk.mesh->TakeRuntimeLod(1 - slot))
+                    g_retiredMeshes[scene].meshes.push_back(std::move(replaced));
         }
         chunk.slot = slot;
         storeMs += std::chrono::duration<double, std::milli>(SwapClock::now() - storeStart).count();
-        chunk.object->enabled = true;
+        chunk.object->enabled = m_drawn;
         chunk.shown = chunk.wanted;
         if (auto* appearance = chunk.object->GetComponent<TerrainBatchAppearance>())
             appearance->debugLevel = chunk.shown.level;
@@ -997,6 +1184,16 @@ void VolumeTerrain::InstallBuilt(Built& built, Engine::Graphics::IGraphicsProvid
 
 void VolumeTerrain::AdvanceEditorFrame() { ++g_editorFrame; }
 
+void VolumeTerrain::SetReviewLevel(int level)
+{
+    level = level < 0 ? -1 : std::min(level, LevelCount - 1);
+    if (level == g_reviewLevel) return;
+    g_reviewLevel = level;
+    for (auto& [scene, steps] : g_steps) steps.dirty = true;
+}
+
+int VolumeTerrain::ReviewLevel() { return g_reviewLevel; }
+
 void VolumeTerrain::Update()
 {
     using UpdateClock = std::chrono::steady_clock;
@@ -1056,6 +1253,21 @@ void VolumeTerrain::Update()
         m_editorTick = now;
     }
 
+    {
+        float fov = 60.f;
+        if (scene->HasStarted())
+            if (auto* camera = scene->FindGameCamera()) fov = camera->fov;
+        g_errorPixelsPerRadian = 1080.f / (2.f * std::tan(glm::radians(std::clamp(fov, 1.f, 170.f)) * .5f));
+    }
+    if (m_errorJob.valid() && m_errorJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+        auto errors = m_errorJob.get();
+        if (errors.size() == m_chunks.size())
+        {
+            for (size_t i = 0; i < errors.size(); ++i) { m_chunks[i].error = errors[i]; m_chunks[i].errorReady = true; }
+            if (ScreenErrorPixels(screenError) > 0.f) g_steps[scene].dirty = true;   // choose levels again
+        }
+    }
     auto& steps = g_steps[scene];
     Advance(steps, FrameOf(*scene), eyeWorld, lodStepMetres);
     ReleaseRetiredMeshes(scene, FrameOf(*scene));
@@ -1146,7 +1358,12 @@ void VolumeTerrain::Update()
         seams.cellSamples = glm::ivec2(m_volume->InteriorCells().x, m_volume->InteriorCells().z);
         // Edges toward cells that are not loaded end on distant terrain:
         // skirted, as the distant nodes' own edges are (TerrainManagerFarVolume).
+        // Vertical (in the cell's border plane): along the normals a slope's
+        // skirt reached sideways under the neighbour's coarser distant
+        // surface and poked up through it, flickering against it (user,
+        // 2026-11-28).
         seams.skirt = 2.f * m_volume->spacing * float(stride) + 2.f;
+        seams.skirtVertical = true;
         auto cellVolumes = m_cellVolumes;   // held by the job
         const float start = steepStart, end = steepEnd, extent = m_extent;
         const bool weights = !m_layerMaterials.empty();
@@ -1164,9 +1381,10 @@ void VolumeTerrain::Update()
             return !(value && value[0] == '0'); }();
         const float levelBounds[LevelCount] = {lod1Distance, lod2Distance, lod3Distance, drawDistance};
         // Fixed edges: levels never change, so nothing to morph toward.
-        const bool morphs = geomorph && !fixedEdges && key.level >= 0 && key.level + 1 < LevelCount &&
-            !(BorderLevel() >= 0 && BordersDistant(chunk.world));
-        const float morphDistance = morphs ? levelBounds[key.level] : 0.f;
+        const float errorMorph = ErrorMorphDistance(chunk, key.level);
+        const bool morphs = geomorph && (!fixedEdges || errorMorph > 0.f) && key.level >= 0 &&
+            key.level + 1 < LevelCount && !(BorderLevel() >= 0 && BordersDistant(chunk.world));
+        const float morphDistance = !morphs ? 0.f : errorMorph > 0.f ? errorMorph : levelBounds[key.level];
         chunk.job = std::async(std::launch::async,
             [volume = m_volume, paint = m_paint, first, span, stride, seams, key, start, end, extent,
              weights, steep, rock, cellVolumes, bufferFactory, workerBuffer, cells, morphDistance]() mutable
@@ -1272,15 +1490,24 @@ void VolumeTerrain::Update()
     {
         // All volumes of a frame together.
         static std::map<const void*, std::tuple<uint64_t, double, int>> frames;
+        static std::map<const void*, size_t> s_logColliders, s_logMeshed;
         auto& [frame, sum, count] = frames[scene];
         if (frame != scene->GetFrameIndex())
         {
             if (sum > 3.0)
                 std::printf("[VolumeTerrain] frame %llu all volumes %.1f ms over %d updates\n",
                     static_cast<unsigned long long>(frame), sum, count);
+            // Every 600 frames: colliders and meshed chunks over all volumes
+            // (collisionOnly keeps level 0 near the camera only).
+            if (frame % 600 == 0)
+                std::printf("[VolumeTerrain] frame %llu colliders %zu, chunks with a mesh %zu\n",
+                    static_cast<unsigned long long>(frame), s_logColliders[scene], s_logMeshed[scene]);
+            s_logColliders[scene] = s_logMeshed[scene] = 0;
             frame = scene->GetFrameIndex(); sum = 0.0; count = 0;
         }
         sum += totalMs; ++count;
+        s_logColliders[scene] += m_stats.colliders;
+        for (const auto& chunk : m_chunks) s_logMeshed[scene] += chunk.shown.level >= 0 && chunk.mesh;
     }
     if (logSlow && totalMs > 1.0 && Owner)
         std::printf("[VolumeTerrain] %s frame %llu update %.1f ms: install %.1f, swap %.1f, collision %.1f (%d built), arrivals %.1f, uploads %.1f, keys %.1f, launch %.1f (%d jobs)\n",

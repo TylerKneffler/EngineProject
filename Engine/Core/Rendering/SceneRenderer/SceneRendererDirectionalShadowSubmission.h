@@ -44,11 +44,23 @@ struct DirectionalShadowSubmissionContext
         glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f) };
     bool farRegionRefresh = false;
     glm::uvec4 farRegionPixels{ 0u };
+    // The pass committed the cascade cache already (parallel recording does
+    // it at the split, before the camera pass reads it); Submit does not.
+    bool cascadeCacheCommitted = false;
 };
 
 class SceneRendererDirectionalShadowSubmission
 {
 public:
     static void Submit(DirectionalShadowSubmissionContext& submission);
+    // Records this frame's cascades as the cached atlas tiles the camera
+    // pass samples (SceneRendererShadows::PrepareDirectionalShadowCascades
+    // reads them). Every value is known once the cascades are prepared.
+    static void CommitCascadeCache(SceneRenderer& renderer,
+        const Engine::Model::GraphicsQualityValues& quality, uint32_t atlasResolution,
+        const SceneRendererShadows::ShadowCascadeSet& cascades, uint32_t cascadeCount,
+        const std::array<uint8_t, 4>& dirtyMask,
+        const Engine::Model::RealtimeShadowSelection& shadowSelection,
+        const glm::vec3& cameraPosition, bool farRegionRefresh);
 };
 }

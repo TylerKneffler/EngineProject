@@ -1,6 +1,7 @@
 #include "Object.h"
 
 #include "Core/Scene/Scene.h"
+#include "Core/Components/Script.h"
 
 namespace
 {
@@ -144,8 +145,12 @@ void Object::Update()
 {
     AssertSceneOwner();
     if (!IsEnabledInHierarchy()) return;
+    // Components that wait for the world (the player, cameras) skip their
+    // Update while the scene holds them (Scene::UpdateWorldReadyGate).
+    const Engine::Scene::Scene* scene = GetScene();
+    const bool scriptsHeld = scene && scene->ScriptsHeld();
     for (Component* comp : Components)
-        if (comp && comp->RequiresUpdate())
+        if (comp && comp->RequiresUpdate() && !(scriptsHeld && comp->WaitsForWorld()))
         {
             comp->Update();
             comp->PublishUpdateOnOwner();

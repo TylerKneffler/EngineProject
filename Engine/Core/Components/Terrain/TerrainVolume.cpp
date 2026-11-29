@@ -161,7 +161,7 @@ namespace
 // vertices' normals, so a sheet that ends meets whatever continues it
 // (a coarser block, a distant terrain node) without a gap.
 void AddSkirts(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices, float skirt,
-    const std::function<bool(const Mesh::Vertex&)>& open)
+    const std::function<bool(const Mesh::Vertex&)>& open, bool vertical = false)
 {
     if (skirt <= 0.f || indices.empty()) return;
     std::unordered_map<uint64_t, int> uses;
@@ -175,7 +175,8 @@ void AddSkirts(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indic
     {
         if (const auto found = lowered.find(index); found != lowered.end()) return found->second;
         Mesh::Vertex vertex = vertices[index];
-        for (int axis = 0; axis < 3; ++axis) vertex.pos[axis] -= vertex.normal[axis] * skirt;
+        if (vertical) vertex.pos[1] -= skirt;
+        else for (int axis = 0; axis < 3; ++axis) vertex.pos[axis] -= vertex.normal[axis] * skirt;
         const uint32_t added = static_cast<uint32_t>(vertices.size());
         vertices.push_back(vertex);
         lowered.emplace(index, added);
@@ -669,7 +670,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             AddSkirts(vertices, indices, seams.skirt, [&](const Mesh::Vertex& v) {
                 return (lowX && v.pos[0] < low.x + metres) || (highX && v.pos[0] > high.x - metres) ||
                     (lowZ && v.pos[2] < low.z + metres) || (highZ && v.pos[2] > high.z - metres);
-            });
+            }, seams.skirtVertical);
         }
     }
 }

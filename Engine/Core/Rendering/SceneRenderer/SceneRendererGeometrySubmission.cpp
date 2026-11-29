@@ -49,6 +49,15 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
         ? draw.shadowIndexCount : draw.indexCount;
 
     uint32_t selectedInstance = UINT32_MAX;
+    // An instanced mesh's slices (and selection buffer) are rebuilt by
+    // whichever pass draws it first after a change; with parallel recording
+    // the shadow pass on a worker and the camera pass could clear, grow and
+    // read the same list at once, and a pass bound another range's instance
+    // buffer: bushes cast giant shadows with nothing above them (user,
+    // 2026-11-28). One pass at a time, through the binds and draws below.
+    std::unique_lock<std::recursive_mutex> instanceLock;
+    if (geometryMesh && geometryMesh->IsInstanced())
+        instanceLock = m_renderer.LockRecordingShared();
     if (geometryMesh && geometryMesh->IsInstanced())
     {
         auto& instances = *geometryMesh->GetInstanceData();
@@ -63,8 +72,10 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
                 instances.editorSelectionPlacementId != selectedPlacementId)
             {
                 if (instances.editorSelectionBuffer)
-                    m_renderer.m_persistentInstances.Retire(
-                        std::move(instances.editorSelectionBuffer));
+                {
+                    auto retireLock=m_renderer.LockRecordingShared();
+                    m_renderer.m_persistentInstances.Retire(std::move(instances.editorSelectionBuffer));
+                }
                 instances.editorSelectionBuffer =
                     m_renderer.m_graphicsProvider->GetBufferFactory()->
                         CreateStaticShaderResource(
@@ -78,7 +89,10 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
         if (instances.slicesRevision != instances.revision)
         {
             for (auto& slice : instances.slices)
+            {
+                auto retireLock=m_renderer.LockRecordingShared();
                 m_renderer.m_persistentInstances.Retire(std::move(slice.buffer));
+            }
             instances.slices.clear();
             instances.slicesRevision = instances.revision;
         }
@@ -95,8 +109,8 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
                         sizeof(Engine::Components::Mesh::InstanceTransform),
                     instances.transforms.data() + range.firstInstance,
                     sizeof(Engine::Components::Mesh::InstanceTransform));
-            ++m_renderer.m_lastRenderCpuTimings.instances.allocations;
-            m_renderer.m_lastRenderCpuTimings.instances.fallbackBytes +=
+            ++m_renderer.PassTimings().instances.allocations;
+            m_renderer.PassTimings().instances.fallbackBytes +=
                 slice.buffer->GetSize();
             instances.slices.push_back(std::move(slice));
         }

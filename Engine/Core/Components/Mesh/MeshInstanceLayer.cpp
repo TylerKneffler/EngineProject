@@ -295,7 +295,9 @@ std::vector<std::string> MeshInstanceLayer::ResolveLodPaths(
     if (mainPart.empty()) mainPart.push_back(base);
     else if (!SameAsset(mainPart.front(), base)) mainPart.insert(mainPart.begin(), base);
     if (mainPart.size() > 3)
-        mainPart = {mainPart.front(), mainPart[1], mainPart.back()};
+        // The last of a longer chain is a far-only level (a tree's far crown,
+        // TerrainPrefabInstances.cpp): near draws end with the one before it.
+        mainPart = {mainPart.front(), mainPart[1], mainPart[mainPart.size() - 2]};
     paths = std::move(mainPart);
     for (const auto& part : profile.parts)
     {

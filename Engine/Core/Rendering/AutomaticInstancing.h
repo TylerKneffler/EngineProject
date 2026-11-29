@@ -20,7 +20,13 @@ struct InstanceCullConstants
     glm::vec4 cameraPosition{0};
     glm::uvec4 counts{0};
     glm::ivec4 selection{-1,0,0,0};
+    // x: occlusion margin (metres): how far the camera has moved since the
+    // GPU depth pyramid's frame; each placement's box grows by it before the
+    // occlusion test (InstanceCull.hlsl IsBoxOccluded). 128 bytes in all:
+    // the compute root constants and Vulkan's minimum push-constant size.
+    glm::vec4 occlusion{0};
 };
+static_assert(sizeof(InstanceCullConstants) == 128, "InstanceCull.hlsl CullConstants");
 class AutomaticInstanceCache
 {
 public:

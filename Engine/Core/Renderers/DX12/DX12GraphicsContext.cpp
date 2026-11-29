@@ -544,6 +544,20 @@ void D3D12GraphicsContext::SetComputeWriteBuffer(
         native->GetGPUVirtualAddress());
 }
 
+void D3D12GraphicsContext::SetComputeWriteBuffer1(
+    const Engine::Graphics::IGraphicsBuffer* buffer)
+{
+    auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
+        const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
+    if (!m_cmdList || !native || native->GetUsage() !=
+        Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer) return;
+    RetainBuffer(native->GetResource());
+    TransitionComputeBuffer(m_cmdList, native,
+        D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    m_cmdList->SetComputeRootUnorderedAccessView(5,
+        native->GetGPUVirtualAddress());
+}
+
 void D3D12GraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
 {
     if (m_cmdList && x && y && z) m_cmdList->Dispatch(x, y, z);
@@ -710,6 +724,128 @@ void D3D12GraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* des
     m_cmdList->CopyTextureRegion(&target, 0, 0, 0, &source, &box);
     std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
     m_cmdList->ResourceBarrier(1, &barrier);
+}
+
+namespace
+{
+// The scene ID target (BeginSceneIdPass): one R32_UINT texture the size of
+// the scene depth, resting in RENDER_TARGET. One per device; a resize
+// keeps the old texture alive (frames in flight may still use it).
+struct SceneIdTarget
+{
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    Microsoft::WRL::ComPtr<ID3D12Resource> texture;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtvHeap;
+    UINT64 width = 0;
+    UINT height = 0;
+    std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> retired;
+};
+
+SceneIdTarget* AcquireSceneIdTarget(ID3D12Device* device, UINT64 width, UINT height)
+{
+    static std::mutex mutex;
+    static SceneIdTarget target;
+    std::lock_guard lock(mutex);
+    if (target.device.Get() != device)
+        target = SceneIdTarget{ device };
+    if (target.texture && target.width == width && target.height == height)
+        return &target;
+    if (target.texture)
+        target.retired.push_back(std::move(target.texture));
+    if (!target.rtvHeap)
+    {
+        D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
+        heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        heapDesc.NumDescriptors = 1;
+        if (FAILED(device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&target.rtvHeap))))
+            return nullptr;
+    }
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = width;
+    desc.Height = height;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_R32_UINT;
+    desc.SampleDesc.Count = 1;
+    desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    D3D12_CLEAR_VALUE clear{};
+    clear.Format = DXGI_FORMAT_R32_UINT;
+    if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
+            D3D12_RESOURCE_STATE_RENDER_TARGET, &clear, IID_PPV_ARGS(&target.texture))))
+        return nullptr;
+    device->CreateRenderTargetView(target.texture.Get(), nullptr,
+        target.rtvHeap->GetCPUDescriptorHandleForHeapStart());
+    target.width = width;
+    target.height = height;
+    return &target;
+}
+}
+
+bool D3D12GraphicsContext::BeginSceneIdPass()
+{
+    if (!m_cmdList || !m_sceneDepth || !m_sceneDsv.ptr || m_activeDepthTarget ||
+        m_activeColorCount || m_sceneIdTexture)
+        return false;
+    const D3D12_RESOURCE_DESC depthDesc = m_sceneDepth->GetDesc();
+    if (depthDesc.SampleDesc.Count != 1u) return false;
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_cmdList->GetDevice(IID_PPV_ARGS(&device)))) return false;
+    auto* target = AcquireSceneIdTarget(device.Get(), depthDesc.Width, depthDesc.Height);
+    if (!target) return false;
+    RetainBuffer(target->texture.Get());
+    const auto rtv = target->rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    const float zero[4] = { 0.f, 0.f, 0.f, 0.f };
+    m_cmdList->ClearRenderTargetView(rtv, zero, 0, nullptr);
+    m_cmdList->OMSetRenderTargets(1, &rtv, FALSE, &m_sceneDsv);
+    m_sceneIdTexture = target->texture.Get();
+    return true;
+}
+
+bool D3D12GraphicsContext::EndSceneIdPass(Engine::Graphics::IGraphicsBuffer* destination,
+    uint32_t width, uint32_t height)
+{
+    if (!m_cmdList || !m_sceneIdTexture) return false;
+    ID3D12Resource* texture = std::exchange(m_sceneIdTexture, nullptr);
+    bool copied = false;
+    auto* native = dynamic_cast<D3D12GraphicsBuffer*>(destination);
+    const D3D12_RESOURCE_DESC desc = texture->GetDesc();
+    width = std::min<uint32_t>(width, static_cast<uint32_t>(desc.Width));
+    height = std::min<uint32_t>(height, desc.Height);
+    const uint32_t pitch = Engine::Graphics::SceneDepthRowPitch(width);
+    if (native && width && height && destination->GetSize() >= uint64_t(pitch) * height * 4u)
+    {
+        RetainBuffer(native->GetResource());
+        TransitionComputeBuffer(m_cmdList, native, D3D12_RESOURCE_STATE_COPY_DEST);
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = texture;
+        barrier.Transition.Subresource = 0;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        m_cmdList->ResourceBarrier(1, &barrier);
+        D3D12_TEXTURE_COPY_LOCATION source{};
+        source.pResource = texture;
+        source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        D3D12_TEXTURE_COPY_LOCATION target{};
+        target.pResource = native->GetResource();
+        target.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        target.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R32_UINT;
+        target.PlacedFootprint.Footprint.Width = width;
+        target.PlacedFootprint.Footprint.Height = height;
+        target.PlacedFootprint.Footprint.Depth = 1;
+        target.PlacedFootprint.Footprint.RowPitch = pitch * 4u;
+        const D3D12_BOX box{ 0, 0, 0, width, height, 1 };
+        m_cmdList->CopyTextureRegion(&target, 0, 0, 0, &source, &box);
+        std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        m_cmdList->ResourceBarrier(1, &barrier);
+        copied = true;
+    }
+    if (m_restoreDepthOnlyPass) m_restoreDepthOnlyPass();
+    return copied;
 }
 
 void D3D12GraphicsContext::StorageBarrier(

@@ -466,6 +466,8 @@ void UIRenderer::UpdateNativeInteraction(Engine::Scene::Scene& scene,
             size.x / static_cast<float>(input.clientWidth);
         const float y = input.clientCursor.y *
             size.y / static_cast<float>(input.clientHeight);
+        if (rect.width > 0.f && rect.height > 0.f)
+            button->SetPointerPosition({(x - rect.x) / rect.width, (y - rect.y) / rect.height});
         const bool hovered = input.cursorInWindow &&
             x >= rect.x && x <= rect.x + rect.width &&
             y >= rect.y && y <= rect.y + rect.height &&
@@ -776,6 +778,10 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
                 const glm::vec2 mousePosition(
                     mouseClientPosition.x * (canvasSize.x / std::max(1.f, mouseClientSize.x)),
                     mouseClientPosition.y * (canvasSize.y / std::max(1.f, mouseClientSize.y)));
+                if (scene.IsOwnerThread() && !renderer.IsRecordingNativeCommands() &&
+                    rect.width > 0.f && rect.height > 0.f)
+                    button->SetPointerPosition({(mousePosition.x - rect.x) / rect.width,
+                        (mousePosition.y - rect.y) / rect.height});
                 hovered = mousePosition.x >= rect.x && mousePosition.x <= rect.x + rect.width &&
                     mousePosition.y >= rect.y && mousePosition.y <= rect.y + rect.height &&
                     mousePosition.x >= clip.x && mousePosition.x <= clip.x + clip.width &&
@@ -888,9 +894,13 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
         auto& pool = m_impl->packetVertexBuffers;
         // Free: only this pool holds it (its packet was released after the
         // frame's fence).
+        std::shared_ptr<Engine::Graphics::IGraphicsBuffer>* smallFree = nullptr;
         for (auto& candidate : pool)
-            if (candidate && candidate.use_count() == 1 && candidate->GetSize() >= bytes)
-            { packetVertexBuffer = candidate; break; }
+        {
+            if (!candidate || candidate.use_count() != 1) continue;
+            if (candidate->GetSize() >= bytes) { packetVertexBuffer = candidate; break; }
+            if (!smallFree) smallFree = &candidate;
+        }
         if (!packetVertexBuffer)
         {
             std::size_t capacity = 64 * 1024;
@@ -899,7 +909,12 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
                 m_impl->provider->GetBufferFactory()->CreateBuffer(
                     Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer,
                     Engine::Graphics::IGraphicsBuffer::AccessMode::Upload, capacity));
-            if (packetVertexBuffer && pool.size() < 8) pool.push_back(packetVertexBuffer);
+            // A free buffer too small for this UI gives its pool slot to the
+            // new one: with the pool full of small ones every frame created a
+            // buffer nothing reused (~0.8 % of the simulation thread with the
+            // performance overlay, 2026-11-28).
+            if (packetVertexBuffer && smallFree) *smallFree = packetVertexBuffer;
+            else if (packetVertexBuffer && pool.size() < 16) pool.push_back(packetVertexBuffer);
         }
     }
     else if (!m_impl->vertexBuffer || m_impl->vertexCapacity < vertices.size())
@@ -912,10 +927,11 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
     }
     auto* vertexBuffer = commandPacket ? packetVertexBuffer.get() : m_impl->vertexBuffer.get();
     if (!vertexBuffer) return;
+    // Upload memory stays mapped (Map caches the pointer until Unmap).
     if (void* mapped = vertexBuffer->Map())
     {
         std::memcpy(mapped, vertices.data(), vertices.size() * sizeof(UIVertex));
-        vertexBuffer->Unmap();
+        vertexBuffer->FlushMappedWrites(0, vertices.size() * sizeof(UIVertex));
     }
     else return;
 

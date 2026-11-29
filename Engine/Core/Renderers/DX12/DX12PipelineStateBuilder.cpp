@@ -17,7 +17,7 @@ D3D12PipelineStateFactory::CreateComputePipeline(
 {
     if (!m_device || !shader || !shader->GetBytecode() ||
         !shader->GetBytecodeSize()) return nullptr;
-    D3D12_ROOT_PARAMETER parameters[5]{};
+    D3D12_ROOT_PARAMETER parameters[6]{};
     parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     parameters[0].Constants = { 0, 0, 32 };
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
@@ -33,7 +33,12 @@ D3D12PipelineStateFactory::CreateComputePipeline(
     parameters[4].ParameterType=D3D12_ROOT_PARAMETER_TYPE_SRV;
     parameters[4].Descriptor={2,0};
     parameters[4].ShaderVisibility=D3D12_SHADER_VISIBILITY_ALL;
-    signatureDesc.NumParameters = 5;
+    // u1: optional second read-write buffer (the instance cull's occlusion
+    // history, SetComputeWriteBuffer1).
+    parameters[5].ParameterType=D3D12_ROOT_PARAMETER_TYPE_UAV;
+    parameters[5].Descriptor={1,0};
+    parameters[5].ShaderVisibility=D3D12_SHADER_VISIBILITY_ALL;
+    signatureDesc.NumParameters = 6;
     signatureDesc.pParameters = parameters;
     Microsoft::WRL::ComPtr<ID3DBlob> signatureBytes;
     Microsoft::WRL::ComPtr<ID3DBlob> errors;

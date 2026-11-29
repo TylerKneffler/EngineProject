@@ -44,6 +44,7 @@ namespace
 {
 constexpr int NodeGrid = 32;      // surface-nets cells across a node
 constexpr int TopNodeCells = 64;  // largest node, in terrain cells
+constexpr int TopNodeUnits = TopNodeCells * 2;   // in key units (TerrainManager::FarUnitsPerCell, asserted below)
 constexpr int MaxFarJobs = 4;
 std::atomic<int> g_farJobs{0};
 
@@ -71,6 +72,18 @@ struct TerrainManager::FarVolumeJobInput
     std::shared_ptr<const std::map<Cell, std::vector<float>>> patches;
     std::shared_ptr<const FarTerrainPalette> palette;
     std::vector<TerrainVolumeEdit> edits;             // node space
+    // Per-vertex morph (todo.md "Unified terrain LOD", Phase 3): the
+    // distance at which the parent would split into this node and its
+    // siblings; at and past it the vertices lie on the parent's surface.
+    // 0: no morph (a top node, or the parent's error not known yet).
+    float morphDistance = 0.f;
+    // A near leaf: painted as its cell's chunks are.
+    bool nearShaded = false;
+    std::shared_ptr<const VolumeTerrain::Paint> paint;
+    VolumeTerrain::RockSlice rock;
+    int steepLayer = 4;
+    float steepStart = .25f, steepEnd = .45f;
+    glm::vec3 cellOffset{0.f};   // the node's origin in its cell's space
 };
 
 std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNode(
@@ -80,10 +93,13 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
     const auto start = std::chrono::steady_clock::now();
     const int side = in.halfExtent * 2 + 2;
     if (!in.grid || in.grid->size() != static_cast<size_t>(side) * side) return result;
-    const float nodeMetres = in.key.size * in.spanX;
+    static_assert(TopNodeUnits == TopNodeCells * FarUnitsPerCell, "TopNodeUnits follows FarUnitsPerCell");
+    // Keys in units (FarUnitsPerCell a cell); spanX/Z stay a cell's metres.
+    const float unitSpanX = in.spanX / FarUnitsPerCell, unitSpanZ = in.spanZ / FarUnitsPerCell;
+    const float nodeMetres = in.key.size * unitSpanX;
     const float spacing = nodeMetres / NodeGrid;
-    const double originX = static_cast<double>(in.key.x) * in.spanX;
-    const double originZ = static_cast<double>(in.key.z) * in.spanZ;
+    const double originX = static_cast<double>(in.key.x) * unitSpanX;
+    const double originZ = static_cast<double>(in.key.z) * unitSpanZ;
 
     // Corner grid (cells' corners, 128 m), bilinear between them.
     const auto corner = [&](int x, int y) {
@@ -91,44 +107,7 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         y = std::clamp(y + in.halfExtent, 0, side - 1);
         return (*in.grid)[static_cast<size_t>(y) * side + x];
     };
-    const auto gridHeight = [&](double x, double z) {
-        const double gx = x / in.spanX, gz = z / in.spanZ;
-        const int x0 = static_cast<int>(std::floor(gx)), z0 = static_cast<int>(std::floor(gz));
-        const float tx = static_cast<float>(gx - x0), tz = static_cast<float>(gz - z0);
-        const float a = corner(x0, z0), b = corner(x0 + 1, z0);
-        const float c = corner(x0, z0 + 1), d = corner(x0 + 1, z0 + 1);
-        return (a + (b - a) * tx) * (1.f - tz) + (c + (d - c) * tx) * tz;
-    };
-    // Full-detail cells, decoded once per node.
-    std::map<Cell, std::vector<float>> decoded;
-    const bool fine = spacing < in.spanX;
-    const auto cellHeights = [&](Cell cell) -> const std::vector<float>* {
-        if (in.patches)
-            if (const auto found = in.patches->find(cell); found != in.patches->end())
-                return &found->second;
-        if (!fine || !in.archive) return nullptr;
-        auto [it, inserted] = decoded.try_emplace(cell);
-        if (inserted && !in.archive->ReadCell(cell.first, cell.second, it->second)) it->second.clear();
-        return it->second.empty() ? nullptr : &it->second;
-    };
-    const float sampleX = in.spanX / in.cellsX, sampleZ = in.spanZ / in.cellsY;
-    const auto height = [&](double x, double z) {
-        const Cell cell{static_cast<int>(std::floor(x / in.spanX)), static_cast<int>(std::floor(z / in.spanZ))};
-        if (const auto* heights = cellHeights(cell))
-        {
-            const double lx = x - cell.first * static_cast<double>(in.spanX);
-            const double lz = z - cell.second * static_cast<double>(in.spanZ);
-            const float fx = std::clamp(static_cast<float>(lx / sampleX), 0.f, float(in.cellsX));
-            const float fz = std::clamp(static_cast<float>(lz / sampleZ), 0.f, float(in.cellsY));
-            const int c0 = std::min(static_cast<int>(fx), in.cellsX - 1);
-            const int r0 = std::min(static_cast<int>(fz), in.cellsY - 1);
-            const float tx = fx - c0, tz = fz - r0;
-            const auto at = [&](int c, int r) { return (*heights)[static_cast<size_t>(r) * (in.cellsX + 1) + c]; };
-            return (at(c0, r0) + (at(c0 + 1, r0) - at(c0, r0)) * tx) * (1.f - tz) +
-                (at(c0, r0 + 1) + (at(c0 + 1, r0 + 1) - at(c0, r0 + 1)) * tx) * tz;
-        }
-        return gridHeight(x, z);
-    };
+    const auto height = FarHeights(in, spacing);
 
     // The node and its eight neighbours' footprints as one input (the
     // volume reads past the node's edges, its margin).
@@ -161,26 +140,131 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
     seams.strides.fill(0);
     seams.strides[13] = 1;
     seams.alignment = volume->interiorFirst;
-    seams.skirt = 2.f * spacing;
+    // Vertical, and long enough for a neighbour several sizes coarser on a
+    // steep mountain (its border can sit tens of metres off this one's).
+    // ENGINE_FAR_SKIRT=<scale> scales it, 0 none (crack measurements).
+    static const float skirtScale = [] {
+        const char* value = std::getenv("ENGINE_FAR_SKIRT");
+        return value && value[0] ? std::max(0.f, static_cast<float>(std::atof(value))) : 1.f; }();
+    seams.skirt = (8.f * spacing + 4.f) * skirtScale;
+    seams.skirtVertical = true;
     MeshSurfaceNets(*volume, volume->interiorFirst, volume->InteriorCells(), 1, seams, surface, indices);
 
-    // Occluder first: the node's 128 m corner grid (two triangles a cell).
+    // Morph targets: each surface vertex's height on the parent's surface
+    // (the parent's grid at its spacing, interpolated) less its own
+    // surface's at its x/z; empty: no morph.
+    std::vector<float> morph;
+    if (in.morphDistance > 0.f && in.key.size < TopNodeUnits)
+    {
+        const int parentSize = in.key.size * 2;
+        const auto floorTo = [](int value, int step) {
+            return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
+        };
+        const double parentX = static_cast<double>(floorTo(in.key.x, parentSize)) * unitSpanX;
+        const double parentZ = static_cast<double>(floorTo(in.key.z, parentSize)) * unitSpanZ;
+        const double parentSpacing = parentSize * static_cast<double>(unitSpanX) / NodeGrid;
+        const auto parentHeight = FarHeights(in, static_cast<float>(parentSpacing));
+        std::vector<float> grid(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
+        for (int row = 0; row <= NodeGrid; ++row)
+            for (int col = 0; col <= NodeGrid; ++col)
+                grid[static_cast<size_t>(row) * (NodeGrid + 1) + col] =
+                    parentHeight(parentX + col * parentSpacing, parentZ + row * parentSpacing);
+        // The node's own surface on its grid: the offset is parent minus own
+        // surface at the vertex's x/z, not minus the vertex's height, so a
+        // skirt's lower vertices move with the border above them. Measured
+        // from their own heights they rose to the parent's surface and the
+        // skirts closed up at full morph: seams opened on distant mountains
+        // (1300 hole pixels over 28 frames against 83 without the morph).
+        const auto ownHeight = FarHeights(in, spacing);
+        std::vector<float> own(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
+        for (int row = 0; row <= NodeGrid; ++row)
+            for (int col = 0; col <= NodeGrid; ++col)
+                own[static_cast<size_t>(row) * (NodeGrid + 1) + col] =
+                    ownHeight(originX + col * double(spacing), originZ + row * double(spacing));
+        morph.resize(surface.size());
+        for (size_t v = 0; v < surface.size(); ++v)
+        {
+            const auto& vertex = surface[v];
+            const double fx = std::clamp((originX + vertex.pos[0] - parentX) / parentSpacing, 0.0, double(NodeGrid));
+            const double fz = std::clamp((originZ + vertex.pos[2] - parentZ) / parentSpacing, 0.0, double(NodeGrid));
+            const int c0 = std::min(static_cast<int>(fx), NodeGrid - 1), r0 = std::min(static_cast<int>(fz), NodeGrid - 1);
+            const float tx = static_cast<float>(fx - c0), tz = static_cast<float>(fz - r0);
+            const auto at = [&](int c, int r) { return grid[static_cast<size_t>(r) * (NodeGrid + 1) + c]; };
+            const float parent = (at(c0, r0) + (at(c0 + 1, r0) - at(c0, r0)) * tx) * (1.f - tz) +
+                (at(c0, r0 + 1) + (at(c0 + 1, r0 + 1) - at(c0, r0 + 1)) * tx) * tz;
+            const double ox = std::clamp(double(vertex.pos[0]) / spacing, 0.0, double(NodeGrid));
+            const double oz = std::clamp(double(vertex.pos[2]) / spacing, 0.0, double(NodeGrid));
+            const int oc = std::min(static_cast<int>(ox), NodeGrid - 1), orow = std::min(static_cast<int>(oz), NodeGrid - 1);
+            const float otx = static_cast<float>(ox - oc), otz = static_cast<float>(oz - orow);
+            const auto ownAt = [&](int c, int r) { return own[static_cast<size_t>(r) * (NodeGrid + 1) + c]; };
+            const float surfaceHere = (ownAt(oc, orow) + (ownAt(oc + 1, orow) - ownAt(oc, orow)) * otx) * (1.f - otz) +
+                (ownAt(oc, orow + 1) + (ownAt(oc + 1, orow + 1) - ownAt(oc, orow + 1)) * otx) * otz;
+            morph[v] = parent - surfaceHere;
+        }
+    }
+
+    // A near leaf: the cell chunks' vertex format and paint (in the cell's
+    // space for the paint, then back to the node's), its morph in the
+    // chunks' geomorph channels (Object.hlsl VSMain: uvChannels3.z the
+    // height to move, .w the switch distance, complete at 0.88 of it, signed
+    // by the facing; uvChannels0.xy the target normal's x, z: its own).
+    if (in.nearShaded)
+    {
+        for (auto& vertex : surface) { vertex.pos[0] += in.cellOffset.x; vertex.pos[2] += in.cellOffset.z; }
+        if (in.paint)
+            VolumeTerrain::PaintVertices(surface, *in.paint, in.steepLayer, in.steepStart, in.steepEnd, in.rock);
+        for (size_t v = 0; v < surface.size(); ++v)
+        {
+            auto& vertex = surface[v];
+            vertex.pos[0] -= in.cellOffset.x; vertex.pos[2] -= in.cellOffset.z;
+            if (!morph.empty())
+            {
+                vertex.uvChannels[3][2] = morph[v];
+                vertex.uvChannels[3][3] = (vertex.normal[1] < 0.f ? -1.f : 1.f) * in.morphDistance / .88f;
+                vertex.uvChannels[0][0] = vertex.normal[0];
+                vertex.uvChannels[0][1] = vertex.normal[2];
+            }
+        }
+        if (!indices.empty())
+            if (const auto bounds = Mesh::PrepareIndexedGeometry(surface, indices))
+            {
+                auto mesh = std::make_unique<Mesh>();
+                if (mesh->SetPreparedIndexedGeometry(std::move(surface), std::move(indices), *bounds))
+                    result->nearMesh = std::move(mesh);
+            }
+        result->buildMilliseconds = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        return result;
+    }
+
+    // Occluder first: the node's 128 m corner grid (two triangles a cell; a
+    // node smaller than a cell: one quad, the grid interpolated).
     auto& mesh = result->geometry;
-    const int cells = in.key.size;
+    const int cells = std::max(1, in.key.size / FarUnitsPerCell);
+    const double cellX0 = static_cast<double>(in.key.x) / FarUnitsPerCell;
+    const double cellZ0 = static_cast<double>(in.key.z) / FarUnitsPerCell;
+    const double cellsAcross = static_cast<double>(in.key.size) / FarUnitsPerCell;
     mesh.vertices.reserve(static_cast<size_t>(cells + 1) * (cells + 1) + surface.size());
     const auto macroUv = [&](double cellX, double cellZ, float* uv) {
         uv[0] = static_cast<float>((cellX + in.halfExtent) / (side - 1));
         uv[1] = static_cast<float>((cellZ + in.halfExtent) / (side - 1));
     };
+    const auto cornerAt = [&](double cx, double cz) {
+        const int x0 = static_cast<int>(std::floor(cx)), z0 = static_cast<int>(std::floor(cz));
+        const float tx = static_cast<float>(cx - x0), tz = static_cast<float>(cz - z0);
+        const float a = corner(x0, z0), b = corner(x0 + 1, z0), c = corner(x0, z0 + 1), d = corner(x0 + 1, z0 + 1);
+        return (a + (b - a) * tx) * (1.f - tz) + (c + (d - c) * tx) * tz;
+    };
     for (int row = 0; row <= cells; ++row)
         for (int col = 0; col <= cells; ++col)
         {
+            const double cx = cellX0 + cellsAcross * col / cells, cz = cellZ0 + cellsAcross * row / cells;
             Mesh::TerrainVertex vertex{};
-            vertex.pos[0] = col * in.spanX;
-            vertex.pos[1] = corner(in.key.x + col, in.key.z + row);
-            vertex.pos[2] = row * in.spanZ;
+            vertex.pos[0] = static_cast<float>(nodeMetres * col / cells);
+            vertex.pos[1] = cornerAt(cx, cz);
+            vertex.pos[2] = static_cast<float>(nodeMetres * row / cells);
             vertex.normal[1] = 1.f;
-            macroUv(in.key.x + col, in.key.z + row, vertex.uv);
+            macroUv(cx, cz, vertex.uv);
             mesh.vertices.push_back(vertex);
         }
     for (int row = 0; row < cells; ++row)
@@ -193,13 +277,14 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
     result->occluderVertexCount = mesh.vertices.size();
     const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
     const auto& palette = *in.palette;
-    for (const auto& source : surface)
+    for (size_t v = 0; v < surface.size(); ++v)
     {
+        const auto& source = surface[v];
         Mesh::TerrainVertex vertex{};
         std::copy_n(source.pos, 3, vertex.pos);
         std::copy_n(source.normal, 3, vertex.normal);
-        const double cellX = in.key.x + source.pos[0] / static_cast<double>(in.spanX);
-        const double cellZ = in.key.z + source.pos[2] / static_cast<double>(in.spanZ);
+        const double cellX = cellX0 + source.pos[0] / static_cast<double>(in.spanX);
+        const double cellZ = cellZ0 + source.pos[2] / static_cast<double>(in.spanZ);
         macroUv(cellX, cellZ, vertex.uv);
         glm::vec3 color;
         if (!palette.SampleGridColor(static_cast<float>(cellX), static_cast<float>(cellZ), color))
@@ -213,6 +298,15 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         vertex.color[0] = color.r; vertex.color[1] = color.g; vertex.color[2] = color.b;
         vertex.color[3] = 1.f;
         palette.ApplySteep(vertex.color, vertex.normal[1]);
+        // Morph in the uv as (metres to move, -morph distance). Distant
+        // tiles draw nothing with their uv (the macro maps are sampled by
+        // world position); one that does not morph keeps its macro uv (>= 0).
+        // Object.hlsl VSTerrainMain.
+        if (!morph.empty())
+        {
+            vertex.uv[0] = morph[v];
+            vertex.uv[1] = -in.morphDistance;
+        }
         mesh.vertices.push_back(vertex);
     }
     mesh.indices.reserve(indices.size());
@@ -220,6 +314,141 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
     result->buildMilliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start).count();
     return result;
+}
+
+
+std::function<float(double, double)> TerrainManager::FarHeights(const FarVolumeJobInput& input, float spacing)
+{
+    struct State
+    {
+        FarVolumeJobInput in;
+        int side = 0;
+        bool fine = false;
+        std::map<Cell, std::vector<float>> decoded;   // full-detail cells, decoded once
+    };
+    auto state = std::make_shared<State>();
+    state->in.key = input.key;
+    state->in.cellsX = input.cellsX; state->in.cellsY = input.cellsY;
+    state->in.spanX = input.spanX; state->in.spanZ = input.spanZ;
+    state->in.halfExtent = input.halfExtent;
+    state->in.grid = input.grid; state->in.archive = input.archive; state->in.patches = input.patches;
+    state->side = input.halfExtent * 2 + 2;
+    state->fine = spacing < input.spanX;
+    return [state](double x, double z) -> float {
+        const auto& in = state->in;
+        const int side = state->side;
+        const bool fine = state->fine;
+        auto& decoded = state->decoded;
+        const auto corner = [&](int cx, int cz) {
+            cx = std::clamp(cx + in.halfExtent, 0, side - 1);
+            cz = std::clamp(cz + in.halfExtent, 0, side - 1);
+            return (*in.grid)[static_cast<size_t>(cz) * side + cx];
+        };
+    const auto gridHeight = [&](double x, double z) {
+        const double gx = x / in.spanX, gz = z / in.spanZ;
+        const int x0 = static_cast<int>(std::floor(gx)), z0 = static_cast<int>(std::floor(gz));
+        const float tx = static_cast<float>(gx - x0), tz = static_cast<float>(gz - z0);
+        const float a = corner(x0, z0), b = corner(x0 + 1, z0);
+        const float c = corner(x0, z0 + 1), d = corner(x0 + 1, z0 + 1);
+        return (a + (b - a) * tx) * (1.f - tz) + (c + (d - c) * tx) * tz;
+    };
+    const auto cellHeights = [&](Cell cell) -> const std::vector<float>* {
+        if (in.patches)
+            if (const auto found = in.patches->find(cell); found != in.patches->end())
+                return &found->second;
+        if (!fine || !in.archive) return nullptr;
+        auto [it, inserted] = decoded.try_emplace(cell);
+        if (inserted && !in.archive->ReadCell(cell.first, cell.second, it->second)) it->second.clear();
+        return it->second.empty() ? nullptr : &it->second;
+    };
+    const float sampleX = in.spanX / in.cellsX, sampleZ = in.spanZ / in.cellsY;
+        const auto sample = [&](double x, double z) {
+        const Cell cell{static_cast<int>(std::floor(x / in.spanX)), static_cast<int>(std::floor(z / in.spanZ))};
+        if (const auto* heights = cellHeights(cell))
+        {
+            const double lx = x - cell.first * static_cast<double>(in.spanX);
+            const double lz = z - cell.second * static_cast<double>(in.spanZ);
+            const float fx = std::clamp(static_cast<float>(lx / sampleX), 0.f, float(in.cellsX));
+            const float fz = std::clamp(static_cast<float>(lz / sampleZ), 0.f, float(in.cellsY));
+            const int c0 = std::min(static_cast<int>(fx), in.cellsX - 1);
+            const int r0 = std::min(static_cast<int>(fz), in.cellsY - 1);
+            const float tx = fx - c0, tz = fz - r0;
+            const auto at = [&](int c, int r) { return (*heights)[static_cast<size_t>(r) * (in.cellsX + 1) + c]; };
+            return (at(c0, r0) + (at(c0 + 1, r0) - at(c0, r0)) * tx) * (1.f - tz) +
+                (at(c0, r0 + 1) + (at(c0 + 1, r0 + 1) - at(c0, r0 + 1)) * tx) * tz;
+        }
+        return gridHeight(x, z);
+    };
+        return sample(x, z);
+    };
+}
+
+float TerrainManager::MeasureFarNodeError(const FarVolumeJobInput& in)
+{
+    const int side = in.halfExtent * 2 + 2;
+    if (!in.grid || in.grid->size() != static_cast<size_t>(side) * side) return 0.f;
+    const float unitSpanX = in.spanX / FarUnitsPerCell, unitSpanZ = in.spanZ / FarUnitsPerCell;
+    const float spacing = in.key.size * unitSpanX / NodeGrid;
+    const double originX = static_cast<double>(in.key.x) * unitSpanX;
+    const double originZ = static_cast<double>(in.key.z) * unitSpanZ;
+    const auto own = FarHeights(in, spacing);
+    const auto children = FarHeights(in, spacing * .5f);
+    std::vector<float> grid(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
+    for (int row = 0; row <= NodeGrid; ++row)
+        for (int col = 0; col <= NodeGrid; ++col)
+            grid[static_cast<size_t>(row) * (NodeGrid + 1) + col] =
+                own(originX + col * double(spacing), originZ + row * double(spacing));
+    float worst = 0.f;
+    for (int row = 0; row <= 2 * NodeGrid; ++row)
+        for (int col = 0; col <= 2 * NodeGrid; ++col)
+        {
+            const int c0 = std::min(col / 2, NodeGrid - 1), r0 = std::min(row / 2, NodeGrid - 1);
+            const float tx = (col - 2 * c0) * .5f, tz = (row - 2 * r0) * .5f;
+            const auto at = [&](int c, int r) { return grid[static_cast<size_t>(r) * (NodeGrid + 1) + c]; };
+            const float coarse = (at(c0, r0) + (at(c0 + 1, r0) - at(c0, r0)) * tx) * (1.f - tz) +
+                (at(c0, r0 + 1) + (at(c0 + 1, r0 + 1) - at(c0, r0 + 1)) * tx) * tz;
+            const float fine = children(originX + col * double(spacing) * .5, originZ + row * double(spacing) * .5);
+            worst = std::max(worst, std::abs(fine - coarse));
+        }
+    return worst;
+}
+
+// TerrainManager::volumeScreenError, or ENGINE_TERRAIN_SCREEN_ERROR over it (A/B).
+static float TerrainScreenErrorPixels(float property)
+{
+    static const float forced = [] {
+        for (const char* name : {"ENGINE_FAR_SCREEN_ERROR", "ENGINE_TERRAIN_SCREEN_ERROR"})
+            if (const char* value = std::getenv(name); value && value[0]) return static_cast<float>(std::atof(value));
+        return -1.f; }();
+    return forced >= 0.f ? forced : property;
+}
+
+void TerrainManager::DropNearLeaves(Cell cell)
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    bool wanted = false;
+    for (auto it = m_farNodes.begin(); it != m_farNodes.end(); )
+    {
+        const FarVolumeKey key = it->first;
+        if (!key.nearShaded || !key.OverlapsCell(cell.first, cell.second)) { ++it; continue; }
+        if (it->second.job.valid()) it->second.job.wait();
+        if (it->second.object && scene) scene->RemoveObject(it->second.object);
+        wanted = wanted || std::binary_search(m_farWanted.begin(), m_farWanted.end(), key);
+        m_farShown.erase(std::remove(m_farShown.begin(), m_farShown.end(), key), m_farShown.end());
+        m_farBuildOrder.erase(std::remove(m_farBuildOrder.begin(), m_farBuildOrder.end(), key), m_farBuildOrder.end());
+        it = m_farNodes.erase(it);
+    }
+    if (wanted) m_farWanted = m_farShown;   // chosen again without the cell
+    m_nearPaint.erase(cell);
+    m_farDirty = true;
+}
+
+// SceneSettings::terrainSeamlessSwaps; ENGINE_TERRAIN_SEAMLESS_SWAPS=0/1 overrides.
+static bool TerrainSeamlessSwaps(const Engine::Scene::Scene& scene)
+{
+    static const char* overrideValue = std::getenv("ENGINE_TERRAIN_SEAMLESS_SWAPS");
+    if (overrideValue && overrideValue[0]) return overrideValue[0] != '0';
+    return scene.settings.terrainSeamlessSwaps;
 }
 
 void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
@@ -240,6 +469,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         m_farArchive = m_farArchiveJob.get();
         m_farStepValid = false;   // finer nodes now read the archive
         for (auto& [key, node] : m_farNodes) node.stale = true;
+        m_farNodeErrors.clear();   // measured against the corner grid
     }
 
     // The viewer, in the manager's space.
@@ -249,18 +479,40 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         eye = glm::dvec3(glm::inverse(Owner->transform.GetWorldMatrixD()) *
             glm::dvec4(camera->Owner->transform.GetWorldPositionD(), 1.0));
 
-    // Loaded cells drawn by their volumes, within the loaded radius: a cell
-    // past it is about to unload once a far node covers it (StreamCells).
+    for (auto it = m_retiredNearMeshes.begin(); it != m_retiredNearMeshes.end(); )
+        if (scene->GetFrameIndex() > it->first + 4) it = m_retiredNearMeshes.erase(it);
+        else ++it;
+
+    // Loaded cells whose ground the near leaves draw, within the kept
+    // radius: a cell past it is about to unload once distant tiles cover it
+    // (StreamCells). Ready: its volume built (layers and rock known).
     std::set<Cell> shownCells;
-    // Loaded cells kept by the unload margin still draw themselves.
     const int nearRadius = KeptRadius();
     for (const auto& [cell, terrain] : m_loaded)
         if (std::max(std::abs(cell.first - centerX), std::abs(cell.second - centerY)) <= nearRadius &&
             terrain && terrain->Owner && terrain->Owner->enabled)
             if (const auto* volume = terrain->Owner->GetComponent<VolumeTerrain>();
-                volume && volume->IsShowing())
+                volume && volume->IsReady())
                 shownCells.insert(cell);
     const bool loadedChanged = shownCells != m_farShownCells;
+    // Near leaves read each cell's paint as of its surface revision; an
+    // edit (heights or paint) builds the cell's leaves again.
+    for (const Cell cell : shownCells)
+        {
+            const Terrain* terrain = m_loaded.at(cell);
+            const uint64_t revision = terrain->GetSurfaceRevision();
+            auto found = m_nearPaint.find(cell);
+            if (found != m_nearPaint.end() && found->second.first == revision && found->second.second) continue;
+            auto paint = std::make_shared<VolumeTerrain::Paint>();
+            paint->cellsX = terrain->cellsX; paint->cellsY = terrain->cellsY;
+            paint->cellWidth = terrain->cellWidth; paint->cellDepth = terrain->cellDepth;
+            paint->layers = terrain->layers.size();
+            paint->weights = terrain->weights;
+            paint->lushness = terrain->lushness;
+            const bool edited = found != m_nearPaint.end();
+            m_nearPaint[cell] = {revision, std::move(paint)};
+            if (edited) MarkFarVolumeDirty(cell);
+        }
 
     // The loaded cells' layer materials and tiling: the distant path samples
     // them as detail on the macro colour (Object.hlsl, flag 4194304), so
@@ -298,6 +550,63 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         ++installs;
         if (!built) continue;
         m_lastFarUpdateTiming.workerBuildMs += built->buildMilliseconds;
+        if (key.nearShaded)
+        {
+            // A near leaf: a child of its cell (the cell's paint map, ground
+            // cover and steep settings reach it as they reach the cell's
+            // chunks), its mesh in a runtime-LOD slot as the chunks keep
+            // theirs.
+            const Cell cell{key.FirstCellX(), key.FirstCellZ()};
+            const auto loaded = m_loaded.find(cell);
+            Engine::Core::Object* cellObject = loaded != m_loaded.end() && loaded->second ? loaded->second->Owner : nullptr;
+            const auto* volume = cellObject ? cellObject->GetComponent<VolumeTerrain>() : nullptr;
+            auto* provider = scene->GetGraphicsProvider();
+            auto* factory = provider ? provider->GetBufferFactory() : nullptr;
+            node.built = true;
+            node.stale = false;
+            node.hasGeometry = false;
+            if (!volume || !factory) continue;
+            if (!node.object)
+            {
+                node.object = scene->AddObject("Terrain leaf " + std::to_string(key.x) + "," +
+                    std::to_string(key.z) + " x" + std::to_string(key.size));
+                node.object->runtimeOnly = true;
+                scene->SetParentLocal(node.object, cellObject);
+                node.object->transform.position = {
+                    double(key.x - cell.first * FarUnitsPerCell) * spanX / FarUnitsPerCell, 0.0,
+                    double(key.z - cell.second * FarUnitsPerCell) * spanZ / FarUnitsPerCell};
+                auto* appearance = node.object->AddComponent<TerrainBatchAppearance>();
+                appearance->materials = volume->GetLayerMaterials();
+                appearance->textureTiling = volume->GetTiling();
+                appearance->worldExtent = volume->GetExtent();
+                appearance->debugLevel = key.size >= FarUnitsPerCell ? 1 : 0;
+                node.mesh = node.object->AddComponent<Mesh>();
+                node.mesh->PrepareGraphicsResources(provider);
+                node.object->enabled = false;
+            }
+            if (built->nearMesh)
+            {
+                const auto& vertices = built->nearMesh->GetVertices();
+                const auto& indices = built->nearMesh->GetIndices();
+                std::shared_ptr<Engine::Graphics::IGraphicsBuffer> vertexBuffer = std::move(built->vertexBuffer);
+                if (!vertexBuffer)
+                    vertexBuffer = factory->CreateStaticVertexBufferDeferred(vertices.size() * sizeof(Mesh::Vertex), vertices.data());
+                std::shared_ptr<Engine::Graphics::IGraphicsBuffer> indexBuffer = factory->CreateBuffer(
+                    Engine::Graphics::IGraphicsBuffer::Usage::IndexBuffer, Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
+                    indices.size() * sizeof(uint32_t), indices.data(), sizeof(uint32_t));
+                node.vertexCount = vertices.size();
+                built->nearMesh->InstallOwnBuffers(std::move(vertexBuffer), std::move(indexBuffer), factory);
+                if (auto replaced = node.mesh->TakeRuntimeLod(0))
+                    m_retiredNearMeshes.emplace_back(scene->GetFrameIndex(), std::move(replaced));
+                node.mesh->StoreRuntimeLod(0, std::move(built->nearMesh));
+                node.mesh->SelectRuntimeLod(0);
+                node.hasGeometry = true;
+            }
+            ++m_farTileUploadCount;
+            if (std::find(m_farShown.begin(), m_farShown.end(), key) != m_farShown.end())
+                node.object->enabled = node.hasGeometry;
+            continue;
+        }
         if (!node.object)
         {
             node.object = scene->AddObject("Distant terrain " + std::to_string(key.x) + "," +
@@ -305,8 +614,8 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             node.object->runtimeOnly = true;
             node.object->layer = Engine::Rendering::DetailBudget::Get().FindLayerOrDefault("Terrain");
             scene->MoveObject(node.object, Owner, Engine::Scene::Scene::ObjectPlacement::AsChild);
-            node.object->transform.position = {key.x * static_cast<double>(spanX), 0.0,
-                key.z * static_cast<double>(spanZ)};
+            node.object->transform.position = {key.x * static_cast<double>(spanX) / FarUnitsPerCell, 0.0,
+                key.z * static_cast<double>(spanZ) / FarUnitsPerCell};
             node.mesh = node.object->AddComponent<Mesh>();
             auto* material = node.object->AddComponent<Material>();
             material->diffuseColor = {1.f, 1.f, 1.f};
@@ -388,6 +697,17 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
     // A new wanted set once the viewer has moved a step (or the loaded cells
     // or edits changed) and the last set is shown.
     const auto selectionStart = FarClock::now();
+    const float threshold = TerrainScreenErrorPixels(volumeScreenError);
+    const double pixelsPerRadian = 1080.0 / (2.0 * std::tan(glm::radians(
+        std::clamp(camera ? camera->fov : 60.f, 1.f, 170.f)) * .5));
+    for (auto it = m_farErrorJobs.begin(); it != m_farErrorJobs.end(); )
+        if (it->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        {
+            m_farNodeErrors[it->first] = it->second.get();
+            m_farDirty = true;
+            it = m_farErrorJobs.erase(it);
+        }
+        else ++it;
     const bool swapPending = m_farWanted != m_farShown;
     const double stepMetres = std::max(farVolumeStepMetres, 1.f);
     const bool moved = !m_farStepValid ||
@@ -400,8 +720,11 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         m_farShownCells = shownCells;
         m_farDirty = false;
         std::vector<FarVolumeKey> wanted;
+        std::vector<FarVolumeKey> measure;   // nodes whose error is not known yet
         const float detail = FarDetail();
-        const int first = -m_farHalfExtentCells - 1, last = m_farHalfExtentCells + 1;
+        // Units (FarUnitsPerCell a cell).
+        const int first = (-m_farHalfExtentCells - 1) * FarUnitsPerCell, last = (m_farHalfExtentCells + 1) * FarUnitsPerCell;
+        const double unitSpanX = spanX / FarUnitsPerCell, unitSpanZ = spanZ / FarUnitsPerCell;
         const auto floorTo = [](int value, int step) {
             return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
         };
@@ -409,22 +732,41 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         const std::function<void(FarVolumeKey)> visit = [&](FarVolumeKey key) {
             if (key.x + key.size <= first || key.x >= last || key.z + key.size <= first || key.z >= last)
                 return;
-            const double x0 = key.x * static_cast<double>(spanX), x1 = (key.x + key.size) * static_cast<double>(spanX);
-            const double z0 = key.z * static_cast<double>(spanZ), z1 = (key.z + key.size) * static_cast<double>(spanZ);
+            const double x0 = key.x * unitSpanX, x1 = (key.x + key.size) * unitSpanX;
+            const double z0 = key.z * unitSpanZ, z1 = (key.z + key.size) * unitSpanZ;
             const double dx = std::max({x0 - eye.x, 0.0, eye.x - x1});
             const double dz = std::max({z0 - eye.z, 0.0, eye.z - z1});
             const double distance = std::sqrt(dx * dx + dz * dz);
-            bool overLoaded = false;
+            bool overLoaded = false, insideLoaded = false;
             for (const Cell cell : shownCells)
-                if (cell.first >= key.x && cell.first < key.x + key.size &&
-                    cell.second >= key.z && cell.second < key.z + key.size) { overLoaded = true; break; }
+                if (key.OverlapsCell(cell.first, cell.second))
+                {
+                    overLoaded = true;
+                    if (key.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }
+                }
+            // Inside a loaded cell the node is a near leaf, split by the same
+            // error; one over a cell's edge splits to cell size.
+            FarVolumeKey chosen = key;
+            chosen.nearShaded = insideLoaded;
             // Hysteresis: a node shown whole splits only 13 % inside its
             // split distance, one split (or new) merges only 15 % beyond it,
             // so a camera near the boundary does not swap the set back and
             // forth (each swap a cross-fade; user, 2026-11-27).
-            const bool shownWhole = std::binary_search(m_farShown.begin(), m_farShown.end(), key);
-            const double splitAt = detail * key.size * spanX * (shownWhole ? 0.87 : 1.15);
-            if (key.size > 1 && (overLoaded || distance < splitAt))
+            const bool shownWhole = std::binary_search(m_farShown.begin(), m_farShown.end(), chosen);
+            const double splitAt = detail * key.size * unitSpanX * (shownWhole ? 0.87 : 1.15);
+            bool split = distance < splitAt;
+            // Shape-driven (volumeScreenError): split while the node's error
+            // (against its children) projects past the threshold; the same
+            // hysteresis (a whole node splits 15 % past it, a split one
+            // merges 13 % inside it). Until measured, the distance rule.
+            if (threshold > 0.f && key.size > 1 && (!overLoaded || insideLoaded))
+            {
+                if (const auto found = m_farNodeErrors.find(key.Shape()); found != m_farNodeErrors.end())
+                    split = double(found->second) * pixelsPerRadian / std::max(distance, 1.0) >
+                        threshold * (shownWhole ? 1.15 : 0.87);
+                else measure.push_back(key.Shape());
+            }
+            if (key.size > 1 && ((overLoaded && !insideLoaded) || split))
             {
                 const int half = key.size / 2;
                 for (int cz = 0; cz < 2; ++cz)
@@ -432,12 +774,77 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                         visit({key.x + cx * half, key.z + cz * half, half});
                 return;
             }
-            if (key.size == 1 && overLoaded) return;   // the cell's volume draws it
-            wanted.push_back(key);
+            wanted.push_back(chosen);
         };
-        for (int z = floorTo(first, TopNodeCells); z < last; z += TopNodeCells)
-            for (int x = floorTo(first, TopNodeCells); x < last; x += TopNodeCells)
-                visit({x, z, TopNodeCells});
+        for (int z = floorTo(first, TopNodeUnits); z < last; z += TopNodeUnits)
+            for (int x = floorTo(first, TopNodeUnits); x < last; x += TopNodeUnits)
+                visit({x, z, TopNodeUnits});
+        // 2:1 balance (todo.md "Unified terrain LOD", Phase 3): no tile more
+        // than twice the size of a tile or loaded cell along its edges, so
+        // neighbours differ by at most one level (the seams and morphs assume
+        // it). Split until stable. ENGINE_FAR_BALANCE=0 skips it (A/B).
+        static const bool balanceTiles = [] {
+            const char* value = std::getenv("ENGINE_FAR_BALANCE");
+            return !(value && value[0] == '0'); }();
+        if (balanceTiles)
+        {
+            const int width = last - first;
+            std::vector<int> sizeAt;
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                sizeAt.assign(static_cast<size_t>(width) * width, 0);
+                const auto slot = [&](int cx, int cz) -> int* {
+                    if (cx < first || cx >= last || cz < first || cz >= last) return nullptr;
+                    return &sizeAt[static_cast<size_t>(cz - first) * width + (cx - first)];
+                };
+                for (const FarVolumeKey& key : wanted)
+                    for (int cz = key.z; cz < key.z + key.size; ++cz)
+                        for (int cx = key.x; cx < key.x + key.size; ++cx)
+                            if (int* s = slot(cx, cz)) *s = key.size;
+                std::vector<FarVolumeKey> next;
+                next.reserve(wanted.size());
+                for (const FarVolumeKey& key : wanted)
+                {
+                    bool split = false;
+                    if (key.size > 1)
+                        for (int i = 0; i < key.size && !split; ++i)
+                            for (const auto [cx, cz] : {std::pair{key.x - 1, key.z + i}, std::pair{key.x + key.size, key.z + i},
+                                     std::pair{key.x + i, key.z - 1}, std::pair{key.x + i, key.z + key.size}})
+                                if (const int* s = slot(cx, cz); s && *s > 0 && *s * 2 < key.size) { split = true; break; }
+                    if (!split) { next.push_back(key); continue; }
+                    changed = true;
+                    const int half = key.size / 2;
+                    for (int cz = 0; cz < 2; ++cz)
+                        for (int cx = 0; cx < 2; ++cx)
+                        {
+                            FarVolumeKey child{key.x + cx * half, key.z + cz * half, half};
+                            bool insideLoaded = false;
+                            for (const Cell cell : shownCells)
+                                if (child.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }
+                            child.nearShaded = insideLoaded;
+                            next.push_back(child);
+                        }
+                }
+                wanted = std::move(next);
+            }
+        }
+        // Measure the nodes the choice met without an error (worker threads;
+        // their arrival chooses again).
+        for (const FarVolumeKey& key : measure)
+        {
+            if (m_farErrorJobs.size() >= 16) break;
+            if (m_farErrorJobs.count(key)) continue;
+            auto input = std::make_shared<FarVolumeJobInput>();
+            input->key = key;
+            input->cellsX = cellsX; input->cellsY = cellsY;
+            input->spanX = spanX; input->spanZ = spanZ;
+            input->halfExtent = m_farHalfExtentCells;
+            input->grid = m_farHeightsSnapshot;
+            input->archive = m_farArchive;
+            input->patches = m_farPatchHeights;
+            m_farErrorJobs.emplace(key, std::async(std::launch::async, [input] { return MeasureFarNodeError(*input); }));
+        }
         std::sort(wanted.begin(), wanted.end());
         m_farWanted = std::move(wanted);
         // Nearest first.
@@ -468,12 +875,52 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         input->archive = m_farArchive;
         input->patches = m_farPatchHeights;
         input->palette = m_farPaletteShared;
+        // Morph distance: where the parent (shown whole) would split, by
+        // its error (shape-driven) or by the distance rule.
+        // ENGINE_FAR_MORPH=0: no per-vertex morph (A/B).
+        static const bool farMorph = [] {
+            const char* value = std::getenv("ENGINE_FAR_MORPH");
+            return !(value && value[0] == '0'); }();
+        if (farMorph && key.size < TopNodeUnits && !(key.nearShaded && key.size >= FarUnitsPerCell))
+        {
+            const int parentSize = key.size * 2;
+            const auto floorTo = [](int value, int step) {
+                return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
+            };
+            const FarVolumeKey parent{floorTo(key.x, parentSize), floorTo(key.z, parentSize), parentSize};
+            if (threshold > 0.f)
+            {
+                if (const auto found = m_farNodeErrors.find(parent); found != m_farNodeErrors.end())
+                    input->morphDistance = static_cast<float>(double(found->second) * pixelsPerRadian / (threshold * 1.15));
+            }
+            else input->morphDistance = FarDetail() * parentSize * spanX / FarUnitsPerCell * 0.87f;
+        }
+        if (key.nearShaded)
+        {
+            const Cell cell{key.FirstCellX(), key.FirstCellZ()};
+            if (const auto found = m_loaded.find(cell); found != m_loaded.end() && found->second && found->second->Owner)
+                if (const auto* volume = found->second->Owner->GetComponent<VolumeTerrain>())
+                {
+                    input->nearShaded = true;
+                    if (const auto paint = m_nearPaint.find(cell); paint != m_nearPaint.end())
+                        input->paint = paint->second.second;
+                    input->rock = volume->GetRock();
+                    input->steepLayer = volume->steepLayer;
+                    input->steepStart = volume->steepStart;
+                    input->steepEnd = volume->steepEnd;
+                    input->cellOffset = glm::vec3(
+                        float(key.x - cell.first * FarUnitsPerCell) * spanX / FarUnitsPerCell, 0.f,
+                        float(key.z - cell.second * FarUnitsPerCell) * spanZ / FarUnitsPerCell);
+                }
+        }
         // Edits of the cells within a cell of the node, in the node's space.
         for (const Cell owner : VolumeEditOwners())
         {
-            if (owner.first < key.x - 1 || owner.first > key.x + key.size ||
-                owner.second < key.z - 1 || owner.second > key.z + key.size) continue;
-            const glm::vec3 offset((owner.first - key.x) * spanX, 0.f, (owner.second - key.z) * spanZ);
+            if (owner.first < key.FirstCellX() - 1 || owner.first > key.LastCellX() + 1 ||
+                owner.second < key.FirstCellZ() - 1 || owner.second > key.LastCellZ() + 1) continue;
+            // From the node's origin (units) to the owner cell's.
+            const glm::vec3 offset((owner.first * FarUnitsPerCell - key.x) * spanX / FarUnitsPerCell, 0.f,
+                (owner.second * FarUnitsPerCell - key.z) * spanZ / FarUnitsPerCell);
             for (const auto& edit : GetVolumeEdits(owner)) input->edits.push_back(edit.Shifted(offset));
         }
         g_farJobs.fetch_add(1);
@@ -488,7 +935,10 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         node.job = std::async(std::launch::async, [input, jobFactory] {
             FarJobSlot slot;
             auto built = BuildFarVolumeNode(*input);
-            if (built && jobFactory && !built->geometry.indices.empty() && !built->geometry.vertices.empty())
+            if (built && jobFactory && built->nearMesh)
+                built->vertexBuffer = jobFactory->CreateStaticVertexBuffer(
+                    built->nearMesh->GetVertices().size() * sizeof(Mesh::Vertex), built->nearMesh->GetVertices().data());
+            else if (built && jobFactory && !built->geometry.indices.empty() && !built->geometry.vertices.empty())
                 built->vertexBuffer = jobFactory->CreateStaticVertexBuffer(
                     built->geometry.vertices.size() * sizeof(Mesh::TerrainVertex), built->geometry.vertices.data());
             return built;
@@ -528,7 +978,10 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                 std::back_inserter(incoming));
             std::set_difference(m_farShown.begin(), m_farShown.end(), m_farWanted.begin(), m_farWanted.end(),
                 std::back_inserter(outgoing));
-            const bool fade = fadeSeconds > 0.f && !m_farShown.empty() && (!incoming.empty() || !outgoing.empty());
+            // Seamless swaps: the whole set swaps in this frame (every node of
+            // it is built), no cross-fade.
+            const bool fade = !TerrainSeamlessSwaps(*scene) && fadeSeconds > 0.f && !m_farShown.empty() &&
+                (!incoming.empty() || !outgoing.empty());
             for (const FarVolumeKey& key : m_farWanted)
             {
                 auto& node = m_farNodes[key];
@@ -544,6 +997,13 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                     else found->second.object->enabled = false;
                 }
             m_farShown = m_farWanted;
+            // The quadtree draws all ground from the first set on: the
+            // cells' chunks (collision, and the ground near the camera until
+            // then) stop drawing.
+            for (const auto& [cell, terrain] : m_loaded)
+                if (terrain && terrain->Owner)
+                    if (auto* volume = terrain->Owner->GetComponent<VolumeTerrain>())
+                        volume->SetDrawn(false);
             m_lastFarUpdateTiming.appearedTiles = m_farShown.size();
             if (fade)
             {
@@ -551,11 +1011,12 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                 m_farFadeOut = std::move(outgoing);
                 m_farFadeProgress = 0.f;
                 m_farFadeEye = eye;
+                m_farFadeStart = FarClock::now();
                 m_farFading = true;
                 double split = 1.e9;
                 for (const auto* set : {&m_farFadeIn, &m_farFadeOut})
                     for (const FarVolumeKey& key : *set)
-                        split = std::min(split, double(FarDetail()) * key.size * spanX);
+                        split = std::min(split, double(FarDetail()) * key.size * spanX / FarUnitsPerCell);
                 m_farFadeWidth = std::max({4.f, float(split) * fadeSeconds,
                     TerrainEvents::cameraSpeed.load() * std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f)});
             }
@@ -604,7 +1065,10 @@ void TerrainManager::AdvanceFarFade(float travelled)
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
     const float width = std::max(m_farFadeWidth, 1.e-3f);
-    m_farFadeProgress = std::min(1.f, m_farFadeProgress + travelled / width);
+    const float seconds = scene ? 4.f * std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
+    const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_farFadeStart).count();
+    m_farFadeProgress = std::min(1.f, std::max(m_farFadeProgress + travelled / width,
+        seconds > 0.f ? elapsed / seconds : 1.f));
     // Overlapped: the new nodes are complete by the middle, then the old
     // ones leave (both from the start of the dither range, so a pixel both
     // cover draws the nearer: no hole where the two surfaces differ).
@@ -640,9 +1104,14 @@ void TerrainManager::FenceFarVolumeJobs()
 void TerrainManager::MarkFarVolumeDirty(Cell cell)
 {
     for (auto& [key, node] : m_farNodes)
-        if (cell.first >= key.x - 1 && cell.first <= key.x + key.size &&
-            cell.second >= key.z - 1 && cell.second <= key.z + key.size)
+        if (cell.first >= key.FirstCellX() - 1 && cell.first <= key.LastCellX() + 1 &&
+            cell.second >= key.FirstCellZ() - 1 && cell.second <= key.LastCellZ() + 1)
             node.stale = true;
+    for (auto it = m_farNodeErrors.begin(); it != m_farNodeErrors.end(); )
+        if (cell.first >= it->first.FirstCellX() - 1 && cell.first <= it->first.LastCellX() + 1 &&
+            cell.second >= it->first.FirstCellZ() - 1 && cell.second <= it->first.LastCellZ() + 1)
+            it = m_farNodeErrors.erase(it);
+        else ++it;
     m_farDirty = true;
 }
 
@@ -650,7 +1119,7 @@ std::vector<Mesh*> TerrainManager::GetFarTileMeshes() const
 {
     std::vector<Mesh*> meshes;
     for (const auto& key : m_farShown)
-        if (const auto found = m_farNodes.find(key); found != m_farNodes.end() &&
+        if (const auto found = m_farNodes.find(key); !key.nearShaded && found != m_farNodes.end() &&
             found->second.object && found->second.object->enabled && found->second.mesh)
             meshes.push_back(found->second.mesh);
     return meshes;
@@ -711,8 +1180,7 @@ size_t TerrainManager::CountVisibleCoverageGaps(int centerX, int centerY, int ra
             if (m_farShownCells.count({x, y})) continue;
             bool covered = false;
             for (const auto& key : m_farShown)
-                if (x >= key.x && x < key.x + key.size && y >= key.z && y < key.z + key.size)
-                { covered = true; break; }
+                if (key.OverlapsCell(x, y)) { covered = true; break; }
             gaps += !covered;
         }
     return gaps;

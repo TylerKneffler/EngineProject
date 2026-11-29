@@ -42,7 +42,7 @@ std::function<void(const std::string&)> g_sink;
 const char* const MovingComponents[] = {
     "FirstPersonController", "SplineFollower", "TransformConstraint",
     "AnimationManager", "Skeleton", "IKBone", "ChainIK", "TwoBoneIK",
-    "GroundedFootIK", "CameraTrack", "SceneCameraLightTrack", "Cloth"};
+    "GroundedFootIK", "CameraTrack", "SceneCameraLightTrack", "Cloth", "PathCamera"};
 
 // Components whose serialized state is large and holds no object names;
 // skipped when looking for references by name.

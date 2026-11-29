@@ -70,6 +70,12 @@ public:
         size_t chunksAtLevel[4] = {};
     };
     const Stats& GetStats() const { return m_stats; }
+    // Review override (the LodCycle script): every chunk inside the cells'
+    // edge rings meshes at this level (0..3) whatever the distance; -1 off.
+    // Edge rings keep their own level (fixed edges), so cell edges never
+    // change. Every scene's volumes start a new step when it changes.
+    static void SetReviewLevel(int level);
+    static int ReviewLevel();
 
     std::string volumeFile;
     // Stage 3: build the volume from this object's Terrain (its heights,
@@ -115,7 +121,20 @@ public:
     float lod2Distance = 128.f;
     float lod3Distance = 256.f;
     float drawDistance = 600.f;
+    // Shape-driven levels (todo.md "Unified terrain LOD", Phase 2): a chunk
+    // beyond lod1Distance takes the coarsest level whose geometric error
+    // (how far its surface departs from full detail, measured per chunk when
+    // the volume is installed) projects to at most this many pixels on a
+    // 1080-line screen. Flat ground coarsens early, ridges keep their
+    // triangles. 0: the fixed distances (or, with fixedEdges, full detail).
+    // With fixedEdges the ring along the cell's faces keeps BorderLevel.
+    float screenError = 0.f;
     float collisionDistance = 96.f;
+    // Collision only (TerrainManager: while distant terrain is on its
+    // quadtree draws the cell): only level-0 chunks within collisionDistance are
+    // meshed (kept to 1.5 x, as collision is), the rest not at all. Not
+    // serialized; the manager sets it.
+    bool collisionOnly = false;
     float lodStepMetres = 16.f;
 
     // A chunk's mesh: its level and its 26 neighbours' strides (0: none).
@@ -166,6 +185,10 @@ private:
         Key jobKey;
         bool meshing = false;
         std::optional<Built> ready; // meshed for `wanted`, waiting for the swap
+        // Geometric error (metres) of levels 0-3 against full detail, coarser
+        // levels at least the finer ones' (screenError); set once measured.
+        std::array<float, 4> error{};
+        bool errorReady = false;
     };
     void ReleaseChunks();
     void InstallBuilt(Built& built, Engine::Graphics::IGraphicsProvider* provider);
@@ -185,6 +208,14 @@ private:
     void Register();
     void Unregister();
     int LevelAt(const glm::ivec3& world, const glm::dvec3& camera) const;
+    // screenError's level for a chunk (-1: not in use for it), and the
+    // distance at which it would turn one level coarser (geomorph target).
+    int ErrorLevel(const glm::ivec3& world, const glm::dvec3& camera) const;
+    float ErrorMorphDistance(const Chunk& chunk, int level) const;
+    bool IsRingChunk(const glm::ivec3& world) const;
+    // Measures every chunk's level errors on a worker (InstallVolume).
+    std::future<std::vector<std::array<float, 4>>> m_errorJob;
+    bool m_drawn = true;
     // This volume's chunk at `world` (group chunk coordinates), or null.
     const Chunk* FindChunk(const glm::ivec3& world) const;
     int StrideAt(const glm::ivec3& world, const glm::dvec3& camera) const;
@@ -198,6 +229,11 @@ private:
     // step; null where there is none.
     std::array<std::shared_ptr<const TerrainVolume>, 9> m_cellVolumes;
     void SwapIn(const glm::vec3& eye);
+public:
+    // The volume built and every chunk showing what it wants (asked by the
+    // TerrainManager for the cells around the viewer only).
+    bool ChunksReady() const;
+private:
     // Ends a held cross-fade; release: the other slot's mesh is retired.
     void EndCrossfade(Chunk& chunk, bool release);
     glm::ivec3 ChunkGrid() const;
@@ -224,10 +260,27 @@ public:
         float repeatsPerMetre = .1f;
         glm::vec3 tint{1.f};
     };
+    // What the near leaves of the distant quadtree shade with
+    // (TerrainManager, distant terrain on): the same layers, rock and tiling.
+    const std::vector<std::shared_ptr<Material>>& GetLayerMaterials() const { return m_layerMaterials; }
+    const RockSlice& GetRock() const { return m_rock; }
+    float GetTiling() const { return m_tiling; }
+    float GetExtent() const { return m_extent; }
+    // A chunk's paint (weights, steep layer, rock, lushness, the cell's 0..1
+    // uv) on vertices in the cell's space.
+    static void PaintVertices(std::vector<Mesh::Vertex>& vertices, const Paint& paint,
+        int steepLayer, float start, float end, const RockSlice& rock);
     // Read by the shared level choice.
     bool PreparedFor(uint64_t step) const { return m_preparedStep == step; }
-    // fromTerrain: its chunks draw the cell (the first ones have swapped in).
-    bool IsShowing() const { return m_terrainHidden; }
+    // fromTerrain: its chunks are built (the first ones have swapped in).
+    bool IsReady() const { return m_terrainHidden; }
+    // Whether the chunks draw (TerrainManager hands a cell between its
+    // chunks and the distant tiles in one frame, todo.md "Unified terrain
+    // LOD" 4c): off, every chunk object is disabled; new chunks follow it.
+    void SetDrawn(bool drawn);
+    bool IsDrawn() const { return m_drawn; }
+    // Ready and drawn: the cell's own chunks are what shows.
+    bool IsShowing() const { return m_terrainHidden && m_drawn; }
     // ENGINE_VOLUME_TERRAIN_CHECK=1, after each swap: the shown chunks of
     // these volumes must be one closed sheet. Vertical lines every metre must
     // cross it an odd number of times (an even count is a hole or a doubled

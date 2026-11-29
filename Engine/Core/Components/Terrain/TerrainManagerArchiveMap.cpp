@@ -602,7 +602,7 @@ void TerrainManager::PreviewArchiveMap()
     // Load the cells around the viewer and the far terrain at once, so the
     // map shows as soon as it opens (the editor has no streaming loop yet).
     glm::dvec3 start(0.0);
-    if (const auto* viewer = viewerObjectName.empty() ? nullptr : Owner->FindObjectInSceneByName(viewerObjectName))
+    if (const auto* viewer = StreamingViewer())
         start = glm::dvec3(glm::inverse(Owner->transform.GetWorldMatrixD()) *
             glm::dvec4(viewer->transform.GetWorldPositionD(), 1.0));
     const int previousFarRadius = farRadius;

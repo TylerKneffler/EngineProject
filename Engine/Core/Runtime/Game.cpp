@@ -191,6 +191,7 @@ void Game::Update(float deltaTime)
     const auto updateBegin = profiling ? Clock::now() : Clock::time_point{};
     m_deltaTime = m_clock.Advance(deltaTime);
     m_scene.EnforceParticleBudget();
+    m_scene.UpdateWorldReadyGate();
     m_scene.BeginUpdatePass();
     struct UpdatingGuard
     {

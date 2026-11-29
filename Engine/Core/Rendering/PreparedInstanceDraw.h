@@ -15,6 +15,9 @@ struct PreparedInstanceDraw
     const Graphics::IGraphicsBuffer* indices = nullptr;
     uint32_t stride = 0, indexCount = 0, elementCount = 0, firstElement = 0, instanceCount = 0;
     bool indirect = false;
+    // Prepass visibility culling: the visible list compacted to the
+    // placements that won a prepass pixel (same layout); null when none.
+    const Graphics::IGraphicsBuffer* compact = nullptr;
 
     template<class Context>
     void Submit(Context& context, const Graphics::IPipelineState* pipeline,

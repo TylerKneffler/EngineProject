@@ -18,6 +18,8 @@
 #include <cmath>
 #include <chrono>
 #include <limits>
+#include <mutex>
+#include <unordered_map>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -91,11 +93,14 @@ Mesh::Mesh()
 #define ENGINE_ASSETS_PATH "Engine/Core/Assets/"
 #endif
 
-std::string Mesh::ResolveFilePath(const std::string& path)
+namespace
+{
+// The resolution (and whether it found a file), without the cache below.
+std::pair<std::string, bool> ResolveFilePathUncached(const std::string& path)
 {
     const std::filesystem::path requested(path);
     if (std::filesystem::exists(requested))
-        return requested.lexically_normal().generic_string();
+        return {requested.lexically_normal().generic_string(), true};
 
     // Bundled assets may carry absolute paths from the checkout that authored
     // them. Resolve only paths under the built-in asset root in this checkout.
@@ -108,7 +113,7 @@ std::string Mesh::ResolveFilePath(const std::string& path)
             std::filesystem::path(ENGINE_ASSETS_PATH) /
             generic.substr(root + marker.size());
         if (std::filesystem::exists(relocated))
-            return relocated.lexically_normal().generic_string();
+            return {relocated.lexically_normal().generic_string(), true};
     }
 
     // Scenes distributed with a project deliberately store portable paths such
@@ -121,10 +126,34 @@ std::string Mesh::ResolveFilePath(const std::string& path)
         const std::filesystem::path engineAsset =
             std::filesystem::path(ENGINE_ASSETS_PATH) / relativeAsset;
         if (std::filesystem::exists(engineAsset))
-            return engineAsset.lexically_normal().generic_string();
+            return {engineAsset.lexically_normal().generic_string(), true};
     }
 
-    return requested.lexically_normal().generic_string();
+    return {requested.lexically_normal().generic_string(), false};
+}
+}
+
+// Cached: terrain archives, prefab levels and material textures resolve the
+// same paths every frame, and each resolution asks the filesystem up to three
+// times (~2 % of the simulation thread while moving, 2026-11-28). A path that
+// found its file keeps its answer; one that did not is asked again after a
+// second (a file being written appears).
+std::string Mesh::ResolveFilePath(const std::string& path)
+{
+    struct Entry { std::string resolved; bool found = false; std::chrono::steady_clock::time_point checked{}; };
+    static std::mutex mutex;
+    static std::unordered_map<std::string, Entry> cache;
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard lock(mutex);
+        const auto hit = cache.find(path);
+        if (hit != cache.end() && (hit->second.found || now - hit->second.checked < std::chrono::seconds(1)))
+            return hit->second.resolved;
+    }
+    auto [resolved, found] = ResolveFilePathUncached(path);
+    std::lock_guard lock(mutex);
+    cache[path] = Entry{resolved, found, now};
+    return resolved;
 }
 
 namespace

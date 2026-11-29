@@ -6,6 +6,10 @@
 
 namespace Engine::Rendering
 {
+thread_local bool SceneRenderer::t_shadowPass = false;
+thread_local bool SceneRenderer::t_recordingNativeCommands = false;
+thread_local std::function<void()>* SceneRenderer::t_shadowPreparedSignal = nullptr;
+thread_local bool SceneRenderer::t_shareRenderPassBuffers = false;
 SceneRenderer::SceneRenderer(Scene& scene, IGraphicsProvider* graphicsProvider)
     : m_scene(scene), m_graphicsProvider(graphicsProvider)
 {

@@ -116,12 +116,12 @@ void SceneRendererLodSelection::Prepare(
 
     m_screenSerial = renderer.m_graphicsProvider->GetContextFactory()->
         GetPreparedFrameSerial();
-    for (auto it = renderer.m_screenLodHistory.begin();
-        it != renderer.m_screenLodHistory.end();)
+    for (auto it = renderer.PassScreenLodHistory().begin();
+        it != renderer.PassScreenLodHistory().end();)
     {
         if (m_screenSerial > it->second.second &&
             m_screenSerial - it->second.second > 240)
-            it = renderer.m_screenLodHistory.erase(it);
+            it = renderer.PassScreenLodHistory().erase(it);
         else
             ++it;
     }
@@ -150,12 +150,12 @@ void SceneRendererLodSelection::Prepare(
         m_selectedLods[index] = draw.gpuLod == selected;
         if (draw.gpuLod == 0)
         {
-            ++renderer.m_screenLodCounts[selected];
-            ++renderer.m_lastRenderCpuTimings.cameraVisibility
+            ++renderer.PassScreenLodCounts()[selected];
+            ++renderer.PassTimings().cameraVisibility
                 .screenSelectedInstancesByLod[selected];
             const auto* geometry = policy->GetRuntimeLodMesh(selected);
             if (geometry)
-                renderer.m_lastRenderCpuTimings.cameraVisibility
+                renderer.PassTimings().cameraVisibility
                     .screenSelectedTrianglesByLod[selected] +=
                     (geometry->GetIndexBuffer() ? geometry->GetIndexCount()
                         : geometry->GetVertexCount()) / 3u;
@@ -200,7 +200,7 @@ int SceneRendererLodSelection::ChooseScreen(
     const std::array<uint64_t, 4> key{
         uint64_t(reinterpret_cast<uintptr_t>(m_camera)), identity, placement,
         (m_instanceViewOrdinal << 32) | domain };
-    auto [entry, inserted] = m_renderer->m_screenLodHistory.try_emplace(
+    auto [entry, inserted] = m_renderer->PassScreenLodHistory().try_emplace(
         key, std::make_pair(-1, m_screenSerial));
     std::vector<float> thresholds{ policy.screenLod1Pixels };
     if (maximumLod > 1)

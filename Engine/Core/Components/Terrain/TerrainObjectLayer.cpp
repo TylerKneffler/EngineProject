@@ -213,7 +213,7 @@ std::vector<float> TerrainObjectLayer::GetDrawLodDistances(const std::string& as
     const float scale = lodReferenceHeight > 0.f && assetHeight > 0.f
         ? std::clamp(assetHeight / lodReferenceHeight, .2f, 1.f) : 1.f;
     // Three levels: lod1Distance and lod2Distance; two (a mesh and its
-    // impostor): the impostor takes over at lod2Distance, as in a chain of three.
+    // far level): the far level takes over at lod2Distance, as in a chain of three.
     if (lodCount == 2) return {std::clamp(lod2Distance * scale, 0.f, maximum)};
     const float first = std::clamp(lod1Distance * scale, 0.f, maximum);
     return {first, std::clamp(lod2Distance * scale, first, maximum)};
@@ -711,7 +711,7 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
     ui.Tooltip("Objects stop casting shadows beyond this distance. Zero disables object shadows. Shadow quality is set in Preferences > Rendering > Realtime Shadows.");
     changed |= ui.DragFloat("Far shadow distance (m)", &farShadowDistance,
         1.f, 0.f, viewDistance);
-    ui.Tooltip("Beyond the shadow distance, each prefab's last LOD (a tree's impostor) keeps casting out to this distance, into the far shadow cascade (Preferences > Rendering > Realtime Shadows > Far Shadow Distance). Zero disables.");
+    ui.Tooltip("Beyond the shadow distance, each prefab's last LOD (a tree's card crown) keeps casting out to this distance, into the far shadow cascade (Preferences > Rendering > Realtime Shadows > Far Shadow Distance). Zero disables.");
     changed |= ui.DragFloat("Prefab shadow fade width (m)", &shadowFadeWidth,
         .25f, 0.f, shadowDistance);
     ui.Tooltip("Fades prefab shadows within the last metres of their range. A wider fade smooths transitions but makes shadows diminish earlier. Zero gives a hard cutoff. Grass tiles use GrassField's distance fade width.");

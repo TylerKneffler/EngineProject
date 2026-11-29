@@ -46,6 +46,9 @@ public:
         std::vector<VisibleInstanceRecord> ids;
         std::array<uint8_t,256> constants{};
         std::unique_ptr<Graphics::IGraphicsBuffer> input,output,draw;
+        // Prepass visibility culling: output keeping only the placements
+        // that won a prepass pixel (PrepassVisibility.hlsl CSCompact).
+        std::unique_ptr<Graphics::IGraphicsBuffer> compact;
         std::unique_ptr<Graphics::IGraphicsBuffer> visibilityReadback;
         bool visibilityReadbackPending=false;
         uint32_t completedGpuCandidates=0,completedTransitionCandidates=0,readbackLod=0;
@@ -103,7 +106,8 @@ public:
                         sizeof(previous.completedGpuCandidates));
                     std::memcpy(&previous.completedTransitionCandidates, mapped + 20,
                         sizeof(previous.completedTransitionCandidates));
-                    previous.visibilityReadback->Unmap();
+                    // Readback memory stays mapped (read after the slot's fence; an
+                    // Unmap here made every batch map it again each frame).
                     previous.completedReadback = true;
                     previous.visibilityReadbackPending = false;
                 }
@@ -147,6 +151,7 @@ public:
             auto& spare=slot.spare.back();
             batch.input=std::move(spare.input); batch.output=std::move(spare.output);
             batch.draw=std::move(spare.draw); batch.visibilityReadback=std::move(spare.visibilityReadback);
+            batch.compact=std::move(spare.compact);
             batch.gpu=spare.gpu; batch.constants=spare.constants;
             slot.spare.pop_back();
         }
@@ -169,11 +174,17 @@ public:
         batch.candidates=std::max(batch.candidates,minimumCandidates);
         if(gpu && (!batch.input || batch.metadataChanged))
         {
-            const size_t capacity=std::max<size_t>(sizeof(InstanceTileRecord),bytes);
-            if(!batch.input || batch.input->GetSize()<capacity)
+            const size_t needed=std::max<size_t>(sizeof(InstanceTileRecord),bytes);
+            if(!batch.input || batch.input->GetSize()<needed)
             {
+                // Powers of two, as the output: an exact fit was replaced
+                // whenever a batch gained a tile (buffer creation, mapping and
+                // release were ~3 % of the simulation thread, 2026-11-28).
+                size_t capacity=sizeof(InstanceTileRecord)*16; while(capacity<needed) capacity*=2;
                 if (batch.input) slot.retired.push_back(std::move(batch.input));
-                batch.input=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ShaderResource,Graphics::IGraphicsBuffer::AccessMode::Upload,capacity,tiles.data(),48); ++batch.allocations;
+                batch.input=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ShaderResource,Graphics::IGraphicsBuffer::AccessMode::Upload,capacity,nullptr,48); ++batch.allocations;
+                if(auto* mapped=batch.input->Map())
+                { std::memcpy(mapped,tiles.data(),bytes); batch.input->FlushMappedWrites(0,bytes); }
             }
             else if(auto* mapped=batch.input->Map())
             { std::memcpy(mapped,tiles.data(),bytes); batch.input->FlushMappedWrites(0,bytes); }
@@ -206,7 +217,9 @@ public:
         if(!batch.draw || batch.constants!=constants)
         {
             if(!batch.draw) { batch.draw=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ConstantBuffer,Graphics::IGraphicsBuffer::AccessMode::Upload,256,constants.data()); ++batch.allocations; }
-            else if(auto* mapped=batch.draw->Map()) { std::memcpy(mapped,constants.data(),256); batch.draw->Unmap(); }
+            // Upload memory stays mapped (Map caches it; an Unmap here made
+            // every frame map it again).
+            else if(auto* mapped=batch.draw->Map()) { std::memcpy(mapped,constants.data(),256); batch.draw->FlushMappedWrites(0,256); }
             batch.constants=constants; uploadBytes+=256;
         }
         return batch;

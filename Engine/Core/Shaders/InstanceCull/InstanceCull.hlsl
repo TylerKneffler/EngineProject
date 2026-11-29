@@ -8,6 +8,8 @@ struct CullConstants
     uint4 counts; // instance count, vertex/index count, indexed, reset phase
     int4 selection; // target LOD, mode, LOD fade extra width (float bits; pool mode), flags (1 shadow, 2 per-placement bands,
                     // 4 occlusion, 8/16 occlusion debug, 32 placement-scaled band distances)
+    float4 occlusion; // x: margin (m), how far the camera moved since the pyramid's frame;
+                      // yzw: the occlusion probe's centre x, z and radius (selection.w bit 28)
 };
 #ifdef VULKAN
 [[vk::push_constant]] CullConstants constants;
@@ -21,6 +23,8 @@ StructuredBuffer<InstanceRecord> inputInstances : register(t0);
 RWStructuredBuffer<OutputRecord> outputInstances : register(u0);
 StructuredBuffer<PersistentInstance> placementPool : register(t1);
 StructuredBuffer<float> occlusionPyramid : register(t2);
+// Occlusion probe log (selection.w bit 28; ProbeRecord below).
+RWStructuredBuffer<uint> occlusionHistory : register(u1);
 #endif
 
 // Occlusion test against the camera's software occlusion buffer (CPU-built
@@ -51,10 +55,21 @@ bool IsThinnedAway(float4 thin, float3 root, float3 camera)
     return share <= rank;
 }
 
+// What the last IsBoxOccluded call computed (occlusion probe, below).
+static float g_probeNearest = 0.0, g_probeFarthest = 0.0;
+static float4 g_probeRect = 0.0;
+static uint g_probeLevel = 0u, g_probeExit = 0u;   // exit: 0 tested, 1-5 early outs
+
 bool IsBoxOccluded(float3 center, float3 extent)
 {
+    g_probeNearest = 0.0; g_probeFarthest = 0.0; g_probeRect = 0.0; g_probeLevel = 0u; g_probeExit = 0u;
     const uint levels = (uint)occlusionPyramid[0];
-    if (levels == 0u) return false;
+    if (levels == 0u) { g_probeExit = 1u; return false; }
+    // Last frame's depth, seen from where the camera is now: a move of d
+    // shifts what lies behind an occluder sideways by less than d at the
+    // object's depth, so a box grown by d still covers wherever it could
+    // show now (C++ InstanceCullConstants::occlusion).
+    extent += max(constants.occlusion.x, 0.0);
     const float width = occlusionPyramid[1], height = occlusionPyramid[2];
     float4x4 viewProjection;
     [unroll] for (uint row = 0u; row < 4u; ++row)
@@ -67,13 +82,14 @@ bool IsBoxOccluded(float3 center, float3 extent)
         const float3 offset = float3((corner & 1u) ? 1.0 : -1.0, (corner & 2u) ? 1.0 : -1.0,
             (corner & 4u) ? 1.0 : -1.0);
         const float4 clip = mul(viewProjection, float4(center + extent * offset, 1.0));
-        if (clip.w <= 0.05) return false;
+        if (clip.w <= 0.05) { g_probeExit = 2u; return false; }
         const float2 screen = float2((clip.x / clip.w * 0.5 + 0.5) * width,
             (0.5 - clip.y / clip.w * 0.5) * height);
         low = min(low, screen); high = max(high, screen);
         nearest = min(nearest, clip.w);
     }
-    if (high.x < 0.0 || high.y < 0.0 || low.x >= width || low.y >= height) return false;
+    g_probeNearest = nearest; g_probeRect = float4(low, high);
+    if (high.x < 0.0 || high.y < 0.0 || low.x >= width || low.y >= height) { g_probeExit = 3u; return false; }
     // The GPU pyramid ([3] = 1) is the previous frame's view. A box reaching
     // outside it lies partly where that frame saw nothing: an object coming
     // back into view at the screen edge was judged only by its on-screen
@@ -81,7 +97,7 @@ bool IsBoxOccluded(float3 center, float3 extent)
     // next. Unknown ground counts as visible. The CPU buffer ([3] = 0) is this
     // frame's own view, where the off-screen part cannot be seen: it clamps.
     if (occlusionPyramid[3] > 0.5 && (low.x < 0.0 || low.y < 0.0 || high.x > width || high.y > height))
-        return false;
+    { g_probeExit = 4u; return false; }
     const int2 first = clamp(int2(floor(low)), int2(0, 0), int2(width - 1.0, height - 1.0));
     const int2 last = clamp(int2(floor(high)), int2(0, 0), int2(width - 1.0, height - 1.0));
     uint level = 0u;
@@ -95,8 +111,43 @@ bool IsBoxOccluded(float3 center, float3 extent)
     [loop] for (int y = first.y >> level; y <= min(levelHeight - 1, last.y >> level); ++y)
         [loop] for (int x = first.x >> level; x <= min(levelWidth - 1, last.x >> level); ++x)
             farthest = max(farthest, occlusionPyramid[offset + (uint)(y * levelWidth + x)]);
-    if (farthest >= 3.0e38) return false;
+    g_probeFarthest = farthest; g_probeLevel = level;
+    if (farthest >= 3.0e38) { g_probeExit = 5u; return false; }
     return nearest > farthest * 1.002 + 0.05;
+}
+
+// Occlusion probe (selection.w bit 28; ENGINE_OCCLUSION_PROBE): every test of
+// a placement or object whose centre lies within occlusion.w metres of
+// (occlusion.y, occlusion.z) in x/z appends a 16-word record to the history
+// buffer (u1): word 0 counts records, records from word 16, a ring of 65535.
+// Record: path (0 placement, 1 object), id, decision, exit, centre xyz,
+// half extent xyz, nearest, farthest, level, rect xyxy packed as 2 x f16.
+void ProbeRecord(uint path, uint id, float3 center, float3 extent, bool occluded)
+{
+#ifndef VULKAN
+    if ((constants.selection.w & (1 << 28)) == 0) return;
+    const float2 d = center.xz - constants.occlusion.yz;
+    if (dot(d, d) > constants.occlusion.w * constants.occlusion.w) return;
+    uint slot;
+    InterlockedAdd(occlusionHistory[0], 1u, slot);
+    const uint at = 16u + (slot % 65535u) * 16u;
+    occlusionHistory[at + 0u] = path;
+    occlusionHistory[at + 1u] = id;
+    occlusionHistory[at + 2u] = occluded ? 1u : 0u;
+    occlusionHistory[at + 3u] = g_probeExit;
+    occlusionHistory[at + 4u] = asuint(center.x);
+    occlusionHistory[at + 5u] = asuint(center.y);
+    occlusionHistory[at + 6u] = asuint(center.z);
+    occlusionHistory[at + 7u] = asuint(extent.x);
+    occlusionHistory[at + 8u] = asuint(extent.y);
+    occlusionHistory[at + 9u] = asuint(extent.z);
+    occlusionHistory[at + 10u] = asuint(g_probeNearest);
+    occlusionHistory[at + 11u] = asuint(g_probeFarthest);
+    occlusionHistory[at + 12u] = g_probeLevel;
+    occlusionHistory[at + 13u] = f32tof16(g_probeRect.x) | (f32tof16(g_probeRect.y) << 16);
+    occlusionHistory[at + 14u] = f32tof16(g_probeRect.z) | (f32tof16(g_probeRect.w) << 16);
+    occlusionHistory[at + 15u] = 0x50524f42u;   // 'PROB': written
+#endif
 }
 [numthreads(64,1,1)]
 void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
@@ -198,15 +249,26 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
                 // InstanceLodFadeWidth either side of a switch; keep in sync.
                 // Half of SceneSettings::lodTransitionFraction of the switch distance.
                 // (packed: floor = speed half-width in metres, frac = share; Object.hlsl InstanceLodFadeWidth)
-                const float packed=max(0.0,asfloat(constants.selection.z));
+                const float packedRaw=asfloat(constants.selection.z);
+                // Review position (packed -(1 + p); Object.hlsl ReviewLodDistance,
+                // C++ ReviewBandVisible): bands by position, not distance.
+                if(packedRaw<0.0)
+                {
+                    const float lastBand=lodData.lod.y>=1.0e19 ? 1.0:2.0;
+                    const float p=min(-packedRaw-1.0,lastBand);
+                    const float band=(float)constants.selection.x;
+                    const bool show=band<=0.0 ? p<1.0 : band>=lastBand ? p>lastBand-1.0 : (p>band-1.0 && p<band+1.0);
+                    if(!show) continue;
+                }
+                const float packed=max(0.0,packedRaw);
                 const float widthX=clamp(max(lodData.lod.x*frac(packed)*.5,floor(packed)),.5,lodData.lod.x*.5);
                 const float widthY=clamp(max(lodData.lod.y*frac(packed)*.5,floor(packed)),.5,lodData.lod.y*.5);
                 isTransitionPlacement = constants.selection.x>=0 &&
                     ((nearest <= lodData.lod.x+widthX && farthest >= lodData.lod.x-widthX) ||
                      (nearest <= lodData.lod.y+widthY && farthest >= lodData.lod.y-widthY));
-                if ((constants.selection.x==0 && nearest>lodData.lod.x+widthX) ||
+                if (packedRaw>=0.0 && ((constants.selection.x==0 && nearest>lodData.lod.x+widthX) ||
                     (constants.selection.x==1 && (farthest<lodData.lod.x-widthX || nearest>lodData.lod.y+widthY)) ||
-                    (constants.selection.x==2 && farthest<lodData.lod.y-widthY)) continue;
+                    (constants.selection.x==2 && farthest<lodData.lod.y-widthY))) continue;
             }
             // Range culling is shadow-only. Keep boundary-crossing placements
             // for the per-fragment fade instead of dropping the whole tile.
@@ -222,8 +284,13 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
             // Debug (bit 8): keep it and mark it for the Detail view instead.
             uint occludedMark=0u;
             // Bit 16 (debug control): treat everything tested as hidden.
-            if(!shadowPass && (constants.selection.w & 4)!=0 &&
-                ((constants.selection.w & 16)!=0 || IsBoxOccluded(worldCenter.xyz, worldExtent)))
+            bool occludedTest=false;
+            if(!shadowPass && (constants.selection.w & 4)!=0)
+            {
+                occludedTest=(constants.selection.w & 16)!=0 || IsBoxOccluded(worldCenter.xyz, worldExtent);
+                ProbeRecord(0u, placementIndex, worldCenter.xyz, worldExtent, occludedTest);
+            }
+            if(occludedTest)
             {
                 if((constants.selection.w & 8)==0) continue;
                 occludedMark=1u;
@@ -246,8 +313,13 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
     [unroll] for (uint plane=0;plane<6;++plane)
         if (dot(planes[plane],center) < -instance.sphere.w * length(planes[plane].xyz)) return;
     uint occludedMark = 0u;
-    if ((constants.selection.w & 5) == 4 &&
-        ((constants.selection.w & 16) != 0 || IsBoxOccluded(instance.sphere.xyz, instance.sphere.www)))
+    bool objectOccluded = false;
+    if ((constants.selection.w & 5) == 4)
+    {
+        objectOccluded = (constants.selection.w & 16) != 0 || IsBoxOccluded(instance.sphere.xyz, instance.sphere.www);
+        ProbeRecord(1u, instance.meta.x, instance.sphere.xyz, instance.sphere.www, objectOccluded);
+    }
+    if (objectOccluded)
     {
         if ((constants.selection.w & 8) == 0) return;
         occludedMark = 1u;

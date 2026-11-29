@@ -185,40 +185,54 @@ void SceneRendererDirectionalShadowSubmission::Submit(
     renderer.m_lastShadowCpuTiming.drawSubmissionMs = elapsedMs(
         input.recordsUploadedAt, Clock::now());
 
+    if (!input.cascadeCacheCommitted)
+        CommitCascadeCache(renderer, input.quality, input.atlasResolution, input.cascades,
+            input.cascadeCount, input.dirtyMask, input.shadowSelection, input.cameraPosition,
+            input.farRegionRefresh);
+}
+
+void SceneRendererDirectionalShadowSubmission::CommitCascadeCache(SceneRenderer& renderer,
+    const Engine::Model::GraphicsQualityValues& quality, uint32_t atlasResolution,
+    const SceneRendererShadows::ShadowCascadeSet& cascades, uint32_t cascadeCount,
+    const std::array<uint8_t, 4>& dirtyMask,
+    const Engine::Model::RealtimeShadowSelection& shadowSelection,
+    const glm::vec3& cameraPosition, bool farRegionRefresh)
+{
+    auto& scene = renderer.GetScene();
     renderer.m_directionalShadowCacheValid = true;
-    renderer.m_directionalShadowCachedQuality = input.quality;
+    renderer.m_directionalShadowCachedQuality = quality;
     renderer.m_directionalShadowLastRenderedFrame =
         renderer.m_directionalShadowFrameCounter;
-    renderer.m_directionalShadowCachedResolution = input.atlasResolution;
-    renderer.m_directionalShadowCachedCascadeCount = input.cascades.count;
+    renderer.m_directionalShadowCachedResolution = atlasResolution;
+    renderer.m_directionalShadowCachedCascadeCount = cascades.count;
     renderer.m_directionalShadowCachedLightKey =
-        input.shadowSelection.stableLightKey;
-    renderer.m_directionalShadowCachedCameraPosition = input.cameraPosition;
+        shadowSelection.stableLightKey;
+    renderer.m_directionalShadowCachedCameraPosition = cameraPosition;
     renderer.m_directionalShadowCachedDirection = glm::normalize(
-        input.shadowSelection.directionToLight);
-    for (uint32_t cascade = 0; cascade < input.cascadeCount; ++cascade)
+        shadowSelection.directionToLight);
+    for (uint32_t cascade = 0; cascade < cascadeCount; ++cascade)
     {
-        if (!input.dirtyMask[cascade])
+        if (!dirtyMask[cascade])
             continue;
         // A region refresh keeps the tile's square, age and revision: the
         // rest of the tile is still the earlier drawing.
-        if (input.farRegionRefresh && input.cascades.hasFarCascade &&
-            cascade + 1u == input.cascadeCount)
+        if (farRegionRefresh && cascades.hasFarCascade &&
+            cascade + 1u == cascadeCount)
             continue;
         renderer.m_directionalShadowCachedViewProjections[cascade] =
-            input.cascades.viewProjections[cascade];
+            cascades.viewProjections[cascade];
         renderer.m_directionalShadowCachedCascadeCenters[cascade] =
-            input.cascades.centers[cascade];
+            cascades.centers[cascade];
         renderer.m_directionalShadowCachedCascadeRadii[cascade] =
-            input.cascades.radii[cascade];
+            cascades.radii[cascade];
         renderer.m_directionalShadowCascadeLastRenderedFrame[cascade] =
             renderer.m_directionalShadowFrameCounter;
-        if (input.cascades.hasFarCascade && cascade + 1u == input.cascadeCount)
+        if (cascades.hasFarCascade && cascade + 1u == cascadeCount)
             renderer.m_directionalShadowFarStructureRevision =
                 scene.GetStructureRevision();
     }
-    renderer.m_directionalShadowCachedCascadeSplits = input.cascades.splits;
-    renderer.m_directionalShadowCachedCascadeData = input.cascades.data;
-    renderer.m_directionalShadowCachedCameraData = input.cascades.cameraData;
+    renderer.m_directionalShadowCachedCascadeSplits = cascades.splits;
+    renderer.m_directionalShadowCachedCascadeData = cascades.data;
+    renderer.m_directionalShadowCachedCameraData = cascades.cameraData;
 }
 }

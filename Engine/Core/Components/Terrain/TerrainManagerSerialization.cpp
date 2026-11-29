@@ -62,13 +62,11 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("volumeLod1Distance", JsonValue(volumeLod1Distance))
         .Set("volumeLod2Distance", JsonValue(volumeLod2Distance))
         .Set("volumeLod3Distance", JsonValue(volumeLod3Distance))
+        .Set("volumeScreenError", JsonValue(volumeScreenError))
         .Set("volumeFixedEdges", JsonValue(volumeFixedEdges))
         .Set("volumeSteepLayer", JsonValue(volumeSteepLayer))
         .Set("farObjectProjectLayer", JsonValue(farObjectProjectLayer))
-        .Set("farClusterDistance", JsonValue(farClusterDistance))
         .Set("farCanopyDistance", JsonValue(farCanopyDistance))
-        .Set("farClusterSize", JsonValue(farClusterSize))
-        .Set("farClusterMinimumTrees", JsonValue(farClusterMinimumTrees))
         .Set("batchFarCells", JsonValue(batchFarCells))
         .Set("fastRuntimeLighting", JsonValue(fastRuntimeLighting))
         .Set("longRangeShadows", JsonValue(longRangeShadows))
@@ -97,6 +95,7 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("gpuBudgetMiB", JsonValue(gpuBudgetMiB))
         .Set("cacheBudgetMiB", JsonValue(cacheBudgetMiB))
         .Set("viewerObjectName", JsonValue(viewerObjectName))
+        .Set("viewerFollowsGameCamera", JsonValue(viewerFollowsGameCamera))
         .Set("cellDataDirectory", JsonValue(cellDataDirectory))
         .Set("objectArchive", JsonValue(objectArchive))
         .Set("heightArchive", JsonValue(heightArchive))
@@ -232,11 +231,6 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         if (!inlineFallback.count(cell))
             edits.Push(JsonValue::MakeObject().Set("x", JsonValue(cell.first))
                 .Set("y", JsonValue(cell.second)));
-    JsonValue clusters = JsonValue::MakeArray();
-    for (const auto& cluster : farClusters)
-        clusters.Push(JsonValue::MakeObject().Set("asset", JsonValue(cluster.asset))
-            .Set("match", JsonValue(cluster.match)).Set("trees", JsonValue(cluster.trees)));
-    out.Set("farClusters", std::move(clusters));
     // Volume edits (sculpted rock, carved holes): every cell's list, so a
     // scene snapshot (save, undo history) holds them. The cells' .volumeedit
     // files are their copy for the readers (volume cells, the field, far
@@ -353,33 +347,15 @@ void TerrainManager::Deserialize(const JsonValue& value)
         ? std::clamp(value["volumeLod2Distance"].AsFloat(), volumeLod1Distance, 4000.f) : 128.f;
     volumeLod3Distance = value.Has("volumeLod3Distance")
         ? std::clamp(value["volumeLod3Distance"].AsFloat(), volumeLod2Distance, 4000.f) : 256.f;
+    volumeScreenError = value.Has("volumeScreenError")
+        ? std::clamp(value["volumeScreenError"].AsFloat(), 0.f, 64.f) : 12.f;
     volumeFixedEdges = !value.Has("volumeFixedEdges") || value["volumeFixedEdges"].AsBool();
     volumeSteepLayer = value.Has("volumeSteepLayer")
         ? std::clamp(value["volumeSteepLayer"].AsInt(), 0, 5) : 4;
     farObjectProjectLayer = value.Has("farObjectProjectLayer")
         ? value["farObjectProjectLayer"].AsString() : std::string("Trees");
-    farClusterDistance = value.Has("farClusterDistance")
-        ? std::clamp(value["farClusterDistance"].AsFloat(), 0.f, 100000.f) : 0.f;
     farCanopyDistance = value.Has("farCanopyDistance")
         ? std::clamp(value["farCanopyDistance"].AsFloat(), 0.f, 100000.f) : 0.f;
-    farClusterSize = value.Has("farClusterSize")
-        ? std::clamp(value["farClusterSize"].AsFloat(), 4.f, 1000.f) : 40.f;
-    farClusterMinimumTrees = value.Has("farClusterMinimumTrees")
-        ? std::clamp(value["farClusterMinimumTrees"].AsInt(), 1, 1000) : 5;
-    farClusters.clear();
-    {
-        const auto& clusters = value["farClusters"];
-        for (size_t i = 0; i < clusters.ArraySize(); ++i)
-        {
-            const auto& entry = clusters.ArrayAt(i);
-            FarCluster cluster;
-            cluster.asset = entry["asset"].AsString();
-            cluster.match = entry["match"].AsString();
-            cluster.trees = entry.Has("trees")
-                ? std::clamp(entry["trees"].AsFloat(), 1.f, 1000.f) : 12.f;
-            if (!cluster.asset.empty()) farClusters.push_back(std::move(cluster));
-        }
-    }
     batchFarCells = !value.Has("batchFarCells") || value["batchFarCells"].AsBool();
     fastRuntimeLighting = value.Has("fastRuntimeLighting") &&
         value["fastRuntimeLighting"].AsBool();
@@ -432,6 +408,7 @@ void TerrainManager::Deserialize(const JsonValue& value)
     cacheBudgetMiB = value.Has("cacheBudgetMiB")
         ? std::clamp(value["cacheBudgetMiB"].AsInt(), 1, 16384) : 1024;
     viewerObjectName = value["viewerObjectName"].AsString();
+    viewerFollowsGameCamera = value.Has("viewerFollowsGameCamera") && value["viewerFollowsGameCamera"].AsBool();
     cellDataDirectory = value.Has("cellDataDirectory")
         ? value["cellDataDirectory"].AsString() : std::string{};
     objectArchive = value.Has("objectArchive") ? value["objectArchive"].AsString() : std::string{};
@@ -662,6 +639,8 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed |= ui.DragFloat("Virtual texture texel (mm)", &virtualTextureTexelMillimetres, .1f, .5f, 4000.f);
         ui.Tooltip("Texel size of the finest level; each further level doubles it. Levels x resolution x texel sets the reach.");
         ui.Tooltip("The distant nodes are chosen again after the viewer moves this far.");
+        changed |= ui.Checkbox("Terrain follows game camera", &viewerFollowsGameCamera);
+        ui.Tooltip("Stream terrain around whichever camera is the game camera (e.g. a PathCamera flying a route) instead of only the viewer object named below.");
         changed |= ui.SliderInt("Full detail distance (cells)", &loadedRadius, 0, 32);
         changed |= ui.SliderInt("Unload margin (cells)", &unloadMarginCells, 0, 8);
         ui.Tooltip("Cells load within the full detail distance and stay loaded until this many cells further away, so crossing back and forth over a cell edge never reloads it and a cell just passed is not dropped at once.");
@@ -674,15 +653,11 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.Tooltip("Loaded cells beyond medium detail use quarter-resolution terrain (LOD 4) through this radius, then eighth-resolution terrain. Keep this at least as large as the medium detail radius.");
         changed |= ui.SliderInt("Far object distance (cells)", &farObjectRadius, 0, 64);
         changed |= ui.Checkbox("Far blocks draw meshes", &farObjectMeshes);
-        ui.Tooltip("Trees beyond the loaded cells keep their meshes out to their layer's impostor distance (the far blocks draw each tree's whole detail chain with the layer's switch distances); off, the far blocks draw impostors only.");
-        ui.Tooltip("Beyond the full-detail cells, object layer placements with LOD chains (trees) draw as their last level (impostors) out to this radius, batched into large blocks. 0 disables.");
-        changed |= ui.DragFloat("Forest cluster distance (m)", &farClusterDistance, 10.f, 0.f, 100000.f);
+        ui.Tooltip("Trees beyond the loaded cells draw their whole detail chain with their layer's switch distances; off, the far blocks draw each tree's last level (its card crown) only.");
+        ui.Tooltip("Beyond the full-detail cells, object layer placements with LOD chains (trees) draw as their last level (card crowns) out to this radius, batched into large blocks. 0 disables.");
         changed |= ui.DragFloat("Far canopy distance (m)", &farCanopyDistance, 10.f, 0.f, 100000.f);
-        ui.Tooltip("Real trees draw as impostors out to this distance; past it the terrain shows the "
+        ui.Tooltip("Real trees draw out to this distance; past it the terrain shows the "
             "canopy splatted from the same placements. 0: trees to the far-object radius.");
-        ui.Tooltip("Far trees beyond this distance are grouped into squares and drawn as baked cluster impostors (Far clusters list, saved with the scene), about a tenth of the instances. 0 disables.");
-        changed |= ui.DragFloat("Forest cluster square (m)", &farClusterSize, 1.f, 4.f, 1000.f);
-        changed |= ui.SliderInt("Trees per cluster (minimum)", &farClusterMinimumTrees, 1, 64);
         changed |= ui.SliderInt("Editor detail distance (cells)", &editorRadius, 0, 32);
         ui.Tooltip("Editable full-resolution cell radius around the Scene view camera, separate from play mode.");
         ui.Label("Object view distance, LOD distances and shadow distance: Terrain Object Layer.");
@@ -707,6 +682,8 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         levels |= ui.DragFloat("Volume half detail to (m)", &volumeLod2Distance, 1.f, 8.f, 4000.f);
         levels |= ui.DragFloat("Volume quarter detail to (m)", &volumeLod3Distance, 1.f, 8.f, 4000.f);
         ui.Tooltip("Loaded terrain cells mesh every sample within the first distance, every 2nd, 4th and 8th beyond each. Larger is finer terrain further out, at more triangles and meshing work.");
+        levels |= ui.DragFloat("Terrain screen error (px)", &volumeScreenError, .05f, 0.f, 64.f);
+        ui.Tooltip("Shape-driven detail for all terrain: loaded chunks beyond the full-detail distance take the coarsest level, and distant tiles split only while their surface departs from the finer one by more than this many pixels (at 1080 lines). Flat ground coarsens early, ridges keep their triangles. Works with fixed cell edges too (inside the edge ring). 0: the distances above and the far detail setting.");
         if (levels)
         {
             volumeLod2Distance = std::max(volumeLod2Distance, volumeLod1Distance);
@@ -747,7 +724,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
             changed |= ui.SliderFloat("Distant canopy relief", &canopyRelief, 0.f, 1.f);
             ui.Tooltip("Forested areas of the macro map shade as a bumpy canopy on distant tiles "
                 "(tree-crown and clump relief plus crown occlusion), so wooded hills read as forest "
-                "beyond the far tree impostors. Fades out where a pixel covers more than a crown. "
+                "beyond the far trees. Fades out where a pixel covers more than a crown. "
                 "0 turns it off.");
         }
         changed |= ui.Checkbox("Measurement grid (metres and cell borders)",

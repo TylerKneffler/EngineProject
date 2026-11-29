@@ -18,6 +18,7 @@
 #include "Core/Rendering/PerformanceHeat.h"
 #include "Core/Rendering/VisibilityMonitor.h"
 #include <map>
+#include <filesystem>
 #include <cstdio>
 #include <bitset>
 #include "Core/Graphics/GraphicsCommandPacket.h"
@@ -81,11 +82,46 @@ bool TracedObject(const Engine::Core::Object* object)
         const char* value = std::getenv("ENGINE_TRACE_LAYER");
         return value && *value ? value : nullptr; }();
     if (!name) return false;
-    for (int depth = 0; object && depth < 2; ++depth, object = object->Parent)
+    for (int depth = 0; object && depth < 5; ++depth, object = object->Parent)
         if (object->name.find(name) != std::string::npos) return true;
     return false;
 }
 bool TraceEnabled() { return std::getenv("ENGINE_TRACE_LAYER") != nullptr; }
+
+// ENGINE_OCCLUSION_PROBE=<x>,<z>,<radius>;<dir>;<first serial>;<last serial>
+// (InstanceCull.hlsl ProbeRecord): logs the occlusion tests around a point.
+struct OcclusionProbeSettings
+{
+    bool active = false;
+    float x = 0.f, z = 0.f, radius = 0.f;
+    std::string dir;
+    uint64_t first = 0, last = 0;
+};
+const OcclusionProbeSettings& OcclusionProbe()
+{
+    static const OcclusionProbeSettings settings = [] {
+        OcclusionProbeSettings probe;
+        const char* value = std::getenv("ENGINE_OCCLUSION_PROBE");
+        if (!value || !value[0]) return probe;
+        std::string text = value;
+        std::vector<std::string> parts;
+        size_t at = 0;
+        while (at <= text.size())
+        {
+            const size_t end = std::min(text.find(';', at), text.size());
+            parts.push_back(text.substr(at, end - at));
+            at = end + 1;
+        }
+        if (parts.size() < 4) return probe;
+        if (std::sscanf(parts[0].c_str(), "%f,%f,%f", &probe.x, &probe.z, &probe.radius) != 3) return probe;
+        probe.dir = parts[1];
+        probe.first = std::strtoull(parts[2].c_str(), nullptr, 10);
+        probe.last = std::strtoull(parts[3].c_str(), nullptr, 10);
+        probe.active = probe.radius > 0.f && !probe.dir.empty();
+        return probe;
+    }();
+    return settings;
+}
 
 // Detail budget cost model (DetailCostModel.h). The game view hands its
 // LOD'd instances to a background job about ten times a second; the curve it
@@ -147,8 +183,145 @@ private:
 };
 }
 
+
+namespace
+{
+// ENGINE_GPU_MESH_LOG=1: the camera's GPU-visible instances and triangles per
+// source mesh, LOD and range (visibility readbacks), averaged and printed
+// every 600 samples of the first entry. Diagnostics: where vertex work goes.
+bool GpuMeshLogEnabled()
+{
+    static const bool enabled = [] { const char* v = std::getenv("ENGINE_GPU_MESH_LOG"); return v && v[0] == '1'; }();
+    return enabled;
+}
+void GpuMeshLogAdd(const std::string& name, uint32_t visible, uint32_t triangles, uint64_t frame)
+{
+    struct Entry { uint64_t visible = 0, triangles = 0; uint32_t perInstance = 0; };
+    static std::map<std::string, Entry> entries;
+    static uint64_t lastFrame = 0, frames = 0;
+    if (frame != lastFrame) { lastFrame = frame; ++frames; }
+    auto& entry = entries[name];
+    entry.visible += visible;
+    entry.triangles += uint64_t(visible) * triangles;
+    entry.perInstance = triangles;
+    if (frames < 600) return;
+    std::vector<std::pair<std::string, Entry>> sorted(entries.begin(), entries.end());
+    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) {
+        return a.second.triangles > b.second.triangles; });
+    uint64_t total = 0;
+    for (const auto& [label, e] : sorted) total += e.triangles;
+    std::printf("[GpuMesh] per frame over %llu frames: visible x triangles each = triangles; total %.0f\n",
+        static_cast<unsigned long long>(frames), double(total) / double(frames));
+    for (size_t i = 0; i < std::min<size_t>(sorted.size(), 30); ++i)
+    {
+        const auto& [label, e] = sorted[i];
+        std::printf("[GpuMesh] %-70s %9.0f x %6u = %10.0f\n", label.c_str(),
+            double(e.visible) / double(frames), e.perInstance, double(e.triangles) / double(frames));
+    }
+    std::fflush(stdout);
+    entries.clear();
+    frames = 0;
+}
+}
+
 namespace Engine::Rendering
 {
+
+bool SceneRenderer::PreparePrepassVisibility(uint32_t width, uint32_t height,
+    const IGraphicsBuffer* placementPool)
+{
+    if (!width || !height || !placementPool || !m_graphicsProvider) return false;
+    auto* buffers = m_graphicsProvider->GetBufferFactory();
+    if (!buffers) return false;
+    if (!m_prepassVisibilityAttempted)
+    {
+        auto lock = LockRecordingShared();
+        if (!m_prepassVisibilityAttempted)
+        {
+            m_prepassVisibilityAttempted = true;
+            auto* compiler = m_graphicsProvider->GetShaderCompiler();
+            auto* pipelines = m_graphicsProvider->GetPipelineStateFactory();
+            const auto path = EngineShaderPath("PrepassVisibility.hlsl");
+            auto mark = compiler->CompileFromFile(path, "CSMark", Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0);
+            auto compact = compiler->CompileFromFile(path, "CSCompact", Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0);
+            if (mark && compact)
+            {
+                m_prepassMarkPipeline = pipelines->CreateComputePipeline(mark.get());
+                m_prepassCompactPipeline = pipelines->CreateComputePipeline(compact.get());
+            }
+            else
+                std::fprintf(stderr, "Prepass visibility: %s\n", compiler->GetLastError().c_str());
+        }
+    }
+    if (!m_prepassMarkPipeline || !m_prepassCompactPipeline) return false;
+    const uint64_t idBytes = uint64_t(Engine::Graphics::SceneDepthRowPitch(width)) * height * 4u;
+    if (!m_prepassIds || m_prepassIdsBytes < idBytes)
+    {
+        if (m_prepassIds) RetireSceneBuffer(std::move(m_prepassIds));
+        m_prepassIds = buffers->CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
+            IGraphicsBuffer::AccessMode::Default, idBytes, nullptr, 4);
+        m_prepassIdsBytes = m_prepassIds ? idBytes : 0;
+    }
+    // One flag per pool placement; zero never matches a frame's stamp.
+    const uint64_t placements = placementPool->GetSize() / 64u;   // sizeof(PersistentInstance)
+    if (!m_prepassFlags || m_prepassFlagCount < placements)
+    {
+        uint64_t capacity = 4096; while (capacity < placements) capacity *= 2;
+        const std::vector<uint32_t> zeros(size_t(capacity), 0u);
+        if (m_prepassFlags) RetireSceneBuffer(std::move(m_prepassFlags));
+        m_prepassFlags = buffers->CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
+            IGraphicsBuffer::AccessMode::Default, capacity * 4u, zeros.data(), 4);
+        m_prepassFlagCount = m_prepassFlags ? capacity : 0;
+    }
+    return m_prepassIds && m_prepassFlags;
+}
+
+bool SceneRenderer::RunPrepassVisibility(Engine::Graphics::IGraphicsContext* context,
+    uint32_t width, uint32_t height,
+    const std::vector<std::vector<Engine::Rendering::PreparedInstanceDraw>>& prepassDraws)
+{
+    if (!context || !context->BeginComputePass()) return false;
+    struct Constants { glm::uvec4 extent, frame; };
+    static_assert(sizeof(Constants) == 32, "PrepassVisibility.hlsl constants");
+    const uint64_t serial = m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial();
+    const uint32_t stamp = uint32_t(serial % 0xFFFFFFFEull) + 1u;
+    const uint32_t flagCount = uint32_t(std::min<uint64_t>(m_prepassFlagCount, UINT32_MAX));
+    Constants constants{ { width, height, Engine::Graphics::SceneDepthRowPitch(width), flagCount },
+        { stamp, 0u, 0u, 0u } };
+    context->SetComputePipeline(m_prepassMarkPipeline.get());
+    context->SetComputeReadBuffer(m_prepassIds.get());
+    context->SetComputeWriteBuffer(m_prepassFlags.get());
+    context->SetComputeConstants(&constants, sizeof(constants));
+    context->DispatchCompute((width + 7u) / 8u, (height + 7u) / 8u);
+    context->StorageBarrier(m_prepassFlags.get());
+    struct Job { const IGraphicsBuffer* source; const IGraphicsBuffer* compact; uint32_t capacity; };
+    std::vector<Job> jobs;
+    for (const auto& draws : prepassDraws)
+        for (const auto& draw : draws)
+            if (draw.indirect && draw.compact && draw.visible)
+            {
+                const uint64_t records = std::min(draw.visible->GetSize(), draw.compact->GetSize()) / 48u;
+                if (records > 1u)
+                    jobs.push_back({ draw.visible, draw.compact,
+                        uint32_t(std::min<uint64_t>(draw.instanceCount, records - 1u)) });
+            }
+    context->SetComputePipeline(m_prepassCompactPipeline.get());
+    const auto dispatch = [&](const Job& job, bool reset)
+    {
+        context->SetComputeReadBuffer(job.source);
+        context->SetComputeReadBuffer(m_prepassFlags.get(), 1);
+        context->SetComputeWriteBuffer(job.compact);
+        constants.frame = { stamp, reset ? 1u : 0u, job.capacity, 0u };
+        context->SetComputeConstants(&constants, sizeof(constants));
+        context->DispatchCompute(reset ? 1u : std::max(1u, (job.capacity + 63u) / 64u));
+    };
+    for (const auto& job : jobs) dispatch(job, true);
+    for (const auto& job : jobs) context->StorageBarrier(job.compact);
+    for (const auto& job : jobs) dispatch(job, false);
+    for (const auto& job : jobs) context->StorageBarrier(job.compact);
+    context->EndComputePass();
+    return true;
+}
 namespace
 {
 bool TreeWindEnabled()
@@ -424,16 +597,34 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
     } detailCpuTimer;
     // Render phase 1: validate the prepared frame and resolve its active camera.
-    m_screenLodCounts={};
+    // This thread records a shadow pass (or a camera pass) until Render
+    // returns: the Pass*() accessors pick its state (SceneRenderer.h).
+    struct ShadowPassMark
+    {
+        bool previous;
+        explicit ShadowPassMark(bool shadow) : previous(t_shadowPass) { t_shadowPass = shadow; }
+        ~ShadowPassMark() { t_shadowPass = previous; }
+    } shadowPassMark{shadowOnly};
+    // Parallel recording: tells the waiting camera pass this shadow pass has
+    // reached the split (below), or ends early (any return or throw).
+    struct ShadowPreparedSignal
+    {
+        std::function<void()>* signal;
+        void Fire() { if (auto* fire = std::exchange(signal, nullptr)) (*fire)(); }
+        ~ShadowPreparedSignal() { Fire(); }
+    } shadowPrepared{shadowOnly ? t_shadowPreparedSignal : nullptr};
+    const bool parallelShadowPass = shadowPrepared.signal != nullptr;
+    bool cascadeCacheCommittedEarly = false;
+    PassScreenLodCounts()={};
     const auto quality = m_scene.settings.graphicsQuality.Resolve();
-    const bool previousNativeRecording = m_recordingNativeCommands;
-    m_recordingNativeCommands = nativePacket && m_scene.IsOwnerThread();
+    const bool previousNativeRecording = t_recordingNativeCommands;
+    t_recordingNativeCommands = nativePacket && m_scene.IsOwnerThread();
     struct NativeRecordingGuard
     {
         bool& current;
         bool previous;
         ~NativeRecordingGuard() { current = previous; }
-    } nativeRecordingGuard{m_recordingNativeCommands, previousNativeRecording};
+    } nativeRecordingGuard{t_recordingNativeCommands, previousNativeRecording};
     struct NativePass
     {
         Engine::Graphics::IGraphicsContext* context;
@@ -442,7 +633,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     } nativePass{context,context ? context->GetNativeTimingPhase():Engine::Graphics::NativePhase::Other};
     if(context) context->SetNativeTimingPhase(shadowOnly ? Engine::Graphics::NativePhase::Shadow:Engine::Graphics::NativePhase::Camera);
     using RenderClock = std::chrono::steady_clock;
-    m_lastRenderCpuTimings={};
+    PassTimings()={};
     struct RenderMeasurement
     {
         RenderCpuTimings& metrics;
@@ -465,7 +656,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 metrics.batchingMs-metrics.uploadMs-metrics.submissionMs-metrics.retainedUiMs-metrics.portalMs);
             metrics.physicalDraws=draws; metrics.candidateTriangles=triangles; metrics.views=1;
         }
-    } measurement{m_lastRenderCpuTimings,m_lastOrdinaryDrawCount,m_lastOrdinaryTriangleCount};
+    } measurement{PassTimings(),PassOrdinaryDraws(),PassOrdinaryTriangles()};
     const auto shadowCpuStart = std::chrono::steady_clock::now();
     if (shadowOnly)
         m_lastShadowCpuTiming = {};
@@ -473,10 +664,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     {
         return std::chrono::duration<double, std::milli>(end - start).count();
     };
-    m_lastObjectDataUploadBytes = 0;
-    m_lastOcclusionCulledCount = 0;
-    m_lastTerrainOcclusionCulledCount = 0;
-    m_lastParticlePortalDrawCount = 0;
+    PassObjectDataUploadBytes() = 0;
+    PassOcclusionCulled() = 0;
+    PassTerrainOcclusionCulled() = 0;
+    PassParticlePortalDraws() = 0;
     if (shadowOnly) m_shadowDebugSnapshot = {};
     else
     {
@@ -497,6 +688,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const auto* factory=m_graphicsProvider->GetContextFactory();
         packet->SetDepthRectangleClearSupported(factory && factory->SupportsDepthRectangleClear());
         packet->SetSceneDepthCopySupported(factory && factory->SupportsSceneDepthCopy());
+        packet->SetSceneIdPassSupported(factory && factory->SupportsSceneIdPass());
     }
 
     if (!shadowOnly)
@@ -552,7 +744,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         PrepareRenderFrame();
     const auto setupMark_b = std::chrono::steady_clock::now();
     const auto& frameRenderItems = nativePacket ? nativePacket->items : m_frameRenderItems;
-    m_lastRenderCpuTimings.visibilityFrameItems += frameRenderItems.size();
+    PassTimings().visibilityFrameItems += frameRenderItems.size();
     const auto& frameItemSlotOffsets = nativePacket
         ? nativePacket->renderSlotItemOffsets : m_frameItemsByRenderSlotOffsets;
     const auto& frameItemSlotIndices = nativePacket
@@ -566,7 +758,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
     // Persistent slots can be sparse after LOD/visibility changes. Size the
     // selected frame/view buffers by their highest addressed slot, not draw count.
-    SelectRenderPassBuffers(requiredObjectSlots);
+    if (!(t_shareRenderPassBuffers && !shadowOnly && m_activeRenderPassBuffers))
+    {
+        auto buffersLock = LockRecordingShared();
+        SelectRenderPassBuffers(requiredObjectSlots);
+    }
     const auto setupMark_c = std::chrono::steady_clock::now();
     // Validate on the owner before record-packing/cascade jobs can touch maps.
     const uint64_t shadowRecords=uint64_t(m_objectCapacity)*4u;
@@ -577,8 +773,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_shadowObjectDataBuffer->GetSize()<shadowRecords*sizeof(ObjectGPUData) ||
         m_shadowConstantBuffer->GetSize()<shadowRecords*kCBStride)
         throw std::runtime_error("Render pass upload buffers do not cover persistent object slots");
-    m_lastOrdinaryDrawCount = 0;
-    m_lastOrdinaryTriangleCount = 0;
+    PassOrdinaryDraws() = 0;
+    PassOrdinaryTriangles() = 0;
     const uint32_t portalRenderSlotsPerView = m_objectCapacity + 2u;
     const uint32_t portalObjectSlotCount =
         m_objectPortalViews * portalRenderSlotsPerView;
@@ -604,7 +800,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(cam)) >> 4u) ^
         (static_cast<uint64_t>(instanceViewOrdinal) << 48u) ^
         (shadowOnly ? (uint64_t(1) << 63u) : 0u);
-    m_persistentInstances.BeginFrame(m_graphicsProvider);
+    {
+        auto poolLock = LockRecordingShared();
+        m_persistentInstances.BeginFrame(m_graphicsProvider);
+    }
     const auto setupMark_d = std::chrono::steady_clock::now();
     // Draw names for GPU hang reports (ENGINE_GPU_DRED=1; DebugDrawTags.h).
     const bool drawTags = Engine::Rendering::DebugDrawTags::Enabled();
@@ -617,8 +816,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             (object ? object->name : std::string("?")) + "' " + detail));
     };
     const auto poolBefore=m_persistentInstances.stats;
-    m_lastRenderCpuTimings.instances.retirements=newInstanceFrame ? poolBefore.retirements:0;
-    m_lastRenderCpuTimings.instances.residentBytes=m_persistentInstances.ResidentBytes();
+    PassTimings().instances.retirements=newInstanceFrame ? poolBefore.retirements:0;
+    PassTimings().instances.residentBytes=m_persistentInstances.ResidentBytes();
     glm::mat4 authoredCameraWorld(1.f);
     bool hasAuthoredCameraWorld = false;
     bool cameraInsideInteriorOnlyWarp = false;
@@ -698,9 +897,23 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // a share of the switch distance (lodTransitionFraction); a band is the
     // larger of the two, capped at half the switch (InstanceLodFadeWidth).
     float lodFadeFraction = 0.f;
+    const float reviewLod = Engine::Rendering::ReviewLodPosition().load(std::memory_order_relaxed);
+    if (reviewLod >= 0.f && !shadowOnly)
+    {
+        static auto lastLog = std::chrono::steady_clock::time_point{};
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastLog > std::chrono::seconds(1))
+        {
+            lastLog = now;
+            std::printf("[Review] renderer sees LOD position %.2f\n", reviewLod);
+            std::fflush(stdout);
+        }
+    }
     // Plus the per-placement switch jitter (Object.hlsl InstanceLodJitter).
     constexpr float InstanceLodJitter = .08f;
     const auto lodFadeHalf = [&](float switchDistance) {
+        if (lodFadeFraction < 0.f)   // review: Object.hlsl InstanceLodFadeWidth
+            return std::clamp(switchDistance * .06f, .5f, switchDistance * .5f);
         return std::clamp(std::max(switchDistance * std::fmod(lodFadeFraction, 1.f) * .5f,
             std::floor(lodFadeFraction)), .5f, switchDistance * .5f) + switchDistance * InstanceLodJitter;
     };
@@ -729,6 +942,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             std::clamp(m_scene.settings.lodTransitionSeconds, 0.f, 2.f) * .5);
         lodFadeFraction = std::floor(std::min(speedHalf, 999.f)) +
             std::clamp(m_scene.settings.lodTransitionFraction, 0.f, .999f);
+        // Review position (ScreenCoverage.h ReviewLodPosition): packed as
+        // -(1 + position); Object.hlsl and InstanceCull.hlsl read it.
+        if (reviewLod >= 0.f) lodFadeFraction = -(1.f + reviewLod);
         if (!shadowOnly)
         {
             Engine::Components::TerrainEvents::cameraSpeed = static_cast<float>(fade.speed);
@@ -1028,6 +1244,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             photometryTextures);
     m_shadowDebugSnapshot.enabled = m_realtimeShadowSettings.enabled;
 
+    auto clusterLock = LockRecordingShared();   // retires buffers, shared scene list
     const auto clusterConfig = Engine::Rendering::ViewLighting::PrepareClusteredLighting(
         m_graphicsProvider,
         view,
@@ -1049,10 +1266,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_clusterLightIndexScratch,
         m_scene.m_retiredRenderBuffers,
         m_directionalClusterLayouts,
-        &m_lastRenderCpuTimings.clusterPreparationMs,
-        &m_lastRenderCpuTimings.clusterUploadBytes,
-        &m_lastRenderCpuTimings.clusterCacheHits);
-    RecordFrameUploadBytes(m_lastRenderCpuTimings.clusterUploadBytes);
+        &PassTimings().clusterPreparationMs,
+        &PassTimings().clusterUploadBytes,
+        &PassTimings().clusterCacheHits);
+    clusterLock.unlock();
+    RecordFrameUploadBytes(PassTimings().clusterUploadBytes);
     const uint32_t clusterTileSize = std::clamp(m_distanceLightingSettings.clusterTileSize, 16u, 256u);
     const float clusterNear = std::max(0.001f, cam->nearPlane);
     const float clusterFar = std::max(clusterNear + 0.001f, cam->farPlane);
@@ -1119,7 +1337,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Display modes belong to the editor scene viewport; runtime/game views
     // pass -1 and use the authored lit path. Diagnostics (benchmark heat
     // captures) may request a mode explicitly for a game camera.
-    const auto renderMode = sceneViewRenderMode >= 0
+    // A review panel's mode (ScreenCoverage.h GameViewRenderMode) wins over both.
+    const int reviewMode = Engine::Rendering::GameViewRenderMode().load(std::memory_order_relaxed);
+    const auto renderMode = reviewMode >= 0
+        ? static_cast<Engine::Model::SceneRenderMode>(reviewMode)
+        : sceneViewRenderMode >= 0
         ? static_cast<Engine::Model::SceneRenderMode>(sceneViewRenderMode)
         : Engine::Model::SceneRenderMode::Lit;
     const bool wireframeMode = renderMode ==
@@ -1153,7 +1375,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         Engine::Model::SceneRenderMode::Coverage;
     const bool levelMode = !shadowOnly && renderMode ==
         Engine::Model::SceneRenderMode::Levels;
-    m_levelDebugDraws = levelMode;   // terrain draws tag their chunk level
+    // ENGINE_TERRAIN_LEVEL_DEBUG=2: the terrain level colours on odd frames
+    // only, so one run captures each view shaded and coloured one frame
+    // apart (boundary colour measurements; runs drift ~25 m between them).
+    // 3: shaded, level colours, distance (m_levelDistanceDraws) in turn.
+    static const int levelCycle = [] {
+        const char* value = std::getenv("ENGINE_TERRAIN_LEVEL_DEBUG");
+        return value && value[0] == '2' ? 2 : value && value[0] == '3' ? 3 : 0; }();
+    const uint64_t levelSerial = levelCycle ? m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial() : 0;
+    const bool levelPhase = levelCycle && !shadowOnly && levelSerial % uint64_t(levelCycle) != 0;
+    if (!shadowOnly) m_levelDistanceDraws = levelCycle == 3 && levelSerial % 3u == 2u;
+    PassLevelDebugDraws() = levelMode || levelPhase;   // terrain draws tag their chunk level
     const auto cascadePreparation = Engine::Rendering::SceneRendererShadows::PrepareDirectionalShadowCascades(
         *this,
         context,
@@ -1178,6 +1410,22 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_shadowDebugSnapshot.cascadeSplits = shadowCascadeSplits;
         m_shadowDebugSnapshot.cascadeCenters = mainShadowCascades.centers;
         m_shadowDebugSnapshot.cascadeRadii = mainShadowCascades.radii;
+    }
+    // The split (parallel recording): this frame's lights, shadow map and
+    // cascades are settled, so the camera pass may start. It reads the
+    // cascade cache, so commit it here rather than after the draws.
+    const uint32_t passFrameLightCount = m_frameLightCount;
+    if (parallelShadowPass)
+    {
+        if (shadowSelection.valid && renderMainDirectionalShadow && m_directionalShadowPipeline)
+        {
+            SceneRendererDirectionalShadowSubmission::CommitCascadeCache(*this, quality,
+                m_directionalShadowResolution, mainShadowCascades, shadowCascadeCount,
+                directionalShadowDirtyMask, shadowSelection, cameraPosition,
+                cascadePreparation.farRegionRefresh);
+            cascadeCacheCommittedEarly = true;
+        }
+        shadowPrepared.Fire();
     }
 
     const auto* skybox = shadowOnly ? nullptr : ResolveSkyboxTexture();
@@ -1213,6 +1461,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if (telemetry.gpuTimingsValid)
                     simulation.ReportGpuLoad(telemetry.gpuSampleId, telemetry.gpuMilliseconds[
                         static_cast<size_t>(Engine::Graphics::GpuTimingStage::SyntheticLoad)]);
+                auto gpuLoadLock = LockRecordingShared();
                 if (!m_gpuLoadAttempted)
                 {
                     m_gpuLoadAttempted = true;
@@ -1286,8 +1535,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const bool solidOcclusionEnabled = useTerrainOcclusion &&
         ReadEnvFlag("ENGINE_VISIBILITY_SOLID_OCCLUSION", false);
     auto& viewVisibility = shadowOnly
-        ? m_lastRenderCpuTimings.shadowVisibility
-        : m_lastRenderCpuTimings.cameraVisibility;
+        ? PassTimings().shadowVisibility
+        : PassTimings().cameraVisibility;
     viewVisibility.viewIdentity=diagnosticViewIdentity;
     viewVisibility.viewIdentities.push_back({diagnosticViewIdentity,false,shadowOnly});
     ++viewVisibility.views;
@@ -1365,10 +1614,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Last frame's real depth (trees included) when the camera has barely
     // moved: hides placements behind nearer trees, which the CPU pyramid
     // (terrain and mesh occluders only) cannot. Else this frame's CPU one.
-    if (const auto* depthPyramid = shadowOnly ? nullptr :
-            Engine::Rendering::SceneRendererLighting::DepthPyramidForCulling(
-                *this, cam, view, viewportWidth, viewportHeight))
-        occlusionPyramid = depthPyramid;
+    float occlusionMargin = 0.f;
+    const auto* gpuDepthPyramid = shadowOnly ? nullptr :
+        Engine::Rendering::SceneRendererLighting::DepthPyramidForCulling(
+            *this, cam, view, viewportWidth, viewportHeight, &occlusionMargin);
+    if (gpuDepthPyramid) occlusionPyramid = gpuDepthPyramid;
+    if (!shadowOnly)
+    {
+        PassTimings().gpuOcclusionUsed = gpuDepthPyramid ? 1u : 0u;
+        PassTimings().gpuOcclusionMargin = occlusionMargin;
+    }
     const Engine::Graphics::IGraphicsBuffer* cullOcclusion = !shadowOnly && occlusionPyramid
         ? occlusionPyramid : m_occlusionPyramidEmpty.get();
     const int cullOcclusionFlag = !shadowOnly && occlusionPyramid
@@ -1393,8 +1648,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 return m_renderSpatialIndex.QueryVisibleSlotsUncached(viewProjection);
             });
     const auto terrainPreparationStart=RenderClock::now();
-    m_lastRenderCpuTimings.startupMs=std::chrono::duration<double,std::milli>(terrainPreparationStart-measurement.start).count();
-    m_lastRenderCpuTimings.terrainPreparationMs=std::chrono::duration<double,std::milli>(RenderClock::now()-terrainPreparationStart).count();
+    PassTimings().startupMs=std::chrono::duration<double,std::milli>(terrainPreparationStart-measurement.start).count();
+    PassTimings().terrainPreparationMs=std::chrono::duration<double,std::milli>(RenderClock::now()-terrainPreparationStart).count();
     const auto cullingStart = RenderClock::now();
     const bool useSpatialCandidates = !shadowOnly && !hasPortalViews &&
         !m_scene.m_mode2D;
@@ -1429,7 +1684,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 frameItemSlotIndices.begin() + last);
         }
     }
-    m_lastRenderCpuTimings.visibilityCandidates += useSpatialCandidates
+    PassTimings().visibilityCandidates += useSpatialCandidates
         ? candidateFrameItems.size() : frameRenderItems.size();
     viewVisibility.candidateItems += useSpatialCandidates
         ? candidateFrameItems.size() : frameRenderItems.size();
@@ -1494,26 +1749,26 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         },
         useSourceChartMesh,
         sourceChartWorld);
-    auto& renderObjects = m_viewRenderItemScratch;
+    auto& renderObjects = shadowOnly ? m_shadowViewRenderItemScratch : m_viewRenderItemScratch;
     renderObjects = std::move(visibilityState.renderObjects);
-    m_lastRenderCpuTimings.visibilityAccepted += renderObjects.size();
+    PassTimings().visibilityAccepted += renderObjects.size();
     viewVisibility.acceptedItems += renderObjects.size();
     static const bool traceLayer = TraceEnabled();
     if (traceLayer && !shadowOnly)
     {
         const uint64_t serial = m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial();
-        m_lastRenderCpuTimings.traceSerial = serial;
+        PassTimings().traceSerial = serial;
         // Readbacks land when their slot comes round (two frames later).
         if (serial > 3) Engine::Rendering::VisibilityMonitor::Get().Flush(serial - 3);
         for (const auto& item : frameRenderItems)
-            m_lastRenderCpuTimings.traceItems += TracedObject(item.object);
+            PassTimings().traceItems += TracedObject(item.object);
         for (const auto& item : renderObjects)
-            m_lastRenderCpuTimings.traceVisible += TracedObject(item.source->object);
+            PassTimings().traceVisible += TracedObject(item.source->object);
     }
-    m_lastTerrainOcclusionCulledCount += visibilityState.terrainOcclusionCulled;
-    m_lastRenderCpuTimings.terrainOcclusionRejected +=
+    PassTerrainOcclusionCulled() += visibilityState.terrainOcclusionCulled;
+    PassTimings().terrainOcclusionRejected +=
         visibilityState.terrainOcclusionCulled;
-    m_lastRenderCpuTimings.solidOcclusionRejected +=
+    PassTimings().solidOcclusionRejected +=
         visibilityState.solidOcclusionCulled;
     if (occlusionBuffer)
     {
@@ -1534,7 +1789,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         Engine::Rendering::OcclusionBuffer::PublishFrameStatistics(frame);
     }
     const auto sortingStart = RenderClock::now();
-    m_lastRenderCpuTimings.cullingMs = std::chrono::duration<double,std::milli>(sortingStart-cullingStart).count();
+    PassTimings().cullingMs = std::chrono::duration<double,std::milli>(sortingStart-cullingStart).count();
     std::future<void> sortJob;
     if (renderObjects.size() >= 128)
         sortJob = Engine::Rendering::RenderJobs::Get().Submit(
@@ -1553,7 +1808,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         hasSceneLightProbeContributors |= probe->valid && probe->Owner->IsEnabledInHierarchy();
     if (sortJob.valid()) sortJob.get();
 
-    m_lastRenderCpuTimings.sortingMs = std::chrono::duration<double,std::milli>(RenderClock::now()-sortingStart).count();
+    PassTimings().sortingMs = std::chrono::duration<double,std::milli>(RenderClock::now()-sortingStart).count();
     const auto occlusionStart=RenderClock::now();
     const auto phaseMark_p5 = std::chrono::steady_clock::now();
     // Render phase 5: prepare per-object draws and their material records.
@@ -1570,7 +1825,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const bool occlusionQueriesEnabled = context->BeginOcclusionFrame(
         occlusionViewId, occlusionSignature);
 
-    m_lastRenderCpuTimings.occlusionMs=std::chrono::duration<double,std::milli>(RenderClock::now()-occlusionStart).count();
+    PassTimings().occlusionMs=std::chrono::duration<double,std::milli>(RenderClock::now()-occlusionStart).count();
     // Shadow maps need less geometry than the camera color pass. Keep the
     // per-placement culling bands and pixel dither bands on the same policy,
     // including independently authored instance LOD bands.
@@ -1652,15 +1907,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Smallest and largest placement LOD scale of an instanced tile, cached
     // per tile revision (camera views only; shadows never skip bands).
     if (!shadowOnly)
+    {
+        auto rangesLock = LockRecordingShared();
         for (auto it = m_placementLodScaleRanges.begin(); it != m_placementLodScaleRanges.end();)
             if (instanceSerial > it->second.serial && instanceSerial - it->second.serial > 240)
                 it = m_placementLodScaleRanges.erase(it);
             else
                 ++it;
+    }
     const auto placementLodScaleRange = [&](const Engine::Components::Mesh::InstanceData& data)
         -> glm::vec2
     {
         if (!placementCoverageLod) return glm::vec2(1.f);
+        auto rangeLock = LockRecordingShared();
         auto& range = m_placementLodScaleRanges[data.lodIdentity];
         range.serial = instanceSerial;
         if (range.revision != data.revision)
@@ -1842,15 +2101,20 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // A fixed 6.5 m skipped a block's incoming or outgoing band inside
             // the widened dissolve: its trees lost that band's pixels and
             // vanished mid-transition when moving fast (user, 2026-11-27).
-            const glm::vec2 scales = mesh->GetInstanceData() && !mesh->instanceLodPlainDistance
+            const glm::vec2 scales = mesh->GetInstanceData()
                 ? placementLodScaleRange(*mesh->GetInstanceData()) : glm::vec2(1.f);
-            const glm::vec2 band = mesh->instanceLodDistances * (mesh->instanceLodPlainDistance ? 1.f : lodScale);
+            const glm::vec2 band = mesh->instanceLodDistances * lodScale;
             const float margin = (std::max(6.f, lodFadeHalf(std::max(band.x, band.y))) + .5f) * scales.y;
             const int lod = mesh->instanceLodBand;
             // A placement scaled by s keeps a band out to s times its distance.
             const float bandStart = (lod == 0 ? 0.f : lod == 1 ? band.x : band.y) * scales.x;
             const float bandEnd = lod == 0 ? band.x * scales.y : lod == 1 ? band.y * scales.y : 1.e30f;
-            if (nearDistance > bandEnd + margin || farDistance < bandStart - margin)
+            if (reviewLod >= 0.f)
+            {
+                if (!Engine::Rendering::ReviewBandVisible(lod, reviewLod,
+                    mesh->instanceLodDistances.y >= 1.e19f ? 1 : 2)) continue;
+            }
+            else if (nearDistance > bandEnd + margin || farDistance < bandStart - margin)
                 continue;
         }
         Engine::Components::Sprite* sprite = renderItem->sprite;
@@ -1906,8 +2170,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraw.gpuLodDistances=mesh->instanceLodDistances;
             if(fixedShadowBand) preparedDraw.gpuLod=-1;
         }
-        if (!(mesh && mesh->instanceLodBand >= 0 && mesh->instanceLodPlainDistance))
-            preparedDraw.gpuLodDistances *= lodScale;
+        preparedDraw.gpuLodDistances *= lodScale;
         preparedDraw.lodScale = lodScale;
         preparedDraw.object = obj;
         preparedDraw.mesh = mesh;
@@ -1971,7 +2234,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 mesh->GetPosedVertexBuffer() &&
                 !mesh->IsPortalPoseSnapshot() &&
                 (useSourceChart || !renderItem->warpedVertexBuffer);
-            preparedDraw.objectData.geometryFade=mesh->instanceLodBand>=0 ? glm::vec4(float(mesh->instanceLodBand),mesh->instanceLodPlainDistance ? preparedDraw.gpuLodDistances : scaledShadowLodDistances(preparedDraw.gpuLodDistances),mesh->instanceLodPlainDistance ? 4.f : instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mesh->GetRuntimeGeometryFade():renderItem->geometryFade, lodScale);
+            preparedDraw.objectData.geometryFade=mesh->instanceLodBand>=0 ? glm::vec4(float(mesh->instanceLodBand),scaledShadowLodDistances(preparedDraw.gpuLodDistances),instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mesh->GetRuntimeGeometryFade():renderItem->geometryFade, lodScale);
             perPlacementFade(preparedDraw.objectData.geometryFade, mesh);
             // w: a far caster's minimum distance (Mesh::farShadowMinDistance);
             // Object.hlsl fades it in where the fixed band fades out.
@@ -2027,8 +2290,6 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 uint32_t flags = 32u;
                 if (!mat->useVertexColors) flags |= 4096u;
-                // Keep impostor cards turned the same way as the camera pass.
-                if (mat->impostorBillboard) flags |= 1024u;
                 preparedDraw.textures[0] = mat->baseColorTexture
                     ? mat->baseColorTexture->GetGraphicsTexture() : nullptr;
                 if (preparedDraw.textures[0]) flags |= 1u;
@@ -2107,6 +2368,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     glm::vec3(renderItem->world[3]))
                 : Engine::Components::ProbeLightingSample{};
         };
+        // Probe sampling, material records and terrain materials fill shared
+        // caches (material cache, shader sources, terrain maps): one pass at
+        // a time (SceneRenderer::m_recordingMutex).
+        auto materialLock = LockRecordingShared();
         const Engine::Components::ProbeLightingSample probeLighting = resolveProbeLighting();
         const glm::vec3 bakedIrradiance =
             usesLegacyProbeBake
@@ -2235,6 +2500,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         SceneRendererDrawPreparation::PrepareTerrainMaterial(
             *this, *renderItem, preparedDraw, objectData, includeEditorVisuals,
             forceUnlitMode, terrainMaterialState);
+        materialLock.unlock();
         if (includeEditorVisuals && mesh == GetViewOverlays().weightPaintMesh &&
             GetViewOverlays().weightPaintBone >= 0)
         {
@@ -2344,8 +2610,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     Engine::Components::TerrainManager>() : nullptr;
             if (terrainManager && terrainManager->longRangeShadows)
             {
+                auto sunShadowLock = LockRecordingShared();
                 const auto sunShadow = const_cast<Engine::Components::TerrainManager*>(
                     terrainManager)->GetSunShadowMap(m_graphicsProvider, terrainSunDirection);
+                sunShadowLock.unlock();
                 if (sunShadow.texture)
                 {
                     preparedDraw.textures[4] = sunShadow.texture;
@@ -2356,15 +2624,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const uint32_t qualityLightCount = fastTerrainLighting
             ? 0u : beyondLightingDistance ? 0u :
             (lightingBand
-                ? std::min(m_frameLightCount, lightingBand->maxRealtimeLights)
-                : m_frameLightCount);
+                ? std::min(passFrameLightCount, lightingBand->maxRealtimeLights)
+                : passFrameLightCount);
         loopSection(7);
         const DrawCBData drawData{ slot,
             forceUnlitMode ? 0u : qualityLightCount,
             (clusteredLightingEnabled ? kClusteredLightingFlag : 0u) |
                 (mesh && mesh->IsInstanced() ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u), 0u };
         preparedDraw.drawData = drawData;
-        objectData.geometryFade = mesh && mesh->instanceLodBand>=0 ? glm::vec4(float(mesh->instanceLodBand),preparedDraw.gpuLodDistances.x,preparedDraw.gpuLodDistances.y,mesh->instanceLodPlainDistance ? 4.f : instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mesh->GetRuntimeGeometryFade():renderItem->geometryFade, lodScale);
+        objectData.geometryFade = mesh && mesh->instanceLodBand>=0 ? glm::vec4(float(mesh->instanceLodBand),preparedDraw.gpuLodDistances.x,preparedDraw.gpuLodDistances.y,instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mesh->GetRuntimeGeometryFade():renderItem->geometryFade, lodScale);
         if (objectData.geometryFade.w >= 2.f && !Engine::Rendering::FairVisibilityLod()) {
             objectData.geometryFade.y *= quality.geometry;
             objectData.geometryFade.z *= quality.geometry;
@@ -2529,7 +2797,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if ((loopLogCount % loopLogEvery) < 2) std::printf("[RenderLoop] material record misses %zu\n", misses);
     }
     const auto materialFootprintStart = RenderClock::now();
-    m_lastRenderCpuTimings.materialDrawLoopMs = std::chrono::duration<double,
+    PassTimings().materialDrawLoopMs = std::chrono::duration<double,
         std::milli>(materialFootprintStart - materialDrawLoopStart).count();
     // The camera's request already covers every shadow cascade (offscreen
     // casters included), so the shadow view does not ask again: 0.5 ms of
@@ -2628,7 +2896,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 draw.objectData.morphParams.z = -20000.f;
     }
     const auto materialRecordStart = RenderClock::now();
-    m_lastRenderCpuTimings.materialFootprintMs = std::chrono::duration<double,
+    PassTimings().materialFootprintMs = std::chrono::duration<double,
         std::milli>(materialRecordStart - materialFootprintStart).count();
     const auto phaseMark_p6 = std::chrono::steady_clock::now();
     // Terrain virtual texture (camera views): configured from the scene's
@@ -2696,7 +2964,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     {
         // Near/far cell handover (Rendering/CellHandover.h), camera views only.
         const auto& handover = Engine::Rendering::CellHandover::Get();
-        if (!shadowOnly && handover.scene == &m_scene)
+        // ENGINE_HANDOVER_OFF=1 (diagnostic): no handover clipping at all.
+        static const bool handoverOff = ReadEnvFlag("ENGINE_HANDOVER_OFF", false);
+        if (!shadowOnly && !handoverOff && handover.scene == &m_scene)
             for (auto& draw : preparedDraws)
                 if (draw.mesh && draw.mesh->handoverRole > 0)
                 {
@@ -2711,9 +2981,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if(SceneRendererDrawPreparation::ScreenLodPolicy(*this, draw, hasPortalViews, includeEditorVisuals)) draw.drawData.flags|=0x00800000u;
     SceneRendererObjectRecordUpload recordUpload(
         *this, preparedDraws, shadowOnly);
-    m_lastRenderCpuTimings.materialRecordUploadMs = std::chrono::duration<double,
+    PassTimings().materialRecordUploadMs = std::chrono::duration<double,
         std::milli>(RenderClock::now() - materialRecordStart).count();
-    m_lastRenderCpuTimings.materialMs = std::chrono::duration<double,std::milli>(RenderClock::now()-materialStart).count();
+    PassTimings().materialMs = std::chrono::duration<double,std::milli>(RenderClock::now()-materialStart).count();
     if (collectDetailCost && !detailCostInput.groups.empty())
     {
         auto& collector = GetDetailCostCollector();
@@ -2725,29 +2995,66 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         collector.job = Engine::Rendering::RenderJobs::Get().Submit(
             [input = std::move(detailCostInput)]() { return Engine::Rendering::BuildDetailCostCurve(input); });
     }
-    m_lastRenderCpuTimings.materialPipelineMs = materialPipelineMs;
-    m_lastRenderCpuTimings.materialGeometryBindingMs = materialGeometryBindingMs;
-    m_lastRenderCpuTimings.materialOtherMs = std::max(0.0,
-        m_lastRenderCpuTimings.materialMs-materialPipelineMs-materialGeometryBindingMs);
-    m_lastRenderCpuTimings.candidateDraws=preparedDraws.size();
+    PassTimings().materialPipelineMs = materialPipelineMs;
+    PassTimings().materialGeometryBindingMs = materialGeometryBindingMs;
+    PassTimings().materialOtherMs = std::max(0.0,
+        PassTimings().materialMs-materialPipelineMs-materialGeometryBindingMs);
+    PassTimings().candidateDraws=preparedDraws.size();
     using AutomaticGroup = Engine::Rendering::DrawBatchPreparation::Group;
     const auto phaseMark_p6Batching = std::chrono::steady_clock::now();
     auto instanceBatching = SceneInstanceBatching::Prepare(*this,
         preparedDraws, shadowOnly, automaticInstancing, hasPortalViews, includeEditorVisuals);
     if (traceLayer && !shadowOnly)
         for (const auto& draw : preparedDraws)
-            m_lastRenderCpuTimings.traceDraws += TracedObject(draw.object);
+            PassTimings().traceDraws += TracedObject(draw.object);
     auto& automaticGroups = instanceBatching.automaticGroups;
     auto& instanceTiles = instanceBatching.instanceTiles;
     auto* residentPlacementPool = instanceBatching.residentPlacementPool;
+    // Occlusion probe (ENGINE_OCCLUSION_PROBE=<x>,<z>,<radius>;<dir>;<first>;
+    // <last>): a log of every occlusion test of placements and objects within
+    // the circle (InstanceCull.hlsl ProbeRecord) in a u1 buffer, written to
+    // <dir>/probe_<render serial>.bin for those serials.
+    const Engine::Graphics::IGraphicsBuffer* occlusionHistory = nullptr;
+    {
+        auto* contexts = m_graphicsProvider ? m_graphicsProvider->GetContextFactory() : nullptr;
+        if (OcclusionProbe().active && !shadowOnly && gpuDepthPyramid && contexts && contexts->SupportsComputeWriteBuffer1())
+        {
+            const uint64_t bytes = uint64_t(16u + 65535u * 16u) * sizeof(uint32_t);
+            if (!m_occlusionHistory || m_occlusionHistory->GetSize() < bytes)
+            {
+                const std::vector<uint8_t> zeros(size_t(bytes), 0u);
+                if (m_occlusionHistory) RetireSceneBuffer(std::move(m_occlusionHistory));
+                m_occlusionHistory = m_graphicsProvider->GetBufferFactory()->CreateBuffer(
+                    Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                    Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, zeros.data(), sizeof(uint32_t));
+            }
+            occlusionHistory = m_occlusionHistory.get();
+        }
+    }
+    // Prepass visibility culling (SceneSettings::prepassVisibilityCulling;
+    // ENGINE_PREPASS_VISIBILITY=0/1 overrides): camera pool batches keep a
+    // compacted list beside their visible list.
+    const bool prepassVisibility = !shadowOnly && residentPlacementPool && [&] {
+        static const char* overrideValue = std::getenv("ENGINE_PREPASS_VISIBILITY");
+        // 2 (verification): odd frames only, so consecutive frames of a still
+        // camera compare the two.
+        if (overrideValue && overrideValue[0] == '2')
+            return (m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial() & 1u) != 0;
+        if (overrideValue && overrideValue[0]) return overrideValue[0] != '0';
+        return m_scene.settings.prepassVisibilityCulling;
+    }() && m_foliageIdPipelines[0] && m_foliageIdPipelines[1];
     // GPU-resident placement pool: copy this frame's changed ranges in before
     // the culls and draws below read it (PersistentInstancePool::FlushUploads).
     const auto phaseMark_p6Flush = std::chrono::steady_clock::now();
-    if (residentPlacementPool) m_persistentInstances.FlushUploads(context, m_graphicsProvider);
+    if (residentPlacementPool)
+    {
+        auto flushLock = LockRecordingShared();
+        m_persistentInstances.FlushUploads(context, m_graphicsProvider);
+    }
     const auto phaseMark_p6Lod = std::chrono::steady_clock::now();
     auto& drawViewStats = shadowOnly
-        ? m_lastRenderCpuTimings.shadowVisibility
-        : m_lastRenderCpuTimings.cameraVisibility;
+        ? PassTimings().shadowVisibility
+        : PassTimings().cameraVisibility;
     drawViewStats.drawGroups += automaticGroups.size();
     std::set<std::pair<uintptr_t, uintptr_t>> materialGroupKeys;
     for (const auto& draw : preparedDraws)
@@ -2790,8 +3097,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         instanceLodDisplayOverride);
     const auto selectedLodDraws = lodSelection.SelectedGpuLodDraws(shadowOnly);
     auto& lodDrawMetrics = shadowOnly
-        ? m_lastRenderCpuTimings.shadowSelectedLodDraws
-        : m_lastRenderCpuTimings.colorSelectedLodDraws;
+        ? PassTimings().shadowSelectedLodDraws
+        : PassTimings().colorSelectedLodDraws;
     for (size_t lod = 0; lod < selectedLodDraws.size(); ++lod)
         lodDrawMetrics[lod] += selectedLodDraws[lod];
     auto& screenPlacementLevels = lodSelection.PlacementLevels();
@@ -2808,6 +3115,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const Engine::Graphics::IGraphicsBuffer* pool = nullptr;
         const Engine::Graphics::IGraphicsBuffer* occlusion = nullptr;
         const Engine::Graphics::IGraphicsBuffer* output = nullptr;
+        // Occlusion probe log (u1), while ENGINE_OCCLUSION_PROBE runs.
+        const Engine::Graphics::IGraphicsBuffer* history = nullptr;
         std::array<uint8_t, 128> reset{}, cull{};
         uint32_t size = 0, groups = 0;
         // Instance batches schedule their visibility readback after the flush.
@@ -2875,7 +3184,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 // Nearest distance from the camera to each tile's block (0 for
                 // others): tiles are culled and drawn nearest first, so the
                 // depth pre-pass sees near forest before far and early depth
-                // rejects the far impostors' alpha-tested pixels (48 M
+                // rejects the far trees' alpha-tested pixels (48 M
                 // pre-pass pixel invocations at Vista, ~24 per screen pixel).
                 std::vector<float> tileKeys;
                 uint32_t count=0;
@@ -2947,6 +3256,27 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         bool identityWorld=true;
                         for(int r=0;r<3 && identityWorld;++r) for(int c=0;c<4;++c)
                             if(std::abs(tile.world[r][c]-(r==c ? 1.f:0.f))>1e-5f) { identityWorld=false; break; }
+                        // Whole blocks behind this frame's terrain (the CPU
+                        // occlusion buffer, SceneSettings::cpuOcclusionCulling):
+                        // the GPU cull would reject each placement anyway, so
+                        // none is uploaded or tested. The block's placement
+                        // origins grown by the farthest the mesh reaches from
+                        // its origin at the largest placement scale.
+                        // ENGINE_BLOCK_TERRAIN_OCCLUSION=0 turns it off (A/B).
+                        static const bool blockTerrainOcclusion=ReadEnvFlag("ENGINE_BLOCK_TERRAIN_OCCLUSION",true);
+                        if(blockTerrainOcclusion && !shadowOnly && !screenColor && occlusionBuffer &&
+                            identityWorld && blockData && blockData->hasCullStats)
+                        {
+                            const glm::vec3 reach=glm::max(glm::abs(glm::vec3(tile.minimum)),glm::abs(glm::vec3(tile.maximum)));
+                            const float radius=glm::length(reach)*blockData->maximumMatrixNorm+
+                                draw.mesh->GetDeformationBoundsPadding();
+                            if(occlusionBuffer->IsBoxHidden(bounds.minimum-glm::vec3(radius),bounds.maximum+glm::vec3(radius)))
+                            {
+                                ++PassTimings().terrainHiddenBlocks;
+                                PassTimings().terrainHiddenPlacements+=tile.range.y;
+                                continue;
+                            }
+                        }
                         if(!shadowOnly && !screenColor && identityWorld && blockData && blockData->hasCullStats &&
                             draw.mesh->instanceLodBand>=0 && blockDistanceCull)
                         {
@@ -2959,7 +3289,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             const int band=gpuLod ? residentLod:draw.gpuLod;
                             if(band>=0)
                             {
-                                const bool scaledBands=placementCoverageLod && !draw.mesh->instanceLodPlainDistance;
+                                const bool scaledBands=placementCoverageLod;
                                 const float coverageMinimum=scaledBands ? blockData->coverageMinimum:1.f;
                                 const float coverageMaximum=scaledBands ? blockData->coverageMaximum:1.f;
                                 const float nearest=closest>=0.f ? closest/coverageMaximum:closest/coverageMinimum;
@@ -2967,7 +3297,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                                 // InstanceCull.hlsl's band widths (speed-scaled), plus a margin.
                                 const float widthX=lodFadeHalf(tile.lod.x)+.5f;
                                 const float widthY=lodFadeHalf(tile.lod.y)+.5f;
-                                if((band==0 && nearest>tile.lod.x+widthX) ||
+                                if(reviewLod>=0.f)
+                                {
+                                    if(!Engine::Rendering::ReviewBandVisible(band,reviewLod,tile.lod.y>=1.e19f ? 1:2)) continue;
+                                }
+                                else if((band==0 && nearest>tile.lod.x+widthX) ||
                                    (band==1 && (farthest<tile.lod.x-widthX || nearest>tile.lod.y+widthY)) ||
                                    (band==2 && farthest<tile.lod.y-widthY)) continue;
                             }
@@ -2986,17 +3320,21 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             const float first=tile.lod.x,second=tile.lod.y; // what the cull compares
                             const float firstWidth=lodFadeHalf(first)+.5f;
                             const float secondWidth=lodFadeHalf(second)+.5f;
-                            if((residentLod==0 && distance.x>first+firstWidth) ||
+                            if(reviewLod>=0.f)
+                            {
+                                if(!Engine::Rendering::ReviewBandVisible(residentLod,reviewLod,second>=1.e19f ? 1:2)) continue;
+                            }
+                            else if((residentLod==0 && distance.x>first+firstWidth) ||
                                (residentLod==1 && (distance.y<first-firstWidth || distance.x>second+secondWidth)) ||
                                (residentLod==2 && distance.y<second-secondWidth)) continue;
                         }
                     }
                     if(traceLayer && !shadowOnly && blocked)
-                        m_lastRenderCpuTimings.traceSources[std::min<size_t>(draw.mesh->GetInstanceBlocks()[block].data->traceSource,3)*3+
+                        PassTimings().traceSources[std::min<size_t>(draw.mesh->GetInstanceBlocks()[block].data->traceSource,3)*3+
                             std::min(draw.mesh->instanceLodBand>=0 ? draw.mesh->instanceLodBand:residentLod,2)]+=tile.range.y;
                     if(traceLayer && !shadowOnly && TracedObject(draw.object))
                     {
-                        ++m_lastRenderCpuTimings.traceTiles; m_lastRenderCpuTimings.tracePlacements+=tile.range.y;
+                        ++PassTimings().traceTiles; PassTimings().tracePlacements+=tile.range.y;
                         double sum=double(tile.lod.x)*3.1+double(tile.lod.y)*5.3+double(tile.lod.z)*7.7+double(tile.lod.w)*11.3+
                             double(glm::uintBitsToFloat(tile.reserved.x))*13.1+double(glm::uintBitsToFloat(tile.reserved.y))*17.3+double(glm::uintBitsToFloat(tile.reserved.z))*19.7;
                         for(int row=0;row<3;++row) for(int column=0;column<4;++column) sum+=double(tile.world[row][column])*(row*4+column+1);
@@ -3005,8 +3343,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             const auto& record=m_persistentInstances.Get(tile.range.x+i);
                             for(int row=0;row<3;++row) sum+=double(record.rows[row].w)*(row+2)+double(record.rows[row].x)*(row+5);
                         }
-                        m_lastRenderCpuTimings.traceDataSum+=sum;
-                        m_lastRenderCpuTimings.traceStaleRecords+=m_persistentInstances.CountStaleRecords(tile.range.x,tile.range.y);
+                        PassTimings().traceDataSum+=sum;
+                        PassTimings().traceStaleRecords+=m_persistentInstances.CountStaleRecords(tile.range.x,tile.range.y);
                     }
                     // Screen-size levels choose per placement on the CPU from
                     // the mesh's own placements; shared parts take the GPU's.
@@ -3037,8 +3375,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             }
                             for (int selected : decisions->second)
                             {
-                                ++m_screenLodCounts[selected];
-                                auto& screenStats = m_lastRenderCpuTimings
+                                ++PassScreenLodCounts()[selected];
+                                auto& screenStats = PassTimings()
                                     .cameraVisibility;
                                 ++screenStats.screenSelectedInstancesByLod[selected];
                                 const auto* geometry = draw.mesh->GetRuntimeLodMesh(selected);
@@ -3096,8 +3434,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     tiles.swap(sorted);
                 }
                 auto& viewStats = shadowOnly
-                    ? m_lastRenderCpuTimings.shadowVisibility
-                    : m_lastRenderCpuTimings.cameraVisibility;
+                    ? PassTimings().shadowVisibility
+                    : PassTimings().cameraVisibility;
                 const size_t lodMetric = static_cast<size_t>(std::clamp(
                     gpuLod ? residentLod : representative.gpuLod, 0, 2));
                 viewStats.instanceTilesSubmitted += tiles.size();
@@ -3129,6 +3467,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     context->SupportsIndirectDraws() &&
                     (count>=32 || gpuLod || representative.mesh->instanceLodBand>=0 || bladeField);
                 if(bladeField && bladeDebug==4) gpu=false; // tests the mesh grass fallback
+                auto pipelineLock=LockRecordingShared();
                 if(gpu && bladeField && !m_grassBladeAttempted)
                 {
                     m_grassBladeAttempted=true;
@@ -3172,26 +3511,34 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(!automaticInstancing) key.push_back(uintptr_t(representative.object));
                 const auto uploadStart=RenderClock::now();
                 auto* pool=residentPlacementPool;
-                auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,std::move(key),gpu,tiles,&constants,m_persistentInstances,m_lastRenderCpuTimings.changedUploadBytes,
+                auto acquireLock=LockRecordingShared();
+                auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,std::move(key),gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
                     bladeField ? bladeField->capacity : 0u);
+                acquireLock.unlock();
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object) && buffers.input)
                     if(const auto* mapped=static_cast<const uint8_t*>(buffers.input->Map()))
                     {
-                        m_lastRenderCpuTimings.traceStaleInputs+=buffers.input->GetSize()<tiles.size()*sizeof(tiles[0]) ||
+                        PassTimings().traceStaleInputs+=buffers.input->GetSize()<tiles.size()*sizeof(tiles[0]) ||
                             std::memcmp(mapped,tiles.data(),tiles.size()*sizeof(tiles[0]))!=0;
                     }
                 if(traceLayer && !shadowOnly && gpu && representative.mesh->UsesInstanceBlocks() &&
                     !representative.mesh->GetInstanceBlocks().empty())
-                    m_lastRenderCpuTimings.traceGpuSources[std::min<size_t>(
+                    PassTimings().traceGpuSources[std::min<size_t>(
                         representative.mesh->GetInstanceBlocks().front().data->traceSource,3)*3+std::min(
                         representative.mesh->instanceLodBand>=0 ? representative.mesh->instanceLodBand:residentLod,2)]+=buffers.completedGpuCandidates;
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object))
-                    m_lastRenderCpuTimings.traceGpuVisible+=buffers.completedGpuCandidates;
+                    PassTimings().traceGpuVisible+=buffers.completedGpuCandidates;
+                if (buffers.completedReadback && !buffers.readbackShadow && GpuMeshLogEnabled())
+                    GpuMeshLogAdd((representative.object ? representative.object->name : std::string("?")) + " | " +
+                        (representative.material ? std::filesystem::path(representative.material->GetFilePath()).stem().string() : std::string()) +
+                        " lod" + std::to_string(residentLod) + " r" + std::to_string(rangeIndex),
+                        buffers.completedGpuCandidates, sourceRange.vertexCount / 3u,
+                        m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial());
                 if (buffers.completedReadback)
                 {
                     auto& completed = buffers.readbackShadow
-                        ? m_lastRenderCpuTimings.shadowVisibility
-                        : m_lastRenderCpuTimings.cameraVisibility;
+                        ? PassTimings().shadowVisibility
+                        : PassTimings().cameraVisibility;
                     const size_t completedLod=std::min<size_t>(buffers.readbackLod,2);
                     completed.gpuSelectedInstancesByLod[completedLod]+=buffers.completedGpuCandidates;
                     completed.gpuTransitionBandInstancesByLod[completedLod]+=buffers.completedTransitionCandidates;
@@ -3199,9 +3546,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     completed.gpuReadbackViewIdentity=buffers.readbackViewIdentity;
                     buffers.completedReadback=false;
                 }
-                m_lastRenderCpuTimings.uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-uploadStart).count();
-                m_lastRenderCpuTimings.grassBatchCacheHits+=!buffers.metadataChanged;
-                auto& storage=m_lastRenderCpuTimings.instances;
+                PassTimings().uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-uploadStart).count();
+                PassTimings().grassBatchCacheHits+=!buffers.metadataChanged;
+                auto& storage=PassTimings().instances;
                 storage.metadataBytes+=buffers.metadataUploadBytes; storage.visibleIdBytes+=buffers.idUploadBytes;
                 storage.allocations+=buffers.allocations;
                 if(buffers.cold) ++storage.cacheCold;
@@ -3230,7 +3577,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         deferred.size=sizeof(blade); deferred.groups=uint32_t(side*side);
                         std::memcpy(deferred.reset.data(),&blade,sizeof(blade));
                         blade.grid[3]=0; std::memcpy(deferred.cull.data(),&blade,sizeof(blade));
-                        deferredCulls.push_back(deferred); ++m_lastRenderCpuTimings.gpuBatches;
+                        deferredCulls.push_back(deferred); ++PassTimings().gpuBatches;
                     }
                     else
                     {
@@ -3244,19 +3591,24 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     bind(); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
                     blade.grid[3]=0;
                     bind(); context->DispatchCompute(uint32_t(side*side));
-                    context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++m_lastRenderCpuTimings.gpuBatches;
+                    context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
                     }
                 }
                 else if(gpu)
                 {
-                    ++m_lastRenderCpuTimings.gpuGrassBatches;
+                    ++PassTimings().gpuGrassBatches;
                     if(shadowOnly) ++m_lastShadowCpuTiming.gpuGrassBatches;
                     Engine::Rendering::InstanceCullConstants cull;
-                    cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1);
+                    cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1); cull.occlusion.x=occlusionMargin;
                     cull.counts={uint32_t(tiles.size()),sourceRange.vertexCount,sourceRange.firstVertex,1};
                     int lodFadeBits=0; std::memcpy(&lodFadeBits,&lodFadeFraction,sizeof(lodFadeBits));
                     cull.selection={screenColor ? -1:gpuLod ? residentLod:representative.gpuLod,2,lodFadeBits,
-                        (shadowOnly ? 1:0) | (representative.mesh->instanceLodBand>=0 ? (placementCoverageLod && !representative.mesh->instanceLodPlainDistance ? 2|32:2) : representative.objectData.geometryFade.w >= 5.5f ? 2|64:0) | cullOcclusionFlag | int(reachBits<<16) | (sourceRange.thinned?0:(1<<26))};
+                        (shadowOnly ? 1:0) | (representative.mesh->instanceLodBand>=0 ? (placementCoverageLod ? 2|32:2) : representative.objectData.geometryFade.w >= 5.5f ? 2|64:0) | cullOcclusionFlag | int(reachBits<<16) | (sourceRange.thinned?0:(1<<26))};
+                    if (occlusionHistory && cullOcclusionFlag && OcclusionProbe().active)
+                    {
+                        cull.selection.w |= 1 << 28;
+                        cull.occlusion.y = OcclusionProbe().x; cull.occlusion.z = OcclusionProbe().z; cull.occlusion.w = OcclusionProbe().radius;
+                    }
                     // w: where this range's plants have faded out (0 = no shorter reach).
                     if(reachBits) cull.cameraPosition.w=representative.objectData.placementFade.y*(float(reachBits)/1024.f);
                     else cull.cameraPosition.w=0.f;
@@ -3288,11 +3640,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     if(deferCulls)
                     {
                         DeferredCull deferred{m_instanceCullPipeline.get(),buffers.input.get(),pool,cullOcclusion,buffers.output.get()};
+                        deferred.history=occlusionHistory;
                         deferred.size=sizeof(cull); deferred.groups=uint32_t(tiles.size());
                         std::memcpy(deferred.reset.data(),&cull,sizeof(cull));
                         cull.counts.w=0; std::memcpy(deferred.cull.data(),&cull,sizeof(cull));
                         deferred.batch=&buffers; deferred.lod=static_cast<uint32_t>(lodMetric); deferred.view=diagnosticViewIdentity;
-                        deferredCulls.push_back(deferred); ++m_lastRenderCpuTimings.gpuBatches;
+                        deferredCulls.push_back(deferred); ++PassTimings().gpuBatches;
                     }
                     else
                     {
@@ -3305,19 +3658,32 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     context->SetComputePipeline(m_instanceCullPipeline.get());
                     context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeReadBuffer(pool,1); context->SetComputeWriteBuffer(buffers.output.get());
                     context->SetComputeReadBuffer(cullOcclusion,2);
+                    if (occlusionHistory) context->SetComputeWriteBuffer1(occlusionHistory);
                     context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(uint32_t(tiles.size()));
-                    context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++m_lastRenderCpuTimings.gpuBatches;
+                    context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
                     Engine::Rendering::PersistentInstanceBatches::ScheduleVisibilityReadback(
                         context,buffers,static_cast<uint32_t>(lodMetric),shadowOnly,diagnosticViewIdentity);
                     Engine::Rendering::PersistentInstanceBatches::ScheduleMonitorReadback(m_graphicsProvider,context,buffers);
                     }
                 }
                 ensureRecordsUploaded();
-                const Engine::Rendering::PreparedInstanceDraw instanceDraw{
+                Engine::Rendering::PreparedInstanceDraw instanceDraw{
                     buffers.draw.get(), buffers.output.get(), pool,
                     sourceMesh->GetGraphicsBuffer(), sourceIndexBuffer,
                     sourceMesh->GetVertexStride(), sourceMesh->GetIndexCount(),
                     sourceRange.vertexCount, sourceRange.firstVertex, buffers.candidates, gpu};
+                if (prepassVisibility && gpu && !bladeField && buffers.output)
+                {
+                    const uint64_t bytes = buffers.output->GetSize();
+                    if (!buffers.compact || buffers.compact->GetSize() < bytes)
+                    {
+                        if (buffers.compact) RetireSceneBuffer(std::move(buffers.compact));
+                        buffers.compact = m_graphicsProvider->GetBufferFactory()->CreateBuffer(
+                            Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                            Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, nullptr, 48);
+                    }
+                    instanceDraw.compact = buffers.compact.get();
+                }
                 if (drawTags)
                     tagDraw(instanceDrawCapture ? "instances(captured)" : "instances", representative.object,
                         "tiles " + std::to_string(tiles.size()) + " candidates " + std::to_string(buffers.candidates) +
@@ -3334,25 +3700,27 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 submitted.instances += buffers.candidates;
                 submitted.triangles += static_cast<uint64_t>(
                     sourceRange.vertexCount / 3u) * buffers.candidates;
-                ++m_lastRenderCpuTimings.automaticBatches;
-                m_lastRenderCpuTimings.automaticInstances+=buffers.candidates;
+                ++PassTimings().automaticBatches;
+                PassTimings().automaticInstances+=buffers.candidates;
             }
             }
             const auto& stats=m_persistentInstances.stats;
-            auto& storage=m_lastRenderCpuTimings.instances;
+            auto& storage=PassTimings().instances;
             storage.newBytes=stats.newBytes-poolBefore.newBytes;
             storage.editedBytes=stats.editedBytes-poolBefore.editedBytes;
             storage.growthBytes=stats.growthBytes-poolBefore.growthBytes;
             storage.residentBytes=m_persistentInstances.ResidentBytes();
             storage.preparedRecords=stats.preparedRecords-poolBefore.preparedRecords;
             storage.preparationWorkerPasses=stats.workerPasses-poolBefore.workerPasses;
-            m_lastRenderCpuTimings.grassPlacementUploadBytes=stats.newBytes+stats.editedBytes+stats.growthBytes-
+            PassTimings().grassPlacementUploadBytes=stats.newBytes+stats.editedBytes+stats.growthBytes-
                 poolBefore.newBytes-poolBefore.editedBytes-poolBefore.growthBytes;
             return submitted;
         }
         bool gpu=instanceLodDisplayOverride < 0 && gpuInstanceCulling &&
             context->SupportsIndirectDraws() &&
             (group.members.size()>=32 || representative.gpuLod>=0);
+        // The automatic instance cache (its scratch and batches) is shared.
+        auto automaticLock=LockRecordingShared();
         if (gpu && !m_instanceCullAttempted)
         {
             m_instanceCullAttempted=true;
@@ -3386,28 +3754,33 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         constants.objectIndex=objectBase; constants.flags|=0x10000000u;
         if(shadowOnly) { constants.lightCount=0; constants.flags&=~kClusteredLightingFlag; }
         const auto batchUploadStart=RenderClock::now();
-        auto& buffers=m_automaticInstanceCache.Acquire(m_graphicsProvider,gpu,instances,&constants,m_lastRenderCpuTimings.changedUploadBytes);
+        auto& buffers=m_automaticInstanceCache.Acquire(m_graphicsProvider,gpu,instances,&constants,PassTimings().changedUploadBytes);
         if (buffers.completedReadback)
         {
             auto& completed=buffers.readbackShadow
-                ? m_lastRenderCpuTimings.shadowVisibility
-                : m_lastRenderCpuTimings.cameraVisibility;
+                ? PassTimings().shadowVisibility
+                : PassTimings().cameraVisibility;
             const size_t completedLod=std::min<size_t>(buffers.readbackLod,2);
             completed.gpuSelectedInstancesByLod[completedLod]+=buffers.completedGpuCandidates;
             ++completed.gpuReadbackSamples;
             completed.gpuReadbackViewIdentity=buffers.readbackViewIdentity;
             buffers.completedReadback=false;
         }
-        m_lastRenderCpuTimings.uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-batchUploadStart).count();
+        PassTimings().uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-batchUploadStart).count();
         if(gpu)
         {
             context->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
             context->SetComputePipeline(m_instanceCullPipeline.get());
             Engine::Rendering::InstanceCullConstants cull;
-            cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1);
+            cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1); cull.occlusion.x=occlusionMargin;
             cull.counts={uint32_t(instances.size()),representative.indexBuffer ? representative.indexCount : representative.vertexCount,
                 representative.indexBuffer ? 1u:0u,1u}; cull.selection.x=screenColor ? -1:representative.gpuLod;
             cull.selection.w|=cullOcclusionFlag;
+            if (occlusionHistory && cullOcclusionFlag && OcclusionProbe().active)
+            {
+                cull.selection.w |= 1 << 28;
+                cull.occlusion.y = OcclusionProbe().x; cull.occlusion.z = OcclusionProbe().z; cull.occlusion.w = OcclusionProbe().radius;
+            }
             context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeWriteBuffer(buffers.output.get());
             context->SetComputeReadBuffer(cullOcclusion,2);
             context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
@@ -3415,8 +3788,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             context->SetComputePipeline(m_instanceCullPipeline.get());
             context->SetComputeWriteBuffer(buffers.output.get()); context->SetComputeReadBuffer(buffers.input.get());
             context->SetComputeReadBuffer(cullOcclusion,2);
+            if (occlusionHistory) context->SetComputeWriteBuffer1(occlusionHistory);
             context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute((uint32_t(instances.size())+63)/64);
-            context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++m_lastRenderCpuTimings.gpuBatches;
+            context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
             Engine::Rendering::AutomaticInstanceCache::ScheduleVisibilityReadback(
                 context,buffers,static_cast<uint32_t>(std::clamp(representative.gpuLod,0,2)),
                 shadowOnly,diagnosticViewIdentity);
@@ -3437,7 +3811,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if(gpu) context->DrawInstancesIndirect(buffers.output.get(),0,representative.indexBuffer!=nullptr);
         else if(representative.indexBuffer) context->DrawIndexedInstanced(representative.indexCount,uint32_t(instances.size()));
         else context->DrawInstanced(representative.vertexCount,uint32_t(instances.size()));
-        ++m_lastRenderCpuTimings.automaticBatches; m_lastRenderCpuTimings.automaticInstances+=instances.size();
+        ++PassTimings().automaticBatches; PassTimings().automaticInstances+=instances.size();
         const uint32_t primitiveCount = representative.indexBuffer
             ? representative.indexCount : representative.vertexCount;
         return {1u, static_cast<uint64_t>(instances.size()),
@@ -3464,12 +3838,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 shadowOnly ? "shadow" : "camera", ms(phaseMark_p6, phaseMark_p6Batching), ms(phaseMark_p6Batching, phaseMark_p6Flush),
                 ms(phaseMark_p6Flush, phaseMark_p6Lod), ms(phaseMark_p6Lod, phaseMark_p6End), ms(phaseMark_p6End, phaseMark_p7));
             std::printf("[RenderPhases] %s batching: snapshot %.2f, build %.2f, wait %.2f, batching %.2f, tiles %.2f (reused %zu built %zu), upload %.2f ms, eligible %zu, tile inputs %.2f ms, registrations %zu, ranges %zu\n",
-                shadowOnly ? "shadow" : "camera", m_lastRenderCpuTimings.batchSnapshotMs, m_lastRenderCpuTimings.batchBuildMs,
-                m_lastRenderCpuTimings.batchWaitMs, m_lastRenderCpuTimings.batchingMs, m_lastRenderCpuTimings.instanceTilePrepareMs,
-                size_t(m_lastRenderCpuTimings.instanceTileReused), size_t(m_lastRenderCpuTimings.instanceTileBuilt),
-                m_lastRenderCpuTimings.uploadMs, size_t(m_lastRenderCpuTimings.batchEligibleDraws),
-                m_lastRenderCpuTimings.instanceTileInputMs, m_lastRenderCpuTimings.instanceTileRegistrations,
-                m_lastRenderCpuTimings.instanceTileRanges);
+                shadowOnly ? "shadow" : "camera", PassTimings().batchSnapshotMs, PassTimings().batchBuildMs,
+                PassTimings().batchWaitMs, PassTimings().batchingMs, PassTimings().instanceTilePrepareMs,
+                size_t(PassTimings().instanceTileReused), size_t(PassTimings().instanceTileBuilt),
+                PassTimings().uploadMs, size_t(PassTimings().batchEligibleDraws),
+                PassTimings().instanceTileInputMs, PassTimings().instanceTileRegistrations,
+                PassTimings().instanceTileRanges);
         }
     }
     if (shadowOnly)
@@ -3611,7 +3985,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         {
             const uint64_t bytes=uint64_t(lastDirtyShadow-firstDirtyShadow+1)*sizeof(ObjectGPUData);
             m_shadowObjectDataBuffer->FlushMappedWrites(uint64_t(firstDirtyShadow)*sizeof(ObjectGPUData),bytes);
-            m_lastRenderCpuTimings.changedUploadBytes+=bytes;
+            PassTimings().changedUploadBytes+=bytes;
             RecordFrameUploadBytes(bytes);
         }
         context->SetStructuredBuffer(6, m_lightDataBuffer.get());
@@ -3633,6 +4007,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         shadowSubmission.drawViewProjections = drawShadowViewProjections;
         shadowSubmission.farRegionRefresh = cascadePreparation.farRegionRefresh;
         shadowSubmission.farRegionPixels = cascadePreparation.farRegionPixels;
+        shadowSubmission.cascadeCacheCommitted = cascadeCacheCommittedEarly;
         SceneRendererDirectionalShadowSubmission::Submit(
             shadowSubmission);
     }
@@ -3677,18 +4052,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // A recorded native frame may still be reading these upload
             // buffers when the next frame prepares its portal shadows.
             if (entry.bufferCapacity != m_objectCapacity ||
-                m_recordingNativeCommands)
+                t_recordingNativeCommands)
             {
                 if (entry.constantBuffer && entry.constantMapped)
                     entry.constantBuffer->Unmap();
                 if (entry.objectBuffer && entry.objectMapped)
                     entry.objectBuffer->Unmap();
                 if (entry.constantBuffer)
-                    m_scene.m_retiredRenderBuffers.push_back(
-                        std::move(entry.constantBuffer));
+                    RetireSceneBuffer(std::move(entry.constantBuffer));
                 if (entry.objectBuffer)
-                    m_scene.m_retiredRenderBuffers.push_back(
-                        std::move(entry.objectBuffer));
+                    RetireSceneBuffer(std::move(entry.objectBuffer));
                 entry.constantBuffer = bufferFactory->CreateBuffer(
                     Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer,
                     Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
@@ -3821,7 +4194,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     if (shadowOnly)
     {
         updatePortalShadowDebug();
-        m_lastShadowCpuTiming.instances=m_lastRenderCpuTimings.instances;
+        m_lastShadowCpuTiming.instances=PassTimings().instances;
         const auto shadowEnd = std::chrono::steady_clock::now();
         m_lastShadowCpuTiming.portalMs = shadowElapsedMs(portalStart, shadowEnd);
         m_lastShadowCpuTiming.totalMs = shadowElapsedMs(
@@ -3848,13 +4221,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (draw.terrain || draw.terrainCell) return Stage::Terrain;
         if (draw.mesh && draw.mesh->usesGrassShadowBudget) return Stage::Grass;
         if (draw.blended) return Stage::Transparent;
-        if (draw.material && draw.material->impostorBillboard) return Stage::Impostor;
         // Bundled oak source geometry, including shared prefab instances.
         if (draw.treeGeometry)
             return draw.material && draw.material->doubleSided ? Stage::TreeLeaves : Stage::TreeBark;
         return Stage::Opaque;
     };
-    m_lastOrdinaryDrawCount=0;
+    PassOrdinaryDraws()=0;
     // Render phase 9: submit camera geometry, portal views, and debug overlays.
     const auto submissionStart=RenderClock::now();
     // Terrain virtual texture fill: once per prepared frame, before any
@@ -3885,21 +4257,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             }
         }
     }
-    const double uploadBeforeSubmission=m_lastRenderCpuTimings.uploadMs;
+    const double uploadBeforeSubmission=PassTimings().uploadMs;
     // Resolve coverage before expensive masked-surface lighting. Both passes
     // consume the SAME visibility/LOD output and constants, including editor
     // LOD overrides. Unsupported shader/geometry policies keep the normal path.
     std::vector<std::vector<Engine::Rendering::PreparedInstanceDraw>> foliageDepthDraws(automaticGroups.size());
     std::vector<uint8_t> foliageDepthPrepared(automaticGroups.size(), 0);
-    const bool foliageDepthEnabled = !wireframeMode && !hasPortalViews &&
+    // ENGINE_TERRAIN_ONLY=1 (diagnostics): the camera view draws terrain only.
+    static const bool terrainOnlyDebug = ReadEnvFlag("ENGINE_TERRAIN_ONLY", false);
+    const bool foliageDepthEnabled = !wireframeMode && !hasPortalViews && !terrainOnlyDebug &&
         !m_diagnosticOpaqueDepthEqual && ReadEnvFlag("ENGINE_FOLIAGE_DEPTH_PREPASS", true);
-    // ENGINE_IMPOSTOR_DEPTH_PREPASS=0: impostors (a few pixels each, far)
-    // draw once with alpha test instead of depth first (A/B).
-    static const bool impostorPrepass = ReadEnvFlag("ENGINE_IMPOSTOR_DEPTH_PREPASS", true);
     const auto depthEligible = [&](const PreparedDraw& draw)
     {
         const auto flags = static_cast<uint32_t>(draw.objectData.materialParams.w);
-        if (!impostorPrepass && draw.material && draw.material->impostorBillboard) return false;
         return draw.mesh && draw.mesh->IsInstanced() && draw.material &&
             draw.material->shader.empty() && !draw.blended && !draw.preview &&
             !draw.terrain && !draw.terrainCell && !draw.pmxOutline &&
@@ -3974,6 +4344,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     context->SetComputeReadBuffer(cull.input); context->SetComputeReadBuffer(cull.pool, 1);
                     context->SetComputeReadBuffer(cull.occlusion, 2);
                     context->SetComputeWriteBuffer(cull.output);
+                    if (cull.history) context->SetComputeWriteBuffer1(cull.history);
                     context->SetComputeConstants(reset ? cull.reset.data() : cull.cull.data(), cull.size);
                     context->DispatchCompute(reset ? 1u : cull.groups);
                 };
@@ -4002,6 +4373,27 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             deferredCulls.clear();
         }
     }
+    // Prepass visibility culling: the prepass draws into a placement ID
+    // target as well (BeginSceneIdPass); after it, PrepassVisibility.hlsl
+    // flags the placements owning a pixel and compacts each pool batch's
+    // list, which the colour replay below draws instead.
+    bool prepassIds = false;
+    const bool prepassPrepared = foliageDepthEnabled && prepassVisibility && PreparePrepassVisibility(
+        viewportWidth, viewportHeight, residentPlacementPool);
+    if (prepassPrepared)
+        prepassIds = context->BeginSceneIdPass();
+    {
+        // Once: why prepass visibility culling is not running.
+        static bool reported = false;
+        if (!reported && prepassVisibility && foliageDepthEnabled && !prepassIds && !automaticGroups.empty())
+        {
+            reported = true;
+            std::fprintf(stderr, "[PrepassVisibility] off: depth prepass %d, setting/pipelines %d (id pipelines %d %d, pool %d), "
+                "compute %d, scene ID pass %d\n", int(foliageDepthEnabled), int(prepassVisibility),
+                int(bool(m_foliageIdPipelines[0])), int(bool(m_foliageIdPipelines[1])), int(residentPlacementPool != nullptr),
+                int(prepassPrepared), int(prepassIds));
+        }
+    }
     if (foliageDepthEnabled)
         for (size_t groupIndex = 0; groupIndex < automaticGroups.size(); ++groupIndex)
         {
@@ -4009,6 +4401,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if (!depthPipeline) continue;
             const auto& group = automaticGroups[groupIndex];
             const auto& draw = preparedDraws[group.members.front()];
+            if (prepassIds) depthPipeline = m_foliageIdPipelines[draw.doubleSided ? 1 : 0].get();
             switchGpuStage(Engine::Graphics::GpuTimingStage::FoliageDepth);
             for (uint32_t textureSlot = 0; textureSlot < std::max(draw.textureSlotCount, boundTextureSlotCount); ++textureSlot)
                 if (!texturesBound || boundTextures[textureSlot] != draw.textures[textureSlot])
@@ -4029,14 +4422,24 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 instanceDrawCapture = nullptr;
             }
             foliageDepthPrepared[groupIndex] = 1;
-            m_lastOrdinaryDrawCount += static_cast<uint32_t>(submitted.draws);
-            m_lastRenderCpuTimings.foliageDepthDraws += submitted.draws;
-            m_lastRenderCpuTimings.submittedInstances += submitted.instances;
-            m_lastRenderCpuTimings.submittedTriangles += submitted.triangles;
+            PassOrdinaryDraws() += static_cast<uint32_t>(submitted.draws);
+            PassTimings().foliageDepthDraws += submitted.draws;
+            PassTimings().submittedInstances += submitted.instances;
+            PassTimings().submittedTriangles += submitted.triangles;
         }
+    if (prepassIds)
+    {
+        prepassIds = context->EndSceneIdPass(m_prepassIds.get(), viewportWidth, viewportHeight);
+        if (prepassIds)
+        {
+            switchGpuStage(Engine::Graphics::GpuTimingStage::PrepassVisibility);
+            prepassIds = RunPrepassVisibility(context, viewportWidth, viewportHeight, foliageDepthDraws);
+        }
+    }
     std::vector<uint8_t> submittedAutomaticGroups(automaticGroups.size(),0);
     for (const PreparedDraw& draw : preparedDraws)
     {
+        if (terrainOnlyDebug && !draw.terrain && !draw.terrainCell) continue;
         if(draw.automaticGroup!=UINT32_MAX)
         {
             if(submittedAutomaticGroups[draw.automaticGroup]) continue;
@@ -4047,6 +4450,21 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             boundTextures=draw.textures; boundTextureSlotCount=draw.textureSlotCount; texturesBound=true;
             if (foliageDepthPrepared[draw.automaticGroup])
             {
+                // ENGINE_REPLAY_TEXTURE_LOG=1 (diagnostic): the colour replay
+                // binds this draw's textures; the prepass bound the group's
+                // first member's. Report groups where they differ.
+                static const bool replayTextureLog = ReadEnvFlag("ENGINE_REPLAY_TEXTURE_LOG", false);
+                if (replayTextureLog)
+                {
+                    const auto& front = preparedDraws[automaticGroups[draw.automaticGroup].members.front()];
+                    if (&front != &draw && (front.textures != draw.textures || front.doubleSided != draw.doubleSided ||
+                        front.material != draw.material))
+                        std::printf("[ReplayTex] serial %llu group %u '%s' vs front '%s' textures %d sided %d material %d\n",
+                            static_cast<unsigned long long>(m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial()),
+                            draw.automaticGroup, draw.object ? draw.object->name.c_str() : "?",
+                            front.object ? front.object->name.c_str() : "?", int(front.textures != draw.textures),
+                            int(front.doubleSided != draw.doubleSided), int(front.material != draw.material));
+                }
                 for (const auto& instanceDraw : foliageDepthDraws[draw.automaticGroup])
                 {
                     if (drawTags)
@@ -4054,13 +4472,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             " elements " + std::to_string(instanceDraw.elementCount) +
                             (instanceDraw.indirect ? " gpu" : " cpu") + " outputBytes " +
                             std::to_string(instanceDraw.visible ? instanceDraw.visible->GetSize() : 0));
-                    instanceDraw.Submit(*context, m_foliageEqualPipelines[draw.doubleSided ? 1 : 0].get(),
+                    auto replay = instanceDraw;
+                    if (prepassIds && replay.indirect && replay.compact) replay.visible = replay.compact;
+                    replay.Submit(*context, m_foliageEqualPipelines[draw.doubleSided ? 1 : 0].get(),
                         m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
-                    ++m_lastOrdinaryDrawCount;
-                    ++m_lastRenderCpuTimings.automaticBatches;
-                    m_lastRenderCpuTimings.automaticInstances += instanceDraw.instanceCount;
-                    m_lastRenderCpuTimings.submittedInstances += instanceDraw.instanceCount;
-                    m_lastRenderCpuTimings.submittedTriangles +=
+                    ++PassOrdinaryDraws();
+                    ++PassTimings().automaticBatches;
+                    PassTimings().automaticInstances += instanceDraw.instanceCount;
+                    PassTimings().submittedInstances += instanceDraw.instanceCount;
+                    PassTimings().submittedTriangles +=
                         uint64_t(instanceDraw.elementCount / 3u) * instanceDraw.instanceCount;
                 }
                 continue;
@@ -4071,15 +4491,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 for (const auto& instanceDraw : hoistedDraws[draw.automaticGroup])
                     instanceDraw.Submit(*context, pipeline, m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
                 const auto& submitted = hoistedSubmitted[draw.automaticGroup];
-                m_lastOrdinaryDrawCount += static_cast<uint32_t>(submitted.draws);
-                m_lastRenderCpuTimings.submittedInstances += submitted.instances;
-                m_lastRenderCpuTimings.submittedTriangles += submitted.triangles;
+                PassOrdinaryDraws() += static_cast<uint32_t>(submitted.draws);
+                PassTimings().submittedInstances += submitted.instances;
+                PassTimings().submittedTriangles += submitted.triangles;
                 continue;
             }
             const auto submitted = submitAutomaticGroup(automaticGroups[draw.automaticGroup],viewProjection,0,geometrySubmission.GeometryPipeline(draw,draw.pipeline),nullptr);
-            m_lastOrdinaryDrawCount += static_cast<uint32_t>(submitted.draws);
-            m_lastRenderCpuTimings.submittedInstances += submitted.instances;
-            m_lastRenderCpuTimings.submittedTriangles += submitted.triangles;
+            PassOrdinaryDraws() += static_cast<uint32_t>(submitted.draws);
+            PassTimings().submittedInstances += submitted.instances;
+            PassTimings().submittedTriangles += submitted.triangles;
             continue;
         }
         if(!lodSelection.IsSelected(draw)) continue;
@@ -4093,11 +4513,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (draw.occlusionCandidate &&
             context->IsOccluded(draw.occlusionId))
         {
-            ++m_lastOcclusionCulledCount;
+            ++PassOcclusionCulled();
             continue;
         }
         ensureRecordsUploaded();
         switchGpuStage(colorGpuStage(draw));
+        if (!shadowOnly && (draw.terrain || draw.terrainCell))
+        {
+            ++PassTimings().terrainDraws;
+            PassTimings().terrainTriangles += (draw.indexBuffer ? draw.indexCount : draw.vertexCount) / 3u;
+        }
         if (drawTags)
             tagDraw("object", draw.object, "elements " + std::to_string(draw.indexBuffer ? draw.indexCount : draw.vertexCount) +
                 (draw.mesh && draw.mesh->IsInstanced() ? " instanced" : ""));
@@ -4127,20 +4552,20 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 if(!range.instanceCount || !range.vertexCount)
                     continue;
-                ++m_lastOrdinaryDrawCount;
-                m_lastRenderCpuTimings.submittedInstances += range.instanceCount;
-                m_lastRenderCpuTimings.submittedTriangles +=
+                ++PassOrdinaryDraws();
+                PassTimings().submittedInstances += range.instanceCount;
+                PassTimings().submittedTriangles +=
                     static_cast<uint64_t>(range.vertexCount / 3u) *
                     range.instanceCount;
             }
         }
         else
         {
-            ++m_lastOrdinaryDrawCount;
+            ++PassOrdinaryDraws();
             const uint32_t primitiveCount = draw.indexBuffer
                 ? draw.indexCount : draw.vertexCount;
-            m_lastRenderCpuTimings.submittedInstances += 1;
-            m_lastRenderCpuTimings.submittedTriangles +=
+            PassTimings().submittedInstances += 1;
+            PassTimings().submittedTriangles +=
                 primitiveCount / 3u;
         }
         geometrySubmission.SubmitMaterialGeometry(draw, geometrySubmission.GeometryPipeline(draw, draw.pipeline));
@@ -4176,7 +4601,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 selectedPlacement ? selectedPlacementId : 0);
         }
     }
-    m_lastRenderCpuTimings.submissionMs=std::max(0.,std::chrono::duration<double,std::milli>(RenderClock::now()-submissionStart).count()-(m_lastRenderCpuTimings.uploadMs-uploadBeforeSubmission));
+    PassTimings().submissionMs=std::max(0.,std::chrono::duration<double,std::milli>(RenderClock::now()-submissionStart).count()-(PassTimings().uploadMs-uploadBeforeSubmission));
     if (activeGpuStage)
     {
         context->EndGpuTiming(*activeGpuStage);
@@ -4190,6 +4615,100 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Occlusion pyramid from this view's depth for next frame's culling.
         Engine::Rendering::SceneRendererLighting::BuildDepthPyramid(
             *this, context, cam, view, viewProjection, proj, viewportWidth, viewportHeight);
+        // ENGINE_DUMP_PYRAMID=<dir>;<first>;<last> (scene frames): writes the
+        // GPU occlusion pyramid built from each frame's depth to
+        // <dir>/pyramid_<render serial>.bin (raw floats, InstanceCull.hlsl layout:
+        // header with the view-projection, then the levels). Diagnostic for
+        // false occlusion (todo.md "Distant forest patches vanish").
+        {
+            struct DumpSettings { std::string dir; uint64_t first = 0, last = 0; };
+            static const DumpSettings dump = [] {
+                DumpSettings settings;
+                const char* value = std::getenv("ENGINE_DUMP_PYRAMID");
+                if (!value || !value[0]) return settings;
+                std::string text = value;
+                const size_t a = text.find(';'), b = a == std::string::npos ? a : text.find(';', a + 1);
+                if (a == std::string::npos || b == std::string::npos) return settings;
+                settings.dir = text.substr(0, a);
+                settings.first = std::strtoull(text.substr(a + 1, b - a - 1).c_str(), nullptr, 10);
+                settings.last = std::strtoull(text.substr(b + 1).c_str(), nullptr, 10);
+                return settings;
+            }();
+            struct Pending { std::unique_ptr<Engine::Graphics::IGraphicsBuffer> buffer; uint64_t frame = 0; uint64_t bytes = 0; bool busy = false; };
+            static std::array<Pending, 8> ring;
+            static std::array<Pending, 8> probeRing;
+            if (OcclusionProbe().active && m_occlusionHistory)
+            {
+                for (auto& slot : probeRing)
+                    if (slot.busy && slot.buffer && slot.buffer->IsReadbackReady())
+                        if (const auto* mapped = static_cast<const uint32_t*>(slot.buffer->Map()))
+                        {
+                            const std::string path = OcclusionProbe().dir + "/probe_" + std::to_string(slot.frame) + ".bin";
+                            if (FILE* file = std::fopen(path.c_str(), "wb"))
+                            {
+                                std::fwrite(mapped, 1, size_t(slot.bytes), file);
+                                std::fclose(file);
+                            }
+                            slot.buffer->Unmap();
+                            slot.busy = false;
+                        }
+                const uint64_t serial = m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial();
+                if (serial >= OcclusionProbe().first && serial <= OcclusionProbe().last)
+                    for (auto& slot : probeRing)
+                    {
+                        if (slot.busy) continue;
+                        const uint64_t bytes = m_occlusionHistory->GetSize();
+                        if (!slot.buffer || slot.bytes != bytes)
+                        {
+                            slot.buffer = m_graphicsProvider->GetBufferFactory()->CreateBuffer(
+                                Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                                Engine::Graphics::IGraphicsBuffer::AccessMode::Readback, bytes, nullptr, sizeof(uint32_t));
+                            slot.bytes = bytes;
+                        }
+                        if (slot.buffer && context->CopyBuffer(m_occlusionHistory.get(), slot.buffer.get(), bytes))
+                        {
+                            slot.frame = serial;
+                            slot.busy = true;
+                        }
+                        break;
+                    }
+            }
+            if (!dump.dir.empty())
+            {
+                for (auto& slot : ring)
+                    if (slot.busy && slot.buffer && slot.buffer->IsReadbackReady())
+                        if (const auto* mapped = static_cast<const float*>(slot.buffer->Map()))
+                        {
+                            const std::string path = dump.dir + "/pyramid_" + std::to_string(slot.frame) + ".bin";
+                            if (FILE* file = std::fopen(path.c_str(), "wb"))
+                            {
+                                std::fwrite(mapped, 1, size_t(slot.bytes), file);
+                                std::fclose(file);
+                            }
+                            slot.buffer->Unmap();
+                            slot.busy = false;
+                        }
+                const uint64_t frame = m_scene.GetFrameIndex();
+                if (m_depthPyramidValid && m_depthPyramid && frame >= dump.first && frame <= dump.last)
+                    for (auto& slot : ring)
+                    {
+                        if (slot.busy) continue;
+                        if (!slot.buffer || slot.bytes != m_depthPyramidBytes)
+                        {
+                            slot.buffer = m_graphicsProvider->GetBufferFactory()->CreateBuffer(
+                                Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                                Engine::Graphics::IGraphicsBuffer::AccessMode::Readback, m_depthPyramidBytes, nullptr, sizeof(float));
+                            slot.bytes = m_depthPyramidBytes;
+                        }
+                        if (slot.buffer && context->CopyBuffer(m_depthPyramid.get(), slot.buffer.get(), m_depthPyramidBytes))
+                        {
+                            slot.frame = m_depthPyramidFrameSerial;   // files by render serial (frames.jsonl render_serial)
+                            slot.busy = true;
+                        }
+                        break;
+                    }
+            }
+        }
     }
 
     ScenePortalRenderingContext portalRendering{
@@ -4208,7 +4727,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     if (m_uiRenderer && (!includeEditorVisuals || m_scene.settings.sceneViewUiOverlay))
         m_uiRenderer->Render(*this, context, aspect);
     updatePortalShadowDebug();
-    m_lastRenderCpuTimings.retainedUiMs=std::chrono::duration<double,std::milli>(RenderClock::now()-retainedUiStart).count();
+    PassTimings().retainedUiMs=std::chrono::duration<double,std::milli>(RenderClock::now()-retainedUiStart).count();
 }
 
 }

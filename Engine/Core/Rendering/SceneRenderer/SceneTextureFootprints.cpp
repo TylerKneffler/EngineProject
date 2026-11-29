@@ -137,7 +137,7 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                 // The far forest's demand changes slowly: per part, its far
                 // blocks are walked every RefreshFrames frames (staggered by
                 // part) and their combined demand reused in between. The walk
-                // (~287 blocks x every impostor part, frustum and cascade tests
+                // (~287 blocks x every far tree part, frustum and cascade tests
                 // and a cache lookup each) was ~1.3 ms of camera recording.
                 bool farCached=false;
                 Cache::ChunkResult* farAggregate=nullptr;

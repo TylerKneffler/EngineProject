@@ -1,6 +1,7 @@
 #pragma once
 #include <glm/glm.hpp>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -44,6 +45,34 @@ inline bool FairVisibilityLod()
         return !(value && std::strcmp(value, "0") == 0);
     }();
     return enabled;
+}
+
+// Review override (LodCycle / LodReviewPanel, the LOD cycle review scene):
+// every instanced placement shows the detail at this position on the level
+// scale, whatever its distance: 0 LOD 0, 1 LOD 1, 2 LOD 2 (the far level), and
+// between two nodes the real dissolve between them at that progress (the
+// placement's distance is replaced by one that far through its own switch;
+// Object.hlsl ReviewLodDistance). Negative: off. Objects stop at their last
+// level. Main-thread writes, any-thread reads.
+inline std::atomic<float>& ReviewLodPosition()
+{
+    static std::atomic<float> position{-1.f};
+    return position;
+}
+// Review override of the game view's display mode (LodReviewPanel's view
+// buttons): a SceneRenderMode value, or -1 for the authored lit path. Game
+// and editor Play views render Lit otherwise (SceneRendering.cpp).
+inline std::atomic<int>& GameViewRenderMode()
+{
+    static std::atomic<int> mode{-1};
+    return mode;
+}
+// Whether instanced band `band` draws at review position p (lastBand: the
+// chain's last level, 1 for a two-level chain). Matches InstanceCull.hlsl.
+inline bool ReviewBandVisible(int band, float p, int lastBand)
+{
+    p = std::min(p, float(lastBand));
+    return band <= 0 ? p < 1.f : band >= lastBand ? p > float(lastBand - 1) : p > float(band - 1) && p < float(band + 1);
 }
 
 // Projected size in pixels of a sphere of this diameter at this distance,

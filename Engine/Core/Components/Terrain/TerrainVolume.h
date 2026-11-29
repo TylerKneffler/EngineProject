@@ -110,6 +110,13 @@ struct SurfaceNetsSeams
     // (a neighbouring cell that is not loaded, drawn by distant terrain), so
     // the sheet's end meets the distant mesh without a hole. 0: none.
     float skirt = 0.f;
+    // Hang the skirt straight down instead of along the normals: block faces
+    // are vertical planes, so a vertical skirt stays in the face and fills
+    // the sliver between two sheets that sample it at different spacings.
+    // Along the normals, a steep face's skirt went sideways into the rock,
+    // and distant mountains showed the sky through their tile seams (user,
+    // 2026-11-28).
+    bool skirtVertical = false;
 };
 void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first,
     const glm::ivec3& cells, int stride, const SurfaceNetsSeams& seams,

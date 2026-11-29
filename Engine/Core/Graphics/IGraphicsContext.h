@@ -32,9 +32,8 @@ enum class GpuTimingStage : uint32_t
     AmbientOcclusion,
     // Camera view's hoisted instance culls (one compute pass), formerly in Opaque.
     InstanceCull,
-    // Impostor draws (Material::impostorBillboard: far tree cards and
-    // octahedral impostors), formerly in Opaque.
-    Impostor,
+    // Prepass visibility culling: the ID copy, mark and compaction (compute).
+    PrepassVisibility,
     Count
 };
 
@@ -69,22 +68,21 @@ struct FrameTimingTelemetry
             gpuMilliseconds[static_cast<size_t>(GpuTimingStage::TreeLeaves)] +
             gpuMilliseconds[static_cast<size_t>(GpuTimingStage::FoliageDepth)] +
             gpuMilliseconds[static_cast<size_t>(GpuTimingStage::InstanceCull)] +
-            gpuMilliseconds[static_cast<size_t>(GpuTimingStage::Impostor)];
+            gpuMilliseconds[static_cast<size_t>(GpuTimingStage::PrepassVisibility)];
     }
     template<class Stream> void WriteOpaqueJson(Stream& output) const
     {
         output << ",\"gpu_workload_valid\":" << (gpuWorkloadValid ? "true" : "false");
         const char* names[] = {"opaque_other", "tree_bark", "tree_leaves", "foliage_depth", "grass",
-            "terrain", "shadow", "impostor"};
+            "terrain", "shadow"};
         const GpuTimingStage stages[] = {GpuTimingStage::Opaque, GpuTimingStage::TreeBark, GpuTimingStage::TreeLeaves,
-            GpuTimingStage::FoliageDepth, GpuTimingStage::Grass, GpuTimingStage::Terrain, GpuTimingStage::Shadow,
-            GpuTimingStage::Impostor};
+            GpuTimingStage::FoliageDepth, GpuTimingStage::Grass, GpuTimingStage::Terrain, GpuTimingStage::Shadow};
         for (size_t i = 0; i < std::size(stages); ++i)
         {
             const auto index = static_cast<size_t>(stages[i]);
-            // gpu_grass/terrain/shadow/impostor_ms are written with the other stage timings.
+            // gpu_grass/terrain/shadow_ms are written with the other stage timings.
             if (stages[i] != GpuTimingStage::Grass && stages[i] != GpuTimingStage::Terrain &&
-                stages[i] != GpuTimingStage::Shadow && stages[i] != GpuTimingStage::Impostor)
+                stages[i] != GpuTimingStage::Shadow)
                 output << ",\"gpu_" << names[i] << "_ms\":" << gpuMilliseconds[index];
             output << ",\"gpu_" << names[i] << "_vs_invocations\":" << gpuWorkload[index].vertices;
             output << ",\"gpu_" << names[i] << "_primitives\":" << gpuWorkload[index].primitives;
@@ -136,6 +134,9 @@ public:
     virtual void SetComputeConstants(const void*, uint32_t) {}
     virtual void SetComputeReadBuffer(const IGraphicsBuffer*, uint32_t = 0) {}
     virtual void SetComputeWriteBuffer(const IGraphicsBuffer*) {}
+    // A second read-write buffer (u1) for the bound compute pipeline, where
+    // the device supports it (IGraphicsContextFactory::SupportsComputeWriteBuffer1).
+    virtual void SetComputeWriteBuffer1(const IGraphicsBuffer*) {}
     virtual void DispatchCompute(uint32_t, uint32_t = 1, uint32_t = 1) {}
     virtual void StorageBarrier(const IGraphicsBuffer*) {}
     virtual bool BeginComputePass() { return true; }
@@ -148,6 +149,14 @@ public:
     // SupportsSceneDepthCopy() (or the factory's) says so.
     virtual bool SupportsSceneDepthCopy() const { return false; }
     virtual void CopySceneDepth(IGraphicsBuffer*, uint32_t /*width*/, uint32_t /*height*/) {}
+    // Prepass visibility culling (SceneRenderer): a pass drawing into one
+    // uint per pixel (a target the backend owns, cleared to 0) against the
+    // scene depth. End copies it into a storage buffer, rows
+    // SceneDepthRowPitch(width) apart, and restores the scene's targets; it
+    // returns false when nothing was copied. Unsupported: Begin is false.
+    virtual bool BeginSceneIdPass() { return false; }
+    virtual bool EndSceneIdPass(IGraphicsBuffer* /*destination*/, uint32_t /*width*/, uint32_t /*height*/)
+    { return false; }
     virtual bool SupportsIndirectDraws() const { return false; }
     virtual bool DrawInstancesIndirect(const IGraphicsBuffer*, uint64_t, bool) { return false; }
     // Copies GPU data into a Readback buffer. The caller must wait for the
@@ -300,6 +309,12 @@ public:
     // Contexts this factory creates can copy the scene depth (see
     // IGraphicsContext::CopySceneDepth).
     virtual bool SupportsSceneDepthCopy() const { return false; }
+    // IGraphicsContext::BeginSceneIdPass works on this device's scene
+    // contexts (recorded packets ask before recording one).
+    virtual bool SupportsSceneIdPass() const { return false; }
+    // Compute pipelines take a second read-write buffer (u1,
+    // IGraphicsContext::SetComputeWriteBuffer1).
+    virtual bool SupportsComputeWriteBuffer1() const { return false; }
     // Build a context around a worker-owned native command stream without
     // changing the factory's current frame stream.
     virtual std::unique_ptr<IGraphicsContext> CreateContextForCommandBuffer(void*)

@@ -603,6 +603,14 @@ bool GrassField::ResolveCachedReferences()
         m_cachedViewerName = viewerObjectName;
         m_cachedStructureRevision = structureRevision;
     }
+    // While playing, follow the terrain's streaming viewer when it follows the
+    // game camera (a PathCamera walking a trail): checked every call, as the
+    // game camera can change without a structure change. The named viewer
+    // stood still at the start and the walk had no grass (2026-11-27).
+    if (scene->HasStarted() && m_cachedTerrain && m_cachedTerrain->Owner)
+        if (const auto* manager = m_cachedTerrain->Owner->GetComponentInParent<Engine::Components::TerrainManager>();
+            manager && manager->viewerFollowsGameCamera)
+            if (auto* viewer = manager->StreamingViewer()) m_cachedViewer = viewer;
     return m_cachedViewer && m_cachedTerrain;
 }
 
@@ -1768,8 +1776,20 @@ Engine::Components::SpatialUpdateRegion GrassField::DescribeSpatialRegion()
     if(!ResolveCachedReferences()) return {};
     const auto& terrain=*m_cachedTerrain;
     const auto world=terrain.Owner->transform.GetWorldMatrix();
-    float low=0,high=0;
-    if(!terrain.heights.empty()) { const auto range=std::minmax_element(terrain.heights.begin(),terrain.heights.end()); low=*range.first; high=*range.second; }
+    // The height range, kept while the heights stay the same: the scheduler
+    // describes every field again whenever the scene's structure changes
+    // (most frames while streaming), and scanning each cell's height grid
+    // was ~1.8 % of the simulation thread (2026-11-28).
+    if(m_heightRangeTerrain!=&terrain || m_heightRangeData!=terrain.heights.data() ||
+        m_heightRangeCount!=terrain.heights.size() || m_heightRangeRevision!=terrain.GetConfigurationRevision())
+    {
+        m_heightRangeLow=m_heightRangeHigh=0.f;
+        if(!terrain.heights.empty())
+        { const auto range=std::minmax_element(terrain.heights.begin(),terrain.heights.end()); m_heightRangeLow=*range.first; m_heightRangeHigh=*range.second; }
+        m_heightRangeTerrain=&terrain; m_heightRangeData=terrain.heights.data();
+        m_heightRangeCount=terrain.heights.size(); m_heightRangeRevision=terrain.GetConfigurationRevision();
+    }
+    const float low=m_heightRangeLow,high=m_heightRangeHigh;
     auto bounds=Engine::Rendering::TransformBounds({0,low,0},
         {terrain.cellsX*terrain.cellWidth,high,terrain.cellsY*terrain.cellDepth},world);
     const float radius=(m_cachedLayer ? std::max(1.f,m_cachedLayer->viewDistance):std::max(2.f,visibleRadius))*OuterRadiusScale()+2.f*std::max(1.f,tileSize);
