@@ -292,6 +292,23 @@ public:
     static void AdvanceEditorFrame();
 private:
     uint64_t m_preparedStep = 0;
+    // Idle (VolumeTerrain::Update): the last full pass had nothing to finish,
+    // mesh, install, fade or collide for step m_idleStep / m_idleShown; until
+    // the step moves or the camera comes within collision reach the chunk
+    // loops are skipped (every loaded cell walked its 64 chunks each frame,
+    // ~16 % of the simulation thread at 300 cells, 2026-11-29).
+    bool m_idle = false;
+    uint64_t m_idleStep = 0, m_idleShown = 0;
+    glm::vec3 m_idleMinimum{0.f}, m_idleMaximum{0.f};
+    // The idle check's inputs, kept so it runs first in Update: the cell's
+    // box in world space, the scene's level steps, the source terrain.
+    glm::dvec3 m_idleWorldMinimum{0.0}, m_idleWorldMaximum{0.0};
+    const void* m_idleScene = nullptr;
+    void* m_idleSteps = nullptr;
+    const class Terrain* m_idleTerrain = nullptr;
+    // Every chunk wanted and shown at no level (a collision-only cell out of
+    // reach): such a cell answers new steps without its loops.
+    bool m_idleHidden = false;
     std::shared_ptr<const TerrainVolume> m_volume;
     std::shared_ptr<const Paint> m_paint;
     std::vector<std::shared_ptr<Material>> m_layerMaterials;

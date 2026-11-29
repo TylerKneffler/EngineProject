@@ -543,6 +543,19 @@ bool TerrainManager::IsReadyForPlay() const
 void TerrainManager::Update()
 {
     if (!Owner) return;
+    // View distance A/B runs: ENGINE_TERRAIN_LOADED_RADIUS=<cells> (full
+    // detail) and ENGINE_FAR_CANOPY_DISTANCE=<m> (real trees before the
+    // painted canopy) override the scene's values.
+    {
+        static const int forcedLoaded = [] {
+            const char* value = std::getenv("ENGINE_TERRAIN_LOADED_RADIUS");
+            return value && value[0] ? std::clamp(std::atoi(value), 0, 32) : -1; }();
+        static const float forcedCanopy = [] {
+            const char* value = std::getenv("ENGINE_FAR_CANOPY_DISTANCE");
+            return value && value[0] ? std::max(0.f, float(std::atof(value))) : -1.f; }();
+        if (forcedLoaded >= 0) loadedRadius = forcedLoaded;
+        if (forcedCanopy >= 0.f) farCanopyDistance = forcedCanopy;
+    }
     auto* viewer = StreamingViewer();
     if (!viewer) return;
     if (manageAuthoredCellColliders)

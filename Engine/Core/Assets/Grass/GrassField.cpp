@@ -467,11 +467,13 @@ void GrassField::PublishGroundCover()
         std::chrono::steady_clock::now().time_since_epoch()).count();
     if (cover.owner && cover.owner != this && cover.strength > 0.f && now - cover.publishedAt < 2.0) return;
     // Mean colour of the grass species (short and tall at full detail),
-    // measured once per mesh pair from the shared CPU sources.
-    const std::string source = shortMesh + ";" + tallMesh;
-    if (m_coverColorSource != source)
+    // measured once per mesh pair from the shared CPU sources (compared
+    // without building a string: this runs for every field every frame).
+    if (m_coverColorSource.empty() || m_coverShortMesh != shortMesh || m_coverTallMesh != tallMesh)
     {
-        m_coverColorSource = source;
+        m_coverShortMesh = shortMesh;
+        m_coverTallMesh = tallMesh;
+        m_coverColorSource = shortMesh + ";" + tallMesh;
         glm::vec3 sum{0.f};
         size_t count = 0;
         try
@@ -594,23 +596,29 @@ bool GrassField::ResolveCachedReferences()
             (useEditorCamera && !scene->HasStarted())) ||
         !m_cachedViewer || !m_cachedTerrain;
     m_cachedScene = scene;
-    m_cachedLayer = Owner->GetComponent<Engine::Components::TerrainObjectLayer>();
     if (refreshPointers)
     {
+        m_cachedLayer = Owner->GetComponent<Engine::Components::TerrainObjectLayer>();
         m_cachedViewer = useEditorCamera && !scene->HasStarted()
             ? &scene->editorCamera : Owner->FindObjectInSceneByName(viewerObjectName);
         m_cachedTerrain = Owner->GetComponentInParent<Engine::Components::Terrain>();
+        m_cachedManager = m_cachedTerrain && m_cachedTerrain->Owner
+            ? m_cachedTerrain->Owner->GetComponentInParent<Engine::Components::TerrainManager>() : nullptr;
         m_cachedViewerName = viewerObjectName;
         m_cachedStructureRevision = structureRevision;
+        m_cachedViewerFrame = UINT64_MAX;
     }
     // While playing, follow the terrain's streaming viewer when it follows the
     // game camera (a PathCamera walking a trail): checked every call, as the
     // game camera can change without a structure change. The named viewer
     // stood still at the start and the walk had no grass (2026-11-27).
-    if (scene->HasStarted() && m_cachedTerrain && m_cachedTerrain->Owner)
-        if (const auto* manager = m_cachedTerrain->Owner->GetComponentInParent<Engine::Components::TerrainManager>();
-            manager && manager->viewerFollowsGameCamera)
-            if (auto* viewer = manager->StreamingViewer()) m_cachedViewer = viewer;
+    // Once a frame: StreamingViewer searches the scene's cameras.
+    if (scene->HasStarted() && m_cachedManager && m_cachedManager->viewerFollowsGameCamera &&
+        m_cachedViewerFrame != scene->GetFrameIndex())
+    {
+        m_cachedViewerFrame = scene->GetFrameIndex();
+        if (auto* viewer = m_cachedManager->StreamingViewer()) m_cachedViewer = viewer;
+    }
     return m_cachedViewer && m_cachedTerrain;
 }
 
@@ -1746,9 +1754,38 @@ uint64_t GrassField::SpatialRegionRevision() const
 {
     uint64_t revision=HashOffset;
     if(Owner) { const auto world=Owner->transform.GetWorldRevision(); HashBytes(revision,&world,sizeof(world)); }
-    HashBytes(revision,viewerObjectName.data(),viewerObjectName.size());
-    HashBytes(revision,shaderPath.data(),shaderPath.size());
-    HashBytes(revision,materialPath.data(),materialPath.size()); HashFloat(revision,windStrength);
+    // The viewer the field would follow now (the region holds it): entering
+    // Play switches it from the editor camera to the terrain's streaming
+    // viewer, and the scheduler only describes a field again when this
+    // revision changes (no grass in the editor's Play, 2026-11-29). Looked
+    // up once a frame for all fields. Starting or stopping Play also counts,
+    // for fields that follow a named viewer rather than the game camera.
+    if(Owner && Owner->GetScene())
+    { const bool started=Owner->GetScene()->HasStarted(); HashBytes(revision,&started,sizeof(started)); }
+    if(Owner && Owner->GetScene() && m_cachedManager && m_cachedManager->viewerFollowsGameCamera &&
+        Owner->GetScene()->HasStarted())
+    {
+        static const void* viewerManager=nullptr;
+        static uint64_t viewerFrame=UINT64_MAX;
+        static const void* viewer=nullptr;
+        const uint64_t frame=Owner->GetScene()->GetFrameIndex();
+        if(viewerManager!=m_cachedManager || viewerFrame!=frame)
+        { viewerManager=m_cachedManager; viewerFrame=frame; viewer=m_cachedManager->StreamingViewer(); }
+        HashBytes(revision,&viewer,sizeof(viewer));
+    }
+    else HashBytes(revision,&m_cachedViewer,sizeof(m_cachedViewer));
+    // The paths hashed byte by byte only when they change (this runs for
+    // every field every frame).
+    if(!m_regionStringsValid || m_regionViewer!=viewerObjectName || m_regionShader!=shaderPath || m_regionMaterial!=materialPath)
+    {
+        uint64_t strings=HashOffset;
+        HashBytes(strings,viewerObjectName.data(),viewerObjectName.size());
+        HashBytes(strings,shaderPath.data(),shaderPath.size());
+        HashBytes(strings,materialPath.data(),materialPath.size());
+        m_regionViewer=viewerObjectName; m_regionShader=shaderPath; m_regionMaterial=materialPath;
+        m_regionStringsHash=strings; m_regionStringsValid=true;
+    }
+    HashBytes(revision,&m_regionStringsHash,sizeof(m_regionStringsHash)); HashFloat(revision,windStrength);
     HashBytes(revision,&useEditorCamera,sizeof(useEditorCamera)); HashFloat(revision,tileSize); HashFloat(revision,visibleRadius);
     if(Owner && Owner->GetScene()) { const bool started=Owner->GetScene()->HasStarted(); HashBytes(revision,&started,sizeof(started)); }
     if(m_cachedLayer)

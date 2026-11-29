@@ -55,6 +55,7 @@
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
 #include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
+#include "Core/Assets/Scripts/Controllers/PathCamera.h"
 #include "Core/Assets/Scripts/Utilities/PerformanceOverlayView.h"
 #include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
 #include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
@@ -1430,6 +1431,19 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             if (object && object->GetComponent<SplineFollower>())
                 if (auto* camera = object->GetComponent<Engine::Components::Camera>())
                     camera->active = false;
+    // A pose on the command line wins over a scene's path camera too
+    // (PathCamera with takeOverOnPlay became the game camera once scripts
+    // started, so --camera-position captured the route's start instead,
+    // 2026-11-29). Suspended, not removed: its camera may be the scene's
+    // game camera, which the pose then places.
+    if (benchmark && (benchmark->cameraPosition || benchmark->cameraTarget ||
+        !benchmark->viewpoint.empty()))
+        for (const auto& object : scene.GetObjects())
+            if (auto* pathCamera = object ? object->GetComponent<PathCamera>() : nullptr)
+            {
+                pathCamera->suspended = true;
+                std::printf("[Benchmark] camera pose given: path camera '%s' suspended\n", object->name.c_str());
+            }
     if (benchmark && (benchmark->cameraPosition || benchmark->cameraTarget ||
         !benchmark->viewpoint.empty()))
     {

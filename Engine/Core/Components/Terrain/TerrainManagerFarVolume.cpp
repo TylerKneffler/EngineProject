@@ -524,6 +524,16 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             {
                 m_farLayerMaterials = terrain->GetLayerMaterials();
                 m_farLayerTiling = terrain->textureTiling;
+                // A ready volume's list adds its scanned rock slice: the
+                // distant tiles then share the near leaves' layer arrays and
+                // shade steep faces with the same rock.
+                if (const auto* volume = terrain->Owner ? terrain->Owner->GetComponent<VolumeTerrain>() : nullptr;
+                    volume && volume->IsReady() && volume->GetRock().slice >= 0 &&
+                    volume->GetLayerMaterials().size() > size_t(volume->GetRock().slice))
+                {
+                    m_farLayerMaterials = volume->GetLayerMaterials();
+                    m_farRock = volume->GetRock();
+                }
                 for (auto& [nodeKey, existing] : m_farNodes)
                     if (existing.object)
                         if (auto* appearance = existing.object->GetComponent<TerrainBatchAppearance>();

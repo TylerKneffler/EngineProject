@@ -4409,8 +4409,29 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 int(prepassPrepared), int(prepassIds));
         }
     }
+    // Prepass order: nearest level first, solid parts (trunks) before leaves
+    // within a level, so early depth rejects the alpha-tested leaves behind
+    // them (the prepass shaded ~12 fragments a pixel, 2026-11-29). The colour
+    // replay tests depth EQUAL, so its order does not matter.
+    // ENGINE_PREPASS_ORDER=0 keeps the group order (A/B).
+    std::vector<size_t> prepassOrder(automaticGroups.size());
+    for (size_t i = 0; i < prepassOrder.size(); ++i) prepassOrder[i] = i;
+    static const bool prepassOrderEnabled = ReadEnvFlag("ENGINE_PREPASS_ORDER", true);
+    if (foliageDepthEnabled && prepassOrderEnabled)
+    {
+        const auto orderKey = [&](size_t groupIndex) {
+            const auto& group = automaticGroups[groupIndex];
+            if (group.members.empty()) return 0;
+            const auto& draw = preparedDraws[group.members.front()];
+            const int band = draw.mesh && draw.mesh->instanceLodBand >= 0 ? draw.mesh->instanceLodBand
+                : std::max(0, draw.gpuLod);
+            return band * 2 + (draw.doubleSided ? 1 : 0);
+        };
+        std::stable_sort(prepassOrder.begin(), prepassOrder.end(),
+            [&](size_t a, size_t b) { return orderKey(a) < orderKey(b); });
+    }
     if (foliageDepthEnabled)
-        for (size_t groupIndex = 0; groupIndex < automaticGroups.size(); ++groupIndex)
+        for (const size_t groupIndex : prepassOrder)
         {
             auto* depthPipeline = foliageDepthPipeline(groupIndex);
             if (!depthPipeline) continue;

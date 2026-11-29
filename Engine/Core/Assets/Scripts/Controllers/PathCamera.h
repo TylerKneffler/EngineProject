@@ -49,6 +49,11 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Path Camera")
     bool fixedFrameStep = false;
 
+    // Set by captures given a camera pose (--camera-position, --viewpoint):
+    // the path camera neither takes over nor moves; its camera stays put for
+    // the pose. Not serialized.
+    bool suspended = false;
+
     void Start() override;
     void Update() override;
     void Disabled() override;

@@ -1023,6 +1023,13 @@ private:
     // Layer materials and tiling for distant nodes (from the first loaded
     // cell); handed to every node that lacks them (TerrainManagerFarVolume).
     std::vector<std::shared_ptr<Material>> m_farLayerMaterials;
+    // The loaded cells' scanned rock (VolumeTerrain::RockSlice, a slice of
+    // the same layer arrays, after the painted layers): distant steep faces
+    // take it as the near cells do (distant paint). slice -1: none.
+    VolumeTerrain::RockSlice m_farRock;
+public:
+    const VolumeTerrain::RockSlice& GetFarRock() const { return m_farRock; }
+private:
     float m_farLayerTiling = 1.f;
     // Blocks a crossing re-checks from their cached members (see above).
     std::set<Cell> m_farRecheckBlocks;

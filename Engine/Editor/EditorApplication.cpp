@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include "Core/Graphics/PostProcess.h"
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -755,6 +756,13 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             std::shared_ptr<Engine::Graphics::GraphicsCommandPacket> shadow, color;
             uint32_t shadowDraws;
             size_t profileIndex=0;
+            // The view's post settings as its recording left them (TAA
+            // jitter, reprojection, history). All views record before any
+            // replays, and the post pass reads the global settings: without
+            // restoring them the Game view resolved its TAA with the Scene
+            // view's, and dithered foliage in the distance crawled in Play
+            // (editor only; the game restores its packet's, 2026-11-29).
+            Engine::Graphics::PostProcessSettings postProcess{};
         };
         std::vector<RecordedView> recordedViews;
         std::vector<Engine::Editor::EditorPlayPipeline::Commands> frameCommands;
@@ -890,6 +898,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                         else continue;
                         const double viewRecordMs=std::chrono::duration<double,std::milli>(Clock::now()-viewRecordStart).count();
                         pipelineViewRecordMs+=viewRecordMs;
+                        recorded.postProcess = Engine::Graphics::GetPostProcessSettings();
                         recorded.shadowDraws = Engine::Rendering::RenderSystem::For(*scene).GetShadowDebugSnapshot().submittedCasterDrawCount;
                         const auto viewCpu=Engine::Rendering::RenderSystem::For(*scene).GetLastRenderCpuTimings();
                         renderCpu += viewCpu;
@@ -995,6 +1004,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                 };
                 const auto viewBegin = Clock::now();
                 double shadowReplayMs=0, colorReplayMs=0;
+                if (recorded) Engine::Graphics::SetPostProcessSettings(recorded->postProcess);
                     view->Render(cmdList, rtvHandle,
                     [&, view](void* cmd)
                     {

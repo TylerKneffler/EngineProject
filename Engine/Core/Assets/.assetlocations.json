@@ -37,6 +37,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1dd0000:c7d",
+            "path": "Scripts/Utilities/LodReviewPanel.cpp",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:660000:cddc5",
             "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Collar Chain 8.material",
             "directory": false
@@ -117,13 +122,13 @@
             "directory": true
         },
         {
-            "id": "asset:fbf53acf-d3e5-4500-b5e9-af7f52093bce",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket triangles 18.mesh",
+            "id": "file:a8e05ef1:730000:6961c",
+            "path": "HDRI/river_alcove_4k.exr",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:730000:6961c",
-            "path": "HDRI/river_alcove_4k.exr",
+            "id": "asset:fbf53acf-d3e5-4500-b5e9-af7f52093bce",
+            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket triangles 18.mesh",
             "directory": false
         },
         {
@@ -149,6 +154,26 @@
         {
             "id": "file:a8e05ef1:170000:31be60",
             "path": "Grass/GrassBlades.h",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:230000:31c852",
+            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Jacket 39.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:2b40000:e416e",
+            "path": "Models/Woodland/Conifers/Meshes/Fir_subalpine_01_LOD0_Trunk.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:6d0000:fa72a",
+            "path": "Scenes/Physics/physics_playground.scene",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:520000:9137",
+            "path": "Grass/GrassField.cpp",
             "directory": false
         },
         {
@@ -182,11 +207,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:170000:2289d6",
-            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_004.prefab",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:b0000:3156ec",
             "path": "Models/Woodland/Rocks/Meshes/Rock_09_LOD1.mesh",
             "directory": false
@@ -197,43 +217,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:f0000:357163",
-            "path": "Grass/GrassField.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:9d0000:22dae4",
-            "path": "Models/Woodland/Boulders/Meshes/Crag_spire_01_LOD1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:340000:114df0",
-            "path": "Models/Woodland/Conifers/Meshes/Fir_subalpine_01_LOD1_Trunk.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:8fa987d2-174b-496a-bb74-f51dff4722a4",
-            "path": "Models/Woodland/Oaks/Materials/Default.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:180000:30d1a1",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Jacket 39.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3e0000:35733d",
+            "id": "file:a8e05ef1:190000:84c4",
             "path": "Grass/GrassField.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:70000:359b14",
-            "path": "TerrainData/Brushes/Cliff ferns (foliage).brush",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:ec0000:e47e6",
-            "path": "Mesh/Grass/meadow_knapweed_lod2.obj",
             "directory": false
         },
         {
@@ -362,6 +347,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:310000:c15",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_003_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:680000:eb893",
             "path": "TerrainData/Sculpts",
             "directory": true
@@ -369,6 +359,11 @@
         {
             "id": "file:a8e05ef1:4c00000:5467f",
             "path": "Materials/calibration_checker.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:4f0000:be6",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_001_Cards.mesh",
             "directory": false
         },
         {
@@ -457,11 +452,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:470000:227ff5",
-            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_002.prefab",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:1160000:630ee",
             "path": "Materials/Woodland/OakMeadowGrass.material",
             "directory": false
@@ -514,6 +504,11 @@
         {
             "id": "file:a8e05ef1:160000:29fc36",
             "path": "Models/Woodland/Oaks/Meshes/Sapling_oak_tree_002_LOD1 38_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1120000:bff",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_001_FarCards.mesh",
             "directory": false
         },
         {
@@ -597,6 +592,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:80000:b8d",
+            "path": "Models/Woodland/Broadleaf/Meshes/Broadleaf_slender_01_Cards.mesh",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:350000:31e597",
             "path": "Models/mmd/Mococo/Textures/OutlineFur.png",
             "directory": false
@@ -677,6 +677,16 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:3f0000:10f388",
+            "path": "Textures/Calibration/checker.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:80000:c0d",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_001_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:1c0000:100b1a",
             "path": "Mesh/Grass/scan_bush_tall_lod2.mesh",
             "directory": false
@@ -709,11 +719,6 @@
         {
             "id": "file:a8e05ef1:140000:29fcd5",
             "path": "Models/Woodland/Oaks/Meshes/Sapling_oak_tree_003_LOD0 40_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1030000:62d8d",
-            "path": "Prefabs/Woodland/Conifers/Spruce_young_01.prefab",
             "directory": false
         },
         {
@@ -807,6 +812,16 @@
             "directory": true
         },
         {
+            "id": "file:a8e05ef1:a0000:3716b3",
+            "path": "Models/Woodland/Scans/Meshes/MossRock_03_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:4e0000:c36",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_004_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "asset:d4f89d47-27e9-464f-9648-5e42ca3b894f",
             "path": "Prefabs/Fox/Materials/Default.material",
             "directory": false
@@ -819,6 +834,11 @@
         {
             "id": "file:a8e05ef1:d40000:67a1d",
             "path": "Materials/Woodland/WoodlandFloor.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:a0000:bb4",
+            "path": "Models/Woodland/Conifers/Meshes/Spruce_tall_01_FarCards.mesh",
             "directory": false
         },
         {
@@ -924,6 +944,16 @@
         {
             "id": "file:a8e05ef1:2b0000:f0fab",
             "path": "Mesh/torus.obj",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:120000:3853e5",
+            "path": "Models/Woodland/Scans/Meshes/FernScan_02_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:70000:c17",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_003_FarCards_Normal.ktx2",
             "directory": false
         },
         {
@@ -1092,6 +1122,21 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:110000:2a00cf",
+            "path": "Scenes/Showcases/particle_collision_containment.scene",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:470000:101a5a",
+            "path": "Mesh/Grass/scan_celandine_lod2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:50000:c1c",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_004_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:220000:227fef",
             "path": "Prefabs/Woodland/Logs",
             "directory": true
@@ -1107,18 +1152,13 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:80000:bd8",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_003_Cards.material",
+            "directory": false
+        },
+        {
             "id": "asset:b426c159-d77e-4249-8539-5b09a5de24f9",
             "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_LOD0 4_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:2a00cf",
-            "path": "Scenes/Showcases/particle_collision_containment.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:470000:101a5a",
-            "path": "Mesh/Grass/scan_celandine_lod2.mesh",
             "directory": false
         },
         {
@@ -1219,6 +1259,11 @@
         {
             "id": "asset:acbe9c2d-67a6-4618-854b-483014f10491",
             "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Claws 36.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:220000:c35",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_004_Cards_Normal.ktx2",
             "directory": false
         },
         {
@@ -1327,6 +1372,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:110000:c30",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_003_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:50000:370a38",
             "path": "Mesh/Grass/ground_ivy_lod1.obj",
             "directory": false
@@ -1429,6 +1479,11 @@
         {
             "id": "file:a8e05ef1:390000:36e398",
             "path": "Mesh/Grass/meadow_bush_tall_lod1.obj",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:4e0000:ba0",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_upright_01_Cards_Color.ktx2",
             "directory": false
         },
         {
@@ -1577,11 +1632,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:b70000:c74d7",
-            "path": "Textures/Terrain/PBR",
-            "directory": true
-        },
-        {
             "id": "file:a8e05ef1:1810000:67968",
             "path": "Scripts/TerrainGen/TerrainChunk.h",
             "directory": false
@@ -1602,6 +1652,41 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:140000:bf2",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_001_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:9d0000:22dae4",
+            "path": "Models/Woodland/Boulders/Meshes/Crag_spire_01_LOD1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:340000:114df0",
+            "path": "Models/Woodland/Conifers/Meshes/Fir_subalpine_01_LOD1_Trunk.mesh",
+            "directory": false
+        },
+        {
+            "id": "asset:8fa987d2-174b-496a-bb74-f51dff4722a4",
+            "path": "Models/Woodland/Oaks/Materials/Default.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:180000:30d1a1",
+            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Jacket 39.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:70000:359b14",
+            "path": "TerrainData/Brushes/Cliff ferns (foliage).brush",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:ec0000:e47e6",
+            "path": "Mesh/Grass/meadow_knapweed_lod2.obj",
+            "directory": false
+        },
+        {
             "id": "asset:02eea3e9-7d60-4e06-9488-b7bf64ca9c66",
             "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_003_LOD1 20_1.mesh",
             "directory": false
@@ -1614,6 +1699,11 @@
         {
             "id": "file:a8e05ef1:d00000:e3aea",
             "path": "Mesh/Grass/meadow_plantain.obj",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:350000:b8a",
+            "path": "Models/Woodland/Broadleaf/Materials/Broadleaf_upright_01_Cards.material",
             "directory": false
         },
         {
@@ -1842,6 +1932,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:dc0000:c62",
+            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_002.prefab",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:ae0000:100c4f",
             "path": "Mesh/Grass/scan_celandine_lod1.mesh",
             "directory": false
@@ -1937,8 +2032,18 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:b0000:343f",
+            "path": "TerrainData/MaterialLineup",
+            "directory": true
+        },
+        {
             "id": "file:a8e05ef1:1d0000:1073dd",
             "path": "Mesh/Grass/scan_nettle.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:950000:bca",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_002_FarCards.material",
             "directory": false
         },
         {
@@ -1984,6 +2089,11 @@
         {
             "id": "file:a8e05ef1:1d0000:32369d",
             "path": "TerrainData/Landscape/-23_24.terrainedit",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:290000:c4b",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_003_FarCards_Normal.ktx2",
             "directory": false
         },
         {
@@ -2057,11 +2167,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:190000:227ff3",
-            "path": "Prefabs/Woodland/Oaks/Big_oak_tree_004.prefab",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:a0000:31b131",
             "path": "Models/mmd/sad cat dance/Sad Cat Dance.wav",
             "directory": false
@@ -2069,6 +2174,11 @@
         {
             "id": "file:a8e05ef1:16a0000:1098f8",
             "path": "Mesh/Grass/scan_sapling_lod1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:330000:bbf",
+            "path": "Models/Woodland/Conifers/Textures/Spruce_young_01_FarCards_Color.ktx2",
             "directory": false
         },
         {
@@ -2117,6 +2227,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1010000:c10",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_002_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:160000:31cfd0",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline outfit 37.mesh",
             "directory": false
@@ -2137,11 +2252,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:6f0000:6988a",
-            "path": "Scripts/TerrainPerformance/TerrainPerformanceDriver.cpp",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:3b0000:3108b7",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Belt metal 3.mesh",
             "directory": false
@@ -2149,6 +2259,11 @@
         {
             "id": "file:a8e05ef1:710000:10ec2d",
             "path": "Mesh/Grass/scan_weed_lod2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:90000:c0c",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_001_Cards_Normal.ktx2",
             "directory": false
         },
         {
@@ -2160,6 +2275,11 @@
             "id": "file:a8e05ef1:340000:31e588",
             "path": "Models/mmd/Mococo/Textures",
             "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:7f0000:bbb",
+            "path": "Models/Woodland/Conifers/Textures/Pine_scots_01_FarCards_Normal.ktx2",
+            "directory": false
         },
         {
             "id": "file:a8e05ef1:c30000:e2181",
@@ -2187,6 +2307,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:5f0000:c03",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_FarCards.mesh",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:160000:29feaa",
             "path": "Prefabs/Woodland/Bushes/tall_bush_4.prefab",
             "directory": false
@@ -2199,6 +2324,11 @@
         {
             "id": "file:a8e05ef1:510000:36e39c",
             "path": "Mesh/Grass/tall_grass_clump_lod1.obj",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1390000:bac",
+            "path": "Models/Woodland/Conifers/Materials/Pine_scots_01_FarCards.material",
             "directory": false
         },
         {
@@ -2257,6 +2387,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:3f0000:c7a",
+            "path": "Scripts/TerrainPerformance/TerrainPerformanceDriver.cpp",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:150000:31507d",
             "path": "Models/Woodland/Rocks/Meshes/Rock_08_LOD1.mesh",
             "directory": false
@@ -2302,11 +2437,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1c0000:12fccb",
-            "path": "Prefabs/Woodland/Conifers/Fir_subalpine_01.prefab",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:130000:7099f",
             "path": "Mesh/smooth_shrinking_tunnel.obj",
             "directory": false
@@ -2347,11 +2477,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:260000:386173",
-            "path": "Scenes/terrain/landscape_demo.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:710000:ce259",
             "path": "Models",
             "directory": true
@@ -2374,6 +2499,11 @@
         {
             "id": "file:a8e05ef1:190000:29fb12",
             "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_004_LOD0 22_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:40000:c1d",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_004_FarCards_Normal.ktx2",
             "directory": false
         },
         {
@@ -2402,6 +2532,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:140000:c40",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_001_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
             "id": "asset:74877c3d-5cff-4a2e-ae56-1cbd7aae6658",
             "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Collar Chain 8.material",
             "directory": false
@@ -2417,11 +2552,6 @@
             "directory": false
         },
         {
-            "id": "asset:76bed693-fe9d-4775-8ff4-f826e68f2599",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:120000:2a011b",
             "path": "Scenes/Showcases/particle_stress_test.scene",
             "directory": false
@@ -2429,6 +2559,11 @@
         {
             "id": "file:a8e05ef1:e0000:30b479",
             "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Claws 36.material",
+            "directory": false
+        },
+        {
+            "id": "asset:76bed693-fe9d-4775-8ff4-f826e68f2599",
+            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.morph",
             "directory": false
         },
         {
@@ -2482,11 +2617,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:440000:10985a",
-            "path": "Scenes/Spatial/spiral_warp_column.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:70000:359134",
             "path": "TerrainData/Brushes/Cliff_Scan_02.brush",
             "directory": false
@@ -2517,8 +2647,18 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:630000:bee",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_FarCards.mesh",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:60000:30777e",
             "path": "Models/crash-dummy/crush_dummy_UE4_skinned/Materials/Default.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:560000:c79",
+            "path": "Scripts/Controllers/PathCamera.h",
             "directory": false
         },
         {
@@ -2582,11 +2722,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1e50000:499f7",
-            "path": "Scripts/Controllers/FirstPersonController.cpp",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:750000:713c2",
             "path": "Models/Mixemo/Walking/Walking_Rest.pose",
             "directory": false
@@ -2594,6 +2729,11 @@
         {
             "id": "file:a8e05ef1:6c0000:efc6c",
             "path": "Models/crash-dummy/textures/crush_dummy_default_Normal.tga.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:360000:ec478",
+            "path": "Models/Mixemo/Walking/Walking.rig",
             "directory": false
         },
         {
@@ -2609,11 +2749,6 @@
         {
             "id": "file:a8e05ef1:e0000:30b477",
             "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Body 38.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:360000:ec478",
-            "path": "Models/Mixemo/Walking/Walking.rig",
             "directory": false
         },
         {
@@ -2684,6 +2819,11 @@
         {
             "id": "file:a8e05ef1:1ca0000:6fdba",
             "path": "Models/Mixemo/Walking/Materials/Default.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:610000:c64",
+            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_003.prefab",
             "directory": false
         },
         {
@@ -2869,6 +3009,11 @@
         {
             "id": "file:a8e05ef1:140000:257eb5",
             "path": "Models/Woodland/Boulders/Meshes/Boulder_03_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:240000:c04",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_003_Cards.mesh",
             "directory": false
         },
         {
@@ -3072,6 +3217,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:2c0000:c74",
+            "path": "Scripts/Controllers/FirstPersonController.cpp",
+            "directory": false
+        },
+        {
             "id": "asset:5007cd34-d460-4bcd-aca1-756ed30ebf62",
             "path": "Models/mmd/sad cat dance/dancing VMD/Body.vmdtrack",
             "directory": false
@@ -3212,6 +3362,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1b0000:12df43",
+            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Headphones 15.material",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:30000:372486",
             "path": "TerrainData/Landscape/-18_24.terrainedit",
             "directory": false
@@ -3219,11 +3374,6 @@
         {
             "id": "file:a8e05ef1:350000:257b29",
             "path": "Models/Woodland/Boulders/Meshes/Boulder_02_LOD1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1b0000:12df43",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Headphones 15.material",
             "directory": false
         },
         {
@@ -3239,6 +3389,11 @@
         {
             "id": "file:a8e05ef1:1d0000:12e3b4",
             "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Iris 16.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:760000:c5c",
+            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_001.prefab",
             "directory": false
         },
         {
@@ -3344,6 +3499,11 @@
         {
             "id": "file:a8e05ef1:530000:257d4d",
             "path": "Models/Woodland/Boulders/Meshes/Boulder_03_LOD0.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:150000:b8f",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_upright_01_Cards_Normal.ktx2",
             "directory": false
         },
         {
@@ -3462,6 +3622,16 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:670000:115414",
+            "path": "Textures/sss_thickness_ear.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:170000:b87",
+            "path": "Models/Woodland/Broadleaf/Materials/Broadleaf_slender_01_Cards.material",
+            "directory": false
+        },
+        {
             "id": "asset:cffb5aa2-97ed-4f91-8703-7866b1adf7b7",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Belt metal 3.mesh",
             "directory": false
@@ -3494,11 +3664,6 @@
         {
             "id": "asset:64ff79d8-dc66-4abd-90cc-62432f1ce202",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker metal 5.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:870000:1140bc",
-            "path": "Prefabs/Woodland/Conifers/Spruce_tall_01.prefab",
             "directory": false
         },
         {
@@ -3552,6 +3717,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:10a0000:ba1",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_upright_01_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:100000:31bbf6",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye line 28.mesh",
             "directory": false
@@ -3592,16 +3762,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:160000:257104",
-            "path": "Prefabs/Woodland/Oaks/Small_oak_tree_003.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:270000:24fdd7",
-            "path": "Prefabs/Woodland/Oaks/Sapling_oak_tree_002.prefab",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:30000:3712db",
             "path": "Models/Woodland/Boulders/Meshes/Crag_face_02_LOD1.mesh",
             "directory": false
@@ -3614,6 +3774,11 @@
         {
             "id": "asset:43bbad40-c42a-4ee3-8828-c69f428d7d3d",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye white 32.morph",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b30000:bd3",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_001_FarCards.material",
             "directory": false
         },
         {
@@ -3672,6 +3837,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:5c0000:bc7",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_001_FarCards.material",
+            "directory": false
+        },
+        {
             "id": "asset:dc405248-0675-45dc-b068-55595ddc4fef",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyelashes 30.morph",
             "directory": false
@@ -3704,6 +3874,11 @@
         {
             "id": "file:a8e05ef1:160000:31bcba",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:2c0000:c42",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_002_Cards_Color.ktx2",
             "directory": false
         },
         {
@@ -3747,6 +3922,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:310000:c44",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_002_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:130000:31bd45",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Head 29.mesh",
             "directory": false
@@ -3772,6 +3952,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:4b0000:c16",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_003_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:d0000:31ad47",
             "path": "Models/mmd/sad cat dance/praying.vmd",
             "directory": false
@@ -3789,11 +3974,6 @@
         {
             "id": "asset:febf9362-e0b8-4225-ae3f-fe9b1c3d5c56",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket 19.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:550000:2579b5",
-            "path": "Models/Woodland/Boulders/Meshes/Boulder_01_LOD2.mesh",
             "directory": false
         },
         {
@@ -3815,6 +3995,11 @@
             "id": "file:a8e05ef1:10000:3c5866",
             "path": "Models/Woodland/Broadleaf/Meshes",
             "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:550000:2579b5",
+            "path": "Models/Woodland/Boulders/Meshes/Boulder_01_LOD2.mesh",
+            "directory": false
         },
         {
             "id": "file:a8e05ef1:540000:31ad78",
@@ -3877,11 +4062,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:5d0000:3148dd",
-            "path": "Models/Woodland/Rocks/Meshes/Rock_02_LOD2.mesh",
-            "directory": false
-        },
-        {
             "id": "asset:debecf1e-4fcf-4291-8a22-397d6812822a",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Claws 36.mesh",
             "directory": false
@@ -3904,11 +4084,6 @@
         {
             "id": "asset:d631fc04-5ad8-4ce1-9201-f922d3e9f3fa",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Hair 35.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:230000:31c852",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Jacket 39.mesh",
             "directory": false
         },
         {
@@ -3952,13 +4127,13 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:20000:3897d4",
-            "path": "TerrainData/Landscape/-24_19.terrainedit",
+            "id": "file:a8e05ef1:340000:31e58b",
+            "path": "Models/mmd/Mococo/Textures/BodyToon.png",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:340000:31e58b",
-            "path": "Models/mmd/Mococo/Textures/BodyToon.png",
+            "id": "file:a8e05ef1:290000:c54",
+            "path": "Prefabs/Woodland/Conifers/Spruce_tall_01.prefab",
             "directory": false
         },
         {
@@ -4009,6 +4184,11 @@
         {
             "id": "asset:4b92b1b2-884b-440e-bf91-1eafb67155ab",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Teeth 24.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:3f0000:bc8",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_002_Cards.material",
             "directory": false
         },
         {
@@ -4077,6 +4257,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:640000:c6c",
+            "path": "Prefabs/Woodland/Oaks/Sapling_oak_tree_003.prefab",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:2b0000:31e591",
             "path": "Models/mmd/Mococo/Textures/Jacket.png",
             "directory": false
@@ -4107,6 +4292,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1a0000:b9a",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_slender_01_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:680000:675eb",
             "path": "Scripts/TerrainGen/PerlinNoiseField.h",
             "directory": false
@@ -4129,6 +4319,11 @@
         {
             "id": "file:a8e05ef1:390000:31e626",
             "path": "Models/mmd/Mococo/Textures/Shoes_Extra.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:f0000:ba2",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_upright_01_FarCards_Normal.ktx2",
             "directory": false
         },
         {
@@ -4214,6 +4409,11 @@
         {
             "id": "file:a8e05ef1:c0000:31ad29",
             "path": "Models/mmd/sad cat dance/headband.vmd",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1b0000:bae",
+            "path": "Models/Woodland/Conifers/Materials/Spruce_tall_01_FarCards.material",
             "directory": false
         },
         {
@@ -4312,8 +4512,23 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:340000:bf8",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_003_FarCards.mesh",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:1b0000:257ed5",
             "path": "Models/Woodland/Boulders/Meshes/Cliff_block_01_LOD0.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:570000:25f769",
+            "path": "Models/Woodland/Rocks/Meshes/Rock_01_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:630000:bb8",
+            "path": "Models/Woodland/Conifers/Textures/Fir_subalpine_01_FarCards_Normal.ktx2",
             "directory": false
         },
         {
@@ -4339,6 +4554,11 @@
         {
             "id": "file:a8e05ef1:2d0000:257ed9",
             "path": "Models/Woodland/Boulders/Meshes/Cliff_block_01_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:120000:bfe",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_001_Cards.mesh",
             "directory": false
         },
         {
@@ -4472,18 +4692,23 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:640000:d3a7a",
-            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:10000:3c5862",
+            "id": "file:a8e05ef1:1f0000:b85",
             "path": "Models/Woodland/Broadleaf/Materials/Broadleaf_Leaves.material",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:30000:372487",
-            "path": "TerrainData/Landscape/-15_24.terrainedit",
+            "id": "file:a8e05ef1:60000:389642",
+            "path": "TerrainData/Landscape/-1_0.terrainedit",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:170000:c29",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_002_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:810000:1ff",
+            "path": "Models/Woodland/Broadleaf/Materials/Broadleaf_slender_01_FarCards.material",
             "directory": false
         },
         {
@@ -4494,6 +4719,26 @@
         {
             "id": "file:a8e05ef1:10000:3c5863",
             "path": "Models/Woodland/Broadleaf/Materials/Broadleaf_Trunk.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:2e0000:c49",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_003_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:710000:b8c",
+            "path": "Models/Woodland/Broadleaf/Materials/Broadleaf_upright_01_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "asset:207eb3f3-189e-4a4d-9606-445d3d9b3821",
+            "path": "Models/Woodland/Bushes/Meshes/Small_bush_1 3_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:4d0000:c66",
+            "path": "Prefabs/Woodland/Oaks/Medium_oak_tree_001.prefab",
             "directory": false
         },
         {
@@ -4514,6 +4759,21 @@
         {
             "id": "file:a8e05ef1:10000:3c5869",
             "path": "Models/Woodland/Broadleaf/Meshes/Broadleaf_slender_01_Branches_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:2b0000:55744",
+            "path": "Scripts/Demos/Pong/PongUI.h",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1a0000:29fa54",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_LOD2 6_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1e0000:b8e",
+            "path": "Models/Woodland/Broadleaf/Meshes/Broadleaf_slender_01_FarCards.mesh",
             "directory": false
         },
         {
@@ -4539,6 +4799,16 @@
         {
             "id": "file:a8e05ef1:10000:3c5871",
             "path": "Models/Woodland/Broadleaf/Meshes/Broadleaf_upright_01_Branches_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:24b0000:b90",
+            "path": "Models/Woodland/Broadleaf/Meshes/Broadleaf_upright_01_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:150000:b92",
+            "path": "Models/Woodland/Broadleaf/Meshes/Broadleaf_upright_01_FarCards.mesh",
             "directory": false
         },
         {
@@ -4597,28 +4867,48 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:4290000:bcf",
+            "path": "Models/Woodland/Oaks/Materials/Cluster_Mat 2.material",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:10000:3c587a",
             "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_Leaves_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:20000:36ae08",
-            "path": "Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_004_Canopy 23_2.mesh",
+            "id": "asset:ff5f5b32-a0ef-46e7-b5a1-a05218f18e36",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_002_LOD2 18_2.mesh",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:190000:29fe05",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Large_oak_tree_002_Billboard_Mat_normal.png",
+            "id": "file:a8e05ef1:d0000:b98",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_slender_01_Cards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:90000:370953",
-            "path": "Models/Woodland/Scans/Textures/Stump_01_diff.jpg",
+            "id": "file:a8e05ef1:140000:be3",
+            "path": "Models/Woodland/Oaks/Materials/Medium_oak_tree_003_Cards.material",
             "directory": false
         },
         {
-            "id": "asset:65838ce3-8bae-4fd0-a626-53e67b6fa464",
-            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_001_LOD2 45_2.mesh",
+            "id": "file:a8e05ef1:240000:e638f",
+            "path": "Scenes",
+            "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:c0000:b9b",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_slender_01_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:200000:b9c",
+            "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_slender_01_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:300000:e688b",
+            "path": "Models/Woodland/Bushes/Meshes/tall_bush_1 5_1.mesh",
             "directory": false
         },
         {
@@ -4634,11 +4924,6 @@
         {
             "id": "file:a8e05ef1:10000:3c587c",
             "path": "Models/Woodland/Broadleaf/Textures/Broadleaf_Trunk_Normal.ktx2",
-            "directory": false
-        },
-        {
-            "id": "asset:a0771b9a-ee55-4acc-9d09-55ee70d6985e",
-            "path": "Models/Woodland/Grass/Meshes/MeadowPatch_03_LOD2 9_1.mesh",
             "directory": false
         },
         {
@@ -4662,6 +4947,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:fa0000:c33",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_004_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "asset:40e850f1-5040-47ee-b17c-1b78bca7365a",
             "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_001_LOD0 13_2.mesh",
             "directory": false
@@ -4677,8 +4967,18 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1a40000:5a274",
+            "id": "file:a8e05ef1:60000:b9d",
             "path": "Models/Woodland/Bushes/Materials/phong3 1.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:50000:371657",
+            "path": "Models/Woodland/Scans/Textures/FernScan_diff.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:420000:c09",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_003_FarCards.mesh",
             "directory": false
         },
         {
@@ -4690,6 +4990,11 @@
             "id": "file:a8e05ef1:360000:e2c54",
             "path": "Models/Woodland/Bushes/Meshes",
             "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:6f0000:ba5",
+            "path": "Models/Woodland/Conifers/Textures/Spruce_tall_01_FarCards_Normal.ktx2",
+            "directory": false
         },
         {
             "id": "asset:47c6692f-ca94-42f9-82e2-07906b9975d1",
@@ -4727,11 +5032,6 @@
             "directory": false
         },
         {
-            "id": "asset:207eb3f3-189e-4a4d-9606-445d3d9b3821",
-            "path": "Models/Woodland/Bushes/Meshes/Small_bush_1 3_1.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:360000:e6463",
             "path": "Models/Woodland/Bushes/Meshes/Small_bush_2 7_1.mesh",
             "directory": false
@@ -4762,11 +5062,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:300000:e688b",
-            "path": "Models/Woodland/Bushes/Meshes/tall_bush_1 5_1.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:a80000:e6949",
             "path": "Models/Woodland/Bushes/Meshes/tall_bush_2 8_1.mesh",
             "directory": false
@@ -4785,6 +5080,11 @@
             "id": "file:a8e05ef1:290000:e6ddb",
             "path": "Models/Woodland/Bushes/Textures",
             "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:2c0000:bd9",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_003_FarCards.material",
+            "directory": false
         },
         {
             "id": "file:a8e05ef1:b00000:27c1a",
@@ -4827,71 +5127,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:60000:12e5ae",
-            "path": "Textures/Sprites/Slime/slime_idle.spriteanim",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:25712c",
-            "path": "Prefabs/Woodland/Oaks/Big_oak_tree_001.prefab",
-            "directory": false
-        },
-        {
-            "id": "asset:36acff68-fe02-41fe-9b6b-67a23bbcfa61",
-            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_004_LOD0 22_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:50000:36adff",
-            "path": "Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_001_Canopy 14_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:f0000:36301d",
-            "path": "Textures/Terrain/PBR/Snow006/Snow006_Roughness.jpg",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1c0000:36593f",
-            "path": "TerrainData/Stamps/Mountainside_01_albedo.jpg",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:30000:38e0ae",
-            "path": "TerrainData/Landscape/20_23.terrainedit",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1490000:62d71",
-            "path": "Prefabs/Woodland/Conifers",
-            "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:350000:d3bdc",
-            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_001_LOD1 44_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2f50000:62a53",
-            "path": "Scripts/Particles/ParticleVfxShowcaseDriver.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:b0000:3591bd",
-            "path": "TerrainData/Brushes/Mountainside_01_tip.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:170000:29fa15",
-            "path": "Models/Woodland/Grass/Meshes/MeadowPatch_03_LOD2 9_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:50000:36d394",
-            "path": "Models/Woodland/Logs/4k wood log/log.fbx",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:200000:257126",
             "path": "Prefabs/Woodland/Scans/Cliff_Scan_01.prefab",
             "directory": false
@@ -4902,8 +5137,43 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:1f30000:5c5a8",
+            "id": "file:a8e05ef1:f0000:368514",
+            "path": "TerrainData/Stamps/RockFace_02_rough.jpg",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:90000:35f5b9",
+            "path": "Models/Woodland/Rocks/Textures/Rock_ORM.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:80000:ba6",
             "path": "Models/Woodland/Conifers/Materials/Conifer_Needles.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1b90000:608f7",
+            "path": "Prefabs/Fox/FoxRagdoll.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:200000:bab",
+            "path": "Models/Woodland/Conifers/Materials/Fir_subalpine_01_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:c0000:c1f",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_001_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:a0000:bb1",
+            "path": "Models/Woodland/Conifers/Materials/Spruce_young_01_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b0000:bb2",
+            "path": "Models/Woodland/Conifers/Meshes/Fir_subalpine_01_FarCards.mesh",
             "directory": false
         },
         {
@@ -4912,8 +5182,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:2b40000:e416e",
-            "path": "Models/Woodland/Conifers/Meshes/Fir_subalpine_01_LOD0_Trunk.mesh",
+            "id": "file:a8e05ef1:1b0000:bf0",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_004_FarCards.mesh",
             "directory": false
         },
         {
@@ -4934,6 +5204,26 @@
         {
             "id": "file:a8e05ef1:a40000:1175ca",
             "path": "Models/Woodland/Conifers/Meshes/Fir_subalpine_01_LOD2_Trunk.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:150000:29fe62",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__001_Billboard_Mat_normal.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:170000:29fa19",
+            "path": "Models/Woodland/Grass/Meshes/MeadowPatch_04_LOD1 11_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:150000:29fde6",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Cluster_Mat_baseColor.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:3b00000:bb3",
+            "path": "Models/Woodland/Conifers/Meshes/Pine_scots_01_FarCards.mesh",
             "directory": false
         },
         {
@@ -4992,18 +5282,13 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:510000:31a201",
-            "path": "Models/Woodland/Rocks/Meshes/Rock_11_LOD0.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:721acf18-d372-4958-852c-ff89eee94b54",
-            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_003_LOD2 51_1.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:15d0000:5f56e",
             "path": "Models/Woodland/Conifers/Meshes/Spruce_tall_01_LOD0_Needles.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:220000:c37",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_001_Cards_Color.ktx2",
             "directory": false
         },
         {
@@ -5034,6 +5319,16 @@
         {
             "id": "file:a8e05ef1:32d0000:60233",
             "path": "Models/Woodland/Conifers/Meshes/Spruce_tall_01_LOD2_Trunk.mesh",
+            "directory": false
+        },
+        {
+            "id": "asset:5f975587-ed68-4d37-a814-e7867ad22a21",
+            "path": "Models/Woodland/Grass/Grass.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:560000:bb5",
+            "path": "Models/Woodland/Conifers/Meshes/Spruce_young_01_FarCards.mesh",
             "directory": false
         },
         {
@@ -5077,43 +5372,33 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:80000:38e06e",
-            "path": "TerrainData/Landscape/12_23.terrainedit",
+            "id": "file:a8e05ef1:e30000:bb7",
+            "path": "Models/Woodland/Conifers/Textures/Fir_subalpine_01_FarCards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:190000:29fa72",
-            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD0 10_1.mesh",
+            "id": "file:a8e05ef1:12a0000:bb9",
+            "path": "Models/Woodland/Conifers/Textures/Pine_scots_01_FarCards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:110000:2a00ea",
-            "path": "Scenes/Showcases/particle_showcase.scene",
+            "id": "file:a8e05ef1:1e60000:bbe",
+            "path": "Models/Woodland/Conifers/Textures/Spruce_tall_01_FarCards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:140000:29fd3b",
-            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_002_LOD1 47_1.mesh",
+            "id": "file:a8e05ef1:8c0000:36ab89",
+            "path": "Models/Woodland/Oaks/Meshes/Canopy",
+            "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:310000:d40e5",
+            "path": "TerrainData/Landscape/-5_0.terrainedit",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:150000:29fe7b",
-            "path": "Other/real_bush/scene.gltf",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:60000:3657ea",
-            "path": "TerrainData/Stamps/Cliff_Scan_02.stamp",
-            "directory": false
-        },
-        {
-            "id": "asset:e1d93ac5-290c-49db-bb54-7aa5bfd58fac",
-            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_001_LOD2 27_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:18f0000:18d25",
-            "path": "Scripts/TerrainPerformance/TerrainPerformanceDriver.h",
+            "id": "file:a8e05ef1:4a0000:bc0",
+            "path": "Models/Woodland/Conifers/Textures/Spruce_young_01_FarCards_Normal.ktx2",
             "directory": false
         },
         {
@@ -5127,13 +5412,13 @@
             "directory": false
         },
         {
-            "id": "asset:5f975587-ed68-4d37-a814-e7867ad22a21",
-            "path": "Models/Woodland/Grass/Grass.prefab",
+            "id": "asset:8630ba06-1e72-49bd-a91f-79e5b6025ebd",
+            "path": "Models/Woodland/Grass/Materials/Default.material",
             "directory": false
         },
         {
-            "id": "asset:8630ba06-1e72-49bd-a91f-79e5b6025ebd",
-            "path": "Models/Woodland/Grass/Materials/Default.material",
+            "id": "file:a8e05ef1:f40000:67c",
+            "path": "Models/Woodland/Oaks/Materials/Medium_oak_tree_001_Cards.material",
             "directory": false
         },
         {
@@ -5144,6 +5429,11 @@
         {
             "id": "file:a8e05ef1:9b0000:e9478",
             "path": "Models/Woodland/Grass/Meshes/MeadowPatch_01_LOD0 1_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:780000:bfc",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_004_FarCards.mesh",
             "directory": false
         },
         {
@@ -5222,13 +5512,18 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:150000:29fe62",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__001_Billboard_Mat_normal.png",
+            "id": "file:a8e05ef1:b0000:3591bd",
+            "path": "TerrainData/Brushes/Mountainside_01_tip.png",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:170000:29fa19",
-            "path": "Models/Woodland/Grass/Meshes/MeadowPatch_04_LOD1 11_1.mesh",
+            "id": "file:a8e05ef1:170000:29fa15",
+            "path": "Models/Woodland/Grass/Meshes/MeadowPatch_03_LOD2 9_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "asset:a0771b9a-ee55-4acc-9d09-55ee70d6985e",
+            "path": "Models/Woodland/Grass/Meshes/MeadowPatch_03_LOD2 9_1.mesh",
             "directory": false
         },
         {
@@ -5257,6 +5552,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:680000:62",
+            "path": "Models/Woodland/Oaks/Materials/Medium_oak_tree_001_FarCards.material",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:e0000:36cb67",
             "path": "Models/Woodland/Logs",
             "directory": true
@@ -5267,8 +5567,23 @@
             "directory": true
         },
         {
+            "id": "file:a8e05ef1:300000:c1e",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_001_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:7e0000:f1d81",
             "path": "Models/Woodland/Logs/4k wood log/log.abc",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:780000:c7c",
+            "path": "Scripts/Utilities/LodCycle.h",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:50000:36d394",
+            "path": "Models/Woodland/Logs/4k wood log/log.fbx",
             "directory": false
         },
         {
@@ -5327,6 +5642,11 @@
             "directory": true
         },
         {
+            "id": "file:a8e05ef1:210000:c19",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_004_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:50000:359349",
             "path": "TerrainData/Brushes/RockFace_02_tip.png",
             "directory": false
@@ -5362,11 +5682,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:270000:24fd84",
-            "path": "Prefabs/Woodland/Oaks/Sapling_oak_tree_001.prefab",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:70000:35f5bc",
             "path": "Models/Woodland/Logs/Textures/FallenLog_Normal.ktx2",
             "directory": false
@@ -5374,6 +5689,11 @@
         {
             "id": "file:a8e05ef1:90000:35f5bb",
             "path": "Models/Woodland/Logs/Textures/FallenLog_ORM.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1d0000:bed",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_Cards.mesh",
             "directory": false
         },
         {
@@ -5392,18 +5712,53 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:60000:12e5a3",
-            "path": "Textures/PBRDemo/CopperSlate_Normal.png",
+            "id": "file:a8e05ef1:2d60000:3e803",
+            "path": "Models/Woodland/Rocks/Textures/Rock_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:70000:387242",
-            "path": "Models/Woodland/Oaks/Materials/Cluster_Mat 2.material",
+            "id": "file:a8e05ef1:1080000:bc5",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_001_Cards.material",
             "directory": false
         },
         {
-            "id": "asset:439d350a-8266-4c3a-8261-5f4f935e184e",
-            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD0 28_2.mesh",
+            "id": "file:a8e05ef1:a0000:368563",
+            "path": "Models/Woodland/Stamps/Cliff_Scan_02_LOD2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:660000:bd2",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_001_Cards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:5e0000:552a9",
+            "path": "Scripts/Demos/Pong/PongUI.cpp",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:140000:29f718",
+            "path": "Models/Woodland/Oaks/Textures/Texture 6 6.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:450000:bcb",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_003_Cards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:4f0000:bcc",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_003_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:550000:bcd",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_004_Cards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:c30000:bce",
+            "path": "Models/Woodland/Oaks/Materials/Big_oak_tree_004_FarCards.material",
             "directory": false
         },
         {
@@ -5422,28 +5777,88 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:ed0000:2fc3e",
-            "path": "Models/Woodland/Scans/Meshes/Cliff_Scan_01_LOD2.mesh",
+            "id": "file:a8e05ef1:7d0000:bd4",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_002_Cards.material",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:19f0000:61134",
-            "path": "Scripts/Animation",
-            "directory": true
-        },
-        {
-            "id": "asset:762310e8-5292-4b82-8ec9-e372e92956ee",
-            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_002_LOD2 48_1.mesh",
+            "id": "file:a8e05ef1:d00000:bd5",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_002_FarCards.material",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:3e30000:54e73",
-            "path": "Scripts/Demos/Pong/PongPlayer.h",
+            "id": "file:a8e05ef1:170000:29fe07",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Large_oak_tree_003_Billboard_Mat_baseColor.png",
             "directory": false
         },
         {
-            "id": "asset:c0d98954-3cef-4fd9-94db-679732394009",
-            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_LOD1 5_1.mesh",
+            "id": "file:a8e05ef1:170000:3858e2",
+            "path": "Models/Woodland/Scans/Meshes/FernScan_04_LOD1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b0000:bdc",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_004_Cards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:190000:29fa66",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_LOD1 8_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:150000:29fd05",
+            "path": "Models/Woodland/Oaks/Meshes/Sapling_oak_tree_003_LOD1 41_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:190000:bdf",
+            "path": "Models/Woodland/Oaks/Materials/Large_oak_tree_004_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "asset:9afc9d96-8c46-4c76-bfd1-d2326449d2cc",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_LOD2 9_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:44a0000:502ba",
+            "path": "Scripts/Demos/Pong/PongAI.cpp",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:750000:bc2",
+            "path": "Models/Woodland/Oaks/Materials/Medium_oak_tree_002_Cards.material",
+            "directory": false
+        },
+        {
+            "id": "asset:033abcfb-6142-40e8-b370-f2627da282bf",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1c0000:be2",
+            "path": "Models/Woodland/Oaks/Materials/Medium_oak_tree_002_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:2b30000:be4",
+            "path": "Models/Woodland/Oaks/Materials/Medium_oak_tree_003_FarCards.material",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:180000:36855b",
+            "path": "Models/Woodland/Stamps/Cliff_Scan_02_LOD0.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:470000:c46",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_003_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:880000:be7",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_001_FarCards.mesh",
             "directory": false
         },
         {
@@ -5492,8 +5907,28 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:180000:227ff4",
-            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_001.prefab",
+            "id": "file:a8e05ef1:b0000:38e04f",
+            "path": "TerrainData/Landscape/11_24.terrainedit",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:190000:bea",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:590000:bef",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_004_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b0000:35fad4",
+            "path": "Textures/Terrain/PBR/Ground048",
+            "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:200000:beb",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_FarCards.mesh",
             "directory": false
         },
         {
@@ -5507,18 +5942,13 @@
             "directory": false
         },
         {
+            "id": "asset:c0d98954-3cef-4fd9-94db-679732394009",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_LOD1 5_1.mesh",
+            "directory": false
+        },
+        {
             "id": "asset:776ba58a-46ff-4565-be98-1c3300f9c6ee",
             "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_LOD1 5_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2b0000:55744",
-            "path": "Scripts/Demos/Pong/PongUI.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:29fa54",
-            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_002_LOD2 6_1.mesh",
             "directory": false
         },
         {
@@ -5547,23 +5977,13 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:60000:c43",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_002_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
             "id": "asset:6a63a553-a1e2-41f6-ab0c-7efc4dfda889",
             "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_LOD0 7_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:190000:29fa66",
-            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_LOD1 8_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:150000:29fd05",
-            "path": "Models/Woodland/Oaks/Meshes/Sapling_oak_tree_003_LOD1 41_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:9afc9d96-8c46-4c76-bfd1-d2326449d2cc",
-            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_003_LOD2 9_1.mesh",
             "directory": false
         },
         {
@@ -5587,8 +6007,13 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:130000:29fb68",
-            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD2 30_1.mesh",
+            "id": "file:a8e05ef1:80000:38e06e",
+            "path": "TerrainData/Landscape/12_23.terrainedit",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:190000:29fa72",
+            "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD0 10_1.mesh",
             "directory": false
         },
         {
@@ -5627,6 +6052,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:220000:c2f",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_003_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:290000:d37db",
             "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD1 11_2.mesh",
             "directory": false
@@ -5647,9 +6077,9 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:8c0000:36ab89",
-            "path": "Models/Woodland/Oaks/Meshes/Canopy",
-            "directory": true
+            "id": "file:a8e05ef1:50000:36adff",
+            "path": "Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_001_Canopy 14_2.mesh",
+            "directory": false
         },
         {
             "id": "file:a8e05ef1:10000:36ae01",
@@ -5657,8 +6087,13 @@
             "directory": false
         },
         {
-            "id": "asset:33faafcc-77c5-4e3e-940a-e38871d35d5d",
-            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_003_LOD0 31_2.mesh",
+            "id": "file:a8e05ef1:20000:36ae08",
+            "path": "Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_004_Canopy 23_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:100000:bf4",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_001_FarCards.mesh",
             "directory": false
         },
         {
@@ -5702,13 +6137,18 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1a0000:29fe70",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__003_Billboard_Mat_baseColor.png",
+            "id": "file:a8e05ef1:90000:38e07b",
+            "path": "TerrainData/Landscape/9_23.terrainedit",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:30000:3714f5",
-            "path": "Models/Woodland/Scans/Textures/Cliff_Scan_01_rough.jpg",
+            "id": "file:a8e05ef1:ba0000:bf5",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_002_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1160000:bf7",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_002_FarCards.mesh",
             "directory": false
         },
         {
@@ -5742,18 +6182,8 @@
             "directory": false
         },
         {
-            "id": "asset:ff5f5b32-a0ef-46e7-b5a1-a05218f18e36",
-            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_002_LOD2 18_2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:227afd",
-            "path": "Scenes/Splines/spline_geometry_demo.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:50000:371b45",
-            "path": "Prefabs/Woodland/Scans/Mountainside_01.prefab",
+            "id": "file:a8e05ef1:d0000:be1",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_003_Cards.mesh",
             "directory": false
         },
         {
@@ -5789,6 +6219,16 @@
         {
             "id": "asset:4c077d71-919e-4b72-8ac0-02fa2adf8924",
             "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_003_LOD2 21_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:3d0000:bf9",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_004_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "asset:36acff68-fe02-41fe-9b6b-67a23bbcfa61",
+            "path": "Models/Woodland/Oaks/Meshes/Large_oak_tree_004_LOD0 22_1.mesh",
             "directory": false
         },
         {
@@ -5882,6 +6322,11 @@
             "directory": false
         },
         {
+            "id": "asset:e1d93ac5-290c-49db-bb54-7aa5bfd58fac",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_001_LOD2 27_1.mesh",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:3d0000:d3a75",
             "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_001_LOD2 27_2.mesh",
             "directory": false
@@ -5892,18 +6337,43 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:44a0000:502ba",
-            "path": "Scripts/Demos/Pong/PongAI.cpp",
+            "id": "file:a8e05ef1:150000:29fdc1",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__001_Billboard_Mat_baseColor.png",
             "directory": false
         },
         {
-            "id": "asset:033abcfb-6142-40e8-b370-f2627da282bf",
-            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_1.mesh",
+            "id": "file:a8e05ef1:3c0000:c02",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_Cards.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:60000:12e5a3",
+            "path": "Textures/PBRDemo/CopperSlate_Normal.png",
+            "directory": false
+        },
+        {
+            "id": "asset:439d350a-8266-4c3a-8261-5f4f935e184e",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD0 28_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:640000:d3a7a",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_2.mesh",
             "directory": false
         },
         {
             "id": "asset:46eff4f9-fabf-49d5-adf8-682f06112029",
             "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:130000:29fb68",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD2 30_1.mesh",
+            "directory": false
+        },
+        {
+            "id": "asset:33faafcc-77c5-4e3e-940a-e38871d35d5d",
+            "path": "Models/Woodland/Oaks/Meshes/Medium_oak_tree_003_LOD0 31_2.mesh",
             "directory": false
         },
         {
@@ -6022,6 +6492,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:2d0000:c24",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_002_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:50000:371a02",
             "path": "Prefabs/Woodland/Scans/Stump_02.prefab",
             "directory": false
@@ -6052,6 +6527,26 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1490000:62d71",
+            "path": "Prefabs/Woodland/Conifers",
+            "directory": true
+        },
+        {
+            "id": "file:a8e05ef1:350000:d3bdc",
+            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_001_LOD1 44_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:90000:370953",
+            "path": "Models/Woodland/Scans/Textures/Stump_01_diff.jpg",
+            "directory": false
+        },
+        {
+            "id": "asset:65838ce3-8bae-4fd0-a626-53e67b6fa464",
+            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_001_LOD2 45_2.mesh",
+            "directory": false
+        },
+        {
             "id": "asset:aec34809-083f-4351-92dc-efb71aea0065",
             "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_002_LOD0 46_1.mesh",
             "directory": false
@@ -6062,6 +6557,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:140000:29fd3b",
+            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_002_LOD1 47_1.mesh",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:230000:31493b",
             "path": "Models/Woodland/Rocks/Meshes/Rock_03_LOD2.mesh",
             "directory": false
@@ -6069,6 +6569,16 @@
         {
             "id": "file:a8e05ef1:250000:d3bf3",
             "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_002_LOD1 47_2.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:19f0000:61134",
+            "path": "Scripts/Animation",
+            "directory": true
+        },
+        {
+            "id": "asset:762310e8-5292-4b82-8ec9-e372e92956ee",
+            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_002_LOD2 48_1.mesh",
             "directory": false
         },
         {
@@ -6102,6 +6612,16 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:510000:31a201",
+            "path": "Models/Woodland/Rocks/Meshes/Rock_11_LOD0.mesh",
+            "directory": false
+        },
+        {
+            "id": "asset:721acf18-d372-4958-852c-ff89eee94b54",
+            "path": "Models/Woodland/Oaks/Meshes/Small_oak_tree_003_LOD2 51_1.mesh",
+            "directory": false
+        },
+        {
             "id": "asset:dd3f1347-e1e2-40e1-92d4-2a53eefcb3b9",
             "path": "Models/Woodland/Oaks/Oaks.prefab",
             "directory": false
@@ -6112,53 +6632,108 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:9b0000:107f9d",
-            "path": "Scenes/Portals/portal_traversal_demo.scene",
+            "id": "file:a8e05ef1:50000:c1b",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_004_Cards_Normal.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:550000:6a456",
-            "path": "Shaders/Diagnostics/FoliageAlphaMask.hlsl",
+            "id": "file:a8e05ef1:740000:c0b",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_001_Cards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:30000:3714b8",
-            "path": "Models/Woodland/Scans/Materials/RockFace_02.material",
+            "id": "file:a8e05ef1:560000:bfd",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_001_FarCards_Normal.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:2a0000:fb609",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__003_Billboard_Mat_baseColor.ktx2",
+            "id": "file:a8e05ef1:1050000:c0e",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_002_Cards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1820000:6720c",
-            "path": "Scripts/Spatial/WarpVolumeTraversalRepeater.h",
+            "id": "file:a8e05ef1:200000:c11",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_002_FarCards_Color.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:90000:38e07b",
-            "path": "TerrainData/Landscape/9_23.terrainedit",
+            "id": "file:a8e05ef1:390000:d4129",
+            "path": "Textures/PBRDemo/Cooked/CopperSlate_Height.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:d10000:625c1",
-            "path": "Scripts/Particles/FluidTestSceneDriver.h",
+            "id": "file:a8e05ef1:8a0000:60c06",
+            "path": "Scripts/Gameplay/MainMenuGameManager.h",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:110000:2a00ce",
-            "path": "Scenes/Showcases/lighting_showcase.scene",
+            "id": "file:a8e05ef1:140000:29fe5d",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__001_Billboard_Mat_baseColor.png",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:120000:2a00cc",
-            "path": "Scenes/Showcases/hdri_showcase.scene",
+            "id": "file:a8e05ef1:15f0000:c12",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_002_FarCards_Normal.ktx2",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:140000:29fdcc",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__003_Billboard_Mat_normal.png",
+            "id": "file:a8e05ef1:170000:c0f",
+            "path": "Models/Woodland/Oaks/Textures/Big_oak_tree_003_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:310000:c18",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_001_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:40000:c21",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_001_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1c0000:c26",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_002_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:3f0000:c28",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_002_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:80000:c20",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_003_Cards_Color.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b0000:c32",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_003_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:e10000:c2c",
+            "path": "Models/Woodland/Oaks/Textures/Large_oak_tree_004_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:4b0000:c3b",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_001_Cards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:220000:c3d",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_001_FarCards_Color.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:150000:c3a",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_002_FarCards_Normal.ktx2",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:100000:c4a",
+            "path": "Models/Woodland/Oaks/Textures/Medium_oak_tree_003_FarCards_Color.ktx2",
             "directory": false
         },
         {
@@ -6184,16 +6759,6 @@
         {
             "id": "asset:c5079271-a617-47da-94b8-0893cbd90f84",
             "path": "Models/Woodland/Oaks/Textures/Texture 5 5.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:5e0000:552a9",
-            "path": "Scripts/Demos/Pong/PongUI.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:140000:29f718",
-            "path": "Models/Woodland/Oaks/Textures/Texture 6 6.ktx2",
             "directory": false
         },
         {
@@ -6227,8 +6792,8 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:570000:25f769",
-            "path": "Models/Woodland/Rocks/Meshes/Rock_01_LOD2.mesh",
+            "id": "file:a8e05ef1:54d0000:c6e",
+            "path": "Prefabs/Woodland/Oaks/Small_oak_tree_002.prefab",
             "directory": false
         },
         {
@@ -6239,6 +6804,11 @@
         {
             "id": "file:a8e05ef1:280000:3148c5",
             "path": "Models/Woodland/Rocks/Meshes/Rock_02_LOD1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:5d0000:3148dd",
+            "path": "Models/Woodland/Rocks/Meshes/Rock_02_LOD2.mesh",
             "directory": false
         },
         {
@@ -6259,11 +6829,6 @@
         {
             "id": "file:a8e05ef1:160000:314ab0",
             "path": "Models/Woodland/Rocks/Meshes/Rock_06_LOD0.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:170000:227ff7",
-            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_003.prefab",
             "directory": false
         },
         {
@@ -6342,11 +6907,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:2d60000:3e803",
-            "path": "Models/Woodland/Rocks/Textures/Rock_Color.ktx2",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:1a0000:619b8",
             "path": "Prefabs/Fox/Fox_rig_0.rig",
             "directory": false
@@ -6354,16 +6914,6 @@
         {
             "id": "file:a8e05ef1:70000:35f5b8",
             "path": "Models/Woodland/Rocks/Textures/Rock_Normal.ktx2",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:f0000:368514",
-            "path": "TerrainData/Stamps/RockFace_02_rough.jpg",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:90000:35f5b9",
-            "path": "Models/Woodland/Rocks/Textures/Rock_ORM.ktx2",
             "directory": false
         },
         {
@@ -6407,6 +6957,16 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:550000:6a456",
+            "path": "Shaders/Diagnostics/FoliageAlphaMask.hlsl",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:30000:3714b8",
+            "path": "Models/Woodland/Scans/Materials/RockFace_02.material",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:30000:371a19",
             "path": "Models/Woodland/Scans/Materials/Stump_02.material",
             "directory": false
@@ -6419,6 +6979,11 @@
         {
             "id": "file:a8e05ef1:a0000:371106",
             "path": "Models/Woodland/Scans/Meshes/Cliff_Scan_01_LOD1.mesh",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:ed0000:2fc3e",
+            "path": "Models/Woodland/Scans/Meshes/Cliff_Scan_01_LOD2.mesh",
             "directory": false
         },
         {
@@ -6502,16 +7067,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:170000:22fd02",
-            "path": "Prefabs/Woodland/Oaks/Medium_oak_tree_002.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:3853e5",
-            "path": "Models/Woodland/Scans/Meshes/FernScan_02_LOD2.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:1b0000:3704dc",
             "path": "Models/Woodland/Scans/Meshes/MossRock_01_LOD0.mesh",
             "directory": false
@@ -6524,16 +7079,6 @@
         {
             "id": "file:a8e05ef1:120000:3853ff",
             "path": "Models/Woodland/Scans/Meshes/FernScan_03_LOD1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:170000:29fe07",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Large_oak_tree_003_Billboard_Mat_baseColor.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:170000:3858e2",
-            "path": "Models/Woodland/Scans/Meshes/FernScan_04_LOD1.mesh",
             "directory": false
         },
         {
@@ -6559,11 +7104,6 @@
         {
             "id": "file:a8e05ef1:a0000:37155b",
             "path": "Models/Woodland/Scans/Meshes/MossRock_03_LOD1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a0000:3716b3",
-            "path": "Models/Woodland/Scans/Meshes/MossRock_03_LOD2.mesh",
             "directory": false
         },
         {
@@ -6707,6 +7247,16 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1a0000:29fe70",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__003_Billboard_Mat_baseColor.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:30000:3714f5",
+            "path": "Models/Woodland/Scans/Textures/Cliff_Scan_01_rough.jpg",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:150000:29fdf5",
             "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Large_oak_tree_001_Billboard_Mat_baseColor.png",
             "directory": false
@@ -6744,11 +7294,6 @@
         {
             "id": "file:a8e05ef1:30000:371b4e",
             "path": "Models/Woodland/Scans/Textures/DryBranch_rough.jpg",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:50000:371657",
-            "path": "Models/Woodland/Scans/Textures/FernScan_diff.ktx2",
             "directory": false
         },
         {
@@ -6842,18 +7387,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:180000:36855b",
-            "path": "Models/Woodland/Stamps/Cliff_Scan_02_LOD0.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:a0000:36855f",
             "path": "Models/Woodland/Stamps/Cliff_Scan_02_LOD1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a0000:368563",
-            "path": "Models/Woodland/Stamps/Cliff_Scan_02_LOD2.mesh",
             "directory": false
         },
         {
@@ -6952,11 +7487,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:150000:29fdc1",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__001_Billboard_Mat_baseColor.png",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:90000:3573e5",
             "path": "TerrainData/Brushes",
             "directory": true
@@ -6977,8 +7507,23 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:2a0000:fb609",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__003_Billboard_Mat_baseColor.ktx2",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:140000:29fdcb",
             "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__003_Billboard_Mat_metallicRoughness.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:120000:2a00cc",
+            "path": "Scenes/Showcases/hdri_showcase.scene",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:140000:29fdcc",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Big_oak_tree__003_Billboard_Mat_normal.png",
             "directory": false
         },
         {
@@ -6992,13 +7537,13 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:150000:29fdd1",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Checker_mat_baseColor.png",
+            "id": "file:a8e05ef1:1d0000:c4f",
+            "path": "Prefabs/Woodland/Broadleaf/Broadleaf_upright_01.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:150000:29fde6",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Cluster_Mat_baseColor.png",
+            "id": "file:a8e05ef1:150000:29fdd1",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Checker_mat_baseColor.png",
             "directory": false
         },
         {
@@ -7059,6 +7604,11 @@
         {
             "id": "file:a8e05ef1:140000:29fdfa",
             "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Large_oak_tree_002_Billboard_Mat_metallicRoughness.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:190000:29fe05",
+            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Large_oak_tree_002_Billboard_Mat_normal.png",
             "directory": false
         },
         {
@@ -7177,21 +7727,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:390000:d4129",
-            "path": "Textures/PBRDemo/Cooked/CopperSlate_Height.ktx2",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:8a0000:60c06",
-            "path": "Scripts/Gameplay/MainMenuGameManager.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:140000:29fe5d",
-            "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__001_Billboard_Mat_baseColor.png",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:100000:29f755",
             "path": "Other/oak_trees_pack_17var_lods_seasons_gameready/textures/Small_oak_tree__002_Billboard_Mat_baseColor.ktx2",
             "directory": false
@@ -7227,6 +7762,11 @@
             "directory": true
         },
         {
+            "id": "file:a8e05ef1:150000:29fe7b",
+            "path": "Other/real_bush/scene.gltf",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:150000:29fe89",
             "path": "Other/real_bush/textures/phong3_baseColor.png",
             "directory": false
@@ -7244,11 +7784,6 @@
         {
             "id": "asset:796597e0-56ab-48f3-9f63-e1f67a36f79c",
             "path": "Prefabs/Fox/Fox.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1b90000:608f7",
-            "path": "Prefabs/Fox/FoxRagdoll.prefab",
             "directory": false
         },
         {
@@ -7307,11 +7842,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:550000:a19a7",
-            "path": "Scripts/Controllers/PathCamera.h",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:150000:29fe90",
             "path": "Prefabs/Woodland",
             "directory": true
@@ -7352,6 +7882,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:460000:1eee",
+            "path": "Scenes/terrain/landscape_demo.scene",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:60000:3712cb",
             "path": "Prefabs/Woodland/Boulders/Crag_face_02.prefab",
             "directory": false
@@ -7377,13 +7912,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:70000:3709cb",
+            "id": "file:a8e05ef1:230000:c4d",
             "path": "Prefabs/Woodland/Broadleaf/Broadleaf_slender_01.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:160000:3861a9",
-            "path": "Prefabs/Woodland/Broadleaf/Broadleaf_upright_01.prefab",
             "directory": false
         },
         {
@@ -7412,13 +7942,18 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:c0000:357700",
-            "path": "TerrainData/Brushes/Cliff_Scan_01.brush",
+            "id": "file:a8e05ef1:f0000:c50",
+            "path": "Prefabs/Woodland/Conifers/Fir_subalpine_01.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:480000:e5e0f",
+            "id": "file:a8e05ef1:a0000:c51",
             "path": "Prefabs/Woodland/Conifers/Pine_scots_01.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b10000:c56",
+            "path": "Prefabs/Woodland/Conifers/Spruce_young_01.prefab",
             "directory": false
         },
         {
@@ -7429,6 +7964,11 @@
         {
             "id": "file:a8e05ef1:370000:12e64a",
             "path": "Prefabs/Woodland/Grass/MeadowPatch_03.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:370000:3bb4",
+            "path": "TerrainData/MaterialLineup/world.paint",
             "directory": false
         },
         {
@@ -7447,43 +7987,68 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:500000:29f5c6",
+            "id": "file:a8e05ef1:420000:c57",
+            "path": "Prefabs/Woodland/Oaks/Big_oak_tree_001.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:240000:55769",
+            "path": "Scripts/Demos/Snake/SnakeFood.cpp",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:170000:c47",
             "path": "Prefabs/Woodland/Oaks/Big_oak_tree_002.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:b0000:30b46b",
-            "path": "Scenes/Rendering",
-            "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:227ff2",
+            "id": "file:a8e05ef1:da0000:c58",
             "path": "Prefabs/Woodland/Oaks/Big_oak_tree_003.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:2d0000:22d1d7",
-            "path": "Prefabs/Woodland/Oaks/Medium_oak_tree_001.prefab",
+            "id": "file:a8e05ef1:7000000:c5b",
+            "path": "Prefabs/Woodland/Oaks/Big_oak_tree_004.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:140000:240b81",
+            "id": "file:a8e05ef1:130000:c65",
+            "path": "Prefabs/Woodland/Oaks/Large_oak_tree_004.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:9a0000:c68",
+            "path": "Prefabs/Woodland/Oaks/Medium_oak_tree_002.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:5c0000:c69",
             "path": "Prefabs/Woodland/Oaks/Medium_oak_tree_003.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:340000:24fdde",
-            "path": "Prefabs/Woodland/Oaks/Sapling_oak_tree_003.prefab",
+            "id": "file:a8e05ef1:560000:c6a",
+            "path": "Prefabs/Woodland/Oaks/Sapling_oak_tree_001.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:190000:24fde7",
+            "id": "file:a8e05ef1:340000:c6b",
+            "path": "Prefabs/Woodland/Oaks/Sapling_oak_tree_002.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:c0000:c6d",
             "path": "Prefabs/Woodland/Oaks/Small_oak_tree_001.prefab",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:170000:257101",
-            "path": "Prefabs/Woodland/Oaks/Small_oak_tree_002.prefab",
+            "id": "file:a8e05ef1:90000:359137",
+            "path": "TerrainData/Brushes/Cliff_Scan_02_tip.png",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b70000:c70",
+            "path": "Prefabs/Woodland/Oaks/Small_oak_tree_003.prefab",
             "directory": false
         },
         {
@@ -7592,14 +8157,19 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:850000:24091d",
-            "path": "Prefabs/Woodland/Scans/RockFace_02.prefab",
+            "id": "file:a8e05ef1:120000:227afd",
+            "path": "Scenes/Splines/spline_geometry_demo.scene",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:240000:e638f",
-            "path": "Scenes",
-            "directory": true
+            "id": "file:a8e05ef1:50000:371b45",
+            "path": "Prefabs/Woodland/Scans/Mountainside_01.prefab",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:850000:24091d",
+            "path": "Prefabs/Woodland/Scans/RockFace_02.prefab",
+            "directory": false
         },
         {
             "id": "file:a8e05ef1:130000:2a0057",
@@ -7632,6 +8202,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:4c0000:c7f",
+            "path": "Scripts/Utilities/LodReviewPanel.h",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:410000:e6b3f",
             "path": "Scenes/Demo/pong.scene",
             "directory": false
@@ -7649,11 +8224,6 @@
         {
             "id": "file:a8e05ef1:200000:f9b81",
             "path": "Scenes/Physics/fox_ragdoll.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:6d0000:fa72a",
-            "path": "Scenes/Physics/physics_playground.scene",
             "directory": false
         },
         {
@@ -7682,6 +8252,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:9b0000:107f9d",
+            "path": "Scenes/Portals/portal_traversal_demo.scene",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:270000:2a005b",
             "path": "Scenes/Portals/vertical_portal_gravity_loop.scene",
             "directory": false
@@ -7707,6 +8282,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:b0000:30b46b",
+            "path": "Scenes/Rendering",
+            "directory": true
+        },
+        {
             "id": "file:a8e05ef1:60000:12e5a7",
             "path": "Textures/Skyboxes/editor-default-sky.png",
             "directory": false
@@ -7727,6 +8307,16 @@
             "directory": true
         },
         {
+            "id": "file:a8e05ef1:110000:2a00ce",
+            "path": "Scenes/Showcases/lighting_showcase.scene",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:110000:2a00ea",
+            "path": "Scenes/Showcases/particle_showcase.scene",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:120000:2a0125",
             "path": "Scenes/Spatial/quarter_turn_warp_optics.scene",
             "directory": false
@@ -7734,6 +8324,11 @@
         {
             "id": "file:a8e05ef1:130000:2a0165",
             "path": "Scenes/Spatial/room_larger_inside.scene",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:440000:10985a",
+            "path": "Scenes/Spatial/spiral_warp_column.scene",
             "directory": false
         },
         {
@@ -7752,6 +8347,21 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:2c0000:c73",
+            "path": "Scenes/terrain/lod_cycle_review.scene",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:e00000:6429f",
+            "path": "Scripts/Physics/SoftTissueDemoDriver.h",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:6da0000:3bb6",
+            "path": "Scenes/terrain/material_lineup.scene",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:110000:2a018f",
             "path": "Scenes/UI/ui_test.scene",
             "directory": false
@@ -7762,12 +8372,12 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:3d0000:4e3a6",
+            "id": "file:a8e05ef1:130000:c78",
             "path": "Scripts/Controllers/FirstPersonController.h",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:200000:367f43",
+            "id": "file:a8e05ef1:710000:c63",
             "path": "Scripts/Controllers/PathCamera.cpp",
             "directory": false
         },
@@ -7797,14 +8407,14 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:3e30000:54e73",
+            "path": "Scripts/Demos/Pong/PongPlayer.h",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:b0000:30b48f",
             "path": "Scripts/Demos/Snake",
             "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:240000:55769",
-            "path": "Scripts/Demos/Snake/SnakeFood.cpp",
-            "directory": false
         },
         {
             "id": "file:a8e05ef1:9e0000:557d1",
@@ -7827,6 +8437,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:1d0000:3b7f",
+            "path": "TerrainData/MaterialLineup/world.heights",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:220000:6053c",
             "path": "Scripts/Gameplay/MainMenuGameManager.cpp",
             "directory": false
@@ -7839,6 +8454,16 @@
         {
             "id": "file:a8e05ef1:1e0000:31b1b0",
             "path": "Scripts/Landscape/TerrainTrail.h",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:d10000:625c1",
+            "path": "Scripts/Particles/FluidTestSceneDriver.h",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:2f50000:62a53",
+            "path": "Scripts/Particles/ParticleVfxShowcaseDriver.cpp",
             "directory": false
         },
         {
@@ -7859,11 +8484,6 @@
         {
             "id": "file:a8e05ef1:1310000:6427a",
             "path": "Scripts/Physics/SoftTissueDemoDriver.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:e00000:6429f",
-            "path": "Scripts/Physics/SoftTissueDemoDriver.h",
             "directory": false
         },
         {
@@ -7889,6 +8509,11 @@
         {
             "id": "file:a8e05ef1:13b0000:65f72",
             "path": "Scripts/Spatial/WarpVolumeTraversalRepeater.cpp",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1820000:6720c",
+            "path": "Scripts/Spatial/WarpVolumeTraversalRepeater.h",
             "directory": false
         },
         {
@@ -7952,17 +8577,22 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1d0000:12e5f6",
-            "path": "Textures/Calibration/generate.py",
+            "id": "file:a8e05ef1:18f0000:18d25",
+            "path": "Scripts/TerrainPerformance/TerrainPerformanceDriver.h",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:150000:38a499",
+            "id": "file:a8e05ef1:390000:c7b",
+            "path": "Scripts/Utilities/LodCycle.cpp",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:200000:c81",
             "path": "Scripts/Utilities/PerformanceOverlayView.cpp",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:120000:3872eb",
+            "id": "file:a8e05ef1:d0000:c83",
             "path": "Scripts/Utilities/PerformanceOverlayView.h",
             "directory": false
         },
@@ -7992,6 +8622,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:c0000:357700",
+            "path": "TerrainData/Brushes/Cliff_Scan_01.brush",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:40000:359133",
             "path": "TerrainData/Brushes/Cliff_Scan_01_tip.png",
             "directory": false
@@ -7999,11 +8634,6 @@
         {
             "id": "file:a8e05ef1:50000:359135",
             "path": "TerrainData/Brushes/Cliff_Scan_02_relief.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:90000:359137",
-            "path": "TerrainData/Brushes/Cliff_Scan_02_tip.png",
             "directory": false
         },
         {
@@ -8037,8 +8667,8 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:60000:389642",
-            "path": "TerrainData/Landscape/-1_0.terrainedit",
+            "id": "file:a8e05ef1:30000:372487",
+            "path": "TerrainData/Landscape/-15_24.terrainedit",
             "directory": false
         },
         {
@@ -8057,6 +8687,11 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:20000:3897d4",
+            "path": "TerrainData/Landscape/-24_19.terrainedit",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:470000:3897cc",
             "path": "TerrainData/Landscape/-24_22.terrainedit",
             "directory": false
@@ -8072,16 +8707,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:310000:d40e5",
-            "path": "TerrainData/Landscape/-5_0.terrainedit",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:b0000:38e04f",
-            "path": "TerrainData/Landscape/11_24.terrainedit",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:70000:38e071",
             "path": "TerrainData/Landscape/15_23.terrainedit",
             "directory": false
@@ -8089,6 +8714,11 @@
         {
             "id": "file:a8e05ef1:30000:38e0a6",
             "path": "TerrainData/Landscape/19_23.terrainedit",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:30000:38e0ae",
+            "path": "TerrainData/Landscape/20_23.terrainedit",
             "directory": false
         },
         {
@@ -8142,8 +8772,18 @@
             "directory": false
         },
         {
+            "id": "file:a8e05ef1:60000:3657ea",
+            "path": "TerrainData/Stamps/Cliff_Scan_02.stamp",
+            "directory": false
+        },
+        {
             "id": "file:a8e05ef1:80000:3657ee",
             "path": "TerrainData/Stamps/Mountainside_01.stamp",
+            "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:1c0000:36593f",
+            "path": "TerrainData/Stamps/Mountainside_01_albedo.jpg",
             "directory": false
         },
         {
@@ -8227,13 +8867,13 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:3f0000:10f388",
-            "path": "Textures/Calibration/checker.png",
+            "id": "file:a8e05ef1:f0000:12e5f1",
+            "path": "Textures/Calibration/direction.png",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:f0000:12e5f1",
-            "path": "Textures/Calibration/direction.png",
+            "id": "file:a8e05ef1:1d0000:12e5f6",
+            "path": "Textures/Calibration/generate.py",
             "directory": false
         },
         {
@@ -8277,13 +8917,13 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:70000:12e5bf",
-            "path": "Textures/Sprites/Slime/slime_move.png",
+            "id": "file:a8e05ef1:60000:12e5ae",
+            "path": "Textures/Sprites/Slime/slime_idle.spriteanim",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:670000:115414",
-            "path": "Textures/sss_thickness_ear.png",
+            "id": "file:a8e05ef1:70000:12e5bf",
+            "path": "Textures/Sprites/Slime/slime_move.png",
             "directory": false
         },
         {
@@ -8300,6 +8940,11 @@
             "id": "file:a8e05ef1:700000:71838",
             "path": "Textures/Terrain/generate_measurement_grid.py",
             "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:b70000:c74d7",
+            "path": "Textures/Terrain/PBR",
+            "directory": true
         },
         {
             "id": "file:a8e05ef1:170000:36376b",
@@ -8320,11 +8965,6 @@
             "id": "file:a8e05ef1:1b0000:363eaf",
             "path": "Textures/Terrain/PBR/Grass004/Grass004_NormalGL.jpg",
             "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:b0000:35fad4",
-            "path": "Textures/Terrain/PBR/Ground048",
-            "directory": true
         },
         {
             "id": "file:a8e05ef1:b0000:35fa42",
@@ -8385,6 +9025,12 @@
             "id": "file:a8e05ef1:d0000:35ff84",
             "path": "Textures/Terrain/PBR/Snow006/Snow006_NormalGL.jpg",
             "directory": false
+        },
+        {
+            "id": "file:a8e05ef1:f0000:36301d",
+            "path": "Textures/Terrain/PBR/Snow006/Snow006_Roughness.jpg",
+            "directory": false
         }
     ]
 }
+

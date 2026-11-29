@@ -1194,8 +1194,64 @@ void VolumeTerrain::SetReviewLevel(int level)
 
 int VolumeTerrain::ReviewLevel() { return g_reviewLevel; }
 
+namespace
+{
+// The game camera's world position and field of view, found once a frame
+// for every volume (each cell searched the scene's cameras twice a frame).
+struct FrameView { glm::dvec3 eye{0.0}; float fov = 60.f; };
+FrameView ViewOfFrame(Engine::Scene::Scene& scene)
+{
+    static const void* cachedScene = nullptr;
+    static uint64_t cachedFrame = UINT64_MAX;
+    static FrameView view;
+    if (cachedScene == &scene && cachedFrame == FrameOf(scene)) return view;
+    cachedScene = &scene;
+    cachedFrame = FrameOf(scene);
+    view.eye = glm::dvec3(scene.editorCamera.transform.GetWorldPosition());
+    view.fov = 60.f;
+    if (scene.HasStarted())
+        if (auto* camera = scene.FindGameCamera(); camera && camera->Owner)
+        {
+            view.eye = camera->Owner->transform.GetWorldPositionD();
+            view.fov = camera->fov;
+        }
+    return view;
+}
+}
+
 void VolumeTerrain::Update()
 {
+    // Idle (m_idle): nothing to do until the level step moves, the source
+    // changes or the camera comes within collision reach. Checked first:
+    // every loaded cell ran the whole update every frame (~16 % of the
+    // simulation thread at 300 cells, 2026-11-29).
+    if (m_idle && Owner && Owner->GetScene() == m_idleScene && m_idleSteps)
+    {
+        auto& scene = *Owner->GetScene();
+        auto& steps = *static_cast<LevelSteps*>(m_idleSteps);
+        const glm::dvec3 eye = ViewOfFrame(scene).eye;
+        Advance(steps, FrameOf(scene), eye, lodStepMetres);
+        const double reach = double(collisionDistance) * 1.5 + 1.0;
+        const auto outside = [&](const glm::dvec3& point) {
+            return glm::length(point - glm::clamp(point, m_idleWorldMinimum, m_idleWorldMaximum)) > reach; };
+        const bool quiet = !m_volumeJob.valid() && !m_rebuildPending && !m_errorJob.valid() &&
+            (!fromTerrain || !m_idleTerrain || m_idleTerrain->GetSurfaceRevision() == m_terrainSurfaceRevision) &&
+            outside(eye);
+        // A collision-only cell out of reach of the step's camera wants no
+        // level in any step (LevelAt): it is keyed and prepared for a new
+        // step at once, and no fade concerns it. While flying the steps move
+        // and fade almost every frame, which kept every cell on the full path.
+        if (quiet && m_idleHidden && collisionOnly && outside(steps.camera))
+        {
+            if (m_keysStep != steps.step) { m_keysStep = steps.step; m_preparedStep = steps.step; }
+            m_idleStep = steps.step;
+            m_idleShown = steps.shown;
+            return;
+        }
+        if (quiet && steps.step == m_idleStep && steps.shown == m_idleShown && !steps.swap && !steps.fading)
+            return;
+    }
+    m_idle = false;
     using UpdateClock = std::chrono::steady_clock;
     const auto updateStart = UpdateClock::now();
     double installMs = 0.0, swapMs = 0.0, collisionMs = 0.0;
@@ -1237,10 +1293,8 @@ void VolumeTerrain::Update()
     }
     if (!scene || !m_volume) return;
     // The camera, in the world and in the volume's space.
-    glm::dvec3 eyeWorld = glm::dvec3(scene->editorCamera.transform.GetWorldPosition());
-    if (scene->HasStarted())
-        if (auto* camera = scene->FindGameCamera(); camera && camera->Owner)
-            eyeWorld = camera->Owner->transform.GetWorldPositionD();
+    const FrameView frameView = ViewOfFrame(*scene);
+    const glm::dvec3 eyeWorld = frameView.eye;
     const glm::vec3 eye = glm::vec3(glm::inverse(Owner->transform.GetWorldMatrixD()) * glm::dvec4(eyeWorld, 1.0));
     // Edit mode has no game clock (its delta is 0, so fades never ended):
     // the time since this volume's last update instead.
@@ -1254,9 +1308,7 @@ void VolumeTerrain::Update()
     }
 
     {
-        float fov = 60.f;
-        if (scene->HasStarted())
-            if (auto* camera = scene->FindGameCamera()) fov = camera->fov;
+        const float fov = frameView.fov;
         g_errorPixelsPerRadian = 1080.f / (2.f * std::tan(glm::radians(std::clamp(fov, 1.f, 170.f)) * .5f));
     }
     if (m_errorJob.valid() && m_errorJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
@@ -1482,6 +1534,47 @@ void VolumeTerrain::Update()
         }
         m_stats.colliders += chunk.collision != nullptr;
         m_stats.chunksMeshing += chunk.meshing;
+    }
+    // Idle from here until the step moves (see m_idle).
+    {
+        // Not before the cell has handed over (SwapIn sets m_terrainHidden,
+        // which the distant quadtree waits for to draw its near leaves).
+        bool busy = (fromTerrain && !m_terrainHidden) ||
+            launched > 0 || m_stats.chunksMeshing > 0 || m_stats.colliders > 0 ||
+            m_volumeJob.valid() || m_rebuildPending || m_errorJob.valid() ||
+            (member && (m_keysStep != steps.step || m_preparedStep != steps.step));
+        glm::vec3 low(3.0e38f), high(-3.0e38f);
+        for (const auto& chunk : m_chunks)
+        {
+            busy = busy || chunk.fading || chunk.meshing ||
+                (chunk.ready && !chunk.ready->installed && chunk.ready->mesh);
+            low = glm::min(low, chunk.minimum);
+            high = glm::max(high, chunk.maximum);
+        }
+        m_idle = !busy && !m_chunks.empty();
+        m_idleHidden = true;
+        for (const auto& chunk : m_chunks)
+            if (chunk.wanted.level >= 0 || chunk.shown.level >= 0 || chunk.mesh) { m_idleHidden = false; break; }
+        m_idleStep = steps.step;
+        m_idleShown = steps.shown;
+        m_idleMinimum = low;
+        m_idleMaximum = high;
+        m_idleScene = scene;
+        m_idleSteps = &steps;
+        m_idleTerrain = Owner->GetComponent<Terrain>();
+        // The box in world space (the volume's transform is static).
+        const glm::dmat4 world = Owner->transform.GetWorldMatrixD();
+        glm::dvec3 worldLow(3.0e38), worldHigh(-3.0e38);
+        for (int corner = 0; corner < 8; ++corner)
+        {
+            const glm::dvec3 local((corner & 1) ? high.x : low.x, (corner & 2) ? high.y : low.y,
+                (corner & 4) ? high.z : low.z);
+            const glm::dvec3 point = glm::dvec3(world * glm::dvec4(local, 1.0));
+            worldLow = glm::min(worldLow, point);
+            worldHigh = glm::max(worldHigh, point);
+        }
+        m_idleWorldMinimum = worldLow;
+        m_idleWorldMaximum = worldHigh;
     }
     // ENGINE_VOLUME_TERRAIN_LOG=1: updates that took a while, and on what.
     static const bool logSlow = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;

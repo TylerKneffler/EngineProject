@@ -523,7 +523,7 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
     // (2: odd frames only, SceneRendering sets PassLevelDebugDraws.)
     static const bool levelDebug = [] {
         const char* value = std::getenv("ENGINE_TERRAIN_LEVEL_DEBUG");
-        return value != nullptr && value[0] != '2' && value[0] != '3'; }();
+        return value != nullptr && value[0] && value[0] != '0' && value[0] != '2' && value[0] != '3'; }();
     if (levelDebug || renderer.PassLevelDebugDraws())
         objectData.terrainTrailReserved = glm::vec4(0.f, 0.f, 0.f,
             (renderer.m_levelDistanceDraws && !levelDebug ? 40.f : 20.f) +
@@ -724,6 +724,21 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
                 draw.textures[15] = macro.paintTexture;
                 draw.textureSlotCount = std::max(draw.textureSlotCount, 16u);
                 objectData.materialParams.w += 524288.f;
+                // The loaded cells' scanned rock for steep faces: slice + 1
+                // and tint (RGB8) packed in the trail offset's spare z,
+                // repeats per metre in w (the record is full).
+                const auto& rock = terrainManager->GetFarRock();
+                if (rock.slice >= 0 && size_t(rock.slice) < materials.size() &&
+                    (arrays->albedoMask & (1u << rock.slice)))
+                {
+                    const glm::vec3 tint = glm::clamp(rock.tint * .5f, glm::vec3(0.f), glm::vec3(1.f));
+                    const uint32_t packed = uint32_t(rock.slice + 1) |
+                        (uint32_t(std::lround(tint.r * 255.f)) << 8) |
+                        (uint32_t(std::lround(tint.g * 255.f)) << 16) |
+                        (uint32_t(std::lround(tint.b * 255.f)) << 24);
+                    std::memcpy(&objectData.terrainTrailOffset.z, &packed, sizeof(packed));
+                    objectData.terrainTrailOffset.w = rock.repeatsPerMetre;
+                }
             }
             objectData.terrainMacroParams = glm::vec4(macroNear, macroFar,
                 // z: bound (> 0.5) and the far canopy distance (Object.hlsl
@@ -745,7 +760,8 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
             if (terrainManager->Owner)
             {
                 const glm::dvec3 origin = terrainManager->Owner->transform.GetWorldPositionD();
-                objectData.terrainTrailOffset = glm::vec4(float(origin.x), float(origin.z), 0.f, 0.f);
+                objectData.terrainTrailOffset.x = float(origin.x);
+                objectData.terrainTrailOffset.y = float(origin.z);
             }
         }
     if (!terrainManager || !terrainManager->measurementGrid)

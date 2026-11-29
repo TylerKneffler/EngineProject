@@ -23,6 +23,7 @@ class Material;
 class Terrain;
 class TerrainField;
 class TerrainObjectLayer;
+class TerrainManager;
 }
 
 namespace Engine::Scene { class Scene; }
@@ -341,10 +342,19 @@ private:
     Engine::Components::TerrainObjectLayer* m_cachedLayer = nullptr;
     Engine::Scene::Scene* m_cachedScene = nullptr;
     std::string m_cachedViewerName;
+    // ResolveCachedReferences: the terrain's manager (with the pointers) and
+    // the streaming viewer it gave this frame (found once a frame).
+    Engine::Components::TerrainManager* m_cachedManager = nullptr;
+    uint64_t m_cachedViewerFrame = UINT64_MAX;
+    // SpatialRegionRevision: the path strings' hash, again only when they change.
+    mutable std::string m_regionViewer, m_regionShader, m_regionMaterial;
+    mutable uint64_t m_regionStringsHash = 0;
+    mutable bool m_regionStringsValid = false;
     uint64_t m_cachedStructureRevision = 0;
 
     // Ground tint (Terrain::GroundCover): mean grass colour per mesh pair.
     std::string m_coverColorSource;
+    std::string m_coverShortMesh, m_coverTallMesh;   // the pair m_coverColorSource was measured for
     glm::vec3 m_coverColor{0.f};
     float GrassRadius() const;
     void PublishGroundCover();
