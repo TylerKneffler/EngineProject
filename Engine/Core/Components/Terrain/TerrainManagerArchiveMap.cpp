@@ -210,6 +210,9 @@ TerrainManager::MacroColorImage BuildMacroColors(const ArchiveMapInputs& in,
     const size_t layers = in.means.size();
     std::vector<glm::vec4> colors(size_t(side) * side, glm::vec4(.1f, .1f, .1f, 0.f));
     std::vector<glm::vec3> normals(colors.size(), glm::vec3(0.f, 1.f, 0.f));
+    // The paint at the same samples (distantPaint): layers 0-5, lushness, 1.
+    std::vector<float> paintSamples(colors.size() * 8, 0.f);
+    for (size_t i = 0; i < colors.size(); ++i) paintSamples[i * 8 + std::min<size_t>(in.defaultLayer, 5)] = 1.f;
     std::vector<float> covered(colors.size(), 0.f);
     const bool read = TerrainHeightArchive::ForEachCell(in.archive, in.signature, extent, cellsX, cellsY,
         [&](int cx, int cy, const std::vector<float>& heights, const std::vector<uint8_t>&)
@@ -252,6 +255,11 @@ TerrainManager::MacroColorImage BuildMacroColors(const ArchiveMapInputs& in,
                 for (size_t layer = 0; layer < layers && layer < 32; ++layer)
                     if (in.coverLayers & (1u << layer)) share += painted[index * layers + layer];
                 normals[sample] = glm::normalize(glm::vec3(-dx, 1.f, -dz)) * (1.f + std::clamp(share, 0.f, 1.f));
+                float* paint = &paintSamples[sample * 8];
+                for (size_t layer = 0; layer < 6; ++layer)
+                    paint[layer] = layer < layers ? painted[index * layers + layer] : 0.f;
+                paint[6] = lushness[index];
+                paint[7] = 1.f;
             }
         return true;
     });
@@ -259,7 +267,41 @@ TerrainManager::MacroColorImage BuildMacroColors(const ArchiveMapInputs& in,
     // Object.hlsl paints this canopy only past the real trees' draw distance
     // (farCanopyDistance).
     for (size_t i = 0; i < colors.size(); ++i) colors[i].a = 1.f - std::exp(-covered[i] / (spacing * spacing));
-    return TerrainManager::EncodeMacroColorImage(side, side, origin, origin, spacing, colors, &normals);
+    auto image = TerrainManager::EncodeMacroColorImage(side, side, origin, origin, spacing, colors, &normals);
+    // The paint slices with the same mip count (box-filtered weights).
+    if (image.mipLevels)
+    {
+        image.paintMips.reserve(paintSamples.size() * 4 / 3 + 64);
+        for (int slice = 0; slice < 2; ++slice)
+        {
+            std::vector<float> level(size_t(side) * side * 4);
+            for (size_t i = 0; i < size_t(side) * side; ++i)
+                for (int c = 0; c < 4; ++c) level[i * 4 + c] = paintSamples[i * 8 + slice * 4 + c];
+            int width = side, height = side;
+            for (uint32_t mip = 0; mip < image.mipLevels; ++mip)
+            {
+                for (const float value : level)
+                    image.paintMips.push_back(uint8_t(std::lround(std::clamp(value, 0.f, 1.f) * 255.f)));
+                if (mip + 1 == image.mipLevels) break;
+                const int nextWidth = std::max(1, width / 2), nextHeight = std::max(1, height / 2);
+                std::vector<float> next(size_t(nextWidth) * nextHeight * 4, 0.f);
+                for (int y = 0; y < nextHeight; ++y)
+                    for (int x = 0; x < nextWidth; ++x)
+                        for (int c = 0; c < 4; ++c)
+                        {
+                            float sum = 0.f;
+                            for (int dy = 0; dy < 2; ++dy)
+                                for (int dx = 0; dx < 2; ++dx)
+                                    sum += level[(size_t(std::min(y * 2 + dy, height - 1)) * width +
+                                        size_t(std::min(x * 2 + dx, width - 1))) * 4 + c];
+                            next[(size_t(y) * nextWidth + x) * 4 + c] = sum * .25f;
+                        }
+                level = std::move(next);
+                width = nextWidth; height = nextHeight;
+            }
+        }
+    }
+    return image;
 }
 }
 

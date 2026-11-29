@@ -76,6 +76,7 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("macroColorMap", JsonValue(macroColorMap))
         .Set("macroColorNear", JsonValue(macroColorNear))
         .Set("macroColorFar", JsonValue(macroColorFar))
+        .Set("distantPaint", JsonValue(distantPaint))
         .Set("canopyRelief", JsonValue(canopyRelief))
         .Set("paintResolution", JsonValue(paintResolution))
         .Set("reliefMapping", JsonValue(reliefMapping))
@@ -372,6 +373,7 @@ void TerrainManager::Deserialize(const JsonValue& value)
         ? std::clamp(value["macroColorNear"].AsFloat(), 0.f, 100000.f) : 256.f;
     macroColorFar = value.Has("macroColorFar")
         ? std::clamp(value["macroColorFar"].AsFloat(), macroColorNear + 1.f, 100000.f) : 640.f;
+    distantPaint = !value.Has("distantPaint") || value["distantPaint"].AsBool();
     canopyRelief = value.Has("canopyRelief")
         ? std::clamp(value["canopyRelief"].AsFloat(), 0.f, 1.f) : .6f;
     paintResolution = value.Has("paintResolution")
@@ -721,6 +723,10 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
                 "the edge of the loaded cells (full detail distance) so they meet the distant tiles "
                 "without a seam.");
             macroColorFar = std::max(macroColorFar, macroColorNear + 1.f);
+            changed |= ui.Checkbox("Distant ground from paint", &distantPaint);
+            ui.Tooltip("Distant tiles are shaded from the baked paint (the same layers, colours, "
+                "lushness and ground cover as the loaded cells, at 16 m) instead of the averaged "
+                "macro colour, and the loaded cells keep their layers to their edge.");
             changed |= ui.SliderFloat("Distant canopy relief", &canopyRelief, 0.f, 1.f);
             ui.Tooltip("Forested areas of the macro map shade as a bumpy canopy on distant tiles "
                 "(tree-crown and clump relief plus crown occlusion), so wooded hills read as forest "
