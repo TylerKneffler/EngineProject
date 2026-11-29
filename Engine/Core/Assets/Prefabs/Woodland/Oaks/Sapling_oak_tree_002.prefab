@@ -27,16 +27,10 @@
             <Mesh.lodMeshes>
               <item>Assets/Models/Woodland/Oaks/Meshes/Sapling_oak_tree_002_LOD1 38_1.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Sapling_oak_tree_002_LOD2 39_1.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Sapling_oak_tree_002_Impostor.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Bark_Mat 1.material">
-            <Material.lodMaterials>
-              <item _valueType="string" />
-              <item _valueType="string" />
-              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Sapling_oak_tree_002_Impostor.material</item>
-            </Material.lodMaterials>
-          </components:Material>
+            </components:Material>
         </components>
         <children />
       </item>

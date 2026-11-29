@@ -28,17 +28,11 @@
               <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_LOD1 17_1.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_LOD2 18_1.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_002_Canopy 17_1.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_Impostor.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_002_Canopy 17_1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Bark_Mat 1.material">
-            <Material.lodMaterials>
-              <item _valueType="string" />
-              <item _valueType="string" />
-              <item _valueType="string" />
-              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Large_oak_tree_002_Impostor.material</item>
-            </Material.lodMaterials>
-          </components:Material>
+            </components:Material>
         </components>
         <children />
       </item>
@@ -66,9 +60,19 @@
               <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_LOD1 17_2.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_LOD2 18_2.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Canopy/Large_oak_tree_002_Canopy 17_2.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_Cards.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Large_oak_tree_002_FarCards.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
-          <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Cluster_Mat 2.material" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Cluster_Mat 2.material">
+            <Material.lodMaterials>
+              <item _valueType="string" />
+              <item _valueType="string" />
+              <item _valueType="string" />
+              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Large_oak_tree_002_Cards.material</item>
+              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Large_oak_tree_002_FarCards.material</item>
+            </Material.lodMaterials>
+          </components:Material>
         </components>
         <children />
       </item>

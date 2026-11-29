@@ -27,16 +27,11 @@
             <Mesh.lodMeshes>
               <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD1 11_1.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD2 12_1.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_Impostor.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD2 12_1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Bark_Mat 1.material">
-            <Material.lodMaterials>
-              <item _valueType="string" />
-              <item _valueType="string" />
-              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Big_oak_tree_004_Impostor.material</item>
-            </Material.lodMaterials>
-          </components:Material>
+            </components:Material>
         </components>
         <children />
       </item>
@@ -63,9 +58,18 @@
             <Mesh.lodMeshes>
               <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD1 11_2.mesh</item>
               <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_LOD2 12_2.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_Cards.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Big_oak_tree_004_FarCards.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
-          <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Cluster_Mat 2.material" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Models/Woodland/Oaks/Materials/Cluster_Mat 2.material">
+            <Material.lodMaterials>
+              <item _valueType="string" />
+              <item _valueType="string" />
+              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Big_oak_tree_004_Cards.material</item>
+              <item>Engine/Core/Assets/Models/Woodland/Oaks/Materials/Big_oak_tree_004_FarCards.material</item>
+            </Material.lodMaterials>
+          </components:Material>
         </components>
         <children />
       </item>

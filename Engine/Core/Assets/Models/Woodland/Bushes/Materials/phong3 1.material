@@ -106,5 +106,6 @@
   "occlusionTexture": "Assets/Models/Woodland/Bushes/Textures/Bush_MetalRough.ktx2",
   "shader": "Assets/Shaders/Foliage.hlsl",
   "foliageTranslucency": 1,
+    "foliageSpecular": 0.25,
   "foliageCrownScatter": 0
 }
