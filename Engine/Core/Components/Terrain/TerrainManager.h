@@ -539,6 +539,10 @@ public:
     // Fingerprint of everything the far terrain and macro map read (0
     // without an archive).
     uint64_t ArchiveMapKey() const;
+    // A terrain layer's lush tint (Material::TerrainLushTint) as the loaded
+    // cells draw it: their layer materials (what the material inspector
+    // edits), else the layer's material file (read once).
+    glm::vec3 LayerLushTint(size_t layer) const;
     std::string GetObjectFilePath(Cell cell) const;
     // Cells that have an .objects file.
     const std::set<Cell>& ObjectFileCells() const;

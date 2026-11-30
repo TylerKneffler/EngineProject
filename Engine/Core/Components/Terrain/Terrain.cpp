@@ -473,8 +473,10 @@ bool Terrain::ApplyBrush(float x, float z, float radius, float strength,
 {
     if (Owner && Owner->GetScene() && Owner->GetScene()->HasStarted()) return false;
     if (radius <= 0.f || strength <= 0.f || heights.empty()) return false;
-    if (brush == Brush::Paint && (layer < 0 || layer >= static_cast<int>(layers.size())))
+    const bool paintLushness = brush == Brush::Paint && options.lushness;
+    if (brush == Brush::Paint && !paintLushness && (layer < 0 || layer >= static_cast<int>(layers.size())))
         return false;
+    if (paintLushness && lushness.size() != heights.size()) lushness.resize(heights.size(), 0.f);
     // The reach covers a shaped brush's turned square; outside its outline
     // the weight is 0.
     const float reach = BrushReach(radius, options);
@@ -482,7 +484,7 @@ bool Terrain::ApplyBrush(float x, float z, float radius, float strength,
     const auto ruleLayers = options.rules ? ResolveRuleLayers(*options.rules) : Engine::Brushes::BrushLayerSet{};
     bool changed = false;
     EnsurePaintMap();
-    if (brush == Brush::Paint && HasPaintMap())
+    if (brush == Brush::Paint && !paintLushness && HasPaintMap())
     {
         // Paint at the map's resolution; the vertex weights follow in Rebuild.
         const size_t layerCount = layers.size();
@@ -560,7 +562,14 @@ bool Terrain::ApplyBrush(float x, float z, float radius, float strength,
             if (amount > 0.f && options.rules) amount *= RulesWeightAt(col, row, before, options, ruleLayers);
             if (amount <= 0.f) continue;
             const size_t i = static_cast<size_t>(row * (cellsX + 1) + col);
-            if (brush == Brush::Paint)
+            if (paintLushness)
+            {
+                // Toward 1 (or 0 erasing) by the dab's amount.
+                const float target = std::clamp(lushness[i] + (options.erase ? -amount : amount), 0.f, 1.f);
+                changed |= target != lushness[i];
+                lushness[i] = target;
+            }
+            else if (brush == Brush::Paint)
             {
                 if (PaintSample(&weights[i * layers.size()], layers.size(),
                         layer, amount, options.erase))
@@ -1101,6 +1110,14 @@ Terrain::JsonValue Terrain::Serialize() const
     if (HasPaintMap())
         out.Set("paintResolution", JsonValue(paintResolution))
             .Set("paintMap", JsonValue(EncodePaintMap(paintWeights)));
+    // Lushness only when any is set, so other cells save as before.
+    if (lushness.size() == heights.size() &&
+        std::any_of(lushness.begin(), lushness.end(), [](float value) { return value > 0.f; }))
+    {
+        JsonValue lush = JsonValue::MakeArray();
+        for (float value : lushness) lush.Push(JsonValue(value));
+        out.Set("lushness", std::move(lush));
+    }
     return out;
 }
 
@@ -1140,6 +1157,13 @@ void Terrain::Deserialize(const JsonValue& value)
     for (size_t i = 0; i < std::min(weights.size(), value["weights"].ArraySize()); ++i)
         weights[i] = value["weights"].ArrayAt(i).AsFloat();
     NormalizeWeights();
+    lushness.clear();
+    if (value.Has("lushness"))
+    {
+        lushness.assign(heights.size(), 0.f);
+        for (size_t i = 0; i < std::min(lushness.size(), value["lushness"].ArraySize()); ++i)
+            lushness[i] = std::clamp(value["lushness"].ArrayAt(i).AsFloat(), 0.f, 1.f);
+    }
     paintResolution = value.Has("paintResolution")
         ? std::clamp(value["paintResolution"].AsInt(), 0, 16) : 0;
     paintWeights.clear();
@@ -1346,14 +1370,48 @@ bool Terrain::PaintRegion(const TerrainRegionMask& mask, float strength, int lay
     std::function<float(float x, float z, float height)> trailDistance)
 {
     if (Owner && Owner->GetScene() && Owner->GetScene()->HasStarted()) return false;
-    if (mask.Empty() || strength <= 0.f || layer < 0 ||
-        layer >= static_cast<int>(layers.size()) || heights.empty()) return false;
+    const bool paintLushness = layer == LushnessLayer;
+    if (mask.Empty() || strength <= 0.f || (!paintLushness && (layer < 0 ||
+        layer >= static_cast<int>(layers.size()))) || heights.empty()) return false;
     glm::dvec2 minimum, maximum;
     if (!mask.Bounds(minimum, maximum)) return false;
     minimum -= glm::dvec2(offsetX, offsetZ);
     maximum -= glm::dvec2(offsetX, offsetZ);
     if (maximum.x < 0.0 || maximum.y < 0.0 || minimum.x > cellsX * cellWidth ||
         minimum.y > cellsY * cellDepth) return false;
+    const auto lushRuleLayers = rules ? ResolveRuleLayers(*rules) : Engine::Brushes::BrushLayerSet{};
+    BrushOptions lushRuled;
+    lushRuled.rules = rules;
+    lushRuled.trailDistance = trailDistance;
+    const auto ruleWeight = [&](int col, int row) {
+        return RulesWeightAt(col, row, heights, lushRuled, lushRuleLayers);
+    };
+    if (paintLushness)
+    {
+        // Per vertex, toward 1 (0 erasing) by the mask's weight.
+        if (lushness.size() != heights.size()) lushness.resize(heights.size(), 0.f);
+        const int minCol = std::max(0, int(std::floor(minimum.x / cellWidth)));
+        const int maxCol = std::min(cellsX, int(std::ceil(maximum.x / cellWidth)));
+        const int minRow = std::max(0, int(std::floor(minimum.y / cellDepth)));
+        const int maxRow = std::min(cellsY, int(std::ceil(maximum.y / cellDepth)));
+        bool changed = false;
+        for (int row = minRow; row <= maxRow; ++row)
+            for (int col = minCol; col <= maxCol; ++col)
+            {
+                float amount = std::clamp(strength * mask.Weight(offsetX + col * double(cellWidth),
+                    offsetZ + row * double(cellDepth)), 0.f, 1.f);
+                if (amount > 0.f && rules) amount *= ruleWeight(col, row);
+                if (amount <= 0.f) continue;
+                float& value = lushness[size_t(row) * (cellsX + 1) + col];
+                const float next = std::clamp(value + (erase ? -amount : amount), 0.f, 1.f);
+                changed |= next != value;
+                value = next;
+            }
+        if (!changed) return false;
+        Rebuild();
+        MarkConfigurationDirty();
+        return true;
+    }
     const size_t layerCount = layers.size();
     EnsurePaintMap();
     const bool map = HasPaintMap();

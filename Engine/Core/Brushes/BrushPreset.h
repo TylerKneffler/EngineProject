@@ -148,16 +148,22 @@ struct BrushVolume
     bool Any() const { return detail != 1 || !stampMesh.empty(); }
 };
 
+// What a Paint brush paints: the toolbar's layer, or lushness (how lush the
+// ground grows, Terrain::lushness) whatever layers it has.
+enum class BrushPaintTarget { Layer = 0, Lushness };
+
 struct BrushTerrain
 {
     BrushTool tool = BrushTool::Any;
+    BrushPaintTarget target = BrushPaintTarget::Layer;
     BrushRules rules;
     BrushPlacement placement;
     BrushFoliage foliage;
     BrushVolume volume;
     bool Any() const
     {
-        return tool != BrushTool::Any || rules.Any() || placement.Any() || foliage.Any() || volume.Any();
+        return tool != BrushTool::Any || target != BrushPaintTarget::Layer || rules.Any() || placement.Any() ||
+            foliage.Any() || volume.Any();
     }
 };
 

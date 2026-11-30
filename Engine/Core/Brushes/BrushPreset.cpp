@@ -141,6 +141,8 @@ bool SaveBrushPreset(const std::filesystem::path& path,
         const auto& t = preset.terrain;
         auto terrain = root.append_child("Terrain");
         terrain.append_attribute("tool") = ToolName(t.tool);
+        // Written only for lushness, so other brushes save as before.
+        if (t.target == BrushPaintTarget::Lushness) terrain.append_attribute("target") = "lushness";
         if (t.rules.Any())
         {
             auto rules = terrain.append_child("Rules");
@@ -284,6 +286,9 @@ bool LoadBrushPreset(const std::filesystem::path& path,
             bool known = true;
             t.tool = ToolFromName(child.attribute("tool").as_string("any"), known);
             if (!known) { error = "Unknown terrain brush tool."; return false; }
+            const std::string target = child.attribute("target").as_string("layer");
+            if (target == "lushness") t.target = BrushPaintTarget::Lushness;
+            else if (target != "layer") { error = "Unknown terrain paint target."; return false; }
             if (const auto rules = child.child("Rules"))
             {
                 auto& r = t.rules;

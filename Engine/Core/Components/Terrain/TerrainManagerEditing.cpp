@@ -300,7 +300,8 @@ bool TerrainManager::ApplyBrush(double x, double z, float radius, float strength
     if (Owner && Owner->GetScene() && Owner->GetScene()->HasStarted()) return false;
     if (!std::isfinite(x) || !std::isfinite(z) || !std::isfinite(radius) ||
         !std::isfinite(strength) || radius <= 0.f || strength <= 0.f ||
-        (brush == Terrain::Brush::Paint && layer < 0)) return false;
+        (brush == Terrain::Brush::Paint && layer < 0 && !options.lushness)) return false;
+    const bool paintLushness = brush == Terrain::Brush::Paint && options.lushness;
     // A shaped brush's turned square reaches past the radius.
     const double reach = Terrain::BrushReach(radius, options);
     const double spanX = static_cast<double>(cellsX) * cellWidth;
@@ -336,7 +337,7 @@ bool TerrainManager::ApplyBrush(double x, double z, float radius, float strength
                 ? DesiredLodStride(cell, m_lastCenter.first, m_lastCenter.second)
                 : 1);
     // Authored cells adopt the manager's paint detail on their first stroke.
-    if (brush == Terrain::Brush::Paint && paintResolution > 0)
+    if (brush == Terrain::Brush::Paint && !paintLushness && paintResolution > 0)
         for (Cell cell : targets)
             if (auto* terrain = GetLoadedCell(cell.first, cell.second);
                 terrain && !m_proceduralCells.count(cell) &&
@@ -392,7 +393,7 @@ bool TerrainManager::ApplyBrush(double x, double z, float radius, float strength
     // Paint maps: border samples are shared like vertices. Average the copies
     // held by cells of equal paint resolution so painting across a cell edge
     // leaves no seam; the vertex weights follow when each cell rebuilds.
-    if (brush == Terrain::Brush::Paint)
+    if (brush == Terrain::Brush::Paint && !paintLushness)
     {
         using PaintKey = std::pair<int64_t, int64_t>;
         std::map<PaintKey, std::vector<std::pair<Terrain*, size_t>>> paintShared;
@@ -477,7 +478,7 @@ bool TerrainManager::ApplyBrush(double x, double z, float radius, float strength
     for (const auto& [sample, owners] : shared)
     {
         if (owners.size() < 2) continue;
-        float height = 0.f;
+        float height = 0.f, lush = 0.f;
         std::vector<float> weights;
         size_t contributors = 0;
         for (const auto& [cell, index] : owners)
@@ -487,18 +488,27 @@ bool TerrainManager::ApplyBrush(double x, double z, float radius, float strength
             if (weights.empty()) weights.resize(terrain->layers.size(), 0.f);
             if (weights.size() != terrain->layers.size()) continue;
             height += terrain->heights[index];
+            lush += index < terrain->lushness.size() ? terrain->lushness[index] : 0.f;
             for (size_t channel = 0; channel < weights.size(); ++channel)
                 weights[channel] += terrain->weights[index * weights.size() + channel];
             ++contributors;
         }
         if (!contributors) continue;
         height /= static_cast<float>(contributors);
+        lush /= static_cast<float>(contributors);
         for (float& weight : weights) weight /= static_cast<float>(contributors);
         for (const auto& [cell, index] : owners)
         {
             auto* terrain = GetLoadedCell(cell.first, cell.second);
             bool different = terrain->heights[index] != height;
             terrain->heights[index] = height;
+            if (paintLushness || lush > 0.f)
+            {
+                if (terrain->lushness.size() != terrain->heights.size())
+                    terrain->lushness.resize(terrain->heights.size(), 0.f);
+                different |= terrain->lushness[index] != lush;
+                terrain->lushness[index] = lush;
+            }
             if (terrain->layers.size() == weights.size())
                 for (size_t channel = 0; channel < weights.size(); ++channel)
                 {

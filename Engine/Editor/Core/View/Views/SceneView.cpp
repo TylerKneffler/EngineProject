@@ -472,7 +472,7 @@ void SceneView::DrawRegionOperationSettings(Engine::Components::TerrainRegionOpe
         break;
     case kRegionPaint:
         ImGui::SliderFloat("Opacity", &op.strength, 0.f, 1.f, "%.2f");
-        ImGui::TextDisabled("Layer: toolbar combo. Shift+Apply erases it.");
+        ImGui::TextDisabled("Layer (or Lushness): toolbar combo. Shift+Apply erases it.");
         break;
     case kRegionPlace:
         ImGui::SliderFloat("Density share", &op.strength, 0.f, 1.f, "%.2f");
@@ -594,6 +594,7 @@ void SceneView::SelectTerrainBrush(const std::string& path, bool applySettings)
     {
     case BrushTool::Paint:
         m_terrainBrush = kPaintBrush;
+        m_terrainPaintLushness = brush.terrain.target == Engine::Brushes::BrushPaintTarget::Lushness;
         break;
     case BrushTool::Place:
         m_terrainBrush = kObjectBrush;
@@ -957,7 +958,8 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                     : std::filesystem::path(material).stem().string());
             };
             ImGui::SetNextItemWidth(170.f);
-            if (ImGui::BeginCombo("##TerrainLayer", layerName(m_terrainLayer).c_str()))
+            if (ImGui::BeginCombo("##TerrainLayer",
+                    m_terrainPaintLushness ? "Lushness" : layerName(m_terrainLayer).c_str()))
             {
                 for (int index = 0; index < layerCount; ++index)
                 {
@@ -965,12 +967,24 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                     ImGui::ColorButton(("##LayerColor" + std::to_string(index)).c_str(),
                         {color.r, color.g, color.b, 1.f}, ImGuiColorEditFlags_NoTooltip, {14.f, 14.f});
                     ImGui::SameLine();
-                    if (ImGui::Selectable(layerName(index).c_str(), index == m_terrainLayer))
+                    if (ImGui::Selectable(layerName(index).c_str(), !m_terrainPaintLushness && index == m_terrainLayer))
+                    {
                         m_terrainLayer = index;
+                        m_terrainPaintLushness = false;
+                    }
                 }
+                // Not a layer: how lush (darker, greener by each layer's lush
+                // tint) the ground grows, on top of whatever layers it has.
+                ImGui::ColorButton("##LushColor", {.72f, .92f, .55f, 1.f}, ImGuiColorEditFlags_NoTooltip, {14.f, 14.f});
+                ImGui::SameLine();
+                if (ImGui::Selectable("Lushness", m_terrainPaintLushness)) m_terrainPaintLushness = true;
                 ImGui::EndCombo();
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Paint layer (Shift erases it)");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(m_terrainPaintLushness
+                    ? "Paint lushness: the ground grows darker and greener by each layer's lush tint\n"
+                      "(its material's Lush tint and Lush strength). Shift lowers it."
+                    : "Paint layer (Shift erases it)");
         }
         // Paint detail: weight samples per cell edge. A single terrain is
         // resampled now; a manager's cells adopt it on their next stroke.
@@ -1589,6 +1603,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 options.rules = TerrainBrushRules();
                 options.flattenHeight = m_terrainFlattenHeight;
                 options.erase = erase;
+                options.lushness = brush == Engine::Components::Terrain::Brush::Paint && m_terrainPaintLushness;
                 options.shape = shape;
                 options.shapeYaw = shapeYaw;
                 options.backed = stampTool && m_terrainStampBacked;
@@ -1913,11 +1928,16 @@ void SceneView::DrawPanel(IEditorUi& ui)
                         m_regionSettings.strength, m_terrainObjectLayer, invert, m_terrainRandom) > 0;
             }
             else if (m_regionOperation == kRegionPaint)
+            {
+                // The layer combo's Lushness entry paints lushness instead.
+                const int layer = m_terrainPaintLushness ? Engine::Components::Terrain::LushnessLayer
+                    : m_terrainLayer;
                 changed = manager
-                    ? manager->PaintRegion(m_regionMask, m_regionSettings.strength, m_terrainLayer, invert,
+                    ? manager->PaintRegion(m_regionMask, m_regionSettings.strength, layer, invert,
                         TerrainBrushRules())
-                    : terrain->PaintRegion(m_regionMask, m_regionSettings.strength, m_terrainLayer, invert,
+                    : terrain->PaintRegion(m_regionMask, m_regionSettings.strength, layer, invert,
                         0.0, 0.0, TerrainBrushRules());
+            }
             else
             {
                 auto op = m_regionSettings;

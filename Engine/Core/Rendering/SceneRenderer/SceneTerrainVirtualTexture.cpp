@@ -114,6 +114,31 @@ void TerrainVirtualTexture::Record(Graphics::IGraphicsContext* context, Graphics
         sources.push_back({&draw, {bounds.minimum.x, bounds.minimum.z}, {bounds.maximum.x, bounds.maximum.z}});
     }
     if (sources.empty()) return;
+    // An edited layer material (its colour, roughness, lush tint) changes
+    // what every level holds: fill them all again.
+    // The distinct layer sets only, so chunks streaming in and out with the
+    // same materials change nothing.
+    {
+        const auto hash = [](uint64_t key, const void* data, size_t size) {
+            for (size_t i = 0; i < size; ++i) key = (key ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
+            return key;
+        };
+        std::vector<uint64_t> sets;
+        for (const auto& source : sources)
+        {
+            const auto& data = source.draw->objectData;
+            uint64_t set = hash(1469598103934665603ull, data.terrainLayerParams, sizeof(data.terrainLayerParams));
+            set = hash(set, data.terrainMacroColors, sizeof(data.terrainMacroColors));
+            if (std::find(sets.begin(), sets.end(), set) == sets.end()) sets.push_back(set);
+        }
+        std::sort(sets.begin(), sets.end());
+        const uint64_t key = hash(1469598103934665603ull, sets.data(), sets.size() * sizeof(uint64_t));
+        if (key != m_layerKey)
+        {
+            if (m_layerKey != 0) Invalidate();
+            m_layerKey = key;
+        }
+    }
 
     // Per level, the world texel rectangles the window gained.
     // clear: the rectangle held nothing valid (a strip the window gained);

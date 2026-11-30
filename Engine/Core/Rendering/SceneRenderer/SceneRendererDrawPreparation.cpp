@@ -19,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <glm/gtc/packing.hpp>
 
 namespace Engine::Rendering
 {
@@ -546,9 +547,18 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
     {
         const auto* material = materials[layer].get();
         const uint32_t bit = 1u << layer;
+        // x: roughness and normal scale as two halves; y: the lush tint
+        // (Material::PackTerrainLushTint), which needed the room (the record
+        // is full); Object.hlsl TerrainLayerRoughness / NormalScale / LushTint.
+        const uint32_t surface = glm::packHalf2x16(glm::vec2(
+            material ? material->roughnessFactor : 1.f, material ? material->normalScale : 1.f));
+        const uint32_t lush = Engine::Components::Material::PackTerrainLushTint(material);
+        float surfaceBits = 0.f, lushBits = 0.f;
+        std::memcpy(&surfaceBits, &surface, sizeof(surface));
+        std::memcpy(&lushBits, &lush, sizeof(lush));
         objectData.terrainLayerParams[layer] = {
-            material ? material->roughnessFactor : 1.f,
-            material ? material->normalScale : 1.f,
+            surfaceBits,
+            lushBits,
             material ? material->terrainHeightBlendStrength : 0.f,
             material ? material->terrainUvScale : 1.f };
         if (!material) continue;

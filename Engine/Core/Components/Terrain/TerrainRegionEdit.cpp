@@ -586,7 +586,7 @@ bool TerrainManager::PaintRegion(const TerrainRegionMask& mask, float strength, 
 {
     if (Owner && Owner->GetScene() && Owner->GetScene()->HasStarted()) return false;
     glm::dvec2 minimum, maximum;
-    if (!mask.Bounds(minimum, maximum) || layer < 0) return false;
+    if (!mask.Bounds(minimum, maximum) || (layer < 0 && layer != Terrain::LushnessLayer)) return false;
     const std::set<Cell> targets = LoadCellsForEdit(minimum.x, minimum.y, maximum.x, maximum.y);
     const double spanX = double(cellsX) * cellWidth, spanZ = double(cellsY) * cellDepth;
     std::set<Cell> changed;
@@ -595,7 +595,7 @@ bool TerrainManager::PaintRegion(const TerrainRegionMask& mask, float strength, 
         auto* terrain = GetLoadedCell(cell.first, cell.second);
         if (!terrain) continue;
         // Authored cells adopt the manager's paint detail, as with the brush.
-        if (paintResolution > 0 && !m_proceduralCells.count(cell) &&
+        if (layer != Terrain::LushnessLayer && paintResolution > 0 && !m_proceduralCells.count(cell) &&
             terrain->paintResolution != paintResolution)
             terrain->SetPaintResolution(paintResolution);
         const float originX = float(cell.first * spanX), originZ = float(cell.second * spanZ);

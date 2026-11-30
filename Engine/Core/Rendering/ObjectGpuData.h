@@ -81,7 +81,9 @@ struct ObjectGPUData
     glm::vec4 pmxEdgeColor { 0.f };
     glm::vec4 pmxParams { 0.f }; // edge width, sphere mode, toon source, edge enabled
     glm::uvec4 terrainMapMasks{ 0u }; // normal, roughness, height, reserved
-    glm::vec4 terrainLayerParams[6]{}; // roughness, normal scale, height blend, reserved
+    // x: roughness and normal scale (two halves), y: lush tint (RGB8, bit 24
+    // set; Material::PackTerrainLushTint), z: height blend, w: uv scale.
+    glm::vec4 terrainLayerParams[6]{};
     glm::vec4 terrainMacroColors[6]{}; // measured linear albedo averages
     glm::vec4 geometryFade{0.f, 1.f, 0.f, 0.f}; // dither interval, reserved, enabled
     glm::vec4 shadowCasterFade{0.f}; // range, fade width, shadow pass enabled, reserved

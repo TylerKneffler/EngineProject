@@ -81,6 +81,8 @@ Material::Material()
         "Terrain", false);
     RegisterField("terrainMacroColor", terrainMacroColor, "Terrain", false);
     RegisterField("terrainUvScale", terrainUvScale, "Terrain", false);
+    RegisterField("lushTint", lushTint, "Terrain", false);
+    RegisterField("lushStrength", lushStrength, "Terrain", false);
     RegisterField("heightMinSteps", heightMinSteps, "Height and Normal", false);
     RegisterField("heightMaxSteps", heightMaxSteps, "Height and Normal", false);
     RegisterField("baseColorUvSet", baseColorUvSet, "Texture Coordinates", false);
@@ -338,6 +340,8 @@ bool Material::LoadFromFile(const std::string& path)
             terrainHeightBlendStrength = root["terrainHeightBlendStrength"].AsFloat();
         terrainMacroColor = from3(root["terrainMacroColor"], terrainMacroColor);
         if (root.Has("terrainUvScale")) terrainUvScale = root["terrainUvScale"].AsFloat();
+        lushTint = from3(root["lushTint"], lushTint);
+        if (root.Has("lushStrength")) lushStrength = root["lushStrength"].AsFloat();
         if (root.Has("heightMinSteps")) heightMinSteps = root["heightMinSteps"].AsFloat();
         if (root.Has("heightMaxSteps")) heightMaxSteps = root["heightMaxSteps"].AsFloat();
         if (root.Has("occlusionStrength")) occlusionStrength = root["occlusionStrength"].AsFloat();
@@ -453,6 +457,9 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("terrainHeightBlendStrength", JsonValue(terrainHeightBlendStrength));
     root.Set("terrainMacroColor", J3(terrainMacroColor));
     if (terrainUvScale != 1.f) root.Set("terrainUvScale", JsonValue(terrainUvScale));
+    // Written when changed, so other materials save as before.
+    if (lushTint != glm::vec3(.72f, .92f, .55f)) root.Set("lushTint", J3(lushTint));
+    if (lushStrength != 1.f) root.Set("lushStrength", JsonValue(lushStrength));
     root.Set("heightMinSteps", JsonValue(heightMinSteps));
     root.Set("heightMaxSteps", JsonValue(heightMaxSteps));
     root.Set("occlusionStrength", JsonValue(occlusionStrength));
@@ -678,7 +685,7 @@ void Material::Validate()
 {
     // Public fields can change without configuration notifications. Keep this
     // normalized-input snapshot in sync with every clamp below.
-    const auto captureFloats=[&] { return std::array<float,31>{
+    const auto captureFloats=[&] { return std::array<float,35>{
         metallicFactor, roughnessFactor, subsurfaceWeight,
         subsurfaceRadius[0], subsurfaceRadius[1], subsurfaceRadius[2],
         subsurfaceColor[0], subsurfaceColor[1], subsurfaceColor[2],
@@ -688,7 +695,7 @@ void Material::Validate()
         terrainMacroColor[0], terrainMacroColor[1], terrainMacroColor[2],
         heightMinSteps, heightMaxSteps, occlusionStrength, parallaxShadowStrength,
         textureLod.nearDistance, textureLod.farDistance, textureLod.mipBias, textureLod.alphaMipBias,
-        terrainUvScale}; };
+        terrainUvScale, lushTint[0], lushTint[1], lushTint[2], lushStrength}; };
     const auto captureUvSets=[&] { return std::array<int,6>{baseColorUvSet,
         metallicRoughnessUvSet, normalUvSet, occlusionUvSet, emissiveUvSet, heightUvSet}; };
     if(m_validationCached && (specularModel=="BlinnPhong" || specularModel=="MetallicRoughness") &&
@@ -716,6 +723,8 @@ void Material::Validate()
     terrainMacroColor = glm::clamp(terrainMacroColor,
         glm::vec3(0.f), glm::vec3(1.f));
     terrainUvScale = std::clamp(terrainUvScale, 0.05f, 16.f);
+    lushTint = glm::clamp(lushTint, glm::vec3(0.f), glm::vec3(1.f));
+    lushStrength = std::clamp(lushStrength, 0.f, 1.f);
     heightMinSteps = std::clamp(heightMinSteps, 4.f, 64.f);
     heightMaxSteps = std::clamp(heightMaxSteps, heightMinSteps, 64.f);
     occlusionStrength = std::clamp(occlusionStrength, 0.f, 1.f);
@@ -735,6 +744,22 @@ void Material::Validate()
     m_validatedFloats=captureFloats();
     m_validatedUvSets=captureUvSets();
     m_validationCached=true;
+}
+
+uint32_t Material::PackTerrainLushTint(const Material* material)
+{
+    const glm::vec3 tint = material ? glm::clamp(material->lushTint, glm::vec3(0.f), glm::vec3(1.f))
+        : glm::vec3(.72f, .92f, .55f);
+    const float strength = material ? std::clamp(material->lushStrength, 0.f, 1.f) : 1.f;
+    const glm::vec3 full = glm::mix(glm::vec3(1.f), tint, strength);
+    const auto byte = [](float value) { return uint32_t(std::lround(value * 255.f)) & 255u; };
+    return byte(full.r) | (byte(full.g) << 8) | (byte(full.b) << 16) | (1u << 24);
+}
+
+glm::vec3 Material::TerrainLushTint(const Material* material)
+{
+    const uint32_t packed = PackTerrainLushTint(material);
+    return glm::vec3(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u)) / 255.f;
 }
 
 Material::JsonValue Material::Serialize() const

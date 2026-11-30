@@ -5,6 +5,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Materials/Material.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/TerrainSurfaceSample.h"
@@ -119,6 +120,76 @@ void TestPaintErase()
     // layer instead of leaving the sample empty.
     Require(terrain->ApplyBrush(2.f, 2.f, 1.5f, 1.f, Terrain::Brush::Paint, 0, false, options));
     Require(terrain->weights[(2 * 17 + 2) * 3 + 1] > .99f);
+}
+
+// Lushness paint (the Paint tool's Lushness target): raises and lowers
+// Terrain::lushness, leaves the layers alone, survives the scene, and each
+// layer's material sets the tint it gives (strength 0 opts out).
+void TestLushnessPaint()
+{
+    Engine::Scene::Scene scene;
+    auto* terrain = MakeTerrain(scene, 3);
+    const size_t center = 8 * 17 + 8;
+    const auto weightsBefore = terrain->weights;
+    Require(terrain->Serialize().Has("lushness") == false);
+    Terrain::BrushOptions options;
+    options.hardness = 1.f;
+    options.lushness = true;
+    Require(terrain->ApplyBrush(8.f, 8.f, 2.f, .4f, Terrain::Brush::Paint, -1, false, options));
+    Require(terrain->lushness.size() == terrain->heights.size());
+    Require(Near(terrain->lushness[center], .4f) && terrain->lushness[0] == 0.f);
+    Require(terrain->weights == weightsBefore);
+    Require(terrain->ApplyBrush(8.f, 8.f, 2.f, 1.f, Terrain::Brush::Paint, -1, false, options));
+    Require(Near(terrain->lushness[center], 1.f));   // capped at 1
+    // Saved with the scene once set; reloaded the same.
+    const auto json = terrain->Serialize();
+    Require(json.Has("lushness"));
+    Engine::Scene::Scene other;
+    auto* copy = other.AddObject("Copy")->AddComponent<Terrain>();
+    copy->Deserialize(json);
+    Require(copy->lushness == terrain->lushness);
+    // Shift lowers it.
+    options.erase = true;
+    Require(terrain->ApplyBrush(8.f, 8.f, 2.f, .25f, Terrain::Brush::Paint, -1, false, options));
+    Require(Near(terrain->lushness[center], .75f));
+    // The Select tool's Paint on lushness: the region's vertices, layers alone.
+    {
+        using Engine::Components::TerrainRegionMask;
+        Require(terrain->PaintRegion(TerrainRegionMask::Circle({3.0, 3.0}, 1.5f, 0.f), 1.f,
+            Terrain::LushnessLayer, false));
+        Require(Near(terrain->lushness[3 * 17 + 3], 1.f) && terrain->lushness[12 * 17 + 12] == 0.f);
+        Require(terrain->weights == weightsBefore);
+        Require(terrain->PaintRegion(TerrainRegionMask::Circle({3.0, 3.0}, 1.5f, 0.f), .5f,
+            Terrain::LushnessLayer, true));
+        Require(Near(terrain->lushness[3 * 17 + 3], .5f));
+    }
+    // The shipped preset brush (run from the repository root).
+    {
+        const char* lushBrush = "Engine/Core/Assets/TerrainData/Brushes/Lush valley floor (paint).brush";
+        if (std::filesystem::exists(lushBrush))
+        {
+            Engine::Brushes::BrushPreset preset;
+            std::string error;
+            Require(Engine::Brushes::LoadBrushPreset(lushBrush, preset, error));
+            Require(preset.terrain.tool == Engine::Brushes::BrushTool::Paint &&
+                preset.terrain.target == Engine::Brushes::BrushPaintTarget::Lushness);
+            Require(Near(preset.terrain.rules.maxHeight, 60.f) && Near(preset.terrain.rules.maxSlope, 15.f) &&
+                preset.terrain.rules.onLayers.size() == 2);
+        }
+    }
+    // Material tints: the default is today's (.72, .92, .55) at 8 bits;
+    // strength 0 is white (no tint); halfway is halfway.
+    using Engine::Components::Material;
+    const glm::vec3 standard = Material::TerrainLushTint(nullptr);
+    Require(Near(standard.r, 184.f / 255.f) && Near(standard.g, 235.f / 255.f) && Near(standard.b, 140.f / 255.f));
+    Material sand;
+    sand.lushStrength = 0.f;
+    Require(Material::TerrainLushTint(&sand) == glm::vec3(1.f));
+    Material half;
+    half.lushTint = glm::vec3(.5f);
+    half.lushStrength = .5f;
+    Require(Near(Material::TerrainLushTint(&half).r, 191.f / 255.f));
+    Require((Material::PackTerrainLushTint(&sand) >> 24) == 1u);
 }
 
 void TestManagerFlattenSeam()
@@ -598,6 +669,17 @@ void TestBrushPresetTerrain()
     Require(loaded.terrain.placement.assets.size() == 2 && loaded.terrain.placement.assets[0].asset == "Assets/a.prefab" &&
         Near(loaded.terrain.placement.assets[0].weight, 2.f) && Near(loaded.terrain.placement.assets[0].maxScale, 1.2f));
     Require(Near(loaded.terrain.placement.minSpacing, 1.5f));
+    Require(loaded.terrain.target == B::BrushPaintTarget::Layer);
+    // A Paint brush for lushness keeps its target.
+    {
+        B::BrushPreset lush;
+        lush.terrain.tool = B::BrushTool::Paint;
+        lush.terrain.target = B::BrushPaintTarget::Lushness;
+        Require(B::SaveBrushPreset(path, lush, error));
+        B::BrushPreset reread;
+        Require(B::LoadBrushPreset(path, reread, error));
+        Require(reread.terrain.tool == B::BrushTool::Paint && reread.terrain.target == B::BrushPaintTarget::Lushness);
+    }
     // A plain brush stays version 1, as the painting tools wrote it.
     B::BrushPreset plain;
     Require(B::SaveBrushPreset(path, plain, error));
@@ -1321,6 +1403,11 @@ void TestEditRoundTrip()
     Require(manager->EditRegion(TerrainRegionMask::Circle({16.0, 16.0}, 10.f, .5f), op));
     Require(cell->ApplyBrush(4.f, 4.f, 2.f, 1.5f, Terrain::Brush::Raise, 0));
     Require(cell->ApplyBrush(28.f, 28.f, 1.5f, 1.f, Terrain::Brush::Paint, 1));
+    // Hand-painted lushness (no layer) goes into the edit too (version 4).
+    Terrain::BrushOptions lushOptions;
+    lushOptions.hardness = 1.f;
+    lushOptions.lushness = true;
+    Require(cell->ApplyBrush(10.f, 22.f, 2.f, .6f, Terrain::Brush::Paint, -1, false, lushOptions));
     const auto json = manager->Serialize();
     const auto file = folder / "0_0.terrainedit";
     Require(std::filesystem::exists(file, error));
@@ -1339,6 +1426,14 @@ void TestEditRoundTrip()
         Require(restored->heights == cell->heights);
         Require(restored->weights == cell->weights);
         Require(restored->weights[(28 * 33 + 28) * 2 + 1] > .5f && restored->weights[(4 * 33 + 4) * 2] == 1.f);
+        Require(restored->lushness == cell->lushness);
+        Require(restored->lushness.size() == 33 * 33 && Near(restored->lushness[22 * 33 + 10], .6f) &&
+            restored->lushness[4 * 33 + 4] == 0.f);
+    }
+    {
+        TerrainHeightArchive::EditEntries lushEntries;
+        Require(TerrainHeightArchive::ReadEditEntries(file.string(), 32, 32, lushEntries) &&
+            !lushEntries.lushness.empty());
     }
     // Version 2: a height entry, no weights, two erosion entries (skipped).
     const auto legacy = folder / "legacy.terrainedit";
@@ -1896,6 +1991,7 @@ int main()
         TestFalloff();
         TestFlatten();
         TestPaintErase();
+        TestLushnessPaint();
         TestManagerFlattenSeam();
         TestStampBrush();
         TestBrushPresetTerrain();

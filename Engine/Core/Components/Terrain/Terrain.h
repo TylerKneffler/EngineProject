@@ -55,6 +55,9 @@ public:
         float flattenHeight = 0.f;
         // Paint only: remove the layer, handing its weight to the others.
         bool erase = false;
+        // Paint only: paint `lushness` (0..1 per vertex) instead of a layer
+        // (the layer is ignored); erase lowers it.
+        bool lushness = false;
         // A shaped brush (a stamp, TerrainBrushShape): its mask replaces the
         // round falloff for every brush, and Raise and Lower also scale by its
         // height map, so a stroke raises the stamp's high places fastest and
@@ -124,8 +127,11 @@ public:
     // Optional, one per vertex: how lush (darker, greener) the ground grows
     // there (the paint archive: wet valley floors under grass and forest, the
     // same tint the macro color map carries for distant ground).
-    // Vertex uvChannels1.w; Object.hlsl tints the terrain by it. Kept in the
-    // static cell cache; not serialized with the scene.
+    // Vertex uvChannels1.w; Object.hlsl tints the terrain by each layer's
+    // lush tint (Material::lushTint). Painted with the Paint tool's Lushness
+    // target (BrushOptions::lushness). Kept in the static cell cache and a
+    // procedural cell's .terrainedit; serialized with the scene when any is
+    // set.
     std::vector<float> lushness;
     // Paint detail, in weight samples per cell edge. 0 keeps paint on the
     // vertices. Otherwise paintWeights holds one weight per layer per sample
@@ -188,6 +194,8 @@ public:
     bool EditRegion(const TerrainRegionMask& mask, const TerrainRegionOperation& operation,
         bool realignObjects = false);
     // rules (optional): a brush's terrain rules, judged at each point.
+    // layer LushnessLayer paints `lushness` (per vertex) instead of a layer.
+    static constexpr int LushnessLayer = -2;
     bool PaintRegion(const TerrainRegionMask& mask, float strength, int layer, bool erase,
         double offsetX = 0.0, double offsetZ = 0.0,
         const Engine::Brushes::BrushRules* rules = nullptr,

@@ -349,6 +349,17 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                     "Paint, Place (the Objects tool), Foliage (the Paint tool painting foliage),\n"
                     "or Sculpt (Stamp when it has a relief).\n"
                     "The layer it paints or places into is chosen in the toolbar.");
+            if (terrain.tool == Engine::Brushes::BrushTool::Paint)
+            {
+                const char* targets[]{ "Toolbar layer", "Lushness" };
+                int target = int(terrain.target);
+                if (ui.Combo("Paints", &target, targets, 2))
+                { terrain.target = Engine::Brushes::BrushPaintTarget(target); changed = true; }
+                if (ui.IsItemHovered())
+                    ui.Tooltip("Toolbar layer: the layer chosen in the Paint tool's layer list.\n"
+                        "Lushness: how lush the ground grows (darker, greener by each layer's lush\n"
+                        "tint) whatever its layers; Shift lowers it. The brush's rules still apply.");
+            }
             // Relief: the heights Raise, Lower and Stamp build up.
             char relief[512]{};
             std::copy_n(preset.relief.mapPath.data(),

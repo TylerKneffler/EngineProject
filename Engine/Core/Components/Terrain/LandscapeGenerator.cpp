@@ -671,14 +671,15 @@ bool GenerateLandscape(const LandscapeGeneratorSettings& settings, const Landsca
             {
                 // Sculpts store absolute heights per vertex: each keeps its
                 // offset from the ground (the vertex grids are the same).
-                // Paint weights stay. Unreadable edits are left alone.
+                // Paint weights and lushness stay. Unreadable edits are left
+                // alone.
                 TerrainHeightArchive::EditEntries edits;
                 const auto* h = heightsOf(cell);
                 if (!h || !TerrainHeightArchive::ReadEditEntries(file, Cells, Cells, edits)) continue;
                 for (auto& [index, height] : edits.heights)
                     if (index < h->first.size()) height += h->second[index] - h->first[index];
                 std::string bytes;
-                Put(bytes, uint64_t(0x31544944454e5254ull)); Put(bytes, uint32_t(3));
+                Put(bytes, uint64_t(0x31544944454e5254ull)); Put(bytes, uint32_t(4));
                 Put(bytes, uint32_t(Cells)); Put(bytes, uint32_t(Cells)); Put(bytes, edits.layers);
                 Put(bytes, uint32_t(edits.heights.size())); Put(bytes, uint32_t(edits.weights.size()));
                 for (const auto& [index, height] : edits.heights) { Put(bytes, index); Put(bytes, height); }
@@ -687,6 +688,8 @@ bool GenerateLandscape(const LandscapeGeneratorSettings& settings, const Landsca
                     Put(bytes, index);
                     for (float weight : weights) Put(bytes, weight);
                 }
+                Put(bytes, uint32_t(edits.lushness.size()));
+                for (const auto& [index, value] : edits.lushness) { Put(bytes, index); Put(bytes, value); }
                 if (WriteFile(file + ".tmp", bytes) && Replace(file + ".tmp", file)) ++result.sculptsMoved;
             }
             else if (extension == ".volumeedit")

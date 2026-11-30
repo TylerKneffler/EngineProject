@@ -1486,6 +1486,16 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LushnessSurvey.cpp")
+    add_executable(LushnessSurvey EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/LushnessSurvey.cpp")
+    target_link_libraries(LushnessSurvey PRIVATE Engine)
+    target_include_directories(LushnessSurvey PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LushnessSurvey PRIVATE NOMINMAX)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshStampTests.cpp")
     enable_testing()
     add_executable(MeshStampTests EXCLUDE_FROM_ALL

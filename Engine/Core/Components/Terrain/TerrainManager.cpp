@@ -761,8 +761,9 @@ bool TerrainManager::SaveEdit(Cell cell, const Terrain& terrain) const
     if (!file) return false;
     const uint64_t magic = 0x31544944454e5254ull; // TRNEDIT1
     // 2 (2026-11-25): erosion entries (index, flow, deposition) after the
-    // weights; 3 (same day): none again, erosion no longer kept per vertex.
-    const uint32_t version = 3;
+    // weights; 3 (same day): none again, erosion no longer kept per vertex;
+    // 4 (2026-11-30): lushness entries (index, value) after the weights.
+    const uint32_t version = 4;
     const uint32_t x = static_cast<uint32_t>(terrain.cellsX);
     const uint32_t y = static_cast<uint32_t>(terrain.cellsY);
     const uint32_t layerCount = static_cast<uint32_t>(terrain.layers.size());
@@ -794,6 +795,16 @@ bool TerrainManager::SaveEdit(Cell cell, const Terrain& terrain) const
         for (size_t layer = 0; valid && layer < layerCount; ++layer)
             valid = WriteBinary(file, terrain.weights[i * layerCount + layer]);
     }
+    // Lushness painted over the baseline's (the paint archive's).
+    const auto lushAt = [](const Terrain& source, size_t i) {
+        return i < source.lushness.size() ? source.lushness[i] : 0.f;
+    };
+    uint32_t lushCount = 0;
+    for (size_t i = 0; i < terrain.heights.size(); ++i) lushCount += lushAt(terrain, i) != lushAt(baseline, i);
+    valid = valid && WriteBinary(file, lushCount);
+    for (uint32_t i = 0; valid && i < terrain.heights.size(); ++i)
+        if (lushAt(terrain, i) != lushAt(baseline, i))
+            valid = WriteBinary(file, i) && WriteBinary(file, lushAt(terrain, i));
     file.close();
     valid &= static_cast<bool>(file);
     bool committed = false;
@@ -822,7 +833,7 @@ static bool LoadEditFile(const std::string& path, Terrain& terrain)
     uint32_t version = 0, x = 0, y = 0, layerCount = 0;
     uint32_t heightCount = 0, weightCount = 0;
     if (!ReadBinary(file, magic) || magic != 0x31544944454e5254ull ||
-        !ReadBinary(file, version) || version < 1 || version > 3 ||
+        !ReadBinary(file, version) || version < 1 || version > 4 ||
         !ReadBinary(file, x) || x != static_cast<uint32_t>(terrain.cellsX) ||
         !ReadBinary(file, y) || y != static_cast<uint32_t>(terrain.cellsY) ||
         !ReadBinary(file, layerCount) || layerCount == 0 ||
@@ -859,10 +870,25 @@ static bool LoadEditFile(const std::string& path, Terrain& terrain)
         file.seekg(static_cast<std::streamoff>(erosionCount) * 12, std::ios::cur);
         if (!file) return false;
     }
+    auto lushness = terrain.lushness;
+    if (version >= 4)
+    {
+        uint32_t lushCount = 0;
+        if (!ReadBinary(file, lushCount) || lushCount > heights.size()) return false;
+        if (lushCount && lushness.size() != heights.size()) lushness.resize(heights.size(), 0.f);
+        for (uint32_t n = 0; n < lushCount; ++n)
+        {
+            uint32_t index = 0;
+            float value = 0.f;
+            if (!ReadBinary(file, index) || index >= heights.size() || !ReadBinary(file, value)) return false;
+            lushness[index] = std::clamp(value, 0.f, 1.f);
+        }
+    }
     char trailing = 0;
     if (file.read(&trailing, 1) || !file.eof()) return false;
     terrain.heights = std::move(heights);
     terrain.weights = std::move(weights);
+    terrain.lushness = std::move(lushness);
     terrain.Rebuild();
     return true;
 }
