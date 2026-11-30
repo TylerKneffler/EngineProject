@@ -129,15 +129,29 @@ struct BrushFoliage
 
 enum class BrushTool { Any = 0, Sculpt, Paint, Place, Foliage };
 
+// Volume terrain tools (Rock, Carve, Ledge, Detail, Mesh stamp): how finely
+// their edits are sampled near the camera, and the mesh a Mesh stamp brush
+// presses into the ground (TerrainVolumeEdit).
+struct BrushVolume
+{
+    int detail = 1;               // 1, 2 or 4 (VolumeTerrain::detailDistance)
+    std::string stampMesh;        // Assets-relative mesh (closed); empty: none
+    float stampScale = 1.f;       // the mesh's own size times this
+    float stampSink = 0.f;        // metres the mesh's origin sits below the ground
+    bool stampCarve = false;      // carve the mesh's shape out (else add it)
+    bool Any() const { return detail != 1 || !stampMesh.empty(); }
+};
+
 struct BrushTerrain
 {
     BrushTool tool = BrushTool::Any;
     BrushRules rules;
     BrushPlacement placement;
     BrushFoliage foliage;
+    BrushVolume volume;
     bool Any() const
     {
-        return tool != BrushTool::Any || rules.Any() || placement.Any() || foliage.Any();
+        return tool != BrushTool::Any || rules.Any() || placement.Any() || foliage.Any() || volume.Any();
     }
 };
 
@@ -161,7 +175,8 @@ struct BrushPreset
     BrushTerrain terrain;
 };
 // Version 1 holds the tip only; version 2 adds the optional <Relief>,
-// <Terrain> (with <Rules>, <Placement> and <Foliage>) elements. Both load.
+// <Terrain> (with <Rules>, <Placement>, <Foliage> and <Volume>) elements.
+// Both load.
 bool SaveBrushPreset(const std::filesystem::path& path,
     const BrushPreset& preset, std::string& error);
 bool LoadBrushPreset(const std::filesystem::path& path,

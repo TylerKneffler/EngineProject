@@ -130,6 +130,14 @@ public:
     // With fixedEdges the ring along the cell's faces keeps BorderLevel.
     float screenError = 0.f;
     float collisionDistance = 96.f;
+    // Detail (fromTerrain): within this many metres of the camera, a chunk
+    // that a volume edit with detail 2 or 4 reaches (TerrainVolumeEdit::detail;
+    // the brushes' Detail option, detail-only marks, stamped meshes) is
+    // sampled that many times finer than sampleSpacing, from the same density
+    // the volume is built from, and joins the chunks around it seamlessly
+    // (it owns the edges it shares with them), whatever their levels.
+    // 0: no detail.
+    float detailDistance = 48.f;
     // Collision only (TerrainManager: while distant terrain is on its
     // quadtree draws the cell): only level-0 chunks within collisionDistance are
     // meshed (kept to 1.5 x, as collision is), the rest not at all. Not
@@ -141,11 +149,17 @@ public:
     struct Key
     {
         int level = -1;   // -1: not drawn
+        // Detail factor (2 or 4) of a level-0 chunk sampled finer; 0: none.
+        int detail = 0;
+        // Neighbours' strides; a detail neighbour is -factor (finer than 1).
         std::array<int, 27> strides{};
         // The volumes of this cell and the cells around (seams read them).
         std::array<const void*, 9> cells{};
         bool operator==(const Key& other) const
-        { return level == other.level && strides == other.strides && cells == other.cells; }
+        {
+            return level == other.level && detail == other.detail && strides == other.strides &&
+                cells == other.cells;
+        }
         bool operator!=(const Key& other) const { return !(*this == other); }
     };
 
@@ -189,6 +203,8 @@ private:
         // levels at least the finer ones' (screenError); set once measured.
         std::array<float, 4> error{};
         bool errorReady = false;
+        // The finest detail (1, 2 or 4) of the edits reaching the chunk.
+        int detail = 1;
     };
     void ReleaseChunks();
     void InstallBuilt(Built& built, Engine::Graphics::IGraphicsProvider* provider);
@@ -219,6 +235,16 @@ private:
     // This volume's chunk at `world` (group chunk coordinates), or null.
     const Chunk* FindChunk(const glm::ivec3& world) const;
     int StrideAt(const glm::ivec3& world, const glm::dvec3& camera) const;
+    // The detail factor a chunk of this volume shows (0: none).
+    int DetailAt(const glm::ivec3& world, const glm::dvec3& camera) const;
+    // fromTerrain: the input the shown volume was built from (detail chunks
+    // sample its density), and the one being built.
+    std::shared_ptr<const TerrainVolumeInput> m_input, m_buildInput;
+    std::shared_ptr<const TerrainDensityField> m_density;
+    // Detail is asked for once this volume's chunks have swapped in: a new
+    // cell (or one rebuilt after an edit) shows at once, its detail chunks
+    // follow in a later step instead of holding up the swap.
+    bool m_detailAllowed = false;
     // The level whose spacing is a one-cell distant node's (-1: none), and
     // whether a chunk lies on the border with a cell that is not loaded.
     int BorderLevel() const;
