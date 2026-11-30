@@ -56,6 +56,15 @@ public:
         glm::vec3 normal{0.f, 1.f, 0.f};
         float yawDegrees = 0.f;
         float scale = 1.f;
+        // Per-axis factors on top of scale, in the prefab's own axes (x, y up,
+        // z): a unit box stretched to a building's width, height and depth.
+        // (1, 1, 1) for ordinary placements, and then not saved. Shading is
+        // exact for normals along the prefab's axes (boxes); other meshes'
+        // normals lean slightly under an uneven stretch, because instances
+        // transform normals by the placement matrix (Object.hlsl).
+        glm::vec3 stretch{1.f};
+        bool IsStretched() const { return stretch != glm::vec3(1.f); }
+        glm::vec3 AxisScale() const { return scale * stretch; }
     };
 
     TerrainObjectLayer();
@@ -129,6 +138,19 @@ public:
     // their last detail level) beyond the loaded cells. Off for small things
     // that only matter near (a forest edge's shrubs, under the far trees).
     bool farObjects = true;
+    // Editor: a one-axis scale drag on a placement's handle stretches it
+    // along that axis (Placement::stretch; building boxes). Off, the drag
+    // scales the placement evenly, as trees and rocks want. Saved only when on.
+    bool allowStretch = false;
+    // Collider streaming (play only). 0: every placement's prefab colliders
+    // are made with the batches, as before. Otherwise placements are grouped
+    // into squares of this size (m, layer-local x/z) and only the squares
+    // within colliderCellRadius of the game camera's square have enabled
+    // colliders (1: its square and the eight around it). Colliders of squares
+    // the camera left are disabled (their bodies leave the physics world) and
+    // removed once the camera is two squares further away. Saved only when on.
+    float colliderCellSize = 0.f;
+    int colliderCellRadius = 1;
     float screenLod1Pixels = 300.f, screenLod2Pixels = 80.f;
     float screenLodHysteresis = .1f;
     float shadowDistance = 8.f;
@@ -216,8 +238,12 @@ public:
     static glm::quat SurfaceRotation(const glm::vec3& normal,
         float yawDegrees);
     glm::mat4 PlacementTransform(const Placement& placement) const;
-    // Placement data only: scene preparation drives it (no frame update).
-    bool RequiresUpdate() const override { return false; }
+    // Placement data only: scene preparation drives it. The frame update
+    // runs only for collider streaming (colliderCellSize > 0).
+    bool RequiresUpdate() const override { return colliderCellSize > 0.f; }
+    void Update() override;
+    // Collider objects that exist now and how many are enabled (streaming).
+    size_t GetStreamedColliderCount(size_t* enabled = nullptr) const;
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     void InstallPrepared(TerrainObjectLayer&& source);
@@ -249,6 +275,27 @@ private:
     struct PrefabSourceWatch;
     static PrefabSourceWatch& GetPrefabSourceWatch();
     std::shared_ptr<PrefabInstances> m_prefabInstances;
+    // Collider streaming: per placement asset, its prefab's colliders (local
+    // matrix in the prefab, serialized collider and body), captured when the
+    // batches are built; the placements of each square; the squares that have
+    // collider objects.
+    struct ColliderTemplate
+    {
+        glm::mat4 local{1.f};
+        JsonValue collider, body;
+    };
+    std::map<std::string, std::vector<ColliderTemplate>> m_colliderTemplates;
+    uint64_t m_colliderTemplatesRevision = 1;
+    struct ColliderCell { std::vector<uint64_t> objects; bool enabled = false; };
+    std::map<std::pair<int,int>, ColliderCell> m_colliderCells;
+    std::map<std::pair<int,int>, std::vector<uint32_t>> m_colliderIndex;
+    uint64_t m_colliderIndexRevision = UINT64_MAX, m_colliderIndexTemplates = 0;
+    const Placement* m_colliderIndexData = nullptr;
+    size_t m_colliderIndexCount = 0;
+    float m_colliderIndexCellSize = 0.f;
+    std::pair<int,int> m_colliderCentre{-0x7fffffff, -0x7fffffff};
+    int m_colliderRadius = -1;
+    void ClearColliderCells();
     uint64_t m_prefabCheckedRevision=UINT64_MAX;
     const Placement* m_prefabCheckedData=nullptr;
     size_t m_prefabCheckedCount=0;

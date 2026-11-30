@@ -27,8 +27,8 @@ namespace Engine::Scene { class Scene; }
 //    is enabled;
 //  * the prefab holds only Mesh, Material, PrimitiveObjectCollider and fixed
 //    ("Static") RigidBody components, and no blended (transparent) material;
-//  * its world transform is a rotation, a uniform positive scale and a
-//    translation;
+//  * its world transform is a rotation, a positive scale per axis (an uneven
+//    one becomes the placement's stretch) and a translation;
 //  * no component elsewhere in the scene refers to it by name.
 // Static objects that are not geometry (lights, cameras, terrain, emitters)
 // simply stay scene objects; that is not a problem and is not reported.
