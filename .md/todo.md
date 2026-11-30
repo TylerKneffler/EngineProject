@@ -196,35 +196,42 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     never reaches its edges; harmless under a TerrainManager with loaded neighbours.
   - Mesh stamps need closed meshes; a 3 cm lip (manhole lid) is below 0.25 m sampling and shows only as a
     soft rim.
-- [ ] **10c. Full-detail roads everywhere (plan, 2026-11-30):** the whole island is play area, so every
-  street gets a carved roadbed with a curb step at full detail near the player. Detail is view-dependent
-  (only chunks within the detail distance are fine), so the per-frame cost is the same anywhere on the
-  island; what scales is the stored edits (a few dozen short `.volumeedit` lines per 128 m cell) and how fast
-  detail chunks must be made while moving. Target: the game runs on a stronger machine than the development
-  PC, so budgets below are for that machine; the dev PC only has to stay usable for editing.
-  1. **Road brush option:** a Road mode on the volume tools (and a brush Volume section option): stroke along
-     a street to lay a roadbed carve: turned boxes or capsules along the stroke, width (roadbed), depth (curb
-     height, ~15 cm), corner radius, blend, detail 4x. Shift erases (removes the road edits under the
-     stroke). Saved as ordinary volume edits, so hand-painted and generated roads are the same data and
-     editable after.
-  2. **Road generator:** the same edits for every street from NYC street centrelines (roadbed width from
-     `streetwidth`, intersections as overlapping carves, corner radii at the curb lines), run as a tool
-     (renamed `generate_*.py` so the editor's generator runner lists it), plus terrain trails on the same
-     centrelines for per-pixel asphalt shading.
-  3. **Faster detail meshing:** visit only cells near the surface instead of every fine cell (now 0.8-1.6 s
-     a 4x chunk). Needed for driving: at 12-15 m/s the camera crosses a 32 m chunk every ~2.5 s, needing
-     4-5 new detail chunks in that time (~0.5 s each across the worker jobs).
-  4. **Distant terrain hand-over:** with the far quadtree on, a loaded cell with detail near the camera draws
-     its own chunks (the quadtree leaves out a cell whose volume shows), so detail shows in the normal
-     TerrainManager setup (10b).
-  5. **Ahead and speed-aware detail:** make detail chunks toward where the camera is heading first; at
-     driving speed use 2x or hold detail until it slows, so curbs never pop in late.
-  6. **City cell spacing:** city TerrainManager cells at 1 m volume spacing (4x detail = 0.25 m: a curb reads
-     as a bevelled step); an 8x option (0.125 m, close to a real curb) once meshing is faster.
-  7. **Curb placements where it counts:** keep the curb box placements (stage 3) on hero streets and gameplay
-     areas for a crisp 15 cm edge on top of the carved step.
-  Near-camera budget at 4x within 48 m: about 9-16 detail chunks, 0.4-0.7 million triangles, colliders
-  from the same chunks (the curb step is walkable everywhere).
+- [ ] **10c. Roads everywhere as stitched mesh stamps (plan, 2026-11-30, replaces the carve plan):** the
+  whole island is play area. Roads, sidewalks, curbs, plazas, slabs and manholes are stamps that bring
+  their own authored mesh (few triangles, exact curbs, own material and UVs), and the volume terrain makes
+  way for them and joins their edges into one continuous surface. Detail sampling (10a) stays for organic
+  shapes (rubble, craters, collapsed streets, cliffs). Target: the game runs on a stronger machine than the
+  development PC; the dev PC only has to stay usable for editing.
+  Why not carving at 4x detail: surface nets meshes uniformly, so a flat 32 m road chunk at 4x is ~45,000
+  triangles where an authored road piece needs a few hundred; a 15 cm curb still rounds over 0.25-0.5 m.
+  1. **Stamp asset:** render mesh, collision mesh, the border found from the mesh's open edges, a
+     transition band width (metres the stitch ramps over), and the signed distance baked from the mesh
+     (TerrainMeshDistance) so the density, distant levels, picking and placement follow the stamp roughly
+     where its mesh is not drawn.
+  2. **Stamp placements:** in a terrain object layer, reusing instancing, per-axis stretch (a straight road
+     piece stretches along its length), streaming and collider streaming; view distance per layer.
+  3. **Cut and stitch** (in chunk meshing, within the stamp's view distance, any level including detail):
+     clip the terrain's triangles exactly along the stamp's footprint (its outline seen from above, plus the
+     band), giving a chain of edge points on the terrain surface; triangulate the band between that chain
+     and the stamp's placed border (a zipper strip), ramping from the terrain's height and slope to the
+     stamp's edge with normals blended across it; the band and the cut terrain go into the chunk's collider,
+     the stamp keeps its own. Each chunk stitches the part of the outline inside it; both chunks of a shared
+     face compute the same crossing points, so bands meet exactly. Beyond the view distance the stamp mesh
+     fades and the uncut terrain (shaped by the density) shows.
+  4. **Merged footprints:** touching stamps (road pieces end to end, an intersection meeting straights) are
+     joined into one outline (2D polygon union, e.g. Clipper2, a free library) and only the outer edge is
+     stitched; modular pieces have matching shared edges.
+  5. **Road kit, brush and generator:** straight, corner, intersection and end pieces (sidewalk, curb,
+     roadbed); a Road brush option (volume tools and the brush Volume section) lays them along a stroke and
+     erases them with Shift; a generator places them for every street from the NYC centrelines (roadbed
+     width from `streetwidth`), named `generate_*.py` for the editor's generator runner. Terrain trails
+     along the same centrelines keep grass and placements off and shade worn edges.
+  6. **Grass and paint:** grass and placements keep off stamp footprints (overgrowth allowed back on purpose).
+  Limits: footprints are outlines seen from above, so only stamps without overhangs stitch (roads, slabs,
+  plazas, rail beds); cliffs and overhangs stay volume edits.
+  Still needed from 10b for the rest of the terrain near the player: faster detail meshing (only cells near
+  the surface; driving needs ~0.5 s a chunk), the distant-terrain hand-over, and simplifying detail chunks
+  (error-limited edge collapse, chunk-face vertices fixed) so flat detail ground also stays low in triangles.
 - [ ] **11. Landmarks:** hand-modelled hero buildings for the top 20-50 icons (Empire State, Chrysler,
   Flatiron, One WTC, Grand Central and the like), using LOD2 roofs and LiDAR; the other landmark lots use
   their kit with special pieces.
