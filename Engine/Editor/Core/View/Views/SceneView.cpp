@@ -568,6 +568,22 @@ void SceneView::SelectTerrainBrush(const std::string& path, bool applySettings)
     const auto& brush = m_terrainBrushPreset;
     m_terrainHardness = brush.hardness;
     m_terrainFalloff = brush.falloff;
+    if (brush.terrain.volume.Any())
+    {
+        const auto& volume = brush.terrain.volume;
+        m_volumeDetail = volume.detail;
+        if (!volume.stampMesh.empty())
+        {
+            m_volumeStampMesh = volume.stampMesh;
+            m_volumeStampScale = volume.stampScale;
+            m_volumeStampSink = volume.stampSink;
+            m_volumeStampCarve = volume.stampCarve;
+            m_terrainBrush = kMeshStampTool;
+            return;
+        }
+        if (!VolumeTerrainTool()) m_terrainBrush = kRockTool;
+        return;
+    }
     m_terrainShapeYawDegrees = brush.rotation;
     if (brush.relief.Present()) m_terrainStampBacked = brush.relief.backed;
     using Engine::Brushes::BrushTool;
@@ -773,7 +789,8 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
         return;
     }
     const char* modes[] = {"Raise", "Lower", "Smooth", "Flatten", "Paint", "Objects",
-        "Erode", "Weather", "Noise", "Terrace", "Select", "Stamp", "Rock", "Carve", "Ledge"};
+        "Erode", "Weather", "Noise", "Terrace", "Select", "Stamp", "Rock", "Carve", "Ledge", "Detail",
+        "Mesh stamp"};
     if (next(112.f))
     {
         ImGui::SetNextItemWidth(112.f);
@@ -792,8 +809,10 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 "stamp's shape out of the ground and stops at it (Shift lowers).\n"
                 "Rock / Carve: sculpt the volume along the stroke (overhangs, arches,\n"
                 "caves); Shift swaps them. Ledge: level to the height where the stroke\n"
-                "began, cutting above and filling below. These need a Terrain Manager\n"
-                "and are kept as volume edits (undo restores them).");
+                "began, cutting above and filling below. Detail: mark the stroke's area\n"
+                "for finer sampling without changing the ground. Mesh stamp: press the\n"
+                "chosen mesh into the ground at the click (Shift carves it). These need a\n"
+                "Terrain Manager and are kept as volume edits (undo restores them).");
     }
     const bool selectTool = m_terrainBrush == kSelectTool;
     // Objects and Select's "Place objects": the brush and the object layer.
@@ -801,11 +820,59 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
         (selectTool && m_regionOperation == kRegionPlace);
     if (ShapedTerrainTool() || (selectTool && m_regionOperation == kRegionPlace)) DrawTerrainShapeToolbar(next);
     if (selectTool) DrawTerrainRegionToolbar(next);
-    if (!selectTool && next(120.f))
+    if (!selectTool && m_terrainBrush != kMeshStampTool && next(120.f))
     {
         ImGui::SetNextItemWidth(120.f);
         ImGui::DragFloat("##TerrainRadius", &m_terrainRadius,
             .05f, .05f, 100.f, "Radius %.1f");
+    }
+    if (VolumeTerrainTool() && next(96.f))
+    {
+        const char* details[] = {"Detail 1x", "Detail 2x", "Detail 4x"};
+        int detail = m_volumeDetail >= 4 ? 2 : m_volumeDetail >= 2 ? 1 : 0;
+        ImGui::SetNextItemWidth(96.f);
+        if (ImGui::Combo("##VolumeDetail", &detail, details, IM_ARRAYSIZE(details))) m_volumeDetail = 1 << detail;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Near the camera, terrain these edits reach is sampled this much finer (the\n"
+                "Terrain Manager's volume detail distance), so small, sharp shapes keep their form.");
+        if (m_terrainBrush == kDetailTool && m_volumeDetail < 2) m_volumeDetail = 2;
+    }
+    if (m_terrainBrush == kMeshStampTool)
+    {
+        if (next(200.f))
+        {
+            char mesh[512]{};
+            std::copy_n(m_volumeStampMesh.data(), std::min(m_volumeStampMesh.size(), sizeof(mesh) - 1), mesh);
+            ImGui::SetNextItemWidth(200.f);
+            if (ImGui::InputTextWithHint("##StampMesh", "Drop a closed mesh", mesh, sizeof(mesh)))
+                m_volumeStampMesh = mesh;
+            if (ImGui::BeginDragDropTarget())
+            {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
+                {
+                    const auto* data = static_cast<const char*>(payload->Data);
+                    size_t length = 0;
+                    while (length < size_t(payload->DataSize) && data[length]) ++length;
+                    m_volumeStampMesh.assign(data, length);
+                }
+                ImGui::EndDragDropTarget();
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The mesh the click presses into the ground (a closed mesh, Assets/...).");
+        }
+        if (next(110.f))
+        {
+            ImGui::SetNextItemWidth(110.f);
+            ImGui::DragFloat("##StampScale", &m_volumeStampScale, .01f, .01f, 1000.f, "Scale %.2f");
+        }
+        if (next(110.f))
+        {
+            ImGui::SetNextItemWidth(110.f);
+            ImGui::DragFloat("##StampSink", &m_volumeStampSink, .01f, -100.f, 100.f, "Sink %.2f m");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("How far the mesh's origin sits below the clicked ground.");
+        }
+        if (next(70.f)) ImGui::Checkbox("Carve##StampCarve", &m_volumeStampCarve);
     }
     const bool placing = m_terrainBrush == kObjectBrush && TerrainBrushPlaces();
     if ((m_terrainBrush != kObjectBrush || placing) && !selectTool && !VolumeTerrainTool() && next(135.f))
@@ -1540,7 +1607,10 @@ void SceneView::DrawPanel(IEditorUi& ui)
         {
             const glm::dvec3 local = SceneTerrainTools::ToLocal(terrainTarget, hit);
             const bool ledge = m_terrainBrush == kLedgeTool;
-            const bool carve = !ledge && ((m_terrainBrush == kCarveTool) != invert);
+            const bool detailOnly = m_terrainBrush == kDetailTool;
+            const bool stamp = m_terrainBrush == kMeshStampTool;
+            const bool carve = !ledge && (stamp ? m_volumeStampCarve != invert
+                : (m_terrainBrush == kCarveTool) != invert);
             drawRing(local, m_terrainHardness, ledge ? IM_COL32(150, 150, 255, 230)
                 : carve ? IM_COL32(255, 120, 70, 230) : IM_COL32(200, 160, 110, 230));
             if (input.leftDown)
@@ -1555,7 +1625,27 @@ void SceneView::DrawPanel(IEditorUi& ui)
                     m_volumeLedgeHeight = static_cast<float>(local.y);
                 }
                 const double across = glm::length(glm::dvec2(local.x - m_volumeLast.x, local.z - m_volumeLast.z));
-                if (first || across >= std::max(.33 * radius, .25))
+                if (stamp)
+                {
+                    // One mesh per click, at the hit point less the sink,
+                    // turned with the brush's rotation.
+                    using Edit = Engine::Components::TerrainVolumeEdit;
+                    if (first && !m_volumeStampMesh.empty())
+                    {
+                        Edit edit;
+                        edit.shape = Edit::Shape::Mesh;
+                        edit.meshPath = m_volumeStampMesh;
+                        edit.subtract = carve;
+                        edit.a = {float(local.x), float(local.y) - m_volumeStampSink, float(local.z)};
+                        edit.b = glm::vec3(std::max(m_volumeStampScale, .01f));
+                        edit.yaw = m_terrainShapeYawDegrees;
+                        edit.blend = .02f + .3f * (1.f - std::clamp(m_terrainHardness, 0.f, 1.f));
+                        edit.detail = m_volumeDetail;
+                        if (edit.ResolveMesh())
+                            m_terrainEditActive = manager->AddVolumeEdit(edit, true) || m_terrainEditActive;
+                    }
+                }
+                else if (first || across >= std::max(.33 * radius, .25))
                 {
                     using Edit = Engine::Components::TerrainVolumeEdit;
                     const float blend = .5f + radius * .6f * (1.f - std::clamp(m_terrainHardness, 0.f, 1.f));
@@ -1573,6 +1663,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                         fill.subtract = false;
                         fill.a.y = m_volumeLedgeHeight - radius * .5f;
                         fill.b.y = radius * .5f;
+                        cut.detail = fill.detail = m_volumeDetail;
                         changed = manager->AddVolumeEdit(cut, true);
                         changed = manager->AddVolumeEdit(fill, true) || changed;
                     }
@@ -1585,7 +1676,10 @@ void SceneView::DrawPanel(IEditorUi& ui)
                         edit.b = glm::vec3(local);
                         edit.radius = radius;
                         edit.blend = blend;
-                        changed = manager->AddVolumeEdit(edit, true);
+                        edit.detail = m_volumeDetail;
+                        edit.detailOnly = detailOnly;
+                        if (detailOnly) edit.detail = std::max(edit.detail, 2);
+                        changed = manager->AddVolumeEdit(edit, !detailOnly);
                     }
                     m_volumeLast = local;
                     m_terrainEditActive = m_terrainEditActive || changed;

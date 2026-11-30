@@ -334,6 +334,7 @@ uint64_t TerrainManager::HashCellObjects(const Engine::Core::Object& cellObject)
                 placement.normal.x, placement.normal.y, placement.normal.z,
                 placement.yawDegrees, placement.scale};
             mix(p, sizeof(p));
+            if (placement.IsStretched()) mix(&placement.stretch, sizeof(placement.stretch));
         }
     }
     return hash;

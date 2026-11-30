@@ -110,6 +110,10 @@ public:
     // Where loaded cells' volumes drop a level (every 2nd, 4th, 8th sample),
     // in metres from the camera to each chunk (VolumeTerrain lod1-3Distance).
     float volumeLod1Distance = 64.f;
+    // Loaded cells sample volume edits with detail 2 or 4 that much finer
+    // within this distance (VolumeTerrain::detailDistance; 0 off). Shown
+    // where cells draw their own chunks (distant terrain off).
+    float volumeDetailDistance = 48.f;
     float volumeLod2Distance = 128.f;
     float volumeLod3Distance = 256.f;
     // Shape-driven terrain detail (VolumeTerrain::screenError for loaded
