@@ -1,0 +1,688 @@
+#include "Core/Components/Terrain/TerrainMeshStamp.h"
+
+#include "Core/Components/Terrain/TerrainVolumeBuild.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <tuple>
+#include <unordered_map>
+
+namespace Engine::Components
+{
+namespace
+{
+float Cross2(const glm::vec2& a, const glm::vec2& b) { return a.x * b.y - a.y * b.x; }
+
+float SignedArea(const std::vector<glm::vec2>& points)
+{
+    float area = 0.f;
+    for (size_t i = 0; i < points.size(); ++i)
+        area += Cross2(points[i], points[(i + 1) % points.size()]);
+    return .5f * area;
+}
+
+std::vector<glm::vec2> Flat(const std::vector<glm::vec3>& points)
+{
+    std::vector<glm::vec2> flat;
+    flat.reserve(points.size());
+    for (const auto& p : points) flat.emplace_back(p.x, p.z);
+    return flat;
+}
+
+// Convex hull (x, z), counter-clockwise (Andrew's monotone chain).
+std::vector<size_t> Hull(const std::vector<glm::vec3>& points)
+{
+    std::vector<size_t> order(points.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return points[a].x < points[b].x || (points[a].x == points[b].x && points[a].z < points[b].z); });
+    if (order.size() < 3) return order;
+    const auto turn = [&](size_t o, size_t a, size_t b) {
+        return Cross2(glm::vec2(points[a].x - points[o].x, points[a].z - points[o].z),
+            glm::vec2(points[b].x - points[o].x, points[b].z - points[o].z)); };
+    std::vector<size_t> hull(2 * order.size());
+    size_t k = 0;
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        while (k >= 2 && turn(hull[k - 2], hull[k - 1], order[i]) <= 0.f) --k;
+        hull[k++] = order[i];
+    }
+    for (size_t i = order.size() - 1, lower = k + 1; i-- > 0;)
+    {
+        while (k >= lower && turn(hull[k - 2], hull[k - 1], order[i]) <= 0.f) --k;
+        hull[k++] = order[i];
+    }
+    hull.resize(k > 1 ? k - 1 : k);
+    return hull;
+}
+
+using Vertex = Mesh::Vertex;
+constexpr size_t VertexFloats = sizeof(Vertex) / sizeof(float);
+static_assert(sizeof(Vertex) % sizeof(float) == 0, "terrain vertices are all floats");
+
+Vertex Lerp(const Vertex& a, const Vertex& b, float t)
+{
+    Vertex result = a;
+    const auto* fa = reinterpret_cast<const float*>(&a);
+    const auto* fb = reinterpret_cast<const float*>(&b);
+    auto* fr = reinterpret_cast<float*>(&result);
+    for (size_t i = 0; i < VertexFloats; ++i) fr[i] = fa[i] + (fb[i] - fa[i]) * t;
+    glm::vec3 normal(result.normal[0], result.normal[1], result.normal[2]);
+    const float length = glm::length(normal);
+    if (length > 1e-6f) normal /= length;
+    else normal = glm::vec3(0.f, 1.f, 0.f);
+    result.normal[0] = normal.x; result.normal[1] = normal.y; result.normal[2] = normal.z;
+    return result;
+}
+
+glm::vec3 Position(const Vertex& v) { return {v.pos[0], v.pos[1], v.pos[2]}; }
+glm::vec2 Flat(const Vertex& v) { return {v.pos[0], v.pos[2]}; }
+
+bool PositionLess(const Vertex& a, const Vertex& b)
+{
+    return std::tie(a.pos[0], a.pos[1], a.pos[2]) < std::tie(b.pos[0], b.pos[1], b.pos[2]);
+}
+
+bool InsidePolygon(const std::vector<glm::vec2>& polygon, const glm::vec2& p)
+{
+    bool inside = false;
+    for (size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++)
+    {
+        const glm::vec2& a = polygon[i], & b = polygon[j];
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
+            inside = !inside;
+    }
+    return inside;
+}
+
+// Points of a terrain triangle being cut: the original edge a point lies on
+// (its two original vertices), so a split of any part of that edge is
+// computed from the whole edge, the same way in the chunk across it.
+struct EdgeOf
+{
+    uint32_t a = UINT32_MAX, b = UINT32_MAX;   // UINT32_MAX: inside the triangle
+};
+}
+
+std::shared_ptr<TerrainStampShape> TerrainStampShape::FromTriangles(const std::vector<glm::vec3>& positions)
+{
+    const size_t count = positions.size() / 3;
+    if (!count) return nullptr;
+    auto shape = std::make_shared<TerrainStampShape>();
+    shape->minimum = glm::vec3(1e30f);
+    shape->maximum = glm::vec3(-1e30f);
+    for (const auto& p : positions)
+    {
+        shape->minimum = glm::min(shape->minimum, p);
+        shape->maximum = glm::max(shape->maximum, p);
+    }
+    const float extent = glm::length(shape->maximum - shape->minimum);
+    if (!(extent > 0.f) || !std::isfinite(extent)) return nullptr;
+    // Weld by position (imported meshes split vertices along hard edges).
+    const float quantum = std::max(extent * 1e-6f, 1e-5f);
+    std::map<std::tuple<long long, long long, long long>, uint32_t> weld;
+    std::vector<glm::vec3> welded;
+    std::vector<uint32_t> corner(count * 3);
+    for (size_t i = 0; i < count * 3; ++i)
+    {
+        const glm::vec3& p = positions[i];
+        const auto key = std::make_tuple(std::llround(p.x / quantum), std::llround(p.y / quantum),
+            std::llround(p.z / quantum));
+        auto [found, added] = weld.emplace(key, uint32_t(welded.size()));
+        if (added) welded.push_back(p);
+        corner[i] = found->second;
+    }
+    // Open edges: used by one triangle (either way round).
+    std::map<std::pair<uint32_t, uint32_t>, int> uses;
+    for (size_t t = 0; t < count; ++t)
+        for (int k = 0; k < 3; ++k)
+        {
+            const uint32_t a = corner[t * 3 + k], b = corner[t * 3 + (k + 1) % 3];
+            if (a == b) continue;
+            ++uses[{std::min(a, b), std::max(a, b)}];
+        }
+    std::unordered_multimap<uint32_t, uint32_t> next;   // open edges, as the triangles run
+    for (size_t t = 0; t < count; ++t)
+        for (int k = 0; k < 3; ++k)
+        {
+            const uint32_t a = corner[t * 3 + k], b = corner[t * 3 + (k + 1) % 3];
+            if (a != b && uses[{std::min(a, b), std::max(a, b)}] == 1) next.emplace(a, b);
+        }
+    // Chain them into loops; keep the one with the largest area seen from above.
+    std::vector<uint32_t> best;
+    float bestArea = 0.f;
+    while (!next.empty())
+    {
+        auto start = next.begin();
+        std::vector<uint32_t> loop{start->first};
+        uint32_t at = start->second;
+        next.erase(start);
+        while (at != loop.front() && loop.size() <= welded.size())
+        {
+            loop.push_back(at);
+            const auto found = next.find(at);
+            if (found == next.end()) { loop.clear(); break; }   // not closed
+            at = found->second;
+            next.erase(found);
+        }
+        if (loop.size() < 3) continue;
+        std::vector<glm::vec3> points;
+        for (uint32_t i : loop) points.push_back(welded[i]);
+        const float area = std::abs(SignedArea(Flat(points)));
+        if (area > bestArea) { bestArea = area; best = std::move(loop); }
+    }
+    const float minimumArea = 1e-4f * std::max(extent * extent, 1e-6f);
+    if (bestArea > minimumArea)
+    {
+        shape->open = true;
+        for (uint32_t i : best) shape->border.push_back(welded[i]);
+    }
+    else
+    {
+        // Closed: the outline seen from above.
+        for (size_t i : Hull(welded)) shape->border.push_back(glm::vec3(welded[i].x, shape->minimum.y, welded[i].z));
+        if (shape->border.size() < 3 || std::abs(SignedArea(Flat(shape->border))) <= minimumArea) return nullptr;
+    }
+    // Counter-clockwise in (x, z), without repeated points. Points above one
+    // another stay (the border running down a curb's face): seen from above
+    // that part has no length, and the strip closes it with one triangle.
+    if (SignedArea(Flat(shape->border)) < 0.f) std::reverse(shape->border.begin(), shape->border.end());
+    for (size_t i = 0; i < shape->border.size() && shape->border.size() > 3;)
+    {
+        const size_t j = (i + 1) % shape->border.size();
+        if (glm::length(shape->border[i] - shape->border[j]) < quantum)
+            shape->border.erase(shape->border.begin() + std::ptrdiff_t(j));
+        else ++i;
+    }
+    return shape;
+}
+
+std::shared_ptr<const TerrainStampShape> TerrainStampShape::Get(const std::string& meshPath)
+{
+    if (meshPath.empty()) return nullptr;
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const TerrainStampShape>> cache;
+    const std::string key = Mesh::ResolveFilePath(meshPath);
+    {
+        std::lock_guard lock(mutex);
+        if (const auto found = cache.find(key); found != cache.end()) return found->second;
+    }
+    std::shared_ptr<const TerrainStampShape> shape;
+    try
+    {
+        Mesh mesh;
+        mesh.LoadFromFile(meshPath);
+        const auto& vertices = mesh.GetVertices();
+        const auto& indices = mesh.GetIndices();
+        std::vector<glm::vec3> positions;
+        const auto add = [&](size_t i) {
+            if (i < vertices.size()) positions.emplace_back(vertices[i].pos[0], vertices[i].pos[1], vertices[i].pos[2]);
+        };
+        if (!indices.empty())
+        {
+            for (size_t i = 0; i + 2 < indices.size(); i += 3)
+                if (indices[i] < vertices.size() && indices[i + 1] < vertices.size() && indices[i + 2] < vertices.size())
+                    for (int k = 0; k < 3; ++k) add(indices[i + k]);
+        }
+        else
+            for (size_t i = 0; i < vertices.size() / 3 * 3; ++i) add(i);
+        shape = FromTriangles(positions);
+        if (!shape) std::fprintf(stderr, "[TerrainMeshStamp] %s: no border found\n", meshPath.c_str());
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr, "[TerrainMeshStamp] mesh %s: %s\n", meshPath.c_str(), error.what());
+    }
+    std::lock_guard lock(mutex);
+    return cache.emplace(key, shape).first->second;
+}
+
+glm::vec3 TerrainStampEulerRadians(const TerrainVolumeEdit& edit)
+{
+    return glm::vec3(0.f, glm::radians(edit.yaw), 0.f);
+}
+
+bool PlaceTerrainStamp(const TerrainVolumeEdit& edit, TerrainStampCut& cut)
+{
+    if (edit.shape != TerrainVolumeEdit::Shape::Mesh || !edit.stitch || !edit.stampShape) return false;
+    const TerrainStampShape& shape = *edit.stampShape;
+    if (shape.border.size() < 3) return false;
+    // The same frame as the mesh edit's density (TerrainVolumeBuild.cpp
+    // MeshWorld) and the drawn object (Euler y): turned yaw about y, scaled.
+    const float angle = glm::radians(edit.yaw), c = std::cos(angle), s = std::sin(angle);
+    const glm::vec3 scale = edit.b;
+    const auto place = [&](const glm::vec3& local) {
+        const glm::vec3 scaled = local * scale;
+        return edit.a + glm::vec3(c * scaled.x + s * scaled.z, scaled.y, -s * scaled.x + c * scaled.z);
+    };
+    cut = {};
+    cut.flat = !shape.open;
+    for (const auto& point : shape.border) cut.inner.push_back(place(point));
+    // A mirroring scale turns the loop round.
+    if (SignedArea(Flat(cut.inner)) < 0.f) std::reverse(cut.inner.begin(), cut.inner.end());
+    // Grown by the band: each point along the mitre of its two edges'
+    // outward normals (counter-clockwise: (dz, -dx)).
+    // At least 2 cm: where the border runs straight down (a curb's face at a
+    // piece's end) the strip closes it with a triangle from a terrain vertex
+    // beside it, which needs the footprint a little outside the border.
+    const float band = std::max(edit.band, .02f);
+    const size_t n = cut.inner.size();
+    cut.outer.resize(n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const glm::vec2 p(cut.inner[i].x, cut.inner[i].z);
+        // The nearest points before and after with another x, z (a curb's
+        // vertical step has none), so points above one another grow alike.
+        const auto flatAt = [&](size_t k) { return glm::vec2(cut.inner[k % n].x, cut.inner[k % n].z); };
+        glm::vec2 previous = p, following = p;
+        for (size_t k = 1; k < n && glm::length(previous - p) <= 1e-6f; ++k) previous = flatAt(i + n - k);
+        for (size_t k = 1; k < n && glm::length(following - p) <= 1e-6f; ++k) following = flatAt(i + k);
+        const auto outward = [](glm::vec2 d) {
+            const float length = glm::length(d);
+            return length > 1e-9f ? glm::vec2(d.y, -d.x) / length : glm::vec2(0.f);
+        };
+        const glm::vec2 n0 = outward(p - previous), n1 = outward(following - p);
+        glm::vec2 mitre = n0 + n1;
+        const float length = glm::length(mitre);
+        mitre = length > 1e-6f ? mitre / length : n0;
+        const float along = std::max(glm::dot(mitre, n0), .25f);   // sharp corners: at most 4 x band
+        cut.outer[i] = p + mitre * (band / along);
+    }
+    cut.low = glm::vec2(1e30f);
+    cut.high = glm::vec2(-1e30f);
+    for (const auto& p : cut.outer) { cut.low = glm::min(cut.low, p); cut.high = glm::max(cut.high, p); }
+    float yLow = 1e30f, yHigh = -1e30f;
+    for (int corner = 0; corner < 8; ++corner)
+    {
+        const glm::vec3 local((corner & 1) ? shape.maximum.x : shape.minimum.x,
+            (corner & 2) ? shape.maximum.y : shape.minimum.y, (corner & 4) ? shape.maximum.z : shape.minimum.z);
+        const float y = place(local).y;
+        yLow = std::min(yLow, y); yHigh = std::max(yHigh, y);
+    }
+    const float margin = std::max(band, 2.f) + 2.f;
+    cut.yLow = yLow - margin;
+    cut.yHigh = yHigh + margin;
+    return true;
+}
+
+bool StitchTerrainStamps(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
+    const std::vector<TerrainStampCut>& cuts, std::vector<uint32_t>* touched)
+{
+    constexpr float Eps = 1e-4f;   // metres: a point this close to a line lies on it
+    // Every stamp's footprint points, one list: point g starts footprint
+    // edge g, which ends at Next(g) of the same stamp. All stamps are cut in
+    // one pass, so overlapping footprints act as their union: terrain inside
+    // any of them goes, and strips run only along the union's outline.
+    std::vector<size_t> cutOf, base;
+    for (size_t c = 0; c < cuts.size(); ++c)
+    {
+        base.push_back(cutOf.size());
+        if (cuts[c].outer.size() >= 3) cutOf.insert(cutOf.end(), cuts[c].outer.size(), c);
+    }
+    const size_t points = cutOf.size();
+    if (!points) return false;
+    const auto local = [&](size_t g) { return g - base[cutOf[g]]; };
+    const auto Next = [&](size_t g) {
+        const size_t c = cutOf[g];
+        return base[c] + (local(g) + 1) % cuts[c].outer.size();
+    };
+    const auto outerAt = [&](size_t g) { return cuts[cutOf[g]].outer[local(g)]; };
+    // Each footprint edge's line: start, unit direction, length.
+    std::vector<glm::vec2> origin(points), direction(points);
+    std::vector<float> length(points);
+    for (size_t g = 0; g < points; ++g)
+    {
+        origin[g] = outerAt(g);
+        const glm::vec2 d = outerAt(Next(g)) - origin[g];
+        length[g] = glm::length(d);
+        direction[g] = length[g] > 1e-9f ? d / length[g] : glm::vec2(1.f, 0.f);
+    }
+    const auto side = [&](size_t g, const glm::vec2& p) { return Cross2(direction[g], p - origin[g]); };
+    const auto along = [&](size_t g, const glm::vec2& p) {
+        return glm::dot(p - origin[g], direction[g]) / std::max(length[g], 1e-9f); };
+    // Split points, shared by the pieces and triangles that meet there.
+    std::map<std::tuple<uint32_t, uint32_t, size_t>, uint32_t> splits;
+    // Strip points on a stamp's border, by terrain vertex and border point
+    // (kind 0) or border edge (kind 1).
+    std::map<std::tuple<uint32_t, int, size_t>, uint32_t> stampSide;
+    // Terrain vertices made at footprint corners (the fan centres).
+    std::vector<uint32_t> cornerVertex(points, UINT32_MAX);
+    std::unordered_map<uint32_t, EdgeOf> edgeOf;   // split points: the original edge under them
+    std::vector<uint32_t> output;
+    output.reserve(indices.size() + 64);
+    bool cutAny = false;
+    std::vector<size_t> active, candidates;
+    // Where each strip ends at a terrain vertex: its footprint edge and its
+    // point on the border (stamps meeting: the gap between their strips).
+    struct StripEnd { size_t g; uint32_t q; };
+    std::unordered_map<uint32_t, std::vector<StripEnd>> stripEnds;
+    const auto add = [&](const Vertex& v) {
+        vertices.push_back(v);
+        const uint32_t index = uint32_t(vertices.size() - 1);
+        if (touched) touched->push_back(index);
+        return index;
+    };
+    // The strip's point on the stamp's border across from terrain vertex v
+    // on footprint edge g (s along it); at either end, the border point
+    // itself, shared with the edge on the other side.
+    const auto across = [&](uint32_t v, size_t g, float s) -> uint32_t {
+        const TerrainStampCut& cut = cuts[cutOf[g]];
+        const size_t h = Next(g), e = local(g), f = local(h);
+        s = std::clamp(s, 0.f, 1.f);
+        const bool start = s <= 1e-5f, end = s >= 1.f - 1e-5f;
+        const auto key = start ? std::make_tuple(v, 0, g) : end ? std::make_tuple(v, 0, h) : std::make_tuple(v, 1, g);
+        if (const auto found = stampSide.find(key); found != stampSide.end()) return found->second;
+        // The terrain vertex moved onto the border, its normal kept: the
+        // strip shades and is painted as the ground it continues (a border
+        // normal at a curb's foot leans 45 degrees, which the slope paint
+        // read as rock).
+        Vertex q = vertices[v];
+        glm::vec3 position = start ? cut.inner[e] : end ? cut.inner[f]
+            : cut.inner[e] + (cut.inner[f] - cut.inner[e]) * s;
+        if (cut.flat) position.y = q.pos[1];
+        q.pos[0] = position.x; q.pos[1] = position.y; q.pos[2] = position.z;
+        const uint32_t index = add(q);
+        stampSide.emplace(key, index);
+        return index;
+    };
+    const auto insideAny = [&](const glm::vec2& p) {
+        for (size_t c : active)
+            if (InsidePolygon(cuts[c].outer, p)) return true;
+        return false;
+    };
+    for (size_t t = 0; t + 2 < indices.size(); t += 3)
+    {
+        const uint32_t i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2];
+        const glm::vec2 a = Flat(vertices[i0]), b = Flat(vertices[i1]), c = Flat(vertices[i2]);
+        const glm::vec2 low = glm::min(a, glm::min(b, c)), high = glm::max(a, glm::max(b, c));
+        const float centreY = (vertices[i0].pos[1] + vertices[i1].pos[1] + vertices[i2].pos[1]) / 3.f;
+        const auto keep = [&] { output.insert(output.end(), {i0, i1, i2}); };
+        // The stamps that may cut it.
+        active.clear();
+        for (size_t k = 0; k < cuts.size(); ++k)
+        {
+            const TerrainStampCut& cut = cuts[k];
+            if (cut.outer.size() < 3 || high.x < cut.low.x || high.y < cut.low.y || low.x > cut.high.x ||
+                low.y > cut.high.y || centreY < cut.yLow || centreY > cut.yHigh) continue;
+            active.push_back(k);
+        }
+        if (active.empty()) { keep(); continue; }
+        const auto removeWhole = [&] {
+            cutAny = true;
+            if (touched) touched->insert(touched->end(), {i0, i1, i2});
+        };
+        // Footprint edges whose segment may cross the triangle.
+        candidates.clear();
+        for (size_t k : active)
+            for (size_t g = base[k]; g < base[k] + cuts[k].outer.size(); ++g)
+            {
+                if (length[g] <= 1e-6f) continue;   // the border runs straight down here
+                const glm::vec2 p = origin[g], q = outerAt(Next(g));
+                if (std::max(p.x, q.x) < low.x - Eps || std::min(p.x, q.x) > high.x + Eps ||
+                    std::max(p.y, q.y) < low.y - Eps || std::min(p.y, q.y) > high.y + Eps) continue;
+                const float sa = side(g, a), sb = side(g, b), sc = side(g, c);
+                if ((sa > Eps && sb > Eps && sc > Eps) || (sa < -Eps && sb < -Eps && sc < -Eps)) continue;
+                candidates.push_back(g);
+            }
+        if (candidates.empty())
+        {
+            // Wholly inside or outside.
+            if (insideAny((a + b + c) / 3.f)) removeWhole();
+            else keep();
+            continue;
+        }
+        const auto corner = [&](uint32_t v) { return v == i0 || v == i1 || v == i2; };
+        // Which original edge a piece edge lies on ({-1, -1}: inside the triangle).
+        const auto edgeFor = [&](uint32_t x, uint32_t y) -> std::pair<uint32_t, uint32_t> {
+            const auto on = [&](uint32_t v) -> EdgeOf {
+                const auto found = edgeOf.find(v);
+                return found != edgeOf.end() ? found->second : EdgeOf{};
+            };
+            if (corner(x) && corner(y)) return {x, y};
+            if (corner(x)) { const EdgeOf ey = on(y); if (ey.a == x || ey.b == x) return {ey.a, ey.b}; }
+            else if (corner(y)) { const EdgeOf ex = on(x); if (ex.a == y || ex.b == y) return {ex.a, ex.b}; }
+            else
+            {
+                const EdgeOf ex = on(x), ey = on(y);
+                if (ex.a != UINT32_MAX && ex.a == ey.a && ex.b == ey.b) return {ex.a, ex.b};
+            }
+            return {UINT32_MAX, UINT32_MAX};
+        };
+        // The point where line g crosses segment x-y: on an original edge,
+        // from that whole edge in a fixed order (so the triangle across, in
+        // this chunk or the next, computes the same point).
+        const auto split = [&](uint32_t x, uint32_t y, size_t g) -> uint32_t {
+            auto [ea, eb] = edgeFor(x, y);
+            const bool onEdge = ea != UINT32_MAX;
+            if (!onEdge) { ea = x; eb = y; }
+            if (PositionLess(vertices[eb], vertices[ea])) std::swap(ea, eb);
+            const auto key = std::make_tuple(std::min(ea, eb), std::max(ea, eb), g);
+            if (const auto found = splits.find(key); found != splits.end()) return found->second;
+            const float sa = side(g, Flat(vertices[ea])), sb = side(g, Flat(vertices[eb]));
+            const float s = std::clamp(sa / (sa - sb), 0.f, 1.f);
+            const uint32_t index = add(Lerp(vertices[ea], vertices[eb], s));
+            edgeOf.emplace(index, onEdge ? EdgeOf{ea, eb} : EdgeOf{});
+            splits.emplace(key, index);
+            return index;
+        };
+        std::vector<std::vector<uint32_t>> pieces{{i0, i1, i2}}, next;
+        // Footprint corners inside the triangle become vertices first (a fan
+        // around each), so every footprint edge then crosses each piece from
+        // side to side or not at all: the triangle is only split where a
+        // footprint really runs, and an edge it shares with another triangle
+        // is split at the same points in both.
+        const glm::vec2 ab = b - a, ac = c - a;
+        const float area = Cross2(ab, ac);
+        if (std::abs(area) > 1e-10f)
+            for (size_t k : active)
+                for (size_t g = base[k]; g < base[k] + cuts[k].outer.size(); ++g)
+                {
+                    const glm::vec2 p = origin[g];
+                    const float wb = Cross2(p - a, ac) / area, wc = Cross2(ab, p - a) / area, wa = 1.f - wb - wc;
+                    // Strictly inside (a corner on an edge is reached by the
+                    // splits of its two footprint edges).
+                    const float margin = Eps / std::max(glm::length(ab) + glm::length(ac), 1e-6f);
+                    if (wa <= margin || wb <= margin || wc <= margin) continue;
+                    for (size_t m = 0; m < pieces.size(); ++m)
+                    {
+                        const auto& piece = pieces[m];
+                        bool inside = true;
+                        for (size_t j = 0; j < piece.size() && inside; ++j)
+                            inside = Cross2(Flat(vertices[piece[(j + 1) % piece.size()]]) - Flat(vertices[piece[j]]),
+                                p - Flat(vertices[piece[j]])) * area > 0.f;
+                        if (!inside) continue;
+                        Vertex v{};
+                        auto* fv = reinterpret_cast<float*>(&v);
+                        const float* f0 = reinterpret_cast<const float*>(&vertices[i0]);
+                        const float* f1 = reinterpret_cast<const float*>(&vertices[i1]);
+                        const float* f2 = reinterpret_cast<const float*>(&vertices[i2]);
+                        for (size_t f = 0; f < VertexFloats; ++f) fv[f] = wa * f0[f] + wb * f1[f] + wc * f2[f];
+                        v.pos[0] = p.x; v.pos[2] = p.y;
+                        const uint32_t centre = add(Lerp(v, v, 0.f));   // normal renormalized
+                        cornerVertex[g] = centre;
+                        const std::vector<uint32_t> old = piece;
+                        pieces.erase(pieces.begin() + std::ptrdiff_t(m));
+                        for (size_t j = 0; j < old.size(); ++j)
+                            pieces.push_back({centre, old[j], old[(j + 1) % old.size()]});
+                        break;
+                    }
+                }
+        // Then split along each footprint edge where it crosses a piece.
+        for (size_t g : candidates)
+        {
+            next.clear();
+            for (const auto& piece : pieces)
+            {
+                std::vector<float> sides(piece.size());
+                bool left = false, right = false;
+                for (size_t k = 0; k < piece.size(); ++k)
+                {
+                    sides[k] = side(g, Flat(vertices[piece[k]]));
+                    left = left || sides[k] > Eps;
+                    right = right || sides[k] < -Eps;
+                }
+                if (!left || !right) { next.push_back(piece); continue; }
+                // Where the line crosses the piece, along the segment: past
+                // either end, the segment does not cut this piece.
+                float t0 = 1e30f, t1 = -1e30f;
+                for (size_t k = 0; k < piece.size(); ++k)
+                {
+                    const size_t m = (k + 1) % piece.size();
+                    const glm::vec2 pk = Flat(vertices[piece[k]]), pm = Flat(vertices[piece[m]]);
+                    if (std::abs(sides[k]) <= Eps) { t0 = std::min(t0, along(g, pk)); t1 = std::max(t1, along(g, pk)); }
+                    if ((sides[k] > Eps && sides[m] < -Eps) || (sides[k] < -Eps && sides[m] > Eps))
+                    {
+                        const glm::vec2 x = pk + (pm - pk) * (sides[k] / (sides[k] - sides[m]));
+                        t0 = std::min(t0, along(g, x)); t1 = std::max(t1, along(g, x));
+                    }
+                }
+                const float slack = Eps / std::max(length[g], 1e-6f);
+                if (std::min(t1, 1.f) - std::max(t0, 0.f) <= slack) { next.push_back(piece); continue; }
+                std::vector<uint32_t> l, r;
+                for (size_t k = 0; k < piece.size(); ++k)
+                {
+                    const size_t m = (k + 1) % piece.size();
+                    if (sides[k] >= -Eps) l.push_back(piece[k]);
+                    if (sides[k] <= Eps) r.push_back(piece[k]);
+                    if ((sides[k] > Eps && sides[m] < -Eps) || (sides[k] < -Eps && sides[m] > Eps))
+                    {
+                        const uint32_t at = split(piece[k], piece[m], g);
+                        l.push_back(at);
+                        r.push_back(at);
+                    }
+                }
+                if (l.size() >= 3) next.push_back(std::move(l));
+                if (r.size() >= 3) next.push_back(std::move(r));
+            }
+            pieces.swap(next);
+        }
+        if (pieces.size() == 1 && pieces[0].size() == 3 && corner(pieces[0][0]) && corner(pieces[0][1]) &&
+            corner(pieces[0][2]))
+        {
+            // Not cut after all (the lines passed by).
+            if (insideAny((a + b + c) / 3.f)) removeWhole();
+            else keep();
+            continue;
+        }
+        removeWhole();
+        // Keep what lies outside every footprint, and lay the strip along
+        // every kept edge that lies on one.
+        for (const auto& piece : pieces)
+        {
+            glm::vec2 centre(0.f);
+            for (uint32_t v : piece) centre += Flat(vertices[v]);
+            centre /= float(piece.size());
+            if (insideAny(centre)) continue;
+            for (size_t k = 1; k + 1 < piece.size(); ++k)
+            {
+                const glm::vec3 p0 = Position(vertices[piece[0]]), p1 = Position(vertices[piece[k]]),
+                    p2 = Position(vertices[piece[k + 1]]);
+                if (glm::length(glm::cross(p1 - p0, p2 - p0)) < 1e-10f) continue;
+                output.insert(output.end(), {piece[0], piece[k], piece[k + 1]});
+            }
+            for (size_t k = 0; k < piece.size(); ++k)
+            {
+                const uint32_t x = piece[k], y = piece[(k + 1) % piece.size()];
+                const glm::vec2 px = Flat(vertices[x]), py = Flat(vertices[y]);
+                for (size_t g : candidates)
+                {
+                    if (std::abs(side(g, px)) > Eps || std::abs(side(g, py)) > Eps) continue;
+                    const float tx = along(g, px), ty = along(g, py);
+                    const float mid = .5f * (tx + ty);
+                    if (mid <= 0.f || mid >= 1.f || std::abs(tx - ty) * length[g] < 1e-6f) continue;
+                    const uint32_t qx = across(x, g, tx), qy = across(y, g, ty);
+                    // The piece runs x -> y; the strip, across the edge, y -> x.
+                    const glm::vec3 vx = Position(vertices[x]), vy = Position(vertices[y]);
+                    const glm::vec3 wx = Position(vertices[qx]), wy = Position(vertices[qy]);
+                    if (glm::length(glm::cross(vx - vy, wx - vy)) > 1e-10f) output.insert(output.end(), {y, x, qx});
+                    if (glm::length(glm::cross(wx - vy, wy - vy)) > 1e-10f) output.insert(output.end(), {y, qx, qy});
+                    stripEnds[x].push_back({g, qx});
+                    stripEnds[y].push_back({g, qy});
+                    break;
+                }
+            }
+        }
+    }
+    if (!cutAny) return false;
+    // Where a border runs straight down (footprint edges of no length), the
+    // strips on either side end at its top and its foot over one terrain
+    // vertex, the footprint corner: one triangle closes it, where that
+    // corner is part of the kept ground (not inside another footprint).
+    std::unordered_map<uint32_t, bool> kept;
+    for (uint32_t v : cornerVertex)
+        if (v != UINT32_MAX) kept[v] = false;
+    for (uint32_t v : output)
+        if (const auto found = kept.find(v); found != kept.end()) found->second = true;
+    for (size_t g = 0; g < points; ++g)
+    {
+        if (length[g] > 1e-6f || cuts[cutOf[g]].flat) continue;
+        uint32_t corner = UINT32_MAX;
+        const size_t first = base[cutOf[g]], last = first + cuts[cutOf[g]].outer.size();
+        for (size_t k = first; k < last && corner == UINT32_MAX; ++k)   // made at this point or one above it
+            if (glm::length(origin[k] - origin[g]) <= 1e-6f) corner = cornerVertex[k];
+        if (corner == UINT32_MAX || !kept[corner]) continue;
+        const uint32_t top = across(corner, g, 0.f), foot = across(corner, Next(g), 0.f);
+        const glm::vec3 p = Position(vertices[corner]), q = Position(vertices[top]), r = Position(vertices[foot]);
+        if (glm::length(glm::cross(q - p, r - p)) > 1e-10f) output.insert(output.end(), {corner, top, foot});
+    }
+    // Overlapping stamps: where the outline turns from one footprint to the
+    // other, the strips end at one terrain vertex but on two borders, with
+    // the ground between them cut away. Closed from that vertex to both
+    // border points and the point where the two borders cross (when they
+    // cross near it), facing up. (Modular pieces meant to join belong in one
+    // outline instead: todo.md City 10c step 4.)
+    const auto upward = [&](uint32_t p, uint32_t q, uint32_t r) {
+        const glm::vec3 a = Position(vertices[p]), b = Position(vertices[q]), c = Position(vertices[r]);
+        const glm::vec3 n = glm::cross(b - a, c - a);
+        if (glm::length(n) <= 1e-10f) return;
+        if (n.y >= 0.f) output.insert(output.end(), {p, q, r});
+        else output.insert(output.end(), {p, r, q});
+    };
+    for (const auto& [x, ends] : stripEnds)
+    {
+        const StripEnd* first = nullptr, * second = nullptr;
+        for (size_t i = 0; i < ends.size() && !second; ++i)
+            for (size_t j = i + 1; j < ends.size() && !second; ++j)
+                if (cutOf[ends[i].g] != cutOf[ends[j].g]) { first = &ends[i]; second = &ends[j]; }
+        if (!second) continue;
+        const glm::vec3 px = Position(vertices[x]), qa = Position(vertices[first->q]), qb = Position(vertices[second->q]);
+        // The two border edges under the strip ends, and where they cross.
+        const auto borderEdge = [&](size_t g, glm::vec3& from, glm::vec3& to) {
+            const TerrainStampCut& cut = cuts[cutOf[g]];
+            from = cut.inner[local(g)];
+            to = cut.inner[local(Next(g))];
+        };
+        glm::vec3 a0, a1, b0, b1;
+        borderEdge(first->g, a0, a1);
+        borderEdge(second->g, b0, b1);
+        const glm::vec2 da(a1.x - a0.x, a1.z - a0.z), db(b1.x - b0.x, b1.z - b0.z);
+        const float denominator = Cross2(da, db);
+        uint32_t cross = UINT32_MAX;
+        if (std::abs(denominator) > 1e-9f)
+        {
+            const glm::vec2 offset(b0.x - a0.x, b0.z - a0.z);
+            const float ta = Cross2(offset, db) / denominator, tb = Cross2(offset, da) / denominator;
+            const glm::vec3 onA = a0 + (a1 - a0) * ta, onB = b0 + (b1 - b0) * tb;
+            const float reach = 3.f * std::max(glm::length(glm::vec2(qa.x - px.x, qa.z - px.z)),
+                glm::length(glm::vec2(qb.x - px.x, qb.z - px.z)));
+            if (glm::length(glm::vec2(onA.x - px.x, onA.z - px.z)) <= reach)
+            {
+                Vertex z = vertices[x];
+                z.pos[0] = onA.x; z.pos[1] = .5f * (onA.y + onB.y); z.pos[2] = onA.z;
+                cross = add(z);
+            }
+        }
+        if (cross != UINT32_MAX)
+        {
+            upward(x, first->q, cross);
+            upward(x, cross, second->q);
+        }
+        else upward(x, first->q, second->q);
+    }
+    indices.swap(output);
+    return true;
+}
+}

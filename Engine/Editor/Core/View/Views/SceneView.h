@@ -186,8 +186,9 @@ private:
     static constexpr int kCarveTool = 13;
     static constexpr int kLedgeTool = 14;
     // Detail marks the stroke's area for finer volume sampling and leaves the
-    // ground alone (a road's edges, a carved trail); Mesh stamp presses a
-    // closed mesh into the ground at the click, as rock or carved (Shift).
+    // ground alone (a road's edges, a carved trail); Mesh stamp places a
+    // mesh at the click, merged into the ground (drawn as itself, the terrain
+    // cut around it) or pressed in as rock or carved (Shift).
     static constexpr int kDetailTool = 15;
     static constexpr int kMeshStampTool = 16;
     bool VolumeTerrainTool() const { return m_terrainBrush >= kRockTool && m_terrainBrush <= kMeshStampTool; }
@@ -198,6 +199,9 @@ private:
     float m_volumeStampScale = 1.f;
     float m_volumeStampSink = 0.f;
     bool m_volumeStampCarve = false;
+    bool m_volumeStampMerge = true;     // TerrainVolumeEdit::stitch
+    float m_volumeStampBand = 1.f;
+    std::string m_volumeStampMaterial;
     bool m_volumeStroke = false;
     glm::dvec3 m_volumeLast{0.0};
     float m_volumeLedgeHeight = 0.f;

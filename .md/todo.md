@@ -339,6 +339,30 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
      width from `streetwidth`), named `generate_*.py` for the editor's generator runner. Terrain trails
      along the same centrelines keep grass and placements off and shade worn edges.
   6. **Grass and paint:** grass and placements keep off stamp footprints (overgrowth allowed back on purpose).
+  - [x] **Merged mesh stamps (2026-11-30): steps 1 and 3, most of 4, the brush part of 5.**
+    `TerrainVolumeEdit::stitch` / `band` / `materialPath` (`.volumeedit` `stitch B material "path"`, scene
+    JSON entries 14-15); `TerrainMeshStamp.h/.cpp`: border from the mesh's largest open-edge loop (a closed
+    mesh: its convex outline, strip at the terrain's height), kept where it runs straight down (curb faces
+    at a piece's end; one triangle closes each); footprint = border mitred out by the band (at least 2 cm).
+    Every chunk mesh (all levels, detail chunks too) is cut in one pass by all stamps reaching it, only along
+    the parts of footprint edges that cross it (footprint corners become fan vertices first), so chunks and
+    triangles sharing an edge split it at the same points; strips run from the cut to the border, taking the
+    terrain vertex's normal (the stamp's leaned at curbs and painted rock); overlapping footprints act as
+    their union, and the gap where two stamps' strips meet is fanned closed. Cut and strip vertices do not
+    geomorph. Open meshes leave the density alone. `VolumeTerrain` draws each stamp its cell owns as a
+    runtime object (its mesh, its material or the `.material` beside the mesh, a static mesh collider).
+    Editor: Mesh stamp tool Merge / Band options, brush Volume section Merge into terrain / Join band /
+    Stamp material. Checked: `.local/tests/MeshStampTests.cpp` (one closed, upward sheet across two chunks;
+    nothing left inside a border; strips cover the whole border incl. curb steps; crossing pieces leave no
+    hole; file round trip) and captures of `.local/stitch/stitch_test.scene` (two 12 m curb pieces raised
+    0.3 m, from `MeshStampTests --write-road`).
+  - [ ] Not yet: placements as a terrain object layer with streaming (step 2: stamps are volume edits, so each
+    is one object); modular pieces joined by a true outline union (crossing pieces are patched, not exact);
+    stamps under the distant quadtree (with distant terrain on, the cell's chunks are collision-only, so
+    stamps draw over uncut ground there); the stroke-laid Road brush and street generator (5); grass and
+    placements off footprints (6, grass grows under an open-mesh road); the footprint cuts everything within
+    a few metres of the stamp's height, walls included (a piece's band reaching a cliff foot cuts a hole).
+    Editor round trip (place, undo, save, reload) not yet tried by hand.
   Limits: footprints are outlines seen from above, so only stamps without overhangs stitch (roads, slabs,
   plazas, rail beds); cliffs and overhangs stay volume edits.
   Still needed from 10b for the rest of the terrain near the player: faster detail meshing (only cells near

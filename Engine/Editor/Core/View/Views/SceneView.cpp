@@ -578,6 +578,9 @@ void SceneView::SelectTerrainBrush(const std::string& path, bool applySettings)
             m_volumeStampScale = volume.stampScale;
             m_volumeStampSink = volume.stampSink;
             m_volumeStampCarve = volume.stampCarve;
+            m_volumeStampMerge = volume.stampMerge;
+            m_volumeStampBand = volume.stampBand;
+            m_volumeStampMaterial = volume.stampMaterial;
             m_terrainBrush = kMeshStampTool;
             return;
         }
@@ -810,8 +813,9 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 "Rock / Carve: sculpt the volume along the stroke (overhangs, arches,\n"
                 "caves); Shift swaps them. Ledge: level to the height where the stroke\n"
                 "began, cutting above and filling below. Detail: mark the stroke's area\n"
-                "for finer sampling without changing the ground. Mesh stamp: press the\n"
-                "chosen mesh into the ground at the click (Shift carves it). These need a\n"
+                "for finer sampling without changing the ground. Mesh stamp: place the\n"
+                "chosen mesh at the click, merged into the ground (Merge) or pressed in\n"
+                "as rock (Shift carves it). These need a\n"
                 "Terrain Manager and are kept as volume edits (undo restores them).");
     }
     const bool selectTool = m_terrainBrush == kSelectTool;
@@ -844,7 +848,7 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
             char mesh[512]{};
             std::copy_n(m_volumeStampMesh.data(), std::min(m_volumeStampMesh.size(), sizeof(mesh) - 1), mesh);
             ImGui::SetNextItemWidth(200.f);
-            if (ImGui::InputTextWithHint("##StampMesh", "Drop a closed mesh", mesh, sizeof(mesh)))
+            if (ImGui::InputTextWithHint("##StampMesh", "Drop a mesh", mesh, sizeof(mesh)))
                 m_volumeStampMesh = mesh;
             if (ImGui::BeginDragDropTarget())
             {
@@ -858,7 +862,8 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 ImGui::EndDragDropTarget();
             }
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("The mesh the click presses into the ground (a closed mesh, Assets/...).");
+                ImGui::SetTooltip("The mesh the click places (Assets/...). Merged: any mesh without overhangs\n"
+                    "(a road piece joins along its open edges). Pressed in as rock or carved: a closed mesh.");
         }
         if (next(110.f))
         {
@@ -873,6 +878,21 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 ImGui::SetTooltip("How far the mesh's origin sits below the clicked ground.");
         }
         if (next(70.f)) ImGui::Checkbox("Carve##StampCarve", &m_volumeStampCarve);
+        if (next(70.f))
+        {
+            ImGui::Checkbox("Merge##StampMerge", &m_volumeStampMerge);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Merge the mesh into the terrain: the mesh itself is drawn (its material, UVs,\n"
+                    "exact edges) and the terrain is cut along its footprint and joined to its border.\n"
+                    "Off: only its shape is pressed into the terrain as rock or carved.");
+        }
+        if (m_volumeStampMerge && next(110.f))
+        {
+            ImGui::SetNextItemWidth(110.f);
+            ImGui::DragFloat("##StampBand", &m_volumeStampBand, .01f, 0.f, 50.f, "Band %.2f m");
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Width of the strip that ramps from the terrain to the mesh's edge.");
+        }
     }
     const bool placing = m_terrainBrush == kObjectBrush && TerrainBrushPlaces();
     if ((m_terrainBrush != kObjectBrush || placing) && !selectTool && !VolumeTerrainTool() && next(135.f))
@@ -1641,6 +1661,9 @@ void SceneView::DrawPanel(IEditorUi& ui)
                         edit.yaw = m_terrainShapeYawDegrees;
                         edit.blend = .02f + .3f * (1.f - std::clamp(m_terrainHardness, 0.f, 1.f));
                         edit.detail = m_volumeDetail;
+                        edit.stitch = m_volumeStampMerge;
+                        edit.band = std::clamp(m_volumeStampBand, 0.f, 50.f);
+                        edit.materialPath = m_volumeStampMaterial;
                         if (edit.ResolveMesh())
                             m_terrainEditActive = manager->AddVolumeEdit(edit, true) || m_terrainEditActive;
                     }
