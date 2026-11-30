@@ -1486,6 +1486,20 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshStampTests.cpp")
+    enable_testing()
+    add_executable(MeshStampTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MeshStampTests.cpp")
+    target_link_libraries(MeshStampTests PRIVATE Engine)
+    target_include_directories(MeshStampTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(MeshStampTests PRIVATE NOMINMAX)
+    add_test(NAME MeshStamp COMMAND MeshStampTests)
+    set_tests_properties(MeshStamp PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PlacementStretchTests.cpp")
     enable_testing()
     add_executable(PlacementStretchTests EXCLUDE_FROM_ALL

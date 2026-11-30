@@ -9,6 +9,7 @@
 namespace Engine::Components
 {
 class Terrain;
+struct TerrainStampShape;
 
 // A shape added to or carved out of a volume terrain cell (a cave, an arch,
 // an overhang): the edits the height field could not hold. Stored per cell,
@@ -64,6 +65,16 @@ struct TerrainVolumeEdit
     bool detailOnly = false;
     std::string meshPath;
     std::shared_ptr<const TerrainMeshDistance> meshDistance;   // resolved on first use
+    // Mesh: merged into the terrain (TerrainMeshStamp.h, todo.md City 10c).
+    // The mesh itself is drawn and collided (with `materialPath`, or else the
+    // .material beside the mesh), the volume terrain is cut along its
+    // footprint and joined to its border by a strip `band` metres wide. An
+    // open mesh (a road piece) then leaves the density alone; a closed one
+    // still adds or carves its shape there (distant levels, picking).
+    bool stitch = false;
+    float band = 1.f;
+    std::string materialPath;
+    std::shared_ptr<const TerrainStampShape> stampShape;        // resolved with the mesh
 
     // Signed distance to the shape, negative inside.
     float Distance(const glm::vec3& p) const;
@@ -72,10 +83,14 @@ struct TerrainVolumeEdit
     glm::vec3 Maximum() const;
     // Moved by `offset` (another cell's space).
     TerrainVolumeEdit Shifted(const glm::vec3& offset) const;
-    // Resolves meshDistance for a Mesh edit (false: the mesh cannot be read).
+    // Resolves meshDistance (and stampShape when stitched) for a Mesh edit
+    // (false: the mesh cannot be read).
     bool ResolveMesh();
-    // Whether the edit changes the density (detail-only edits do not).
-    bool ChangesDensity() const { return !detailOnly; }
+    // Whether the edit changes the density (detail-only edits and stitched
+    // open meshes do not).
+    bool ChangesDensity() const;
+    // A stitched mesh, ready to draw and cut the terrain.
+    bool Stitched() const { return shape == Shape::Mesh && stitch && stampShape != nullptr; }
 };
 // A .volumeedit file: one edit per line, '#' starts a comment.
 //   add|subtract|detail sphere  x y z  radius  blend
@@ -83,7 +98,9 @@ struct TerrainVolumeEdit
 //   add|subtract|detail box     x y z  hx hy hz  yaw  rounding  blend
 //   add|subtract|detail mesh    "path"  x y z  yaw  sx sy sz  blend
 // optionally followed by `detail N` (N = 1, 2 or 4; a `detail` line defaults
-// to 2). `detail` lines only mark finer sampling; they leave the ground.
+// to 2) and, for meshes, `stitch BAND` (merge the mesh into the terrain, a
+// strip BAND metres wide) and `material "path"`. `detail` lines only mark
+// finer sampling; they leave the ground.
 // A missing file is an empty list (true); a malformed line fails.
 bool LoadTerrainVolumeEdits(const std::string& path, std::vector<TerrainVolumeEdit>& edits);
 bool SaveTerrainVolumeEdits(const std::string& path, const std::vector<TerrainVolumeEdit>& edits);

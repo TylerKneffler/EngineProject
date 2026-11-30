@@ -261,6 +261,13 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
                     numbers.Push(JsonValue(float(edit.detail)));
                     numbers.Push(JsonValue(edit.detailOnly ? 1.f : 0.f));
                     numbers.Push(JsonValue(edit.meshPath));
+                    // Merged meshes: the strip's band (-1: not merged) and
+                    // the material, only when either is set.
+                    if (edit.stitch || !edit.materialPath.empty())
+                    {
+                        numbers.Push(JsonValue(edit.stitch ? edit.band : -1.f));
+                        numbers.Push(JsonValue(edit.materialPath));
+                    }
                 }
                 items.Push(std::move(numbers));
             }
@@ -571,6 +578,12 @@ void TerrainManager::Deserialize(const JsonValue& value)
                     edit.detailOnly = at(12) > .5f;
                     if (n.ArrayAt(13).IsString()) edit.meshPath = n.ArrayAt(13).AsString();
                 }
+                if (n.ArraySize() >= 16)
+                {
+                    edit.stitch = at(14) >= 0.f;
+                    edit.band = std::max(at(14), 0.f);
+                    if (n.ArrayAt(15).IsString()) edit.materialPath = n.ArrayAt(15).AsString();
+                }
                 if (edit.shape == TerrainVolumeEdit::Shape::Mesh) edit.ResolveMesh();
                 list.push_back(edit);
             }
@@ -586,7 +599,9 @@ void TerrainManager::Deserialize(const JsonValue& value)
                     !closeVec(a[i].b, b[i].b) || !close(a[i].radius, b[i].radius) ||
                     !close(a[i].yaw, b[i].yaw) || !close(a[i].blend, b[i].blend) ||
                     a[i].detail != b[i].detail || a[i].detailOnly != b[i].detailOnly ||
-                    a[i].meshPath != b[i].meshPath) return false;
+                    a[i].meshPath != b[i].meshPath || a[i].stitch != b[i].stitch ||
+                    (a[i].stitch && !close(a[i].band, b[i].band)) || a[i].materialPath != b[i].materialPath)
+                    return false;
             return true;
         };
         std::set<Cell> cellsToSet;
