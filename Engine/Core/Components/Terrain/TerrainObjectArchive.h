@@ -14,7 +14,7 @@
 // instead of generating them. Each layer name is stored once with its
 // template (settings and per-asset LOD chains: a TerrainObjectLayer saved
 // without placements); each cell holds its placements, compressed:
-//   u64 magic "TRNROBJA", u32 version 2, i32 extent, i32 cellsX, i32 cellsY,
+//   u64 magic "TRNROBJA", u32 version 3 (2 still loads), i32 extent, i32 cellsX, i32 cellsY,
 //   f32 cellWidth, f32 cellDepth,
 //   u32 layer count, per layer: u32 name length, name, u32 template length,
 //     template (binary asset, Json AssetWriteBinary),
@@ -26,7 +26,9 @@
 //     as columns, each n values long, so like values compress together:
 //     u16 asset, u16 x delta from the previous x (cell-local, 0..65535
 //     across the cell), u16 z, i16 y (1/16 m), i8 normal x, i8 normal z
-//     (normal.y from them), u8 yaw (256 steps), u8 scale (s / 40).
+//     (normal.y from them), u8 yaw (256 steps), u8 scale (s / 40); then
+//     (version 3) u8 stretched and, when 1, the per-axis stretch as three
+//     f32 columns x, y, z (Placement::stretch).
 // TerrainManager::objectArchive names one; a cell's own .objects file (an
 // edit) wins over its archive block.
 namespace Engine::Components
@@ -79,6 +81,7 @@ private:
     struct Entry { uint64_t offset = 0; uint32_t stored = 0, raw = 0; };
     std::vector<Entry> m_entries;
     uint64_t m_signature = 0;
+    uint32_t m_version = 0;
     mutable std::mutex m_mutex;
 };
 }

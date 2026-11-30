@@ -1,10 +1,12 @@
-"""Builds the Manhattan blockout scene from NYC open data: every building
-footprint extruded to its surveyed roof height, on a flat island over water.
+"""Builds the Manhattan blockout scene from NYC open data: every building as
+boxes at its surveyed roof height, on a flat island over water.
 
 Writes
-  Engine/Core/Assets/City/Manhattan/Blockout/tile_<col>_<row>.mesh   buildings, 512 m tiles
+  Engine/Core/Assets/City/Manhattan/Blockout/box_<tone>.mesh         unit box, pivot at its base centre
+  Engine/Core/Assets/City/Manhattan/Prefabs/BlockoutBox_<Tone>.prefab the box per facade tone
+  Engine/Core/Assets/City/Manhattan/Blockout/Special/<bin>.mesh      special buildings, true footprint
   Engine/Core/Assets/City/Manhattan/Blockout/ground.mesh             island top + seawall
-  Engine/Core/Assets/City/Manhattan/Materials/blockout.material      vertex-coloured, untextured
+  Engine/Core/Assets/City/Manhattan/Materials/blockout*.material     untextured, vertex-coloured
   Engine/Core/Assets/City/Manhattan/source.json                      data sources, counts, origin
   Engine/Core/Assets/Scenes/City/manhattan_blockout.scene
 
@@ -14,21 +16,26 @@ Data (cached in .local/city, fetched when missing; --refresh fetches again)
   NYC Open Data "Borough Boundaries" (gthc-hcne, water-clipped): the shoreline.
   NYC Open Data "Centerline" (inkn-q76z): street centrelines for the camera routes.
 
+Buildings (see .md/todo.md, "Buildings: layers, LOD and kits"):
+  - Ordinary buildings are placements of one box prefab per tone in the
+    "Buildings" TerrainObjectLayer, each stretched (Placement::stretch) to the
+    footprint's rotated box and the roof height. A footprint that fills less
+    than ONE_BOX_FILL of its rotated box is split into up to MAX_BOXES
+    non-overlapping boxes covering it. Every placement is selectable and
+    movable in the editor (the layer allows stretching). The layer draws them
+    instanced: a few batch objects for the whole island.
+  - Special buildings (taller than SPECIAL_HEIGHT m, or containing a point in
+    LANDMARKS) are separate objects with their true extruded footprint, to be
+    replaced by detailed models later.
+  - Later stages replace the boxes with repeatable kit building prefabs.
+
 Camera routes (ROUTES): a closed SplinePath along the named streets plus a
 "Path camera <name>" (PathCamera, takes over the view on Play). Capture a drive:
-  GameBackendCapture --backend vulkan --scene Engine/Core/Assets/Scenes/City/manhattan_blockout.scene \
-    --route "Midtown loop" --route-speed 15 --capture-every 4 --capture-async ...
+  GameBackendCapture --backend vulkan --scene Engine/Core/Assets/Scenes/City/manhattan_blockout.scene     --route "Midtown loop" --route-speed 15 --capture-every 4 --capture-async ...
 
-Blockout rules (see .md/todo.md, "City scene"):
-  - Coordinates: local tangent plane at ORIGIN (Manhattan's reference point,
-    Central Park), metres, +x east, +z north, +y up. Error under 0.1% over the
-    island, below the footprint survey accuracy.
-  - Ground is flat at y=0; buildings stand on it (no DEM yet), height = height_roof.
-  - Footprints under MIN_AREA m2 or MIN_HEIGHT m are dropped; outlines are
-    simplified to SIMPLIFY m; footprints of one tile in the same HEIGHT_BAND
-    are unioned, which removes most party walls between row buildings.
-  - Tiles are TILE m squares; each is one scene object with its mesh in tile-
-    local coordinates, so the scene holds a few hundred objects, not 45,000.
+Coordinates: local tangent plane at ORIGIN (Manhattan's reference point,
+Central Park), metres, +x east, +z north, +y up; under 0.1% error over the
+island. Ground is flat at y=0 (no DEM yet); buildings stand on it.
 
 Deterministic for a given data snapshot. Re-running replaces the outputs.
 Usage: python tools/build_city_blockout.py [--refresh]
@@ -69,18 +76,35 @@ CENTERLINES = "https://data.cityofnewyork.us/resource/inkn-q76z.json"
 ROUTES = {
     "Midtown loop": ["7 AVE", "CENTRAL PARK S", "5 AVE", "W  42 ST"],
 }
-ROUTE_HEIGHT = 2.5
+ROUTE_HEIGHT = 1.7             # an average adult's eye height
 ROUTE_SPEED = 12.0
 ROUTE_STEP = 40.0              # control point spacing along a street, metres
 PAGE = 5000
 
 ORIGIN = (40.7831, -73.9712)   # lat, lon: Manhattan's reference point (Central Park)
 FEET = 0.3048
-TILE = 512.0
-SIMPLIFY = 1.0
-HEIGHT_BAND = 3.0
+SIMPLIFY = 0.5                 # footprint outline tolerance, metres
 MIN_AREA = 15.0
 MIN_HEIGHT = 2.0
+ONE_BOX_FILL = 0.85            # footprint share of its rotated box drawn as one box
+MAX_BOXES = 8                  # boxes per footprint at most
+BOX_COVER = 0.92               # stop splitting once this share of the footprint is covered
+MIN_BOX_AREA = 6.0             # m2; smaller leftover pieces are dropped
+GRID_CELLS = 48                # split grid resolution along the footprint's longer side
+ROOF_JITTER = 0.3              # m; per-building roof offset against coplanar overlaps
+SPECIAL_HEIGHT = 200.0         # taller buildings become separate objects
+# Separate objects whatever their height: name, a point inside (lat, lon).
+LANDMARKS = [
+    ("Empire State Building", (40.74844, -73.98566)),
+    ("Chrysler Building", (40.75162, -73.97545)),
+    ("One World Trade Center", (40.71274, -74.01338)),
+    ("30 Rockefeller Plaza", (40.75926, -73.97933)),
+    ("Flatiron Building", (40.74111, -73.98972)),
+    ("Grand Central Terminal", (40.75273, -73.97723)),
+]
+BUILDINGS_LAYER = "Buildings"
+COLLIDER_CELL = 128.0          # m; box colliders exist in the camera's square and the 8 around it
+COLLIDER_RADIUS = 1
 SHORE_DEPTH = 3.0              # seawall drop from the island edge to below the water
 WATER_LEVEL = -1.0
 
@@ -156,17 +180,25 @@ def hash01(*values):
     return h / 0xFFFFFFFF
 
 
-def facade_color(height, year, seed):
-    """Concrete greys; older low-rise warmer (brick/brownstone), towers cooler."""
+# Facade tones of the box prefabs (material base colours; the box's vertex
+# colours add a darker base and roof).
+TONES = {
+    "Brick": (0.58, 0.45, 0.38),
+    "Stone": (0.64, 0.61, 0.55),
+    "Concrete": (0.52, 0.52, 0.50),
+    "Glass": (0.43, 0.48, 0.53),
+}
+
+
+def tone_for(height, year, seed):
+    """Older low-rise brick or stone, towers and recent high-rise glass,
+    the rest concrete or stone."""
     t = hash01(seed)
-    grey = 0.46 + 0.14 * t
     if year and year < 1940 and height < 40:
-        c = np.array([grey * 1.08, grey * 0.92, grey * 0.82])
-    elif height > 120:
-        c = np.array([grey * 0.9, grey * 0.96, grey * 1.04])
-    else:
-        c = np.array([grey, grey * 0.99, grey * 0.96])
-    return np.clip(c, 0, 1)
+        return "Brick" if t < 0.65 else "Stone"
+    if height > 120 or (year >= 1980 and height > 60):
+        return "Glass" if t < 0.75 else "Concrete"
+    return "Concrete" if t < 0.6 else "Stone"
 
 
 class Builder:
@@ -277,9 +309,113 @@ def polygons(geometry):
 
 # --- buildings -------------------------------------------------------------------
 
-def build_tiles(records):
-    groups, stats = {}, {"footprints": len(records), "dropped": 0}
-    heights = []
+def largest_rectangle(grid):
+    """(row0, row1, col0, col1) of the largest all-True rectangle, inclusive."""
+    rows, cols = grid.shape
+    heights = np.zeros(cols, dtype=np.int32)
+    best, found = 0, None
+    for r in range(rows):
+        heights = np.where(grid[r], heights + 1, 0)
+        row = heights.tolist() + [0]
+        stack = []
+        for c, h in enumerate(row):
+            start = c
+            while stack and stack[-1][1] >= h:
+                start, top = stack.pop()
+                area = top * (c - start)
+                if area > best:
+                    best, found = area, (r - top + 1, r, start, c - 1)
+            stack.append((start, h))
+    return found
+
+
+def footprint_boxes(geometry):
+    """Boxes (centre x, centre z, width, depth, unit width axis) covering a
+    footprint: its rotated bounding box when the footprint fills enough of it,
+    else up to MAX_BOXES non-overlapping boxes on a grid in that box's frame."""
+    corners = shapely.get_coordinates(geometry.minimum_rotated_rectangle)[:4]
+    edge_u, edge_v = corners[1] - corners[0], corners[2] - corners[1]
+    width, depth = float(np.linalg.norm(edge_u)), float(np.linalg.norm(edge_v))
+    if width < 1e-3 or depth < 1e-3:
+        return []
+    axis_u, axis_v = edge_u / width, edge_v / depth
+    centre = corners.mean(axis=0)
+    if geometry.area >= ONE_BOX_FILL * width * depth:
+        return [(centre[0], centre[1], width, depth, axis_u)]
+    step = max(0.5, max(width, depth) / GRID_CELLS)
+    nu, nv = max(1, math.ceil(width / step)), max(1, math.ceil(depth / step))
+    u = (np.arange(nu) - (nu - 1) / 2) * step
+    v = (np.arange(nv) - (nv - 1) / 2) * step
+    uu, vv = np.meshgrid(u, v)
+    px = centre[0] + uu * axis_u[0] + vv * axis_v[0]
+    pz = centre[1] + uu * axis_u[1] + vv * axis_v[1]
+    occupied = shapely.contains_xy(geometry, px, pz)
+    total = int(occupied.sum())
+    boxes, covered = [], 0
+    while total and len(boxes) < MAX_BOXES and covered < BOX_COVER * total:
+        found = largest_rectangle(occupied)
+        if not found:
+            break
+        r0, r1, c0, c1 = found
+        cells = (r1 - r0 + 1) * (c1 - c0 + 1)
+        if cells * step * step < MIN_BOX_AREA:
+            break
+        occupied[r0:r1 + 1, c0:c1 + 1] = False
+        covered += cells
+        cu = (-(nu - 1) / 2 + (c0 + c1) / 2) * step
+        cv = (-(nv - 1) / 2 + (r0 + r1) / 2) * step
+        point = centre + cu * axis_u + cv * axis_v
+        boxes.append((point[0], point[1], (c1 - c0 + 1) * step, (r1 - r0 + 1) * step, axis_u))
+    return boxes
+
+
+def yaw_degrees(axis_u):
+    """Placement yaw that turns the prefab's +x onto axis_u (east, north):
+    the engine turns +x to (cos a, 0, -sin a) (glm::angleAxis about +y)."""
+    return math.degrees(math.atan2(-axis_u[1], axis_u[0]))
+
+
+BOX_COLLIDER = (
+    '      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" '
+    'PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">\n'
+    '        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.5 0</PrimitiveObjectCollider.center>\n'
+    '        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1 1 1</PrimitiveObjectCollider.size>\n'
+    '      </components:PrimitiveObjectCollider>\n'
+    '      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" '
+    'RigidBody.friction="0.85" RigidBody.restitution="0" />')
+
+
+def write_box_assets():
+    """The unit box (pivot at its base centre, no bottom face) and one prefab
+    and material per tone. Returns {tone: prefab asset path}."""
+    builder = Builder()
+    square = shapely.orient_polygons(shapely.box(-0.5, -0.5, 0.5, 0.5))
+    add_walls(builder, square.exterior.coords, 0.0, 1.0, np.ones(3))
+    add_cap(builder, square, 1.0, np.full(3, 0.8))
+    mesh = BLOCKOUT / "box.mesh"
+    builder.write(mesh)
+    prefabs = {}
+    for tone, colour in TONES.items():
+        material = wa.write_material(CITY / "Materials" / f"blockout_{tone.lower()}.material",
+                                     baseColor=list(colour), useVertexColors=True, metallic=0,
+                                     roughness=0.92)
+        path = wa.write_prefab(CITY / "Prefabs" / f"BlockoutBox_{tone}.prefab", f"Blockout box ({tone})",
+                               [dict(mesh=wa.asset_path(mesh), material=wa.engine_path(material))],
+                               extra_root_components=BOX_COLLIDER)
+        prefabs[tone] = wa.asset_path(path)
+    return prefabs
+
+
+def landmark_points():
+    return [(name, shapely.Point(*local(lon, lat))) for name, (lat, lon) in LANDMARKS]
+
+
+def build_buildings(records):
+    """Box placements for ordinary buildings, meshes for special ones."""
+    prefabs = write_box_assets()
+    landmarks = landmark_points()
+    stats = {"footprints": len(records), "dropped": 0}
+    placements, specials, heights, split = [], [], [], 0
     for r in records:
         if not r.get("the_geom"):
             stats["dropped"] += 1
@@ -290,44 +426,64 @@ def build_tiles(records):
             stats["dropped"] += 1
             continue
         heights.append(height)
-        band = max(HEIGHT_BAND, round(height / HEIGHT_BAND) * HEIGHT_BAND)
         year = int(r.get("construction_year") or 0)
-        c = geometry.centroid
-        key = (math.floor(c.x / TILE), math.floor(c.y / TILE))
-        groups.setdefault(key, {}).setdefault(band, []).append((geometry.simplify(SIMPLIFY), year))
+        bin_ = str(r.get("bin") or len(heights))
+        tone = tone_for(height, year, int(bin_) if bin_.isdigit() else len(heights))
+        name = next((n for n, p in landmarks if geometry.contains(p)), None)
+        if name or height > SPECIAL_HEIGHT:
+            specials.append((name or f"Tower {bin_} ({height:.0f} m)", bin_, geometry, height, tone))
+            continue
+        boxes = footprint_boxes(geometry.simplify(SIMPLIFY))
+        split += len(boxes) > 1
+        # Neighbours' rotated boxes can overlap a little; a per-building
+        # offset keeps equal roofs from sharing a plane (flicker).
+        roof = height + ROOF_JITTER * hash01(float(bin_) if bin_.isdigit() else len(heights), 7.0)
+        for x, z, width, depth, axis_u in boxes:
+            placements.append((prefabs[tone], (x, 0.0, z), yaw_degrees(axis_u), (width, roof, depth)))
     heights = np.array(heights)
     stats.update(kept=len(heights), height_median_m=round(float(np.median(heights)), 1),
                  height_max_m=round(float(heights.max()), 1),
                  over_60m=int((heights > 60).sum()), over_120m=int((heights > 120).sum()),
                  over_200m=int((heights > 200).sum()), over_300m=int((heights > 300).sum()))
 
-    tiles, prisms, triangles, vertices = [], 0, 0, 0
-    for (col, row), bands in sorted(groups.items()):
-        cx, cz = (col + 0.5) * TILE, (row + 0.5) * TILE
+    # Special buildings: their true footprint, one mesh each, local to its centroid.
+    special_dir = BLOCKOUT / "Special"
+    special_dir.mkdir(parents=True, exist_ok=True)
+    for old in special_dir.glob("*.mesh"):
+        old.unlink()
+    objects, special_triangles = [], 0
+    for name, bin_, geometry, height, tone in specials:
+        centre = geometry.centroid
         builder = Builder()
-        for band, items in sorted(bands.items()):
-            years = [y for _, y in items if y]
-            year = int(np.median(years)) if years else 0
-            merged = shapely.union_all([g for g, _ in items]).simplify(SIMPLIFY)
-            for polygon in polygons(merged):
-                if polygon.area < MIN_AREA:
-                    continue
-                polygon = shapely.orient_polygons(
-                    shapely.transform(polygon, lambda c: c - np.array([cx, cz])))
-                color = facade_color(band, year, polygon.centroid.x * 7.0 + polygon.centroid.y + band)
-                for ring in [polygon.exterior, *polygon.interiors]:
-                    add_walls(builder, ring.coords, 0.0, band, color)
-                add_cap(builder, polygon, band, color * 0.78)
-                prisms += 1
-        if not builder.parts:
-            continue
-        path = BLOCKOUT / f"tile_{col}_{row}.mesh"
-        v, t = builder.write(path)
-        vertices += v
-        triangles += t
-        tiles.append((f"Blocks {col} {row}", wa.asset_path(path), (cx, 0.0, cz)))
-    stats.update(prisms=prisms, tiles=len(tiles), triangles=triangles, vertices=vertices)
-    return tiles, stats
+        colour = np.array(TONES[tone])
+        for polygon in polygons(geometry.simplify(SIMPLIFY)):
+            polygon = shapely.orient_polygons(
+                shapely.transform(polygon, lambda c: c - np.array([centre.x, centre.y])))
+            for ring in [polygon.exterior, *polygon.interiors]:
+                add_walls(builder, ring.coords, 0.0, height, colour)
+            add_cap(builder, polygon, height, colour * 0.8)
+        path = special_dir / f"{bin_}.mesh"
+        special_triangles += builder.write(path)[1]
+        objects.append((name, wa.asset_path(path), (centre.x, 0.0, centre.y)))
+    stats.update(boxes=len(placements), buildings_split=int(split), special_buildings=len(objects),
+                 special_triangles=special_triangles,
+                 box_tones={t: sum(1 for p in placements if p[0] == prefabs[t]) for t in TONES})
+    return placements, objects, stats
+
+
+def packed_placements(placements):
+    """TerrainObjectLayer placementsPacked: "TLP2", count, asset table, then
+    per placement u64 id, u32 asset, f32 position, normal, yaw, scale and
+    stretch (TerrainObjectLayer.cpp EncodePackedPlacements)."""
+    assets = list(dict.fromkeys(p[0] for p in placements))
+    index = {a: i for i, a in enumerate(assets)}
+    out = bytearray(struct.pack("<III", 0x32504C54, len(placements), len(assets)))
+    for asset in assets:
+        data = asset.encode("utf-8")
+        out += struct.pack("<I", len(data)) + data
+    for i, (asset, position, yaw, stretch) in enumerate(placements):
+        out += struct.pack("<QI11f", i + 1, index[asset], *position, 0.0, 1.0, 0.0, yaw, 1.0, *stretch)
+    return out.hex()
 
 
 def build_ground(island):
@@ -361,12 +517,19 @@ def transform_xml(position, scale=(1, 1, 1)):
     return t
 
 
-def mesh_object(name, mesh, position, material):
+def mesh_object(name, mesh, position, material, collider=False):
     item = ET.Element("item", name=name, enabled="true")
     item.append(transform_xml(position))
     comps = ET.SubElement(item, "components")
     ET.SubElement(comps, f"{{{NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
     ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": material})
+    if collider:
+        ET.SubElement(comps, f"{{{NS}}}MeshObjectCollider", {
+            "MeshObjectCollider.collisionEnabled": "true", "MeshObjectCollider.convex": "false",
+            "MeshObjectCollider.meshPath": ""})   # empty: the object's own Mesh
+        ET.SubElement(comps, f"{{{NS}}}RigidBody", {
+            "RigidBody.bodyType": "Static", "RigidBody.mass": "1", "RigidBody.useGravity": "false",
+            "RigidBody.friction": "0.85", "RigidBody.restitution": "0"})
     ET.SubElement(item, "children", _arrayEncoding="spaceSeparatedNumbers")
     return item
 
@@ -452,7 +615,29 @@ def route_items(template_camera, name, points):
     return path, camera
 
 
-def build_scene(tiles, ground, routes):
+def buildings_layer(placements):
+    """The scene object holding every box placement (world space: the
+    object stays at the origin)."""
+    item = ET.Element("item", name="Buildings", enabled="true")
+    item.append(transform_xml((0, 0, 0)))
+    comps = ET.SubElement(item, "components")
+    ET.SubElement(comps, f"{{{NS}}}TerrainObjectLayer", {
+        "TerrainObjectLayer.layerName": BUILDINGS_LAYER,
+        "TerrainObjectLayer.viewDistance": "30000",
+        "TerrainObjectLayer.lod1Distance": "30000",
+        "TerrainObjectLayer.lod2Distance": "30000",
+        "TerrainObjectLayer.shadowDistance": "2500",
+        "TerrainObjectLayer.farObjects": "false",
+        "TerrainObjectLayer.allowStretch": "true",
+        "TerrainObjectLayer.colliderCellSize": f"{COLLIDER_CELL:g}",
+        "TerrainObjectLayer.colliderCellRadius": str(COLLIDER_RADIUS),
+        "TerrainObjectLayer.placementsPacked": packed_placements(placements),
+    })
+    ET.SubElement(item, "children", _arrayEncoding="spaceSeparatedNumbers")
+    return item
+
+
+def build_scene(placements, specials, ground, routes):
     template = ET.parse(TEMPLATE).getroot()
     objects = {i.get("name"): i for i in template.find("objects").findall("item")}
     scene = ET.Element("Scene", version="1")
@@ -486,9 +671,10 @@ def build_scene(tiles, ground, routes):
     water.find("transform/Transform.position").text = vec((0, WATER_LEVEL, 0))
     water.find("transform/Transform.scale").text = vec((40000, 1, 40000))
     objs.append(water)
-    objs.append(mesh_object("Island ground", ground, (0, 0, 0), material))
-    for name, mesh, position in tiles:
-        objs.append(mesh_object(name, mesh, position, material))
+    objs.append(mesh_object("Island ground", ground, (0, 0, 0), material, collider=True))
+    objs.append(buildings_layer(placements))
+    for name, mesh, position in specials:
+        objs.append(mesh_object(name, mesh, position, material, collider=True))
 
     scene_static.mark_static(objs)
     ET.register_namespace("components", NS)
@@ -507,7 +693,7 @@ def main():
     island = project(island)
     for old in BLOCKOUT.glob("*.mesh"):
         old.unlink()
-    tiles, stats = build_tiles(records)
+    placements, specials, stats = build_buildings(records)
     ground, ground_stats = build_ground(island)
     stats.update(ground_stats)
     wa.write_material(MATERIAL, baseColor=[1, 1, 1], useVertexColors=True, metallic=0, roughness=0.92)
@@ -517,7 +703,7 @@ def main():
         length = sum(math.dist(a, b) for a, b in zip(routes[name], routes[name][1:] + routes[name][:1]))
         stats.setdefault("routes", {})[name] = {"streets": names, "points": len(routes[name]),
                                                 "length_m": round(length)}
-    build_scene(tiles, ground, routes)
+    build_scene(placements, specials, ground, routes)
     source = {
         "built": datetime.date.today().isoformat(),
         "origin_lat_lon": ORIGIN, "axes": "+x east, +y up, +z north (metres)",
@@ -526,14 +712,17 @@ def main():
                            "filter": "base_bbl starts with 1 (Manhattan)"},
             "shoreline": {"url": BOUNDARIES, "dataset": "NYC Open Data Borough Boundaries, water-clipped (gthc-hcne)"},
         },
-        "rules": {"tile_m": TILE, "simplify_m": SIMPLIFY, "height_band_m": HEIGHT_BAND,
-                  "min_area_m2": MIN_AREA, "min_height_m": MIN_HEIGHT},
+        "rules": {"simplify_m": SIMPLIFY, "min_area_m2": MIN_AREA, "min_height_m": MIN_HEIGHT,
+                  "one_box_fill": ONE_BOX_FILL, "max_boxes": MAX_BOXES, "box_cover": BOX_COVER,
+                  "min_box_area_m2": MIN_BOX_AREA, "special_height_m": SPECIAL_HEIGHT,
+                  "landmarks": [name for name, _ in LANDMARKS]},
         "stats": stats,
     }
     (CITY / "source.json").write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8", newline="\n")
-    size = sum(p.stat().st_size for p in BLOCKOUT.glob("*.mesh"))
+    size = sum(p.stat().st_size for p in BLOCKOUT.rglob("*.mesh"))
     print(json.dumps(stats, indent=2))
-    print(f"{SCENE.relative_to(ROOT)}: {len(tiles)} tiles; meshes {size / 2**20:.0f} MiB")
+    print(f"{SCENE.relative_to(ROOT)}: {len(placements)} box placements, {len(specials)} special "
+          f"buildings; meshes {size / 2**20:.1f} MiB; scene {SCENE.stat().st_size / 2**20:.1f} MiB")
 
 
 if __name__ == "__main__":

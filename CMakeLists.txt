@@ -1472,6 +1472,20 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PlacementStretchTests.cpp")
+    enable_testing()
+    add_executable(PlacementStretchTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/PlacementStretchTests.cpp")
+    target_link_libraries(PlacementStretchTests PRIVATE Engine)
+    target_include_directories(PlacementStretchTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(PlacementStretchTests PRIVATE NOMINMAX)
+    add_test(NAME PlacementStretch COMMAND PlacementStretchTests)
+    set_tests_properties(PlacementStretch PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshAuthoringTests.cpp")
     enable_testing()
     add_executable(MeshAuthoringTests EXCLUDE_FROM_ALL
