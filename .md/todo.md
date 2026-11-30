@@ -14,19 +14,35 @@ expect no look change unless the step says otherwise.
 Today the tint is a constant twice: Object.hlsl `float3(0.72, 0.92, 0.55)` and
 TerrainManagerArchiveMap.cpp `LushTint`. The amount per vertex (`Terrain::lushness`, the world.paint plane) has no
 tool that writes it.
-- [ ] Material parameters `lushTint` (rgb, default 0.72/0.92/0.55) and `lushStrength` (0..1, default 1) in the
+- [x] Material parameters `lushTint` (rgb, default 0.72/0.92/0.55) and `lushStrength` (0..1, default 1) in the
       material file, the material inspector and the terrain layer material data. Each layer tints by its own
       values, weighted by its paint weight, so sand and rock can opt out (strength 0) while grass and forest
-      soil keep today's look.
-- [ ] Object.hlsl reads the per-layer tint from the layer material buffer instead of the constant. The macro map
+      soil keep today's look. (2026-11-30: written to the file only when changed; `Material::TerrainLushTint`
+      is the tint at full lushness, 8 bits a channel, so the default is 184/235/140 of 255, within 1/255.)
+- [x] Object.hlsl reads the per-layer tint from the layer material buffer instead of the constant. The macro map
       composer (`MacroGroundColor`) uses the same values, so near and far match. Cell cache and macro map keys
-      cover them.
-- [ ] Paint target "Lushness" next to the paint layers in the Paint tool's layer combo (Shift lowers it). It is a
+      cover them. (2026-11-30: the object record is full at 2048 bytes, so `terrainLayerParams.x` now holds
+      roughness and normal scale as two halves and `.y` the lush tint; `TerrainLushTint` in Object.hlsl for near
+      cells and distant tiles. The macro map key hashes the live layer materials' tints
+      (`TerrainManager::LayerLushTint`); the cell cache holds lushness, not the tint, so it needs no key. The
+      terrain virtual texture now refills when any layer material's data changes, which it never did.
+      Vista/MeadowSlope A/B: the ground matches; the differences are wind-blown grass and leaves.)
+- [x] Paint target "Lushness" next to the paint layers in the Paint tool's layer combo (Shift lowers it). It is a
       `.brush` setting: a Paint brush's Terrain section gets `target = layer | lushness`. It is stored in
-      `.terrainedit` like hand paint, and the TerrainManager writes it back into the paint archive on save.
-- [ ] Select tool "Paint layer" works on lushness too, with brush rules (height/slope bands, on/avoid layers).
-- [ ] Brush preset `Lush valley floor (paint).brush`: low height band, gentle slopes, on grass and forest soil,
-      to repaint after regenerating.
+      `.terrainedit` like hand paint. (2026-11-30: `BrushOptions::lushness`; `.terrainedit` version 4 adds
+      lushness entries, read by all four readers and kept when LandscapeGenerate moves sculpts; authored cells
+      save `lushness` with the scene when any is set; cell borders average it like weights. Tests:
+      TerrainEditingTools `TestLushnessPaint`, `TestEditRoundTrip`, brush preset round trip.)
+- [ ] Write hand paint (layers and lushness) back into the paint archive on save. Nothing writes world.paint
+      from the engine today; hand paint of either kind lives in the cells' `.terrainedit` on top of it, which the
+      macro map and distant paint already read.
+- [x] Select tool "Paint layer" works on lushness too, with brush rules (height/slope bands, on/avoid layers).
+      (`Terrain::LushnessLayer`.)
+- [x] Brush preset `Lush valley floor (paint).brush`: low height band, gentle slopes, on grass and forest soil,
+      to repaint after regenerating. (Height <= 60 m fading 20 m, slope <= 15 deg fading 5, strength 0.3. From
+      the baked world.paint (`.local/tests/LushnessSurvey.cpp`): lushness lies only on grass and forest soil,
+      90 % on slopes under ~16 deg, but height picks it poorly (a band catches 20-30x more ground than is lush:
+      it follows flow), so the flow rule below is what finds valley floors again.)
 - [ ] Optional: Paint brush rule `minFlow` / `maxFlow` from a flow estimate computed per stroke (D8
       accumulation over the loaded cells), so wet valley floors can be found again without the deleted rules.
 

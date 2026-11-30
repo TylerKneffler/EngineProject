@@ -49,7 +49,7 @@ inline bool ApplyEditSurface(const std::string& path, int cellsX, int cellsY,
     const size_t sampleCount = static_cast<size_t>(cellsX + 1) * (cellsY + 1);
     if (!file || heights.size() != sampleCount ||
         !Read(file, magic) || magic != 0x31544944454e5254ull ||
-        !Read(file, version) || version < 1 || version > 3 ||
+        !Read(file, version) || version < 1 || version > 4 ||
         !Read(file, x) || x != static_cast<uint32_t>(cellsX) ||
         !Read(file, y) || y != static_cast<uint32_t>(cellsY) ||
         !Read(file, layers) || layers > 6 ||
@@ -85,6 +85,14 @@ inline bool ApplyEditSurface(const std::string& path, int cellsX, int cellsY,
         file.seekg(static_cast<std::streamoff>(erosionCount) * 12, std::ios::cur);
         if (!file) return false;
     }
+    // Version 4's lushness entries (index, value): not part of the surface.
+    if (version >= 4)
+    {
+        uint32_t lushCount = 0;
+        if (!Read(file, lushCount) || lushCount > sampleCount) return false;
+        file.seekg(static_cast<std::streamoff>(lushCount) * 8, std::ios::cur);
+        if (!file) return false;
+    }
     char trailing = 0;
     return !file.read(&trailing, 1) && file.eof();
 }
@@ -102,6 +110,7 @@ struct EditEntries
     uint32_t layers = 0;
     std::vector<std::pair<uint32_t, float>> heights;
     std::vector<std::pair<uint32_t, std::vector<float>>> weights;   // `layers` each
+    std::vector<std::pair<uint32_t, float>> lushness;               // version 4
 };
 inline bool ReadEditEntries(const std::string& path, int cellsX, int cellsY, EditEntries& entries)
 {
@@ -111,7 +120,7 @@ inline bool ReadEditEntries(const std::string& path, int cellsX, int cellsY, Edi
     uint32_t version = 0, x = 0, y = 0, heightCount = 0, weightCount = 0;
     const size_t sampleCount = static_cast<size_t>(cellsX + 1) * (cellsY + 1);
     if (!file || !Read(file, magic) || magic != 0x31544944454e5254ull ||
-        !Read(file, version) || version < 1 || version > 3 ||
+        !Read(file, version) || version < 1 || version > 4 ||
         !Read(file, x) || x != static_cast<uint32_t>(cellsX) ||
         !Read(file, y) || y != static_cast<uint32_t>(cellsY) ||
         !Read(file, entries.layers) || entries.layers > 6 ||
@@ -139,6 +148,18 @@ inline bool ReadEditEntries(const std::string& path, int cellsX, int cellsY, Edi
         if (!Read(file, erosionCount) || erosionCount > sampleCount) return false;
         file.seekg(static_cast<std::streamoff>(erosionCount) * 12, std::ios::cur);
         if (!file) return false;
+    }
+    if (version >= 4)
+    {
+        uint32_t lushCount = 0;
+        if (!Read(file, lushCount) || lushCount > sampleCount) return false;
+        for (uint32_t n = 0; n < lushCount; ++n)
+        {
+            std::pair<uint32_t, float> entry;
+            if (!Read(file, entry.first) || entry.first >= sampleCount ||
+                !Read(file, entry.second) || !std::isfinite(entry.second)) return false;
+            entries.lushness.push_back(entry);
+        }
     }
     char trailing = 0;
     return !file.read(&trailing, 1) && file.eof();

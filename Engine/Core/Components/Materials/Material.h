@@ -222,6 +222,22 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain", Range = "0.05, 16.0")
     float     terrainUvScale { 1.f };
 
+    // Lush ground (Terrain::lushness, painted per vertex): where it is
+    // painted, this layer turns toward lushTint, by lushStrength (0: the
+    // layer ignores lushness, e.g. sand and rock). A pixel takes its layers'
+    // tints by their paint weights. Near cells, distant tiles and the macro
+    // colour map all use it (TerrainLushTint).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain")
+    glm::vec3 lushTint { .72f, .92f, .55f };
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain", Range = "0.0, 1.0")
+    float     lushStrength { 1.f };
+    // The tint at full lushness as everything draws it: lushTint mixed from
+    // white by lushStrength, 8 bits a channel (the GPU record packs it so).
+    // A layer without a material takes the defaults.
+    static glm::vec3 TerrainLushTint(const Material* material);
+    // That tint as RGB8 with bit 24 set (ObjectGPUData terrainLayerParams.y).
+    static uint32_t PackTerrainLushTint(const Material* material);
+
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "4.0, 64.0")
     float     heightMinSteps { 8.f };
 
@@ -335,7 +351,7 @@ public:
 
 private:
     bool m_validationCached=false;
-    std::array<float,31> m_validatedFloats{};
+    std::array<float,35> m_validatedFloats{};
     std::array<int,6> m_validatedUvSets{};
     std::array<const Texture*,10> m_preparedTextures{};
     IGraphicsProvider* m_preparedTextureProvider=nullptr;

@@ -3393,6 +3393,37 @@ void TerrainCoverShare(ObjectData objectData, float weights[6], float weightSum,
     layerMean /= max(weightSum, 1e-5);
 }
 
+// terrainLayerParams[layer] (SceneRendererDrawPreparation): x holds the
+// layer's roughness and normal scale as two halves, y its lush tint (RGB8,
+// bit 24 set; Material::PackTerrainLushTint), z height blend, w uv scale.
+float TerrainLayerRoughness(ObjectData objectData, uint layer)
+{
+    return f16tof32(asuint(objectData.terrainLayerParams[layer].x) & 0xffffu);
+}
+float TerrainLayerNormalScale(ObjectData objectData, uint layer)
+{
+    return f16tof32(asuint(objectData.terrainLayerParams[layer].x) >> 16);
+}
+// The tint full lushness gives a pixel: its layers' tints by their weights
+// (Material::lushTint, lushStrength). A layer without one takes the default;
+// the macro colour map (TerrainManagerArchiveMap.cpp MacroGroundColor) mixes
+// the same values, so near and far ground match.
+float3 TerrainLushTint(ObjectData objectData, float weights[6])
+{
+    float3 tint = 0.0;
+    float total = 0.0;
+    [unroll] for (uint layer = 0u; layer < 6u; ++layer)
+    {
+        const uint packed = asuint(objectData.terrainLayerParams[layer].y);
+        const float3 own = (packed & (1u << 24)) != 0u
+            ? float3(packed & 255u, (packed >> 8) & 255u, (packed >> 16) & 255u) / 255.0
+            : float3(184.0, 235.0, 140.0) / 255.0;
+        tint += own * weights[layer];
+        total += weights[layer];
+    }
+    return total > 1e-5 ? tint / total : float3(184.0, 235.0, 140.0) / 255.0;
+}
+
 #ifdef TERRAIN_VIRTUAL_TEXTURE
 // The terrain virtual texture at a ground point (TerrainVirtualTexture.cpp):
 // level by the pixel's footprint, never finer than the level whose window
@@ -3661,7 +3692,8 @@ float4 ObjectSurfacePS(
                     }
                 }
                 // Lush valley floors, as the loaded cells tint them.
-                painted *= lerp(float3(1.0, 1.0, 1.0), float3(0.72, 0.92, 0.55), saturate(paintB.z));
+                painted *= lerp(float3(1.0, 1.0, 1.0), TerrainLushTint(objectData, paintWeights),
+                    saturate(paintB.z));
                 // Steep faces: the loaded cells draw them as the scanned rock
                 // (triplanar rock), not a paint layer; the macro colour
                 // carries that rock's colour there (MacroGroundColor's steep
@@ -3971,7 +4003,7 @@ float4 ObjectSurfacePS(
             {
                 if (masks.w & (1u << layer))
                     base.rgb += objectData.terrainMacroColors[layer].rgb * weights[layer];
-                roughnessSum += weights[layer] * objectData.terrainLayerParams[layer].x;
+                roughnessSum += weights[layer] * TerrainLayerRoughness(objectData, layer);
             }
             if (originalWeightSum > 0.00001)
                 terrainRoughness = clamp(roughnessSum / originalWeightSum, 0.045, 1.0);
@@ -4123,7 +4155,7 @@ float4 ObjectSurfacePS(
                         ((masks.x | masks.y) & (1u << layer)) != 0u;
                     samples[k] = SampleTerrainLayer(projection, layer,
                         params.w > 0.0 ? params.w : 1.0, sampleNormal,
-                        params.y * materialDetail);
+                        TerrainLayerNormalScale(objectData, layer) * materialDetail);
                 }
             }
 
@@ -4188,7 +4220,8 @@ float4 ObjectSurfacePS(
                     base.rgb += lerp(albedo, macroColor, macroBlend) *
                         (w * originalWeightSum);
                 }
-                roughnessSum += params.x * lerp(1.0, samples[k].roughness, materialDetail) * w;
+                roughnessSum += TerrainLayerRoughness(objectData, layer) *
+                    lerp(1.0, samples[k].roughness, materialDetail) * w;
                 occlusionSum += lerp(1.0, samples[k].occlusion, materialDetail) * w;
                 blendedNormal += samples[k].normal * w;
             }
@@ -4230,11 +4263,11 @@ float4 ObjectSurfacePS(
                 base.rgb *= lerp(1.0, clamp(lerp(1.0, macro1, 0.6) * lerp(1.0, macro2, 0.5), 0.5, 1.8), macroFade);
             }
         }
-        // Lush valley floors (Terrain::lushness, uvChannels1.w): the darker,
-        // greener tint the macro color map gives the same ground far away
-        // (TerrainManagerArchiveMap.cpp LushTint: keep them the same).
-        if (!terrainVtUsed)
-            base.rgb *= lerp(float3(1.0, 1.0, 1.0), float3(0.72, 0.92, 0.55),
+        // Lush valley floors (Terrain::lushness, uvChannels1.w): each layer's
+        // lush tint by its weight (TerrainLushTint), as the macro colour map
+        // gives the same ground far away.
+        if (!terrainVtUsed && uvChannels1.w > 0.0)
+            base.rgb *= lerp(float3(1.0, 1.0, 1.0), TerrainLushTint(objectData, weights),
                 saturate(uvChannels1.w));
         if (g_terrainVtDebugMiss) base.rgb = lerp(base.rgb, float3(0.0, 0.3, 1.0), 0.6);
         if (terrainVtDebugIneligible) base.rgb = lerp(base.rgb, float3(1.0, 1.0, 0.0), 0.6);
