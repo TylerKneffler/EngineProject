@@ -294,6 +294,9 @@ private:
     int m_terrainObjectDisplayLod = -1;
     int m_sceneRenderMode = 0;
     int m_terrainLayer = 0;
+    // Paint paints Terrain::lushness instead of m_terrainLayer (the layer
+    // combo's "Lushness" entry, or a brush with target="lushness").
+    bool m_terrainPaintLushness = false;
     float m_terrainRadius = 3.f;
     float m_terrainStrength = .25f;
     bool m_editTerrainCells = false;

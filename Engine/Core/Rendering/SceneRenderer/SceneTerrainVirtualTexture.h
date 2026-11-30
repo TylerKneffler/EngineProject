@@ -78,6 +78,9 @@ private:
     std::vector<Level> m_levels;
     // Terrain draws (vertex buffers) drawn last frame; see Record.
     std::unordered_set<const void*> m_previousSources;
+    // The terrain draws' layer data (materials: colours, roughness, lush
+    // tints) last frame; a change refills every level (an edited material).
+    uint64_t m_layerKey = 0;
     // Per frame slot: the fill draws' constants (256-byte records).
     struct FillConstants { std::shared_ptr<Graphics::IGraphicsBuffer> buffer; void* mapped = nullptr; size_t capacity = 0; };
     std::vector<FillConstants> m_constants;

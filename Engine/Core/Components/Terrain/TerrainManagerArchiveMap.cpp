@@ -95,6 +95,7 @@ struct ArchiveMapInputs
     int extent = 0, cellsX = 0, cellsY = 0;
     float cellWidth = 0.f, cellDepth = 0.f;
     std::vector<glm::vec3> means;          // per terrain layer
+    std::vector<glm::vec3> lushTints;      // per terrain layer (Material::TerrainLushTint)
     size_t defaultLayer = 0;
     std::shared_ptr<const TerrainPaintArchive> paint;
     float brightness = .85f;
@@ -167,18 +168,28 @@ std::vector<glm::vec3> ComputeFarColors(const ArchiveMapInputs& in)
     return colors;
 }
 
-// Darker, greener lush ground: the tint Object.hlsl gives near cells by
-// Terrain::lushness (keep the two the same).
-const glm::vec3 LushTint(.72f, .92f, .55f);
+// The tint full lushness gives a sample: its layers' tints by their paint
+// weights, as Object.hlsl TerrainLushTint mixes them for near cells.
+glm::vec3 LushTintOf(const ArchiveMapInputs& in, const float* weights)
+{
+    glm::vec3 tint(0.f);
+    float total = 0.f;
+    for (size_t layer = 0; layer < in.lushTints.size(); ++layer)
+    {
+        tint += in.lushTints[layer] * weights[layer];
+        total += weights[layer];
+    }
+    return total > 1e-5f ? tint / total : Material::TerrainLushTint(nullptr);
+}
 
-// One macro sample's ground colour (linear, no canopy): the paint, darker
-// and greener by lushness (Object.hlsl tints near cells the same way), and
+// One macro sample's ground colour (linear, no canopy): the paint, tinted by
+// lushness with its layers' lush tints (Object.hlsl does the same), and
 // the steep colour on steep faces (VolumeTerrain's band, 1 - normal.y
 // .25 .. .45). dx, dz: rise over run across the samples.
 glm::vec3 MacroGroundColor(const ArchiveMapInputs& in, const float* weights, float lushness, float dx, float dz)
 {
     glm::vec3 color = PaintColor(in, weights) *
-        glm::mix(glm::vec3(1.f), LushTint, std::clamp(lushness, 0.f, 1.f));
+        glm::mix(glm::vec3(1.f), LushTintOf(in, weights), std::clamp(lushness, 0.f, 1.f));
     if (in.steep.x < 0.f) return color;
     const float normalY = 1.f / std::sqrt(1.f + dx * dx + dz * dz);
     float t = std::clamp((1.f - normalY - .25f) / .2f, 0.f, 1.f);
@@ -379,6 +390,10 @@ ArchiveMapInputs ArchiveMapSnapshot(const TerrainManager& manager)
     in.cellWidth = manager.cellWidth; in.cellDepth = manager.cellDepth;
     // Material files are read here, on the scene thread.
     for (const auto& layer : manager.terrainLayers) in.means.push_back(MaterialMacroColor(layer.material));
+    // Lush tints: the loaded cells' layer materials (what the inspector
+    // edits), else the files.
+    for (size_t layer = 0; layer < manager.terrainLayers.size(); ++layer)
+        in.lushTints.push_back(manager.LayerLushTint(layer));
     in.defaultLayer = in.means.empty() ? 0 : size_t(std::clamp(manager.defaultPaintLayer, 0, int(in.means.size()) - 1));
     in.paint = manager.GetPaintArchive();
     in.brightness = std::clamp(manager.archiveColorBrightness, .1f, 2.f);
@@ -386,6 +401,25 @@ ArchiveMapInputs ArchiveMapSnapshot(const TerrainManager& manager)
     in.coverLayers = manager.GetDistantCover().layerMask;
     return in;
 }
+}
+
+glm::vec3 TerrainManager::LayerLushTint(size_t layer) const
+{
+    if (layer >= terrainLayers.size()) return Material::TerrainLushTint(nullptr);
+    if (layer < m_farLayerMaterials.size() && m_farLayerMaterials[layer])
+        return Material::TerrainLushTint(m_farLayerMaterials[layer].get());
+    for (const auto& [cell, terrain] : m_loaded)
+        if (terrain && layer < terrain->GetLayerMaterials().size() && terrain->GetLayerMaterials()[layer])
+            return Material::TerrainLushTint(terrain->GetLayerMaterials()[layer].get());
+    // No cell loaded: the file, read once per path.
+    static std::mutex mutex;
+    static std::map<std::string, glm::vec3> files;
+    const std::string& path = terrainLayers[layer].material;
+    std::lock_guard lock(mutex);
+    if (const auto found = files.find(path); found != files.end()) return found->second;
+    Material material;
+    const bool loaded = !path.empty() && material.LoadFromFile(Mesh::ResolveFilePath(path));
+    return files[path] = Material::TerrainLushTint(loaded ? &material : nullptr);
 }
 
 uint64_t TerrainManager::ArchiveMapKey() const
@@ -412,6 +446,11 @@ uint64_t TerrainManager::ArchiveMapKey() const
     const uint32_t colorSource = 2;
     mix(&colorSource, sizeof(colorSource));
     mix(&defaultPaintLayer, sizeof(defaultPaintLayer));
+    for (size_t layer = 0; layer < terrainLayers.size(); ++layer)
+    {
+        const glm::vec3 tint = LayerLushTint(layer);
+        mix(&tint, sizeof(tint));
+    }
     mix(&archiveColorBrightness, sizeof(archiveColorBrightness));
     mix(steepMaterial.data(), steepMaterial.size() + 1);
     mix(canopyCrownTable.data(), canopyCrownTable.size() + 1);
@@ -560,9 +599,15 @@ std::function<std::vector<TerrainManager::MacroColorPatch>()> TerrainManager::Ma
                 TerrainHeightArchive::EditEntries edits;
                 if (TerrainHeightArchive::ReadEditEntries(editPath(cell), countX, countY, edits) &&
                     edits.layers == int(layers))
+                {
                     for (const auto& [index, weights] : edits.weights)
                         if (index < vertices)
                             std::copy(weights.begin(), weights.end(), d.weights.begin() + index * layers);
+                    // Hand-painted lushness (.terrainedit version 4).
+                    if (d.lushness.size() == vertices)
+                        for (const auto& [index, value] : edits.lushness)
+                            if (index < vertices) d.lushness[index] = std::clamp(value, 0.f, 1.f);
+                }
                 if (const auto found = saved->find(cell); found != saved->end())
                     for (size_t i = 0; i < found->second.ArraySize(); ++i)
                     {
