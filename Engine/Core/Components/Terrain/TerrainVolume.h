@@ -3,6 +3,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include <glm/glm.hpp>
 #include <array>
+#include <climits>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -94,6 +95,11 @@ struct SurfaceNetsSeams
     // (dy + 1) * 9 + (dz + 1) * 3 + dx + 1; 0: no block there. The centre is
     // ignored (the block's own stride).
     std::array<int, 27> strides{};
+    // Neighbours finer than any whole stride (a detail chunk sampled from a
+    // finer lattice, VolumeTerrain::detailDistance): they own the edges they
+    // share with this block, which joins none of them. Their stride entry is
+    // 1 (present).
+    std::array<bool, 27> finer{};
     // A global sample every level's lattice passes through (blocks start on
     // multiples of every stride from it).
     glm::ivec3 alignment{0};
@@ -117,6 +123,10 @@ struct SurfaceNetsSeams
     // and distant mountains showed the sky through their tile seams (user,
     // 2026-11-28).
     bool skirtVertical = false;
+    // Samples (y) outside which the surface cannot pass (the caller knows:
+    // detail chunks are uniform there): cells and edges wholly outside are
+    // skipped. Defaults: no band.
+    int bandLow = INT_MIN, bandHigh = INT_MAX;
 };
 void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first,
     const glm::ivec3& cells, int stride, const SurfaceNetsSeams& seams,

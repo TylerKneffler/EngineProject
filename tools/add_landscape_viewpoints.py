@@ -99,12 +99,12 @@ _cover = {}
 
 def _archive_index():
     """(header, layer names, asset paths, cell entries) of world.objects
-    (TerrainObjectArchive.h, TRNROBJA v2)."""
+    (TerrainObjectArchive.h, TRNROBJA v2 or v3)."""
     global _archive
     if _archive is None:
         data = OBJECTS.read_bytes()
         magic, version, extent, cells_x, cells_y, width, depth, layers = struct.unpack_from("<QIiiiffI", data, 0)
-        if version != 2:
+        if version not in (2, 3):
             raise SystemExit(f"unexpected object archive version {version}")
         at = struct.calcsize("<QIiiiffI")
         names = []
@@ -124,14 +124,14 @@ def _archive_index():
         for asset in assets:
             key = next((k for k in crowns if asset.endswith(k + ".prefab")), None)
             radius.append(crowns[key]["radius"] if key else 3.0)
-        _archive = (data, extent, cells_x * width, cells_y * depth, names, np.array(radius), entries)
+        _archive = (data, extent, cells_x * width, cells_y * depth, names, np.array(radius), entries, version)
     return _archive
 
 
 def forest_trees(cx, cz):
     """The forest layer's trees in a cell: world x, z and crown radius."""
     if (cx, cz) not in _trees:
-        data, extent, span_x, span_z, names, radius, entries = _archive_index()
+        data, extent, span_x, span_z, names, radius, entries, version = _archive_index()
         trees = np.zeros((0, 3))
         if abs(cx) <= extent and abs(cz) <= extent:
             offset, stored, raw = entries[(cz + extent) * (2 * extent + 1) + cx + extent]
@@ -150,6 +150,9 @@ def forest_trees(cx, cz):
                         trees = np.stack([cx * span_x + x / 65535.0 * span_x, cz * span_z + z / 65535.0 * span_z,
                                           radius[asset] * scale], axis=1)
                     at += n * 12   # columns: asset, x, z, y (u16 each), nx, nz, yaw, scale (u8)
+                    if version >= 3:   # u8 stretched, then three f32 stretch columns when 1
+                        stretched = block[at]
+                        at += 1 + (12 * n if stretched else 0)
         _trees[(cx, cz)] = trees
     return _trees[(cx, cz)]
 

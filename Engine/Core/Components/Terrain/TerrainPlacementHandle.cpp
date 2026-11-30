@@ -94,7 +94,7 @@ bool TerrainPlacementHandle::PullFromPlacement()
         : TerrainObjectLayer::SurfaceRotation(placement.normal, placement.yawDegrees);
     Owner->transform.position = glm::dvec3(placement.position);
     Owner->transform.rotation = MatrixToEuler(glm::mat3_cast(rotation));
-    Owner->transform.scale = glm::vec3(placement.scale);
+    Owner->transform.scale = placement.AxisScale();
     m_proxyRevision = Owner->transform.GetLocalRevision();
     m_layerRevision = layer->GetConfigurationRevision();
     return true;
@@ -114,16 +114,49 @@ TerrainPlacementHandle::SyncResult TerrainPlacementHandle::Synchronize()
         placement.position = glm::vec3(transform.position);
         RotationToPlacement(EulerToMatrix(transform.rotation),
             layer->conformToGround, placement.normal, placement.yawDegrees);
-        // Placements are uniformly scaled. A single-axis gizmo drag changes one
-        // component; take whichever moved furthest from the stored value.
-        float scale = transform.scale.x;
-        for (int axis = 1; axis < 3; ++axis)
-            if (std::abs(transform.scale[axis] - placement.scale) >
-                std::abs(scale - placement.scale))
-                scale = transform.scale[axis];
-        placement.scale = std::isfinite(scale)
-            ? std::copysign(std::max(std::abs(scale), kMinimumScale), scale)
-            : placement.scale;
+        // An even change of all three axes (the uniform gizmo, or typing the
+        // same factor) changes the scale and keeps the stretch; anything else
+        // sets the per-axis stretch (a box stretched to a building's size).
+        const glm::vec3 previous = placement.AxisScale();
+        glm::vec3 wanted = transform.scale;
+        bool finite = true;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            finite = finite && std::isfinite(wanted[axis]);
+            wanted[axis] = std::copysign(std::max(std::abs(wanted[axis]), kMinimumScale), wanted[axis]);
+        }
+        if (finite && wanted != previous)
+        {
+            const glm::vec3 ratio = wanted / previous;
+            const float largest = std::max({ratio.x, ratio.y, ratio.z});
+            const float smallest = std::min({ratio.x, ratio.y, ratio.z});
+            if (!layer->allowStretch)
+            {
+                // Even scaling only: a single-axis drag changes one component;
+                // take whichever moved furthest and keep any stored stretch.
+                int moved = 0;
+                for (int axis = 1; axis < 3; ++axis)
+                    if (std::abs(ratio[axis] - 1.f) > std::abs(ratio[moved] - 1.f)) moved = axis;
+                const float scale = placement.scale * ratio[moved];
+                if (std::isfinite(scale))
+                    placement.scale = std::copysign(std::max(std::abs(scale), kMinimumScale), scale);
+            }
+            else if (std::isfinite(largest) && std::isfinite(smallest) &&
+                largest - smallest <= std::abs(largest) * 1.e-4f)
+                placement.scale = std::copysign(
+                    std::max(std::abs(placement.scale * ratio.x), kMinimumScale), placement.scale * ratio.x);
+            else
+            {
+                placement.stretch = wanted / placement.scale;
+                // Store an even stretch as scale, so it stays (1, 1, 1).
+                if (std::abs(placement.stretch.x - placement.stretch.y) <= 1.e-5f * std::abs(placement.stretch.x) &&
+                    std::abs(placement.stretch.x - placement.stretch.z) <= 1.e-5f * std::abs(placement.stretch.x))
+                {
+                    placement.scale *= placement.stretch.x;
+                    placement.stretch = glm::vec3(1.f);
+                }
+            }
+        }
         layer->MarkConfigurationDirty();
         m_proxyRevision = proxyRevision;
         m_layerRevision = layer->GetConfigurationRevision();
