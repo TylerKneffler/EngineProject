@@ -93,7 +93,7 @@ void CollectHierarchy(const Object& object, std::vector<const Object*>& output)
 
 // The placement (cell-local to an identity owner, i.e. world space) that
 // reproduces a world matrix, or false when the matrix is not a rotation with
-// a uniform positive scale.
+// a positive scale per axis (an uneven one becomes the placement's stretch).
 bool PlacementFromMatrix(const glm::mat4& matrix, TerrainObjectLayer::Placement& placement,
     std::string& reason)
 {
@@ -101,19 +101,12 @@ bool PlacementFromMatrix(const glm::mat4& matrix, TerrainObjectLayer::Placement&
     const float lengths[3] = {glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
     const float largest = std::max({lengths[0], lengths[1], lengths[2]});
     const float smallest = std::min({lengths[0], lengths[1], lengths[2]});
-    char text[160];
     if (!(smallest > 1.e-6f) || !std::isfinite(largest))
     {
         reason = "its scale is zero or invalid";
         return false;
     }
-    if (largest - smallest > largest * .002f)
-    {
-        std::snprintf(text, sizeof(text), "its world scale is not uniform (%.3g, %.3g, %.3g)",
-            lengths[0], lengths[1], lengths[2]);
-        reason = text;
-        return false;
-    }
+    const bool uniform = largest - smallest <= largest * .002f;
     const glm::mat3 rotation(axes[0] / lengths[0], axes[1] / lengths[1], axes[2] / lengths[2]);
     if (glm::determinant(rotation) < 0.f)
     {
@@ -128,7 +121,12 @@ bool PlacementFromMatrix(const glm::mat4& matrix, TerrainObjectLayer::Placement&
         return false;
     }
     placement.position = glm::vec3(matrix[3]);
-    placement.scale = (lengths[0] + lengths[1] + lengths[2]) / 3.f;
+    if (uniform) placement.scale = (lengths[0] + lengths[1] + lengths[2]) / 3.f;
+    else
+    {
+        placement.scale = 1.f;
+        placement.stretch = {lengths[0], lengths[1], lengths[2]};
+    }
     placement.normal = rotation[1];
     const glm::quat total = glm::quat_cast(rotation);
     const glm::quat aligned = TerrainObjectLayer::SurfaceRotation(placement.normal, 0.f);

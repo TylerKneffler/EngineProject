@@ -46,6 +46,10 @@ bool ValidTerrain(const BrushPreset& p)
     if (!finite(foliage.shell) || foliage.shell <= 0.f || foliage.shell > 50.f) return false;
     for (const auto& layer : foliage.layers)
         if (layer.layer.empty() || !finite(layer.amount) || layer.amount < 0.f || layer.amount > 1.f) return false;
+    const auto& volume = p.terrain.volume;
+    if ((volume.detail != 1 && volume.detail != 2 && volume.detail != 4) || !finite(volume.stampScale) ||
+        volume.stampScale <= 0.f || volume.stampScale > 1000.f || !finite(volume.stampSink) ||
+        std::abs(volume.stampSink) > 100.f) return false;
     for (const auto& asset : place.assets)
         if (asset.asset.empty() || !finite(asset.weight) || asset.weight < 0.f ||
             !finite(asset.minScale) || !finite(asset.maxScale) || asset.minScale <= 0.f ||
@@ -189,6 +193,18 @@ bool SaveBrushPreset(const std::filesystem::path& path,
                 item.append_attribute("amount") = layer.amount;
             }
         }
+        if (t.volume.Any())
+        {
+            auto volume = terrain.append_child("Volume");
+            volume.append_attribute("detail") = t.volume.detail;
+            if (!t.volume.stampMesh.empty())
+            {
+                volume.append_attribute("stampMesh") = t.volume.stampMesh.c_str();
+                volume.append_attribute("stampScale") = t.volume.stampScale;
+                volume.append_attribute("stampSink") = t.volume.stampSink;
+                volume.append_attribute("stampCarve") = t.volume.stampCarve;
+            }
+        }
     }
     if (!document.save_file(path.c_str()))
     { error = "Could not write brush preset: " + path.string(); return false; }
@@ -311,6 +327,15 @@ bool LoadBrushPreset(const std::filesystem::path& path,
                 f.shell = foliage.attribute("shell").as_float(f.shell);
                 for (const auto item : foliage.children("Layer"))
                     f.layers.push_back({item.attribute("name").as_string(), item.attribute("amount").as_float(1.f)});
+            }
+            if (const auto volume = child.child("Volume"))
+            {
+                auto& v = t.volume;
+                v.detail = volume.attribute("detail").as_int(1);
+                v.stampMesh = volume.attribute("stampMesh").as_string();
+                v.stampScale = volume.attribute("stampScale").as_float(1.f);
+                v.stampSink = volume.attribute("stampSink").as_float(0.f);
+                v.stampCarve = volume.attribute("stampCarve").as_bool(false);
             }
         }
         else if (child.type() == pugi::node_element)

@@ -9,3 +9,4 @@ Engine/Core/Assets/Models/mmd/Mococo[[:space:]]Dance/Meshes/*.morph filter=lfs d
 *.morph filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/Prefabs/Woodland/OakMeadowGrass.prefab filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/TerrainData/Landscape/world.objects filter=lfs diff=lfs merge=lfs -text
+Engine/Core/Assets/City/**/*.mesh filter=lfs diff=lfs merge=lfs -text

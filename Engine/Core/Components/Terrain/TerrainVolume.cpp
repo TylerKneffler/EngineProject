@@ -428,6 +428,22 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
         }
         return result;
     };
+    // Densities on this block's lattice, cells -1 .. cells + 1, each read by
+    // up to eight cells and three edges: computed once, on first use.
+    const glm::ivec3 cacheSpan = cells + 3;
+    std::vector<float> densityCache(size_t(cacheSpan.x) * cacheSpan.y * cacheSpan.z);
+    std::vector<uint8_t> densityCached(densityCache.size(), 0);
+    const auto cached = [&](const glm::ivec3& g) -> float
+    {
+        const glm::ivec3 rel = g - first;
+        if (rel.x % stride || rel.y % stride || rel.z % stride) return density(g);
+        const glm::ivec3 i = rel / stride + 1;
+        if (glm::any(glm::lessThan(i, glm::ivec3(0))) || glm::any(glm::greaterThanEqual(i, cacheSpan)))
+            return density(g);
+        const size_t slot = (size_t(i.y) * cacheSpan.z + i.z) * cacheSpan.x + i.x;
+        if (!densityCached[slot]) { densityCache[slot] = density(g); densityCached[slot] = 1; }
+        return densityCache[slot];
+    };
     // The block's faces (object space), for clipping toward missing blocks.
     const glm::vec3 low = volume.origin + glm::vec3(first) * volume.spacing;
     const glm::vec3 high = volume.origin + glm::vec3(first + cells * stride) * volume.spacing;
@@ -490,7 +506,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                     glm::ivec3 at = corner;
                     at[u] += (c & 1) * size;
                     at[v] += (c >> 1) * size;
-                    solid += density(at) > 0.f;
+                    solid += cached(at) > 0.f;
                 }
                 if (solid == 0 || solid == 4) continue;
                 face[axis] = side > 0 ? blockHigh : blockLow;
@@ -519,7 +535,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                     if (!onFaces) continue;
                     glm::ivec3 b = a;
                     b[along] += size;
-                    const float da = density(a), db = density(b);
+                    const float da = cached(a), db = cached(b);
                     if ((da > 0.f) == (db > 0.f)) continue;
                     const float t = da / (da - db);
                     sum += glm::vec3(a) + glm::vec3(b - a) * t;
@@ -535,6 +551,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             {
                 const glm::ivec3 o = offsetOf(i, j, k);
                 const glm::ivec3 g = global(i, j, k);
+                if (g.y > seams.bandHigh || g.y + stride < seams.bandLow) continue;
                 // A cell in a missing block (past the draw distance, or a cell
                 // that is not a volume) has no vertex: the sheet ends on the
                 // face toward it (snapped, below).
@@ -553,7 +570,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                         cellVertex[slot(i, j, k)] = found->second;
                         continue;
                     }
-                    if (NetsVertex(volume, density, gc, n, position))
+                    if (NetsVertex(volume, cached, gc, n, position))
                     {
                         const uint32_t index = addVertex(snapped(o, gc, n, position), volume.spacing * n);
                         coarse.emplace(key, index);
@@ -563,7 +580,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                     // The coarse cell misses the surface this level finds:
                     // fall back to this level's vertex.
                 }
-                if (!NetsVertex(volume, density, g, stride, position)) continue;
+                if (!NetsVertex(volume, cached, g, stride, position)) continue;
                 cellVertex[slot(i, j, k)] = addVertex(snapped(o, g, stride, position), volume.spacing * stride);
             }
 
@@ -581,7 +598,9 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
         {
             const glm::ivec3 o = offsetOf(cell.x, cell.y, cell.z);
             const int n = neighbour(o);
-            const int w = n > 0 ? n : INT_MAX;
+            const bool finer = o != glm::ivec3(0) &&
+                seams.finer[size_t((o.y + 1) * 9 + (o.z + 1) * 3 + (o.x + 1))];
+            const int w = n > 0 ? (finer ? 0 : n) : INT_MAX;
             if (w == INT_MAX) continue;
             const auto rank = std::make_tuple(o.y, o.z, o.x);
             if (w < bestStride || (w == bestStride && rank > std::make_tuple(best.y, best.z, best.x)))
@@ -635,12 +654,12 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             for (int i = 0; i <= cells.x; ++i)
             {
                 const glm::ivec3 g = global(i, j, k);
-                if (!inside(g)) continue;
-                const bool here = density(g) > 0.f;
+                if (!inside(g) || g.y > seams.bandHigh || g.y + stride < seams.bandLow) continue;
+                const bool here = cached(g) > 0.f;
                 const auto crosses = [&](const glm::ivec3& step)
                 {
                     const glm::ivec3 next = g + step * stride;
-                    return inside(next) && here != (density(next) > 0.f);
+                    return inside(next) && here != (cached(next) > 0.f);
                 };
                 const float sign = here ? 1.f : -1.f;
                 if (crosses({1, 0, 0}))

@@ -63,6 +63,7 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("volumeLod2Distance", JsonValue(volumeLod2Distance))
         .Set("volumeLod3Distance", JsonValue(volumeLod3Distance))
         .Set("volumeScreenError", JsonValue(volumeScreenError))
+        .Set("volumeDetailDistance", JsonValue(volumeDetailDistance))
         .Set("volumeFixedEdges", JsonValue(volumeFixedEdges))
         .Set("volumeSteepLayer", JsonValue(volumeSteepLayer))
         .Set("farObjectProjectLayer", JsonValue(farObjectProjectLayer))
@@ -253,6 +254,14 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
                         edit.a.x, edit.a.y, edit.a.z, edit.b.x, edit.b.y, edit.b.z,
                         edit.radius, edit.yaw, edit.blend})
                     numbers.Push(JsonValue(value));
+                // Detail, flags (1: detail only) and the mesh path, only
+                // when any is set, so other edits save as before.
+                if (edit.detail != 1 || edit.detailOnly || edit.shape == TerrainVolumeEdit::Shape::Mesh)
+                {
+                    numbers.Push(JsonValue(float(edit.detail)));
+                    numbers.Push(JsonValue(edit.detailOnly ? 1.f : 0.f));
+                    numbers.Push(JsonValue(edit.meshPath));
+                }
                 items.Push(std::move(numbers));
             }
             volumeEdits.Push(JsonValue::MakeObject().Set("x", JsonValue(cell.first))
@@ -350,6 +359,8 @@ void TerrainManager::Deserialize(const JsonValue& value)
         ? std::clamp(value["volumeLod3Distance"].AsFloat(), volumeLod2Distance, 4000.f) : 256.f;
     volumeScreenError = value.Has("volumeScreenError")
         ? std::clamp(value["volumeScreenError"].AsFloat(), 0.f, 64.f) : 12.f;
+    volumeDetailDistance = value.Has("volumeDetailDistance")
+        ? std::clamp(value["volumeDetailDistance"].AsFloat(), 0.f, 1000.f) : 48.f;
     volumeFixedEdges = !value.Has("volumeFixedEdges") || value["volumeFixedEdges"].AsBool();
     volumeSteepLayer = value.Has("volumeSteepLayer")
         ? std::clamp(value["volumeSteepLayer"].AsInt(), 0, 5) : 4;
@@ -548,11 +559,19 @@ void TerrainManager::Deserialize(const JsonValue& value)
                 if (n.ArraySize() < 11) continue;
                 const auto at = [&](size_t k) { return n.ArrayAt(k).AsFloat(); };
                 TerrainVolumeEdit edit;
-                edit.shape = static_cast<TerrainVolumeEdit::Shape>(std::clamp(int(std::lround(at(0))), 0, 2));
+                edit.shape = static_cast<TerrainVolumeEdit::Shape>(std::clamp(int(std::lround(at(0))), 0, 3));
                 edit.subtract = at(1) > .5f;
                 edit.a = {at(2), at(3), at(4)};
                 edit.b = {at(5), at(6), at(7)};
                 edit.radius = at(8); edit.yaw = at(9); edit.blend = at(10);
+                if (n.ArraySize() >= 14)
+                {
+                    const int detail = int(std::lround(at(11)));
+                    edit.detail = detail >= 4 ? 4 : detail >= 2 ? 2 : 1;
+                    edit.detailOnly = at(12) > .5f;
+                    if (n.ArrayAt(13).IsString()) edit.meshPath = n.ArrayAt(13).AsString();
+                }
+                if (edit.shape == TerrainVolumeEdit::Shape::Mesh) edit.ResolveMesh();
                 list.push_back(edit);
             }
         }
@@ -565,7 +584,9 @@ void TerrainManager::Deserialize(const JsonValue& value)
             for (size_t i = 0; i < a.size(); ++i)
                 if (a[i].shape != b[i].shape || a[i].subtract != b[i].subtract || !closeVec(a[i].a, b[i].a) ||
                     !closeVec(a[i].b, b[i].b) || !close(a[i].radius, b[i].radius) ||
-                    !close(a[i].yaw, b[i].yaw) || !close(a[i].blend, b[i].blend)) return false;
+                    !close(a[i].yaw, b[i].yaw) || !close(a[i].blend, b[i].blend) ||
+                    a[i].detail != b[i].detail || a[i].detailOnly != b[i].detailOnly ||
+                    a[i].meshPath != b[i].meshPath) return false;
             return true;
         };
         std::set<Cell> cellsToSet;
@@ -686,6 +707,8 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.Tooltip("Loaded terrain cells mesh every sample within the first distance, every 2nd, 4th and 8th beyond each. Larger is finer terrain further out, at more triangles and meshing work.");
         levels |= ui.DragFloat("Terrain screen error (px)", &volumeScreenError, .05f, 0.f, 64.f);
         ui.Tooltip("Shape-driven detail for all terrain: loaded chunks beyond the full-detail distance take the coarsest level, and distant tiles split only while their surface departs from the finer one by more than this many pixels (at 1080 lines). Flat ground coarsens early, ridges keep their triangles. Works with fixed cell edges too (inside the edge ring). 0: the distances above and the far detail setting.");
+        levels |= ui.DragFloat("Volume detail distance (m)", &volumeDetailDistance, 1.f, 0.f, 1000.f);
+        ui.Tooltip("Within this distance, terrain chunks reached by volume edits with Detail 2x or 4x (the volume tools' Detail option, Detail marks, mesh stamps) are sampled that much finer, so curbs, rims and slab edges keep their shape. Shown where cells draw their own terrain (distant terrain off). 0: off.");
         if (levels)
         {
             volumeLod2Distance = std::max(volumeLod2Distance, volumeLod1Distance);

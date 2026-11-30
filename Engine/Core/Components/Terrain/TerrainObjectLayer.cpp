@@ -237,7 +237,7 @@ glm::mat4 TerrainObjectLayer::PlacementTransform(
         : SurfaceRotation(placement.normal, placement.yawDegrees);
     glm::mat4 transform = glm::translate(glm::mat4(1.f), placement.position) *
         glm::toMat4(rotation) *
-        glm::scale(glm::mat4(1.f), glm::vec3(placement.scale));
+        glm::scale(glm::mat4(1.f), placement.AxisScale());
     if (conformToGround && placement.normal.y > .05f)
     {
         // A shear changes each vertex's base height to follow the sampled
@@ -271,8 +271,13 @@ std::string EncodePackedPlacements(
     for (const auto& placement : placements)
         if (assetIds.emplace(placement.asset, static_cast<uint32_t>(assetIds.size())).second)
             assetOrder.push_back(&placement.asset);
+    // "TLP1": 8 floats per placement. "TLP2" adds the per-axis stretch (3
+    // more), written only when a placement has one, so layers without it
+    // save exactly as before.
+    const bool stretched = std::any_of(placements.begin(), placements.end(),
+        [](const auto& placement) { return placement.IsStretched(); });
     std::vector<uint8_t> bytes;
-    AppendBytes(bytes, uint32_t(0x31504c54));
+    AppendBytes(bytes, uint32_t(stretched ? 0x32504c54 : 0x31504c54));
     AppendBytes(bytes, static_cast<uint32_t>(placements.size()));
     AppendBytes(bytes, static_cast<uint32_t>(assetOrder.size()));
     for (const std::string* asset : assetOrder)
@@ -288,6 +293,8 @@ std::string EncodePackedPlacements(
             placement.position.z, placement.normal.x, placement.normal.y,
             placement.normal.z, placement.yawDegrees, placement.scale})
             AppendBytes(bytes, value);
+        if (stretched)
+            for (int axis = 0; axis < 3; ++axis) AppendBytes(bytes, placement.stretch[axis]);
     }
     return Engine::Serialization::EncodeHex(bytes);
 }
@@ -304,8 +311,9 @@ bool DecodePackedPlacements(const std::string& text,
         return true;
     };
     uint32_t magic = 0, count = 0, assetCount = 0;
-    if (!read(magic) || magic != 0x31504c54 || !read(count) ||
+    if (!read(magic) || (magic != 0x31504c54 && magic != 0x32504c54) || !read(count) ||
         count > 1000000 || !read(assetCount) || assetCount > 4096) return false;
+    const bool stretched = magic == 0x32504c54;
     std::vector<std::string> assets;
     assets.reserve(assetCount);
     for (uint32_t i = 0; i < assetCount; ++i)
@@ -333,6 +341,13 @@ bool DecodePackedPlacements(const std::string& text,
         placement.normal = {values[3], values[4], values[5]};
         placement.yawDegrees = values[6];
         placement.scale = std::max(0.f, values[7]);
+        if (stretched)
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                if (!read(placement.stretch[axis]) || !std::isfinite(placement.stretch[axis]))
+                    return false;
+                placement.stretch[axis] = std::max(0.f, placement.stretch[axis]);
+            }
         decoded.push_back(std::move(placement));
     }
     if (cursor != bytes.size()) return false;
@@ -359,6 +374,8 @@ uint64_t TerrainObjectLayer::GetPlacementSignature() const
         PlacementHash(signature,p.asset.data(),p.asset.size());
         PlacementHash(signature,&p.position,sizeof(p.position)); PlacementHash(signature,&p.normal,sizeof(p.normal));
         PlacementHash(signature,&p.yawDegrees,sizeof(float)); PlacementHash(signature,&p.scale,sizeof(float)); PlacementHash(signature,&p.id,sizeof(p.id));
+        // Unstretched placements hash as before, so baked data stays valid.
+        if(p.IsStretched()) PlacementHash(signature,&p.stretch,sizeof(p.stretch));
     }
     return signature;
 }
@@ -369,7 +386,8 @@ void TerrainObjectLayer::AddPrepared(int x,int z,const PreparedPlacement& record
     const glm::vec3 position(record.transform.rows[0].w,record.transform.rows[1].w,record.transform.rows[2].w);
     if(!tile.initialized) { tile.minimum=tile.maximum=position; tile.initialized=true; }
     else { tile.minimum=glm::min(tile.minimum,position); tile.maximum=glm::max(tile.maximum,position); }
-    tile.maximumScale=std::max(tile.maximumScale,std::abs(placement.scale));
+    const glm::vec3 axisScale=glm::abs(placement.AxisScale());
+    tile.maximumScale=std::max(tile.maximumScale,std::max({axisScale.x,axisScale.y,axisScale.z}));
 }
 const TerrainObjectLayer::PreparedTiles& TerrainObjectLayer::GetPreparedTiles(float requestedSpan) const
 {
@@ -437,6 +455,12 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
     out.Set("conformToGround", JsonValue(conformToGround));
     out.Set("farObjects", JsonValue(farObjects));
     out.Set("snapToGround", JsonValue(snapToGround));
+    if (allowStretch) out.Set("allowStretch", JsonValue(true));
+    if (colliderCellSize > 0.f)
+    {
+        out.Set("colliderCellSize", JsonValue(colliderCellSize));
+        out.Set("colliderCellRadius", JsonValue(colliderCellRadius));
+    }
     JsonValue lodEntries = JsonValue::MakeArray(objectLods.size());
     for (const auto& [asset, settings] : objectLods)
     {
@@ -478,6 +502,13 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
                     .Set("normal", std::move(normal))
                     .Set("yawDegrees", JsonValue(placement.yawDegrees))
                     .Set("scale", JsonValue(placement.scale));
+                if (placement.IsStretched())
+                {
+                    JsonValue stretch = JsonValue::MakeArray(3);
+                    stretch.Push(JsonValue(placement.stretch.x))
+                        .Push(JsonValue(placement.stretch.y)).Push(JsonValue(placement.stretch.z));
+                    entry.Set("stretch", std::move(stretch));
+                }
                 entries.Push(std::move(entry));
             }
             out.Set("placements", std::move(entries));
@@ -502,6 +533,12 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
     conformToGround = value.Has("conformToGround") &&
         value["conformToGround"].AsBool();
     farObjects = !value.Has("farObjects") || value["farObjects"].AsBool();
+    allowStretch = value.Has("allowStretch") && value["allowStretch"].AsBool();
+    colliderCellSize = value.Has("colliderCellSize")
+        ? std::clamp(value["colliderCellSize"].AsFloat(), 0.f, 100000.f) : 0.f;
+    if (!std::isfinite(colliderCellSize)) colliderCellSize = 0.f;
+    colliderCellRadius = value.Has("colliderCellRadius")
+        ? std::clamp(value["colliderCellRadius"].AsInt(), 0, 64) : 1;
     {
         const std::string name = value.Has("layerName") ? value["layerName"].AsString() : layerName;
         snapToGround = value.Has("snapToGround") ? value["snapToGround"].AsBool()
@@ -555,6 +592,13 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
         placement.yawDegrees = entry["yawDegrees"].AsFloat();
         placement.scale = entry.Has("scale") ?
             std::max(0.f, entry["scale"].AsFloat()) : 1.f;
+        const auto& stretch = entry["stretch"];
+        if (stretch.ArraySize() == 3)
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const float factor = stretch.ArrayAt(axis).AsFloat();
+                placement.stretch[axis] = std::isfinite(factor) ? std::max(0.f, factor) : 1.f;
+            }
         if (std::isfinite(placement.position.x) &&
             std::isfinite(placement.position.y) &&
             std::isfinite(placement.position.z) &&
@@ -583,6 +627,9 @@ void TerrainObjectLayer::InstallPrepared(TerrainObjectLayer&& source)
     distanceLodOverride = source.distanceLodOverride;
     conformToGround = source.conformToGround;
     farObjects = source.farObjects;
+    allowStretch = source.allowStretch;
+    colliderCellSize = source.colliderCellSize;
+    colliderCellRadius = source.colliderCellRadius;
     snapToGround = source.snapToGround;
     screenLod1Pixels = source.screenLod1Pixels;
     screenLod2Pixels = source.screenLod2Pixels;
@@ -612,6 +659,17 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
     ui.Tooltip("Shears placement vertices to follow local terrain height without tilting the object's vertical axis. Best for small grass clumps.");
     changed |= ui.Checkbox("Ground cover (always follows sculpting)", &snapToGround);
     ui.Tooltip("Sculpting moves every placement onto the new surface. The object eraser skips this layer unless a prefab is chosen.");
+    changed |= ui.Checkbox("Allow stretched placements", &allowStretch);
+    ui.Tooltip("Scaling a selected placement along one axis stretches it along that axis (for example a box sized to a building). Off, any scale drag scales the placement evenly.");
+    changed |= ui.DragFloat("Collider square size (m)", &colliderCellSize, 1.f, 0.f, 100000.f);
+    ui.Tooltip("0: every placement's prefab colliders exist all the time. Otherwise, while playing, only placements in the squares of this size around the game camera have enabled colliders; squares the camera leaves are disabled, then removed.");
+    colliderCellSize = std::clamp(colliderCellSize, 0.f, 100000.f);
+    if (colliderCellSize > 0.f)
+    {
+        changed |= ui.SliderInt("Collider squares around the camera", &colliderCellRadius, 0, 8);
+        ui.Tooltip("1: the camera's square and the eight around it.");
+        colliderCellRadius = std::clamp(colliderCellRadius, 0, 64);
+    }
     changed |= ui.DragFloat("Object view distance (m)", &viewDistance,
         .25f, 1.f, 100000.f);
     ui.Tooltip("Objects beyond this distance are hidden. Distances are measured to each object tile center.");
