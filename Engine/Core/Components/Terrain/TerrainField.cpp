@@ -147,7 +147,7 @@ float TerrainField::DensityAt(Cursor& cursor, const glm::vec3& position) const
     if (!data->edits.empty() && Contains(data->editLow, data->editHigh, local))
         for (const auto& edit : data->edits)
         {
-            if (!Contains(edit.Minimum(), edit.Maximum(), local)) continue;
+            if (!edit.ChangesDensity() || !Contains(edit.Minimum(), edit.Maximum(), local)) continue;
             const float shape = edit.Distance(local);
             density = edit.subtract ? SmoothMin(density, shape, edit.blend)
                                     : SmoothMax(density, -shape, edit.blend);

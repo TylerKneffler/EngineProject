@@ -109,16 +109,27 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   takes over the view on Play at 12 m/s; `GameBackendCapture --route "Midtown loop"` drives it.
 - [ ] **2. Ground:** terrain from the 1 ft DEM resampled to the 4 m terrain grid; building bases at their
   `ground_elevation`; river bed and seawalls; decide map growth or rotation (see distances).
-- [ ] **3. Streets and parks (terrain paint from map data):** needs stage 2 (the island is a flat mesh
-  today, not a terrain). A bake writes ordinary terrain paint, repaintable with the brushes afterwards; no
-  runtime generation. See "Ground paint from map data" below.
-  1. Base paint from NYC Land Cover 2017: canopy and grass/shrub to grass, bare soil to soil, roads to
-     asphalt, other paved to concrete.
-  2. Sharpen edges with the planimetrics: roadbed, sidewalk, medians, plazas, parking lots, parks.
-  3. Park interiors from OpenStreetMap: paths, lawns, woods, water, ball fields (Central Park, riverside parks).
-  4. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
-  5. Curbs as mesh strips along the planimetric curb lines, placed as a kit piece in an object layer.
-  6. Weeds in cracked asphalt near parks and along curbs through the lushness channel.
+- [ ] **3. Streets and parks (terrain from map data):** needs stage 2 (the island is a flat mesh today, not
+  a terrain). A bake writes ordinary terrain data (trails, paint, placements), editable by hand afterwards;
+  no runtime generation. See "Ground paint from map data" and "Roads, curbs and markings" below.
+  1. Roads as terrain trails (`TerrainTrails`): street centrelines with the asphalt layer, half-widths from
+     the centreline data's `streetwidth`, a small sink depth so roadbeds sit below the blocks. Trails are
+     shaded per pixel on every terrain level (sharp edges near and far), carved into cells as they load,
+     and kept clear of ground cover and placements.
+  2. Base paint for the rest from NYC Land Cover 2017: canopy and grass/shrub to grass, bare soil to soil,
+     other paved to concrete; edges sharpened with the planimetrics (sidewalks, plazas, parking lots, parks).
+  3. Curbs as stretched box placements of a curb prefab (15 cm, pivot at the base) along each straight run
+     of the planimetric curb lines, corner radii as short segments, in a "Streetscape" layer with streamed
+     colliders. Their vertical face hides the soft ramp the carved trail leaves and their colliders give
+     the step. No sidewalk slabs: block interiors stay at terrain level.
+  4. Lane markings and crosswalks: first test narrow trails (about 10 cm) on a road-paint layer (per-pixel,
+     nothing floats); fallback thin stretched quad strips 1-2 cm above the road with a short view distance
+     (~150 m). Lanes from the centreline data's `number_travel_lanes`; crosswalks at intersections between
+     the curb lines; a share of dashes dropped or faded for the setting.
+  5. Park interiors from OpenStreetMap: paths, lawns, woods, water, ball fields (Central Park, riverside parks).
+  6. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
+  7. Weeds in cracked asphalt near parks and along curbs through the lushness channel; grass allowed back
+     onto chosen trails for overgrowth.
 - [ ] **4. Building records and layer:** the "Buildings" layer exists (stage 1a) and its boxes can be
   selected, moved and stretched one by one in the editor. Still open: one record per building (BIN, footprint,
   roof height, ground elevation, floors, MapPLUTO class and year, style kit, damage state) linked to its
@@ -146,7 +157,74 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
 - [ ] **10. Ruin and decay:** collapsed or broken-off buildings (cut heights plus rubble), collapsed upper
   floors, damaged facades, rubble and abandoned cars along streets, overgrowth with the grass and foliage
   systems seeded from street trees and parks, flooded low ground (sea level rise from the DEM), dust haze and
-  ash. The damage state per building is the cheapest source of visual variety.
+  ash. The damage state per building is the cheapest source of visual variety. Rubble piles, craters,
+  sinkholes, collapsed street sections and exposed subway trenches need the terrain detail brush (10a).
+- [x] **10a. Terrain detail and mesh stamps (engine, 2026-11-30):**
+  - `TerrainVolumeEdit` gains `detail` (1, 2 or 4), a detail-only mark (finer sampling, ground unchanged) and a
+    `Mesh` shape: any closed mesh stamped as rock or carved, turned by yaw and scaled per axis, from a signed
+    distance baked once per mesh (`TerrainMeshDistance`: 48 samples along the longest side, exact within 8
+    cells of the surface, clamped beyond, inside/outside by ray crossings). `.volumeedit` lines
+    `add|subtract|detail <shape> ... [detail N]` and `mesh "path" x y z yaw sx sy sz blend`; scene saves add
+    detail, flags and mesh path only when set, so other edits save as before.
+  - `VolumeTerrain::detailDistance` (48 m; `TerrainManager::volumeDetailDistance` in the inspector): level-0
+    chunks an edit with detail 2 or 4 reaches are meshed from a lattice that many times finer, sampled from
+    the same density the volume was built from (`TerrainDensityField`, shared height preparation, edits
+    padded by two samples so it matches the volume wherever a crossing reads it: worst 1.6 mm). Samples on
+    the coarse lattice are the volume's own, so neighbouring chunks' vertices come out exactly as they
+    compute them; the detail chunk owns every edge it shares with coarser chunks (`SurfaceNetsSeams::finer`).
+    A volume asks for detail only after its chunks have shown (new cells and rebuilt ones appear at once).
+  - Editor: volume tools get a Detail option (1x/2x/4x); new tools Detail (mark) and Mesh stamp (mesh,
+    scale, sink, carve; one per click, turned by the brush rotation); a brush's Volume section (detail,
+    stamp mesh, scale, sink, carve) sets them and is edited in the brush inspector.
+  - Fixed on the way: a standalone Terrain with its own saved VolumeTerrain got a second, empty one at
+    load (`Terrain::EnsureVolume` ran before the saved one existed), and both drew.
+  - Checked on `.local/detail/detail_test.scene` (tools/build_stamp_test_scene.py --volume with
+    `.local/detail/edits.volumeedit`): 15 cm curb and slab, 50 cm steps, a turned stretched cube mesh and a
+    manhole rim/recess from the cylinder mesh at detail 4 and detail 1. Detail 1 at 1 m sampling shows none
+    of them (or a soft mound); detail 4 shows sharp steps and edges. `ENGINE_VOLUME_TERRAIN_CHECK`: one
+    closed sheet (0 holes, 0 doubled, 0 open edges inside). Tests: `.local/tests/VolumeDetailTests.cpp`;
+    TerrainVolume, TerrainField, TerrainEditingTools and PlacementStretch tests pass.
+- [ ] **10b. Detail follow-ups:**
+  - Distant terrain on (`TerrainManager` far quadtree): loaded cells are collision-only and the quadtree
+    draws them, so detail does not show there yet. Needs the hand-over to let a cell with detail near the
+    camera draw its own chunks (the quadtree already leaves out a cell whose volume shows).
+  - Meshing cost: a 4x chunk walks ~2 million fine cells (0.8-1.6 s on a worker, measured on a chunk with
+    a 16 m wall); only the shell near the surface needs visiting. Fine for walking, slow for driving.
+  - Resolution: 4x under a TerrainManager (2 m samples) is 0.5 m, still too coarse for a 15 cm curb
+    (curbs stay box placements, stage 3). An 8x option would reach 0.25 m at ~8x the cost.
+  - A standalone cell's outer ring of chunks is held at the distant level (`BordersDistant`), so detail
+    never reaches its edges; harmless under a TerrainManager with loaded neighbours.
+  - Mesh stamps need closed meshes; a 3 cm lip (manhole lid) is below 0.25 m sampling and shows only as a
+    soft rim.
+- [ ] **10c. Full-detail roads everywhere (plan, 2026-11-30):** the whole island is play area, so every
+  street gets a carved roadbed with a curb step at full detail near the player. Detail is view-dependent
+  (only chunks within the detail distance are fine), so the per-frame cost is the same anywhere on the
+  island; what scales is the stored edits (a few dozen short `.volumeedit` lines per 128 m cell) and how fast
+  detail chunks must be made while moving. Target: the game runs on a stronger machine than the development
+  PC, so budgets below are for that machine; the dev PC only has to stay usable for editing.
+  1. **Road brush option:** a Road mode on the volume tools (and a brush Volume section option): stroke along
+     a street to lay a roadbed carve: turned boxes or capsules along the stroke, width (roadbed), depth (curb
+     height, ~15 cm), corner radius, blend, detail 4x. Shift erases (removes the road edits under the
+     stroke). Saved as ordinary volume edits, so hand-painted and generated roads are the same data and
+     editable after.
+  2. **Road generator:** the same edits for every street from NYC street centrelines (roadbed width from
+     `streetwidth`, intersections as overlapping carves, corner radii at the curb lines), run as a tool
+     (renamed `generate_*.py` so the editor's generator runner lists it), plus terrain trails on the same
+     centrelines for per-pixel asphalt shading.
+  3. **Faster detail meshing:** visit only cells near the surface instead of every fine cell (now 0.8-1.6 s
+     a 4x chunk). Needed for driving: at 12-15 m/s the camera crosses a 32 m chunk every ~2.5 s, needing
+     4-5 new detail chunks in that time (~0.5 s each across the worker jobs).
+  4. **Distant terrain hand-over:** with the far quadtree on, a loaded cell with detail near the camera draws
+     its own chunks (the quadtree leaves out a cell whose volume shows), so detail shows in the normal
+     TerrainManager setup (10b).
+  5. **Ahead and speed-aware detail:** make detail chunks toward where the camera is heading first; at
+     driving speed use 2x or hold detail until it slows, so curbs never pop in late.
+  6. **City cell spacing:** city TerrainManager cells at 1 m volume spacing (4x detail = 0.25 m: a curb reads
+     as a bevelled step); an 8x option (0.125 m, close to a real curb) once meshing is faster.
+  7. **Curb placements where it counts:** keep the curb box placements (stage 3) on hero streets and gameplay
+     areas for a crisp 15 cm edge on top of the carved step.
+  Near-camera budget at 4x within 48 m: about 9-16 detail chunks, 0.4-0.7 million triangles, colliders
+  from the same chunks (the curb step is walkable everywhere).
 - [ ] **11. Landmarks:** hand-modelled hero buildings for the top 20-50 icons (Empire State, Chrysler,
   Flatiron, One WTC, Grand Central and the like), using LOD2 roofs and LiDAR; the other landmark lots use
   their kit with special pieces.
@@ -230,4 +308,16 @@ adds weeds to asphalt without a seventh layer.
 
 **Paint cannot do:** curbs (a sidewalk is ~15 cm above the road; a 4 m height grid cannot hold a sharp
 step), so curbs are mesh strips along the curb lines; lane markings and crosswalks (too thin for 1 m paint),
-so decals or thin meshes, faded for the setting.
+so narrow trails or thin meshes, faded for the setting.
+
+### Roads, curbs and markings (2026-11-30)
+
+| Feature | How | Why |
+|---|---|---|
+| Road surface and grading | terrain trails along the street centrelines | shaded per pixel on every level, carved into cells, ground cover keeps off |
+| Curb step | stretched box placements along the curb lines, streamed colliders | the volume terrain (surface nets, 1-2 m samples) rounds a 15 cm step into a 1-2 m ramp |
+| Sidewalks | terrain level (block interiors), concrete paint | the carved road sits lower; no slabs needed |
+| Lane markings, crosswalks | narrow trails on a road-paint layer (to test), else thin quad strips | colour, not shape; the engine has no projected decals |
+
+Open questions: whether trails about 10 cm wide render cleanly and what thousands of short marking segments
+cost in the trail network (bin grid); a road-paint layer uses one of the 6 paint layers.

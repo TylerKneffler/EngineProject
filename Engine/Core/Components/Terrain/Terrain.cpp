@@ -1162,7 +1162,11 @@ void Terrain::OnAfterDeserialize(IGraphicsProvider* provider)
 {
     m_provider = nullptr;
     Rebuild();
-    EnsureVolume();
+    // While a scene loads (no provider), the object's later components are
+    // not there yet: a VolumeTerrain saved after this Terrain (its edit file,
+    // detail and levels) would come in beside one made here, and both drew.
+    // Graphics preparation and Start make it once the object is complete.
+    if (provider) EnsureVolume();
     if (provider && !DeferGraphicsPreparation(provider))
         PrepareGraphicsResources(provider);
 }
@@ -1175,6 +1179,7 @@ void Terrain::PrepareGraphicsResources(IGraphicsProvider* provider)
 
 void Terrain::Start()
 {
+    EnsureVolume();
     if (!bakedAssetPath.empty())
         LoadCache(Mesh::ResolveFilePath(bakedAssetPath), 0, m_provider);
 }

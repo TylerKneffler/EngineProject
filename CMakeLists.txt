@@ -1472,6 +1472,20 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/VolumeDetailTests.cpp")
+    enable_testing()
+    add_executable(VolumeDetailTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/VolumeDetailTests.cpp")
+    target_link_libraries(VolumeDetailTests PRIVATE Engine)
+    target_include_directories(VolumeDetailTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(VolumeDetailTests PRIVATE NOMINMAX)
+    add_test(NAME VolumeDetail COMMAND VolumeDetailTests)
+    set_tests_properties(VolumeDetail PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PlacementStretchTests.cpp")
     enable_testing()
     add_executable(PlacementStretchTests EXCLUDE_FROM_ALL
