@@ -31,20 +31,37 @@ and lets the far rings stay coarse.
   15 over 300 m; maximum 472.4 m.
 - Footprints cover 19.3 km2 (a third of the island). Per 128 m terrain cell: 3,121 cells occupied, median
   10 and maximum 95 buildings.
-- Blockout geometry: 33,083 prisms after merging touching footprints of one height band, 723k triangles,
-  1.31M vertices in 275 tiles of 512 m.
+- Blockout geometry (box placements, 2026-11-30): 76,252 stretched boxes for 44,943 buildings (10,474
+  footprints split into 2-8 boxes), covering 95.3% of the footprint area with 3.1% spilling outside; 90
+  special buildings (88 over 200 m plus the Flatiron Building and Grand Central) as their own meshes. The
+  earlier merged version had 33,083 prisms, 723k triangles and 1.31M vertices in 275 tiles of 512 m.
 
 **Engine requirements found**
 
-- Static mesh memory: every mesh vertex is the 264-byte `AnimationVertex`, so the blockout's 1.31M vertices
-  take 341 MiB on disk and the same in memory again. A lean static vertex (position, normal, colour, uv; as
-  `TerrainVertex` does) would cut that to about a fifth. Needed before facades multiply the geometry.
-- Object count: CPU cost is ~2 ms per 1,000 batch objects (landscape notes), so buildings must stay merged
-  per tile (275 objects now), never one object per building.
-- Streaming and LOD for city tiles (load rings and coarser per-tile meshes); today all 275 tiles load at start.
-- Collision for walking: per-tile mesh colliders, or boxes per building.
-- Repository size: the tile meshes are generated (341 MiB) and stored in Git LFS
-  (`Engine/Core/Assets/City/**/*.mesh` in `.gitattributes`).
+- Static mesh memory: every mesh vertex is the 264-byte `AnimationVertex`. The merged tiles' 1.31M vertices
+  took 341 MiB; the box blockout needs one 20-vertex box and 3.7 MiB of meshes in all. A lean static vertex
+  (as `TerrainVertex` does) is still needed before kit facades multiply the geometry.
+- Object count: CPU cost is ~2 ms per 1,000 batch objects (landscape notes). Box placements are drawn
+  instanced in blocks of up to 4,096 per prefab, so 76k boxes are a few dozen batches (202 scene objects).
+- Per-axis placement scale (done 2026-11-30): `TerrainObjectLayer::Placement::stretch` multiplies `scale`
+  per prefab axis. Saved as "stretch" in small layers and as "TLP2" packed records (TLP1 when no placement is
+  stretched, so other layers save as before), object archive version 3 (version 2 still loads), static
+  baking turns unevenly scaled static prefab instances into stretched placements, the placement handle
+  edits it when the layer's "Allow stretched placements" is on (off: even scaling, as before). Shading is
+  exact for boxes; other meshes' normals lean slightly under an uneven stretch (instances transform normals
+  by the placement matrix in Object.hlsl; a cofactor transform would fix it). Regression test:
+  `.local/tests/PlacementStretchTests.cpp` (25 checks).
+- Streaming: the Buildings layer sits on a plain scene object, so all 76k placements load at start (1.9 s
+  to scene start). Moving it onto TerrainManager cells comes with stage 2.
+- Collision (done 2026-11-30): the box prefabs carry a box collider and a static body. The Buildings layer
+  streams them (`TerrainObjectLayer::colliderCellSize` 128 m, `colliderCellRadius` 1, both in the
+  inspector): while playing, the placements in the game camera's 128 m square and the eight around it have
+  collider objects; squares the camera leaves are disabled (their bodies leave the physics world) and
+  removed two squares further on. 0 keeps the old behaviour (a collider object per placement). Special
+  buildings and the island ground have static mesh colliders. Checked: the explorer driven at a wall 15 m
+  away stops at 14.66 m (its 0.35 m capsule); along 1.5 km of the Midtown loop 110-250 collider objects
+  exist at a time, frame median 7.05 ms, p99 9.5 ms, none over 33 ms.
+- Repository size: city meshes are stored in Git LFS (`Engine/Core/Assets/City/**/*.mesh`).
 
 ### Data sources (open, free to use)
 
@@ -70,24 +87,43 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
 ### Stages
 
 - [x] **0. Research:** sources, tools, distances and counts (above).
-- [x] **1. Blockout scene:** `tools/build_city_blockout.py` fetches the data into `.local/city`, extrudes every
-  footprint to its roof height on a flat island over water, merges touching footprints of one 3 m height band
-  per 512 m tile, colours by age and height, and writes
-  `Engine/Core/Assets/Scenes/City/manhattan_blockout.scene` (275 tile objects, island ground with seawall,
-  water, sun, haze, flight explorer, four viewpoints). Sources and counts in
-  `Engine/Core/Assets/City/Manhattan/source.json`.
+- [x] **1. Blockout scene:** `tools/build_city_blockout.py` fetches the data into `.local/city` and writes
+  `Engine/Core/Assets/Scenes/City/manhattan_blockout.scene`: island ground with seawall, water, sun, haze,
+  flight explorer, four viewpoints. Sources and counts in `Engine/Core/Assets/City/Manhattan/source.json`.
+- [x] **1a. Box placements (2026-11-30):** ordinary buildings are placements of one unit box prefab per
+  facade tone (`City/Manhattan/Prefabs/BlockoutBox_{Brick,Stone,Concrete,Glass}.prefab`, pivot at the base
+  centre) in a "Buildings" TerrainObjectLayer, stretched to the footprint's rotated box and roof height.
+  Footprints filling less than 85% of their rotated box are split into up to 8 non-overlapping boxes; each
+  building's roof is raised 0-30 cm (from its BIN) so overlapping neighbours never share a roof plane.
+  Buildings over 200 m and named landmarks are separate objects with their true footprint. Replaces the 275
+  merged tiles. Later stages swap the boxes for kit building prefabs.
+  Interleaved A/B against the merged tiles (Vulkan, 1280x720, 4 viewpoints, 2 rounds of 200 frames, same
+  binary): frame median 7.50 / 9.70 / 12.23 / 7.86 ms against 8.18 / 9.23 / 12.53 / 8.20 ms (Harbor, Uptown
+  aerial, Times Square street, Hudson overlook), so 0.3-0.7 ms faster in three views and 0.5 ms slower from
+  the air; p95 lower in three. Render CPU rose 0.7-1.1 ms (1.7-2.0 ms) despite fewer draws (30-94 against
+  167-266); GPU instance culling adds 1.1-1.9 ms; scene start 0.5 s sooner (1.9 s). Every box is submitted as
+  a candidate, so the per-instance occlusion gain at street level is smaller than estimated.
 - [x] **1b. Street camera route:** "Midtown loop" follows the NYC street centrelines (7th Ave, Central Park
-  South, 5th Ave, 42nd St; 3.9 km, closed, eye 2.5 m, at least 8.9 m from any footprint). Its PathCamera
+  South, 5th Ave, 42nd St; 3.9 km, closed, eye 1.7 m (average eye height), at least 8.9 m from any
+  footprint). Its PathCamera
   takes over the view on Play at 12 m/s; `GameBackendCapture --route "Midtown loop"` drives it.
 - [ ] **2. Ground:** terrain from the 1 ft DEM resampled to the 4 m terrain grid; building bases at their
   `ground_elevation`; river bed and seawalls; decide map growth or rotation (see distances).
-- [ ] **3. Streets and parks:** paint roadbed, sidewalk, curb and park layers from the planimetrics into the
-  terrain paint; Central Park and the riverside parks as authored terrain.
-- [ ] **4. Building records and layer:** one record per building (BIN, footprint, roof height, ground
-  elevation, floors, MapPLUTO class and year, style kit, damage state) in a terrain "Buildings" object layer,
-  so buildings stream, collide and can be selected and moved one by one in the editor. The records drive
-  what the near rings place (stage 6); the merged tiles keep drawing everything far away. See "Buildings:
-  layers, LOD and kits" below.
+- [ ] **3. Streets and parks (terrain paint from map data):** needs stage 2 (the island is a flat mesh
+  today, not a terrain). A bake writes ordinary terrain paint, repaintable with the brushes afterwards; no
+  runtime generation. See "Ground paint from map data" below.
+  1. Base paint from NYC Land Cover 2017: canopy and grass/shrub to grass, bare soil to soil, roads to
+     asphalt, other paved to concrete.
+  2. Sharpen edges with the planimetrics: roadbed, sidewalk, medians, plazas, parking lots, parks.
+  3. Park interiors from OpenStreetMap: paths, lawns, woods, water, ball fields (Central Park, riverside parks).
+  4. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
+  5. Curbs as mesh strips along the planimetric curb lines, placed as a kit piece in an object layer.
+  6. Weeds in cracked asphalt near parks and along curbs through the lushness channel.
+- [ ] **4. Building records and layer:** the "Buildings" layer exists (stage 1a) and its boxes can be
+  selected, moved and stretched one by one in the editor. Still open: one record per building (BIN, footprint,
+  roof height, ground elevation, floors, MapPLUTO class and year, style kit, damage state) linked to its
+  boxes; streaming the placements themselves on TerrainManager cells (colliders already stream). The records drive what the near rings place (stage
+  6). See "Buildings: layers, LOD and kits" below.
 - [ ] **5. City LOD and streaming:** the three rings in the table below; merging unique building shells per
   block (TerrainManager's far blocks only merge copies of shared prefabs); a clean swap so a building's near
   version hides its copy in the merged tile; skyline-only beyond ~6 km; lean static vertex format (see engine
@@ -161,3 +197,37 @@ floors:
 About 400-500 prefabs in all, each placed thousands of times. Rough estimate, not measured: Manhattan's
 walls come to about 4 million facade bays, about 300,000 of them within the loaded rings; a GPU instancing
 load rather than a per-object CPU cost. To check with a one-block kit test before building all kits.
+
+### Ground paint from map data (2026-11-30)
+
+**Engine limits.** Terrain paint stores per-layer weights on a grid finer than the 4 m heights:
+`paintResolution` is samples per 4 m square (4 gives 1 m, 8 gives 0.5 m), saved as 8-bit weights. At most
+**6 painted layers** per terrain (`TerrainLayerArrays::MaxLayers`). 1 m paint over the island is about
+350 MB raw for six layers before compression, streamed per cell; 0.5 m is four times that. Use 1 m.
+
+**Layer set (6):**
+
+| Layer | Source |
+|---|---|
+| Asphalt (cracked) | Land Cover roads, planimetric roadbed |
+| Concrete sidewalk / plaza | Land Cover other paved, planimetric sidewalks and plazas |
+| Grass / overgrowth | Land Cover canopy and grass/shrub, parks |
+| Soil / mud | Land Cover bare soil, tree pits, park beds |
+| Rubble / gravel | collapse zones and empty lots (authored, stage 10) |
+| Paving stone / brick | older streets and park paths (OSM, planimetrics) |
+
+The grass and foliage systems grow on the painted grass layer, so overgrowth follows the paint. Lushness
+adds weeds to asphalt without a seventh layer.
+
+**Data:**
+
+| Data | Gives |
+|---|---|
+| NYC Land Cover 2017 (6-inch raster classified from LiDAR and aerial photos) | tree canopy, grass/shrub, bare soil, water, buildings, roads, other paved |
+| NYC Planimetrics | roadbed, sidewalk, curb lines, medians, plazas, parking lots, park and open-space polygons |
+| 2015 Street Tree Census | 683,788 trees citywide with species and trunk size |
+| OpenStreetMap | park paths, lawns, woods, water, ball fields |
+
+**Paint cannot do:** curbs (a sidewalk is ~15 cm above the road; a 4 m height grid cannot hold a sharp
+step), so curbs are mesh strips along the curb lines; lane markings and crosswalks (too thin for 1 m paint),
+so decals or thin meshes, faded for the setting.

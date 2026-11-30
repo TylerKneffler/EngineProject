@@ -14,6 +14,7 @@
 #include "Core/Components/Terrain/SharedPrefabParts.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
+#include "Core/Components/Camera/Camera.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -1356,7 +1357,31 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
         // for every batch part, even when the prefab has no colliders.
         if (const auto found = lodProfiles.find(asset); found != lodProfiles.end())
             colliderRoot = definition(found->first);
-        if (colliderRoot && !suppressPrefabColliders)
+        if (colliderRoot && !suppressPrefabColliders && colliderCellSize > 0.f)
+        {
+            // Streamed colliders (Update): keep the prefab's colliders as
+            // templates; objects are made for the squares near the camera.
+            std::vector<ColliderTemplate> templates;
+            for (auto* collider:colliderRoot->GetComponentsInChildren<PrimitiveObjectCollider>())
+            {
+                if (!collider->Owner->IsEnabledInHierarchy()) continue;
+                ColliderTemplate entry;
+                entry.local = collider->Owner->transform.GetWorldMatrix();
+                entry.collider = collider->Serialize();
+                if (auto* originalBody=collider->Owner->GetComponent<RigidBody>())
+                    entry.body = originalBody->Serialize();
+                templates.push_back(std::move(entry));
+            }
+            std::set<std::string> assets;
+            for (const auto* placement:records) assets.insert(placement->asset);
+            for (const auto& placementAsset:assets)
+            {
+                if (templates.empty()) m_colliderTemplates.erase(placementAsset);
+                else m_colliderTemplates[placementAsset] = templates;
+            }
+            ++m_colliderTemplatesRevision;
+        }
+        else if (colliderRoot && !suppressPrefabColliders)
             for (auto* collider:colliderRoot->GetComponentsInChildren<PrimitiveObjectCollider>())
         {
             if (!collider->Owner->IsEnabledInHierarchy()) continue;
@@ -1365,8 +1390,17 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                 auto* object=create("Prefab collider: "+colliderRoot->name);
                 const auto matrix=placementMatrix(*placement)*collider->Owner->transform.GetWorldMatrix();
                 object->transform.position=glm::vec3(matrix[3]);
-                object->transform.rotation=glm::eulerAngles(glm::quat_cast(glm::mat3(matrix)/placement->scale));
-                object->transform.scale=glm::vec3(placement->scale);
+                // Rotation and per-axis scale from the columns (a stretched
+                // placement scales each axis differently).
+                glm::mat3 rotation(matrix);
+                glm::vec3 axisScale(1.f);
+                for(int axis=0;axis<3;++axis)
+                {
+                    axisScale[axis]=std::max(glm::length(rotation[axis]),1.e-6f);
+                    rotation[axis]/=axisScale[axis];
+                }
+                object->transform.rotation=glm::eulerAngles(glm::quat_cast(rotation));
+                object->transform.scale=axisScale;
                 auto* copy=object->AddComponent<PrimitiveObjectCollider>(); copy->Deserialize(collider->Serialize());
                 auto* body=object->AddComponent<RigidBody>();
                 if (auto* originalBody=collider->Owner->GetComponent<RigidBody>()) body->Deserialize(originalBody->Serialize());
@@ -1396,5 +1430,142 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     runtime->sources=std::move(sources);
     runtime->lods=lodProfiles;
     m_prefabInstances=std::move(runtime);
+}
+
+// --- collider streaming (colliderCellSize > 0) ---------------------------------
+
+void TerrainObjectLayer::ClearColliderCells()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (scene)
+        for (auto& [cell, entry] : m_colliderCells)
+            for (const auto id : entry.objects)
+                if (auto* object = scene->FindObjectById(id)) scene->RemoveObject(object);
+    m_colliderCells.clear();
+    m_colliderCentre = {-0x7fffffff, -0x7fffffff};
+}
+
+size_t TerrainObjectLayer::GetStreamedColliderCount(size_t* enabled) const
+{
+    size_t total = 0, active = 0;
+    for (const auto& [cell, entry] : m_colliderCells)
+    {
+        total += entry.objects.size();
+        if (entry.enabled) active += entry.objects.size();
+    }
+    if (enabled) *enabled = active;
+    return total;
+}
+
+void TerrainObjectLayer::Update()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene || !scene->HasStarted() || !(colliderCellSize > 0.f)) return;
+    const float size = std::max(colliderCellSize, 1.f);
+    const int radius = std::clamp(colliderCellRadius, 0, 64);
+
+    // Placements changed (or new templates): index them again and start over.
+    if (m_colliderIndexRevision != GetConfigurationRevision() || m_colliderIndexData != placements.data() ||
+        m_colliderIndexCount != placements.size() || m_colliderIndexTemplates != m_colliderTemplatesRevision ||
+        m_colliderIndexCellSize != size)
+    {
+        ClearColliderCells();
+        m_colliderIndex.clear();
+        for (uint32_t i = 0; i < placements.size(); ++i)
+        {
+            const auto& placement = placements[i];
+            if (m_colliderTemplates.find(placement.asset) == m_colliderTemplates.end()) continue;
+            m_colliderIndex[{int(std::floor(placement.position.x / size)),
+                int(std::floor(placement.position.z / size))}].push_back(i);
+        }
+        m_colliderIndexRevision = GetConfigurationRevision();
+        m_colliderIndexData = placements.data();
+        m_colliderIndexCount = placements.size();
+        m_colliderIndexTemplates = m_colliderTemplatesRevision;
+        m_colliderIndexCellSize = size;
+    }
+    if (m_colliderIndex.empty()) return;
+
+    auto* camera = scene->FindGameCamera();
+    if (!camera || !camera->Owner) return;
+    const glm::vec3 viewer = glm::vec3(glm::inverse(Owner->transform.GetWorldMatrix()) *
+        glm::vec4(camera->Owner->transform.GetWorldPosition(), 1.f));
+    const std::pair<int,int> centre{int(std::floor(viewer.x / size)), int(std::floor(viewer.z / size))};
+    if (centre == m_colliderCentre && radius == m_colliderRadius) return;
+    m_colliderCentre = centre;
+    m_colliderRadius = radius;
+    const auto distance = [&](const std::pair<int,int>& cell) {
+        return std::max(std::abs(cell.first - centre.first), std::abs(cell.second - centre.second));
+    };
+
+    // Squares the camera left: disabled, then removed two squares further on.
+    for (auto it = m_colliderCells.begin(); it != m_colliderCells.end();)
+    {
+        const int away = distance(it->first);
+        if (away > radius + 2)
+        {
+            for (const auto id : it->second.objects)
+                if (auto* object = scene->FindObjectById(id)) scene->RemoveObject(object);
+            it = m_colliderCells.erase(it);
+            continue;
+        }
+        if (away > radius && it->second.enabled)
+        {
+            for (const auto id : it->second.objects)
+                if (auto* object = scene->FindObjectById(id)) object->enabled = false;
+            it->second.enabled = false;
+        }
+        ++it;
+    }
+
+    // Squares around the camera: enabled, made on first entry.
+    for (int dz = -radius; dz <= radius; ++dz)
+        for (int dx = -radius; dx <= radius; ++dx)
+        {
+            const std::pair<int,int> key{centre.first + dx, centre.second + dz};
+            const auto indexed = m_colliderIndex.find(key);
+            if (indexed == m_colliderIndex.end()) continue;
+            auto& cell = m_colliderCells[key];
+            if (cell.enabled) continue;
+            if (cell.objects.empty())
+                for (const uint32_t index : indexed->second)
+                {
+                    const auto& placement = placements[index];
+                    const auto templates = m_colliderTemplates.find(placement.asset);
+                    if (templates == m_colliderTemplates.end()) continue;
+                    const glm::mat4 placementMatrix = PlacementTransform(placement);
+                    for (const auto& entry : templates->second)
+                    {
+                        auto* object = scene->AddObject("Prefab collider");
+                        object->runtimeOnly = true;
+                        object->layer = Owner->layer;
+                        object->enabled = false;
+                        if (!scene->SetParentLocal(object, Owner))
+                        {
+                            scene->RemoveObject(object);
+                            continue;
+                        }
+                        const glm::mat4 matrix = placementMatrix * entry.local;
+                        object->transform.position = glm::vec3(matrix[3]);
+                        glm::mat3 rotation(matrix);
+                        glm::vec3 axisScale(1.f);
+                        for (int axis = 0; axis < 3; ++axis)
+                        {
+                            axisScale[axis] = std::max(glm::length(rotation[axis]), 1.e-6f);
+                            rotation[axis] /= axisScale[axis];
+                        }
+                        object->transform.rotation = glm::eulerAngles(glm::quat_cast(rotation));
+                        object->transform.scale = axisScale;
+                        object->AddComponent<PrimitiveObjectCollider>()->Deserialize(entry.collider);
+                        auto* body = object->AddComponent<RigidBody>();
+                        if (entry.body.IsObject()) body->Deserialize(entry.body);
+                        else body->bodyType = "Static";
+                        cell.objects.push_back(scene->GetObjectId(object));
+                    }
+                }
+            for (const auto id : cell.objects)
+                if (auto* object = scene->FindObjectById(id)) object->enabled = true;
+            cell.enabled = true;
+        }
 }
 }

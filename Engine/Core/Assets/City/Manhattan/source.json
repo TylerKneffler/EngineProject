@@ -17,11 +17,22 @@
     }
   },
   "rules": {
-    "tile_m": 512.0,
-    "simplify_m": 1.0,
-    "height_band_m": 3.0,
+    "simplify_m": 0.5,
     "min_area_m2": 15.0,
-    "min_height_m": 2.0
+    "min_height_m": 2.0,
+    "one_box_fill": 0.85,
+    "max_boxes": 8,
+    "box_cover": 0.92,
+    "min_box_area_m2": 6.0,
+    "special_height_m": 200.0,
+    "landmarks": [
+      "Empire State Building",
+      "Chrysler Building",
+      "One World Trade Center",
+      "30 Rockefeller Plaza",
+      "Flatiron Building",
+      "Grand Central Terminal"
+    ]
   },
   "stats": {
     "footprints": 45171,
@@ -33,10 +44,16 @@
     "over_120m": 499,
     "over_200m": 88,
     "over_300m": 15,
-    "prisms": 33083,
-    "tiles": 275,
-    "triangles": 723392,
-    "vertices": 1309370,
+    "boxes": 76252,
+    "buildings_split": 10474,
+    "special_buildings": 90,
+    "special_triangles": 2310,
+    "box_tones": {
+      "Brick": 35781,
+      "Stone": 26900,
+      "Concrete": 12078,
+      "Glass": 1493
+    },
     "land_parts": 28,
     "land_km2": 58.8,
     "ground_triangles": 6127,
