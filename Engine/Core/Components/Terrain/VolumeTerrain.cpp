@@ -312,6 +312,224 @@ void ApplyGeomorphTargets(std::vector<Mesh::Vertex>& vertices, const TerrainVolu
             vertices.size(), assigned ? travel / double(assigned) : 0.0);
 }
 
+// A detail chunk (VolumeTerrain::detailDistance): the density on a lattice
+// `factor` times finer than the volume's, over the chunk and `Margin` coarse
+// cells around it, then meshed there with the chunk's seams in that lattice.
+//   * Samples on the coarse lattice are the coarse volume's own (this cell's or
+//     a neighbour's), so the coarse vertices of the chunks around come out
+//     exactly as those chunks compute them, and the sheets join.
+//   * Other samples inside a detail chunk (this one or a detail neighbour)
+//     come from the density the volume was built from, where the surface may
+//     pass (the coarse cell crosses zero, lies within two coarse cells of it,
+//     or a density edit reaches it); elsewhere, and outside detail chunks,
+//     they interpolate the coarse lattice, which the mesher reads there anyway.
+int FloorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+
+void MeshDetailChunk(const TerrainVolume& volume,
+    const std::array<std::shared_ptr<const TerrainVolume>, 9>& cellVolumes, const glm::ivec3& alignment,
+    const glm::ivec2& cellSamples, const TerrainDensityField& field, const glm::ivec3& first, int cells,
+    const VolumeTerrain::Key& key, int factor, std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices)
+{
+    vertices.clear();
+    indices.clear();
+    // Coarse cells around the chunk: a coarser neighbour's vertex next to the
+    // chunk reads its cell and half a cell more (normals), stride n: 1.5 n.
+    int coarsest = 1;
+    for (int stride : key.strides) coarsest = std::max(coarsest, stride);
+    const int Margin = std::max(4, (3 * coarsest + 1) / 2 + 2);
+    const auto coarse = [&](const glm::ivec3& g) -> float
+    {
+        if (cellSamples.x > 0 && cellSamples.y > 0)
+        {
+            const int cx = FloorDiv(g.x - alignment.x, cellSamples.x);
+            const int cz = FloorDiv(g.z - alignment.z, cellSamples.y);
+            if ((cx || cz) && std::abs(cx) <= 1 && std::abs(cz) <= 1)
+                if (const TerrainVolume* other = cellVolumes[size_t((cz + 1) * 3 + cx + 1)].get())
+                {
+                    const int dy = static_cast<int>(std::lround((volume.origin.y - other->origin.y) / volume.spacing));
+                    return other->At(g.x - cx * cellSamples.x, g.y + dy, g.z - cz * cellSamples.y);
+                }
+        }
+        return volume.At(g.x, g.y, g.z);
+    };
+    // Detail chunks among the 27 (coarse sample boxes, closed).
+    std::vector<std::pair<glm::ivec3, glm::ivec3>> detailBoxes;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx)
+            {
+                const int stride = key.strides[size_t((dy + 1) * 9 + (dz + 1) * 3 + dx + 1)];
+                if (stride >= 0) continue;
+                const glm::ivec3 low = first + glm::ivec3(dx, dy, dz) * cells;
+                detailBoxes.emplace_back(low, low + glm::ivec3(cells));
+            }
+    const auto fillStart = std::chrono::steady_clock::now();
+    const glm::ivec3 base = first - glm::ivec3(Margin);
+    auto fine = std::make_shared<TerrainVolume>();
+    fine->spacing = volume.spacing / float(factor);
+    fine->origin = volume.origin + glm::vec3(base) * volume.spacing;
+    fine->unitsPerMetre = volume.unitsPerMetre;
+    const int across = (cells + 2 * Margin) * factor;
+    fine->sizeX = fine->sizeY = fine->sizeZ = across + 1;
+    fine->interiorFirst = glm::ivec3(Margin * factor);
+    fine->interiorCells = glm::ivec3(cells * factor);
+    const int c = fine->chunkSamples = 32;
+    fine->chunksX = fine->chunksY = fine->chunksZ = (across + 1 + c - 1) / c;
+    fine->chunks.resize(size_t(fine->chunksX) * fine->chunksY * fine->chunksZ);
+    const float limit = std::min(8.f, 32767.f / std::max(volume.unitsPerMetre, 1.f));
+    const auto quantize = [&](float metres)
+    { return static_cast<int16_t>(std::lround(std::clamp(metres, -limit, limit) * fine->unitsPerMetre)); };
+    const float nearSurface = 2.f * volume.spacing;
+    // Coarse sample box -> object space, for the edits' bounds.
+    const auto boxOf = [&](const glm::ivec3& low, const glm::ivec3& high, glm::vec3& a, glm::vec3& b) {
+        a = volume.origin + glm::vec3(low) * volume.spacing;
+        b = volume.origin + glm::vec3(high) * volume.spacing;
+    };
+    // Whether a coarse cell's fine samples need the density: the surface may
+    // pass (corners differ in sign or lie near zero) or a density edit
+    // reaches it (a small shape the coarse samples miss).
+    const auto wantsDensity = [&](const glm::ivec3& ci, const std::array<float, 8>& corners)
+    {
+        bool solid = false, air = false;
+        float nearest = 1e30f;
+        for (float value : corners)
+        {
+            solid = solid || value > 0.f;
+            air = air || value <= 0.f;
+            nearest = std::min(nearest, std::abs(value));
+        }
+        if ((solid && air) || nearest < nearSurface) return true;
+        glm::vec3 a, b;
+        boxOf(ci, ci + glm::ivec3(1), a, b);
+        return field.EditsReach(a, b);
+    };
+    const auto inDetail = [&](const glm::ivec3& ci)
+    {
+        for (const auto& [low, high] : detailBoxes)
+            if (glm::all(glm::greaterThanEqual(ci, low)) && glm::all(glm::lessThan(ci, high))) return true;
+        return false;
+    };
+    struct CoarseCell { bool density = false; std::array<float, 8> corners{}; };
+    for (int cy = 0; cy < fine->chunksY; ++cy)
+        for (int cz = 0; cz < fine->chunksZ; ++cz)
+            for (int cx = 0; cx < fine->chunksX; ++cx)
+            {
+                auto& chunk = fine->chunks[(size_t(cy) * fine->chunksZ + cz) * fine->chunksX + cx];
+                const glm::ivec3 f0 = glm::ivec3(cx, cy, cz) * c;
+                // The coarse samples around this fine chunk: uniform there and
+                // no detail chunk inside, it is uniform too.
+                const glm::ivec3 c0 = base + glm::ivec3(glm::floor(glm::vec3(f0) / float(factor)));
+                const glm::ivec3 c1 = base + glm::ivec3(glm::ceil(glm::vec3(f0 + c - 1) / float(factor)));
+                float low = 1e30f, high = -1e30f;
+                bool touchesDetail = false;
+                for (int y = c0.y; y <= c1.y; ++y)
+                    for (int z = c0.z; z <= c1.z; ++z)
+                        for (int x = c0.x; x <= c1.x; ++x)
+                        {
+                            const float value = coarse({x, y, z});
+                            low = std::min(low, value);
+                            high = std::max(high, value);
+                            touchesDetail = touchesDetail || inDetail({x, y, z});
+                        }
+                bool editsHere = false;
+                if (touchesDetail)
+                {
+                    glm::vec3 a, b;
+                    boxOf(c0, c1, a, b);
+                    editsHere = field.EditsReach(a, b);
+                }
+                if (low == high && (!touchesDetail || (std::abs(low) >= nearSurface && !editsHere)))
+                {
+                    chunk.uniform = quantize(low);
+                    continue;
+                }
+                chunk.samples.assign(size_t(c) * c * c, 0);
+                // Coarse cells of this chunk, each decided once (a box from c0).
+                const glm::ivec3 cellSpan = c1 - c0 + 1;
+                std::vector<CoarseCell> cellsSeen(size_t(cellSpan.x) * cellSpan.y * cellSpan.z);
+                std::vector<char> cellsDone(cellsSeen.size(), 0);
+                for (int y = 0; y < c; ++y)
+                    for (int z = 0; z < c; ++z)
+                        for (int x = 0; x < c; ++x)
+                        {
+                            const glm::ivec3 f = f0 + glm::ivec3(x, y, z);
+                            const glm::ivec3 ci = base + glm::ivec3(FloorDiv(f.x, factor), FloorDiv(f.y, factor),
+                                FloorDiv(f.z, factor));
+                            const glm::ivec3 rem = (base * factor + f) - ci * factor;
+                            float value;
+                            if (rem == glm::ivec3(0)) value = coarse(ci);
+                            else
+                            {
+                                const glm::ivec3 local = glm::clamp(ci - c0, glm::ivec3(0), cellSpan - 1);
+                                const size_t slot = (size_t(local.y) * cellSpan.z + local.z) * cellSpan.x + local.x;
+                                CoarseCell& cell = cellsSeen[slot];
+                                if (!cellsDone[slot])
+                                {
+                                    for (int k = 0; k < 8; ++k)
+                                        cell.corners[size_t(k)] =
+                                            coarse(ci + glm::ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1));
+                                    cell.density = inDetail(ci) && wantsDensity(ci, cell.corners);
+                                    cellsDone[slot] = 1;
+                                }
+                                if (cell.density)
+                                    value = field.At(fine->origin + glm::vec3(f) * fine->spacing);
+                                else
+                                {
+                                    const glm::vec3 t = glm::vec3(rem) / float(factor);
+                                    value = 0.f;
+                                    for (int k = 0; k < 8; ++k)
+                                    {
+                                        const int dx = k & 1, dy = (k >> 1) & 1, dz = (k >> 2) & 1;
+                                        const float w = (dx ? t.x : 1.f - t.x) * (dy ? t.y : 1.f - t.y) *
+                                            (dz ? t.z : 1.f - t.z);
+                                        value += w * cell.corners[size_t(k)];
+                                    }
+                                }
+                            }
+                            chunk.samples[(size_t(y) * c + z) * c + x] = quantize(value);
+                        }
+            }
+    const auto fillEnd = std::chrono::steady_clock::now();
+    // The surface lies in the non-uniform fine chunks: their rows, a chunk's
+    // samples to spare either way.
+    int bandLow = INT_MAX, bandHigh = INT_MIN;
+    for (int cy = 0; cy < fine->chunksY; ++cy)
+        for (int cz = 0; cz < fine->chunksZ; ++cz)
+            for (int cx = 0; cx < fine->chunksX; ++cx)
+                if (!fine->chunks[(size_t(cy) * fine->chunksZ + cz) * fine->chunksX + cx].samples.empty())
+                {
+                    bandLow = std::min(bandLow, cy * c - c);
+                    bandHigh = std::max(bandHigh, cy * c + 2 * c);
+                }
+    // The chunk's seams in the fine lattice: coarse neighbours at their
+    // stride times factor, detail neighbours at factor / theirs.
+    const int own = std::max(1, factor / std::max(key.detail, 1));
+    SurfaceNetsSeams seams;
+    for (size_t n = 0; n < seams.strides.size(); ++n)
+    {
+        const int stride = key.strides[n];
+        seams.strides[n] = n == 13 ? own : stride > 0 ? stride * factor : stride < 0 ? std::max(1, factor / -stride) : 0;
+    }
+    seams.alignment = (alignment - base) * factor;
+    seams.skirt = 2.f * fine->spacing * float(own) + 2.f;
+    seams.skirtVertical = true;
+    if (bandLow > bandHigh) return;   // no surface here
+    seams.bandLow = bandLow;
+    seams.bandHigh = bandHigh;
+    MeshSurfaceNets(*fine, glm::ivec3(Margin * factor), glm::ivec3(cells * factor / own), own, seams,
+        vertices, indices);
+    static const bool log = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
+    if (log)
+    {
+        size_t dense = 0;
+        for (const auto& chunk : fine->chunks) dense += !chunk.samples.empty();
+        const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        std::printf("[VolumeTerrain] detail fill %.0f ms (%zu of %zu fine chunks dense, margin %d), mesh %.0f ms, band %d..%d\n",
+            ms(fillStart, fillEnd), dense, fine->chunks.size(), Margin, ms(fillEnd, std::chrono::steady_clock::now()),
+            seams.bandLow, seams.bandHigh);
+    }
+}
+
 TerrainVolumeInput WithNeighbours(TerrainVolumeInput input,
     const std::array<std::vector<float>, 9>& heights, std::vector<TerrainVolumeEdit> edits)
 {
@@ -326,7 +544,6 @@ float DistanceToBox(const glm::vec3& point, const glm::vec3& minimum, const glm:
     return glm::length(outside);
 }
 
-int FloorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 
 // Level choice shared by a scene's volumes. A chunk's mesh depends on its
 // neighbours' levels (the seams), so every volume chooses from one camera
@@ -513,6 +730,7 @@ VolumeTerrain::VolumeTerrain()
     RegisterField("lod3Distance", lod3Distance, "Detail");
     RegisterField("drawDistance", drawDistance, "Detail");
     RegisterField("collisionDistance", collisionDistance, "Detail");
+    RegisterField("detailDistance", detailDistance, "Detail");
     RegisterField("lodStepMetres", lodStepMetres, "Detail");
 }
 
@@ -619,6 +837,8 @@ void VolumeTerrain::Rebuild()
         if (auto* mesh = Owner->GetComponent<Mesh>()) mesh->SetAnimationVisible(true);
         return;
     }
+    m_input.reset();
+    m_density.reset();
     m_volume = volumeFile.empty() ? nullptr : TerrainVolume::Load(Mesh::ResolveFilePath(volumeFile));
     if (!m_volume) return;
     // Layer materials, shared by every chunk (one set of layer arrays).
@@ -657,16 +877,17 @@ bool VolumeTerrain::StartBuild()
     {
         int neighbours = 0;
         for (const auto& heights : neighbourHeights) neighbours += !heights.empty();
-        std::printf("[VolumeTerrain] %s build: %zu edits, %d neighbour grids\n",
-            Owner->name.c_str(), allEdits.size(), neighbours);
+        std::printf("[VolumeTerrain] %s build: %zu edits, %d neighbour grids, edit file '%s'\n",
+            Owner->name.c_str(), allEdits.size(), neighbours, editFile.c_str());
     }
     // The density is built on a worker from a copy of the terrain's data;
     // Update installs it (InstallVolume) when it is ready.
+    auto input = std::make_shared<const TerrainVolumeInput>(
+        WithNeighbours(TerrainVolumeInput::From(*terrain), neighbourHeights, std::move(allEdits)));
+    m_buildInput = input;
     m_volumeJob = std::async(std::launch::async,
-        [input = WithNeighbours(TerrainVolumeInput::From(*terrain), neighbourHeights,
-             std::move(allEdits)),
-         spacing = std::max(sampleSpacing, .25f)]
-        { JobSlot slot{&g_builds}; return BuildTerrainVolume(input, spacing); });
+        [input, spacing = std::max(sampleSpacing, .25f)]
+        { JobSlot slot{&g_builds}; return BuildTerrainVolume(*input, spacing); });
     auto paint = std::make_shared<Paint>();
     paint->cellsX = terrain->cellsX; paint->cellsY = terrain->cellsY;
     paint->cellWidth = terrain->cellWidth; paint->cellDepth = terrain->cellDepth;
@@ -727,9 +948,28 @@ void VolumeTerrain::InstallVolume()
                 chunk.minimum = m_volume->origin +
                     glm::vec3(m_volume->interiorFirst + chunk.index * cells) * m_volume->spacing;
                 chunk.maximum = chunk.minimum + glm::vec3(static_cast<float>(cells) * m_volume->spacing);
+                chunk.detail = 1;
+                if (m_input)
+                    for (const auto& edit : m_input->edits)
+                    {
+                        if (edit.detail < 2) continue;
+                        const glm::vec3 low = edit.Minimum(), high = edit.Maximum();
+                        if (glm::all(glm::lessThanEqual(low, chunk.maximum)) &&
+                            glm::all(glm::greaterThanEqual(high, chunk.minimum)))
+                            chunk.detail = std::max(chunk.detail, edit.detail);
+                    }
             }
     m_keysStep = 0;
     m_preparedStep = 0;
+    m_detailAllowed = false;
+    if (std::getenv("ENGINE_VOLUME_TERRAIN_LOG"))
+    {
+        size_t detailed = 0;
+        for (const auto& chunk : m_chunks) detailed += chunk.detail > 1;
+        std::printf("[VolumeTerrain] %s installed: %zu chunks, %zu with detail edits, %zu edits, density %s\n",
+            Owner ? Owner->name.c_str() : "?", m_chunks.size(), detailed, m_input ? m_input->edits.size() : 0,
+            m_density ? "yes" : "no");
+    }
     // Each chunk's level errors (screenError), measured on a worker; until
     // then the chunks keep the distance (or fixed) levels.
     std::vector<glm::ivec3> firsts;
@@ -944,7 +1184,27 @@ int VolumeTerrain::StrideAt(const glm::ivec3& world, const glm::dvec3& camera) c
     }
     if (!volume->m_volume || !volume->HasChunk(world)) return 0;
     const int level = LevelAt(world, camera);
-    return level < 0 ? 0 : 1 << level;
+    if (level < 0) return 0;
+    // A detail chunk is finer than any whole stride: -factor.
+    if (level == 0)
+        if (const int detail = volume->DetailAt(world, camera)) return -detail;
+    return 1 << level;
+}
+
+int VolumeTerrain::DetailAt(const glm::ivec3& world, const glm::dvec3& camera) const
+{
+    if (!(detailDistance > 0.f) || collisionOnly || !m_density || !m_volume || !m_detailAllowed) return 0;
+    const Chunk* chunk = FindChunk(world);
+    if (!chunk || chunk->detail < 2) return 0;
+    if (LevelAt(world, camera) != 0) return 0;
+    if (BorderLevel() >= 0 && BordersDistant(world)) return 0;
+    const double size = std::clamp(chunkCells, 4, 256) * static_cast<double>(m_volume->spacing);
+    const glm::dvec3 low = Anchor() + glm::dvec3(world) * size;
+    const glm::dvec3 outside = glm::max(glm::max(low - camera, camera - (low + size)), glm::dvec3(0.0));
+    // Hysteresis as for levels: a shown detail chunk keeps it 10 % further.
+    const double reach = detailDistance * (chunk->shown.detail > 0 ? 1.1 : 1.0);
+    if (glm::length(outside) > reach) return 0;
+    return chunk->detail;
 }
 
 void VolumeTerrain::Register()
@@ -998,14 +1258,25 @@ void VolumeTerrain::ChooseKeys(const glm::dvec3& camera)
         Key key;
         for (size_t i = 0; i < key.cells.size(); ++i) key.cells[i] = m_cellVolumes[i].get();
         key.level = LevelAt(chunk.world, camera);
+        key.detail = key.level == 0 ? DetailAt(chunk.world, camera) : 0;
         if (key.level >= 0)
             for (int dy = -1; dy <= 1; ++dy)
                 for (int dz = -1; dz <= 1; ++dz)
                     for (int dx = -1; dx <= 1; ++dx)
                         key.strides[size_t((dy + 1) * 9 + (dz + 1) * 3 + dx + 1)] =
-                            (dx || dy || dz) ? StrideAt(chunk.world + glm::ivec3(dx, dy, dz), camera) : 1 << key.level;
+                            (dx || dy || dz) ? StrideAt(chunk.world + glm::ivec3(dx, dy, dz), camera)
+                            : key.detail ? -key.detail : 1 << key.level;
         chunk.wanted = key;
         if (chunk.ready && chunk.ready->key != key) chunk.ready.reset();
+    }
+    static const bool log = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
+    if (log)
+    {
+        size_t detailed = 0;
+        for (const auto& chunk : m_chunks) detailed += chunk.wanted.detail > 0;
+        if (detailed)
+            std::printf("[VolumeTerrain] %s keys: %zu detail chunks wanted\n",
+                Owner ? Owner->name.c_str() : "?", detailed);
     }
 }
 
@@ -1134,6 +1405,13 @@ void VolumeTerrain::SwapIn(const glm::vec3& eye)
     static const bool logSwap = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
     if (logSwap && dropMs + createMs + storeMs + retireMs > 1.0)
         std::fprintf(stderr, "[VolumeSwap] drop %.1f create %.1f store %.1f retire %.1f ms\n", dropMs, createMs, storeMs, retireMs);
+    // The new volume shows: its detail chunks may follow (a new step).
+    if (!m_detailAllowed)
+    {
+        m_detailAllowed = true;
+        if (std::any_of(m_chunks.begin(), m_chunks.end(), [](const Chunk& chunk) { return chunk.detail > 1; }))
+            if (Owner && Owner->GetScene()) g_steps[Owner->GetScene()].dirty = true;
+    }
     if (fromTerrain && !m_terrainHidden)
         {
             // The cell is drawn by its chunks from now on (a Terrain has no
@@ -1284,6 +1562,12 @@ void VolumeTerrain::Update()
                 }
                 m_chunks.clear();
                 m_volume = std::move(built);
+                // Detail chunks sample the density this volume was built from
+                // (its margin of 9 samples is as far as they read).
+                m_input = m_buildInput;
+                m_density = m_input
+                    ? std::make_shared<const TerrainDensityField>(*m_input, 10.f * m_volume->spacing,
+                        2.f * m_volume->spacing) : nullptr;
                 const auto installStart = UpdateClock::now();
                 InstallVolume();
                 installMs = std::chrono::duration<double, std::milli>(UpdateClock::now() - installStart).count();
@@ -1406,6 +1690,9 @@ void VolumeTerrain::Update()
         const glm::ivec3 span(std::max(cells / stride, 1));
         SurfaceNetsSeams seams;
         seams.strides = key.strides;
+        // Detail neighbours (-factor): present and finer than this chunk.
+        for (size_t n = 0; n < seams.strides.size(); ++n)
+            if (seams.strides[n] < 0) { seams.strides[n] = 1; seams.finer[n] = true; }
         seams.alignment = m_volume->interiorFirst;
         seams.cellSamples = glm::ivec2(m_volume->InteriorCells().x, m_volume->InteriorCells().z);
         // Edges toward cells that are not loaded end on distant terrain:
@@ -1437,6 +1724,55 @@ void VolumeTerrain::Update()
         const bool morphs = geomorph && (!fixedEdges || errorMorph > 0.f) && key.level >= 0 &&
             key.level + 1 < LevelCount && !(BorderLevel() >= 0 && BordersDistant(chunk.world));
         const float morphDistance = !morphs ? 0.f : errorMorph > 0.f ? errorMorph : levelBounds[key.level];
+        if (key.detail > 0 && m_density)
+        {
+            // Detail: meshed from a lattice `factor` times finer (the finest
+            // among it and its detail neighbours), where it owns every edge it
+            // shares with coarser neighbours.
+            int factor = key.detail;
+            for (int neighbourStride : key.strides)
+                if (neighbourStride < 0) factor = std::max(factor, -neighbourStride);
+            const glm::ivec3 alignment = m_volume->interiorFirst;
+            const glm::ivec2 cellSamples(m_volume->InteriorCells().x, m_volume->InteriorCells().z);
+            chunk.job = std::async(std::launch::async,
+                [volume = m_volume, density = m_density, paint = m_paint, first, key, factor, alignment,
+                 cellSamples, start, end, extent, weights, steep, rock, cellVolumes, bufferFactory, workerBuffer,
+                 cells]() mutable
+                {
+                    JobSlot slot{&g_meshJobs};
+                    Built built;
+                    built.key = key;
+                    std::vector<Mesh::Vertex> vertices;
+                    std::vector<uint32_t> indices;
+                    const auto detailStart = std::chrono::steady_clock::now();
+                    MeshDetailChunk(*volume, cellVolumes, alignment, cellSamples, *density, first, cells, key,
+                        factor, vertices, indices);
+                    static const bool detailLog = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
+                    if (detailLog)
+                        std::printf("[VolumeTerrain] detail chunk (%d, %d, %d) x%d: %zu triangles, %.0f ms\n",
+                            first.x, first.y, first.z, factor, indices.size() / 3,
+                            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - detailStart).count());
+                    if (paint) ApplyPaintWeights(vertices, *paint, steep, start, end, rock);
+                    else if (weights) ApplySlopeWeights(vertices, start, end, extent);
+                    if (indices.empty()) return built;
+                    const auto bounds = Mesh::PrepareIndexedGeometry(vertices, indices);
+                    if (!bounds) return built;
+                    built.triangles = indices.size() / 3;
+                    auto mesh = std::make_unique<Mesh>();
+                    if (!mesh->SetPreparedIndexedGeometry(std::move(vertices), std::move(indices), *bounds))
+                        return built;
+                    const auto& meshVertices = mesh->GetVertices();
+                    if (workerBuffer)
+                        built.vertexBuffer = bufferFactory->CreateStaticVertexBuffer(
+                            meshVertices.size() * sizeof(Mesh::Vertex), meshVertices.data());
+                    built.mesh = std::move(mesh);
+                    return built;
+                });
+            chunk.jobKey = key;
+            chunk.meshing = true;
+            ++launched;
+            continue;
+        }
         chunk.job = std::async(std::launch::async,
             [volume = m_volume, paint = m_paint, first, span, stride, seams, key, start, end, extent,
              weights, steep, rock, cellVolumes, bufferFactory, workerBuffer, cells, morphDistance]() mutable

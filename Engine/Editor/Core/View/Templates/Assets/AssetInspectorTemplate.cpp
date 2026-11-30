@@ -519,6 +519,46 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                     changed = true;
                 }
             }
+            // Volume: the volume tools' detail and a mesh to stamp
+            // (TerrainVolumeEdit detail, Mesh shape).
+            if (ui.PropertyGroupHeader("Volume", terrain.volume.Any()))
+            {
+                auto& volume = terrain.volume;
+                const char* details[]{ "1x", "2x", "4x" };
+                int detail = volume.detail >= 4 ? 2 : volume.detail >= 2 ? 1 : 0;
+                if (ui.Combo("Detail", &detail, details, 3))
+                { volume.detail = 1 << detail; changed = true; }
+                if (ui.IsItemHovered())
+                    ui.Tooltip("Rock, Carve, Ledge, Detail and Mesh stamp strokes sample the terrain this much finer\n"
+                        "near the camera (the Terrain Manager's volume detail distance), so small, sharp shapes\n"
+                        "(curbs, rims, slab edges) keep their form.");
+                char mesh[512]{};
+                std::copy_n(volume.stampMesh.data(), std::min(volume.stampMesh.size(), sizeof(mesh) - 1), mesh);
+                if (ui.InputText("Stamp mesh", mesh, sizeof(mesh)))
+                { volume.stampMesh = mesh; changed = true; }
+                if (ui.IsItemHovered())
+                    ui.Tooltip("A closed mesh (Assets/...) the Mesh stamp tool presses into the terrain, as rock or carved.");
+                if (ui.BeginDragDropTarget())
+                {
+                    size_t size = 0;
+                    if (const auto* data = static_cast<const char*>(ui.AcceptDragDropPayload("ENGINE_ASSET_PATH", &size)))
+                    {
+                        size_t length = 0;
+                        while (length < size && data[length]) ++length;
+                        volume.stampMesh.assign(data, length);
+                        changed = true;
+                    }
+                    ui.EndDragDropTarget();
+                }
+                if (!volume.stampMesh.empty())
+                {
+                    changed = ui.DragFloat("Stamp scale", &volume.stampScale, .01f, .01f, 1000.f) || changed;
+                    changed = ui.DragFloat("Stamp sink (m)", &volume.stampSink, .01f, -100.f, 100.f) || changed;
+                    if (ui.IsItemHovered())
+                        ui.Tooltip("How far the mesh's origin sits below the clicked ground.");
+                    changed = ui.Checkbox("Carve the shape", &volume.stampCarve) || changed;
+                }
+            }
         }
         if (changed)
         {
