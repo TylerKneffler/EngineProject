@@ -21,7 +21,8 @@ from pathlib import Path
 NAMESPACE = "urn:engine-components"
 # Components that move their owner under player control.
 # Components that move their object at runtime: such objects stay dynamic.
-CONTROLLERS = ("FirstPersonController", "CharacterController", "ThirdPersonController", "SplineFollower")
+CONTROLLERS = ("FirstPersonController", "CharacterController", "ThirdPersonController", "SplineFollower",
+               "PathCamera")
 
 
 def is_player(item):
