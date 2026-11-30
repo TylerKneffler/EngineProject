@@ -139,6 +139,12 @@ struct BrushVolume
     float stampScale = 1.f;       // the mesh's own size times this
     float stampSink = 0.f;        // metres the mesh's origin sits below the ground
     bool stampCarve = false;      // carve the mesh's shape out (else add it)
+    // Merge the mesh into the terrain (TerrainVolumeEdit::stitch): the mesh
+    // itself is drawn and collided, the terrain is cut along its footprint
+    // and joined to its border by a strip `stampBand` metres wide.
+    bool stampMerge = true;
+    float stampBand = 1.f;
+    std::string stampMaterial;    // empty: the .material beside the mesh
     bool Any() const { return detail != 1 || !stampMesh.empty(); }
 };
 

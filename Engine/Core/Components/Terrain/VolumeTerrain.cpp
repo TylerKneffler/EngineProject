@@ -757,6 +757,110 @@ void VolumeTerrain::OnAfterDeserialize(Engine::Graphics::IGraphicsProvider*)
 void VolumeTerrain::OnDestroy()
 {
     ReleaseChunks();
+    ReleaseStampObjects();
+}
+
+void VolumeTerrain::ReleaseStampObjects()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (scene)
+        for (const auto& [key, object] : m_stampObjects) scene->RequestRemoveObject(object);
+    m_stampObjects.clear();
+}
+
+std::shared_ptr<const std::vector<TerrainStampCut>> VolumeTerrain::StampCutsFor(const glm::vec3& minimum,
+    const glm::vec3& maximum) const
+{
+    if (!m_stampCuts || m_stampCuts->empty()) return nullptr;
+    // Chunk triangles reach a little past the box (seams, skirts).
+    const float pad = 32.f * (m_volume ? m_volume->spacing : 1.f);
+    auto reaching = std::make_shared<std::vector<TerrainStampCut>>();
+    for (const auto& cut : *m_stampCuts)
+        if (cut.high.x >= minimum.x - pad && cut.low.x <= maximum.x + pad &&
+            cut.high.y >= minimum.z - pad && cut.low.y <= maximum.z + pad &&
+            cut.yHigh >= minimum.y - pad && cut.yLow <= maximum.y + pad)
+            reaching->push_back(cut);
+    if (reaching->empty()) return nullptr;
+    return reaching;
+}
+
+void VolumeTerrain::SyncStampObjects()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene) return;
+    // The stamps this cell draws: in a group, those whose centre lies in the
+    // cell (the neighbours' copies reaching in are theirs), as
+    // TerrainManager::AddVolumeEdit assigns them.
+    std::map<std::string, const TerrainVolumeEdit*> wanted;
+    if (m_input)
+    {
+        const float spanX = float(m_input->cellsX) * m_input->cellWidth;
+        const float spanZ = float(m_input->cellsY) * m_input->cellDepth;
+        for (const auto& edit : m_input->edits)
+        {
+            if (!edit.Stitched()) continue;
+            if (group)
+            {
+                const glm::vec3 centre = (edit.Minimum() + edit.Maximum()) * .5f;
+                if (centre.x < 0.f || centre.z < 0.f || centre.x >= spanX || centre.z >= spanZ) continue;
+            }
+            char key[1024];
+            std::snprintf(key, sizeof(key), "%s|%s|%.9g %.9g %.9g|%.9g|%.9g %.9g %.9g", edit.meshPath.c_str(),
+                edit.materialPath.c_str(), edit.a.x, edit.a.y, edit.a.z, edit.yaw, edit.b.x, edit.b.y, edit.b.z);
+            wanted.emplace(key, &edit);
+        }
+    }
+    for (auto it = m_stampObjects.begin(); it != m_stampObjects.end();)
+    {
+        if (wanted.count(it->first)) { ++it; continue; }
+        scene->RequestRemoveObject(it->second);
+        it = m_stampObjects.erase(it);
+    }
+    auto* provider = scene->GetGraphicsProvider();
+    for (const auto& [key, edit] : wanted)
+    {
+        if (m_stampObjects.count(key)) continue;
+        auto* object = scene->AddObject("Stamp " + std::filesystem::path(edit->meshPath).stem().string());
+        object->runtimeOnly = true;
+        scene->SetParentLocal(object, Owner);
+        object->transform.position = glm::dvec3(edit->a);
+        object->transform.rotation = TerrainStampEulerRadians(*edit);
+        object->transform.scale = edit->b;
+        try
+        {
+            auto* mesh = object->AddComponent<Mesh>();
+            mesh->LoadFromFile(edit->meshPath);
+            if (provider) mesh->CreateBuffer(provider->GetBufferFactory());
+        }
+        catch (const std::exception& error)
+        {
+            std::fprintf(stderr, "[VolumeTerrain] stamp %s: %s\n", edit->meshPath.c_str(), error.what());
+            scene->RequestRemoveObject(object);
+            continue;
+        }
+        // Its material: the edit's, else the .material beside the mesh.
+        auto* material = object->AddComponent<Material>();
+        std::string materialPath = edit->materialPath;
+        if (materialPath.empty())
+        {
+            const std::string sibling =
+                std::filesystem::path(edit->meshPath).replace_extension(".material").generic_string();
+            std::error_code error;
+            if (std::filesystem::exists(Mesh::ResolveFilePath(sibling), error)) materialPath = sibling;
+        }
+        if (!materialPath.empty() && !material->LoadFromFile(Mesh::ResolveFilePath(materialPath)))
+            std::fprintf(stderr, "[VolumeTerrain] stamp material %s could not be read\n", materialPath.c_str());
+        if (collisionDistance > 0.f)
+        {
+            auto* collider = object->AddComponent<MeshObjectCollider>();
+            collider->convex = false;
+            auto* body = object->AddComponent<RigidBody>();
+            body->bodyType = "Static";
+            body->useGravity = false;
+            body->friction = .9f;
+        }
+        m_stampObjects.emplace(key, object);
+    }
 }
 
 void VolumeTerrain::ReleaseChunks()
@@ -959,6 +1063,19 @@ void VolumeTerrain::InstallVolume()
                             chunk.detail = std::max(chunk.detail, edit.detail);
                     }
             }
+    // Stitched stamps: the cuts chunks are meshed with, and the drawn meshes.
+    {
+        auto cuts = std::make_shared<std::vector<TerrainStampCut>>();
+        if (m_input)
+            for (const auto& edit : m_input->edits)
+            {
+                TerrainStampCut cut;
+                if (PlaceTerrainStamp(edit, cut)) cuts->push_back(std::move(cut));
+            }
+        if (cuts->empty()) m_stampCuts.reset();
+        else m_stampCuts = std::move(cuts);
+        SyncStampObjects();
+    }
     m_keysStep = 0;
     m_preparedStep = 0;
     m_detailAllowed = false;
@@ -1724,6 +1841,7 @@ void VolumeTerrain::Update()
         const bool morphs = geomorph && (!fixedEdges || errorMorph > 0.f) && key.level >= 0 &&
             key.level + 1 < LevelCount && !(BorderLevel() >= 0 && BordersDistant(chunk.world));
         const float morphDistance = !morphs ? 0.f : errorMorph > 0.f ? errorMorph : levelBounds[key.level];
+        auto stampCuts = StampCutsFor(chunk.minimum, chunk.maximum);
         if (key.detail > 0 && m_density)
         {
             // Detail: meshed from a lattice `factor` times finer (the finest
@@ -1737,7 +1855,7 @@ void VolumeTerrain::Update()
             chunk.job = std::async(std::launch::async,
                 [volume = m_volume, density = m_density, paint = m_paint, first, key, factor, alignment,
                  cellSamples, start, end, extent, weights, steep, rock, cellVolumes, bufferFactory, workerBuffer,
-                 cells]() mutable
+                 cells, stampCuts]() mutable
                 {
                     JobSlot slot{&g_meshJobs};
                     Built built;
@@ -1747,6 +1865,7 @@ void VolumeTerrain::Update()
                     const auto detailStart = std::chrono::steady_clock::now();
                     MeshDetailChunk(*volume, cellVolumes, alignment, cellSamples, *density, first, cells, key,
                         factor, vertices, indices);
+                    if (stampCuts) StitchTerrainStamps(vertices, indices, *stampCuts);
                     static const bool detailLog = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
                     if (detailLog)
                         std::printf("[VolumeTerrain] detail chunk (%d, %d, %d) x%d: %zu triangles, %.0f ms\n",
@@ -1775,7 +1894,8 @@ void VolumeTerrain::Update()
         }
         chunk.job = std::async(std::launch::async,
             [volume = m_volume, paint = m_paint, first, span, stride, seams, key, start, end, extent,
-             weights, steep, rock, cellVolumes, bufferFactory, workerBuffer, cells, morphDistance]() mutable
+             weights, steep, rock, cellVolumes, bufferFactory, workerBuffer, cells, morphDistance,
+             stampCuts]() mutable
             {
                 JobSlot slot{&g_meshJobs};
                 for (size_t i = 0; i < cellVolumes.size(); ++i)
@@ -1785,6 +1905,9 @@ void VolumeTerrain::Update()
                 std::vector<Mesh::Vertex> vertices;
                 std::vector<uint32_t> indices;
                 MeshSurfaceNets(*volume, first, span, stride, seams, vertices, indices);
+                // Stitched stamps: cut along their footprints, strips to their borders.
+                std::vector<uint32_t> stitched;
+                if (stampCuts) StitchTerrainStamps(vertices, indices, *stampCuts, &stitched);
                 if (paint)
                 {
                     const auto paintStart = std::chrono::steady_clock::now();
@@ -1795,7 +1918,12 @@ void VolumeTerrain::Update()
                 }
                 else if (weights) ApplySlopeWeights(vertices, start, end, extent);
                 if (morphDistance > 0.f && !indices.empty())
+                {
                     ApplyGeomorphTargets(vertices, *volume, first, cells, stride, morphDistance);
+                    // The cut and the strips stay where they meet the stamp.
+                    for (const uint32_t v : stitched)
+                        if (v < vertices.size()) vertices[v].uvChannels[3][2] = vertices[v].uvChannels[3][3] = 0.f;
+                }
                 if (indices.empty()) return built;
                 const auto bounds = Mesh::PrepareIndexedGeometry(vertices, indices);
                 if (!bounds) return built;

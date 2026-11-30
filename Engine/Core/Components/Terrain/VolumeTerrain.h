@@ -2,12 +2,14 @@
 
 #include "Core/Components/Component.h"
 #include "Core/Components/Terrain/TerrainVolume.h"
+#include "Core/Components/Terrain/TerrainMeshStamp.h"
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -241,6 +243,17 @@ private:
     // sample its density), and the one being built.
     std::shared_ptr<const TerrainVolumeInput> m_input, m_buildInput;
     std::shared_ptr<const TerrainDensityField> m_density;
+    // Stitched mesh stamps (TerrainVolumeEdit::stitch, TerrainMeshStamp.h):
+    // the cuts every chunk of the installed volume is meshed with (its own
+    // stamps and the neighbours' reaching in), and the drawn stamps this
+    // cell owns (those whose centre lies in it), by placement.
+    std::shared_ptr<const std::vector<TerrainStampCut>> m_stampCuts;
+    std::map<std::string, Engine::Core::Object*> m_stampObjects;
+    void SyncStampObjects();
+    void ReleaseStampObjects();
+    // The cuts reaching a chunk's box (object space); null when none.
+    std::shared_ptr<const std::vector<TerrainStampCut>> StampCutsFor(const glm::vec3& minimum,
+        const glm::vec3& maximum) const;
     // Detail is asked for once this volume's chunks have swapped in: a new
     // cell (or one rebuilt after an edit) shows at once, its detail chunks
     // follow in a later step instead of holding up the swap.

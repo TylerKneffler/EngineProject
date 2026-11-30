@@ -537,7 +537,8 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 if (ui.InputText("Stamp mesh", mesh, sizeof(mesh)))
                 { volume.stampMesh = mesh; changed = true; }
                 if (ui.IsItemHovered())
-                    ui.Tooltip("A closed mesh (Assets/...) the Mesh stamp tool presses into the terrain, as rock or carved.");
+                    ui.Tooltip("The mesh (Assets/...) the Mesh stamp tool places: merged into the terrain (drawn as\n"
+                        "itself, the terrain cut around it), or pressed in as rock or carved (a closed mesh).");
                 if (ui.BeginDragDropTarget())
                 {
                     size_t size = 0;
@@ -557,6 +558,36 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                     if (ui.IsItemHovered())
                         ui.Tooltip("How far the mesh's origin sits below the clicked ground.");
                     changed = ui.Checkbox("Carve the shape", &volume.stampCarve) || changed;
+                    changed = ui.Checkbox("Merge into terrain", &volume.stampMerge) || changed;
+                    if (ui.IsItemHovered())
+                        ui.Tooltip("Draw the mesh itself (its material, UVs and exact edges) and cut the terrain\n"
+                            "along its footprint, joined to its border by a strip. An open mesh (a road piece)\n"
+                            "joins along its open edges; a closed one along its outline seen from above.");
+                    if (volume.stampMerge)
+                    {
+                        changed = ui.DragFloat("Join band (m)", &volume.stampBand, .01f, 0.f, 50.f) || changed;
+                        if (ui.IsItemHovered())
+                            ui.Tooltip("Width of the strip that ramps from the terrain to the mesh's edge.");
+                        char material[512]{};
+                        std::copy_n(volume.stampMaterial.data(),
+                            std::min(volume.stampMaterial.size(), sizeof(material) - 1), material);
+                        if (ui.InputText("Stamp material", material, sizeof(material)))
+                        { volume.stampMaterial = material; changed = true; }
+                        if (ui.IsItemHovered())
+                            ui.Tooltip("The merged mesh's material (Assets/...); empty: the .material beside the mesh.");
+                        if (ui.BeginDragDropTarget())
+                        {
+                            size_t size = 0;
+                            if (const auto* data = static_cast<const char*>(ui.AcceptDragDropPayload("ENGINE_ASSET_PATH", &size)))
+                            {
+                                size_t length = 0;
+                                while (length < size && data[length]) ++length;
+                                volume.stampMaterial.assign(data, length);
+                                changed = true;
+                            }
+                            ui.EndDragDropTarget();
+                        }
+                    }
                 }
             }
         }

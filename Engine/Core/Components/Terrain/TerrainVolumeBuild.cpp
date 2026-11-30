@@ -1,6 +1,7 @@
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
 
 #include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainMeshStamp.h"
 #include "Core/Components/Terrain/TerrainSurfaceSample.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include <algorithm>
@@ -188,7 +189,14 @@ bool TerrainVolumeEdit::ResolveMesh()
 {
     if (shape != Shape::Mesh) return true;
     if (!meshDistance) meshDistance = TerrainMeshDistance::Get(meshPath);
+    if (stitch && !stampShape) stampShape = TerrainStampShape::Get(meshPath);
     return meshDistance != nullptr;
+}
+
+bool TerrainVolumeEdit::ChangesDensity() const
+{
+    if (detailOnly) return false;
+    return !(stitch && stampShape && stampShape->open);
 }
 
 namespace
@@ -261,7 +269,8 @@ float TerrainVolumeEdit::Distance(const glm::vec3& p) const
 
 glm::vec3 TerrainVolumeEdit::Minimum() const
 {
-    const float pad = blend + 1e-3f;
+    // A merged mesh's strip reaches its band past the mesh.
+    const float pad = blend + (shape == Shape::Mesh && stitch ? band : 0.f) + 1e-3f;
     switch (shape)
     {
     case Shape::Sphere: return a - glm::vec3(radius + pad);
@@ -283,7 +292,8 @@ glm::vec3 TerrainVolumeEdit::Minimum() const
 
 glm::vec3 TerrainVolumeEdit::Maximum() const
 {
-    const float pad = blend + 1e-3f;
+    // A merged mesh's strip reaches its band past the mesh.
+    const float pad = blend + (shape == Shape::Mesh && stitch ? band : 0.f) + 1e-3f;
     switch (shape)
     {
     case Shape::Sphere: return a + glm::vec3(radius + pad);
@@ -362,7 +372,18 @@ bool LoadTerrainVolumeEdits(const std::string& path, std::vector<TerrainVolumeEd
         std::string option;
         while (in >> option)
         {
-            if (option != "detail" || !(in >> edit.detail)) return false;
+            if (option == "detail") { if (!(in >> edit.detail)) return false; }
+            else if (option == "stitch" && edit.shape == TerrainVolumeEdit::Shape::Mesh)
+            {
+                if (!(in >> edit.band)) return false;
+                edit.stitch = true;
+                edit.band = std::max(edit.band, 0.f);
+            }
+            else if (option == "material" && edit.shape == TerrainVolumeEdit::Shape::Mesh)
+            {
+                if (!(in >> std::quoted(edit.materialPath))) return false;
+            }
+            else return false;
         }
         edit.detail = edit.detail >= 4 ? 4 : edit.detail >= 2 ? 2 : 1;
         edit.radius = std::max(edit.radius, 0.f);
@@ -404,6 +425,11 @@ bool SaveTerrainVolumeEdits(const std::string& path, const std::vector<TerrainVo
         file << ' ' << edit.blend;
         // Written when it differs from the line's default (detail lines: 2).
         if (edit.detail != (edit.detailOnly ? 2 : 1)) file << " detail " << edit.detail;
+        if (edit.shape == TerrainVolumeEdit::Shape::Mesh)
+        {
+            if (edit.stitch) file << " stitch " << edit.band;
+            if (!edit.materialPath.empty()) file << " material " << std::quoted(edit.materialPath);
+        }
         file << '\n';
     }
     return static_cast<bool>(file);

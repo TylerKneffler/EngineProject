@@ -49,7 +49,8 @@ bool ValidTerrain(const BrushPreset& p)
     const auto& volume = p.terrain.volume;
     if ((volume.detail != 1 && volume.detail != 2 && volume.detail != 4) || !finite(volume.stampScale) ||
         volume.stampScale <= 0.f || volume.stampScale > 1000.f || !finite(volume.stampSink) ||
-        std::abs(volume.stampSink) > 100.f) return false;
+        std::abs(volume.stampSink) > 100.f || !finite(volume.stampBand) || volume.stampBand < 0.f ||
+        volume.stampBand > 50.f) return false;
     for (const auto& asset : place.assets)
         if (asset.asset.empty() || !finite(asset.weight) || asset.weight < 0.f ||
             !finite(asset.minScale) || !finite(asset.maxScale) || asset.minScale <= 0.f ||
@@ -203,6 +204,10 @@ bool SaveBrushPreset(const std::filesystem::path& path,
                 volume.append_attribute("stampScale") = t.volume.stampScale;
                 volume.append_attribute("stampSink") = t.volume.stampSink;
                 volume.append_attribute("stampCarve") = t.volume.stampCarve;
+                volume.append_attribute("stampMerge") = t.volume.stampMerge;
+                volume.append_attribute("stampBand") = t.volume.stampBand;
+                if (!t.volume.stampMaterial.empty())
+                    volume.append_attribute("stampMaterial") = t.volume.stampMaterial.c_str();
             }
         }
     }
@@ -336,6 +341,9 @@ bool LoadBrushPreset(const std::filesystem::path& path,
                 v.stampScale = volume.attribute("stampScale").as_float(1.f);
                 v.stampSink = volume.attribute("stampSink").as_float(0.f);
                 v.stampCarve = volume.attribute("stampCarve").as_bool(false);
+                v.stampMerge = volume.attribute("stampMerge").as_bool(true);
+                v.stampBand = volume.attribute("stampBand").as_float(1.f);
+                v.stampMaterial = volume.attribute("stampMaterial").as_string();
             }
         }
         else if (child.type() == pugi::node_element)
