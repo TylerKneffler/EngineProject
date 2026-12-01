@@ -105,6 +105,14 @@ KIT_ROW = [
 KIT_ROW_SOUTH_FRONT = -380 - 5.7 - 3.3
 KIT_ROW_SOUTH = ("BrickTenement", 7.6, 22.0, 5, None, 1)
 KIT_ROW_SOUTH_COUNT = 6
+# Glass towers at the row's east end (north side, facing the street; .md/buildings_notes.md
+# "Towers: references"): kit folder, x of the west end, frontage, depth, floors, podium
+# floors, setback, plaza (metres the front stands back from the sidewalk).
+KIT_ROW_TOWERS = [
+    ("GlassTowerModernist", 488.0, 36.0, 24.0, 32, 0, 0.0, 10.0),      # a Seagram-like slab on its plaza
+    ("GlassTowerContemporary", 532.0, 42.0, 40.0, 46, 6, 6.0, 0.0),   # podium and setback tower
+    ("GlassResidential", 584.0, 24.0, 24.0, 36, 0, 0.0, 0.0),
+]
 # City excerpt: city scene x0, z0, x1, z1 (Times Square: Broadway and 7th
 # Avenue, 41st to 49th Street), laid with its x0, z0 corner at CITY_AT (flat
 # ground west of the cases above).
@@ -130,6 +138,8 @@ VIEWS = [
     ("Kit row street", (447, 1.7, -389), (458, 7, -371)),
     ("Kit row aerial", (470, 30, -430), (472, 6, -365)),
     ("Kit row south", (468, 1.7, -372), (448, 7, -389)),
+    ("Towers street", (497, 1.7, -388), (530, 50, -355)),
+    ("Towers aerial", (430, 110, -500), (545, 70, -350)),
 ]
 
 
@@ -322,6 +332,17 @@ def kit_row_items(force=False):
         building = ET.SubElement(children, "item", prefab=prefab, enabled="true")
         building.append(transform(origin, (0, math.pi, 0)))
         x += width
+    # Glass towers.
+    for folder, west, width, depth, floors, podium, setback, plaza in KIT_ROW_TOWERS:
+        kit = kits[folder]
+        name = f"{folder}_{floors}floors" + (f"_podium{podium}" if podium else "")
+        prefab, status = building_kit.write_tower_prefab(folder, name, kit, props, width, depth, floors, podium,
+                                                         setback, force)
+        if status == "kept":
+            print(f"kept {prefab}: edited by hand (--force-buildings rewrites it)")
+        building = ET.SubElement(children, "item", prefab=prefab, enabled="true")
+        building.append(transform((west + width, float(ground(west, KIT_ROW_FRONT)), KIT_ROW_FRONT + plaza),
+                                  (0, math.pi, 0)))
     # South side: copies of one prefab, each its own version (BuildingKit by placement).
     folder, width, depth, floors, ground_role, seed = KIT_ROW_SOUTH
     kit = kits[folder]
