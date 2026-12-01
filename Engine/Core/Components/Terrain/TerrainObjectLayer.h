@@ -271,6 +271,8 @@ public:
 private:
     // Settings::ApplyTo: each attached component type's value as last applied.
     std::map<std::string, std::string> m_appliedComponents;
+    // Settings::ApplyTo: the detail layer last applied (empty: none).
+    std::string m_appliedDetailLayer;
     struct PrefabInstances;
     struct PrefabSourceWatch;
     static PrefabSourceWatch& GetPrefabSourceWatch();
