@@ -6,6 +6,38 @@
 
 namespace Engine::Brushes
 {
+float BrushPlacement::ClusterWeight(double x, double z) const
+{
+    if (!Clustered()) return 1.f;
+    if (!(clusterCoverage > 0.f)) return std::clamp(clusterScatter, 0.f, 1.f);
+    // GrassField::ThicketNoise with the bush cluster salt (keep in step with
+    // the meadow bush field): two octaves of smoothed value noise.
+    const uint32_t variant = 0x7c3e9a15u;
+    const float px = float(x), pz = float(z);
+    const auto noise = [&](float period, uint32_t salt) {
+        const float u = px / period, v = pz / period;
+        const float fx = std::floor(u), fz = std::floor(v);
+        const int ix = int(fx), iz = int(fz);
+        float tx = u - fx, tz = v - fz;
+        tx = tx * tx * (3.f - 2.f * tx);
+        tz = tz * tz * (3.f - 2.f * tz);
+        const auto corner = [&](int dx, int dz) {
+            uint32_t h = uint32_t(ix + dx) * 0x8da6b343u ^ uint32_t(iz + dz) * 0xd8163841u ^ clusterSeed ^ salt;
+            h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+            return float(h & 0xffffu) / 65535.f;
+        };
+        return (corner(0, 0) * (1.f - tx) + corner(1, 0) * tx) * (1.f - tz) +
+            (corner(0, 1) * (1.f - tx) + corner(1, 1) * tx) * tz;
+    };
+    const float size = std::max(1.f, clusterSize);
+    const float n = .68f * noise(size, 0x5b1d7a3u ^ variant) + .32f * noise(size * .37f, 0x2f6e2b1u ^ variant);
+    const float threshold = .5f + (.5f - clusterCoverage) * .5f;
+    const float t = std::clamp((n - (threshold - .04f)) / .14f, 0.f, 1.f);
+    const float cluster = t * t * (3.f - 2.f * t);
+    const float scatter = std::clamp(clusterScatter, 0.f, 1.f);
+    return scatter + (1.f - scatter) * cluster;
+}
+
 namespace
 {
 bool Valid(const BrushPreset& p)
@@ -42,6 +74,9 @@ bool ValidTerrain(const BrushPreset& p)
     if (!finite(place.density) || place.density < 0.f || place.density > 100.f ||
         !finite(place.minSpacing) || place.minSpacing < 0.f || place.minSpacing > 1000.f ||
         !finite(place.sink) || std::abs(place.sink) > 100.f) return false;
+    if (!finite(place.clusterSize) || place.clusterSize < 0.f || place.clusterSize > 10000.f ||
+        !finite(place.clusterCoverage) || place.clusterCoverage < 0.f || place.clusterCoverage > 1.f ||
+        !finite(place.clusterScatter) || place.clusterScatter < 0.f || place.clusterScatter > 1.f) return false;
     const auto& foliage = p.terrain.foliage;
     if (!finite(foliage.shell) || foliage.shell <= 0.f || foliage.shell > 50.f) return false;
     for (const auto& layer : foliage.layers)
@@ -169,6 +204,14 @@ bool SaveBrushPreset(const std::filesystem::path& path,
             place.append_attribute("alignToSurface") = t.placement.alignToSurface;
             place.append_attribute("randomYaw") = t.placement.randomYaw;
             place.append_attribute("sink") = t.placement.sink;
+            // Written only for clustered brushes, so other brushes save as before.
+            if (t.placement.clusterSize > 0.f)
+            {
+                place.append_attribute("clusterSize") = t.placement.clusterSize;
+                place.append_attribute("clusterCoverage") = t.placement.clusterCoverage;
+                place.append_attribute("clusterScatter") = t.placement.clusterScatter;
+                place.append_attribute("clusterSeed") = t.placement.clusterSeed;
+            }
             for (const auto& asset : t.placement.assets)
             {
                 auto item = place.append_child("Asset");
@@ -313,6 +356,10 @@ bool LoadBrushPreset(const std::filesystem::path& path,
                 p.alignToSurface = place.attribute("alignToSurface").as_bool(false);
                 p.randomYaw = place.attribute("randomYaw").as_bool(true);
                 p.sink = place.attribute("sink").as_float(0.f);
+                p.clusterSize = place.attribute("clusterSize").as_float(0.f);
+                p.clusterCoverage = place.attribute("clusterCoverage").as_float(1.f);
+                p.clusterScatter = place.attribute("clusterScatter").as_float(0.f);
+                p.clusterSeed = place.attribute("clusterSeed").as_uint(0u);
                 for (const auto item : place.children("Asset"))
                 {
                     BrushPlacementAsset asset;

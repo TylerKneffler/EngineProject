@@ -40,7 +40,9 @@ struct TerrainPlacementDab
 // weight, at `density` per square metre over the brush's outline times
 // strength, kept `minSpacing` from every placement already in the target
 // layer (and from each other), only where the brush's rules allow (height
-// and slope bands, paint layers) and on loaded ground. Each lands in the
+// and slope bands, paint layers) and on loaded ground, thinned between the
+// placement's clusters when it has them (BrushPlacement::ClusterWeight;
+// erasing ignores clusters). Each lands in the
 // dab's object layer of the cell under it (created when missing), standing
 // up or aligned to the surface, turned at random, sunk by `sink`. Erasing
 // removes placements of the brush's assets (any asset, for a brush with
