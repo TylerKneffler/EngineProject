@@ -1,0 +1,601 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="CastIronLoft 3bays 7floors shop s7" enabled="true">
+    <components />
+    <children>
+      <item name="ground_shop 1" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 2" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 4.6 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 3" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 8.8 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 4" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 13 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 5" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 17.2 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 6" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 21.4 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 7" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 25.6 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="crown_cornice 8" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 29.8 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/crown_cornice.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="ground_shop 9" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 10" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 4.6 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 11" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 8.8 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 12" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 13 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 13" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 17.2 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 14" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 21.4 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 15" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 25.6 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="crown_cornice 16" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 29.8 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/crown_cornice.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="ground_entrance 17" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 18" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 4.6 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 19" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 8.8 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 20" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 13 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 21" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 17.2 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 22" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 21.4 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 23" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 25.6 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="crown_cornice 24" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 29.8 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/crown_cornice.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_blind 25" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">10 7.28095238 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_blind 26" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">10 7.28095238 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 27" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 0 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1.0952381 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 28" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 4.6 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 29" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 8.8 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 30" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 13 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 31" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 17.2 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 32" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 21.4 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 33" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 25.6 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 34" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 0 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1.0952381 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 35" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 4.6 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 36" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 8.8 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 37" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 13 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 38" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 17.2 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 39" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 21.4 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 40" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">6 25.6 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 41" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 0 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1.0952381 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 42" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 4.6 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 43" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 8.8 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 44" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 13 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 45" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 17.2 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 46" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 21.4 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="floor_window 47" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 25.6 -30</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="roof_slab 48" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 30.28 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">9 0.3 30</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Props/Roof/roof_slab.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+      <item name="water_tank 49" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.24305703 30.58 -17.2640171</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Buildings/Props/Roof/water_tank.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>
