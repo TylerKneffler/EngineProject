@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <limits>
 #include <string>
@@ -104,6 +105,22 @@ struct BrushPlacement
     bool alignToSurface = false;
     bool randomYaw = true;
     float sink = 0.f;             // metres below the ground
+    // Clusters: placements gather in patches about clusterSize metres
+    // across (a smooth value noise over the target's X/Z, the same wherever
+    // and whenever it is sampled for the same seed, so strokes and regions
+    // line up), covering about clusterCoverage of the ground; between them
+    // only clusterScatter of the density is kept. clusterSize 0: no
+    // clusters. Coverage 0 leaves only the scatter, 1 places as without
+    // clusters. The noise and threshold are the meadow bush field's
+    // (GrassField bush clusters, as LandscapeBushBake placed them).
+    float clusterSize = 0.f;      // metres; 0: off
+    float clusterCoverage = 1.f;  // 0..1
+    float clusterScatter = 0.f;   // 0..1, share of the density kept between clusters
+    uint32_t clusterSeed = 0;
+    bool Clustered() const { return clusterSize > 0.f && clusterCoverage < 1.f; }
+    // Share of the density kept at a point of the target's X/Z (0..1; 1
+    // when not clustered).
+    float ClusterWeight(double x, double z) const;
     bool Any() const { return !assets.empty(); }
 };
 

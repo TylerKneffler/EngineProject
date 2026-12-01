@@ -221,7 +221,9 @@ int PlaceOverArea(Engine::Scene::Scene& scene, TerrainManager* manager, Terrain*
         const Spot spot = CellAt(manager, terrain, x, z);
         float height = 0.f;
         glm::vec3 normal(0.f, 1.f, 0.f);
-        const float acts = actsAt(x, z, spot, height, normal);
+        // Clusters thin the density between patches (1 when off, so an
+        // unclustered brush draws the same random numbers as before).
+        const float acts = actsAt(x, z, spot, height, normal) * place.ClusterWeight(x, z);
         if (acts <= 0.f || NextRandom(random) >= acts) continue;
         if (std::any_of(taken.begin(), taken.end(), [&](const glm::dvec2& other) {
                 const glm::dvec2 d = other - glm::dvec2(x, z); return glm::dot(d, d) < spacing2; }))
