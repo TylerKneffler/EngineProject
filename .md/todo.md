@@ -15,8 +15,9 @@ per building record, road wear, a spare paint layer) but does not build it.
 
 1. **Roads finished** ("Road system" below): the curb leftovers; junction surfaces (the ground inside curb
    corners and in a Y's gore is not roadbed yet: phase 4 fills and grades it); paint at merged junctions
-   (crosswalks of a junction's separate stations overlap); markings on far tiles; far roads fading into the grass
-   at grazing angles; road wear tuned for an intact city (0.35 reads broken); phases 4-6.
+   (done 2026-12-01); markings on far tiles; far roads fading at grazing angles (done 2026-12-01); road wear
+   tuned for an intact city (0.35 reads broken); city highways without curbs (run `city_streets.py
+   --roads-only` where the caches are); phases 4-6.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
    streets); Hudson Yards' rail yard pit; load and frame cost of the roads measured.
@@ -617,6 +618,11 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     physics such as traffic). Checked: the same burst, the far dashes gone. `RoadSystemTests` checks the fade.
     Not flicker but seen on the way: at grazing angles far roads fade into the grass (the trail's share falls
     with the long axis of the pixel footprint, also for roads running along the view).
+  - [x] **Directional footprint (2026-12-01):** `TerrainTrailSample` takes the pixel's ground derivatives and
+    measures the footprint across each segment (on its normal); road paint filters bands across the road by the
+    footprint across it and dashes, crosswalk depth and stop lines by the footprint along it
+    (`TerrainTrailHit::spread`). Roads receding from an eye-level camera keep their asphalt further out; roads
+    crossing the view still fade (a pixel there is mostly grass). Checked: Boulevard view burst while turning.
 
 Proposal as written 2026-11-30:
 

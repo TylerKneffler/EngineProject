@@ -1758,7 +1758,11 @@ float3 SampleTerrainMacroNormal(ObjectData objectData, float3 worldPosition,
 // it is the same sharp line on every terrain level, near cell or far tile.
 // Past the pixel footprint the soft edge widens and the strength falls by the
 // same share, so a track narrower than a pixel stays a faint continuous line
-// instead of breaking into spots. CPU twin: TerrainTrailNetwork::Evaluate.
+// instead of breaking into spots. The footprint is measured across each
+// segment (the pixel's ground derivatives on its normal): with the longest
+// axis instead, a road running away from an eye-level camera was blurred
+// across by the tens of metres a pixel spans along it and faded into the
+// grass. CPU twin: TerrainTrailNetwork::Evaluate.
 struct TerrainTrailHit
 {
     float share;     // 0..1, strength included
@@ -1767,6 +1771,7 @@ struct TerrainTrailHit
     float3 farColor; // its colour on far tiles
     uint segmentTexel; // the winning segment's first texel (TerrainTrailRoadPaint)
     float2 position;   // the sample point in the network's space
+    float2 spread;     // pixel footprint across and along the winning segment, metres
 };
 
 float4 TerrainTrailTexel(uint index, uint width)
@@ -1774,12 +1779,12 @@ float4 TerrainTrailTexel(uint index, uint width)
     return occlusionMap.Load(int3(int(index % width), int(index / width), 0));
 }
 
-// footprint: ground metres per pixel.
-TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float footprint)
+// dx, dy: the pixel's ground derivatives (x, z), metres.
+TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float2 dx, float2 dy)
 {
     TerrainTrailHit hit;
     hit.share = 0.0; hit.layer = 0u; hit.crossable = 0u; hit.farColor = 0.0;
-    hit.segmentTexel = 0u; hit.position = 0.0;
+    hit.segmentTexel = 0u; hit.position = 0.0; hit.spread = 0.0;
     const uint4 keys = objectData.terrainTrailKeys;
     [branch] if (keys.w == 0u) return hit;
     const float4 grid = objectData.terrainTrailGrid;
@@ -1793,7 +1798,6 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
     const uint first = uint(starts[lane]);
     const uint last = lane < 3u ? uint(starts[lane + 1u])
         : uint(TerrainTrailTexel((binIndex >> 2u) + 1u, keys.w).x);
-    const float spread = clamp(footprint, 0.0, 16.0);
     float bestTrack = 0.0, bestMetres = 1e30;
     [loop] for (uint entry = first; entry < min(last, first + 48u); ++entry)
     {
@@ -1803,6 +1807,9 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
         const float2 ab = ends.zw - ends.xy;
         const float t = saturate(dot(position - ends.xy, ab) / max(dot(ab, ab), 1e-8));
         const float metres = length(position - (ends.xy + ab * t));
+        const float2 along = ab * rsqrt(max(dot(ab, ab), 1e-8));
+        const float2 across = float2(-along.y, along.x);
+        const float spread = min(max(abs(dot(dx, across)), abs(dot(dy, across))), 16.0);
         const float4 shape = TerrainTrailTexel(texel + 1u, keys.w);
         const float core = shape.x, edge = shape.y;
         [branch] if (metres >= edge + 0.5 * spread) continue;
@@ -1820,6 +1827,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
             hit.crossable = packed & 63u;
             hit.farColor = TerrainTrailTexel(texel + 2u, keys.w).rgb;
             hit.segmentTexel = texel;
+            hit.spread = float2(spread, min(max(abs(dot(dx, along)), abs(dot(dy, along))), 16.0));
         }
     }
     hit.position = position;
@@ -1863,8 +1871,11 @@ float RoadPeriodic(float position, float period, float on, float footprint)
     return RoadBand(d, 0.5 * on, footprint);
 }
 
-float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, float footprint, out float3 colour)
+// Bands across the road filter by the footprint across it, bands along it
+// (dashes, crosswalk depth, stop lines) by the footprint along it.
+float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out float3 colour)
 {
+    const float acrossFootprint = hit.spread.x, alongFootprint = hit.spread.y;
     colour = float3(0.62, 0.62, 0.6);
     [branch] if (hit.segmentTexel == 0u || hit.share <= 0.0) return 0.0;
     const uint width = objectData.terrainTrailKeys.w;
@@ -1888,7 +1899,7 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, float fo
     const uint flags = uint(r0.w);
     const float u = saturate(along / max(r0.x, 1e-3));
     const float halfWidth = lerp(r1.x, r1.y, u);
-    const float inside = RoadBand(across, halfWidth, footprint);
+    const float inside = RoadBand(across, halfWidth, acrossFootprint);
     [branch] if (inside <= 0.0) return 0.0;
 
     float paint = 0.0, clearOfLines = 0.0;
@@ -1902,14 +1913,14 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, float fo
         const float distance = abs(d);
         const float crosswalk0 = station.y + r1.z, crosswalk1 = crosswalk0 + r1.w;
         const float stop0 = crosswalk1 + r2.z, stop1 = stop0 + r2.w;
-        if (distance >= stop1 + footprint) continue;
+        if (distance >= stop1 + alongFootprint) continue;
         if (distance < stop1) clearOfLines = 1.0;
         [branch] if ((flags & 1u) != 0u)
         {
             const float margin = 0.3;
-            const float bars = RoadBand(distance - 0.5 * (crosswalk0 + crosswalk1), 0.5 * r1.w, footprint) *
-                RoadPeriodic(across + halfWidth - margin - 0.5 * (r2.y - r2.x), r2.y, r2.x, footprint) *
-                RoadBand(across, halfWidth - margin, footprint);
+            const float bars = RoadBand(distance - 0.5 * (crosswalk0 + crosswalk1), 0.5 * r1.w, alongFootprint) *
+                RoadPeriodic(across + halfWidth - margin - 0.5 * (r2.y - r2.x), r2.y, r2.x, acrossFootprint) *
+                RoadBand(across, halfWidth - margin, acrossFootprint);
             paint = max(paint, bars);
         }
         [branch] if ((flags & 2u) != 0u)
@@ -1917,8 +1928,8 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, float fo
             const float4 spans = d < 0.0 ? forward : backward;
             const float2 span = lerp(spans.xy, spans.zw, u);
             [branch] if (span.x <= span.y)
-                paint = max(paint, RoadBand(distance - 0.5 * (stop0 + stop1), 0.5 * r2.w, footprint) *
-                    RoadBand(across - 0.5 * (span.x + span.y), 0.5 * (span.y - span.x), footprint));
+                paint = max(paint, RoadBand(distance - 0.5 * (stop0 + stop1), 0.5 * r2.w, alongFootprint) *
+                    RoadBand(across - 0.5 * (span.x + span.y), 0.5 * (span.y - span.x), acrossFootprint));
         }
     }
     [branch] if (clearOfLines < 1.0)
@@ -1927,10 +1938,10 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, float fo
         [loop] for (uint i = 0u; i < lines; ++i)
         {
             const float4 marking = TerrainTrailTexel(record + 6u + i, width);
-            float coverage = RoadBand(across - lerp(marking.x, marking.y, u), 0.5 * marking.z, footprint);
+            float coverage = RoadBand(across - lerp(marking.x, marking.y, u), 0.5 * marking.z, acrossFootprint);
             const uint kind = uint(marking.w);
             [branch] if ((kind & 1u) != 0u && coverage > 0.0)
-                coverage *= RoadPeriodic(along, max(r5.x + r5.y, 0.01), r5.x, footprint);
+                coverage *= RoadPeriodic(along, max(r5.x + r5.y, 0.01), r5.x, alongFootprint);
             [branch] if (coverage > paint)
             {
                 paint = coverage;
@@ -3918,8 +3929,7 @@ float4 ObjectSurfacePS(
         [branch] if (objectData.terrainTrailKeys.w != 0u && (sunMap || macroMap))
         {
             const float3 trailDx = ddx(worldPos), trailDy = ddy(worldPos);
-            const float footprint = max(length(trailDx.xz), length(trailDy.xz));
-            const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos, footprint);
+            const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos, trailDx.xz, trailDy.xz);
             const float share = trail.share * smoothstep(0.62, 0.78, surfaceNormal.y);
             base.rgb = lerp(base.rgb, trail.farColor * objectData.baseColor.rgb, share);
         }
@@ -4085,8 +4095,8 @@ float4 ObjectSurfacePS(
         float3 roadPaintColour = 0.0;
         [branch] if (!terrainVtUsed && objectData.terrainTrailKeys.w != 0u)
         {
-            const float footprint = max(length(worldDx.xz), length(worldDy.xz)) / gradientScale;
-            const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos, footprint);
+            const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos,
+                worldDx.xz / gradientScale, worldDy.xz / gradientScale);
             float crossable = 0.0, total = 0.0;
             [unroll] for (uint layer = 0u; layer < 6u; ++layer)
             {
@@ -4096,7 +4106,7 @@ float4 ObjectSurfacePS(
             pathShare = total > 0.00001 ? trail.share * (crossable / total) : 0.0;
             pathFarColor = trail.farColor;
             // Road markings (TerrainTrailRoadPaint), over the crossable ground.
-            roadPaint = TerrainTrailRoadPaint(objectData, trail, footprint, roadPaintColour) *
+            roadPaint = TerrainTrailRoadPaint(objectData, trail, roadPaintColour) *
                 (total > 0.00001 ? crossable / total : 0.0);
             [branch] if (pathShare > 0.0)
             {
