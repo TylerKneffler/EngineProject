@@ -295,6 +295,25 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     rewritten so kit changes reach them (`--force` in building_kit.py, `--force-buildings` in
     road_test_scene.py, rewrites anyway). Checked: an edit kept on a re-run and restored by the force option;
     the Kit row capture unchanged.
+  - [x] **BuildingKit component: versions of one building (2026-12-01; user: a "kit" component holding lists
+    of options to select from and edit, so alternate versions of a building run at less cost):**
+    `Engine/Core/Components/Buildings/BuildingKit` on a building's root: slots (Windows, Shopfronts, Cornice,
+    Colour, ...), each a list of options (mesh or material assets) and a choice: an option, or by placement
+    (world position and seed, so copies of a prefab vary on their own). Every mesh or material below whose
+    asset is one of a slot's options shows the slot's choice (applied each frame on change,
+    `SceneFramePreparation`). The inspector chooses per slot, edits slot names and options (asset pickers),
+    adds and removes them; a placed copy's choices are prefab overrides. Options share GPU buffers (content
+    hashed), so versions draw instanced like copies. `building_kit.py` writes option meshes (tenement: white
+    sash and six-over-six windows, red and blue shop signs, painted cornice; brownstone: plain lintels, black
+    cornice; loft: three-light windows) and four colour tints (`Materials/kit_vertex_*.material`), and puts a
+    BuildingKit on every building prefab. Kit row's south side is one tenement prefab placed six times, each
+    its own version ("Kit row south" view). Test: `.local/tests/BuildingKitTests.cpp` (slots from the prefab,
+    swaps exactly the matching parts, colour on every material, by-placement stable per position and varied
+    across, seed reshuffles, choices saved as overrides).
+  - [ ] BuildingKit follow-ups: a swapped child's Mesh.file is also saved as a prefab override of that child
+    (redundant with the choice); the colour slot tints glass and trim too (material slots per part); a slot
+    could hold several assets per option (a version that changes two parts together); try the inspector by
+    hand (choose, add an option, undo, save and reload).
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other

@@ -27,5 +27,63 @@
     "crown.cornice": "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh",
     "overlay.fire_escape": "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh"
   },
+  "options": {
+    "floor.window": [
+      {
+        "name": "Green sash",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh"
+      },
+      {
+        "name": "White sash",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh"
+      },
+      {
+        "name": "Six over six",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh"
+      }
+    ],
+    "ground.shop": [
+      {
+        "name": "Green sign",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh"
+      },
+      {
+        "name": "Red sign",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh"
+      },
+      {
+        "name": "Blue sign",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh"
+      }
+    ],
+    "crown.cornice": [
+      {
+        "name": "Original",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh"
+      },
+      {
+        "name": "Painted green",
+        "asset": "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh"
+      }
+    ]
+  },
+  "colours": [
+    {
+      "name": "Original",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
+    },
+    {
+      "name": "Warm",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_warm.material"
+    },
+    {
+      "name": "Faded",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_faded.material"
+    },
+    {
+      "name": "Dark",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_dark.material"
+    }
+  ],
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
 }

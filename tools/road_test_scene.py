@@ -99,6 +99,12 @@ KIT_ROW = [
     ("CastIronLoft", 12.0, 30.0, 6, None, 6),
     ("CastIronLoft", 9.0, 30.0, 7, "ground.shop", 7),
 ]
+# The south side: one tenement prefab placed again and again (facing north);
+# its BuildingKit picks windows, shopfronts, cornice and colour by placement,
+# so the copies differ without another prefab.
+KIT_ROW_SOUTH_FRONT = -380 - 5.7 - 3.3
+KIT_ROW_SOUTH = ("BrickTenement", 7.6, 22.0, 5, None, 1)
+KIT_ROW_SOUTH_COUNT = 6
 # City excerpt: city scene x0, z0, x1, z1 (Times Square: Broadway and 7th
 # Avenue, 41st to 49th Street), laid with its x0, z0 corner at CITY_AT (flat
 # ground west of the cases above).
@@ -123,6 +129,7 @@ VIEWS = [
     ("City aerial", (-300, 30, -250), (-370, 0, -165)),
     ("Kit row street", (447, 1.7, -389), (458, 7, -371)),
     ("Kit row aerial", (470, 30, -430), (472, 6, -365)),
+    ("Kit row south", (468, 1.7, -372), (448, 7, -389)),
 ]
 
 
@@ -315,6 +322,16 @@ def kit_row_items(force=False):
         building = ET.SubElement(children, "item", prefab=prefab, enabled="true")
         building.append(transform(origin, (0, math.pi, 0)))
         x += width
+    # South side: copies of one prefab, each its own version (BuildingKit by placement).
+    folder, width, depth, floors, ground_role, seed = KIT_ROW_SOUTH
+    kit = kits[folder]
+    name = f"{folder}_{round(width / kit['bay'])}bays_{floors}floors_s{seed}"
+    prefab, _ = building_kit.write_building_prefab(folder, name, kit, props, width, depth, floors, seed,
+                                                   ground_role, force)
+    for k in range(KIT_ROW_SOUTH_COUNT):
+        x = KIT_ROW_START + k * width
+        building = ET.SubElement(children, "item", prefab=prefab, enabled="true")
+        building.append(transform((x, float(ground(x, KIT_ROW_SOUTH_FRONT)), KIT_ROW_SOUTH_FRONT)))
     return group
 
 
