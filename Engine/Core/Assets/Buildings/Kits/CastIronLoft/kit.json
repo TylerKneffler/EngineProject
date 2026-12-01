@@ -34,5 +34,12 @@
       }
     ]
   },
-  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "glassParts": {
+    "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window_glass.mesh",
+    "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights_glass.mesh",
+    "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_glass.mesh",
+    "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_glass.mesh"
+  },
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material"
 }

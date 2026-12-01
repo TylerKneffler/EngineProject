@@ -352,9 +352,12 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     seven kits, colour variants per area palette, real materials (textures, glass, a lean static vertex), corner
     and party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the
     excerpt and the city.
-- [ ] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
+- [x] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
   parallax, no geometry) with lit and dark variants (gutted and burned ones later, with the setting), for every
-  building that cannot be entered.
+  building that cannot be entered. Done 2026-12-01: `Assets/Shaders/BuildingInterior.hlsl` and Material |
+  Interior properties; every kit's vision glass is its own part with room uvs; dark/blurry preset on the
+  kits (the city's), lit preset beside it (.md/buildings_notes.md "Fake interiors"). Left: blockout
+  (non-kit) buildings have no glass parts yet; a night switch (lit share by time of day).
 - [ ] **8. Enterable buildings:** "Extract building to prefab" (stage 9) removes a building from its tile and
   generates a shell with door and window openings, floor slabs and a stair/elevator core from its footprint
   and floor count, as editable prefab data. Loads within ~100-150 m in place of the tile copy. Mostly ground

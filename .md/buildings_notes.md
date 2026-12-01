@@ -178,6 +178,23 @@ module placements), the reference for the engine-side one.
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
      buildings.
 
+## Fake interiors (2026-12-01)
+
+Every vision pane is its own glass part (`<module>_glass.mesh`, beside the module on the kit's glass material),
+drawn by `Assets/Shaders/BuildingInterior.hlsl` with the material's Interior properties (`interiorEnabled`,
+room depth, lit share, light brightness, daylight, blur, blinds, furniture, transmission). Interior mapping:
+the pane's uv square is a room (whole numbers pick it: a bay and a storey, two bays on the towers), its size
+from the mesh, its depth from the material; a ray from the eye meets the back wall, side walls, floor,
+ceiling or a furniture shape, blinds hang in the window. Rooms differ by a hash of the room and the object's
+position. Daylight is the sky's brightness (not its blue) fading toward the back; lit rooms add ceiling
+lights. The glass on top is the engine surface (reflection); only white vertex colour shows a room
+(spandrels and the glass parapet are grey).
+
+Materials: `glass_<glass>.material` is the dark/blurry preset (daytime city: 8 % lit, blurred, dim) and
+`glass_<glass>_lit.material` the evening one, for bronze, silverblue, grey (towers) and window (masonry
+kits); swap a building's glass parts to the other to change it. Presets live in `INTERIORS`
+(`tools/building_kit.py`).
+
 ## Status
 
 - 2026-12-01: research above; `tools/building_kit.py` generates the brick tenement, brownstone and cast-iron loft

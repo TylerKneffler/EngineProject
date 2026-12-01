@@ -15,6 +15,7 @@
   "overlays": {},
   "blockBays": 4,
   "glass": "bronze",
+  "roomBays": 2,
   "modules": {
     "floor.block4": "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block4.mesh",
     "floor.block1": "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block1.mesh",

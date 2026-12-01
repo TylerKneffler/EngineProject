@@ -95,7 +95,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="overlay_fire_escape 25" enabled="true">
             <transform>
@@ -225,7 +238,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 2" enabled="true">
             <transform>
@@ -237,7 +263,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 3" enabled="true">
             <transform>
@@ -249,7 +288,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 4" enabled="true">
             <transform>
@@ -261,7 +313,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 5" enabled="true">
             <transform>
@@ -273,7 +338,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 6" enabled="true">
             <transform>
@@ -285,7 +363,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 7" enabled="true">
             <transform>
@@ -297,7 +388,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 8" enabled="true">
             <transform>
@@ -309,7 +413,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 9" enabled="true">
             <transform>
@@ -321,7 +438,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 10" enabled="true">
             <transform>
@@ -333,7 +463,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 11" enabled="true">
             <transform>
@@ -345,7 +488,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 12" enabled="true">
             <transform>
@@ -357,7 +513,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 13" enabled="true">
             <transform>
@@ -369,7 +538,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 14" enabled="true">
             <transform>
@@ -381,7 +563,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 15" enabled="true">
             <transform>
@@ -393,7 +588,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 16" enabled="true">
             <transform>
@@ -405,7 +613,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 17" enabled="true">
             <transform>
@@ -417,7 +638,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 18" enabled="true">
             <transform>
@@ -429,7 +663,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 19" enabled="true">
             <transform>
@@ -441,7 +688,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 20" enabled="true">
             <transform>
@@ -453,7 +713,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 21" enabled="true">
             <transform>
@@ -465,7 +738,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 22" enabled="true">
             <transform>
@@ -477,7 +763,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 23" enabled="true">
             <transform>
@@ -489,7 +788,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 24" enabled="true">
             <transform>
@@ -501,7 +813,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 25" enabled="true">
             <transform>
@@ -513,7 +838,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 26" enabled="true">
             <transform>
@@ -525,7 +863,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 27" enabled="true">
             <transform>
@@ -537,7 +888,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 28" enabled="true">
             <transform>
@@ -549,7 +913,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 29" enabled="true">
             <transform>
@@ -561,7 +938,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 30" enabled="true">
             <transform>
@@ -573,7 +963,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 31" enabled="true">
             <transform>
@@ -585,7 +988,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 32" enabled="true">
             <transform>
@@ -597,7 +1013,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 33" enabled="true">
             <transform>
@@ -609,7 +1038,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 34" enabled="true">
             <transform>
@@ -621,7 +1063,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 35" enabled="true">
             <transform>
@@ -633,7 +1088,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window 36" enabled="true">
             <transform>
@@ -645,7 +1113,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
         </children>
       </item>
@@ -667,7 +1148,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 2" enabled="true">
             <transform>
@@ -679,7 +1173,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 3" enabled="true">
             <transform>
@@ -691,7 +1198,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 4" enabled="true">
             <transform>
@@ -703,7 +1223,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 5" enabled="true">
             <transform>
@@ -715,7 +1248,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 6" enabled="true">
             <transform>
@@ -727,7 +1273,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 7" enabled="true">
             <transform>
@@ -739,7 +1298,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 8" enabled="true">
             <transform>
@@ -751,7 +1323,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 9" enabled="true">
             <transform>
@@ -763,7 +1348,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 10" enabled="true">
             <transform>
@@ -775,7 +1373,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 11" enabled="true">
             <transform>
@@ -787,7 +1398,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 12" enabled="true">
             <transform>
@@ -799,7 +1423,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 13" enabled="true">
             <transform>
@@ -811,7 +1448,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 14" enabled="true">
             <transform>
@@ -823,7 +1473,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 15" enabled="true">
             <transform>
@@ -835,7 +1498,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 16" enabled="true">
             <transform>
@@ -847,7 +1523,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 17" enabled="true">
             <transform>
@@ -859,7 +1548,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 18" enabled="true">
             <transform>
@@ -871,7 +1573,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 19" enabled="true">
             <transform>
@@ -883,7 +1598,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 20" enabled="true">
             <transform>
@@ -895,7 +1623,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 21" enabled="true">
             <transform>
@@ -907,7 +1648,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 22" enabled="true">
             <transform>
@@ -919,7 +1673,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 23" enabled="true">
             <transform>
@@ -931,7 +1698,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 24" enabled="true">
             <transform>
@@ -943,7 +1723,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 25" enabled="true">
             <transform>
@@ -955,7 +1748,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 26" enabled="true">
             <transform>
@@ -967,7 +1773,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 27" enabled="true">
             <transform>
@@ -979,7 +1798,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 28" enabled="true">
             <transform>
@@ -991,7 +1823,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 29" enabled="true">
             <transform>
@@ -1003,7 +1848,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 30" enabled="true">
             <transform>
@@ -1015,7 +1873,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 31" enabled="true">
             <transform>
@@ -1027,7 +1898,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 32" enabled="true">
             <transform>
@@ -1039,7 +1923,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 33" enabled="true">
             <transform>
@@ -1051,7 +1948,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 34" enabled="true">
             <transform>
@@ -1063,7 +1973,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 35" enabled="true">
             <transform>
@@ -1075,7 +1998,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__white_sash 36" enabled="true">
             <transform>
@@ -1087,7 +2023,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
         </children>
       </item>
@@ -1109,7 +2058,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 2" enabled="true">
             <transform>
@@ -1121,7 +2083,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 3" enabled="true">
             <transform>
@@ -1133,7 +2108,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 4" enabled="true">
             <transform>
@@ -1145,7 +2133,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 5" enabled="true">
             <transform>
@@ -1157,7 +2158,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 6" enabled="true">
             <transform>
@@ -1169,7 +2183,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 7" enabled="true">
             <transform>
@@ -1181,7 +2208,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 8" enabled="true">
             <transform>
@@ -1193,7 +2233,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 9" enabled="true">
             <transform>
@@ -1205,7 +2258,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 10" enabled="true">
             <transform>
@@ -1217,7 +2283,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 11" enabled="true">
             <transform>
@@ -1229,7 +2308,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 12" enabled="true">
             <transform>
@@ -1241,7 +2333,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 13" enabled="true">
             <transform>
@@ -1253,7 +2358,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 14" enabled="true">
             <transform>
@@ -1265,7 +2383,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 15" enabled="true">
             <transform>
@@ -1277,7 +2408,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 16" enabled="true">
             <transform>
@@ -1289,7 +2433,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 17" enabled="true">
             <transform>
@@ -1301,7 +2458,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 18" enabled="true">
             <transform>
@@ -1313,7 +2483,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 19" enabled="true">
             <transform>
@@ -1325,7 +2508,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 20" enabled="true">
             <transform>
@@ -1337,7 +2533,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 21" enabled="true">
             <transform>
@@ -1349,7 +2558,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 22" enabled="true">
             <transform>
@@ -1361,7 +2583,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 23" enabled="true">
             <transform>
@@ -1373,7 +2608,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 24" enabled="true">
             <transform>
@@ -1385,7 +2633,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 25" enabled="true">
             <transform>
@@ -1397,7 +2658,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 26" enabled="true">
             <transform>
@@ -1409,7 +2683,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 27" enabled="true">
             <transform>
@@ -1421,7 +2708,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 28" enabled="true">
             <transform>
@@ -1433,7 +2733,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 29" enabled="true">
             <transform>
@@ -1445,7 +2758,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 30" enabled="true">
             <transform>
@@ -1457,7 +2783,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 31" enabled="true">
             <transform>
@@ -1469,7 +2808,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 32" enabled="true">
             <transform>
@@ -1481,7 +2833,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 33" enabled="true">
             <transform>
@@ -1493,7 +2858,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 34" enabled="true">
             <transform>
@@ -1505,7 +2883,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 35" enabled="true">
             <transform>
@@ -1517,7 +2908,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="floor_window__six_over_six 36" enabled="true">
             <transform>
@@ -1529,7 +2933,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
         </children>
       </item>
@@ -1551,7 +2968,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="ground_shop 2" enabled="true">
             <transform>
@@ -1563,7 +2993,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="ground_shop 3" enabled="true">
             <transform>
@@ -1575,7 +3018,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
         </children>
       </item>
@@ -1597,7 +3053,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="ground_shop__red_sign 2" enabled="true">
             <transform>
@@ -1609,7 +3078,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="ground_shop__red_sign 3" enabled="true">
             <transform>
@@ -1621,7 +3103,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
         </children>
       </item>
@@ -1643,7 +3138,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="ground_shop__blue_sign 2" enabled="true">
             <transform>
@@ -1655,7 +3163,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
           <item name="ground_shop__blue_sign 3" enabled="true">
             <transform>
@@ -1667,7 +3188,20 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh" Mesh.useLightProbes="false" />
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
             </components>
-            <children />
+            <children>
+              <item name="glass" enabled="true">
+                <transform>
+                  <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                  <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                  <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                </transform>
+                <components>
+                  <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign_glass.mesh" Mesh.useLightProbes="false" />
+                  <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/glass_window.material" />
+                </components>
+                <children />
+              </item>
+            </children>
           </item>
         </children>
       </item>
