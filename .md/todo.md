@@ -489,7 +489,38 @@ cost in the trail network (bin grid); a road-paint layer uses one of the 6 paint
 
 Superseded by "Road system" below (2026-11-30): markings and curbs are not placed objects.
 
-### Road system (proposal, 2026-11-30; awaiting the user's go-ahead)
+### Road system (2026-11-30; phases 1-2 done 2026-12-01)
+
+- [x] **Phases 1-2 (2026-12-01):** data model and road paint.
+  - `RoadProfile.h`: lanes as a spec, left to right along the path (`P2.4 T3.3< T3.3> P2.4`: T travel, P parking,
+    B bike, M median, S shoulder, W sidewalk; > < traffic direction; separators | : || - override the line), and
+    the lines it paints by NYC practice (dashed white within a direction, double yellow between, solid white by
+    bike lanes and shoulders, yellow along medians, none by parking).
+  - `Road` script (a `TerrainTrail` subclass; `lanes`, `endLanes` to morph widths and line offsets along the
+    road, `softEdge`, crosswalks, stop lines, line width, dash and gap, wear). The trail's width comes from the
+    lanes; a bad spec reports (`GetProfileError`) and draws a plain trail.
+  - `TerrainTrailNetwork`: per-segment widths, roads cut into 24 m segments, arc length along each road, and
+    junction stations (`FindStations`): crossings, ends on another road, three or more ends meeting; two ends
+    meeting (a bend or a road in two pieces) are none. Each segment keeps its two nearest stations. Ties inside
+    neighbouring cores now go to the nearest segment (road space was wrong without it). GPU layout: four texels
+    per segment, road records and stations after them.
+  - `Object.hlsl` `TerrainTrailRoadPaint` (CPU twin `TerrainRoadPaint`): lines, dashes by arc length,
+    crosswalk bars past the crossing road's curb, stop lines across the approaching lanes, wear by noise,
+    antialiased over the pixel footprint (thin lines widen and fade far away). Near cells only (far tiles: the
+    road's colour).
+  - City: `city_streets.py` writes the streets as 4,612 Roads, one per run of each street with one lane layout
+    (centreline width, travel and parking lanes, direction; one-way runs vote their direction), wear 0.35.
+  - Test scene `Scenes/Roads/road_test.scene` (`tools/road_test_scene.py`): crossroads, T, boulevard with bike
+    lanes and median, curve with morph, bend, worn street, acute Y, a path crossing a road; a camera per case
+    ("Crossroads view" ...). `RoadSystemTests` (profiles, stations, paint, morph, the script; a 212-road grid
+    builds in 32 ms).
+  - Checked: captures of every test view; Times Square from 30 m and at street level.
+  - Open: a grey patch in the test scene's north-west (all grass in the paint; not the cache); the city's
+    crosswalks look broken at wear 0.35 (tune); far tiles draw no markings.
+- [ ] **Phase 3 next (user, 2026-12-01: "can the road side blocks be tubes and fully connected?"):** swept curb
+  meshes, continuous along each road edge and around junction corners, replacing the curb boxes.
+
+Proposal as written 2026-11-30:
 
 User direction: road paint, crosswalks and other markings are part of the road surface material, repeating along
 the road's direction; no box objects, no raised geometry. Curbs are curvable objects that join seamlessly along

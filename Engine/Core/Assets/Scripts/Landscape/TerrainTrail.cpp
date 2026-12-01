@@ -136,6 +136,7 @@ uint64_t TerrainTrail::Signature(const SplinePath& path, const TerrainManager& m
     const glm::dmat4 managerWorld = manager.Owner ? manager.Owner->transform.GetWorldMatrixD() : glm::dmat4(1.0);
     Mix(hash, &managerWorld, sizeof(managerWorld));
     Mix(hash, &m_managerObjectId, sizeof(m_managerObjectId));
+    MixSettings(hash);
     return hash | 1ull;
 }
 
@@ -193,6 +194,7 @@ void TerrainTrail::Publish()
     trail.layer = std::clamp(layer, 0, 5);
     trail.crossableLayers = static_cast<uint32_t>(crossableLayers);
     trail.farColor = farColor;
+    CustomizeTrail(trail);
     manager->SetTrail(reinterpret_cast<uintptr_t>(this), std::move(trail));
 }
 

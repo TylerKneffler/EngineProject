@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
+#include <unordered_set>
 
-// CPU twin of Object.hlsl TerrainTrailSample (without the pixel footprint):
-// keep the two in step.
+// CPU twin of Object.hlsl TerrainTrailSample and TerrainRoadPaint (without
+// the pixel footprint): keep them in step.
 namespace Engine::Components
 {
 namespace
@@ -16,12 +18,26 @@ float SmoothStep(float a, float b, float x)
     return t * t * (3.f - 2.f * t);
 }
 
-float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
+float SegmentParameter(glm::vec2 p, glm::vec2 a, glm::vec2 b)
 {
     const glm::vec2 ab = b - a;
     const float lengthSquared = glm::dot(ab, ab);
-    const float t = lengthSquared > 0.f ? std::clamp(glm::dot(p - a, ab) / lengthSquared, 0.f, 1.f) : 0.f;
-    return glm::length(p - (a + ab * t));
+    return lengthSquared > 0.f ? std::clamp(glm::dot(p - a, ab) / lengthSquared, 0.f, 1.f) : 0.f;
+}
+
+float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
+{
+    return glm::length(p - (a + (b - a) * SegmentParameter(p, a, b)));
+}
+
+// + to the right of a, b's direction (seen from above: x east, z north).
+float Across(glm::vec2 p, glm::vec2 a, glm::vec2 b)
+{
+    const glm::vec2 ab = b - a;
+    const float length = glm::length(ab);
+    if (length <= 0.f) return 0.f;
+    const glm::vec2 d = ab / length, v = p - a;
+    return d.y * v.x - d.x * v.y;
 }
 
 void Mix(uint64_t& hash, const void* data, size_t size)
@@ -31,6 +47,75 @@ void Mix(uint64_t& hash, const void* data, size_t size)
 }
 
 float EdgeOf(const TerrainTrail& trail) { return std::max(trail.edge, trail.core + .01f); }
+
+float RoadHalfWidth(const TerrainRoadSurface& road, float along, float length)
+{
+    const float u = length > 0.f ? std::clamp(along / length, 0.f, 1.f) : 0.f;
+    return glm::mix(road.halfWidth0, road.halfWidth1, u);
+}
+
+// Reach of a station along its road: clearance, crosswalk, gap, stop line.
+float StationReach(const TerrainRoadSurface& road, float clear)
+{
+    return clear + road.crosswalkOffset + road.crosswalkDepth + road.stopGap + road.stopWidth + 1.f;
+}
+}
+
+float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float across, float along,
+    const TerrainTrailNetwork::Station* stationA, const TerrainTrailNetwork::Station* stationB, int& colour)
+{
+    colour = 0;
+    const float u = length > 0.f ? std::clamp(along / length, 0.f, 1.f) : 0.f;
+    const float halfWidth = glm::mix(road.halfWidth0, road.halfWidth1, u);
+    if (std::abs(across) > halfWidth) return 0.f;
+    bool clearOfLines = false;
+    for (const auto* station : {stationA, stationB})
+    {
+        if (!station) continue;
+        const float d = along - station->s;
+        if (!(station->sides & (d < 0.f ? 1u : 2u))) continue;
+        const float distance = std::abs(d);
+        const float crosswalk0 = station->clear + road.crosswalkOffset;
+        const float crosswalk1 = crosswalk0 + road.crosswalkDepth;
+        const float stop0 = crosswalk1 + road.stopGap, stop1 = stop0 + road.stopWidth;
+        if (distance >= stop1) continue;
+        clearOfLines = true;
+        if (distance < station->clear) continue;
+        if (road.crosswalks && distance >= crosswalk0 && distance <= crosswalk1)
+        {
+            // Bars along the road, repeated across it from the left curb.
+            const float margin = .3f;
+            if (std::abs(across) <= halfWidth - margin)
+            {
+                const float x = across + halfWidth - margin;
+                const float phase = x - std::floor(x / road.barSpacing) * road.barSpacing;
+                if (std::abs(phase - road.barSpacing * .5f) <= road.barWidth * .5f) return 1.f;
+            }
+        }
+        if (road.stopLines && distance >= stop0 && distance <= stop1)
+        {
+            // The lanes approaching the station: forward ones before it,
+            // backward ones after it.
+            const glm::vec2 span = d < 0.f ? glm::mix(road.forward0, road.forward1, u)
+                                           : glm::mix(road.backward0, road.backward1, u);
+            if (span.x <= span.y && across >= span.x && across <= span.y) return 1.f;
+        }
+    }
+    if (clearOfLines) return 0.f;
+    for (const auto& line : road.lines)
+    {
+        const float offset = glm::mix(line.offset0, line.offset1, u);
+        if (std::abs(across - offset) > line.width * .5f) continue;
+        if (line.dashed)
+        {
+            const float period = std::max(road.dash + road.gap, .01f);
+            const float phase = along - std::floor(along / period) * period;
+            if (phase > road.dash) continue;
+        }
+        colour = line.yellow ? 1 : 0;
+        return 1.f;
+    }
+    return 0.f;
 }
 
 std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vector<TerrainTrail> trails)
@@ -41,6 +126,7 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
     // address), and the signature is part of the cell cache key.
     uint64_t signature = 0;
     glm::vec2 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
+    network->m_lengths.assign(network->m_trails.size(), 0.f);
     for (uint32_t index = 0; index < network->m_trails.size(); ++index)
     {
         const auto& trail = network->m_trails[index];
@@ -52,16 +138,62 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
         Mix(hash, &trail.farColor, sizeof(trail.farColor));
         if (!trail.points.empty())
             Mix(hash, trail.points.data(), trail.points.size() * sizeof(glm::vec2));
+        if (const auto* road = trail.road.get())
+        {
+            // Width morphs change the carve; the paint changes the texture.
+            const float fields[] = {road->halfWidth0, road->halfWidth1, road->dash, road->gap,
+                road->crosswalkOffset, road->crosswalkDepth, road->barWidth, road->barSpacing, road->stopGap,
+                road->stopWidth, road->wear, road->forward0.x, road->forward0.y, road->forward1.x,
+                road->forward1.y, road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
+                road->crosswalks ? 1.f : 0.f, road->stopLines ? 1.f : 0.f};
+            Mix(hash, fields, sizeof(fields));
+            for (const auto& line : road->lines)
+            {
+                const float lineFields[] = {line.offset0, line.offset1, line.width, line.dashed ? 1.f : 0.f,
+                    line.yellow ? 1.f : 0.f};
+                Mix(hash, lineFields, sizeof(lineFields));
+            }
+        }
         hash ^= hash >> 29; hash *= 0xbf58476d1ce4e5b9ull; hash ^= hash >> 32;
         signature += hash;
+        float length = 0.f;
+        for (size_t i = 1; i < trail.points.size(); ++i) length += glm::length(trail.points[i] - trail.points[i - 1]);
+        network->m_lengths[index] = length;
         if (trail.strength <= 0.f && trail.depth <= 0.f) continue;
-        const float reach = EdgeOf(trail) + BinMargin;
+        const float softEdge = EdgeOf(trail) - trail.core;
+        float arc = 0.f;
         for (size_t i = 1; i < trail.points.size(); ++i)
         {
             const glm::vec2 a = trail.points[i - 1], b = trail.points[i];
-            network->m_segments.push_back({a, b, index});
-            low = glm::min(low, glm::min(a, b) - reach);
-            high = glm::max(high, glm::max(a, b) + reach);
+            const float pieceLength = glm::length(b - a);
+            // Roads: short segments (each holds its nearest stations), their
+            // width from the road's at the segment's middle.
+            const int pieces = trail.road && pieceLength > RoadSegmentLength
+                ? static_cast<int>(std::ceil(pieceLength / RoadSegmentLength)) : 1;
+            for (int k = 0; k < pieces; ++k)
+            {
+                Segment segment;
+                segment.a = glm::mix(a, b, float(k) / pieces);
+                segment.b = glm::mix(a, b, float(k + 1) / pieces);
+                segment.trail = index;
+                segment.arcStart = arc + pieceLength * float(k) / pieces;
+                if (trail.road)
+                {
+                    const float middle = segment.arcStart + pieceLength / pieces * .5f;
+                    segment.core = RoadHalfWidth(*trail.road, middle, length);
+                    segment.edge = segment.core + softEdge;
+                }
+                else
+                {
+                    segment.core = trail.core;
+                    segment.edge = EdgeOf(trail);
+                }
+                const float reach = segment.edge + BinMargin;
+                low = glm::min(low, glm::min(segment.a, segment.b) - reach);
+                high = glm::max(high, glm::max(segment.a, segment.b) + reach);
+                network->m_segments.push_back(segment);
+            }
+            arc += pieceLength;
         }
     }
     network->m_signature = signature | 1ull;
@@ -78,7 +210,7 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
     const size_t binCount = static_cast<size_t>(network->m_binsX) * network->m_binsZ;
     const auto visit = [&](const Segment& segment, auto&& add)
     {
-        const float reach = EdgeOf(network->m_trails[segment.trail]) + BinMargin;
+        const float reach = segment.edge + BinMargin;
         const glm::vec2 a = (glm::min(segment.a, segment.b) - reach - low) / binSize;
         const glm::vec2 b = (glm::max(segment.a, segment.b) + reach - low) / binSize;
         const int x0 = std::clamp(static_cast<int>(std::floor(a.x)), 0, network->m_binsX - 1);
@@ -104,7 +236,159 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
     std::vector<uint32_t> fill(network->m_binStart.begin(), network->m_binStart.end() - 1);
     for (uint32_t index = 0; index < network->m_segments.size(); ++index)
         visit(network->m_segments[index], [&](size_t bin) { network->m_binList[fill[bin]++] = index; });
+    network->FindStations();
     return network;
+}
+
+// Junctions between roads: where a road crosses another, ends on it, or
+// three or more road ends meet. Two roads meeting end to end (a road drawn
+// in two pieces, or a bend) are no junction.
+void TerrainTrailNetwork::FindStations()
+{
+    struct Contact
+    {
+        uint32_t trail = 0, other = 0;
+        float s = 0.f;
+        bool atEnd = false;
+        float clear = 0.f; // the other road's half-width over the crossing's sine
+    };
+    struct Node
+    {
+        glm::vec2 position{0.f};
+        std::vector<Contact> contacts;
+    };
+    std::vector<Node> nodes;
+    std::unordered_map<int64_t, std::vector<uint32_t>> nodeGrid;
+    constexpr float NodeCell = 4.f;
+    const auto cellKey = [](int x, int z) { return (int64_t(x) << 32) ^ int64_t(uint32_t(z)); };
+    const auto nodeAt = [&](glm::vec2 p) -> Node&
+    {
+        const int cx = int(std::floor(p.x / NodeCell)), cz = int(std::floor(p.y / NodeCell));
+        for (int z = cz - 1; z <= cz + 1; ++z)
+            for (int x = cx - 1; x <= cx + 1; ++x)
+                if (auto it = nodeGrid.find(cellKey(x, z)); it != nodeGrid.end())
+                    for (uint32_t index : it->second)
+                        if (glm::length(nodes[index].position - p) <= JoinDistance + .5f) return nodes[index];
+        nodeGrid[cellKey(cx, cz)].push_back(static_cast<uint32_t>(nodes.size()));
+        nodes.push_back({p, {}});
+        return nodes.back();
+    };
+    const auto halfWidthAt = [&](uint32_t trail, float s)
+    {
+        const auto& road = *m_trails[trail].road;
+        return RoadHalfWidth(road, s, m_lengths[trail]);
+    };
+
+    std::unordered_set<uint64_t> tested;
+    const size_t binCount = static_cast<size_t>(m_binsX) * m_binsZ;
+    for (size_t bin = 0; bin < binCount; ++bin)
+        for (uint32_t e1 = m_binStart[bin]; e1 < m_binStart[bin + 1]; ++e1)
+        {
+            const uint32_t i = m_binList[e1];
+            const Segment& si = m_segments[i];
+            if (!m_trails[si.trail].road) continue;
+            for (uint32_t e2 = e1 + 1; e2 < m_binStart[bin + 1]; ++e2)
+            {
+                const uint32_t j = m_binList[e2];
+                const Segment& sj = m_segments[j];
+                if (sj.trail == si.trail || !m_trails[sj.trail].road) continue;
+                const uint64_t pair = (uint64_t(std::min(i, j)) << 32) | std::max(i, j);
+                if (!tested.insert(pair).second) continue;
+                // Intersection of the two lines, each segment extended by
+                // JoinDistance (ends a little short of the other road).
+                const glm::vec2 r = si.b - si.a, q = sj.b - sj.a;
+                const float lengthI = glm::length(r), lengthJ = glm::length(q);
+                const float denominator = r.x * q.y - r.y * q.x;
+                if (lengthI <= 0.f || lengthJ <= 0.f || std::abs(denominator) < 1.e-6f * lengthI * lengthJ) continue;
+                const glm::vec2 w = sj.a - si.a;
+                const float t = (w.x * q.y - w.y * q.x) / denominator;
+                const float v = (w.x * r.y - w.y * r.x) / denominator;
+                const float slackI = JoinDistance / lengthI, slackJ = JoinDistance / lengthJ;
+                if (t < -slackI || t > 1.f + slackI || v < -slackJ || v > 1.f + slackJ) continue;
+                const float sI = std::clamp(si.arcStart + std::clamp(t, 0.f, 1.f) * lengthI, 0.f, m_lengths[si.trail]);
+                const float sJ = std::clamp(sj.arcStart + std::clamp(v, 0.f, 1.f) * lengthJ, 0.f, m_lengths[sj.trail]);
+                // Extended past a segment's end only at the road's own end.
+                const bool endI = sI < JoinDistance || sI > m_lengths[si.trail] - JoinDistance;
+                const bool endJ = sJ < JoinDistance || sJ > m_lengths[sj.trail] - JoinDistance;
+                if (((t < 0.f || t > 1.f) && !endI) || ((v < 0.f || v > 1.f) && !endJ)) continue;
+                const float sine = std::max(std::abs(denominator) / (lengthI * lengthJ), .3f);
+                Node& node = nodeAt(si.a + r * t);
+                node.contacts.push_back({si.trail, sj.trail, sI, endI, halfWidthAt(sj.trail, sJ) / sine});
+                node.contacts.push_back({sj.trail, si.trail, sJ, endJ, halfWidthAt(si.trail, sI) / sine});
+            }
+        }
+
+    // Per node: arms (an end 1, a road passing through 2); fewer than three
+    // is no junction. Each road there gets one station.
+    for (const auto& node : nodes)
+    {
+        std::unordered_map<uint32_t, Station> byTrail;
+        std::unordered_map<uint32_t, bool> through;
+        for (const auto& contact : node.contacts)
+        {
+            auto [it, added] = byTrail.try_emplace(contact.trail, Station{contact.trail, contact.s, contact.clear, 3u});
+            if (!added) it->second.clear = std::max(it->second.clear, contact.clear);
+            through[contact.trail] = through[contact.trail] || !contact.atEnd;
+        }
+        int arms = 0;
+        for (const auto& [trail, passes] : through) arms += passes ? 2 : 1;
+        if (arms < 3) continue;
+        for (auto& [trail, station] : byTrail)
+        {
+            if (station.s < JoinDistance) station.sides = 2u;
+            else if (station.s > m_lengths[trail] - JoinDistance) station.sides = 1u;
+            station.clear = std::min(station.clear, 60.f);
+            m_stations.push_back(station);
+        }
+    }
+    // Merge a road's stations closer than JoinDistance (several nodes of one
+    // junction).
+    std::sort(m_stations.begin(), m_stations.end(),
+        [](const Station& a, const Station& b) { return a.trail != b.trail ? a.trail < b.trail : a.s < b.s; });
+    std::vector<Station> merged;
+    for (const auto& station : m_stations)
+    {
+        if (!merged.empty() && merged.back().trail == station.trail && station.s - merged.back().s < JoinDistance)
+        {
+            merged.back().clear = std::max(merged.back().clear, station.clear);
+            merged.back().sides |= station.sides;
+            continue;
+        }
+        merged.push_back(station);
+    }
+    m_stations = std::move(merged);
+
+    // Each road segment keeps the two stations nearest its stretch (within
+    // their reach).
+    std::unordered_map<uint32_t, std::pair<size_t, size_t>> ranges; // trail: [first, last) in m_stations
+    for (size_t k = 0; k < m_stations.size(); ++k)
+    {
+        auto [it, added] = ranges.try_emplace(m_stations[k].trail, k, k + 1);
+        if (!added) it->second.second = k + 1;
+    }
+    for (auto& segment : m_segments)
+    {
+        const auto it = ranges.find(segment.trail);
+        if (it == ranges.end()) continue;
+        const auto& road = *m_trails[segment.trail].road;
+        const float a0 = segment.arcStart, a1 = a0 + glm::length(segment.b - segment.a);
+        float best[2] = {std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
+        for (size_t k = it->second.first; k < it->second.second; ++k)
+        {
+            const auto& station = m_stations[k];
+            const float distance = std::max({0.f, a0 - station.s, station.s - a1});
+            if (distance > StationReach(road, station.clear)) continue;
+            if (distance < best[0])
+            {
+                best[1] = best[0]; segment.stations[1] = segment.stations[0];
+                best[0] = distance; segment.stations[0] = static_cast<int>(k);
+            }
+            else if (distance < best[1])
+            {
+                best[1] = distance; segment.stations[1] = static_cast<int>(k);
+            }
+        }
+    }
 }
 
 TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) const
@@ -116,21 +400,40 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
     if (bx < 0 || bz < 0 || bx >= m_binsX || bz >= m_binsZ) return result;
     const size_t bin = static_cast<size_t>(bz) * m_binsX + bx;
     const glm::vec2 p(x, z);
+    int bestSegment = -1;
+    float bestMetres = std::numeric_limits<float>::infinity();
     for (uint32_t entry = m_binStart[bin]; entry < m_binStart[bin + 1]; ++entry)
     {
         const auto& segment = m_segments[m_binList[entry]];
         const auto& trail = m_trails[segment.trail];
         const float metres = SegmentDistance(p, segment.a, segment.b);
         result.metres = std::min(result.metres, metres);
-        const float track = 1.f - SmoothStep(trail.core, EdgeOf(trail), metres);
+        const float track = 1.f - SmoothStep(segment.core, segment.edge, metres);
         const float share = track * std::clamp(trail.strength, 0.f, 1.f);
-        if (track > 0.f && (share > result.share || (share == result.share && track > result.track)))
+        // Ties (inside the cores of neighbouring segments) go to the nearest
+        // segment, whose road space is the point's.
+        if (track > 0.f && (share > result.share || (share == result.share && (track > result.track ||
+            (track == result.track && metres < bestMetres)))))
         {
+            bestMetres = metres;
             result.share = share;
             result.track = track;
             result.trail = static_cast<int>(segment.trail);
+            bestSegment = static_cast<int>(m_binList[entry]);
         }
     }
+    if (bestSegment >= 0)
+        if (const auto* road = m_trails[result.trail].road.get())
+        {
+            const auto& segment = m_segments[bestSegment];
+            const float t = SegmentParameter(p, segment.a, segment.b);
+            result.along = segment.arcStart + t * glm::length(segment.b - segment.a);
+            result.across = Across(p, segment.a, segment.b);
+            const Station* a = segment.stations[0] >= 0 ? &m_stations[segment.stations[0]] : nullptr;
+            const Station* b = segment.stations[1] >= 0 ? &m_stations[segment.stations[1]] : nullptr;
+            result.paint = TerrainRoadPaint(*road, m_lengths[result.trail], result.across, result.along, a, b,
+                result.paintColour) * result.share;
+        }
     return result;
 }
 
@@ -140,7 +443,7 @@ bool TerrainTrailNetwork::CarvesArea(glm::vec2 low, glm::vec2 high) const
     {
         const auto& trail = m_trails[segment.trail];
         if (trail.depth == 0.f) continue;
-        const float reach = EdgeOf(trail);
+        const float reach = segment.edge;
         if (std::max(segment.a.x, segment.b.x) + reach >= low.x &&
             std::min(segment.a.x, segment.b.x) - reach <= high.x &&
             std::max(segment.a.y, segment.b.y) + reach >= low.y &&
@@ -195,8 +498,18 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
     const size_t binCount = static_cast<size_t>(m_binsX) * m_binsZ;
     const size_t binTexels = (binCount + 1 + 3) / 4;
     const size_t listTexels = (m_binList.size() + 3) / 4;
-    const size_t segmentTexels = m_segments.size() * 3;
-    const size_t total = binTexels + listTexels + segmentTexels;
+    const size_t segmentTexels = m_segments.size() * SegmentTexels;
+    // Road records, then stations.
+    std::vector<uint32_t> recordTexel(m_trails.size(), 0);
+    size_t next = binTexels + listTexels + segmentTexels;
+    for (size_t trail = 0; trail < m_trails.size(); ++trail)
+        if (const auto* road = m_trails[trail].road.get())
+        {
+            recordTexel[trail] = static_cast<uint32_t>(next);
+            next += RoadRecordTexels + road->lines.size();
+        }
+    const size_t stationTexel = next;
+    const size_t total = next + m_stations.size();
     layout.width = 2048;
     layout.height = static_cast<uint32_t>((total + layout.width - 1) / layout.width);
     layout.texels.assign(static_cast<size_t>(layout.width) * layout.height * 4, 0.f);
@@ -211,16 +524,47 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
     {
         const auto& segment = m_segments[index];
         const auto& trail = m_trails[segment.trail];
-        float* out = segments + index * 12;
+        float* out = segments + index * SegmentTexels * 4;
         out[0] = segment.a.x; out[1] = segment.a.y; out[2] = segment.b.x; out[3] = segment.b.y;
         const int layer = std::clamp(trail.layer, 0, 5);
-        out[4] = trail.core; out[5] = EdgeOf(trail); out[6] = std::clamp(trail.strength, 0.f, 1.f);
+        out[4] = segment.core; out[5] = segment.edge; out[6] = std::clamp(trail.strength, 0.f, 1.f);
         out[7] = static_cast<float>(layer * 64 + static_cast<int>(trail.crossableLayers & 63u));
         glm::vec3 farColor = trail.farColor;
         if (farColor.x < 0.f || farColor.y < 0.f || farColor.z < 0.f)
             farColor = layerFarColors && static_cast<size_t>(layer) < layerColorCount
                 ? layerFarColors[layer] : glm::vec3(.4f);
         out[8] = farColor.x; out[9] = farColor.y; out[10] = farColor.z; out[11] = 0.f;
+        out[12] = segment.arcStart;
+        out[13] = static_cast<float>(recordTexel[segment.trail]);
+        out[14] = segment.stations[0] >= 0 ? static_cast<float>(stationTexel + segment.stations[0]) : 0.f;
+        out[15] = segment.stations[1] >= 0 ? static_cast<float>(stationTexel + segment.stations[1]) : 0.f;
+    }
+    for (size_t trail = 0; trail < m_trails.size(); ++trail)
+    {
+        const auto* road = m_trails[trail].road.get();
+        if (!road) continue;
+        float* out = texels + static_cast<size_t>(recordTexel[trail]) * 4;
+        const float flags = (road->crosswalks ? 1.f : 0.f) + (road->stopLines ? 2.f : 0.f);
+        const float record[RoadRecordTexels * 4] = {
+            m_lengths[trail], static_cast<float>(road->lines.size()), std::clamp(road->wear, 0.f, 1.f), flags,
+            road->halfWidth0, road->halfWidth1, road->crosswalkOffset, road->crosswalkDepth,
+            road->barWidth, road->barSpacing, road->stopGap, road->stopWidth,
+            road->forward0.x, road->forward0.y, road->forward1.x, road->forward1.y,
+            road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
+            road->dash, road->gap, 0.f, 0.f};
+        std::memcpy(out, record, sizeof(record));
+        out += RoadRecordTexels * 4;
+        for (const auto& line : road->lines)
+        {
+            out[0] = line.offset0; out[1] = line.offset1; out[2] = line.width;
+            out[3] = (line.dashed ? 1.f : 0.f) + (line.yellow ? 2.f : 0.f);
+            out += 4;
+        }
+    }
+    for (size_t k = 0; k < m_stations.size(); ++k)
+    {
+        float* out = texels + (stationTexel + k) * 4;
+        out[0] = m_stations[k].s; out[1] = m_stations[k].clear; out[2] = static_cast<float>(m_stations[k].sides);
     }
     layout.grid = {m_origin.x, m_origin.y, 1.f / m_binSize, static_cast<float>(m_binsX)};
     layout.keys = {static_cast<uint32_t>(m_binsZ), static_cast<uint32_t>(binTexels),
