@@ -454,6 +454,10 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 changed = ui.Checkbox("Align to surface", &place.alignToSurface) || changed;
                 changed = ui.Checkbox("Random yaw", &place.randomYaw) || changed;
                 changed = ui.DragFloat("Sink (m)", &place.sink, .01f, -100.f, 100.f) || changed;
+                changed = ui.Checkbox("Place on stamps", &place.onStamps) || changed;
+                if (ui.IsItemHovered())
+                    ui.Tooltip("Also place on the ground under merged mesh stamps (roads, slabs):\n"
+                        "overgrowth on purpose. Off: placements keep off them.");
                 changed = ui.DragFloat("Cluster size (m)", &place.clusterSize, .25f, 0.f, 10000.f) || changed;
                 if (ui.IsItemHovered())
                     ui.Tooltip("Placements gather in patches about this wide (the same patches for every\n"

@@ -24,6 +24,7 @@ class Terrain;
 class TerrainField;
 class TerrainObjectLayer;
 class TerrainManager;
+class TerrainStampFootprints;
 }
 
 namespace Engine::Scene { class Scene; }
@@ -169,6 +170,11 @@ public:
     // meadow's, so painting the meadow paints both).
     PROPERTY(Inspector, EditAnywhere, Category = "Grass | Tiles")
     std::string foliageLayer;
+    // Grow on the ground under merged mesh stamps (roads, slabs, plazas;
+    // TerrainStampFootprints) too: overgrowth on purpose. Off, the field keeps
+    // off them (their band, the terrain ramping up to the stamp, still grows).
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Tiles")
+    bool growOnStamps = false;
     // TerrainFoliageSource: the density before painting (the paint layers
     // of proceduralLayerMask, on open ground facing up) and the layer read.
     float FoliageBaseline(const Engine::Components::Terrain& cell, const glm::vec3& local,
@@ -377,6 +383,11 @@ private:
     // The terrain manager's trail network signature (0 without trails):
     // tiles and blades keep off the trails and rebuild when it changes.
     uint64_t TrailSignature() const;
+    // The stitched stamps around this cell (TerrainManager::GetStampFootprints;
+    // null without a manager) and their signature (0: none): tiles and blades
+    // keep off them and rebuild when they change.
+    std::shared_ptr<const Engine::Components::TerrainStampFootprints> StampFootprints() const;
+    uint64_t StampSignature() const;
     // This cell's painted foliage revision (TerrainManager::GetFoliageRevision).
     uint64_t FoliageRevision() const;
     bool ResolveCachedReferences();

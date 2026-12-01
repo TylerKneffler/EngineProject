@@ -2,6 +2,7 @@
 
 #include "Core/Components/Mesh/Mesh.h"
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -77,4 +78,43 @@ glm::vec3 TerrainStampEulerRadians(const TerrainVolumeEdit& edit);
 // (the caller keeps them from geomorphing). Returns whether anything changed.
 bool StitchTerrainStamps(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
     const std::vector<TerrainStampCut>& cuts, std::vector<uint32_t>* touched = nullptr);
+
+// The ground stitched stamps cover (todo.md City 10c step 6): each stamp's
+// border seen from above (TerrainStampCut::inner in x, z: the area under its
+// mesh) and its height range, in one space (a TerrainManager's). Grass and
+// placement brushes keep off it unless set to grow there (GrassField::
+// growOnStamps, BrushPlacement::onStamps: overgrowth on purpose). The band
+// between the border and the cut is not covered: it is the terrain's own
+// ground ramping up to the stamp (shaded as ground), where plants growing to
+// the kerb read as the edge of the pavement. Immutable; a bin grid over the
+// footprints keeps queries cheap with many stamps.
+class TerrainStampFootprints
+{
+public:
+    struct Footprint
+    {
+        std::vector<glm::vec2> outline;   // counter-clockwise, x, z
+        glm::vec2 low{0.f}, high{0.f};    // the outline's bounds
+        float yLow = 0.f, yHigh = 0.f;    // heights it covers (TerrainStampCut::yLow, yHigh)
+    };
+    // The footprint of a stamp's cut, moved by `offset` (a cell's corner).
+    static Footprint FromCut(const TerrainStampCut& cut, const glm::vec3& offset = glm::vec3(0.f));
+    static std::shared_ptr<const TerrainStampFootprints> Build(std::vector<Footprint> footprints);
+
+    bool Empty() const { return m_footprints.empty(); }
+    // Changes with the footprints (0 when empty): consumers rebuild on it.
+    uint64_t Signature() const { return m_signature; }
+    const std::vector<Footprint>& Footprints() const { return m_footprints; }
+    // Whether a point lies under a stamp: inside its outline, or less than
+    // `clearance` metres outside it, at a height in its range.
+    bool Covers(const glm::vec3& point, float clearance = 0.f) const;
+
+private:
+    std::vector<Footprint> m_footprints;
+    glm::vec2 m_origin{0.f};
+    float m_binSize = 8.f;
+    int m_binsX = 0, m_binsZ = 0;
+    std::vector<uint32_t> m_binStart, m_binList;
+    uint64_t m_signature = 0;
+};
 }

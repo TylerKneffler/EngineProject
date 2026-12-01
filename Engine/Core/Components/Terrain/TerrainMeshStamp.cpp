@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <tuple>
@@ -684,5 +685,122 @@ bool StitchTerrainStamps(std::vector<Mesh::Vertex>& vertices, std::vector<uint32
     }
     indices.swap(output);
     return true;
+}
+
+TerrainStampFootprints::Footprint TerrainStampFootprints::FromCut(const TerrainStampCut& cut,
+    const glm::vec3& offset)
+{
+    Footprint footprint;
+    // Points above one another (a curb's face) count once.
+    for (const auto& point : cut.inner)
+    {
+        const glm::vec2 p(point.x + offset.x, point.z + offset.z);
+        if (footprint.outline.empty() || glm::length(p - footprint.outline.back()) > 1e-6f)
+            footprint.outline.push_back(p);
+    }
+    while (footprint.outline.size() > 1 && glm::length(footprint.outline.front() - footprint.outline.back()) <= 1e-6f)
+        footprint.outline.pop_back();
+    footprint.low = glm::vec2(1e30f);
+    footprint.high = glm::vec2(-1e30f);
+    for (const auto& p : footprint.outline)
+    {
+        footprint.low = glm::min(footprint.low, p);
+        footprint.high = glm::max(footprint.high, p);
+    }
+    footprint.yLow = cut.yLow + offset.y;
+    footprint.yHigh = cut.yHigh + offset.y;
+    return footprint;
+}
+
+std::shared_ptr<const TerrainStampFootprints> TerrainStampFootprints::Build(std::vector<Footprint> footprints)
+{
+    auto built = std::make_shared<TerrainStampFootprints>();
+    footprints.erase(std::remove_if(footprints.begin(), footprints.end(),
+        [](const Footprint& f) { return f.outline.size() < 3; }), footprints.end());
+    built->m_footprints = std::move(footprints);
+    if (built->m_footprints.empty()) return built;
+    // FNV-1a over every number.
+    uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&](float value) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        for (int b = 0; b < 4; ++b) { hash ^= (bits >> (8 * b)) & 0xffu; hash *= 1099511628211ull; }
+    };
+    glm::vec2 low(1e30f), high(-1e30f);
+    for (const auto& f : built->m_footprints)
+    {
+        for (const auto& p : f.outline) { mix(p.x); mix(p.y); }
+        mix(f.yLow);
+        mix(f.yHigh);
+        low = glm::min(low, f.low);
+        high = glm::max(high, f.high);
+    }
+    built->m_signature = hash ? hash : 1;
+    // Bins of at least 8 m, at most 2^20 of them.
+    float bin = 8.f;
+    while ((double((high.x - low.x) / bin) + 1.0) * (double((high.y - low.y) / bin) + 1.0) > double(1 << 20)) bin *= 2.f;
+    built->m_binSize = bin;
+    built->m_origin = low;
+    built->m_binsX = int((high.x - low.x) / bin) + 1;
+    built->m_binsZ = int((high.y - low.y) / bin) + 1;
+    std::vector<std::vector<uint32_t>> bins(size_t(built->m_binsX) * built->m_binsZ);
+    for (uint32_t i = 0; i < built->m_footprints.size(); ++i)
+    {
+        const auto& f = built->m_footprints[i];
+        const int x0 = int((f.low.x - low.x) / bin), x1 = int((f.high.x - low.x) / bin);
+        const int z0 = int((f.low.y - low.y) / bin), z1 = int((f.high.y - low.y) / bin);
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x) bins[size_t(z) * built->m_binsX + x].push_back(i);
+    }
+    built->m_binStart.reserve(bins.size() + 1);
+    for (const auto& list : bins)
+    {
+        built->m_binStart.push_back(uint32_t(built->m_binList.size()));
+        built->m_binList.insert(built->m_binList.end(), list.begin(), list.end());
+    }
+    built->m_binStart.push_back(uint32_t(built->m_binList.size()));
+    return built;
+}
+
+bool TerrainStampFootprints::Covers(const glm::vec3& point, float clearance) const
+{
+    if (m_footprints.empty()) return false;
+    clearance = std::max(clearance, 0.f);
+    const glm::vec2 p(point.x, point.z);
+    const int x0 = std::max(0, int(std::floor((p.x - clearance - m_origin.x) / m_binSize)));
+    const int x1 = std::min(m_binsX - 1, int(std::floor((p.x + clearance - m_origin.x) / m_binSize)));
+    const int z0 = std::max(0, int(std::floor((p.y - clearance - m_origin.y) / m_binSize)));
+    const int z1 = std::min(m_binsZ - 1, int(std::floor((p.y + clearance - m_origin.y) / m_binSize)));
+    for (int z = z0; z <= z1; ++z)
+        for (int x = x0; x <= x1; ++x)
+        {
+            const size_t bin = size_t(z) * m_binsX + x;
+            for (uint32_t at = m_binStart[bin]; at < m_binStart[bin + 1]; ++at)
+            {
+                const Footprint& f = m_footprints[m_binList[at]];
+                if (point.y < f.yLow || point.y > f.yHigh) continue;
+                if (p.x < f.low.x - clearance || p.x > f.high.x + clearance ||
+                    p.y < f.low.y - clearance || p.y > f.high.y + clearance) continue;
+                // Inside by crossings; else near an edge.
+                bool inside = false;
+                float nearest = 1e30f;
+                const size_t n = f.outline.size();
+                for (size_t i = 0, j = n - 1; i < n; j = i++)
+                {
+                    const glm::vec2 a = f.outline[j], b = f.outline[i];
+                    if ((b.y > p.y) != (a.y > p.y) && p.x < (a.x - b.x) * (p.y - b.y) / (a.y - b.y) + b.x)
+                        inside = !inside;
+                    if (clearance > 0.f)
+                    {
+                        const glm::vec2 d = b - a;
+                        const float length2 = glm::dot(d, d);
+                        const float t = length2 > 0.f ? std::clamp(glm::dot(p - a, d) / length2, 0.f, 1.f) : 0.f;
+                        nearest = std::min(nearest, glm::length(p - (a + d * t)));
+                    }
+                }
+                if (inside || nearest < clearance) return true;
+            }
+        }
+    return false;
 }
 }
