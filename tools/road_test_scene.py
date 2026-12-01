@@ -1,7 +1,9 @@
 """A small scene for testing the road system on its own (.md/todo.md "Road
-system"): every road type and junction kind side by side on a 640 m flat
-terrain with a gentle slope (cells -2..2: x and z from -256 to 384 m), each
-with a named camera.
+system"): every road type and junction kind side by side on a 1,152 m flat
+terrain with a gentle slope (cells -4..4: x and z from -512 to 640 m), each
+with a named camera, and a piece of the city's own streets (Times Square,
+Broadway and 7th Avenue from 41st to 49th Street) cut out of the city scene,
+so city road data can be checked on a machine that cannot run the city.
 
 Writes
   Engine/Core/Assets/TerrainData/RoadTest/world.heights, world.paint
@@ -18,7 +20,14 @@ Roads (Road components; lanes as RoadProfile.h writes them):
   Bend          one street drawn in two pieces meeting at an angle: no junction
   Worn street   Main street's lanes with heavy wear
   Y branch      leaves the Avenue at a sharp angle: an acute junction
+  Seventh, Broadway, Cross street
+                Broadway crosses Seventh 18 degrees off, 12 m north of Cross
+                street: three stations a few metres apart, one junction (Times
+                Square); every road end not on another road is a capped dead end
   Park path     a plain trail (soil) crossing the Worn street: no junction
+  City ...      the city scene's Roads inside CITY_BOX, clipped to it and moved
+                to CITY_AT (their lanes, end lanes and wear as in the city);
+                skipped when the city scene is missing
 
 Usage: python tools/road_test_scene.py
 Captures: GameBackendCapture --scene Engine/Core/Assets/Scenes/Roads/road_test.scene --viewpoint "Crossroads view"
@@ -42,7 +51,7 @@ SCENE = ASSETS / "Scenes" / "Roads" / "road_test.scene"
 DATA = ASSETS / "TerrainData" / "RoadTest"
 NS = "urn:engine-components"
 
-EXTENT, CELLS, SPACING = 2, 32, 4.0
+EXTENT, CELLS, SPACING = 4, 32, 4.0
 SPAN = CELLS * SPACING
 SIDE = (2 * EXTENT + 1) * CELLS + 1
 FIRST = -EXTENT * SPAN
@@ -65,7 +74,16 @@ ROADS = [
     ("Bend B", "T3.3< T3.3>", "", [(230, 160), (270, 250)], {}),
     ("Worn street", TWO_WAY, "", [(-240, -180), (100, -180)], {"wear": "0.7"}),
     ("Y branch", "T3.3< T3.3>", "", [(0, 60), (60, 140), (90, 260)], {}),
+    ("Seventh", "P2.4 T3> T3> T3> T3> P2.4", "", [(260, -235), (260, -30)], {}),
+    ("Broadway", "P2.4 T3> T3> T3> P2.4", "", [(260 - 0.3249 * 117, -235), (260 + 0.3249 * 88, -30)], {}),
+    ("Cross street", TWO_WAY, "", [(165, -130), (370, -130)], {}),
 ]
+# City excerpt: city scene x0, z0, x1, z1 (Times Square: Broadway and 7th
+# Avenue, 41st to 49th Street), laid with its x0, z0 corner at CITY_AT (flat
+# ground west of the cases above).
+CITY_SCENE = ASSETS / "Scenes" / "City" / "manhattan_blockout.scene"
+CITY_BOX = (130.0, -3200.0, 360.0, -2600.0)
+CITY_AT = (-505.0, -500.0)
 PATHS = [("Park path", [(-110, -225), (-90, -180), (-60, -140)], 1.0, SOIL)]
 VIEWS = [
     # name, eye (x, height above ground, z), target (x, height, z)
@@ -78,6 +96,10 @@ VIEWS = [
     ("Worn street", (-60, 1.7, -175), (40, 0.5, -181)),
     ("Bend", (190, 14, 100), (230, 0, 160)),
     ("Y branch", (-20, 20, 20), (40, 0, 110)),
+    ("Shallow crossing", (300, 30, -175), (255, 0, -125)),
+    ("Dead end", (265, 12, -10), (260, 0, -35)),
+    ("City street", (-347, 1.7, -420), (-342, 0.5, -200)),
+    ("City aerial", (-300, 30, -250), (-370, 0, -165)),
 ]
 
 
@@ -128,6 +150,73 @@ def write_archives():
             offset += len(block)
         for block, _ in blocks:
             out.write(block)
+
+
+def clip_polyline(points, box):
+    """Pieces of a polyline inside an axis-aligned box (Liang-Barsky per segment)."""
+    x0, z0, x1, z1 = box
+    pieces, current = [], []
+    for (ax, az), (bx, bz) in zip(points, points[1:]):
+        dx, dz = bx - ax, bz - az
+        low, high = 0.0, 1.0
+        for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dz, az - z0), (dz, z1 - az)):
+            if p == 0:
+                if q < 0:
+                    low, high = 1.0, 0.0
+            else:
+                t = q / p
+                if p < 0:
+                    low = max(low, t)
+                else:
+                    high = min(high, t)
+        if low > high:
+            if len(current) >= 2:
+                pieces.append(current)
+            current = []
+            continue
+        start = (ax + dx * low, az + dz * low)
+        end = (ax + dx * high, az + dz * high)
+        if current and (abs(current[-1][0] - start[0]) > 1e-6 or abs(current[-1][1] - start[1]) > 1e-6):
+            if len(current) >= 2:
+                pieces.append(current)
+            current = []
+        if not current:
+            current.append(start)
+        current.append(end)
+        if high < 1.0:
+            if len(current) >= 2:
+                pieces.append(current)
+            current = []
+    if len(current) >= 2:
+        pieces.append(current)
+    return [piece for piece in pieces if sum(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+                                             for a, b in zip(piece, piece[1:])) > 2.0]
+
+
+def city_roads():
+    """(name, lanes, end lanes, points, extra) for the city scene's Roads in CITY_BOX."""
+    if not CITY_SCENE.exists():
+        print(f"{CITY_SCENE.relative_to(ROOT)} missing: no city excerpt")
+        return []
+    roads = []
+    for item in ET.parse(CITY_SCENE).getroot().iter("item"):
+        road = item.find(f"components/{{{NS}}}Road")
+        children = item.find("children")
+        if road is None or children is None:
+            continue
+        points = []
+        for child in children:
+            position = child.find("transform/Transform.position")
+            if child.get("name", "").startswith("Point") and position is not None:
+                x, _, z = map(float, position.text.split())
+                points.append((x, z))
+        extra = {"wear": road.get("Road.wear")} if road.get("Road.wear") else {}
+        for k, piece in enumerate(clip_polyline(points, CITY_BOX)):
+            moved = [(round(x - CITY_BOX[0] + CITY_AT[0], 3), round(z - CITY_BOX[1] + CITY_AT[1], 3))
+                     for x, z in piece]
+            name = f"City {item.get('name')}" + (f" {k + 1}" if k else "")
+            roads.append((name, road.get("Road.lanes", ""), road.get("Road.endLanes", ""), moved, extra))
+    return roads
 
 
 def vec(values):
@@ -229,6 +318,14 @@ def main():
     children = ET.SubElement(group, "children")
     for name, lanes, end_lanes, points, extra in ROADS:
         children.append(road_item(name, lanes, end_lanes, points, extra))
+    city = city_roads()
+    if city:
+        city_group = ET.SubElement(children, "item", name="City excerpt", enabled="true")
+        city_group.append(transform((0, 0, 0)))
+        ET.SubElement(city_group, "components")
+        city_children = ET.SubElement(city_group, "children")
+        for name, lanes, end_lanes, points, extra in city:
+            city_children.append(road_item(name, lanes, end_lanes, points, extra))
     for name, points, half, layer in PATHS:
         children.append(path_item(name, points, "TerrainTrail", {
             "TerrainTrail.terrainObjectName": "Road test terrain", "TerrainTrail.halfWidth": f"{half:g}",
@@ -246,7 +343,8 @@ def main():
     SCENE.parent.mkdir(parents=True, exist_ok=True)
     SCENE.write_text('<?xml version="1.0"?>\n' + ET.tostring(tree.getroot(), encoding="unicode") + "\n",
                      encoding="utf-8", newline="\n")
-    print(f"{SCENE.relative_to(ROOT)}: {len(ROADS)} roads, {len(PATHS)} path, {len(VIEWS)} views")
+    print(f"{SCENE.relative_to(ROOT)}: {len(ROADS)} roads, {len(city)} city roads, {len(PATHS)} path, "
+          f"{len(VIEWS)} views")
 
 
 if __name__ == "__main__":

@@ -2,11 +2,29 @@
 
 Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
 
-## City scene: post-apocalyptic Manhattan (branch `city-scene`)
+## City scene: Manhattan (branch `city-scene`)
 
-Goal: a playable, abandoned Manhattan built from open survey data rather than modelled by hand. It starts as a
-blockout and is then dressed: ground, streets, facades, decay. The data gives the layout and scale; the
-setting (ruin, overgrowth, flooding, haze) is authored on top.
+Goal: a good base city first: a playable Manhattan, intact and as it stands today, built from open survey data
+rather than modelled by hand. It starts as a blockout and is then dressed: ground, streets, buildings with
+facades, street furniture, LOD that holds up from street level to the skyline. The data gives the layout and
+scale. The destruction and post-apocalyptic theming (ruin, overgrowth, flooding, haze) comes later, authored on
+top of the finished base: see "Later: the setting" at the end. Base work keeps the hooks it needs (a damage state
+per building record, road wear, a spare paint layer) but does not build it.
+
+### Base city: next, in order (2026-12-01)
+
+1. **Roads finished** ("Road system" below): the curb leftovers; junction surfaces (the ground inside curb
+   corners and in a Y's gore is not roadbed yet: phase 4 fills and grades it); paint at merged junctions
+   (crosswalks of a junction's separate stations overlap); markings on far tiles; far roads fading into the grass
+   at grazing angles; road wear tuned for an intact city (0.35 reads broken); phases 4-6.
+2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
+   colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
+   streets); Hudson Yards' rail yard pit; load and frame cost of the roads measured.
+3. **Buildings:** stage 4 checked in the engine, then LOD and streaming (5), facade kits (6), lit/dark fake
+   interiors (7), landmarks (11).
+4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
+   lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
+5. **Play:** walkable collision, navigation, player start and routes (12).
 
 ### Requirements (measured 2026-11-30 from the downloaded data)
 
@@ -20,10 +38,10 @@ setting (ruin, overgrowth, flooding, haze) is authored on top.
 | Longest sight lines | avenues and the rivers are open for 10-20 km; from the 472 m tallest roof the horizon is ~77 km | far clip >= 25 km (blockout uses 30 km); haze is the design lever that caps cost |
 | Ground height | about 0-80 m (Inwood / Washington Heights highest) | fits the terrain's +-2048 m at 1/16 m |
 
-Proposed detail rings (to validate by capture): **0-250 m** full detail (facades, props, rubble, colliders);
+Proposed detail rings (to validate by capture): **0-250 m** full detail (facades, props, colliders);
 **250 m-1.5 km** textured blocks with roof features; **1.5-6 km** merged block meshes; **6-25 km** skyline
-only (the 2,208 buildings over 60 m), the rest fogged out. A dust haze of ~4-8 km visibility suits the setting
-and lets the far rings stay coarse.
+only (the 2,208 buildings over 60 m), the rest fogged out. The base city needs the far rings to hold up in clear
+air; the setting's dust haze (later, ~4-8 km visibility) can only make them cheaper.
 
 **Building counts** (NYC Building Footprints, Manhattan = BBL borough 1)
 
@@ -78,7 +96,7 @@ and lets the far rings stay coarse.
 | 3D building model (LOD2 roofs, 2014) | NYC DoITT 3D Building Model (CityGML / multipatch) | roof shapes for landmark blocks |
 | Roadbed, sidewalks, curbs, parks, plazas, hydrography | NYC Planimetric Database (NYC Open Data) | street and park layout, terrain paint |
 | Lot data: land use, floors, building class, year | MapPLUTO (NYC Department of City Planning) | facade style per building |
-| Street trees (683,788 citywide) | 2015 Street Tree Census (NYC Open Data) | overgrowth seeds |
+| Street trees (683,788 citywide) | 2015 Street Tree Census (NYC Open Data) | street trees (used); later overgrowth seeds |
 | Roads, bridges, rail, names, POIs | OpenStreetMap (ODbL: attribution and share-alike on the database) | bridges, tunnels, labels |
 
 Not usable: Google Photorealistic 3D Tiles, Apple and Bing 3D (terms forbid extracting geometry).
@@ -154,7 +172,7 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   4. Lane markings and crosswalks: first test narrow trails (about 10 cm) on a road-paint layer (per-pixel,
      nothing floats); fallback thin stretched quad strips 1-2 cm above the road with a short view distance
      (~150 m). Lanes from the centreline data's `number_travel_lanes`; crosswalks at intersections between
-     the curb lines; a share of dashes dropped or faded for the setting.
+     the curb lines.
   5. Park interiors from OpenStreetMap: paths, lawns, woods, water, ball fields (Central Park, riverside parks).
   6. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
   7. Weeds in cracked asphalt near parks and along curbs through the lushness channel; grass allowed back
@@ -216,8 +234,7 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     (each box spans the lowest to the highest ground). Research and design below ("Road system"), then build.
   - [ ] Open from parts 1-3 and 6: paved plazas in the Parks data (Father Duffy Square at Times Square) paint as
     grass (sort by the data's feature codes); load and frame cost of 1,903 trails, 185k curb boxes and their
-    colliders are unmeasured; dead trees and stumps (1,802 and 1,194 in the census) for the setting; a curb
-    prefab and species-matched trees; parts 4, 5 and 7.
+    colliders are unmeasured; species-matched trees; part 4 (now the road system).
 - [x] **4. Building records and layer (2026-11-30, branch `city-stage4-buildings`; not yet checked in an
   engine run):**
   - Records: `City/Manhattan/buildings.records` (engine binary asset, 10.6 MiB, Git LFS), one per building
@@ -254,7 +271,8 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   height; per-building variation (brick or stone tint, cornice, shopfront type, window pattern); roof features
   (water tanks, bulkheads, AC units) on low-rise. Placed as instanced terrain object layers.
 - [ ] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
-  parallax, no geometry) with lit, dark, gutted and burned variants, for every building that cannot be entered.
+  parallax, no geometry) with lit and dark variants (gutted and burned ones later, with the setting), for every
+  building that cannot be entered.
 - [ ] **8. Enterable buildings:** "Extract building to prefab" (stage 9) removes a building from its tile and
   generates a shell with door and window openings, floor slabs and a stair/elevator core from its footprint
   and floor count, as editable prefab data. Loads within ~100-150 m in place of the tile copy. Mostly ground
@@ -265,11 +283,7 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   walls; rename `tools/build_city_blockout.py` to `generate_city_blockout.py` so the editor's asset generator
   runner lists it. Today the editor has general mesh editing (extrude, inset, bevel, loop cut, snapping),
   prefabs with overrides and object placement, but nothing building-specific and no boolean cuts.
-- [ ] **10. Ruin and decay:** collapsed or broken-off buildings (cut heights plus rubble), collapsed upper
-  floors, damaged facades, rubble and abandoned cars along streets, overgrowth with the grass and foliage
-  systems seeded from street trees and parks, flooded low ground (sea level rise from the DEM), dust haze and
-  ash. The damage state per building is the cheapest source of visual variety. Rubble piles, craters,
-  sinkholes, collapsed street sections and exposed subway trenches need the terrain detail brush (10a).
+- **10. Ruin and decay:** later, after the base city; moved to "Later: the setting" at the end.
 - [x] **10a. Terrain detail and mesh stamps (engine, 2026-11-30):**
   - `TerrainVolumeEdit` gains `detail` (1, 2 or 4), a detail-only mark (finer sampling, ground unchanged) and a
     `Mesh` shape: any closed mesh stamped as rock or carved, turned by yaw and scaled per axis, from a signed
@@ -456,7 +470,7 @@ load rather than a per-object CPU cost. To check with a one-block kit test befor
 | Concrete sidewalk / plaza | Land Cover other paved, planimetric sidewalks and plazas |
 | Grass / overgrowth | Land Cover canopy and grass/shrub, parks |
 | Soil / mud | Land Cover bare soil, tree pits, park beds |
-| Rubble / gravel | collapse zones and empty lots (authored, stage 10) |
+| Gravel | empty lots, construction sites (later also rubble, with the setting) |
 | Paving stone / brick | older streets and park paths (OSM, planimetrics) |
 
 The grass and foliage systems grow on the painted grass layer, so overgrowth follows the paint. Lushness
@@ -473,7 +487,7 @@ adds weeds to asphalt without a seventh layer.
 
 **Paint cannot do:** curbs (a sidewalk is ~15 cm above the road; a 4 m height grid cannot hold a sharp
 step), so curbs are mesh strips along the curb lines; lane markings and crosswalks (too thin for 1 m paint),
-so narrow trails or thin meshes, faded for the setting.
+so narrow trails or thin meshes.
 
 ### Roads, curbs and markings (2026-11-30)
 
@@ -536,10 +550,36 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     grids (a 212-road grid: 2,613 curb lines, 457k points, 64 ms; every inner block a closed loop). Checked:
     7th Avenue at street level and from 30 m (continuous curbs, rounded corners), the Central Park spot where the
     boxes stood as white walls along the sunken transverse (gone).
-  - Open: gaps where junctions lie a few metres apart (Broadway crossing 7th Avenue at Times Square: stations
-    more than 2.5 m apart make separate nodes, each with part of the arms); a notch where the Y branch's outer
-    side joins the avenue's curb (the straight join at a reflex angle); colliders added but not yet walked; dead
-    ends stop open (no cap or turn); curb cost unmeasured (captures were at the 60 fps cap).
+  - [x] **Junction fixes and dead ends (2026-12-01):** `BuildRoadCurbLines`:
+    - Junction nodes whose areas overlap (closer than their widest arms' half-widths added, at most 32 m) merge
+      into one; each road keeps its outermost arm each way, and its edges between are inside the junction. A
+      corner whose two edges meet inside a third road of the junction (a shallow crossing: the boundary runs
+      along that road's edge) becomes two corners round that road's facing edge, joined along it.
+    - The Y notch: a corner's tangent point behind its arm's start (an obtuse corner) was clamped to the start.
+      Negative distances are kept, and each road side is cut between its two stops at the node (the tangent
+      points on the arm before and after it) instead of per arm.
+    - Free road ends (no junction, no other road end) get a half circle round the roadbed's rounded end
+      (`RoadCurbs::capEnds`, on by default), so a road's two sides join into one closed line.
+    - Test scene: "Seventh", "Broadway" (18 degrees off, crossing 12 m north of "Cross street") with the
+      "Shallow crossing" and "Dead end" views. `RoadSystemTests`: the shallow crossing, the Y and a dead end
+      (no curb point inside a roadbed; `ROAD_CURB_DUMP=<folder>` writes roads and curbs as text), the bend
+      closed with caps and open without; the 212-road grid all closed (2,190 lines, 472k points, ~110 ms).
+    - Checked: captures of the Shallow crossing, Dead end and Y branch views (continuous curbs, rounded corners
+      and wedge islands, no notch, the cap on the roadbed's end). City roads offline (`ROAD_CITY_ROADS=<file>`,
+      the scene's 4,612 Roads exported as `lanes|x z ...` lines): 12,369 stations, network 82 ms, curbs 6,130
+      lines (1,339 closed), 578k points in 179 ms.
+  - [x] **City excerpt in the road test scene (2026-12-01; user: the city scene stalls the dev PC):**
+    `tools/road_test_scene.py` cuts the city scene's Roads out of a 230 x 600 m box at Times Square (Broadway and
+    7th Avenue, 41st to 49th Street; `CITY_BOX`), clips them to it and lays them on flat ground in the west
+    (`CITY_AT`), with their own lanes, end lanes and wear: 21 roads in a "City excerpt" group, views "City
+    street" and "City aerial". The map grew to cells -4..4 (1,152 m) to hold it; only the cells near the
+    camera stream, so it still starts in seconds. Verify city road changes here, not in the city scene.
+    Checked: both views (curbs continuous round the real junctions).
+  - Open: the paint at a merged junction still treats its stations apart (crosswalks overlap); the ground inside
+    curb corners and in a Y's gore is not roadbed (phase 4); colliders added but not yet walked; curb cost
+    unmeasured (captures were at the 60 fps cap); no lane lines show on the excerpt's 7th Avenue at street
+    level (wear 0.35 or the lane spec: to check). In the city data Broadway has no road south of 47th Street
+    (Times Square plazas), so the gap reported there was not a shallow crossing.
   - [x] **Roads flickered at far distance, mostly near eye level** (user, 2026-12-01): the curbs, not the paint.
     Frame bursts from the test scene's Boulevard view (3.7 m, turning slowly) showed the far roads' curbs as
     bright dashes that changed every frame: a 15 cm face standing 2 cm over the sidewalk is under a pixel past
@@ -595,3 +635,20 @@ Proposal (phases):
    parking lanes, direction) and the curb lines, replacing the street trails and curb boxes; park paths become
    narrow road profiles (no markings).
 
+
+### Later: the setting (destruction and post-apocalyptic theming)
+
+Not now: these come after the base city above is in good shape (user, 2026-12-01). Collected here so base work
+leaves room for them.
+
+- [ ] **Ruin and decay (was stage 10):** collapsed or broken-off buildings (cut heights plus rubble), collapsed
+  upper floors, damaged facades, rubble and abandoned cars along streets, flooded low ground (sea level rise from
+  the DEM), dust haze (~4-8 km visibility) and ash. The damage state per building record (stage 4) is the
+  cheapest source of visual variety. Rubble piles, craters, sinkholes, collapsed street sections and exposed
+  subway trenches use the terrain detail and mesh stamps (10a, 10c).
+- [ ] **Overgrowth:** the grass and foliage systems seeded from street trees and parks; grass allowed back onto
+  chosen roads and stamps (`growOnStamps`); heavier weeds through the lushness channel.
+- [ ] **Worn streets:** road paint faded and broken (`Road` wear), cracked asphalt; dead trees and stumps from
+  the census (1,802 and 1,194).
+- [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
+- [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).
