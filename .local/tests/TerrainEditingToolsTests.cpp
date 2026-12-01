@@ -1103,6 +1103,147 @@ void TestPlacementRegion()
         "Region tufts", true, random) == placed);
 }
 
+// Placement clusters (BrushPlacement::clusterSize, clusterCoverage,
+// clusterScatter, clusterSeed): the same seed gives the same placements,
+// coverage 0 places nothing, coverage 1 places as without clusters, and the
+// settings round-trip through a .brush.
+void TestPlacementClusters()
+{
+    namespace B = Engine::Brushes;
+    // Places over the whole 16 m terrain into a fresh scene; returns the
+    // placements' X/Z.
+    const auto place = [](const B::BrushPreset& brush, uint32_t seed, bool region) {
+        Engine::Scene::Scene scene;
+        auto* terrain = MakeTerrain(scene, 1);
+        uint32_t random = seed;
+        if (region)
+        {
+            const auto box = Engine::Components::TerrainRegionMask::Box({0.0, 0.0}, {16.0, 16.0}, false, 0.f);
+            Engine::Components::ApplyPlacementRegion(scene, nullptr, terrain, brush, box, 1.f, "Clustered", false,
+                random);
+        }
+        else
+        {
+            Engine::Components::TerrainPlacementDab dab;
+            dab.center = {8.0, 0.0, 8.0};
+            dab.radius = 8.f;
+            dab.hardness = 1.f;
+            dab.layer = "Clustered";
+            for (int n = 0; n < 4; ++n)
+                Engine::Components::ApplyPlacementBrush(scene, nullptr, terrain, brush, dab, random);
+        }
+        std::vector<glm::vec2> points;
+        for (auto* child : terrain->Owner->Children)
+            if (auto* layer = child->GetComponent<Engine::Components::TerrainObjectLayer>())
+                if (layer->layerName == "Clustered")
+                    for (const auto& p : layer->placements) points.emplace_back(p.position.x, p.position.z);
+        return points;
+    };
+    B::BrushPreset even;
+    even.terrain.tool = B::BrushTool::Place;
+    even.terrain.placement.assets = {{"Assets/bush.prefab", 1.f, 1.f, 1.f}};
+    even.terrain.placement.density = 2.f;
+    even.terrain.placement.minSpacing = .2f;
+    // Not clustered: every point keeps the full density.
+    Require(!even.terrain.placement.Clustered() && Near(even.terrain.placement.ClusterWeight(3.0, 5.0), 1.f));
+
+    // The noise: patches covering about the coverage, the same for the same
+    // seed, different for another.
+    B::BrushPlacement clusters;
+    clusters.clusterSize = 16.f;
+    clusters.clusterCoverage = .25f;
+    clusters.clusterSeed = 18731u;
+    B::BrushPlacement other = clusters;
+    other.clusterSeed = 99u;
+    int inside = 0, total = 0, differs = 0;
+    for (int z = -256; z < 256; z += 2)
+        for (int x = -256; x < 256; x += 2)
+        {
+            const float w = clusters.ClusterWeight(x + .5, z + .5);
+            Require(w >= 0.f && w <= 1.f);
+            Require(w == clusters.ClusterWeight(x + .5, z + .5));
+            inside += w > .5f;
+            differs += std::abs(w - other.ClusterWeight(x + .5, z + .5)) > .5f;
+            ++total;
+        }
+    const float share = float(inside) / float(total);
+    Require(share > .08f && share < .45f);
+    Require(differs > total / 20);
+    // Scatter keeps a share between the clusters.
+    clusters.clusterScatter = .08f;
+    float lowest = 1.f;
+    for (int x = 0; x < 512; x += 3) lowest = std::min(lowest, clusters.ClusterWeight(x, 7.0));
+    Require(Near(lowest, .08f, 1e-4f));
+
+    for (const bool region : {false, true})
+    {
+        const auto plain = place(even, 4242u, region);
+        Require(plain.size() > 100);
+        // Coverage 1: as without clusters, placement for placement.
+        B::BrushPreset full = even;
+        full.terrain.placement.clusterSize = 16.f;
+        full.terrain.placement.clusterCoverage = 1.f;
+        full.terrain.placement.clusterSeed = 5u;
+        const auto same = place(full, 4242u, region);
+        Require(same.size() == plain.size());
+        for (size_t i = 0; i < std::min(same.size(), plain.size()); ++i)
+            Require(Near(same[i].x, plain[i].x) && Near(same[i].y, plain[i].y));
+        // Coverage 0 (no scatter): nothing.
+        B::BrushPreset none = full;
+        none.terrain.placement.clusterCoverage = 0.f;
+        Require(place(none, 4242u, region).empty());
+        // Patches of 4 m over a quarter of the ground: fewer, only where the
+        // noise lets them, and the same for the same seed.
+        B::BrushPreset patchy = full;
+        patchy.terrain.placement.clusterSize = 4.f;
+        patchy.terrain.placement.clusterCoverage = .25f;
+        const auto first = place(patchy, 4242u, region);
+        const auto again = place(patchy, 4242u, region);
+        Require(!first.empty() && first.size() < plain.size() * 3 / 4);
+        Require(first.size() == again.size());
+        for (size_t i = 0; i < std::min(first.size(), again.size()); ++i)
+            Require(first[i] == again[i]);
+        for (const auto& p : first) Require(patchy.terrain.placement.ClusterWeight(p.x, p.y) > 0.f);
+        // Another cluster seed: other patches.
+        B::BrushPreset moved = patchy;
+        moved.terrain.placement.clusterSeed = 6u;
+        Require(place(moved, 4242u, region) != first);
+    }
+
+    // .brush round trip; unclustered brushes write no cluster settings.
+    const auto path = std::filesystem::temp_directory_path() / "terrain_cluster_test.brush";
+    std::string error;
+    B::BrushPreset saved = even;
+    saved.terrain.placement.clusterSize = 16.f;
+    saved.terrain.placement.clusterCoverage = .25f;
+    saved.terrain.placement.clusterScatter = .08f;
+    saved.terrain.placement.clusterSeed = 18731u;
+    Require(B::SaveBrushPreset(path, saved, error));
+    B::BrushPreset loaded;
+    Require(B::LoadBrushPreset(path, loaded, error));
+    const auto& p = loaded.terrain.placement;
+    Require(Near(p.clusterSize, 16.f) && Near(p.clusterCoverage, .25f) && Near(p.clusterScatter, .08f) &&
+        p.clusterSeed == 18731u);
+    Require(Near(p.ClusterWeight(100.0, -37.0), saved.terrain.placement.ClusterWeight(100.0, -37.0)));
+    Require(B::SaveBrushPreset(path, even, error));
+    {
+        std::ifstream file(path);
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        Require(text.find("cluster") == std::string::npos);
+    }
+    Require(B::LoadBrushPreset(path, loaded, error) && Near(loaded.terrain.placement.clusterSize, 0.f) &&
+        Near(loaded.terrain.placement.clusterCoverage, 1.f));
+    // Out of range is refused.
+    saved.terrain.placement.clusterCoverage = 1.5f;
+    Require(!B::SaveBrushPreset(path, saved, error));
+    std::filesystem::remove(path);
+    // The bundled meadow bush brush: LandscapeBushBake's clusters.
+    B::BrushPreset bushes;
+    Require(B::LoadBrushPreset("Engine/Core/Assets/TerrainData/Brushes/Meadow bushes (place).brush", bushes, error));
+    Require(Near(bushes.terrain.placement.density, .08f) && Near(bushes.terrain.placement.clusterSize, 16.f) &&
+        Near(bushes.terrain.placement.clusterCoverage, .25f) && bushes.terrain.placement.clusterSeed == 18731u);
+}
+
 // Stitching matches loaded neighbours' borders without turning that into an
 // edit: an untouched neighbour of an edited cell gets no .terrainedit, and
 // the edited cell's file stays as the user saved it.
@@ -2001,6 +2142,7 @@ int main()
         TestObjectFilesAndLayerSettings();
         TestBrushEdgeTrailAndAltitudeRules();
         TestPlacementRegion();
+        TestPlacementClusters();
         TestStitchWritesNoEdits();
         TestObjectArchive();
         TestScatterAndErase();
