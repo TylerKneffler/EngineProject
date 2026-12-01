@@ -84,6 +84,13 @@ public:
         float core = 0.f, edge = 0.f; // the trail's, or a road's at this segment
         float arcStart = 0.f;         // metres along the trail at a
         int stations[2] = {-1, -1};   // a road's nearest junction stations (Stations())
+        // A junction fill (road system phase 4): the roadbed inside a
+        // junction corner, the triangle a (where the road edges meet), b, c
+        // (the curb arc's tangent points) less the arc's circle (`centre`,
+        // radius |b - centre|); shaded, carved and kept clear as the road
+        // (`trail`) is, without markings. core is 0 and edge its soft edge.
+        bool fill = false;
+        glm::vec2 c{0.f}, centre{0.f};
     };
     // Where another road meets or crosses a road: s metres along it; the
     // lines stop within `clear` (the other road's half-width over the sine
@@ -108,8 +115,14 @@ public:
     static constexpr float RoadSegmentLength = 24.f;
     // Road ends within this of another road join it.
     static constexpr float JoinDistance = 1.5f;
+    // Soft edge of a junction fill, metres (its border is the curb's).
+    static constexpr float FillEdge = .25f;
 
-    static std::shared_ptr<const TerrainTrailNetwork> Build(std::vector<TerrainTrail> trails);
+    // junctionRadius: the curb radius of junction corners (RoadCurbs::
+    // cornerRadius); the roadbed fills each corner out to it. 0: no fills.
+    static std::shared_ptr<const TerrainTrailNetwork> Build(std::vector<TerrainTrail> trails,
+        float junctionRadius = 0.f);
+    float JunctionRadius() const { return m_junctionRadius; }
 
     bool Empty() const { return m_segments.empty(); }
     uint64_t Signature() const { return m_signature; }
@@ -155,6 +168,8 @@ public:
     // four per texel); then four texels per segment: (a.x, a.y, b.x, b.y),
     // (core, edge, strength, layer * 64 + crossable mask), (far colour, 0),
     // (arc start, road record texel, station texel, station texel; 0: none);
+    // a junction fill has core -1, c.x in the far colour's w, (c.y, 0,
+    // centre) in the last texel (no road record);
     // then each road's record (RoadRecordTexels + one per line) and the
     // stations (s, clear, sides, 0). Integers are stored as float values.
     static constexpr uint32_t SegmentTexels = 4;
@@ -170,6 +185,7 @@ public:
 
 private:
     void FindStations();
+    void BuildBins();
 
     std::vector<TerrainTrail> m_trails;
     std::vector<float> m_lengths;
@@ -181,6 +197,7 @@ private:
     std::vector<uint32_t> m_binStart; // binsX * binsZ + 1 offsets into m_binList
     std::vector<uint32_t> m_binList;
     uint64_t m_signature = 0;
+    float m_junctionRadius = 0.f;
 };
 
 // Road paint at a point in road space (CPU twin of Object.hlsl

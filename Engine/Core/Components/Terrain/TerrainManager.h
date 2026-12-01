@@ -711,6 +711,11 @@ public:
     // Update: a publisher checks its points there and republishes on change.
     void SetTrailWatcher(uint64_t key, std::function<void()> watcher);
     void RemoveTrailWatcher(uint64_t key) { m_trailWatchers.erase(key); }
+    // The curb radius of road junction corners: the network fills the
+    // roadbed out to it (TerrainTrailNetwork::Build). Set by the RoadCurbs
+    // drawing this manager's curbs (its cornerRadius); 3 m without one.
+    void SetRoadJunctionRadius(float radius);
+    float GetRoadJunctionRadius() const { return m_roadJunctionRadius; }
     // The current network (never null); safe to call and keep on any thread.
     // Loops should take it once rather than call TrailShare per sample.
     std::shared_ptr<const TerrainTrailNetwork> GetTrails() const;
@@ -951,6 +956,7 @@ private:
     };
     std::shared_ptr<TrailState> m_trailState = std::make_shared<TrailState>();
     std::map<uint64_t, TerrainTrail> m_trailSources;
+    float m_roadJunctionRadius = 3.f;
     // Foliage: cells read or painted so far, those painted since the last
     // save, and a revision per cell.
     mutable std::map<Cell, std::shared_ptr<const TerrainFoliageCell>> m_foliage;

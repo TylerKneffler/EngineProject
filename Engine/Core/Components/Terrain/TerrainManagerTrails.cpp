@@ -43,6 +43,14 @@ void TerrainManager::SetTrailWatcher(uint64_t key, std::function<void()> watcher
     else m_trailWatchers.erase(key);
 }
 
+void TerrainManager::SetRoadJunctionRadius(float radius)
+{
+    radius = std::max(radius, 0.f);
+    if (radius == m_roadJunctionRadius) return;
+    m_roadJunctionRadius = radius;
+    if (!m_trailSources.empty()) RebuildTrailNetwork();
+}
+
 void TerrainManager::RemoveTrail(uint64_t key)
 {
     if (m_trailSources.erase(key)) RebuildTrailNetwork();
@@ -53,7 +61,7 @@ void TerrainManager::RebuildTrailNetwork()
     std::vector<TerrainTrail> trails;
     trails.reserve(m_trailSources.size());
     for (const auto& [key, source] : m_trailSources) trails.push_back(source);
-    auto network = TerrainTrailNetwork::Build(std::move(trails));
+    auto network = TerrainTrailNetwork::Build(std::move(trails), m_roadJunctionRadius);
     {
         std::lock_guard lock(m_trailState->mutex);
         m_trailState->live = std::move(network);

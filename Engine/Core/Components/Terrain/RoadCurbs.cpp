@@ -117,8 +117,12 @@ private:
 };
 }
 
-std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network, float cornerRadius, float arcStep,
-    bool capEnds)
+namespace
+{
+// The curb lines, or with fillsOut the junction fills only (corners, no edge
+// pieces, caps or chaining).
+std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, float cornerRadius, float arcStep,
+    bool capEnds, std::vector<RoadJunctionFill>* fillsOut)
 {
     const auto& trails = network.Trails();
     std::vector<std::unique_ptr<Polyline>> lines(trails.size());
@@ -407,6 +411,15 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 : centre + glm::vec2(std::cos(angle), std::sin(angle)) * radius;
             piece.Add(p, Unit(centre - p, na), depth, apron);
         }
+        // The roadbed between the arc and where the two edges meet: that
+        // point and the tangent points, less the arc's circle (none for a
+        // corner so shallow that the point lies far off).
+        if (fillsOut)
+        {
+            const glm::vec2 meet = edgeA + a.u * tA;
+            if (glm::length(meet - centre) < 60.f)
+                fillsOut->push_back({{meet, pa, pb}, centre, radius, a.pseudo ? b.trail : a.trail});
+        }
     };
     for (auto& node : nodes)
     {
@@ -463,6 +476,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
             if (low < high) cuts[key.first][key.second].push_back({low, high});
         }
     }
+    if (fillsOut) return {};
 
     // Caps round free road ends: a half circle round the end point, from the
     // road's right edge to its left (the roadbed's own rounded end).
@@ -576,6 +590,21 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     }
     return result;
 }
+}
+
+std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network, float cornerRadius, float arcStep,
+    bool capEnds)
+{
+    return BuildCurbGeometry(network, cornerRadius, arcStep, capEnds, nullptr);
+}
+
+std::vector<RoadJunctionFill> BuildRoadJunctionFills(const TerrainTrailNetwork& network, float cornerRadius,
+    float arcStep)
+{
+    std::vector<RoadJunctionFill> fills;
+    BuildCurbGeometry(network, cornerRadius, arcStep, false, &fills);
+    return fills;
+}
 
 RoadCurbs::RoadCurbs()
 {
@@ -665,6 +694,8 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
 {
     auto* manager = ResolveManager();
     if (!manager || !Owner || !Owner->GetScene()) return;
+    // The roadbed fills each junction corner out to the curb's radius.
+    manager->SetRoadJunctionRadius(cornerRadius);
     const auto network = manager->GetTrails();
     uint64_t settings = 1469598103934665603ull;
     const float fields[] = {cornerRadius, curbWidth, reveal, bury, colliders ? 1.f : 0.f, chunkSize,
