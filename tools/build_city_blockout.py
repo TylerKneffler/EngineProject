@@ -790,6 +790,7 @@ def terrain_item(template):
     for y in range(-extent, extent + 1):
         ET.SubElement(runs, "item", y=str(y), start=str(-extent), end=str(extent))
     buildings_streaming(manager)   # stage 4: the Buildings layer streams on the cells
+    city_streets.add_curbs(item)   # city_streets: curbs swept along the roads (RoadCurbs)
     return item
 
 

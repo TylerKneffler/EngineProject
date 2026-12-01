@@ -7,7 +7,7 @@ Run after tools/city_ground.py (it reads .local/city/ground.npz). Writes
   Engine/Core/Assets/City/Manhattan/Materials/terrain_*.material   concrete and asphalt (untextured for now)
   .local/city/streets.json                                  the street trails (build_city_blockout.py reads it)
   .local/city/park_paths.json                               park path trails (city_parks.py, OpenStreetMap)
-  .local/city/streetscape.json                              curbs, street trees and park trees
+  .local/city/streetscape.json                              street trees and park trees
 and updates Engine/Core/Assets/Scenes/City/manhattan_blockout.scene in place:
 its "Streets" group (one TerrainTrail per street run) and the TerrainManager's
 paint layers. build_city_blockout.py adds the same when it rebuilds the scene.
@@ -107,14 +107,12 @@ STREETSCAPE = city_ground.CACHE / "streetscape.json"
 CURB_LAYER = "Streetscape"
 TREE_LAYER = "Street trees"
 PARK_TREE_LAYER = "Park trees"          # city_parks.py (part 5)
-STREETSCAPE_LAYERS = (CURB_LAYER, TREE_LAYER, PARK_TREE_LAYER)
+STREETSCAPE_LAYERS = (TREE_LAYER, PARK_TREE_LAYER)
+# Retired layers the archive and scene drop: the curb boxes (curbs are
+# swept along the roads by RoadCurbs now, .md/todo.md "Road system" phase 3).
+RETIRED_LAYERS = (CURB_LAYER,)
+CURB_MATERIAL = "Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material"
 PARK_PATHS_GROUP = "Park paths"
-CURB_PREFAB = "Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab"
-CURB_WIDTH = 0.15               # m across
-CURB_REVEAL = 0.02              # m the curb's top stands above the sidewalk (the terrain)
-CURB_BURY = 0.1                 # m below the carved roadbed (TRAIL_DEPTH below the terrain)
-CURB_SIMPLIFY = 0.25            # m: straight runs of the curb lines
-CURB_MIN = 0.3                  # m: shorter pieces join the next
 # Street trees by trunk diameter (inches at breast height): crown radius
 # 1 m + TREE_CROWN_PER_INCH m, the prefab scaled to it from its measured
 # crown (Prefabs/Woodland/tree_crowns.json), within TREE_SCALE.
@@ -455,40 +453,6 @@ def hash01(*values):
     return h / 0xFFFFFFFF
 
 
-def curb_placements(curbs, ground):
-    """A stretched box per straight run of each curb line: CURB_WIDTH across,
-    from CURB_BURY below the carved roadbed to CURB_REVEAL above the sidewalk
-    (the terrain), so its face hides the carve's soft ramp and its collider
-    gives the step. (asset, (x, y, z), yaw, scale, stretch) in the city frame."""
-    placements = []
-    for r in curbs:
-        if not r.get("the_geom"):
-            continue
-        geometry = project(shape(r["the_geom"]))
-        for line in getattr(geometry, "geoms", [geometry]):
-            if line.geom_type != "LineString" or line.length < CURB_MIN:
-                continue
-            points = np.asarray(line.simplify(CURB_SIMPLIFY).coords)
-            start = points[0]
-            for k in range(1, len(points)):
-                end = points[k]
-                length = float(np.hypot(*(end - start)))
-                if length < CURB_MIN and k < len(points) - 1:
-                    continue      # a short piece joins the next
-                if length < 1e-3:
-                    continue
-                direction = (end - start) / length
-                mid = (start + end) / 2
-                heights = ground.at(np.array([start[0], mid[0], end[0]]), np.array([start[1], mid[1], end[1]]))
-                top = float(heights.max()) + CURB_REVEAL
-                base = float(heights.min()) - TRAIL_DEPTH - CURB_BURY
-                yaw = math.degrees(math.atan2(-direction[1], direction[0]))   # prefab +x along the run
-                placements.append((CURB_PREFAB, (float(mid[0]), base, float(mid[1])), yaw, 1.0,
-                                   (length + 0.02, top - base, CURB_WIDTH)))
-                start = end
-    return placements
-
-
 def tree_placements(trees, ground):
     """A woodland tree per living street tree, its size class and scale from
     the trunk diameter. (asset, (x, y, z), yaw, scale, stretch)."""
@@ -518,8 +482,6 @@ def layer_templates():
     template; the TerrainManager's objectLayerSettings mirror them)."""
     common = {"type": "TerrainObjectLayer", "farObjects": False, "colliderCellSize": 128.0, "colliderCellRadius": 1}
     return {
-        CURB_LAYER: common | {"layerName": CURB_LAYER, "viewDistance": 400.0, "lod1Distance": 400.0,
-                              "lod2Distance": 400.0, "shadowDistance": 120.0, "allowStretch": True},
         TREE_LAYER: common | {"layerName": TREE_LAYER, "viewDistance": 1500.0, "lod1Distance": 60.0,
                               "lod2Distance": 220.0, "shadowDistance": 400.0, "allowStretch": False},
         PARK_TREE_LAYER: common | {"layerName": PARK_TREE_LAYER, "viewDistance": 2000.0, "lod1Distance": 60.0,
@@ -532,7 +494,7 @@ def archive_layers():
     .local/city/streetscape.json (build_city_blockout.py writes them into the
     object archive with the buildings); empty without it."""
     if not STREETSCAPE.exists():
-        print(f"no {STREETSCAPE.relative_to(ROOT)}: run tools/city_streets.py for curbs and street trees")
+        print(f"no {STREETSCAPE.relative_to(ROOT)}: run tools/city_streets.py for the street and park trees")
         return []
     data = json.loads(STREETSCAPE.read_text(encoding="utf-8"))
     templates = layer_templates()
@@ -562,7 +524,7 @@ def add_layer_settings(manager):
     settings = manager.find("TerrainManager.objectLayerSettings")
     settings.attrib.pop("_arrayEncoding", None)
     for item in list(settings):
-        if item.get("name") in STREETSCAPE_LAYERS:
+        if item.get("name") in STREETSCAPE_LAYERS + RETIRED_LAYERS:
             settings.remove(item)
     for name, template in layer_templates().items():
         entry = ET.SubElement(ET.SubElement(settings, "item", name=name), "settings", {
@@ -576,6 +538,18 @@ def add_layer_settings(manager):
         ET.SubElement(entry, "components", _arrayEncoding="spaceSeparatedNumbers")
 
 
+def add_curbs(item):
+    """The RoadCurbs component on the terrain object (replacing any): curbs
+    swept along every Road, built per cell as the cells load."""
+    components = item.find("components")
+    for old in components.findall(f"{{{NS}}}RoadCurbs"):
+        components.remove(old)
+    ET.SubElement(components, f"{{{NS}}}RoadCurbs", {
+        "RoadCurbs.terrainObjectName": "", "RoadCurbs.material": CURB_MATERIAL, "RoadCurbs.cornerRadius": "3",
+        "RoadCurbs.curbWidth": "0.15", "RoadCurbs.reveal": "0.02", "RoadCurbs.bury": "0.12",
+        "RoadCurbs.colliders": "true"})
+
+
 def update_archive(layers):
     """Puts the streetscape layers into the object archive, keeping its other
     layers (the buildings) as they are."""
@@ -584,7 +558,7 @@ def update_archive(layers):
         print(f"no {ARCHIVE.relative_to(ROOT)}: run tools/build_city_blockout.py (it writes the buildings and these)")
         return None
     header, templates, cells = toa.read(ARCHIVE)
-    ours = {name for name, *_ in layers}
+    ours = {name for name, *_ in layers} | set(RETIRED_LAYERS)
     templates = [(n, t) for n, t in templates if n not in ours] + [(n, t) for n, t, *_ in layers]
     kept = {cell: [entry for entry in entries if entry[0] not in ours] for cell, entries in cells.items()}
     for cell, entries in archive_cells(layers).items():
@@ -605,6 +579,7 @@ def update_scene():
         if manager is not None and item.get("name") == TERRAIN_NAME:
             set_layers(manager)
             add_layer_settings(manager)
+            add_curbs(item)
     for item in scene_items():
         objects.append(item)
     ET.indent(tree.getroot(), "  ")
@@ -636,7 +611,7 @@ def main():
     paths = osm.path_trails(ground)
     city_parks.PATHS.write_text(json.dumps(paths), encoding="utf-8")
     crowns = json.loads(CROWNS.read_text(encoding="utf-8"))["crowns"]
-    streetscape = {CURB_LAYER: curb_placements(curbs, ground),
+    streetscape = {
                    TREE_LAYER: tree_placements(trees, ground),
                    PARK_TREE_LAYER: osm.tree_placements(ground, crowns, hash01)}
     STREETSCAPE.write_text(json.dumps({name: [[p[0], list(p[1]), p[2], p[3], list(p[4])] for p in items]
@@ -646,7 +621,7 @@ def main():
         update_scene()
     print(stats | {"trails": len(trails), "trail_points": points,
                    "paint_mib": round(city_ground.PAINT.stat().st_size / 2**20, 1),
-                   "curb_lines": len(curbs), "curb_boxes": len(streetscape[CURB_LAYER]),
+                   "curb_lines": len(curbs),
                    "street_trees": len(streetscape[TREE_LAYER]), "park_paths": len(paths),
                    "park_path_points": sum(len(t["points"]) for t in paths)} | osm.counts | {
                    "object_archive_mib": round((archive_size or 0) / 2**20, 2)})
