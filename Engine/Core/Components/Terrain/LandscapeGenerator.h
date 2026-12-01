@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
+
+namespace Engine::Serialization { class JsonValue; }
 
 namespace Engine::Components
 {
@@ -27,6 +30,20 @@ namespace Engine::Components
 //
 // Layout fixed by the landscape's TerrainManager: cells of 32 x 32 quads at
 // 4 m (128 m), heights in 1/16 m, coarse cells every 4th sample.
+//
+// Features (todo.md "Landscape demo" step 6) are settings in map metres (the
+// manager's local X/Z: cell (0, 0) spans 0..128 m); their defaults are the
+// demo map's (build_landscape_demo.py), which come out bit-identical to the
+// constants they replaced. Lengths are doubles so the defaults stay exact.
+struct LandscapeLake
+{
+    double x = 0.0, z = 0.0;     // centre
+    double radius = 300.0;
+    double depth = 16.0;         // deepest floor below the water level
+    double shoreline = .55;      // shore warp, a fraction of the radius
+    // The lake's shoreline noise also follows its index in the list.
+};
+
 struct LandscapeGeneratorSettings
 {
     int halfExtentCells = 94;      // the map is (2n + 1) cells of 128 m a side
@@ -36,7 +53,35 @@ struct LandscapeGeneratorSettings
     float erosion = .2f;           // droplets per 16 m texel (0: none)
     float waterLevel = -40.f;      // lakes are carved below it
     bool lakes = true, hills = true, escarpment = true;
+
+    // The start: centre of the lowland valley the ranges ring, its floor
+    // blended in over lowlandRadius, and a dry pad (7 m above the water).
+    double startX = 0.0, startZ = 40.0;
+    double lowlandRadius = 900.0, startPadRadius = 45.0;
+    // Lowland hills: none within hillClearInner of the start, full height from
+    // hillClearOuter, fading out from hillReachInner to hillReachOuter. They
+    // keep clear of the lakes (even with lakes off).
+    double hillHeight = 150.0, hillClearInner = 260.0, hillClearOuter = 620.0,
+        hillReachInner = 1900.0, hillReachOuter = 2900.0;
+    // Escarpment: a cliff of escarpmentHeight along a line through its centre,
+    // 2 x halfLength long, facing (its low side) along the facing vector
+    // (normalized when used), the plateau reaching escarpmentBack behind it.
+    double escarpmentX = -150.0, escarpmentZ = -660.0, escarpmentFacingX = 0.0, escarpmentFacingZ = 1.0,
+        escarpmentHeight = 80.0, escarpmentHalfLength = 430.0, escarpmentBack = 650.0;
+    std::vector<LandscapeLake> lakeBasins = DefaultLakes();
+
+    static std::vector<LandscapeLake> DefaultLakes();
 };
+
+bool operator==(const LandscapeLake& a, const LandscapeLake& b);
+inline bool operator!=(const LandscapeLake& a, const LandscapeLake& b) { return !(a == b); }
+bool operator==(const LandscapeGeneratorSettings& a, const LandscapeGeneratorSettings& b);
+inline bool operator!=(const LandscapeGeneratorSettings& a, const LandscapeGeneratorSettings& b) { return !(a == b); }
+
+// The settings block as the TerrainManager saves it (generatorSettings).
+// Keys missing on read keep their defaults.
+Engine::Serialization::JsonValue SerializeLandscapeGeneratorSettings(const LandscapeGeneratorSettings& settings);
+LandscapeGeneratorSettings DeserializeLandscapeGeneratorSettings(const Engine::Serialization::JsonValue& value);
 
 struct LandscapeGeneratorPaths
 {
