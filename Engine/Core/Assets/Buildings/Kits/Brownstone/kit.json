@@ -22,5 +22,45 @@
     "ground.entrance": "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh",
     "crown.cornice": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh"
   },
+  "options": {
+    "floor.window": [
+      {
+        "name": "Green sash",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh"
+      },
+      {
+        "name": "Plain lintel",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh"
+      }
+    ],
+    "crown.cornice": [
+      {
+        "name": "Original",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh"
+      },
+      {
+        "name": "Black",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice__black.mesh"
+      }
+    ]
+  },
+  "colours": [
+    {
+      "name": "Original",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
+    },
+    {
+      "name": "Warm",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_warm.material"
+    },
+    {
+      "name": "Faded",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_faded.material"
+    },
+    {
+      "name": "Dark",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_dark.material"
+    }
+  ],
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
 }

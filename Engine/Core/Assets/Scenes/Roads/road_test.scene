@@ -1472,6 +1472,48 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">420 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">427.6 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">435.2 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">442.8 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">450.4 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">458 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
       </children>
     </item>
     <item name="Views" enabled="true">
@@ -1687,6 +1729,20 @@
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
               <Camera.target _arrayEncoding="spaceSeparatedNumbers">472 8 -365</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Kit row south view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">468 3.7 -372</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">448 9 -389</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>

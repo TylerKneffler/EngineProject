@@ -3311,6 +3311,17 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.
     set_tests_properties(RoadSystem PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
+# City stage 6: the BuildingKit component on a generated building prefab.
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildingKitTests.cpp")
+    enable_testing()
+    add_executable(BuildingKitTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/BuildingKitTests.cpp")
+    target_link_libraries(BuildingKitTests PRIVATE Engine)
+    target_include_directories(BuildingKitTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(BuildingKitTests PRIVATE NOMINMAX)
+    add_test(NAME BuildingKit COMMAND BuildingKitTests)
+    set_tests_properties(BuildingKit PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
 # City stage 4: building records, the streamed Buildings layer and its archive.
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp")
     enable_testing()

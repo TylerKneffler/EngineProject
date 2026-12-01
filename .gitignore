@@ -38,3 +38,5 @@ __pycache__/
 !.local/tests/MeshStampTests.cpp
 !.local/tests/VolumeDetailTests.cpp
 !.local/tests/CityBuildingsTests.cpp
+!.local/tests/RoadSystemTests.cpp
+!.local/tests/BuildingKitTests.cpp

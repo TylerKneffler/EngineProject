@@ -234,28 +234,36 @@ def tenement():
     raise_ = 0.54
     m = {}
 
-    mb = wa.MeshBuilder()
-    wall_with_openings(mb, W, F, [(0.45, 1.45, 0.85, 2.55)], BRICK_RED)
-    window(mb, 0.45, 1.45, 0.85, 2.55, FRAME_GREEN, (1, 2))
-    box(mb, 0.38, 1.52, 0.77, 0.85, -0.05, 0.07, STONE)              # sill
-    box(mb, 0.38, 1.52, 2.55, 2.78, 0.0, 0.05, STONE, skip={"-z"})   # lintel
-    m["floor.window"] = mb
+    def bay(frame, panes):
+        mb = wa.MeshBuilder()
+        wall_with_openings(mb, W, F, [(0.45, 1.45, 0.85, 2.55)], BRICK_RED)
+        window(mb, 0.45, 1.45, 0.85, 2.55, frame, panes)
+        box(mb, 0.38, 1.52, 0.77, 0.85, -0.05, 0.07, STONE)              # sill
+        box(mb, 0.38, 1.52, 2.55, 2.78, 0.0, 0.05, STONE, skip={"-z"})   # lintel
+        return mb
+    m["floor.window"] = bay(FRAME_GREEN, (1, 2))
+    m["floor.window#White sash"] = bay(FRAME_WHITE, (1, 2))
+    m["floor.window#Six over six"] = bay(FRAME_WHITE, (3, 4))
 
     mb = wa.MeshBuilder()
     wall_with_openings(mb, W, F, [], BRICK_RED)
     m["floor.blind"] = mb
 
-    mb = wa.MeshBuilder()   # shopfront between iron pilasters
-    wall_with_openings(mb, W, G, [(0.12, 1.78, 0.0, 3.3)], BRICK_RED)
-    box(mb, 0.0, 0.12, 0.0, 3.3, 0.0, 0.08, IRON_DARK, skip={"-y"})
-    box(mb, 1.78, 1.9, 0.0, 3.3, 0.0, 0.08, IRON_DARK, skip={"-y"})
-    box(mb, 0.12, 1.78, 0.0, 0.5, -0.25, -0.2, WOOD_DARK, skip={"-z", "-y"})            # bulkhead
-    window(mb, 0.12, 1.78, 0.5, 2.7, IRON_DARK, (2, 1), depth=0.22)
-    box(mb, 0.12, 1.78, 2.7, 2.78, -0.25, -0.15, IRON_DARK, skip={"-z"})
-    box(mb, 0.12, 1.78, 2.78, 3.25, -0.25, -0.2, GLASS, skip={"-z", "-y", "+y"})       # transom
-    box(mb, 0.0, 1.9, 3.25, 3.3, -0.1, 0.18, METAL_CORNICE)                            # sign cap
-    box(mb, 0.0, 1.9, 2.82, 3.25, 0.0, 0.08, SIGN_GREEN, skip={"-z", "-y"})            # sign band
-    m["ground.shop"] = mb
+    def shop(sign):
+      mb = wa.MeshBuilder()   # shopfront between iron pilasters
+      wall_with_openings(mb, W, G, [(0.12, 1.78, 0.0, 3.3)], BRICK_RED)
+      box(mb, 0.0, 0.12, 0.0, 3.3, 0.0, 0.08, IRON_DARK, skip={"-y"})
+      box(mb, 1.78, 1.9, 0.0, 3.3, 0.0, 0.08, IRON_DARK, skip={"-y"})
+      box(mb, 0.12, 1.78, 0.0, 0.5, -0.25, -0.2, WOOD_DARK, skip={"-z", "-y"})            # bulkhead
+      window(mb, 0.12, 1.78, 0.5, 2.7, IRON_DARK, (2, 1), depth=0.22)
+      box(mb, 0.12, 1.78, 2.7, 2.78, -0.25, -0.15, IRON_DARK, skip={"-z"})
+      box(mb, 0.12, 1.78, 2.78, 3.25, -0.25, -0.2, GLASS, skip={"-z", "-y", "+y"})       # transom
+      box(mb, 0.0, 1.9, 3.25, 3.3, -0.1, 0.18, METAL_CORNICE)                            # sign cap
+      box(mb, 0.0, 1.9, 2.82, 3.25, 0.0, 0.08, sign, skip={"-z", "-y"})                  # sign band
+      return mb
+    m["ground.shop"] = shop(SIGN_GREEN)
+    m["ground.shop#Red sign"] = shop((0.40, 0.08, 0.06))
+    m["ground.shop#Blue sign"] = shop((0.08, 0.13, 0.30))
 
     mb = wa.MeshBuilder()   # residential door, 3 steps up
     wall_with_openings(mb, W, G, [(0.45, 1.45, 0.0, 3.0)], BRICK_RED)
@@ -279,6 +287,9 @@ def tenement():
     mb = wa.MeshBuilder()
     cornice(mb, W, C, 0.55, METAL_CORNICE, 0.95)
     m["crown.cornice"] = mb
+    mb = wa.MeshBuilder()
+    cornice(mb, W, C, 0.55, (0.14, 0.22, 0.17), 0.63)
+    m["crown.cornice#Painted green"] = mb
 
     mb = wa.MeshBuilder()   # fire escape over two bays, one floor (platform at the floor line)
     w = 2 * W
@@ -303,12 +314,20 @@ def brownstone():
     raise_ = 1.6
     m = {}
 
-    mb = wa.MeshBuilder()
-    wall_with_openings(mb, W, F, [(0.5, 1.6, 0.7, 2.75)], BROWNSTONE)
-    window(mb, 0.5, 1.6, 0.7, 2.75, WOOD_DARK, (1, 2))
-    box(mb, 0.42, 1.68, 0.62, 0.7, -0.05, 0.08, BROWNSTONE_DARK)
-    box(mb, 0.38, 1.72, 2.75, 3.0, 0.0, 0.16, BROWNSTONE_DARK)        # hood
-    m["floor.window"] = mb
+    def bay(hood):
+        mb = wa.MeshBuilder()
+        wall_with_openings(mb, W, F, [(0.5, 1.6, 0.7, 2.75)], BROWNSTONE)
+        window(mb, 0.5, 1.6, 0.7, 2.75, WOOD_DARK, (1, 2))
+        box(mb, 0.42, 1.68, 0.62, 0.7, -0.05, 0.08, BROWNSTONE_DARK)
+        if hood:
+            box(mb, 0.38, 1.72, 2.75, 3.0, 0.0, 0.16, BROWNSTONE_DARK)    # hood
+            for x in (0.44, 1.66):
+                box(mb, x - .05, x + .05, 2.55, 2.75, 0.0, 0.12, BROWNSTONE_DARK, skip={"-z"})
+        else:
+            box(mb, 0.45, 1.65, 2.75, 2.9, 0.0, 0.04, BROWNSTONE_DARK, skip={"-z"})
+        return mb
+    m["floor.window"] = bay(True)
+    m["floor.window#Plain lintel"] = bay(False)
 
     mb = wa.MeshBuilder()
     wall_with_openings(mb, W, F, [], BROWNSTONE)
@@ -339,6 +358,9 @@ def brownstone():
     mb = wa.MeshBuilder()
     cornice(mb, W, C, 0.6, WOOD_DARK, 0.7, band=BROWNSTONE)
     m["crown.cornice"] = mb
+    mb = wa.MeshBuilder()
+    cornice(mb, W, C, 0.6, (0.07, 0.07, 0.07), 0.525, band=BROWNSTONE)
+    m["crown.cornice#Black"] = mb
 
     kit = {"name": "Brownstone / row house", "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": raise_, "entrance": "left", "groundDefault": "ground.window",
@@ -355,13 +377,16 @@ def cast_iron_loft():
         box(mb, 0.0, 0.2, 0.0, height, 0.0, 0.14, IRON_CREAM, skip={"-y", "+y", "-x"})
         box(mb, W - 0.2, W, 0.0, height, 0.0, 0.14, IRON_CREAM, skip={"-y", "+y", "+x"})
 
-    mb = wa.MeshBuilder()
-    wall_with_openings(mb, W, F, [(0.35, 2.65, 0.6, 3.6)], IRON_CREAM)
-    window(mb, 0.35, 2.65, 0.6, 3.6, IRON_DARK, (2, 2), depth=0.15)
-    pilasters(mb, F)
-    box(mb, 0.0, W, 3.8, 4.2, 0.0, 0.18, IRON_CREAM, skip={"-x", "+x"})                  # entablature
-    box(mb, 0.25, 2.75, 0.5, 0.6, 0.0, 0.1, IRON_CREAM)
-    m["floor.window"] = mb
+    def bay(panes):
+        mb = wa.MeshBuilder()
+        wall_with_openings(mb, W, F, [(0.35, 2.65, 0.6, 3.6)], IRON_CREAM)
+        window(mb, 0.35, 2.65, 0.6, 3.6, IRON_DARK, panes, depth=0.15)
+        pilasters(mb, F)
+        box(mb, 0.0, W, 3.8, 4.2, 0.0, 0.18, IRON_CREAM, skip={"-x", "+x"})              # entablature
+        box(mb, 0.25, 2.75, 0.5, 0.6, 0.0, 0.1, IRON_CREAM)
+        return mb
+    m["floor.window"] = bay((2, 2))
+    m["floor.window#Three lights"] = bay((3, 2))
 
     mb = wa.MeshBuilder()
     wall_with_openings(mb, W, F, [], BRICK_BROWN)
@@ -437,21 +462,45 @@ def asset(path):
     return wa.asset_path(path)
 
 
+# Colour versions of a building: tints of the vertex colours (the BuildingKit
+# "Colour" slot swaps the building's material for one of these).
+COLOURS = [("Original", MATERIAL.name, (1.0, 1.0, 1.0)), ("Warm", "kit_vertex_warm.material", (1.0, 0.86, 0.74)),
+           ("Faded", "kit_vertex_faded.material", (0.88, 0.86, 0.84)),
+           ("Dark", "kit_vertex_dark.material", (0.70, 0.66, 0.64))]
+OPTION_NAMES = {"floor.window": "Green sash", "ground.shop": "Green sign", "crown.cornice": "Original"}
+SLOT_NAMES = {"floor.window": "Windows", "ground.shop": "Shopfronts", "crown.cornice": "Cornice",
+              "ground.window": "Ground windows", "ground.entrance": "Entrance"}
+
+
 def write_kits():
-    wa.write_material(MATERIAL, baseColor=[1.0, 1.0, 1.0], metallic=0, roughness=0.85,
-                      useVertexColors=True, doubleSided=False)
+    colours = []
+    for name, file, tint in COLOURS:
+        path = MATERIAL.parent / file
+        wa.write_material(path, baseColor=list(tint), metallic=0, roughness=0.85,
+                          useVertexColors=True, doubleSided=False)
+        colours.append({"name": name, "asset": wa.engine_path(path)})
     written = {}
     for folder, make in KITS.items():
         kit, modules = make()
         out = BUILDINGS / "Kits" / folder
         for old in (out / "Modules").glob("*.mesh") if (out / "Modules").exists() else []:
             old.unlink()
-        files = {}
-        for role, mb in modules.items():
-            path = out / "Modules" / f"{role.replace('.', '_')}.mesh"
+        files, options = {}, {}
+        for key, mb in modules.items():
+            role, _, variant = key.partition("#")
+            stem = role.replace(".", "_") + ("__" + variant.lower().replace(" ", "_") if variant else "")
+            path = out / "Modules" / f"{stem}.mesh"
             mb.write_native(path)
-            files[role] = asset(path)
+            if not variant:
+                files[role] = asset(path)
+            options.setdefault(role, []).append({"name": variant or OPTION_NAMES.get(role, "Original"),
+                                                 "asset": asset(path)})
+        # The base module first in each role's options.
+        for role, entries in options.items():
+            entries.sort(key=lambda entry: entry["asset"] != files[role])
         kit["modules"] = files
+        kit["options"] = {role: entries for role, entries in options.items() if len(entries) > 1}
+        kit["colours"] = colours
         kit["material"] = wa.engine_path(MATERIAL)
         (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         written[folder] = kit
@@ -534,7 +583,23 @@ def building_prefab_text(name, kit, placements):
     ET.register_namespace("components", NS)
     root = ET.Element("Prefab", {"version": "1", "type": "prefab"})
     building = ET.SubElement(root, "object", name=name, enabled="true")
-    ET.SubElement(building, "components")
+    components = ET.SubElement(building, "components")
+    # Its versions (Engine BuildingKit): the kit's interchangeable modules and the
+    # colour tints, each picked by placement until chosen by hand.
+    kit_component = ET.SubElement(components, f"{{{NS}}}BuildingKit", {"BuildingKit.seed": "0"})
+    slots = ET.SubElement(kit_component, "BuildingKit.slots")
+    used = {mesh for mesh, *_ in placements}
+    for role, entries in kit.get("options", {}).items():
+        if not any(entry["asset"] in used for entry in entries):
+            continue
+        slot = ET.SubElement(slots, "item", name=SLOT_NAMES.get(role, role), selected="-1")
+        options = ET.SubElement(slot, "options")
+        for entry in entries:
+            ET.SubElement(options, "item", name=entry["name"], asset=entry["asset"])
+    slot = ET.SubElement(slots, "item", name="Colour", selected="-1")
+    options = ET.SubElement(slot, "options")
+    for entry in kit.get("colours", []):
+        ET.SubElement(options, "item", name=entry["name"], asset=entry["asset"])
     children = ET.SubElement(building, "children")
     for k, (mesh, position, yaw, scale) in enumerate(placements):
         item = ET.SubElement(children, "item", name=f"{Path(mesh).stem} {k + 1}", enabled="true")

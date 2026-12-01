@@ -1,7 +1,33 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="BrickTenement 5bays 6floors window s2" enabled="true">
-    <components />
+    <components>
+      <components:BuildingKit BuildingKit.seed="0">
+        <BuildingKit.slots>
+          <item name="Windows" selected="-1">
+            <options>
+              <item name="Green sash" asset="Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh" />
+              <item name="White sash" asset="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh" />
+              <item name="Six over six" asset="Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh" />
+            </options>
+          </item>
+          <item name="Cornice" selected="-1">
+            <options>
+              <item name="Original" asset="Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh" />
+              <item name="Painted green" asset="Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh" />
+            </options>
+          </item>
+          <item name="Colour" selected="-1">
+            <options>
+              <item name="Original" asset="Engine/Core/Assets/Buildings/Materials/kit_vertex.material" />
+              <item name="Warm" asset="Engine/Core/Assets/Buildings/Materials/kit_vertex_warm.material" />
+              <item name="Faded" asset="Engine/Core/Assets/Buildings/Materials/kit_vertex_faded.material" />
+              <item name="Dark" asset="Engine/Core/Assets/Buildings/Materials/kit_vertex_dark.material" />
+            </options>
+          </item>
+        </BuildingKit.slots>
+      </components:BuildingKit>
+    </components>
     <children>
       <item name="ground_window 1" enabled="true">
         <transform>
