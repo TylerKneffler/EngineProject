@@ -54,7 +54,7 @@ and lets the far rings stay coarse.
   by the placement matrix in Object.hlsl; a cofactor transform would fix it). Regression test:
   `.local/tests/PlacementStretchTests.cpp` (25 checks).
 - Streaming: the Buildings layer sits on a plain scene object, so all 76k placements load at start (1.9 s
-  to scene start). Moving it onto TerrainManager cells comes with stage 2.
+  to scene start). Moving it onto TerrainManager cells is stage 4 (the ground is a TerrainManager since stage 2).
 - Collision (done 2026-11-30): the box prefabs carry a box collider and a static body. The Buildings layer
   streams them (`TerrainObjectLayer::colliderCellSize` 128 m, `colliderCellRadius` 1, both in the
   inspector): while playing, the placements in the game camera's 128 m square and the eight around it have
@@ -109,8 +109,32 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   South, 5th Ave, 42nd St; 3.9 km, closed, eye 1.7 m (average eye height), at least 8.9 m from any
   footprint). Its PathCamera
   takes over the view on Play at 12 m/s; `GameBackendCapture --route "Midtown loop"` drives it.
-- [ ] **2. Ground:** terrain from the 1 ft DEM resampled to the 4 m terrain grid; building bases at their
-  `ground_elevation`; river bed and seawalls; decide map growth or rotation (see distances).
+- [x] **2. Ground (2026-11-30):** `tools/city_ground.py` (run before `build_city_blockout.py`).
+  - Frame: the world is turned 28.9 deg so +z runs up the avenues and +x across them (user's choice over growing
+    the map); everything goes through `city_ground.local()`. Terrain: 128 m cells (32 x 4 m), cells -89..89 on
+    both axes (22.9 km square), heights in NAVD88 m (the DEM's and the footprints' datum), water plane at 0.
+  - Heights from the USGS 3DEP ImageServer (public domain; user's choice over the NYC 1 ft LiDAR DEM): 4 m over
+    the island band (|x| <= 4.8 km: the island, both rivers, the facing shores), 16 m over the rest; 113 MB
+    cached in `.local/city/dem2`. Tiles are sampled by the extent the service returns (it widens a requested one
+    to keep pixels square: tiles were misregistered by up to 55 m before); the build refuses to write if tile
+    edges step more than the terrain does (now 0.09 against 0.06 m median).
+  - River bed: low ground joined to the map edge is water; the bed drops 3 m at the shore and deepens 0.12 m per
+    m to 15 m (the DEM has no bathymetry). Water 16.4% of the map; land up to 121 m.
+  - Writes `City/Manhattan/Terrain/world.heights` (version 3, full resolution everywhere: 75 MiB) and
+    `world.paint` (gravel ground, sand river bed: 2 MiB), both in Git LFS. The scene's flat island mesh is
+    replaced by a TerrainManager ("Manhattan terrain", the landscape's settings without its object layers).
+  - Buildings stand on the lowest ground along their footprint (0.3 m below it), roofs at the surveyed ground
+    elevation plus roof height; the 105 on piers stop 1 m below the water. Viewpoints and the Midtown loop are
+    heights above the ground there. Counts unchanged (45,033 buildings, 76,252 boxes, 90 special).
+  - Checked: captures of the four viewpoints (`.local/city/cap/*`).
+- [ ] **2a. Ground follow-ups:**
+  - Far tiles appear only once every wanted tile is built (`TerrainManagerFarVolume`: 507 from the Uptown
+    aerial, 4 at a time, about 27 a second), so the distant ground pops in 20-50 s after start, in the landscape
+    too; nothing caches them on disk (the old `.fartile` cache is gone). Captures need `--max-fps 60 --warmup
+    3000`, or frames at 3 ms finish warm-up before any far tile shows.
+  - Real bathymetry (NOAA) for the rivers and harbor; seawalls are a 4 m slope, not a vertical bulkhead.
+  - Small structures in the footprint data stand in the street at Times Square (kiosks, subway entrances):
+    filter or keep them in stage 3. Hudson Yards' open rail yard reads as a -27 m pit.
 - [ ] **3. Streets and parks (terrain from map data):** needs stage 2 (the island is a flat mesh today, not
   a terrain). A bake writes ordinary terrain data (trails, paint, placements), editable by hand afterwards;
   no runtime generation. See "Ground paint from map data" and "Roads, curbs and markings" below.
