@@ -112,9 +112,12 @@ module placements), the reference for the engine-side one.
    the edge; the ground floor gets one entrance bay (kit rule: centre for tenements, one side for row houses),
    shops on commercial lots, windows otherwise; middle floors repeat, the top floor and crown close it; roof props
    by seed. The result is a list of module placements.
-2. **By hand (now):** in the road test scene a sample building is an object per module under a building object:
-   select a module and move it, swap its mesh for another of the kit's, delete or duplicate it. Workable for a
-   few hero buildings, not for a city.
+2. **By hand (now):** the generator writes each building as a prefab (`Assets/Buildings/Prefabs/<Kit>/`, an
+   object per module under the building's root) and scenes place instances of it. Open a prefab in the editor
+   to move a module, swap its mesh for another of the kit's, delete or duplicate it; every placed instance
+   follows. Re-running the generator keeps a prefab edited by hand (it compares the file with the hash in
+   `Prefabs/generated.json`) and only rewrites the ones it still owns. A fixed prefab fits one frontage and is
+   an object per module, so this suits templates and hero buildings, not 45,000 lots; for those see 3.
 3. **By hand (tooling to build):**
    - A `BuildingAssembly` component (like `Road`): kit, footprint (drawn, or the record's), floors, seed and
      per-bay overrides, assembled live and drawn instanced; saved as those settings, so undo, save and reload

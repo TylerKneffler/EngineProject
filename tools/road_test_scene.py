@@ -31,13 +31,15 @@ Roads (Road components; lanes as RoadProfile.h writes them):
                 to CITY_AT (their lanes, end lanes and wear as in the city);
                 skipped when the city scene is missing
 
-Usage: python tools/road_test_scene.py
+Usage: python tools/road_test_scene.py [--force-buildings]
+  (Kit row's building prefabs edited by hand are kept unless --force-buildings)
 Captures: GameBackendCapture --scene Engine/Core/Assets/Scenes/Roads/road_test.scene --viewpoint "Crossroads view"
 """
 
 import hashlib
 import math
 import struct
+import sys
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
@@ -291,9 +293,9 @@ def mesh_item(name, mesh, material, position, yaw, scale):
     return item
 
 
-def kit_row_items():
-    """Kit row's buildings: an object per building (at its front's left end, turned to
-    face the street) holding an object per module, all ordinary editable objects."""
+def kit_row_items(force=False):
+    """Kit row's buildings: each a prefab (building_kit.write_building_prefab, kept
+    when edited by hand) placed at its front's left end, turned to face the street."""
     kits, props = building_kit.write_kits()
     group = ET.Element("item", name="Kit row buildings", enabled="true")
     group.append(transform((0, 0, 0)))
@@ -304,13 +306,14 @@ def kit_row_items():
         kit = kits[folder]
         # Facing south (yaw pi): the building's +x runs west, so its origin is the east end.
         origin = (x + width, float(ground(x, KIT_ROW_FRONT)), KIT_ROW_FRONT)
-        building = ET.SubElement(children, "item", name=f"{kit['name']} {index + 1}", enabled="true")
+        name = f"{folder}_{round(width / kit['bay'])}bays_{floors}floors" + (
+            f"_{ground_role.split('.')[1]}" if ground_role else "") + f"_s{seed}"
+        prefab, status = building_kit.write_building_prefab(folder, name, kit, props, width, depth, floors,
+                                                            seed, ground_role, force)
+        if status == "kept":
+            print(f"kept {prefab}: edited by hand (--force rewrites it)")
+        building = ET.SubElement(children, "item", prefab=prefab, enabled="true")
         building.append(transform(origin, (0, math.pi, 0)))
-        ET.SubElement(building, "components")
-        parts = ET.SubElement(building, "children")
-        for k, (mesh, position, yaw, scale) in enumerate(
-                building_kit.assemble(kit, props, width, depth, floors, seed, ground_role)):
-            parts.append(mesh_item(f"{Path(mesh).stem} {k + 1}", mesh, kit["material"], position, yaw, scale))
         x += width
     return group
 
@@ -391,7 +394,7 @@ def main():
             "TerrainTrail.carveDepth": "0.03", "TerrainTrail.layer": str(layer),
             "TerrainTrail.crossableLayers": str(sum(1 << l for l in (CONCRETE, GRASS, SOIL))),
             "TerrainTrail.sampleSpacing": "1", "TerrainTrail.simplifyTolerance": "0.03"}, "1"))
-    objects.append(kit_row_items())
+    objects.append(kit_row_items(force="--force-buildings" in sys.argv))
     views = ET.SubElement(objects, "item", name="Views", enabled="true")
     views.append(transform((0, 0, 0)))
     ET.SubElement(views, "components")

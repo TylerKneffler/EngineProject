@@ -5,6 +5,14 @@ Writes the generated kits under Engine/Core/Assets/Buildings:
   Kits/<Kit>/kit.json                    the kit: grid, roles -> modules, entrance rule
   Kits/<Kit>/Modules/<role>.mesh         its modules
   Props/Roof/<prop>.mesh                 roof props shared by the kits
+  Prefabs/<Kit>/<building>.prefab        assembled buildings (write_building_prefab), placed
+                                         repeatedly and edited by hand in the editor
+  Prefabs/generated.json                 what this script last wrote to each prefab (hashes)
+
+Hand edits are kept: a prefab whose file no longer matches what this script last
+wrote there was edited in the editor, and the script leaves it alone (reports
+it; --force rewrites it). Unedited prefabs are rewritten, so kit changes reach
+them.
 
 Module frame: x across the facade from 0 to the kit's bay width, y up from the
 floor line, z out of the wall (facade plane z = 0, wall body to -WALL). Pivot at
@@ -18,9 +26,12 @@ front, y up, z out of the front; the building runs back to z = -depth).
 Usage: python tools/building_kit.py   (also called by road_test_scene.py)
 """
 
+import argparse
+import hashlib
 import json
 import math
 import random
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +42,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Engine" / "Core" / "Assets"
 BUILDINGS = ASSETS / "Buildings"
 MATERIAL = BUILDINGS / "Materials" / "kit_vertex.material"
+PREFABS = BUILDINGS / "Prefabs"
+MANIFEST = PREFABS / "generated.json"
+NS = "urn:engine-components"
 WALL = 0.35        # m: wall body behind the facade plane
 
 # Colours (vertex colours on a white material).
@@ -502,7 +516,72 @@ def assemble(kit, props, width, depth, floors, seed, ground=None):
     return out
 
 
+# --- prefabs --------------------------------------------------------------------------
+
+def _vec(values):
+    return " ".join(f"{v:.9g}" for v in values)
+
+
+def _transform(parent, position=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1)):
+    t = ET.SubElement(parent, "transform")
+    for tag, value in (("position", position), ("rotation", rotation), ("scale", scale)):
+        ET.SubElement(t, f"Transform.{tag}", _arrayEncoding="spaceSeparatedNumbers").text = _vec(value)
+
+
+def building_prefab_text(name, kit, placements):
+    """A building prefab: a root object (the building's frame: x along the front, +z
+    out of it) holding an object per module."""
+    ET.register_namespace("components", NS)
+    root = ET.Element("Prefab", {"version": "1", "type": "prefab"})
+    building = ET.SubElement(root, "object", name=name, enabled="true")
+    ET.SubElement(building, "components")
+    children = ET.SubElement(building, "children")
+    for k, (mesh, position, yaw, scale) in enumerate(placements):
+        item = ET.SubElement(children, "item", name=f"{Path(mesh).stem} {k + 1}", enabled="true")
+        _transform(item, position, (0, yaw, 0), scale)
+        comps = ET.SubElement(item, "components")
+        ET.SubElement(comps, f"{{{NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
+        ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": kit["material"]})
+        ET.SubElement(item, "children")
+    _transform(building)
+    ET.indent(root, "  ")
+    return "<?xml version='1.0' encoding='utf-8'?>\n" + ET.tostring(root, encoding="unicode") + "\n"
+
+
+def _hash(text):
+    return hashlib.sha1(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def write_building_prefab(folder, name, kit, props, width, depth, floors, seed, ground=None, force=False):
+    """Writes (or keeps) Prefabs/<folder>/<name>.prefab; returns (asset path, status):
+    status "written", "unchanged" or "kept" (edited by hand since this script wrote it)."""
+    path = PREFABS / folder / f"{name}.prefab"
+    text = building_prefab_text(name.replace("_", " "), kit,
+                                assemble(kit, props, width, depth, floors, seed, ground))
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
+    key = path.relative_to(PREFABS).as_posix()
+    status = "written"
+    if path.exists():
+        current = _hash(path.read_text(encoding="utf-8"))
+        if current == _hash(text):
+            status = "unchanged"
+        elif not force and key in manifest and current != manifest[key]:
+            return wa.asset_path(path), "kept"
+        elif not force and key not in manifest:
+            return wa.asset_path(path), "kept"      # not ours: never overwrite
+    if status == "written":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+    manifest[key] = _hash(text)
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    MANIFEST.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return wa.asset_path(path), status
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--force", action="store_true", help="rewrite building prefabs edited by hand")
+    parser.parse_args()
     kits, props = write_kits()
     for name, kit in kits.items():
         print(f"{name}: {len(kit['modules'])} modules, bay {kit['bay']} m")
