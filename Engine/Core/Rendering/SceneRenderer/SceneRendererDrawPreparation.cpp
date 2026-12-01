@@ -542,8 +542,14 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
     for (uint32_t slot = 0; slot < 6; ++slot)
         draw.textures[slot] = nullptr;
     // Masks: w albedo, x normal, y roughness or AO, z height blend. Slices a
-    // layer lacks hold neutral values, so the masks only skip fetches.
-    for (size_t layer = 0; layer < std::min<size_t>(materials.size(), 6); ++layer)
+    // layer lacks hold neutral values, so the masks only skip fetches. Up to
+    // the shader's layer count (the inspector refuses more:
+    // TerrainManager::PaintLayerLimitReason).
+    constexpr size_t maxLayers = Engine::Components::TerrainLayerArrays::MaxLayers;
+    static_assert(sizeof(objectData.terrainLayerParams) / sizeof(objectData.terrainLayerParams[0]) == maxLayers &&
+        sizeof(objectData.terrainMacroColors) / sizeof(objectData.terrainMacroColors[0]) >= maxLayers,
+        "the object record's per-layer data must cover the terrain layers");
+    for (size_t layer = 0; layer < std::min<size_t>(materials.size(), maxLayers); ++layer)
     {
         const auto* material = materials[layer].get();
         const uint32_t bit = 1u << layer;
