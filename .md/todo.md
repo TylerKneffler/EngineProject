@@ -62,11 +62,23 @@ about 900 m), but world.paint and world.objects cover 189 x 189 cells.
       Vista and MeadowSlope; differences are expected and go to the user for a look check.
 
 ### 3. Placement clustering (so bushes need no bake tool)
-- [ ] BrushPlacement `clusterSize` (m), `clusterCoverage` (0..1) and `clusterSeed`: placements only where a
+- [x] BrushPlacement `clusterSize` (m), `clusterCoverage` (0..1) and `clusterSeed`: placements only where a
       cluster noise is above the coverage threshold. This is what LandscapeBushBake does (Rate .08, ClusterSize
       16, Coverage .25, Margin .8). Shown in the brush inspector, saved in `.brush`.
+      (2026-11-30: `BrushPlacement::ClusterWeight` is GrassField's bush cluster noise and threshold, as the bake
+      used it, over the target's X/Z; plus `clusterScatter`, the share kept between clusters (the bake's .08
+      floor). Coverage 0 leaves only the scatter, 1 places exactly as unclustered. Applies to Place strokes and
+      region placement (`PlaceOverArea`), not to erasing. Written to `.brush` only when clusterSize > 0. Brush
+      inspector Placement section: Cluster size, Cluster coverage, Between clusters, Cluster seed. Tests:
+      TerrainEditingTools `TestPlacementClusters`. Not ported: the bake's Margin .8 (it kept bushes off cell
+      edges of its per-cell loop; brushes place across cells) and its 70 % favoured species per 16 m cluster
+      cell. The inspector fields are unchecked by hand in the editor.)
 - [ ] `Meadow bushes (place).brush` uses it. Re-place the "Landscape bushes" layer with step 2, then delete
-      .local/tests/LandscapeBushBake.cpp.
+      .local/tests/LandscapeBushBake.cpp. (2026-11-30: the brush now has the bake's settings: scan_bush and
+      scan_bush_tall meshes at 0.75-1.25, density .08, clusters 16 m / .25 / scatter .08 / seed 18731, on grass
+      and forest soil (>= .5), slope <= 56 deg (normal.y >= .55), 2.9 m off trails (the bake's trail share
+      > .45), aligned to the ground, sunk .05 m, min spacing 1 m. Re-placing the layer and deleting the bake
+      wait for step 2's map-wide apply.)
 
 ### 4. Object layer settings: full editor, GrassField included
 The Objects tool's "Layer..." popup (SceneView.cpp ~986) shows only 5 distances. `Settings::From` doesn't copy
@@ -123,10 +135,20 @@ child objects moved one at a time with the gizmo.
 ### 9. Stop the Python builder from overwriting the scene
 `write_scene` in build_landscape_demo.py rebuilds the scene and drops hand-added objects (path cameras,
 Performance overlay, anything new) and every TerrainManager setting not in its list.
-- [ ] Remove `write_scene`, `add_landscape_viewpoints` and `add_flight_route` from the builder's default run
+- [x] Remove `write_scene`, `add_landscape_viewpoints` and `add_flight_route` from the builder's default run
       (heights come from the editor generator now). Keep viewpoint and route finders only as opt-in helpers that
       edit named objects in place and never remove others.
-- [ ] Python heights path: retire it in favour of `LandscapeGenerate` (CLI), or document it as reference only.
+      (2026-11-30: `write_scene` (and its atmosphere/water/manager writing) is deleted; with no option the
+      builder prints its help. `--viewpoints` and `--flight-route [--clearance m]` run the finders.
+      `add_landscape_viewpoints.update_scene_items` edits the scene text in place: a found object gets only its
+      position, camera target or route points; its other settings stay; missing ones are added after Vista
+      (routes after FieldWalk); no other object is touched, re-marked static or removed (the walk camera is no
+      longer deleted). Checked on the scene text in memory: only the named objects' lines change.)
+- [x] Python heights path: retire it in favour of `LandscapeGenerate` (CLI), or document it as reference only.
+      (2026-11-30: retired the write: the script no longer writes world.heights or deletes sculpt edits
+      (`write_archive`, `remove_stale_edits` removed). The pipeline stays as the reference for
+      LandscapeGenerator.cpp, runnable with `--preview <png>` (in memory, PNGs only). The docstring and help
+      point to LandscapeGenerate / Tools > Terrain generator.)
 
 ## City scene: post-apocalyptic Manhattan (branch `city-scene`)
 
