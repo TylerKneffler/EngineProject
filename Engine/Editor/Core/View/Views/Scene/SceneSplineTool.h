@@ -2,8 +2,10 @@
 
 #include "Core/Scene/Scene.h"
 #include <glm/glm.hpp>
+#include "SceneRoadTool.h"
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 class SplinePath;
 namespace Engine::Core { class Object; }
@@ -21,6 +23,8 @@ struct EditorUiViewportInput;
 // selected point. Points sit SplinePath::groundOffset above the ground.
 // A road's (SceneRoadTool.h) first and last points snap to another road's
 // end or centre line, so roads join; a ring shows where a click would snap.
+// Dragging a road's point carries the other roads' ends joined to it: those
+// on the point move with it, those ending on the road (T) follow its curve.
 // Every edit is reported as a scene edit (one undo step per click or drag).
 class SceneSplineTool
 {
@@ -71,6 +75,9 @@ private:
 
     bool m_enabled = false;
     Engine::Scene::Scene::ObjectId m_dragPoint = 0;
+    // Other roads' ends moving with the dragged point (RoadTool::FindAttachments).
+    std::vector<RoadTool::Attachment> m_attachments;
+    std::vector<const Engine::Core::Object*> m_attachedRoads;
     // Ground revision each followed path last saw.
     std::unordered_map<const SplinePath*, uint64_t> m_groundRevisions;
 };

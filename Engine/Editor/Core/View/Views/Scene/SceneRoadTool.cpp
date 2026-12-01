@@ -53,13 +53,15 @@ bool IsRoad(const SplinePath& path)
     return path.Owner && path.Owner->GetComponent<Road>();
 }
 
-bool SnapEnd(Engine::Scene::Scene& scene, const SplinePath& path, glm::dvec3& position)
+bool SnapEnd(Engine::Scene::Scene& scene, const SplinePath& path, glm::dvec3& position,
+    const std::vector<const Engine::Core::Object*>* ignore)
 {
     double bestEnd = std::numeric_limits<double>::infinity(), bestLine = bestEnd;
     glm::dvec3 end{}, line{};
     for (Road* road : scene.GetComponents<Road>())
     {
         if (!road || !road->Owner || road->Owner == path.Owner || !road->Owner->IsEnabledInHierarchy()) continue;
+        if (ignore && std::find(ignore->begin(), ignore->end(), road->Owner) != ignore->end()) continue;
         const auto* other = road->Owner->GetComponent<SplinePath>();
         if (!other) continue;
         const auto points = other->GetControlPointObjects();
@@ -95,5 +97,71 @@ bool SnapEnd(Engine::Scene::Scene& scene, const SplinePath& path, glm::dvec3& po
     if (bestEnd < std::numeric_limits<double>::infinity()) { position = end; return true; }
     if (bestLine < std::numeric_limits<double>::infinity()) { position = line; return true; }
     return false;
+}
+
+std::vector<Attachment> FindAttachments(Engine::Scene::Scene& scene, const SplinePath& path,
+    const Engine::Core::Object& dragged)
+{
+    // Snapped ends copy the target's position (an end) or lie on the
+    // sampled curve SnapEnd used (a T): a few centimetres covers both.
+    constexpr double OnPoint = .05, OnCurve = .1;
+    std::vector<Attachment> attachments;
+    const auto points = path.GetControlPointObjects();
+    if (points.size() < 2) return attachments;
+    const glm::dvec3 at = dragged.transform.GetWorldPositionD();
+    const auto curve = path.SampleCurve(std::min<size_t>(points.size() * 16u, 4096u));
+    std::vector<double> arc(curve.size(), 0.0);
+    for (size_t i = 1; i < curve.size(); ++i)
+        arc[i] = arc[i - 1] + DistanceXZ(glm::dvec3(curve[i - 1]), glm::dvec3(curve[i]));
+    const double length = curve.empty() ? 0.0 : arc.back();
+    for (Road* road : scene.GetComponents<Road>())
+    {
+        if (!road || !road->Owner || road->Owner == path.Owner) continue;
+        const auto* other = road->Owner->GetComponent<SplinePath>();
+        if (!other) continue;
+        const auto otherPoints = other->GetControlPointObjects();
+        if (otherPoints.size() < 2) continue;
+        for (auto* end : {otherPoints.front(), otherPoints.back()})
+        {
+            const glm::dvec3 p = end->transform.GetWorldPositionD();
+            Attachment attachment;
+            attachment.point = scene.GetObjectId(end);
+            attachment.road = road->Owner;
+            if (DistanceXZ(p, at) < OnPoint)
+            {
+                attachments.push_back(attachment);
+                continue;
+            }
+            double best = OnCurve, along = -1.0;
+            for (size_t i = 1; i < curve.size(); ++i)
+            {
+                const glm::dvec3 a(curve[i - 1]), b(curve[i]);
+                const glm::dvec3 q = NearestOnSegment(p, a, b);
+                const double distance = DistanceXZ(p, q);
+                if (distance < best) { best = distance; along = arc[i - 1] + DistanceXZ(a, q); }
+            }
+            if (along >= 0.0 && length > 0.0)
+            {
+                attachment.onCurve = true;
+                attachment.along = static_cast<float>(along / length);
+                attachments.push_back(attachment);
+            }
+        }
+    }
+    return attachments;
+}
+
+void MoveAttachments(Engine::Scene::Scene& scene, const SplinePath& path,
+    const std::vector<Attachment>& attachments, const glm::dvec3& position)
+{
+    for (const auto& attachment : attachments)
+    {
+        auto* point = scene.FindObjectById(attachment.point);
+        if (!point) continue;
+        const glm::dvec3 target = attachment.onCurve
+            ? glm::dvec3(path.EvaluatePosition(attachment.along)) : position;
+        if (glm::length(target - point->transform.GetWorldPositionD()) > 1e-5)
+            SplinePath::SetPointWorldPosition(*point, target);
+    }
 }
 }
