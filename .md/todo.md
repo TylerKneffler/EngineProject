@@ -190,8 +190,16 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   - Distant terrain on (`TerrainManager` far quadtree): loaded cells are collision-only and the quadtree
     draws them, so detail does not show there yet. Needs the hand-over to let a cell with detail near the
     camera draw its own chunks (the quadtree already leaves out a cell whose volume shows).
-  - Meshing cost: a 4x chunk walks ~2 million fine cells (0.8-1.6 s on a worker, measured on a chunk with
-    a 16 m wall); only the shell near the surface needs visiting. Fine for walking, slow for driving.
+  - [x] Meshing cost (2026-11-30, branch `city-10c-grass-detail`): a 4x chunk walked ~2 million fine cells
+    (0.8-1.6 s on a worker, measured on a chunk with a 16 m wall). Now only the shell near the surface is
+    visited (`SurfaceNetsSeams::shellOnly`, on for detail chunks): the fine samples are sorted into 4^3
+    bricks (all rock, all air, mixed) and each 4^3 group of cells is skipped when every sample it can read
+    lies in bricks of one kind (its corners; near a face toward a coarser block, that block's cell and the
+    lattice it interpolates: 2c + stride samples around, c the coarsest stride there). The mesh is the full
+    walk's bit for bit, seams included. `.local/tests/VolumeDetailTests.cpp` (128 m cell, 16 m wall turned 25 degrees and a mound, at
+    detail 4, single thread, Release): level-0 neighbours 506 -> 110 ms (fill 30 + mesh 475 -> 79 ms),
+    mixed neighbours (levels 1-2, a detail and a missing one) 591 -> 158 ms, 2x chunks 82 -> 30 ms; same
+    triangles and vertices in every case. The fill (30-70 ms) is now a third to a half of what is left.
   - Resolution: 4x under a TerrainManager (2 m samples) is 0.5 m, still too coarse for a 15 cm curb
     (curbs stay box placements, stage 3). An 8x option would reach 0.25 m at ~8x the cost.
   - A standalone cell's outer ring of chunks is held at the distant level (`BordersDistant`), so detail
@@ -228,7 +236,22 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
      erases them with Shift; a generator places them for every street from the NYC centrelines (roadbed
      width from `streetwidth`), named `generate_*.py` for the editor's generator runner. Terrain trails
      along the same centrelines keep grass and placements off and shade worn edges.
-  6. **Grass and paint:** grass and placements keep off stamp footprints (overgrowth allowed back on purpose).
+  6. [x] **Grass and paint:** grass and placements keep off stamp footprints (overgrowth allowed back on purpose).
+     Done 2026-11-30 (branch `city-10c-grass-detail`): `TerrainStampFootprints` (TerrainMeshStamp.h) is the
+     ground under each stitched stamp seen from above (its border, `TerrainStampCut::inner`, in its height
+     range, bin grid); `TerrainManager::GetStampFootprints(cell)` / `StampFootprintsAt` build it per cell
+     from its and its neighbours' edits, cached until volume edits change. The band does not count: it is
+     terrain ramping up to the stamp, shaded as ground, and plants up to the kerb read as the pavement's
+     edge. GrassField: procedural tiles and GPU blades keep off (`growOnStamps`, Grass | Tiles, default off;
+     tiles and blades rebuild when the stamps change). Place brushes (stroke and region) keep off
+     (`.brush` Placement `onStamps`, "Place on stamps" in the brush inspector; written only when set).
+     Existing placements under a new stamp are removed (`TerrainManager::ClearStampFootprint`, run by
+     `AddVolumeEdit` with followObjects, as the Mesh stamp tool adds them): they were placed for the ground
+     the stamp now covers and would stand in its mesh; hiding them would need a per-placement flag to tell
+     them from overgrowth placed on purpose; undo brings them back with the scene. The editor's single
+     prefab Scatter tool still places where it is clicked. Test: TerrainEditingTools `TestStampsKeepPlantsOff`.
+     Not tried in the editor by hand yet; blades sample the footprint on their 1 m paint grid, so up to
+     ~0.5 m of thinning blades can reach past a border.
   - [x] **Merged mesh stamps (2026-11-30): steps 1 and 3, most of 4, the brush part of 5.**
     `TerrainVolumeEdit::stitch` / `band` / `materialPath` (`.volumeedit` `stitch B material "path"`, scene
     JSON entries 14-15); `TerrainMeshStamp.h/.cpp`: border from the mesh's largest open-edge loop (a closed
@@ -249,14 +272,14 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   - [ ] Not yet: placements as a terrain object layer with streaming (step 2: stamps are volume edits, so each
     is one object); modular pieces joined by a true outline union (crossing pieces are patched, not exact);
     stamps under the distant quadtree (with distant terrain on, the cell's chunks are collision-only, so
-    stamps draw over uncut ground there); the stroke-laid Road brush and street generator (5); grass and
-    placements off footprints (6, grass grows under an open-mesh road); the footprint cuts everything within
+    stamps draw over uncut ground there); the stroke-laid Road brush and street generator (5); the
+    footprint cuts everything within
     a few metres of the stamp's height, walls included (a piece's band reaching a cliff foot cuts a hole).
     Editor round trip (place, undo, save, reload) not yet tried by hand.
   Limits: footprints are outlines seen from above, so only stamps without overhangs stitch (roads, slabs,
   plazas, rail beds); cliffs and overhangs stay volume edits.
-  Still needed from 10b for the rest of the terrain near the player: faster detail meshing (only cells near
-  the surface; driving needs ~0.5 s a chunk), the distant-terrain hand-over, and simplifying detail chunks
+  Still needed from 10b for the rest of the terrain near the player: faster detail meshing (done: ~0.1-0.16 s
+  a 4x chunk on one thread, see 10b), the distant-terrain hand-over, and simplifying detail chunks
   (error-limited edge collapse, chunk-face vertices fixed) so flat detail ground also stays low in triangles.
 - [ ] **11. Landmarks:** hand-modelled hero buildings for the top 20-50 icons (Empire State, Chrysler,
   Flatiron, One WTC, Grand Central and the like), using LOD2 roofs and LiDAR; the other landmark lots use

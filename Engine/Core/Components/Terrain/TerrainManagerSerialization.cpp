@@ -573,6 +573,7 @@ void TerrainManager::Deserialize(const JsonValue& value)
     if (sameGeneration && value.Has("volumeEdits"))
     {
         m_volumeEdits.clear();
+        m_stampFootprints.clear();
         std::map<Cell, std::vector<TerrainVolumeEdit>> scene;
         const auto& cells = value["volumeEdits"];
         for (size_t i = 0; i < cells.ArraySize(); ++i)
