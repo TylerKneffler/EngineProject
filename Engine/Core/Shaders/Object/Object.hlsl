@@ -1765,6 +1765,8 @@ struct TerrainTrailHit
     uint layer;      // paint layer the track shows
     uint crossable;  // layers it may run over (bit mask)
     float3 farColor; // its colour on far tiles
+    uint segmentTexel; // the winning segment's first texel (TerrainTrailRoadPaint)
+    float2 position;   // the sample point in the network's space
 };
 
 float4 TerrainTrailTexel(uint index, uint width)
@@ -1777,6 +1779,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
 {
     TerrainTrailHit hit;
     hit.share = 0.0; hit.layer = 0u; hit.crossable = 0u; hit.farColor = 0.0;
+    hit.segmentTexel = 0u; hit.position = 0.0;
     const uint4 keys = objectData.terrainTrailKeys;
     [branch] if (keys.w == 0u) return hit;
     const float4 grid = objectData.terrainTrailGrid;
@@ -1791,11 +1794,11 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
     const uint last = lane < 3u ? uint(starts[lane + 1u])
         : uint(TerrainTrailTexel((binIndex >> 2u) + 1u, keys.w).x);
     const float spread = clamp(footprint, 0.0, 16.0);
-    float bestTrack = 0.0;
+    float bestTrack = 0.0, bestMetres = 1e30;
     [loop] for (uint entry = first; entry < min(last, first + 48u); ++entry)
     {
         const uint segment = uint(TerrainTrailTexel(keys.y + (entry >> 2u), keys.w)[entry & 3u]);
-        const uint texel = keys.z + segment * 3u;
+        const uint texel = keys.z + segment * 4u;
         const float4 ends = TerrainTrailTexel(texel, keys.w);
         const float2 ab = ends.zw - ends.xy;
         const float t = saturate(dot(position - ends.xy, ab) / max(dot(ab, ab), 1e-8));
@@ -1806,16 +1809,20 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
         const float track = (1.0 - smoothstep(core - 0.5 * spread, edge + 0.5 * spread, metres)) *
             (core + edge) / (core + edge + spread);
         const float share = track * shape.z;
-        [branch] if (share > hit.share || (share == hit.share && track > bestTrack))
+        [branch] if (share > hit.share || (share == hit.share && (track > bestTrack ||
+            (track == bestTrack && metres < bestMetres))))
         {
             bestTrack = track;
+            bestMetres = metres;
             hit.share = share;
             const uint packed = uint(shape.w);
             hit.layer = packed >> 6u;
             hit.crossable = packed & 63u;
             hit.farColor = TerrainTrailTexel(texel + 2u, keys.w).rgb;
+            hit.segmentTexel = texel;
         }
     }
+    hit.position = position;
     return hit;
 }
 
@@ -1831,6 +1838,112 @@ float CanopyValueNoise(float2 p)
         dot(cell + float2(0, 1), float2(127.1, 311.7)), dot(cell + float2(1, 1), float2(127.1, 311.7))))
         * 43758.5453);
     return lerp(lerp(corners.x, corners.y, t.x), lerp(corners.z, corners.w, t.x), t.y);
+}
+
+// Road paint (TerrainTrails.h TerrainRoadSurface; CPU twin TerrainRoadPaint,
+// keep in step): a road's markings in road space, across (+ right, looking
+// along the road) and along it from its first point. Lane lines morph from
+// their start to their end offsets and stop short of junction stations,
+// where crosswalk bars (along the road, repeated across it) lie past the
+// other road's curb and a stop line crosses the approaching lanes. Bands
+// thinner than a pixel widen and fade by the same share (no shimmer, no
+// vanishing lines far away); wear removes paint in value-noise patches.
+float RoadBand(float distance, float halfWidth, float footprint)
+{
+    const float spread = max(footprint, 1e-4);
+    const float effective = max(halfWidth, 0.5 * spread);
+    return saturate((effective - abs(distance)) / spread + 0.5) * (halfWidth / max(effective, 1e-5));
+}
+
+// Coverage of the bands [0, on] repeating every period.
+float RoadPeriodic(float position, float period, float on, float footprint)
+{
+    float d = position - floor(position / period) * period - 0.5 * on;
+    if (d > 0.5 * period) d -= period;
+    return RoadBand(d, 0.5 * on, footprint);
+}
+
+float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, float footprint, out float3 colour)
+{
+    colour = float3(0.62, 0.62, 0.6);
+    [branch] if (hit.segmentTexel == 0u || hit.share <= 0.0) return 0.0;
+    const uint width = objectData.terrainTrailKeys.w;
+    const float4 extra = TerrainTrailTexel(hit.segmentTexel + 3u, width);
+    const uint record = uint(extra.y);
+    [branch] if (record == 0u) return 0.0;
+    const float4 ends = TerrainTrailTexel(hit.segmentTexel, width);
+    const float2 ab = ends.zw - ends.xy;
+    const float segmentLength = max(length(ab), 1e-5);
+    const float2 direction = ab / segmentLength;
+    const float2 offset = hit.position - ends.xy;
+    const float along = extra.x + clamp(dot(offset, direction), 0.0, segmentLength);
+    const float across = direction.y * offset.x - direction.x * offset.y;
+
+    const float4 r0 = TerrainTrailTexel(record, width);       // length, lines, wear, flags
+    const float4 r1 = TerrainTrailTexel(record + 1u, width);  // half-widths, crosswalk offset, depth
+    const float4 r2 = TerrainTrailTexel(record + 2u, width);  // bar width, spacing, stop gap, stop width
+    const float4 forward = TerrainTrailTexel(record + 3u, width);
+    const float4 backward = TerrainTrailTexel(record + 4u, width);
+    const float4 r5 = TerrainTrailTexel(record + 5u, width);  // dash, gap
+    const uint flags = uint(r0.w);
+    const float u = saturate(along / max(r0.x, 1e-3));
+    const float halfWidth = lerp(r1.x, r1.y, u);
+    const float inside = RoadBand(across, halfWidth, footprint);
+    [branch] if (inside <= 0.0) return 0.0;
+
+    float paint = 0.0, clearOfLines = 0.0;
+    [unroll] for (uint k = 0u; k < 2u; ++k)
+    {
+        const uint stationTexel = uint(k == 0u ? extra.z : extra.w);
+        [branch] if (stationTexel == 0u) continue;
+        const float4 station = TerrainTrailTexel(stationTexel, width);
+        const float d = along - station.x;
+        if ((uint(station.z) & (d < 0.0 ? 1u : 2u)) == 0u) continue;
+        const float distance = abs(d);
+        const float crosswalk0 = station.y + r1.z, crosswalk1 = crosswalk0 + r1.w;
+        const float stop0 = crosswalk1 + r2.z, stop1 = stop0 + r2.w;
+        if (distance >= stop1 + footprint) continue;
+        if (distance < stop1) clearOfLines = 1.0;
+        [branch] if ((flags & 1u) != 0u)
+        {
+            const float margin = 0.3;
+            const float bars = RoadBand(distance - 0.5 * (crosswalk0 + crosswalk1), 0.5 * r1.w, footprint) *
+                RoadPeriodic(across + halfWidth - margin - 0.5 * (r2.y - r2.x), r2.y, r2.x, footprint) *
+                RoadBand(across, halfWidth - margin, footprint);
+            paint = max(paint, bars);
+        }
+        [branch] if ((flags & 2u) != 0u)
+        {
+            const float4 spans = d < 0.0 ? forward : backward;
+            const float2 span = lerp(spans.xy, spans.zw, u);
+            [branch] if (span.x <= span.y)
+                paint = max(paint, RoadBand(distance - 0.5 * (stop0 + stop1), 0.5 * r2.w, footprint) *
+                    RoadBand(across - 0.5 * (span.x + span.y), 0.5 * (span.y - span.x), footprint));
+        }
+    }
+    [branch] if (clearOfLines < 1.0)
+    {
+        const uint lines = min(uint(r0.y), 16u);
+        [loop] for (uint i = 0u; i < lines; ++i)
+        {
+            const float4 marking = TerrainTrailTexel(record + 6u + i, width);
+            float coverage = RoadBand(across - lerp(marking.x, marking.y, u), 0.5 * marking.z, footprint);
+            const uint kind = uint(marking.w);
+            [branch] if ((kind & 1u) != 0u && coverage > 0.0)
+                coverage *= RoadPeriodic(along, max(r5.x + r5.y, 0.01), r5.x, footprint);
+            [branch] if (coverage > paint)
+            {
+                paint = coverage;
+                colour = (kind & 2u) != 0u ? float3(0.6, 0.42, 0.06) : float3(0.62, 0.62, 0.6);
+            }
+        }
+    }
+    [branch] if (r0.z > 0.0 && paint > 0.0)
+    {
+        const float worn = CanopyValueNoise(hit.position * 1.3) * 0.6 + CanopyValueNoise(hit.position * 5.1 + 17.3) * 0.4;
+        paint *= smoothstep(r0.z - 0.1, r0.z + 0.1, worn);
+    }
+    return paint * inside * hit.share;
 }
 
 // Foliage colour variation (Material::foliageColorVariation, carried in
@@ -3968,6 +4081,8 @@ float4 ObjectSurfacePS(
         // as the CPU paint did at the vertices.
         float pathShare = 0.0;
         float3 pathFarColor = 0.0;
+        float roadPaint = 0.0;
+        float3 roadPaintColour = 0.0;
         [branch] if (!terrainVtUsed && objectData.terrainTrailKeys.w != 0u)
         {
             const float footprint = max(length(worldDx.xz), length(worldDy.xz)) / gradientScale;
@@ -3980,6 +4095,9 @@ float4 ObjectSurfacePS(
             }
             pathShare = total > 0.00001 ? trail.share * (crossable / total) : 0.0;
             pathFarColor = trail.farColor;
+            // Road markings (TerrainTrailRoadPaint), over the crossable ground.
+            roadPaint = TerrainTrailRoadPaint(objectData, trail, footprint, roadPaintColour) *
+                (total > 0.00001 ? crossable / total : 0.0);
             [branch] if (pathShare > 0.0)
             {
                 [unroll] for (uint layer = 0u; layer < 6u; ++layer)
@@ -4279,6 +4397,8 @@ float4 ObjectSurfacePS(
         if (!terrainVtUsed && uvChannels1.w > 0.0)
             base.rgb *= lerp(float3(1.0, 1.0, 1.0), TerrainLushTint(objectData, weights),
                 saturate(uvChannels1.w));
+        // Road markings over the road surface (after the weeds: paint stays paint).
+        if (roadPaint > 0.0) base.rgb = lerp(base.rgb, roadPaintColour, saturate(roadPaint));
         if (g_terrainVtDebugMiss) base.rgb = lerp(base.rgb, float3(0.0, 0.3, 1.0), 0.6);
         if (terrainVtDebugIneligible) base.rgb = lerp(base.rgb, float3(1.0, 1.0, 0.0), 0.6);
         // Virtual texture fill: the blended material ends here; ground cover
