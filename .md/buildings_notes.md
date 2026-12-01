@@ -118,7 +118,12 @@ module placements), the reference for the engine-side one.
    follows. Re-running the generator keeps a prefab edited by hand (it compares the file with the hash in
    `Prefabs/generated.json`) and only rewrites the ones it still owns. A fixed prefab fits one frontage and is
    an object per module, so this suits templates and hero buildings, not 45,000 lots; for those see 3.
-3. **By hand (tooling to build):**
+3. **Versions of one building (done 2026-12-01):** a `BuildingKit` component on the building's root lists
+   slots of interchangeable options (window bays, shopfronts, cornices, colour materials) and a choice per
+   slot, or "by placement" (from the position and a seed). One prefab placed many times then varies; the
+   options are shared meshes, so the versions still draw instanced. Choose or edit options in its inspector;
+   a placed copy's choices are prefab overrides.
+4. **By hand (tooling to build):**
    - A `BuildingAssembly` component (like `Road`): kit, footprint (drawn, or the record's), floors, seed and
      per-bay overrides, assembled live and drawn instanced; saved as those settings, so undo, save and reload
      round-trip and a rebuild keeps the overrides.

@@ -22,5 +22,35 @@
     "ground.entrance": "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance.mesh",
     "crown.cornice": "Assets/Buildings/Kits/CastIronLoft/Modules/crown_cornice.mesh"
   },
+  "options": {
+    "floor.window": [
+      {
+        "name": "Green sash",
+        "asset": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh"
+      },
+      {
+        "name": "Three lights",
+        "asset": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights.mesh"
+      }
+    ]
+  },
+  "colours": [
+    {
+      "name": "Original",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
+    },
+    {
+      "name": "Warm",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_warm.material"
+    },
+    {
+      "name": "Faded",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_faded.material"
+    },
+    {
+      "name": "Dark",
+      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_dark.material"
+    }
+  ],
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
 }
