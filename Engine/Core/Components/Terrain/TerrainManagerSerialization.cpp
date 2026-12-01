@@ -283,6 +283,10 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
                 .Set("preview", JsonValue::MakeArray().Push(JsonValue(layer.preview.x))
                     .Push(JsonValue(layer.preview.y)).Push(JsonValue(layer.preview.z))));
         out.Set("terrainLayers", std::move(layers));
+        // The paint files' layout after layer edits (undo snapshots; see
+        // TerrainManagerPaintLayers.cpp). None before the first edit.
+        if (m_paintLayoutRevision)
+            out.Set("paintLayoutRevision", JsonValue(std::to_string(m_paintLayoutRevision)));
     }
     out.Set("cellDataGeneration", JsonValue(CellDataGeneration()));
     out.Set("cells", std::move(cells))
@@ -293,6 +297,9 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
 
 void TerrainManager::Deserialize(const JsonValue& value)
 {
+    // A layer change still running was for the layers being replaced.
+    StopPaintLayerJob();
+    m_paintLayerReloadPending = false;
     for (auto& [cell, object] : m_streamedPrefabCells)
         if (Owner && Owner->GetScene()) Owner->GetScene()->RemoveObject(object);
     m_streamedPrefabCells.clear();
@@ -540,6 +547,14 @@ void TerrainManager::Deserialize(const JsonValue& value)
     const bool sameGeneration = listedGeneration == CellDataGeneration();
     if (sameGeneration && value.Has("objectFiles")) RestoreObjectFiles(value["objectFiles"]);
     if (sameGeneration && value.Has("foliageFiles")) RestoreFoliageFiles(value["foliageFiles"]);
+    // Paint layer edits: the archive and edits back to this scene's layout.
+    {
+        uint64_t layout = 0;
+        if (value.Has("paintLayoutRevision"))
+            try { layout = std::stoull(value["paintLayoutRevision"].AsString()); } catch (...) {}
+        if (sameGeneration) RestorePaintLayout(layout);
+        else m_paintLayoutRevision = layout;
+    }
     const auto& edits = value["editedCells"];
     for (size_t i = 0; i < edits.ArraySize(); ++i)
     {
@@ -657,7 +672,9 @@ void TerrainManager::PrepareGraphicsResources(IGraphicsProvider* provider)
 
 bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
-    bool changed = false;
+    // A finished paint layer change is installed here, so marking the scene
+    // edited records it as one undo step.
+    bool changed = FinishPaintLayerJob(false);
     const int previousX = cellsX, previousY = cellsY;
     const float previousWidth = cellWidth, previousDepth = cellDepth;
     const bool priorAsync = asyncStreaming;
@@ -838,8 +855,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         pathField("Paint archive", paintArchive, "The map's baked paint (world.paint), per vertex weights of the "
             "terrain layers; cells it lacks are all the default layer.");
         pathField("Cell cache", cacheDirectory, "Where built cells are cached (keyed by the archives and layers).");
-        for (size_t i = 0; i < terrainLayers.size(); ++i)
-            ui.ValueLabel(("Layer " + std::to_string(i)).c_str(), terrainLayers[i].material.c_str());
+        changed |= DrawPaintLayers(ui);
         // Beyond the loaded cells (TerrainManagerArchiveMap.cpp); the macro
         // map rebuilds when these change (its key covers them).
         changed |= ui.Checkbox("Far terrain from archive", &archiveFarTerrain);
