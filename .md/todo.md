@@ -82,13 +82,26 @@ the layer's components back, so a GrassField edited on a cell's layer object is 
 
 ### 5. Terrain paint layers editable
 The inspector shows `terrainLayers` as read-only labels (TerrainManagerSerialization.cpp ~803).
-- [ ] Edit a layer's material (asset field, accepts drag-and-drop) and preview colour; add, remove and reorder
-      layers.
-- [ ] Remove and reorder remap the paint archive, cell `.terrainedit` paint, brush layer references (by
+- [x] Edit a layer's material (asset field, accepts drag-and-drop) and preview colour; add, remove and reorder
+      layers. (2026-11-30: "Paint layers" in the TerrainManager inspector's "Terrain layout and baking"
+      (TerrainManagerPaintLayers.cpp): material picker, preview colour (cells rebuild when the drag ends),
+      Up / Down / Remove, Add layer (starts as the last layer's material), Default paint layer combo, progress
+      and Cancel while a change runs. Not yet exercised by hand in the editor.)
+- [x] Remove and reorder remap the paint archive, cell `.terrainedit` paint, brush layer references (by
       material name, already order-independent) and `defaultPaintLayer`. Add appends an empty weight plane.
       This needs a background job over the archive, with undo through an archive snapshot.
-- [ ] The renderer's layer slices (6 layers today: slice 0 = layers 0-3, slice 1 = layers 4-5 plus lushness)
+      (2026-11-30: `TerrainLayerRemap`, `TerrainPaintArchive::Remap` (8-bit planes per cell on workers,
+      written beside the archive, renamed over it; a cancel writes nothing) and `RemapEditFile`. Removed
+      weight goes to the layers mixed with it, else to the default. `volumeSteepLayer` follows too. Undo:
+      the scene records `paintLayoutRevision`; snapshots of the archive (hard link) and the edits are taken
+      around each change in a per-session temp folder and restored by Deserialize. Not remapped:
+      GrassField `proceduralLayerMask` (a layer bitmask) and authored cells' own layer lists. Tests:
+      TerrainEditingTools `TestPaintLayerRemap`, `TestPaintLayerEdits`.)
+- [x] The renderer's layer slices (6 layers today: slice 0 = layers 0-3, slice 1 = layers 4-5 plus lushness)
       allow up to the shader's maximum. A layer count over that is refused in the UI with the reason.
+      (2026-11-30: `TerrainManager::MaxPaintLayers` = `TerrainLayerArrays::MaxLayers` = 6, static_asserted
+      against the object record's per-layer arrays; draw preparation uses the constant; Add layer is
+      disabled at 6 with `PaintLayerLimitReason` shown.)
 
 ### 6. Generator features as editable settings
 Lake positions and radii, the start, the hills and the escarpment are constants in LandscapeGenerator.cpp
