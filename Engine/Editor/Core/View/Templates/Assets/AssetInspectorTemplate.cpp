@@ -454,6 +454,20 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 changed = ui.Checkbox("Align to surface", &place.alignToSurface) || changed;
                 changed = ui.Checkbox("Random yaw", &place.randomYaw) || changed;
                 changed = ui.DragFloat("Sink (m)", &place.sink, .01f, -100.f, 100.f) || changed;
+                changed = ui.DragFloat("Cluster size (m)", &place.clusterSize, .25f, 0.f, 10000.f) || changed;
+                if (ui.IsItemHovered())
+                    ui.Tooltip("Placements gather in patches about this wide (the same patches for every\n"
+                        "stroke with this seed). 0: no clusters, placed evenly.");
+                if (place.clusterSize > 0.f)
+                {
+                    changed = ui.SliderFloat("Cluster coverage", &place.clusterCoverage, 0.f, 1.f) || changed;
+                    if (ui.IsItemHovered())
+                        ui.Tooltip("Share of the ground inside clusters. 1: everywhere (no clusters).");
+                    changed = ui.SliderFloat("Between clusters", &place.clusterScatter, 0.f, 1.f) || changed;
+                    if (ui.IsItemHovered())
+                        ui.Tooltip("Share of the density still placed between clusters (stragglers).");
+                    changed = ui.InputUInt("Cluster seed", &place.clusterSeed) || changed;
+                }
                 for (size_t i = 0; i < place.assets.size(); ++i)
                 {
                     auto& asset = place.assets[i];
