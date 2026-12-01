@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 // Distant terrain as volume (todo.md "Terrain: volume-first conversion",
 // step 7): a quadtree of square nodes, 1 to 64 cells across, each meshed by
@@ -30,7 +31,10 @@
 // The density is the field's: seed heights (edited cells' heights, else the
 // height archive's full detail, else the 128 m corner grid for nodes that
 // coarse) and the volume edits of the cells a node reaches. Nodes join
-// their neighbours with a skirt under each edge. They are coloured with the
+// their neighbours without skirts: the quadtree is balanced 2:1 on sides and
+// corners, and each node is meshed with its neighbours' sizes (FarSeams), so
+// every edge between two nodes is meshed once, by the finer, from vertices
+// both compute alike (BuildFarVolumeNode). They are coloured with the
 // far palette (macro colour grid or height bands, rock on steep faces) and
 // carry the 128 m corner grid as their occluder (the CPU occlusion buffer).
 //
@@ -72,11 +76,13 @@ struct TerrainManager::FarVolumeJobInput
     std::shared_ptr<const std::map<Cell, std::vector<float>>> patches;
     std::shared_ptr<const FarTerrainPalette> palette;
     std::vector<TerrainVolumeEdit> edits;             // node space
-    // Per-vertex morph (todo.md "Unified terrain LOD", Phase 3): the
-    // distance at which the parent would split into this node and its
-    // siblings; at and past it the vertices lie on the parent's surface.
-    // 0: no morph (a top node, or the parent's error not known yet).
-    float morphDistance = 0.f;
+    std::vector<TerrainVolumeEdit> parentEdits;       // the parent's space (a coarser neighbour's samples)
+    // How the node joins its neighbours, and the per-vertex morph distances
+    // (todo.md "Unified terrain LOD", Phase 3): the distance at which a
+    // node's parent would split into it and its siblings; at and past it
+    // the vertices lie on the parent's surface. 0: no morph (a top node, or
+    // the parent's error not known yet).
+    FarSeams seams;
     // A near leaf: painted as its cell's chunks are.
     bool nearShaded = false;
     std::shared_ptr<const VolumeTerrain::Paint> paint;
@@ -107,50 +113,100 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         y = std::clamp(y + in.halfExtent, 0, side - 1);
         return (*in.grid)[static_cast<size_t>(y) * side + x];
     };
-    const auto height = FarHeights(in, spacing);
-
-    // The node and its eight neighbours' footprints as one input (the
-    // volume reads past the node's edges, its margin).
-    TerrainVolumeInput input;
-    input.cellsX = input.cellsY = NodeGrid;
-    input.cellWidth = input.cellDepth = spacing;
-    const auto fill = [&](int dx, int dz, std::vector<float>& heights) {
-        heights.resize(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
-        for (int row = 0; row <= NodeGrid; ++row)
-            for (int col = 0; col <= NodeGrid; ++col)
-                heights[static_cast<size_t>(row) * (NodeGrid + 1) + col] = height(
-                    originX + (dx * NodeGrid + col) * static_cast<double>(spacing),
-                    originZ + (dz * NodeGrid + row) * static_cast<double>(spacing));
+    // A node's volume: its footprint and its eight neighbours' as one input
+    // (the volume reads past the node's edges, its margin), at the node's
+    // spacing. Every node builds its own so, and any two of one size agree
+    // sample for sample where their lattices meet (the same heights, normals
+    // and quantization); the parent's, built the same way, is what a node
+    // twice this one's size beside it samples (its seams, below).
+    const auto buildVolume = [&](const FarVolumeKey& key, const std::vector<TerrainVolumeEdit>& edits) {
+        const float keySpacing = key.size * unitSpanX / NodeGrid;
+        const double keyX = static_cast<double>(key.x) * unitSpanX, keyZ = static_cast<double>(key.z) * unitSpanZ;
+        const auto height = FarHeights(in, keySpacing);
+        TerrainVolumeInput input;
+        input.cellsX = input.cellsY = NodeGrid;
+        input.cellWidth = input.cellDepth = keySpacing;
+        const auto fill = [&](int dx, int dz, std::vector<float>& heights) {
+            heights.resize(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
+            for (int row = 0; row <= NodeGrid; ++row)
+                for (int col = 0; col <= NodeGrid; ++col)
+                    heights[static_cast<size_t>(row) * (NodeGrid + 1) + col] = height(
+                        keyX + (dx * NodeGrid + col) * static_cast<double>(keySpacing),
+                        keyZ + (dz * NodeGrid + row) * static_cast<double>(keySpacing));
+        };
+        fill(0, 0, input.heights);
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dz) fill(dx, dz, input.neighbourHeights[static_cast<size_t>((dz + 1) * 3 + dx + 1)]);
+        input.edits = edits;
+        return BuildTerrainVolume(input, keySpacing, std::max(8.f, 2.f * keySpacing));
     };
-    fill(0, 0, input.heights);
-    for (int dz = -1; dz <= 1; ++dz)
-        for (int dx = -1; dx <= 1; ++dx)
-            if (dx || dz) fill(dx, dz, input.neighbourHeights[static_cast<size_t>((dz + 1) * 3 + dx + 1)]);
-    input.edits = in.edits;
-    const float band = std::max(8.f, 2.f * spacing);
-    const auto volume = BuildTerrainVolume(input, spacing, band);
+    const auto volume = buildVolume(in.key, in.edits);
     if (!volume) return result;
     std::vector<Mesh::Vertex> surface;
     std::vector<uint32_t> indices;
-    // Every side ends on the node's face (no neighbouring block), its border
-    // vertices placed from the face's own crossings: a loaded cell beside it
-    // meshes its border at this spacing and puts its vertices at the same
-    // points. Skirts under the edges cover joins to nodes of other sizes.
+    // Watertight (no skirts): the node is meshed with its neighbours' sizes
+    // (FarSeams, chosen with 2:1 balance on sides and corners), so every
+    // edge between two nodes is meshed once, by the finer of them (ties: the
+    // one with the higher coordinates), joining its vertices to the
+    // neighbour's, which it computes as the neighbour does: a node of its
+    // size from the same samples (its margin), a coarser one from the
+    // parent's volume, built the coarser node's way.
     SurfaceNetsSeams seams;
     seams.strides.fill(0);
     seams.strides[13] = 1;
     seams.alignment = volume->interiorFirst;
-    // Vertical, and long enough for a neighbour several sizes coarser on a
-    // steep mountain (its border can sit tens of metres off this one's).
-    // ENGINE_FAR_SKIRT=<scale> scales it, 0 none (crack measurements).
+    const auto blockIndex = [](int dx, int dz) { return size_t(9 + (dz + 1) * 3 + dx + 1); };
+    // ENGINE_FAR_SEAMS=0: every node on its own, open on all sides (A/B, the
+    // crack check's control; ENGINE_FAR_SKIRT=<scale> hangs skirts there).
+    static const bool joinNeighbours = [] {
+        const char* value = std::getenv("ENGINE_FAR_SEAMS");
+        return !(value && value[0] == '0'); }();
+    bool coarser = false;
+    for (int dz = -1; dz <= 1 && joinNeighbours; ++dz)
+        for (int dx = -1; dx <= 1; ++dx)
+        {
+            if (!dx && !dz) continue;
+            const uint8_t relation = in.seams.relation[size_t((dz + 1) * 3 + dx + 1)];
+            int& entry = seams.strides[blockIndex(dx, dz)];
+            if (relation == FarSeams::Finer) { entry = 1; seams.finer[blockIndex(dx, dz)] = true; }
+            else if (relation == FarSeams::Equal) entry = 1;
+            else if (relation == FarSeams::Coarser) { entry = 2; coarser = true; }
+        }
+    std::shared_ptr<TerrainVolume> parentVolume;
+    if (coarser && in.key.size < TopNodeUnits)
+    {
+        const int parentSize = in.key.size * 2;
+        const auto floorTo = [](int value, int step) {
+            return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
+        };
+        FarVolumeKey parent;
+        parent.x = floorTo(in.key.x, parentSize);
+        parent.z = floorTo(in.key.z, parentSize);
+        parent.size = parentSize;
+        parentVolume = buildVolume(parent, in.parentEdits);
+        if (parentVolume)
+        {
+            seams.coarser = parentVolume.get();
+            seams.coarserStride = 2;
+            seams.coarserShift = glm::vec3(static_cast<float>((parent.x - in.key.x) * double(unitSpanX)), 0.f,
+                static_cast<float>((parent.z - in.key.z) * double(unitSpanZ)));
+            const glm::vec3 zero = (parentVolume->origin + seams.coarserShift - volume->origin) / volume->spacing;
+            seams.coarserZero = glm::ivec3(glm::round(zero));
+        }
+    }
+    // Skirts only for A/B runs (ENGINE_FAR_SKIRT=<scale>; they hang under
+    // faces toward a missing node, which only the map's edge has).
     static const float skirtScale = [] {
         const char* value = std::getenv("ENGINE_FAR_SKIRT");
-        return value && value[0] ? std::max(0.f, static_cast<float>(std::atof(value))) : 1.f; }();
+        return value && value[0] ? std::max(0.f, static_cast<float>(std::atof(value))) : 0.f; }();
     seams.skirt = (8.f * spacing + 4.f) * skirtScale;
     seams.skirtVertical = true;
+    std::vector<SurfaceNetsSeams::VertexCell> vertexCells;
+    seams.vertexCells = &vertexCells;
     // The map (cells -h..h) ends at its outer edge: a node over it meshes only
     // its part inside (the choice splits nodes until the edge falls on their
-    // grid lines, fitsMap), open there with no skirt.
+    // grid lines, fitsMap), open there.
     glm::ivec3 meshFirst = volume->interiorFirst, meshCells = volume->InteriorCells();
     if (in.halfExtent > 0)
     {
@@ -170,56 +226,71 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
     }
     MeshSurfaceNets(*volume, meshFirst, meshCells, 1, seams, surface, indices);
 
-    // Morph targets: each surface vertex's height on the parent's surface
-    // (the parent's grid at its spacing, interpolated) less its own
-    // surface's at its x/z; empty: no morph.
-    std::vector<float> morph;
-    if (in.morphDistance > 0.f && in.key.size < TopNodeUnits)
+    // Morph targets: each vertex's height on its node's parent's surface
+    // less its node's own surface, both at its x/z (each surface bilinear on
+    // its level's lattice, from the world origin), not less the vertex's
+    // height. A vertex is morphed as the node whose cell made it: a function
+    // of that node's level and the vertex alone, so a neighbour that copies
+    // it (meshing the edges between them) moves it alike. The node's own
+    // cells touching a finer neighbour, and a coarser neighbour's cells
+    // (those the finer node copies), stay put; an equal neighbour's cells
+    // take that node's morph distance. morph empty: none.
+    std::vector<float> morph, morphRange;
     {
-        const int parentSize = in.key.size * 2;
-        const auto floorTo = [](int value, int step) {
-            return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
+        const auto relationOf = [&](int block) {
+            if (block == 13) return uint8_t(FarSeams::Equal);
+            const int dx = block % 3 - 1, dz = (block / 3) % 3 - 1;
+            return in.seams.relation[size_t((dz + 1) * 3 + dx + 1)];
         };
-        const double parentX = static_cast<double>(floorTo(in.key.x, parentSize)) * unitSpanX;
-        const double parentZ = static_cast<double>(floorTo(in.key.z, parentSize)) * unitSpanZ;
-        const double parentSpacing = parentSize * static_cast<double>(unitSpanX) / NodeGrid;
-        const auto parentHeight = FarHeights(in, static_cast<float>(parentSpacing));
-        std::vector<float> grid(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
-        for (int row = 0; row <= NodeGrid; ++row)
-            for (int col = 0; col <= NodeGrid; ++col)
-                grid[static_cast<size_t>(row) * (NodeGrid + 1) + col] =
-                    parentHeight(parentX + col * parentSpacing, parentZ + row * parentSpacing);
-        // The node's own surface on its grid: the offset is parent minus own
-        // surface at the vertex's x/z, not minus the vertex's height, so a
-        // skirt's lower vertices move with the border above them. Measured
-        // from their own heights they rose to the parent's surface and the
-        // skirts closed up at full morph: seams opened on distant mountains
-        // (1300 hole pixels over 28 frames against 83 without the morph).
-        const auto ownHeight = FarHeights(in, spacing);
-        std::vector<float> own(static_cast<size_t>(NodeGrid + 1) * (NodeGrid + 1));
-        for (int row = 0; row <= NodeGrid; ++row)
-            for (int col = 0; col <= NodeGrid; ++col)
-                own[static_cast<size_t>(row) * (NodeGrid + 1) + col] =
-                    ownHeight(originX + col * double(spacing), originZ + row * double(spacing));
-        morph.resize(surface.size());
-        for (size_t v = 0; v < surface.size(); ++v)
+        const auto rangeOf = [&](int block) {
+            if (block == 13) return in.seams.morph[4];
+            const int dx = block % 3 - 1, dz = (block / 3) % 3 - 1;
+            return in.seams.morph[size_t((dz + 1) * 3 + dx + 1)];
+        };
+        // Whether a cell (low sample, size) touches a finer neighbour's
+        // footprint, edges and corners included.
+        const auto touchesFiner = [&](const SurfaceNetsSeams::VertexCell& cell) {
+            for (int dz = -1; dz <= 1; ++dz)
+                for (int dx = -1; dx <= 1; ++dx)
+                {
+                    if ((!dx && !dz) || in.seams.relation[size_t((dz + 1) * 3 + dx + 1)] != FarSeams::Finer) continue;
+                    const int x0 = volume->interiorFirst.x + dx * NodeGrid, z0 = volume->interiorFirst.z + dz * NodeGrid;
+                    if (cell.low.x <= x0 + NodeGrid && cell.low.x + cell.size >= x0 &&
+                        cell.low.z <= z0 + NodeGrid && cell.low.z + cell.size >= z0) return true;
+                }
+            return false;
+        };
+        bool any = false;
+        morphRange.assign(surface.size(), 0.f);
+        for (size_t v = 0; v < surface.size() && v < vertexCells.size(); ++v)
         {
-            const auto& vertex = surface[v];
-            const double fx = std::clamp((originX + vertex.pos[0] - parentX) / parentSpacing, 0.0, double(NodeGrid));
-            const double fz = std::clamp((originZ + vertex.pos[2] - parentZ) / parentSpacing, 0.0, double(NodeGrid));
-            const int c0 = std::min(static_cast<int>(fx), NodeGrid - 1), r0 = std::min(static_cast<int>(fz), NodeGrid - 1);
-            const float tx = static_cast<float>(fx - c0), tz = static_cast<float>(fz - r0);
-            const auto at = [&](int c, int r) { return grid[static_cast<size_t>(r) * (NodeGrid + 1) + c]; };
-            const float parent = (at(c0, r0) + (at(c0 + 1, r0) - at(c0, r0)) * tx) * (1.f - tz) +
-                (at(c0, r0 + 1) + (at(c0 + 1, r0 + 1) - at(c0, r0 + 1)) * tx) * tz;
-            const double ox = std::clamp(double(vertex.pos[0]) / spacing, 0.0, double(NodeGrid));
-            const double oz = std::clamp(double(vertex.pos[2]) / spacing, 0.0, double(NodeGrid));
-            const int oc = std::min(static_cast<int>(ox), NodeGrid - 1), orow = std::min(static_cast<int>(oz), NodeGrid - 1);
-            const float otx = static_cast<float>(ox - oc), otz = static_cast<float>(oz - orow);
-            const auto ownAt = [&](int c, int r) { return own[static_cast<size_t>(r) * (NodeGrid + 1) + c]; };
-            const float surfaceHere = (ownAt(oc, orow) + (ownAt(oc + 1, orow) - ownAt(oc, orow)) * otx) * (1.f - otz) +
-                (ownAt(oc, orow + 1) + (ownAt(oc + 1, orow + 1) - ownAt(oc, orow + 1)) * otx) * otz;
-            morph[v] = parent - surfaceHere;
+            const auto& cell = vertexCells[v];
+            if (relationOf(cell.block) != FarSeams::Equal || touchesFiner(cell)) continue;
+            morphRange[v] = rangeOf(cell.block);
+            any = any || morphRange[v] > 0.f;
+        }
+        if (any)
+        {
+            // The level's surface at world x, z: bilinear between its lattice
+            // points (`step` apart from the origin), heights as that level
+            // reads them.
+            const auto ownHeight = FarHeights(in, spacing);
+            const auto parentHeight = FarHeights(in, 2.f * spacing);
+            const auto surfaceAt = [](const std::function<float(double, double)>& height, double step, double x, double z) {
+                const double gx = std::floor(x / step), gz = std::floor(z / step);
+                const float tx = static_cast<float>(x / step - gx), tz = static_cast<float>(z / step - gz);
+                const double x0 = gx * step, z0 = gz * step;
+                const float a = height(x0, z0), b = height(x0 + step, z0);
+                const float c = height(x0, z0 + step), d = height(x0 + step, z0 + step);
+                return (a + (b - a) * tx) * (1.f - tz) + (c + (d - c) * tx) * tz;
+            };
+            morph.assign(surface.size(), 0.f);
+            for (size_t v = 0; v < surface.size(); ++v)
+            {
+                if (morphRange[v] <= 0.f) continue;
+                const double x = originX + surface[v].pos[0], z = originZ + surface[v].pos[2];
+                morph[v] = surfaceAt(parentHeight, 2.0 * spacing, x, z) - surfaceAt(ownHeight, spacing, x, z);
+            }
         }
     }
 
@@ -237,10 +308,10 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         {
             auto& vertex = surface[v];
             vertex.pos[0] -= in.cellOffset.x; vertex.pos[2] -= in.cellOffset.z;
-            if (!morph.empty())
+            if (!morph.empty() && morphRange[v] > 0.f)
             {
                 vertex.uvChannels[3][2] = morph[v];
-                vertex.uvChannels[3][3] = (vertex.normal[1] < 0.f ? -1.f : 1.f) * in.morphDistance / .88f;
+                vertex.uvChannels[3][3] = (vertex.normal[1] < 0.f ? -1.f : 1.f) * morphRange[v] / .88f;
                 vertex.uvChannels[0][0] = vertex.normal[0];
                 vertex.uvChannels[0][1] = vertex.normal[2];
             }
@@ -318,14 +389,16 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         vertex.color[0] = color.r; vertex.color[1] = color.g; vertex.color[2] = color.b;
         vertex.color[3] = 1.f;
         palette.ApplySteep(vertex.color, vertex.normal[1]);
-        // Morph in the uv as (metres to move, -morph distance). Distant
-        // tiles draw nothing with their uv (the macro maps are sampled by
-        // world position); one that does not morph keeps its macro uv (>= 0).
+        // Morph in the uv as (metres to move, -switch distance): the near
+        // leaves' encoding (morph distance / 0.88, complete at 0.88 of it),
+        // so a vertex both kinds share moves alike. Distant tiles draw
+        // nothing with their uv (the macro maps are sampled by world
+        // position); one that does not morph keeps its macro uv (>= 0).
         // Object.hlsl VSTerrainMain.
-        if (!morph.empty())
+        if (!morph.empty() && morphRange[v] > 0.f)
         {
             vertex.uv[0] = morph[v];
-            vertex.uv[1] = -in.morphDistance;
+            vertex.uv[1] = -(morphRange[v] / .88f);
         }
         mesh.vertices.push_back(vertex);
     }
@@ -776,6 +849,11 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             };
             return fits(key.x) && fits(key.z);
         };
+        // The nodes shown, without their neighbours (FarVolumeKey::seams).
+        std::vector<FarVolumeKey> shownBare;
+        shownBare.reserve(m_farShown.size());
+        for (const FarVolumeKey& key : m_farShown) shownBare.push_back(key.Bare());
+        std::sort(shownBare.begin(), shownBare.end());
         // Visits a node: splits it near the viewer or over loaded cells.
         const std::function<void(FarVolumeKey)> visit = [&](FarVolumeKey key) {
             if (outsideMap(key)) return;
@@ -799,7 +877,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             // split distance, one split (or new) merges only 15 % beyond it,
             // so a camera near the boundary does not swap the set back and
             // forth (each swap a cross-fade; user, 2026-11-27).
-            const bool shownWhole = std::binary_search(m_farShown.begin(), m_farShown.end(), chosen);
+            const bool shownWhole = std::binary_search(shownBare.begin(), shownBare.end(), chosen);
             const double splitAt = detail * key.size * unitSpanX * (shownWhole ? 0.87 : 1.15);
             bool split = distance < splitAt;
             // Shape-driven (volumeScreenError): split while the node's error
@@ -827,9 +905,10 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             for (int x = floorTo(first, TopNodeUnits); x < last; x += TopNodeUnits)
                 visit({x, z, TopNodeUnits});
         // 2:1 balance (todo.md "Unified terrain LOD", Phase 3): no tile more
-        // than twice the size of a tile or loaded cell along its edges, so
+        // than twice the size of a tile along its edges or at its corners, so
         // neighbours differ by at most one level (the seams and morphs assume
-        // it). Split until stable. ENGINE_FAR_BALANCE=0 skips it (A/B).
+        // it). Split until stable. ENGINE_FAR_BALANCE=0 skips it (A/B; the
+        // seams then leave cracks where neighbours differ more).
         static const bool balanceTiles = [] {
             const char* value = std::getenv("ENGINE_FAR_BALANCE");
             return !(value && value[0] == '0'); }();
@@ -857,7 +936,9 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                     if (key.size > 1)
                         for (int i = 0; i < key.size && !split; ++i)
                             for (const auto [cx, cz] : {std::pair{key.x - 1, key.z + i}, std::pair{key.x + key.size, key.z + i},
-                                     std::pair{key.x + i, key.z - 1}, std::pair{key.x + i, key.z + key.size}})
+                                     std::pair{key.x + i, key.z - 1}, std::pair{key.x + i, key.z + key.size},
+                                     std::pair{key.x - 1, key.z - 1}, std::pair{key.x + key.size, key.z - 1},
+                                     std::pair{key.x - 1, key.z + key.size}, std::pair{key.x + key.size, key.z + key.size}})
                                 if (const int* s = slot(cx, cz); s && *s > 0 && *s * 2 < key.size) { split = true; break; }
                     if (!split) { next.push_back(key); continue; }
                     changed = true;
@@ -893,6 +974,73 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             input->patches = m_farPatchHeights;
             m_farErrorJobs.emplace(key, std::async(std::launch::async, [input] { return MeasureFarNodeError(*input); }));
         }
+        // How each node joins its neighbours (FarSeams), in its key: a node
+        // whose neighbours change is built again (both sets stay watertight).
+        {
+            const int width = last - first;
+            std::vector<int> owner(static_cast<size_t>(width) * width, -1);
+            const auto at = [&](int ux, int uz) -> int {
+                if (ux < first || ux >= last || uz < first || uz >= last) return -1;
+                return owner[static_cast<size_t>(uz - first) * width + (ux - first)];
+            };
+            for (size_t n = 0; n < wanted.size(); ++n)
+                for (int uz = wanted[n].z; uz < wanted[n].z + wanted[n].size; ++uz)
+                    for (int ux = wanted[n].x; ux < wanted[n].x + wanted[n].size; ++ux)
+                        if (ux >= first && ux < last && uz >= first && uz < last)
+                            owner[static_cast<size_t>(uz - first) * width + (ux - first)] = static_cast<int>(n);
+            // Morph distance: where the parent (shown whole) would split, by
+            // its error (shape-driven) or by the distance rule; rounded to a
+            // metre so a tiny change of view does not build nodes again.
+            // ENGINE_FAR_MORPH=0: no per-vertex morph (A/B).
+            static const bool farMorph = [] {
+                const char* value = std::getenv("ENGINE_FAR_MORPH");
+                return !(value && value[0] == '0'); }();
+            const auto morphOf = [&](const FarVolumeKey& key) -> float {
+                if (!farMorph || key.size >= TopNodeUnits || (key.nearShaded && key.size >= FarUnitsPerCell)) return 0.f;
+                const int parentSize = key.size * 2;
+                FarVolumeKey parent;
+                parent.x = floorTo(key.x, parentSize);
+                parent.z = floorTo(key.z, parentSize);
+                parent.size = parentSize;
+                double distance = 0.0;
+                if (threshold > 0.f)
+                {
+                    if (const auto found = m_farNodeErrors.find(parent); found != m_farNodeErrors.end())
+                        distance = double(found->second) * pixelsPerRadian / (threshold * 1.15);
+                }
+                else distance = double(FarDetail()) * parentSize * spanX / FarUnitsPerCell * 0.87;
+                return static_cast<float>(std::round(distance));
+            };
+            std::vector<float> morphs(wanted.size());
+            for (size_t n = 0; n < wanted.size(); ++n) morphs[n] = morphOf(wanted[n]);
+            m_farSeams.clear();
+            for (size_t n = 0; n < wanted.size(); ++n)
+            {
+                FarVolumeKey& key = wanted[n];
+                FarSeams seams;
+                seams.relation[4] = FarSeams::Equal;
+                seams.morph[4] = morphs[n];
+                for (int dz = -1; dz <= 1; ++dz)
+                    for (int dx = -1; dx <= 1; ++dx)
+                    {
+                        if (!dx && !dz) continue;
+                        const size_t index = size_t((dz + 1) * 3 + dx + 1);
+                        const int other = at(dx < 0 ? key.x - 1 : dx > 0 ? key.x + key.size : key.x,
+                                             dz < 0 ? key.z - 1 : dz > 0 ? key.z + key.size : key.z);
+                        if (other < 0) continue;
+                        const int size = wanted[size_t(other)].size;
+                        if (size == key.size)
+                        {
+                            seams.relation[index] = FarSeams::Equal;
+                            seams.morph[index] = morphs[size_t(other)];
+                        }
+                        else if (size * 2 == key.size) seams.relation[index] = FarSeams::Finer;
+                        else if (size == key.size * 2) seams.relation[index] = FarSeams::Coarser;
+                    }
+                key.seams = seams.Hash();
+                m_farSeams[key] = seams;
+            }
+        }
         std::sort(wanted.begin(), wanted.end());
         m_farWanted = std::move(wanted);
         // Nearest first.
@@ -923,26 +1071,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         input->archive = m_farArchive;
         input->patches = m_farPatchHeights;
         input->palette = m_farPaletteShared;
-        // Morph distance: where the parent (shown whole) would split, by
-        // its error (shape-driven) or by the distance rule.
-        // ENGINE_FAR_MORPH=0: no per-vertex morph (A/B).
-        static const bool farMorph = [] {
-            const char* value = std::getenv("ENGINE_FAR_MORPH");
-            return !(value && value[0] == '0'); }();
-        if (farMorph && key.size < TopNodeUnits && !(key.nearShaded && key.size >= FarUnitsPerCell))
-        {
-            const int parentSize = key.size * 2;
-            const auto floorTo = [](int value, int step) {
-                return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
-            };
-            const FarVolumeKey parent{floorTo(key.x, parentSize), floorTo(key.z, parentSize), parentSize};
-            if (threshold > 0.f)
-            {
-                if (const auto found = m_farNodeErrors.find(parent); found != m_farNodeErrors.end())
-                    input->morphDistance = static_cast<float>(double(found->second) * pixelsPerRadian / (threshold * 1.15));
-            }
-            else input->morphDistance = FarDetail() * parentSize * spanX / FarUnitsPerCell * 0.87f;
-        }
+        if (const auto found = m_farSeams.find(key); found != m_farSeams.end()) input->seams = found->second;
         if (key.nearShaded)
         {
             const Cell cell{key.FirstCellX(), key.FirstCellZ()};
@@ -970,6 +1099,28 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             const glm::vec3 offset((owner.first * FarUnitsPerCell - key.x) * spanX / FarUnitsPerCell, 0.f,
                 (owner.second * FarUnitsPerCell - key.z) * spanZ / FarUnitsPerCell);
             for (const auto& edit : GetVolumeEdits(owner)) input->edits.push_back(edit.Shifted(offset));
+        }
+        // Beside a coarser node: the parent's edits too, in its space (the
+        // parent's volume is that node's samples).
+        if (std::find(input->seams.relation.begin(), input->seams.relation.end(), uint8_t(FarSeams::Coarser)) !=
+            input->seams.relation.end())
+        {
+            const int parentSize = key.size * 2;
+            const auto floorTo = [](int value, int step) {
+                return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
+            };
+            FarVolumeKey parent;
+            parent.x = floorTo(key.x, parentSize);
+            parent.z = floorTo(key.z, parentSize);
+            parent.size = parentSize;
+            for (const Cell owner : VolumeEditOwners())
+            {
+                if (owner.first < parent.FirstCellX() - 1 || owner.first > parent.LastCellX() + 1 ||
+                    owner.second < parent.FirstCellZ() - 1 || owner.second > parent.LastCellZ() + 1) continue;
+                const glm::vec3 offset((owner.first * FarUnitsPerCell - parent.x) * spanX / FarUnitsPerCell, 0.f,
+                    (owner.second * FarUnitsPerCell - parent.z) * spanZ / FarUnitsPerCell);
+                for (const auto& edit : GetVolumeEdits(owner)) input->parentEdits.push_back(edit.Shifted(offset));
+            }
         }
         g_farJobs.fetch_add(1);
         auto* jobProvider = scene->GetGraphicsProvider();
@@ -1097,6 +1248,20 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             m_lastFarUpdateTiming.totalMs, m_lastFarUpdateTiming.uploadedTiles, m_lastFarUpdateTiming.uploadMs,
             m_lastFarUpdateTiming.selectionMs, m_lastFarUpdateTiming.queuedTiles, m_lastFarUpdateTiming.preparationMs,
             m_farShown.size());
+}
+
+uint64_t TerrainManager::FarSeams::Hash() const
+{
+    uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&](uint64_t value) { hash = (hash ^ value) * 1099511628211ull; };
+    for (size_t n = 0; n < relation.size(); ++n)
+    {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &morph[n], sizeof(bits));
+        mix(relation[n]);
+        mix(bits);
+    }
+    return hash == 0 ? 1 : hash;   // 0: a bare key
 }
 
 // farVolumeDetail, or ENGINE_FAR_VOLUME_DETAIL over it (A/B runs).

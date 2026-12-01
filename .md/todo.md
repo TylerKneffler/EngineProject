@@ -24,13 +24,17 @@ per building record, road wear, a spare paint layer) but does not build it.
    - Map edge (done 2026-12-01): the terrain ends flat at the map's outer edge (cells -h..h), no skirt wall
      and nothing past it. Distant nodes over the edge split until it falls on their grid lines and mesh only
      their part inside; nodes outside are not drawn (the extra cell column past -h is gone too).
-   - **Watertight terrain seams (next):** remove skirts entirely. Today every distant node hangs a vertical
-     skirt (8 x spacing + 4 m, up to 1 km for the largest) under each face toward another node; they are
-     hidden from inside the map but show under its open edge from outside. Plan: nodes as blocks of one global
-     lattice, restricted quadtree (done: 2:1 balance), meshed with their neighbours' strides
-     (SurfaceNetsSeams), neighbour edges rebuilt on split/merge, shared edges morphing under the coarser
-     owner, loaded cells joining the same way; then skirts off after a crack check (`ENGINE_FAR_SKIRT=0`
-     captures and a test).
+   - Watertight terrain seams (done 2026-12-01): no skirts. The distant quadtree is balanced 2:1 on sides
+     and corners; each node is meshed with its eight neighbours' sizes (TerrainManager::FarSeams, hashed into
+     its key, so a node whose neighbours change is built again), every edge between two nodes meshed once by
+     the finer from vertices both compute alike: a node of its size from the same samples, a coarser one from
+     the parent's volume built that node's way (SurfaceNetsSeams::coarser). Morph targets are a function of
+     level and position; cells shared with a finer node do not morph, an equal neighbour's cells morph with
+     its distance; distant tiles use the near leaves' morph curve. Crack check (Coverage render mode, sky
+     pixels between terrain; mountains of the landscape archive, 1.2 km flight, 31 frames): 2,999 px with
+     `ENGINE_FAR_SEAMS=0` (nodes on their own, the old open faces), 5 px seamed. Loaded cells are
+     collision only while the distant set is shown, so they need no join. Test: TerrainVolumeTests
+     CoarseSeam.
 3. **Buildings:** stage 4 checked in the engine, then LOD and streaming (5), facade kits (6), lit/dark fake
    interiors (7), landmarks (11).
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
