@@ -3,9 +3,11 @@ terrain paint and terrain trails from the NYC map data, as ordinary terrain
 data that stays editable by hand (a bake, not runtime generation).
 
 Run after tools/city_ground.py (it reads .local/city/ground.npz). Writes
-  Engine/Core/Assets/City/Manhattan/Terrain/world.paint     paint: concrete, river bed, asphalt, grass
+  Engine/Core/Assets/City/Manhattan/Terrain/world.paint     paint: concrete, river bed, asphalt, grass, soil
   Engine/Core/Assets/City/Manhattan/Materials/terrain_*.material   concrete and asphalt (untextured for now)
   .local/city/streets.json                                  the street trails (build_city_blockout.py reads it)
+  .local/city/park_paths.json                               park path trails (city_parks.py, OpenStreetMap)
+  .local/city/streetscape.json                              curbs, street trees and park trees
 and updates Engine/Core/Assets/Scenes/City/manhattan_blockout.scene in place:
 its "Streets" group (one TerrainTrail per street run) and the TerrainManager's
 paint layers. build_city_blockout.py adds the same when it rebuilds the scene.
@@ -18,7 +20,9 @@ NYC Open Data, inside the island band (city_ground.FINE_HALF_WIDTH):
 
 Paint (4 m vertex grid, coverage from 2 m samples): asphalt where the roadbed is,
 grass in parks (not on their roads), sand on the river bed, concrete elsewhere
-(sidewalks, plazas, lots; the backdrop shores too). Trails: each street's
+(sidewalks, plazas, lots; the backdrop shores too), refined in and around
+parks by OpenStreetMap areas (tools/city_parks.py: water, woods, lawns,
+fields, playgrounds). Trails: each street's
 centreline runs as a TerrainTrail of the asphalt layer, half the surveyed
 street width wide with a short soft edge, sunk TRAIL_DEPTH m: sharp road edges
 on every terrain level and grass and placements kept off them.
@@ -40,6 +44,7 @@ from PIL import Image, ImageDraw
 from shapely.geometry import shape
 
 import city_ground
+import city_parks
 import woodland_assets as wa
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,14 +67,25 @@ PAGE = 5000
 FEET = 0.3048
 
 # Paint layers (TerrainManager.terrainLayers, in this order).
-CONCRETE, RIVER_BED, ASPHALT, GRASS = range(4)
+CONCRETE, RIVER_BED, ASPHALT, GRASS, SOIL = range(5)
 PAINT_LAYERS = [
     "Assets/City/Manhattan/Materials/terrain_concrete.material",
     "Assets/Materials/Terrain/PBR/sand.material",
     "Assets/City/Manhattan/Materials/terrain_asphalt.material",
     "Assets/Materials/Terrain/PBR/grass.material",
+    "Assets/Materials/Terrain/PBR/forest_soil.material",
 ]
+PATH_LAYERS = {"asphalt": ASPHALT, "concrete": CONCRETE, "soil": SOIL}
 SUPERSAMPLE = 2                 # coverage samples per vertex spacing and axis
+
+# Weeds (part 7, the lushness plane; weeds()): colours at full lushness, and where.
+WEED_COLOR = (0.11, 0.15, 0.055)    # asphalt grown over
+MOSS_COLOR = (0.22, 0.27, 0.15)     # concrete
+WEED_PARK_REACH = 30.0              # m: falloff from green ground
+WEED_NEAR_PARK = 0.9
+WEED_GUTTER = 0.45                  # along the curb lines
+WEED_LAWN = 0.35                    # lawns and woods, lusher in patches
+WEED_PATCH = (0.35, 0.75)           # noise range mapped to none..full
 
 STREETS_GROUP = "Streets"
 TRAIL_EDGE = 0.6                # m of soft edge past the roadbed's half width
@@ -87,6 +103,9 @@ ARCHIVE = city_ground.TERRAIN / "world.objects"
 STREETSCAPE = city_ground.CACHE / "streetscape.json"
 CURB_LAYER = "Streetscape"
 TREE_LAYER = "Street trees"
+PARK_TREE_LAYER = "Park trees"          # city_parks.py (part 5)
+STREETSCAPE_LAYERS = (CURB_LAYER, TREE_LAYER, PARK_TREE_LAYER)
+PARK_PATHS_GROUP = "Park paths"
 CURB_PREFAB = "Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab"
 CURB_WIDTH = 0.15               # m across
 CURB_REVEAL = 0.02              # m the curb's top stands above the sidewalk (the terrain)
@@ -169,8 +188,13 @@ def project(geometry):
 
 # --- paint -----------------------------------------------------------------------
 
-def coverage(records):
-    """0..1 share of each vertex's 4 m square covered by the polygons."""
+def geometries(records):
+    """The records' polygons in the city frame."""
+    return [project(shape(r["the_geom"])) for r in records if r.get("the_geom")]
+
+
+def coverage(shapes):
+    """0..1 share of each vertex's 4 m square covered by the polygons (city frame)."""
     side = (city_ground.SIDE - 1) * SUPERSAMPLE + SUPERSAMPLE
     step = city_ground.SPACING / SUPERSAMPLE
     # Sample pixel (i, j) covers the step-square whose corner is half a vertex
@@ -184,10 +208,7 @@ def coverage(records):
         c = np.asarray(ring.coords)
         return [tuple(p) for p in (c - corner) / step]
 
-    for r in records:
-        if not r.get("the_geom"):
-            continue
-        geometry = project(shape(r["the_geom"]))
+    for geometry in shapes:
         for polygon in getattr(geometry, "geoms", [geometry]):
             if polygon.geom_type != "Polygon" or polygon.is_empty:
                 continue
@@ -201,26 +222,80 @@ def coverage(records):
     return total.astype(np.float32) / (255.0 * SUPERSAMPLE * SUPERSAMPLE)
 
 
-def paint(layers, heights):
-    road = coverage(layers["roadbed"])
-    park = coverage(layers["parks"]) * (1.0 - road)
+def paint(roadbed, parks, osm, heights):
+    """Weight planes from the roadbed and park polygons and the OpenStreetMap
+    areas (city_parks.Parks): off the roadbed, water takes the bed layer, then
+    paved areas concrete, dirt soil, and green ground (parks, lawns, woods)
+    grass, woods with a share of soil; concrete elsewhere."""
+    road = coverage(roadbed)
     bed = city_ground.river_bed(heights)
     land = 1.0 - bed
+    share = {kind: coverage(osm.area_geometries(kind)) for kind in osm.areas}
+    free = land * (1.0 - road)
+    water = np.minimum(share[city_parks.WATER], free)
+    free = free - water
+    paved = np.minimum(share[city_parks.PAVED], free)
+    free = free - paved
+    soil = np.minimum(share[city_parks.SOIL], free)
+    free = free - soil
+    woods = np.minimum(share[city_parks.WOODS], free)
+    green = np.minimum(np.maximum(np.maximum(coverage(parks), share[city_parks.GRASS]), woods), free)
+    floor = city_parks.WOODS_SOIL * np.minimum(woods, green)
     planes = np.zeros((len(PAINT_LAYERS),) + heights.shape, dtype=np.float32)
-    planes[RIVER_BED] = bed
+    planes[RIVER_BED] = bed + water
     planes[ASPHALT] = road * land
-    planes[GRASS] = park * land
-    planes[CONCRETE] = np.clip(land - planes[ASPHALT] - planes[GRASS], 0.0, 1.0)
-    return planes, {"roadbed_km2": round(float(road.sum()) * city_ground.SPACING ** 2 / 1e6, 2),
-                    "parks_km2": round(float(park.sum()) * city_ground.SPACING ** 2 / 1e6, 2)}
+    planes[GRASS] = green - floor
+    planes[SOIL] = soil + floor
+    planes[CONCRETE] = paved + np.clip(free - green, 0.0, 1.0)
+    km2 = lambda plane: round(float(plane.sum()) * city_ground.SPACING ** 2 / 1e6, 2)
+    return planes, {"roadbed_km2": km2(road), "green_km2": km2(green), "woods_km2": km2(woods),
+                    "park_water_km2": km2(water), "park_paved_km2": km2(paved), "soil_km2": km2(soil)}
 
 
 def write_materials():
-    """Untextured concrete and asphalt (a measured mean colour each), no
-    lushness (Material::lushStrength 0)."""
-    for name, color, roughness in (("concrete", [0.34, 0.33, 0.31], 0.9), ("asphalt", [0.075, 0.075, 0.08], 0.85)):
+    """Untextured concrete and asphalt (a measured mean colour each). Their
+    lush tint is the weeds (part 7): where the lushness plane is painted,
+    asphalt turns toward WEED_COLOR and concrete toward MOSS_COLOR (tints over
+    1 lighten the dark asphalt; Material::lushTint takes up to 4)."""
+    for name, color, roughness, lush in (("concrete", [0.34, 0.33, 0.31], 0.9, MOSS_COLOR),
+                                         ("asphalt", [0.075, 0.075, 0.08], 0.85, WEED_COLOR)):
+        tint = [round(min(t / c, 4.0), 3) for t, c in zip(lush, color)]
         wa.write_material(MATERIALS / f"terrain_{name}.material", baseColor=color, terrainMacroColor=color,
-                          metallic=0, roughness=roughness, lushStrength=0.0)
+                          metallic=0, roughness=roughness, lushTint=tint, lushStrength=1.0)
+
+
+def weeds(planes, curbs):
+    """The lushness plane (part 7): weeds in cracked paving near parks (within
+    about WEED_PARK_REACH m of green ground) and along the curb lines, broken
+    into patches by two octaves of value noise; lawns a little lusher in
+    patches too. 0..1 on the vertex grid."""
+    from scipy import ndimage
+    n = city_ground.SIDE
+    green = planes[GRASS] + planes[SOIL]
+    distance = ndimage.distance_transform_edt(green < 0.5) * city_ground.SPACING
+    near_park = np.exp(-distance / WEED_PARK_REACH)
+    image = Image.new("L", (n, n), 0)
+    draw = ImageDraw.Draw(image)
+    for r in curbs:
+        if not r.get("the_geom"):
+            continue
+        geometry = project(shape(r["the_geom"]))
+        for line in getattr(geometry, "geoms", [geometry]):
+            c = (np.asarray(line.coords) - city_ground.FIRST) / city_ground.SPACING
+            draw.line([tuple(p) for p in c], fill=255, width=1)
+    gutter = ndimage.uniform_filter(np.asarray(image, dtype=np.float32) / 255.0, size=2)
+    rng = np.random.default_rng(1234)
+
+    def noise(period):
+        cells = n // max(int(period / city_ground.SPACING), 1) + 2
+        return ndimage.zoom(rng.random((cells, cells), dtype=np.float32), n / (cells - 1), order=1)[:n, :n]
+
+    patches = 0.65 * noise(48.0) + 0.35 * noise(12.0)
+    patches = np.clip((patches - WEED_PATCH[0]) / (WEED_PATCH[1] - WEED_PATCH[0]), 0.0, 1.0)
+    paved = planes[ASPHALT] + planes[CONCRETE]
+    lush = paved * np.clip(WEED_NEAR_PARK * near_park + WEED_GUTTER * np.minimum(gutter * 2.0, 1.0), 0.0, 1.0)
+    lush = lush * patches + green * WEED_LAWN * patches
+    return np.clip(lush, 0.0, 1.0)
 
 
 # --- trails ----------------------------------------------------------------------
@@ -267,17 +342,27 @@ def transform_xml(position):
 
 
 def scene_items():
-    """The "Streets" group with one TerrainTrail per street run (empty without
-    .local/city/streets.json)."""
-    group = ET.Element("item", name=STREETS_GROUP, enabled="true")
+    """The "Streets" group with one TerrainTrail per street run and the "Park
+    paths" group (city_parks.py), each empty without its .local/city file."""
+    items = []
+    for name, path, edge, depth in ((STREETS_GROUP, TRAILS, TRAIL_EDGE, TRAIL_DEPTH),
+                                    (PARK_PATHS_GROUP, city_parks.PATHS, city_parks.PATH_EDGE,
+                                     city_parks.PATH_DEPTH)):
+        if not path.exists():
+            print(f"no {path.relative_to(ROOT)}: run tools/city_streets.py for the {name.lower()}")
+        trails = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        items.append(trail_group(name, trails, edge, depth))
+    return items
+
+
+def trail_group(name, trails, edge, depth):
+    group = ET.Element("item", name=name, enabled="true")
     group.append(transform_xml((0, 0, 0)))
     ET.SubElement(group, "components")
     children = ET.SubElement(group, "children")
-    if not TRAILS.exists():
-        print(f"no {TRAILS.relative_to(ROOT)}: run tools/city_streets.py for the street trails")
-        return [group]
-    crossable = sum(1 << layer for layer in (CONCRETE, ASPHALT, GRASS))
-    for index, trail in enumerate(json.loads(TRAILS.read_text(encoding="utf-8"))):
+    crossable = sum(1 << layer for layer in (CONCRETE, ASPHALT, GRASS, SOIL))
+    for index, trail in enumerate(trails):
+        layer = PATH_LAYERS[trail.get("layer", "asphalt")]
         item = ET.SubElement(children, "item", name=f"{trail['name']} {index + 1}", enabled="true")
         item.append(transform_xml((0, 0, 0)))
         comps = ET.SubElement(item, "components")
@@ -287,9 +372,9 @@ def scene_items():
         ET.SubElement(comps, f"{{{NS}}}TerrainTrail", {
             "TerrainTrail.terrainObjectName": TERRAIN_NAME,
             "TerrainTrail.halfWidth": f"{trail['half_width']:g}",
-            "TerrainTrail.edgeHalfWidth": f"{trail['half_width'] + TRAIL_EDGE:g}",
-            "TerrainTrail.strength": "1", "TerrainTrail.carveDepth": f"{TRAIL_DEPTH:g}",
-            "TerrainTrail.layer": str(ASPHALT), "TerrainTrail.crossableLayers": str(crossable),
+            "TerrainTrail.edgeHalfWidth": f"{trail['half_width'] + edge:g}",
+            "TerrainTrail.strength": "1", "TerrainTrail.carveDepth": f"{depth:g}",
+            "TerrainTrail.layer": str(layer), "TerrainTrail.crossableLayers": str(crossable),
             "TerrainTrail.sampleSpacing": "2", "TerrainTrail.simplifyTolerance": "0.05"})
         points = ET.SubElement(item, "children")
         for k, p in enumerate(trail["points"]):
@@ -297,7 +382,7 @@ def scene_items():
             point.append(transform_xml(p))
             ET.SubElement(point, "components")
             ET.SubElement(point, "children")
-    return [group]
+    return group
 
 
 def set_layers(manager):
@@ -384,6 +469,8 @@ def layer_templates():
                               "lod2Distance": 400.0, "shadowDistance": 120.0, "allowStretch": True},
         TREE_LAYER: common | {"layerName": TREE_LAYER, "viewDistance": 1500.0, "lod1Distance": 60.0,
                               "lod2Distance": 220.0, "shadowDistance": 400.0, "allowStretch": False},
+        PARK_TREE_LAYER: common | {"layerName": PARK_TREE_LAYER, "viewDistance": 2000.0, "lod1Distance": 60.0,
+                                   "lod2Distance": 220.0, "shadowDistance": 400.0, "allowStretch": False},
     }
 
 
@@ -397,7 +484,7 @@ def archive_layers():
     data = json.loads(STREETSCAPE.read_text(encoding="utf-8"))
     templates = layer_templates()
     return [(name, templates[name], [(p[0], tuple(p[1]), p[2], p[3], tuple(p[4])) for p in data[name]],
-             name == CURB_LAYER) for name in (CURB_LAYER, TREE_LAYER) if name in data]
+             name == CURB_LAYER) for name in STREETSCAPE_LAYERS if name in data]
 
 
 def archive_cells(layers):
@@ -422,7 +509,7 @@ def add_layer_settings(manager):
     settings = manager.find("TerrainManager.objectLayerSettings")
     settings.attrib.pop("_arrayEncoding", None)
     for item in list(settings):
-        if item.get("name") in (CURB_LAYER, TREE_LAYER):
+        if item.get("name") in STREETSCAPE_LAYERS:
             settings.remove(item)
     for name, template in layer_templates().items():
         entry = ET.SubElement(ET.SubElement(settings, "item", name=name), "settings", {
@@ -432,7 +519,7 @@ def add_layer_settings(manager):
             "shadowDistance": f"{template['shadowDistance']:g}", "farShadowDistance": "0",
             "shadowFadeWidth": "1", "shadowLod": "-1", "farObjects": "false",
             "snapToGround": "0", "conformToGround": "0",
-            "detailLayer": "Props" if name == CURB_LAYER else "Trees"})
+            "detailLayer": "Trees" if name in (TREE_LAYER, PARK_TREE_LAYER) else "Props"})
         ET.SubElement(entry, "components", _arrayEncoding="spaceSeparatedNumbers")
 
 
@@ -459,7 +546,7 @@ def update_scene():
     tree = ET.parse(SCENE)
     objects = tree.getroot().find("objects")
     for item in list(objects):
-        if item.get("name") == STREETS_GROUP:
+        if item.get("name") in (STREETS_GROUP, PARK_PATHS_GROUP):
             objects.remove(item)
         manager = item.find(f"components/{{{NS}}}TerrainManager")
         if manager is not None and item.get("name") == TERRAIN_NAME:
@@ -482,13 +569,23 @@ def main():
     layers, streets = fetch(args.refresh)
     print({name: len(records) for name, records in layers.items()} | {"centerlines": len(streets)}, flush=True)
     write_materials()
-    planes, stats = paint(layers, ground.heights)
-    city_ground.write_paint(planes)
+    roadbed, parks = geometries(layers["roadbed"]), geometries(layers["parks"])
+    osm = city_parks.Parks(parks, roadbed, ground.heights, args.refresh)
+    planes, stats = paint(roadbed, parks, osm, ground.heights)
+    curbs, trees = fetch_streetscape(args.refresh)
+    lushness = weeds(planes, curbs)
+    stats["weedy_paving_km2"] = round(float((lushness * (planes[ASPHALT] + planes[CONCRETE])).sum())
+                                      * city_ground.SPACING ** 2 / 1e6, 2)
+    city_ground.write_paint(planes, lushness)
     trails = street_trails(streets, ground)
     TRAILS.write_text(json.dumps(trails), encoding="utf-8")
     points = sum(len(t["points"]) for t in trails)
-    curbs, trees = fetch_streetscape(args.refresh)
-    streetscape = {CURB_LAYER: curb_placements(curbs, ground), TREE_LAYER: tree_placements(trees, ground)}
+    paths = osm.path_trails(ground)
+    city_parks.PATHS.write_text(json.dumps(paths), encoding="utf-8")
+    crowns = json.loads(CROWNS.read_text(encoding="utf-8"))["crowns"]
+    streetscape = {CURB_LAYER: curb_placements(curbs, ground),
+                   TREE_LAYER: tree_placements(trees, ground),
+                   PARK_TREE_LAYER: osm.tree_placements(ground, crowns, hash01)}
     STREETSCAPE.write_text(json.dumps({name: [[p[0], list(p[1]), p[2], p[3], list(p[4])] for p in items]
                                        for name, items in streetscape.items()}), encoding="utf-8")
     archive_size = update_archive(archive_layers())
@@ -497,7 +594,8 @@ def main():
     print(stats | {"trails": len(trails), "trail_points": points,
                    "paint_mib": round(city_ground.PAINT.stat().st_size / 2**20, 1),
                    "curb_lines": len(curbs), "curb_boxes": len(streetscape[CURB_LAYER]),
-                   "street_trees": len(streetscape[TREE_LAYER]),
+                   "street_trees": len(streetscape[TREE_LAYER]), "park_paths": len(paths),
+                   "park_path_points": sum(len(t["points"]) for t in paths)} | osm.counts | {
                    "object_archive_mib": round((archive_size or 0) / 2**20, 2)})
 
 
