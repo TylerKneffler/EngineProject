@@ -10,6 +10,7 @@
 #include "Core/Components/Terrain/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/TerrainSurfaceSample.h"
 #include "Core/Components/Terrain/TerrainHeightArchive.h"
+#include "Core/Components/Terrain/TerrainPaintArchive.h"
 #include "Core/Components/Terrain/TerrainRegionEdit.h"
 #include "Core/Components/Terrain/TerrainBrushShape.h"
 #include "Core/Brushes/BrushPreset.h"
@@ -1456,6 +1457,350 @@ void TestEditRoundTrip()
     std::filesystem::remove_all(folder, error);
 }
 
+// ---- Paint layer edits (todo.md landscape demo step 5) ----
+
+std::string FileBytes(const std::filesystem::path& path)
+{
+    std::ifstream file(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
+
+bool HasTemporaryFiles(const std::filesystem::path& folder)
+{
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+        if (entry.path().extension() == ".tmp") return true;
+    return false;
+}
+
+// A small synthetic paint archive (3x3 cells of 4x4 quads, 3 layers): each
+// vertex mixes the layers by its index, some vertices are layer 1 alone, the
+// centre cell has no paint, lushness is the vertex index / 24.
+constexpr int RemapCells = 4;
+constexpr size_t RemapVertices = (RemapCells + 1) * (RemapCells + 1);
+void RemapTestWeights(Engine::Components::TerrainPaintArchive::Cell cell, size_t v, float* w)
+{
+    if (v % 7 == 3) { w[0] = 0.f; w[1] = 1.f; w[2] = 0.f; return; }   // layer 1 alone
+    const float a = float((v * 3 + cell.first + 5) % 11) + 1.f, b = float((v * 5 + cell.second + 7) % 13),
+        c = float((v + 2) % 5);
+    const float sum = a + b + c;
+    w[0] = a / sum; w[1] = b / sum; w[2] = c / sum;
+}
+bool WriteRemapTestArchive(const std::string& path)
+{
+    using Engine::Components::TerrainPaintArchive;
+    TerrainPaintArchive::Header header;
+    header.extent = 1;
+    header.cellsX = header.cellsY = RemapCells;
+    header.layers = 3;
+    return TerrainPaintArchive::Write(path, header,
+        [](TerrainPaintArchive::Cell cell, std::vector<float>& weights, std::vector<float>& lushness)
+        {
+            if (cell == TerrainPaintArchive::Cell{0, 0}) return false;
+            weights.resize(RemapVertices * 3);
+            lushness.resize(RemapVertices);
+            for (size_t v = 0; v < RemapVertices; ++v)
+            {
+                RemapTestWeights(cell, v, &weights[v * 3]);
+                lushness[v] = float(v) / 24.f;
+            }
+            return true;
+        });
+}
+// A .terrainedit (version 4) for the same grid: a height, two weight
+// entries (one layer 1 alone) and a lushness entry.
+void WriteRemapTestEdit(const std::filesystem::path& path)
+{
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    const auto put = [&](const auto& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); };
+    put(uint64_t(0x31544944454e5254ull)); put(uint32_t(4)); put(uint32_t(RemapCells)); put(uint32_t(RemapCells));
+    put(uint32_t(3)); put(uint32_t(1)); put(uint32_t(2));
+    put(uint32_t(6)); put(2.5f);
+    put(uint32_t(2)); put(.2f); put(.3f); put(.5f);
+    put(uint32_t(9)); put(0.f); put(1.f); put(0.f);
+    put(uint32_t(1));
+    put(uint32_t(4)); put(.75f);
+}
+
+void TestPaintLayerRemap()
+{
+    using Engine::Components::TerrainPaintArchive;
+    using Engine::Components::TerrainLayerRemap;
+    const auto folder = std::filesystem::temp_directory_path() / "engine_paint_layer_remap_test";
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::create_directories(folder, error);
+    const std::string archive = (folder / "world.paint").string();
+    Require(WriteRemapTestArchive(archive));
+    // The reference reads its own copy (an archive reads cells from its file
+    // lazily, and `archive` is rewritten in place below).
+    const std::string reference = (folder / "reference.paint").string();
+    std::filesystem::copy_file(archive, reference, error);
+    const auto before = TerrainPaintArchive::Open(reference);
+    Require(before && before->GetHeader().layers == 3);
+    if (!before) return;
+    const auto forEachCell = [](const auto& visit) {
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) visit(TerrainPaintArchive::Cell{x, y});
+    };
+
+    // Reorder: layer 2 to the front. Each vertex keeps its weight per
+    // material (the bytes move as they are), lushness stays, the empty cell
+    // stays empty. Written in place.
+    const auto move = TerrainLayerRemap::Move(3, 2, 0);
+    Require(move.sourceOf == std::vector<int>({2, 0, 1}) && move.NewIndexOf(2) == 0 && move.NewIndexOf(1) == 2);
+    Require(TerrainPaintArchive::Remap(archive, archive, move));
+    Require(!HasTemporaryFiles(folder));
+    {
+        const auto after = TerrainPaintArchive::Open(archive);
+        Require(after && after->GetHeader().layers == 3);
+        if (!after) return;
+        forEachCell([&](TerrainPaintArchive::Cell cell) {
+            std::vector<float> oldWeights, oldLush, newWeights, newLush;
+            const bool had = before->ReadCell(cell, oldWeights, oldLush);
+            Require(had == after->ReadCell(cell, newWeights, newLush));
+            if (!had) return;
+            Require(newLush == oldLush);
+            for (size_t v = 0; v < RemapVertices; ++v)
+                for (size_t layer = 0; layer < 3; ++layer)
+                    // The bytes move unchanged; reading renormalizes them
+                    // (summed in the new order: last-bit differences).
+                    Require(Near(newWeights[v * 3 + layer], oldWeights[v * 3 + size_t(move.sourceOf[layer])], 1e-6f));
+        });
+    }
+    // Moving it back gives the original file's paint again, byte for byte.
+    Require(TerrainPaintArchive::Remap(archive, archive, TerrainLayerRemap::Move(3, 0, 2)));
+    {
+        const auto back = TerrainPaintArchive::Open(archive);
+        std::vector<float> a, al, b, bl;
+        Require(back && back->ReadCell({1, -1}, a, al) && before->ReadCell({1, -1}, b, bl) && a == b && al == bl);
+    }
+
+    // Remove layer 1: its weight goes to the others in proportion
+    // (renormalized); where it was alone, to the fallback layer.
+    const std::string removed = (folder / "removed.paint").string();
+    const auto remove = TerrainLayerRemap::Remove(3, 1, 1);
+    Require(remove.sourceOf == std::vector<int>({0, 2}) && remove.fallbackLayer == 1);
+    Require(TerrainPaintArchive::Remap(archive, removed, remove));
+    {
+        const auto after = TerrainPaintArchive::Open(removed);
+        Require(after && after->GetHeader().layers == 2);
+        if (!after) return;
+        forEachCell([&](TerrainPaintArchive::Cell cell) {
+            std::vector<float> oldWeights, oldLush, newWeights, newLush;
+            if (!before->ReadCell(cell, oldWeights, oldLush)) return;
+            Require(after->ReadCell(cell, newWeights, newLush));
+            Require(newLush == oldLush);
+            for (size_t v = 0; v < RemapVertices; ++v)
+            {
+                const float a = oldWeights[v * 3], c = oldWeights[v * 3 + 2];
+                Require(Near(newWeights[v * 2] + newWeights[v * 2 + 1], 1.f, 1e-5f));
+                if (a + c <= 0.f)
+                    Require(newWeights[v * 2] == 0.f && newWeights[v * 2 + 1] == 1.f);
+                else
+                    Require(Near(newWeights[v * 2], a / (a + c), 3.f / 255.f) &&
+                        Near(newWeights[v * 2 + 1], c / (a + c), 3.f / 255.f));
+            }
+        });
+    }
+    // Float weights (edits) the same way.
+    {
+        const float in[3] = {.2f, .3f, .5f}, alone[3] = {0.f, 1.f, 0.f};
+        float out[2];
+        remove.Apply(in, 3, out);
+        Require(Near(out[0], .2f / .7f) && Near(out[1], .5f / .7f));
+        remove.Apply(alone, 3, out);
+        Require(out[0] == 0.f && out[1] == 1.f);
+    }
+
+    // Add: an empty plane appended, the rest as it was.
+    const std::string added = (folder / "added.paint").string();
+    Require(TerrainPaintArchive::Remap(archive, added, TerrainLayerRemap::Append(3)));
+    {
+        const auto after = TerrainPaintArchive::Open(added);
+        Require(after && after->GetHeader().layers == 4);
+        if (!after) return;
+        forEachCell([&](TerrainPaintArchive::Cell cell) {
+            std::vector<float> oldWeights, oldLush, newWeights, newLush;
+            if (!before->ReadCell(cell, oldWeights, oldLush)) return;
+            Require(after->ReadCell(cell, newWeights, newLush) && newLush == oldLush);
+            for (size_t v = 0; v < RemapVertices; ++v)
+            {
+                for (size_t layer = 0; layer < 3; ++layer)
+                    Require(newWeights[v * 4 + layer] == oldWeights[v * 3 + layer]);
+                Require(newWeights[v * 4 + 3] == 0.f);
+            }
+        });
+    }
+
+    // Cancelled: the file is unchanged and nothing is left beside it.
+    {
+        std::atomic<bool> cancel{true};
+        std::string why;
+        const std::string bytes = FileBytes(archive);
+        Require(!TerrainPaintArchive::Remap(archive, archive, remove, &cancel, {}, &why));
+        Require(why == "cancelled" && FileBytes(archive) == bytes && !HasTemporaryFiles(folder));
+        // A remap for another layer count is refused.
+        Require(!TerrainPaintArchive::Remap(archive, archive, TerrainLayerRemap::Append(4), nullptr, {}, &why));
+        Require(FileBytes(archive) == bytes);
+    }
+
+    // A cell's edit: weights remapped, heights and lushness kept.
+    const auto edit = folder / "0_0.terrainedit";
+    WriteRemapTestEdit(edit);
+    Require(TerrainPaintArchive::RemapEditFile(edit.string(), RemapCells, RemapCells, move));
+    {
+        TerrainHeightArchive::EditEntries entries;
+        Require(TerrainHeightArchive::ReadEditEntries(edit.string(), RemapCells, RemapCells, entries));
+        Require(entries.layers == 3 && entries.heights.size() == 1 && entries.heights[0].second == 2.5f);
+        Require(entries.weights.size() == 2 && entries.weights[0].first == 2 &&
+            entries.weights[0].second == std::vector<float>({.5f, .2f, .3f}));
+        Require(entries.lushness.size() == 1 && entries.lushness[0].second == .75f);
+    }
+    WriteRemapTestEdit(edit);
+    Require(TerrainPaintArchive::RemapEditFile(edit.string(), RemapCells, RemapCells, remove));
+    {
+        TerrainHeightArchive::EditEntries entries;
+        Require(TerrainHeightArchive::ReadEditEntries(edit.string(), RemapCells, RemapCells, entries));
+        Require(entries.layers == 2 && entries.weights.size() == 2);
+        if (entries.weights.size() == 2)
+        {
+            Require(Near(entries.weights[0].second[0], .2f / .7f) && Near(entries.weights[0].second[1], .5f / .7f));
+            Require(entries.weights[1].second == std::vector<float>({0.f, 1.f}));
+        }
+        Require(entries.lushness.size() == 1 && entries.lushness[0].second == .75f);
+    }
+    Require(!HasTemporaryFiles(folder));
+    std::filesystem::remove_all(folder, error);
+}
+
+// The manager's layer edits: the job remaps the archive and the cells'
+// edits and moves defaultPaintLayer; a cancel writes nothing; undo and redo
+// (scene snapshots from before and after) bring the files back; a seventh
+// layer is refused with the reason.
+void TestPaintLayerEdits()
+{
+    using Engine::Components::TerrainPaintArchive;
+    const auto folder = std::filesystem::temp_directory_path() / "engine_paint_layer_edit_test";
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::create_directories(folder / "cells", error);
+    const std::string archive = (folder / "world.paint").string();
+    Require(WriteRemapTestArchive(archive));
+    const auto edit = folder / "cells" / "0_0.terrainedit";
+    WriteRemapTestEdit(edit);
+    const std::string archiveBefore = FileBytes(archive), editBefore = FileBytes(edit);
+    const auto makeManager = [&](Engine::Scene::Scene& scene) {
+        auto* manager = scene.AddObject("Manager")->AddComponent<TerrainManager>();
+        manager->cellsX = manager->cellsY = RemapCells;
+        manager->cellWidth = manager->cellDepth = 1.f;
+        manager->loadedRadius = 0;
+        manager->farRadius = 0;
+        manager->generateColliders = false;
+        manager->cellDataDirectory = (folder / "cells").string();
+        manager->paintArchive = archive;
+        return manager;
+    };
+    Engine::Scene::Scene scene;
+    auto* manager = makeManager(scene);
+    manager->terrainLayers = {{"Assets/M/soil.material", glm::vec3(.4f, .3f, .2f)},
+        {"Assets/M/grass.material", glm::vec3(.3f, .5f, .2f)}, {"Assets/M/rock.material", glm::vec3(.5f)}};
+    manager->defaultPaintLayer = 1;
+    manager->volumeSteepLayer = 2;
+    const auto untouched = manager->Serialize();
+    Require(!untouched.Has("paintLayoutRevision"));
+
+    // Cancelled before it is installed: nothing changes.
+    Require(manager->RemovePaintLayer(0));
+    Require(manager->GetPaintLayerJobStatus().running);
+    Require(!manager->MovePaintLayer(0, 1));   // one change at a time
+    manager->CancelPaintLayerJob();
+    Require(!manager->FinishPaintLayerJob(true));
+    Require(manager->terrainLayers.size() == 3 && FileBytes(archive) == archiveBefore &&
+        FileBytes(edit) == editBefore && !HasTemporaryFiles(folder));
+
+    // Move rock to the front: the archive and the edit follow, as do the
+    // default and steep layers (by material).
+    Require(manager->MovePaintLayer(2, 0));
+    Require(manager->FinishPaintLayerJob(true));
+    Require(manager->terrainLayers.size() == 3 && manager->terrainLayers[0].material == "Assets/M/rock.material" &&
+        manager->terrainLayers[2].material == "Assets/M/grass.material");
+    Require(manager->defaultPaintLayer == 2 && manager->volumeSteepLayer == 0);
+    Require(!HasTemporaryFiles(folder) && !HasTemporaryFiles(folder / "cells"));
+    {
+        const auto paint = TerrainPaintArchive::Open(archive);
+        std::vector<float> weights, lushness;
+        Require(paint && paint->ReadCell({1, 1}, weights, lushness));
+        float expected[3];
+        RemapTestWeights({1, 1}, 5, expected);
+        if (weights.size() == RemapVertices * 3)
+            Require(Near(weights[5 * 3], expected[2], 2.f / 255.f) && Near(weights[5 * 3 + 1], expected[0], 2.f / 255.f));
+        TerrainHeightArchive::EditEntries entries;
+        Require(TerrainHeightArchive::ReadEditEntries(edit.string(), RemapCells, RemapCells, entries) &&
+            entries.weights.size() == 2 && entries.weights[0].second == std::vector<float>({.5f, .2f, .3f}));
+    }
+    const auto moved = manager->Serialize();
+    Require(moved.Has("paintLayoutRevision"));
+    const std::string archiveMoved = FileBytes(archive), editMoved = FileBytes(edit);
+    Require(archiveMoved != archiveBefore && editMoved != editBefore);
+
+    // Undo: a manager loaded from the scene before the change puts the files
+    // back; redo brings the change back.
+    {
+        Engine::Scene::Scene undoScene;
+        auto* undo = makeManager(undoScene);
+        undo->Deserialize(untouched);
+        Require(undo->terrainLayers.size() == 3 && undo->terrainLayers[0].material == "Assets/M/soil.material");
+        Require(FileBytes(archive) == archiveBefore && FileBytes(edit) == editBefore);
+        undo->Deserialize(moved);
+        Require(FileBytes(archive) == archiveMoved && FileBytes(edit) == editMoved);
+        Require(undo->terrainLayers[0].material == "Assets/M/rock.material" && undo->defaultPaintLayer == 2);
+    }
+
+    // Remove grass (the default): ground it held alone goes to the first layer.
+    Require(manager->RemovePaintLayer(2));
+    Require(manager->FinishPaintLayerJob(true));
+    Require(manager->terrainLayers.size() == 2 && manager->defaultPaintLayer == 0);
+    {
+        const auto paint = TerrainPaintArchive::Open(archive);
+        Require(paint && paint->GetHeader().layers == 2);
+    }
+    const auto removedScene = manager->Serialize();
+    // Undo to the moved state restores the three-layer archive.
+    {
+        Engine::Scene::Scene undoScene;
+        auto* undo = makeManager(undoScene);
+        undo->Deserialize(moved);
+        Require(FileBytes(archive) == archiveMoved && FileBytes(edit) == editMoved);
+        undo->Deserialize(removedScene);
+        const auto paint = TerrainPaintArchive::Open(archive);
+        Require(paint && paint->GetHeader().layers == 2);
+    }
+
+    // Add up to the shader's six; a seventh is refused with the reason.
+    for (int i = 0; i < 4; ++i)
+    {
+        Require(manager->AddPaintLayer({"Assets/M/extra" + std::to_string(i) + ".material", glm::vec3(.5f)}));
+        Require(manager->FinishPaintLayerJob(true));
+    }
+    Require(manager->terrainLayers.size() == TerrainManager::MaxPaintLayers);
+    {
+        const auto paint = TerrainPaintArchive::Open(archive);
+        std::vector<float> weights, lushness;
+        Require(paint && paint->GetHeader().layers == 6 && paint->ReadCell({-1, 0}, weights, lushness));
+        if (weights.size() == RemapVertices * 6)
+            for (size_t v = 0; v < RemapVertices; ++v) Require(weights[v * 6 + 5] == 0.f);
+        TerrainHeightArchive::EditEntries entries;
+        Require(TerrainHeightArchive::ReadEditEntries(edit.string(), RemapCells, RemapCells, entries) &&
+            entries.layers == 6);
+    }
+    std::string why;
+    Require(!manager->AddPaintLayer({"Assets/M/seventh.material", glm::vec3(.5f)}, &why));
+    Require(why.find("At most 6") != std::string::npos && manager->terrainLayers.size() == 6);
+    Require(TerrainManager::PaintLayerLimitReason(6).empty() && !TerrainManager::PaintLayerLimitReason(7).empty());
+    std::filesystem::remove_all(folder, error);
+}
+
 // The macro color map follows edits: an edit marks its cell and those around
 // it for recomposing (when the source can), and a patch writes new samples
 // over the map, clipped to it.
@@ -2014,6 +2359,8 @@ int main()
         TestLandscapeGenerator();
         TestArchiveV3();
                 TestEditRoundTrip();
+        TestPaintLayerRemap();
+        TestPaintLayerEdits();
         TestMacroColorPatches();
         TestFarGridTakesEdits();
         TestLandscapeArchiveSeams();
