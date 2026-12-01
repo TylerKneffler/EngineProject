@@ -1,6 +1,7 @@
 #pragma once
 #include "Scripts/Landscape/TerrainTrail.h"
 #include <string>
+#include <vector>
 
 // A road on a TerrainManager's ground (.md/todo.md "Road system"): a trail
 // whose width and markings come from its lanes (RoadProfile.h). The road
@@ -47,6 +48,20 @@ public:
 
     // Why the lanes did not parse (empty when they did).
     const std::string& GetProfileError() const { return m_profileError; }
+
+    // Lane presets (Assets/Roads/road_presets.json): the inspector's Preset
+    // list and new roads' lanes (the first is the default).
+    struct Preset
+    {
+        std::string name, lanes, endLanes;
+        bool curbs = true;
+    };
+    static const std::vector<Preset>& Presets();
+    void ApplyPreset(const Preset& preset);
+    // The preset matching lanes, end lanes and curbs; -1: none (custom).
+    int CurrentPreset() const;
+
+    bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
 
 protected:
     void CustomizeTrail(Engine::Components::TerrainTrail& trail) const override;

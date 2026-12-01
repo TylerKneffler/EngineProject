@@ -10,6 +10,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Scripts/Landscape/Road.h"
+#include "Engine/Editor/Core/View/Views/Scene/SceneRoadTool.h"
 
 #include <chrono>
 #include <cmath>
@@ -292,6 +293,73 @@ void TestRoadScript()
     auto* copy = other.AddObject("Copy")->AddComponent<Road>();
     copy->Deserialize(json);
     Require(copy->lanes == "P2.4 T3> T3> P2.4" && Near(copy->wear, .3));
+}
+
+// Phase 5, the editor's road tools (Engine/Editor/.../SceneRoadTool.h): a new
+// road on the scene's terrain with the first preset, presets applied and
+// recognised, and road ends snapping to another road's end or centre line.
+void TestEditorRoadTools()
+{
+    namespace RoadTool = Engine::Editor::RoadTool;
+    Require(Road::Presets().size() >= 5);
+    {
+        Engine::Scene::Scene empty;
+        Require(RoadTool::CreateRoad(empty) == nullptr);   // no Terrain Manager
+    }
+    Engine::Scene::Scene scene;
+    auto* manager = scene.AddObject("City ground")->AddComponent<TerrainManager>();
+    auto* created = RoadTool::CreateRoad(scene);
+    Require(created && created->name == "Road 1");
+    if (!created) return;
+    auto* road = created->GetComponent<Road>();
+    auto* path = created->GetComponent<SplinePath>();
+    Require(road && path && RoadTool::IsRoad(*path));
+    if (!road || !path) return;
+    Require(road->terrainObjectName == "City ground" && path->groundObjectName == "City ground");
+    Require(road->CurrentPreset() == 0 && road->lanes == Road::Presets()[0].lanes);
+    // Points placed as the path tool places them: it publishes and joins the network.
+    path->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+    path->InsertControlPoint(0, glm::dvec3(0.0, 0.0, 0.0));
+    path->InsertControlPoint(1, glm::dvec3(0.0, 0.0, 100.0));
+    road->Publish();
+    Require(manager->GetTrails()->Trails().size() == 1);
+    // Presets: a highway has no curbs; a hand edit is Custom.
+    int highway = -1;
+    for (size_t i = 0; i < Road::Presets().size(); ++i)
+        if (!Road::Presets()[i].curbs) { highway = static_cast<int>(i); break; }
+    Require(highway >= 0);
+    if (highway >= 0)
+    {
+        road->ApplyPreset(Road::Presets()[size_t(highway)]);
+        Require(!road->curbs && road->CurrentPreset() == highway);
+    }
+    road->ApplyPreset(Road::Presets()[0]);
+    road->lanes += " P2.4";
+    Require(road->CurrentPreset() == -1);
+    road->ApplyPreset(Road::Presets()[0]);   // half-width 5.7
+    road->Publish();
+
+    // A second road: its ends snap to the first road's end (within its
+    // half-width), else onto its centre line, else stay.
+    auto* second = RoadTool::CreateRoad(scene);
+    Require(second && second->name == "Road 2");
+    if (!second) return;
+    auto* secondPath = second->GetComponent<SplinePath>();
+    glm::dvec3 nearEnd(2.0, 0.0, 103.0);
+    Require(RoadTool::SnapEnd(scene, *secondPath, nearEnd) && glm::length(nearEnd - glm::dvec3(0, 0, 100)) < 1e-6);
+    glm::dvec3 onRoad(4.0, 0.0, 50.0);
+    Require(RoadTool::SnapEnd(scene, *secondPath, onRoad) && std::abs(onRoad.x) < 1e-6 && std::abs(onRoad.z - 50.0) < 1e-6);
+    glm::dvec3 away(20.0, 0.0, 50.0);
+    Require(!RoadTool::SnapEnd(scene, *secondPath, away) && away.x == 20.0);
+    // A road never snaps to itself.
+    glm::dvec3 self(1.0, 0.0, 99.0);
+    Require(!RoadTool::SnapEnd(scene, *path, self));
+    // The snapped T: the second road ends on the first, a junction station.
+    secondPath->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+    secondPath->InsertControlPoint(0, glm::dvec3(60.0, 0.0, 50.0));
+    secondPath->InsertControlPoint(1, onRoad);
+    second->GetComponent<Road>()->Publish();
+    Require(manager->GetTrails()->Trails().size() == 2 && manager->GetTrails()->Stations().size() == 2);
 }
 
 // Curbs (phase 3): lines along the road edges that stop at junctions, arcs
@@ -718,6 +786,7 @@ int main()
     TestJunctionsAndPaint();
     TestMorph();
     TestRoadScript();
+    TestEditorRoadTools();
     TestCurbLines();
     TestCurbFade();
     TestPiecesContinue();

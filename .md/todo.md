@@ -618,6 +618,25 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     GPU texels); `ROAD_SHARE_MAP=x0,z0,x1,z1,file.pgm` with `ROAD_CITY_ROADS` draws the CPU share and curbs.
     Fixed on the way: the GPU packing wrote the curb circle's centre before the station texels overwrote it.
     Checked: top-down crossroads and shallow crossing, Crossroads aerial, Y branch (gore filled to the arc).
+  - [x] **Phase 5, editor road tools (2026-12-01):** a road is an ordinary object (SplinePath + Road), so
+    the existing path tool places, inserts, drags and deletes its points and the network rebuilds junctions,
+    paint, carve, fills and curbs live. New:
+    - Create > Terrain > Road (Scene View and Hierarchy; `Engine/Editor/.../Scene/SceneRoadTool.h`): "Road N"
+      on the scene's first Terrain Manager (SplinePath ground and Road terrain set), the first lane preset; in
+      the Scene View the path tool starts on, so clicks on the ground place its points.
+    - Lane presets: `Assets/Roads/road_presets.json` (two-way street, two-lane road, one-way street, one-way
+      and two-way avenues, boulevard, alley, highway and ramp without curbs); the Road inspector's Preset
+      combo sets lanes, end lanes and curbs (Custom when edited by hand) and shows a lane spec error.
+    - Joining: a road's first and last points snap to another road's end within its half-width (at least
+      3 m; the two continue each other), else onto its centre line within its half-width (a T junction); a
+      cyan ring shows where a click or drag would snap; never to itself; Ctrl-insert does not snap.
+    - Test: `RoadSystemTests` `TestEditorRoadTools` (compiles SceneRoadTool.cpp: creation, presets, snapping,
+      the snapped T is a junction). Editor builds; not yet tried by hand in the editor (create, place points,
+      preset, undo, save and reload).
+  - [ ] Phase 5 rest: a bake (the proposal's "bake writes the carve, paint and curb meshes": today the carve,
+    paint and curbs are derived from the Roads at load, editable as Roads); dragging a junction moves the
+    joined road ends with it (joined ends are separate points today); preset thumbnails or a cross-section
+    preview in the inspector.
   - Open from phase 4: gore areas as painted islands (chevrons) rather than plain asphalt; the network build
     computes the corners twice (fills, then curbs: share them); roads crossing at a grade (carve depths of
     neighbouring roads differ). Colliders added but not yet walked; curb cost

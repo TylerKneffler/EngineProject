@@ -19,6 +19,8 @@ struct EditorUiViewportInput;
 // click the ground to append a point, Ctrl-click to insert one into the
 // nearest segment, drag a point along the ground, Delete removes the
 // selected point. Points sit SplinePath::groundOffset above the ground.
+// A road's (SceneRoadTool.h) first and last points snap to another road's
+// end or centre line, so roads join; a ring shows where a click would snap.
 // Every edit is reported as a scene edit (one undo step per click or drag).
 class SceneSplineTool
 {
@@ -37,6 +39,8 @@ public:
 
     // True while the tool edits points: the Scene View hides its gizmo.
     bool IsActive(Engine::Core::Object* selected) const { return m_enabled && TargetPath(selected); }
+    // Switches the tool on or off (a new road starts with it on).
+    void SetEnabled(bool enabled) { m_enabled = enabled; m_dragPoint = 0; }
 
     // Each Scene View frame in Object mode: the toggle button, the path
     // overlay and the point edits.

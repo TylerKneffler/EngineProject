@@ -12,6 +12,7 @@
 #include "Scene/SceneCameraController.h"
 #include "Scene/SceneGeneratorGizmos.h"
 #include "Scene/ScenePlacementAndPicking.h"
+#include "Scene/SceneRoadTool.h"
 #include "Scene/SceneTerrainTools.h"
 #include "Scene/SurfacePlacement.h"
 #include "Engine/Editor/Core/View/Templates/EditModes/Object/ObjectViewportTemplate.h"
@@ -2081,7 +2082,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
         !createMenu.primitive3D.empty() || createMenu.addSpriteRequested ||
         createMenu.addParticleEmitterRequested ||
         createMenu.addLightProbeRequested ||
-        createMenu.addLightProbeGroupRequested))
+        createMenu.addLightProbeGroupRequested || createMenu.addRoadRequested))
     {
         Engine::Core::Object* created = nullptr;
         glm::vec3 placement(0.f);
@@ -2116,6 +2117,13 @@ void SceneView::DrawPanel(IEditorUi& ui)
             {
                 created=m_scene->AddObject("Light Probe Volume");
                 created->AddComponent<Engine::Components::LightProbeGroup>();
+            }
+            else if (createMenu.addRoadRequested)
+            {
+                // Its points are placed by clicking the ground: the path tool starts on.
+                created = RoadTool::CreateRoad(*m_scene);
+                if (created) m_splineTool.SetEnabled(true);
+                else OutputDebugStringA("[SceneView] Create road: the scene has no Terrain Manager\n");
             }
             else
                 created = m_scene->AddObject("GameObject");

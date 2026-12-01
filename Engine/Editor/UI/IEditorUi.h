@@ -102,6 +102,7 @@ struct EditorUiContextMenuResult
     bool addParticleEmitterRequested = false;
     bool addLightProbeRequested = false;
     bool addLightProbeGroupRequested = false;
+    bool addRoadRequested = false;   // a Road on the scene's terrain (SceneRoadTool.h)
     std::string primitive3D;
     bool unpackRequested = false;
     bool deleteRequested = false;
