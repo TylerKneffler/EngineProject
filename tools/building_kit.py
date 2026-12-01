@@ -465,22 +465,180 @@ def roof_props():
     box(mb, -0.1, 0.1, -0.32, -0.02, 0.35, 0.55, (0.95, 0.85, 0.55))
     box(mb, -0.12, 0.12, -0.02, 0.03, 0.33, 0.57, IRON_DARK)
     props["wall_lamp"] = mb
+    mb = wa.MeshBuilder()   # rooftop plant: a louvered box (centred)
+    box(mb, -4.0, 4.0, 0.0, 4.5, -3.0, 3.0, ALUMINIUM_DARK, skip={"-y"})
+    y = 0.4
+    while y < 4.2:
+        box(mb, -4.05, 4.05, y, y + 0.08, -3.05, 3.05, (0.45, 0.46, 0.47), skip={"-y", "+y"})
+        y += 0.35
+    props["rooftop_plant"] = mb
+    mb = wa.MeshBuilder()   # antenna mast with two platforms (centred)
+    for x, z in ((-0.6, -0.6), (0.6, -0.6), (0.6, 0.6), (-0.6, 0.6)):
+        beam(mb, (x, 0.0, z), (x * 0.3, 18.0, z * 0.3), 0.12, 0.12, (0.75, 0.75, 0.76))
+    beam(mb, (0.0, 18.0, 0.0), (0.0, 32.0, 0.0), 0.15, 0.15, (0.75, 0.75, 0.76))
+    for y in (6.0, 13.0):
+        box(mb, -1.0, 1.0, y, y + 0.1, -1.0, 1.0, (0.4, 0.4, 0.42))
+    box(mb, -0.12, 0.12, 31.8, 32.2, -0.12, 0.12, (0.9, 0.1, 0.08))      # beacon
+    props["antenna"] = mb
     mb = wa.MeshBuilder()   # roof slab (unit, scaled to the footprint) and its parapet cap
     box(mb, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, ROOF_TAR, skip={"-y"})
     props["roof_slab"] = mb
     return props
 
 
-KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cast_iron_loft}
+
+# --- glass towers ----------------------------------------------------------------------
+# Curtain-wall modules are two parts: the frame (aluminium, on the kit's vertex-colour
+# material) and the glass (vision panes white, spandrel bands grey, on a reflective
+# glass material that tints them). They are blocks of 4 bays x 4 floors (and 1-floor
+# blocks for the rest), so a tower is a few hundred pieces, not thousands.
+
+ALUMINIUM = (0.60, 0.62, 0.64)
+ALUMINIUM_DARK = (0.17, 0.18, 0.19)
+VISION = (1.0, 1.0, 1.0)
+SPANDREL = (0.40, 0.40, 0.42)
+GLASS_MATERIALS = {
+    # name: (tint, metallic): smooth, reflective (they show the scene's sky).
+    "bronze": ((0.30, 0.23, 0.16), 0.85),       # Seagram-era tinted glass
+    "silverblue": ((0.42, 0.50, 0.56), 0.90),   # contemporary (One WTC, Hudson Yards)
+    "grey": ((0.26, 0.29, 0.31), 0.80),         # residential window walls
+}
+BRONZE = (0.24, 0.17, 0.11)
+CONCRETE = (0.78, 0.77, 0.74)
+BLOCK_BAYS = 4
+
+
+def curtain_block(W, F, floors, frame, fin, spandrel, glass_spandrel=True, spandrel_colour=SPANDREL):
+    """A curtain wall BLOCK_BAYS bays wide and `floors` floors tall: (frame, glass).
+    Mullions on each bay's left edge (the next block or a corner column closes the
+    right), a transom at each floor line and at the spandrel's top."""
+    fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
+    width, height = W * BLOCK_BAYS, F * floors
+    for f in range(floors):
+        y0 = f * F
+        for b in range(BLOCK_BAYS):
+            x0 = b * W
+            if glass_spandrel:
+                box(gm, x0, x0 + W, y0, y0 + spandrel, -0.07, -0.06, spandrel_colour,
+                    skip={"-z", "-x", "+x", "-y", "+y"})
+            else:
+                box(fm, x0, x0 + W, y0, y0 + spandrel, -0.07, -0.02, frame, skip={"-z", "-x", "+x", "-y", "+y"})
+            box(gm, x0, x0 + W, y0 + spandrel, y0 + F, -0.07, -0.06, VISION, skip={"-z", "-x", "+x", "-y", "+y"})
+        box(fm, 0.0, width, y0 - 0.04, y0 + 0.04, -0.07, 0.06, frame, skip={"-z", "-x", "+x"})
+        box(fm, 0.0, width, y0 + spandrel - 0.025, y0 + spandrel + 0.025, -0.07, 0.04, frame, skip={"-z", "-x", "+x"})
+    fin_width, fin_depth = fin
+    for b in range(BLOCK_BAYS):
+        x = b * W
+        box(fm, x - fin_width / 2, x + fin_width / 2, 0.0, height, -0.07, fin_depth, frame, skip={"-z", "-y", "+y"})
+    return fm, gm
+
+
+def lobby_block(W, G, frame, fin, entrance):
+    """The ground floor: tall glass with a transom at 3.2 m and the slab edge on top;
+    the entrance has doors in its middle bays and a canopy."""
+    fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
+    width = W * BLOCK_BAYS
+    slab = 0.7
+    for b in range(BLOCK_BAYS):
+        x0 = b * W
+        box(gm, x0, x0 + W, 0.0, G - slab, -0.25, -0.24, VISION, skip={"-z", "-x", "+x", "-y", "+y"})
+        box(gm, x0, x0 + W, G - slab, G, -0.07, -0.06, SPANDREL, skip={"-z", "-x", "+x", "-y", "+y"})
+    for y in (0.0, 3.2, G - slab):
+        box(fm, 0.0, width, y, y + 0.08, -0.25, -0.12, frame, skip={"-z", "-x", "+x"})
+    for b in range(BLOCK_BAYS):
+        x = b * W
+        box(fm, x - fin[0] / 2, x + fin[0] / 2, 0.0, G, -0.25, fin[1], frame, skip={"-z", "-y", "+y"})
+    if entrance:
+        for b in (1, 2):
+            x0 = b * W
+            box(fm, x0 + 0.1, x0 + W - 0.1, 0.0, 2.4, -0.2, -0.16, ALUMINIUM_DARK, skip={"-z"})
+            box(fm, x0 + W / 2 - 0.02, x0 + W / 2 + 0.02, 0.0, 2.4, -0.2, -0.1, frame, skip={"-z"})
+        box(fm, W * 0.6, width - W * 0.6, 3.5, 3.75, -0.1, 2.4, ALUMINIUM_DARK)        # canopy
+    return fm, gm
+
+
+def louvered_screen(W, H, frame):
+    fm = wa.MeshBuilder()
+    width = W * BLOCK_BAYS
+    box(fm, 0.0, width, 0.0, H, -0.6, -0.55, ALUMINIUM_DARK, skip={"-z", "-x", "+x", "-y"})
+    y = 0.15
+    while y < H - 0.2:
+        box(fm, 0.0, width, y, y + 0.08, -0.2, 0.08, frame, skip={"-x", "+x"})
+        y += 0.32
+    box(fm, 0.0, width, H - 0.15, H, -0.6, 0.12, frame, skip={"-x", "+x"})
+    for b in range(BLOCK_BAYS):
+        box(fm, b * W - 0.06, b * W + 0.06, 0.0, H, -0.55, 0.1, frame, skip={"-y", "+y"})
+    return fm
+
+
+def glass_parapet(W, H, frame):
+    fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
+    width = W * BLOCK_BAYS
+    box(gm, 0.0, width, 0.0, H, -0.07, -0.06, VISION, skip={"-z", "-x", "+x", "-y", "+y"})
+    box(fm, 0.0, width, H - 0.1, H, -0.1, 0.08, frame, skip={"-x", "+x"})
+    for b in range(BLOCK_BAYS):
+        box(fm, b * W - 0.03, b * W + 0.03, 0.0, H, -0.07, 0.05, frame, skip={"-y", "+y"})
+    return fm, gm
+
+
+def glass_tower(name, glass, frame, fin, spandrel, glass_spandrel, F, G, spandrel_colour=SPANDREL, floors=(12, 60)):
+    """A glass tower kit (.md/buildings_notes.md "Towers: references"): 5 ft (1.524 m)
+    bays, floor height F, lobby height G."""
+    W, C = 1.524, 4.5
+    m = {}
+    m["floor.block4"] = curtain_block(W, F, 4, frame, fin, spandrel, glass_spandrel, spandrel_colour)
+    m["floor.block1"] = curtain_block(W, F, 1, frame, fin, spandrel, glass_spandrel, spandrel_colour)
+    m["ground.lobby"] = lobby_block(W, G, frame, fin, False)
+    m["ground.entrance"] = lobby_block(W, G, frame, fin, True)
+    m["crown.screen"] = louvered_screen(W, C, frame)
+    m["crown.screen#Glass parapet"] = glass_parapet(W, C, frame)
+    mb = wa.MeshBuilder()   # podium edge: a low aluminium parapet on a setback's roof
+    box(mb, 0.0, W * BLOCK_BAYS, 0.0, 1.1, -0.25, 0.1, frame, skip={"-x", "+x"})
+    m["crown.parapet"] = mb
+    mb = wa.MeshBuilder()   # corner column (unit height, scaled), centred on the corner
+    box(mb, -0.3, 0.3, 0.0, 1.0, -0.3, 0.3, frame, skip={"-y"})
+    m["corner"] = mb
+    kit = {"name": name, "bay": W, "ground": G, "floor": F, "crown": C,
+           "firstFloorRaise": 0.0, "entrance": "centre", "groundDefault": "ground.lobby", "floors": list(floors),
+           "roof": [], "overlays": {}, "blockBays": BLOCK_BAYS, "glass": glass}
+    return kit, m
+
+
+def glass_tower_modernist():
+    # Lever House / Seagram (1952-1970s): tinted bronze glass between deep bronze I-beam
+    # mullions, dark glass spandrels, 12.5 ft floors, a tall lobby; stands on a plaza.
+    return glass_tower("Modernist glass slab (Seagram, Lever House)", "bronze", BRONZE, (0.10, 0.32), 0.95, True,
+                       F=3.81, G=7.0, spandrel_colour=(0.30, 0.28, 0.27), floors=(20, 45))
+
+
+def glass_tower_contemporary():
+    # One WTC / Hudson Yards: near-flush unitized glass, 5 ft x 13 ft 4 in units spanning the
+    # floor, silver-blue reflective; a fritted band at the slab; a tall glass lobby.
+    return glass_tower("Contemporary glass tower (One WTC, Hudson Yards)", "silverblue", (0.72, 0.74, 0.76),
+                       (0.05, 0.05), 0.55, True, F=4.064, G=9.0, spandrel_colour=(0.78, 0.80, 0.82),
+                       floors=(30, 100))
+
+
+def glass_residential():
+    # Residential window wall (432 Park and most new condos): glass between the floor slabs,
+    # the slab edges showing as concrete bands; lower floors.
+    return glass_tower("Residential window wall", "grey", CONCRETE, (0.06, 0.04), 0.42, False, F=3.2, G=5.0,
+                       floors=(15, 90))
+
+
+KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cast_iron_loft,
+        "GlassTowerModernist": glass_tower_modernist, "GlassTowerContemporary": glass_tower_contemporary,
+        "GlassResidential": glass_residential}
 
 
 def asset(path):
     return wa.asset_path(path)
 
 
-OPTION_NAMES = {"floor.window": "Green sash", "ground.shop": "Green sign", "crown.cornice": "Original"}
+OPTION_NAMES = {"floor.window": "Green sash", "ground.shop": "Green sign", "crown.cornice": "Original",
+                "crown.screen": "Louvered screen"}
 SLOT_NAMES = {"floor.window": "Windows", "ground.shop": "Shopfronts", "crown.cornice": "Cornice",
-              "ground.window": "Ground windows", "ground.entrance": "Entrance"}
+              "ground.window": "Ground windows", "ground.entrance": "Entrance", "crown.screen": "Crown"}
 
 
 def write_kits():
@@ -488,9 +646,16 @@ def write_kits():
                       useVertexColors=True, doubleSided=False)
     for old in ("kit_vertex_warm", "kit_vertex_faded", "kit_vertex_dark"):   # the dropped colour tints
         (MATERIAL.parent / f"{old}.material").unlink(missing_ok=True)
+    glass_materials = {}
+    for name, (tint, metallic) in GLASS_MATERIALS.items():
+        path = MATERIAL.parent / f"glass_{name}.material"
+        wa.write_material(path, baseColor=list(tint), metallic=metallic, roughness=0.04, useVertexColors=True,
+                          doubleSided=False, reflectionStrength=1.0)
+        glass_materials[name] = wa.engine_path(path)
     written = {}
     for folder, make in KITS.items():
         kit, modules = make()
+        glass_parts = {}
         out = BUILDINGS / "Kits" / folder
         for old in (out / "Modules").glob("*.mesh") if (out / "Modules").exists() else []:
             old.unlink()
@@ -499,6 +664,11 @@ def write_kits():
             role, _, variant = key.partition("#")
             stem = role.replace(".", "_") + ("__" + variant.lower().replace(" ", "_") if variant else "")
             path = out / "Modules" / f"{stem}.mesh"
+            if isinstance(mb, tuple):   # (frame, glass): the glass beside it, on the glass material
+                mb, glass = mb
+                glass_path = out / "Modules" / f"{stem}_glass.mesh"
+                glass.write_native(glass_path)
+                glass_parts[asset(path)] = asset(glass_path)
             mb.write_native(path)
             if not variant:
                 files[role] = asset(path)
@@ -510,6 +680,9 @@ def write_kits():
         kit["modules"] = files
         kit["options"] = {role: entries for role, entries in options.items() if len(entries) > 1}
         kit["material"] = wa.engine_path(MATERIAL)
+        if glass_parts:
+            kit["glassParts"] = glass_parts
+            kit["glassMaterial"] = glass_materials[kit["glass"]]
         (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         written[folder] = kit
     props = {}
@@ -605,6 +778,65 @@ def extras(kit, props, width, floors):
     return {"None": [], "Scaffolding": scaffold, "Wall lamps": lamps}
 
 
+def assemble_tower(kit, props, width, depth, floors, podium_floors=0, setback=0.0):
+    """Placements for a glass tower (all four sides curtain wall): a block of `floors`
+    floors on the whole footprint, or a podium of podium_floors floors and the tower
+    set back by `setback` on every side above it. Floor 0 is the lobby."""
+    W, G, F, C = kit["bay"], kit["ground"], kit["floor"], kit["crown"]
+    mods = kit["modules"]
+    span = W * kit["blockBays"]
+
+    def level(f):
+        return 0.0 if f == 0 else G + (f - 1) * F
+
+    blocks = [(0.0, 0.0, width, depth, 0, floors)]
+    if podium_floors and setback > 0 and podium_floors < floors:
+        blocks = [(0.0, 0.0, width, depth, 0, podium_floors),
+                  (setback, -setback, width - 2 * setback, depth - 2 * setback, podium_floors, floors)]
+    out = []
+    for index, (bx, bz, bw, bd, f0, f1) in enumerate(blocks):
+        top = index == len(blocks) - 1
+        faces = [((bx, bz), 0.0, bw, True), ((bx + bw, bz), math.pi / 2, bd, False),
+                 ((bx + bw, bz - bd), math.pi, bw, False), ((bx, bz - bd), -math.pi / 2, bd, False)]
+        for (ox, oz), yaw, length, front in faces:
+            columns = max(1, round(length / span))
+            sx = length / (columns * span)
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            for col in range(columns):
+                along = col * span * sx
+                x, z = ox + along * c, oz - along * s_
+
+                def put(role, y, sy=1.0):
+                    out.append((mods[role], (x, y, z), yaw, (sx, sy, 1.0)))
+                f = f0
+                if f == 0:
+                    put("ground.entrance" if front and col == columns // 2 else "ground.lobby", 0.0)
+                    f = 1
+                while f < f1:
+                    if f1 - f >= 4:
+                        put("floor.block4", level(f)); f += 4
+                    else:
+                        put("floor.block1", level(f)); f += 1
+                put("crown.screen" if top else "crown.parapet", level(f1))
+        # Corner columns, to the block's top (and its crown).
+        height = level(f1) - level(f0) + (C if top else 1.1)
+        for cx, cz in ((bx, bz), (bx + bw, bz), (bx + bw, bz - bd), (bx, bz - bd)):
+            out.append((mods["corner"], (cx, level(f0), cz), 0.0, (1.0, height, 1.0)))
+        out.append((props["roof_slab"], (bx, level(f1) - 0.3, bz), 0.0, (bw, 0.3, bd)))
+        if top:
+            out.append((props["rooftop_plant"], (bx + bw / 2, level(f1), bz - bd / 2), 0.0, (1.0, 1.0, 1.0)))
+    return out
+
+
+def tower_extras(kit, props, width, depth, floors, podium_floors=0, setback=0.0):
+    """A tower's extras: an antenna mast on its roof, or none."""
+    G, F = kit["ground"], kit["floor"]
+    top = G + (floors - 1) * F
+    inset = setback if podium_floors and setback > 0 else 0.0
+    return {"None": [], "Antenna": [(props["antenna"], (inset + (width - 2 * inset) * 0.3, top,
+                                                        -inset - (depth - 2 * inset) * 0.3), 0.0, (1.0, 1.0, 1.0))]}
+
+
 def _module_item(parent, name, mesh, material, position=(0, 0, 0), yaw=0.0, scale=(1, 1, 1)):
     item = ET.SubElement(parent, "item", name=name, enabled="true")
     _transform(item, position, (0, yaw, 0), scale)
@@ -636,14 +868,21 @@ def building_prefab_text(name, kit, placements, extra_layers=None):
     slots = ET.SubElement(kit_component, "BuildingKit.slots")
     children = ET.SubElement(building, "children")
     material = kit["material"]
+    glass_parts, glass_material = kit.get("glassParts", {}), kit.get("glassMaterial", "")
     base_role = {kit["modules"][role]: role for role in kit.get("options", {})}
+
+    def module(parent, name, mesh, position, yaw, scale):
+        item = _module_item(parent, name, mesh, material, position, yaw, scale)
+        if mesh in glass_parts:   # its glass, on the reflective material
+            _module_item(item.find("children"), "glass", glass_parts[mesh], glass_material)
+        return item
     structure = _group(children, "Structure")
     by_role = {}
     for k, (mesh, position, yaw, scale) in enumerate(placements):
         if mesh in base_role:
             by_role.setdefault(base_role[mesh], []).append((position, yaw, scale))
         else:
-            _module_item(structure, f"{Path(mesh).stem} {k + 1}", mesh, material, position, yaw, scale)
+            module(structure, f"{Path(mesh).stem} {k + 1}", mesh, position, yaw, scale)
 
     def slot_of(slot_name, layers):
         slot = ET.SubElement(slots, "item", name=slot_name, selected="-1")
@@ -663,8 +902,7 @@ def building_prefab_text(name, kit, placements, extra_layers=None):
             group_name = f"{slot_name} - {entry['name']}"
             group = _group(children, group_name)
             for k, (position, yaw, scale) in enumerate(by_role[role]):
-                _module_item(group, f"{Path(entry['asset']).stem} {k + 1}", entry["asset"], material,
-                             position, yaw, scale)
+                module(group, f"{Path(entry['asset']).stem} {k + 1}", entry["asset"], position, yaw, scale)
             layers.append((entry["name"], [group_name]))
         slot_of(slot_name, layers)
     if extra_layers:
@@ -676,7 +914,7 @@ def building_prefab_text(name, kit, placements, extra_layers=None):
             group_name = f"Extras - {layer_name}"
             group = _group(children, group_name)
             for k, (mesh, position, yaw, scale) in enumerate(items):
-                _module_item(group, f"{Path(mesh).stem} {k + 1}", mesh, material, position, yaw, scale)
+                module(group, f"{Path(mesh).stem} {k + 1}", mesh, position, yaw, scale)
             layers.append((layer_name, [group_name]))
         slot_of("Extras", layers)
     _transform(building)
@@ -695,6 +933,19 @@ def write_building_prefab(folder, name, kit, props, width, depth, floors, seed, 
     text = building_prefab_text(name.replace("_", " "), kit,
                                 assemble(kit, props, width, depth, floors, seed, ground),
                                 extras(kit, props, width, floors))
+    return _write_prefab(path, text, force)
+
+
+def write_tower_prefab(folder, name, kit, props, width, depth, floors, podium_floors=0, setback=0.0, force=False):
+    """write_building_prefab for a glass tower (assemble_tower)."""
+    path = PREFABS / folder / f"{name}.prefab"
+    text = building_prefab_text(name.replace("_", " "), kit,
+                                assemble_tower(kit, props, width, depth, floors, podium_floors, setback),
+                                tower_extras(kit, props, width, depth, floors, podium_floors, setback))
+    return _write_prefab(path, text, force)
+
+
+def _write_prefab(path, text, force):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
     key = path.relative_to(PREFABS).as_posix()
     status = "written"

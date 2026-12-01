@@ -58,6 +58,45 @@ variants and colours.
 The generator picks kit and variants from the record (class, year, floors, historic district) and the area,
 seeded by the building's BIN so a building always comes out the same; the editor can override both.
 
+### Towers: references (2026-12-01)
+
+What the glass tower kits are drawn from (web research, sources below):
+
+- **Curtain wall:** a non-load-bearing skin hung from the floor slabs, carrying only its own weight and the
+  wind. Lever House (1952, SOM) was the city's first true curtain-wall skyscraper after the UN Secretariat:
+  green heat-absorbing glass and stainless steel on all four sides of the slab, with opaque spandrel bands.
+- **Seagram Building (1958, Mies):** bronze-tinted glass between equally spaced bronze I-beam mullions that run
+  the full height (mostly for the look), set back from Park Avenue behind a plaza. The model for the 1961
+  zoning code, which favoured the tower in a plaza (sheer towers on up to 40 % of the lot, height bonuses for
+  open space). 1960s-70s offices followed: tinted glass (grey at 270 Park, brown at 1 Battery Park Plaza),
+  dark mullions, fixed windows; CBS "Black Rock" alternates 5 ft granite piers with dark glass bays.
+- **1916 zoning:** setbacks from the street with a tower of unlimited height over a quarter of the lot gave the
+  stepped "wedding cake" massing of the 1920s-50s (the art deco kit, not glass).
+- **Contemporary (One WTC, Hudson Yards, One Vanderbilt):** unitized glass, near-flush mullions, silver-blue
+  reflective glass. One WTC's shaft uses 5 ft x 13 ft 4 in (1.52 x 4.06 m) insulated units spanning the full
+  floor-to-floor height; its base is stainless slats behind vertical glass fins. One Vanderbilt has fluted
+  terracotta spandrels, a bronze podium and 14-20 ft floors. Office floor-to-floor heights run about 4.0-4.15 m
+  (Broadgate Tower's 1.5 x 4.15 m module), up to 5 m in premium towers.
+- **Residential towers (432 Park, most new condos):** window walls set between the floor slabs, the slab
+  edges showing as a band on every floor; floors lower than offices (about 10-11 ft, not verified).
+
+Kits from these: **modernist slab** (bronze glass, deep bronze fins, opaque spandrels, tall lobby, on a
+plaza), **contemporary tower** (flush 1.52 x 4.06 m silver-blue units, a 9 m glass lobby, podium and setback
+tower), **residential window wall** (grey glass between exposed concrete slab edges, 3.2 m floors).
+
+Sources: [Lever House](https://wikipedia.com/wiki/Lever_House),
+[Seagram Building](https://www.wikiwand.com/en/Seagram_Building),
+[Seagram vs Lever House](https://buildingsdb.com/compare/seagram-building-NY-vs-lever-house-NY/),
+[1916 Zoning Resolution](https://www.wikiwand.com/en/articles/1916_Zoning_Resolution),
+[1961 Zoning Resolution](https://www.wikiwand.com/en/articles/1961_Zoning_Resolution),
+[Skyscraper Museum: impact of 1961 zoning](https://skyscraper.org/skyline/fourth-era-impact-of-1961-zoning/),
+[Architectural Record: One World Trade Center](https://www.architecturalrecord.com/articles/7991-one-world-trade-center),
+[One Vanderbilt](https://en.wikipedia.org/wiki/One_Vanderbilt),
+[432 Park Avenue](https://Www.wikipedia.org/wiki/432_Park_Avenue),
+[CBS Building](https://en.Wikipedia.com/wiki/CBS_Building),
+[Broadgate Tower curtain wall module](https://www.archiexpo.com/prod/josef-gartner/product-58213-387670.html),
+[WBDG: curtain walls](https://wbdg.org/node/396).
+
 ## Kit pieces (modules)
 
 A module is a mesh on the kit's grid, made so neighbours meet without seams:

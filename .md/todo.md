@@ -313,6 +313,19 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     ("Extras - Scaffolding" over the front, "Extras - Wall lamps" by the entrance), with slots Windows,
     Shopfronts, Cornice and Extras (None, Scaffolding, Wall lamps). Kit row's south side is one tenement prefab
     placed six times ("Kit row south" view). Test: `.local/tests/BuildingKitTests.cpp`.
+  - [x] **Glass towers (2026-12-01; user: tall buildings with large reflective glass, reviewing New York's
+    skyscrapers):** references in `.md/buildings_notes.md` "Towers: references" (Lever House, Seagram, 1961
+    tower-in-plaza zoning, One WTC's 1.52 x 4.06 m units, Hudson Yards, One Vanderbilt, 432 Park's window
+    wall). Three kits: modernist glass slab (bronze glass, deep bronze I-beam fins, dark spandrels, 3.81 m
+    floors, 7 m lobby), contemporary tower (near-flush silver-blue units, fritted slab band, 4.064 m floors,
+    9 m lobby), residential window wall (grey glass between concrete slab edges, 3.2 m floors). Curtain-wall
+    modules are two parts, frame (kit material) and glass (`Materials/glass_*.material`: metallic 0.8-0.9,
+    roughness 0.04, reflecting the scene's sky; vision and spandrel glass by vertex colour), in blocks of 4 bays
+    x 4 floors (and 1-floor blocks) so a tower is a few hundred objects. `assemble_tower`: glass on all four
+    sides, lobby with an entrance and canopy on the front, corner columns, a crown (Crown slot: louvered
+    screen or glass parapet), podium and setback tower, rooftop plant; Extras slot: none or an antenna. Kit
+    row's east end: a slab on a 10 m plaza (32 floors), a podium tower (46), a residential tower (36); views
+    "Towers street" and "Towers aerial".
   - [ ] BuildingKit follow-ups: try the inspector by hand (drag one and several objects into layers, undo,
     save and reload, a placed copy's override); every variation group is objects in the prefab (a building
     with three window variations has three sets of bays: fine for objects, heavy for 45,000 buildings, where
