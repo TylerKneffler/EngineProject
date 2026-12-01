@@ -117,6 +117,10 @@ struct BrushPlacement
     float clusterCoverage = 1.f;  // 0..1
     float clusterScatter = 0.f;   // 0..1, share of the density kept between clusters
     uint32_t clusterSeed = 0;
+    // Stitched mesh stamps (roads, slabs; TerrainStampFootprints): placements
+    // keep off the ground under them unless this is set (overgrowth through
+    // the pavement, placed on purpose).
+    bool onStamps = false;
     bool Clustered() const { return clusterSize > 0.f && clusterCoverage < 1.f; }
     // Share of the density kept at a point of the target's X/Z (0..1; 1
     // when not clustered).

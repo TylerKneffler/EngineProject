@@ -204,6 +204,8 @@ bool SaveBrushPreset(const std::filesystem::path& path,
             place.append_attribute("alignToSurface") = t.placement.alignToSurface;
             place.append_attribute("randomYaw") = t.placement.randomYaw;
             place.append_attribute("sink") = t.placement.sink;
+            // Written only when set, so other brushes save as before.
+            if (t.placement.onStamps) place.append_attribute("onStamps") = true;
             // Written only for clustered brushes, so other brushes save as before.
             if (t.placement.clusterSize > 0.f)
             {
@@ -356,6 +358,7 @@ bool LoadBrushPreset(const std::filesystem::path& path,
                 p.alignToSurface = place.attribute("alignToSurface").as_bool(false);
                 p.randomYaw = place.attribute("randomYaw").as_bool(true);
                 p.sink = place.attribute("sink").as_float(0.f);
+                p.onStamps = place.attribute("onStamps").as_bool(false);
                 p.clusterSize = place.attribute("clusterSize").as_float(0.f);
                 p.clusterCoverage = place.attribute("clusterCoverage").as_float(1.f);
                 p.clusterScatter = place.attribute("clusterScatter").as_float(0.f);

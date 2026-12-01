@@ -69,6 +69,39 @@ const std::vector<TerrainVolumeEdit>& TerrainManager::GetVolumeEdits(Cell cell) 
     return it->second;
 }
 
+std::shared_ptr<const TerrainStampFootprints> TerrainManager::GetStampFootprints(Cell cell) const
+{
+    if (const auto found = m_stampFootprints.find(cell); found != m_stampFootprints.end()) return found->second;
+    const double spanX = static_cast<double>(cellsX) * cellWidth;
+    const double spanZ = static_cast<double>(cellsY) * cellDepth;
+    std::vector<TerrainStampFootprints::Footprint> footprints;
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx)
+        {
+            const Cell owner{cell.first + dx, cell.second + dz};
+            // Only cells with a file hold edits (the scan is cached).
+            if (!m_volumeEdits.count(owner) && !VolumeEditOwners().count(owner)) continue;
+            const glm::vec3 origin(float(owner.first * spanX), 0.f, float(owner.second * spanZ));
+            for (const auto& edit : GetVolumeEdits(owner))
+            {
+                TerrainStampCut cut;
+                if (edit.Stitched() && PlaceTerrainStamp(edit, cut))
+                    footprints.push_back(TerrainStampFootprints::FromCut(cut, origin));
+            }
+        }
+    auto built = TerrainStampFootprints::Build(std::move(footprints));
+    m_stampFootprints.emplace(cell, built);
+    return built;
+}
+
+std::shared_ptr<const TerrainStampFootprints> TerrainManager::StampFootprintsAt(double x, double z) const
+{
+    const double spanX = static_cast<double>(cellsX) * cellWidth;
+    const double spanZ = static_cast<double>(cellsY) * cellDepth;
+    if (!(spanX > 0.0) || !(spanZ > 0.0)) return nullptr;
+    return GetStampFootprints({static_cast<int>(std::floor(x / spanX)), static_cast<int>(std::floor(z / spanZ))});
+}
+
 const std::set<TerrainManager::Cell>& TerrainManager::VolumeEditOwners() const
 {
     if (m_volumeEditOwners) return *m_volumeEditOwners;
@@ -148,6 +181,7 @@ void TerrainManager::RefreshVolumeCells(Cell owner, const glm::vec3& low, const 
     const double spanX = static_cast<double>(cellsX) * cellWidth;
     const double spanZ = static_cast<double>(cellsY) * cellDepth;
     InvalidateTerrainField(owner);
+    m_stampFootprints.clear();
     // The macro color map recomposes the cell and those around it.
     MarkMacroCellsDirty(owner);
     // The loaded volume cells it reaches (their margins included).
@@ -254,6 +288,42 @@ size_t TerrainManager::FollowVolumeEdit(const glm::vec3& low, const glm::vec3& h
     return changed;
 }
 
+size_t TerrainManager::ClearStampFootprint(const TerrainVolumeEdit& edit)
+{
+    TerrainStampCut cut;
+    if (!edit.Stitched() || !PlaceTerrainStamp(edit, cut)) return 0;
+    const auto footprint = TerrainStampFootprints::Build({TerrainStampFootprints::FromCut(cut)});
+    if (footprint->Empty()) return 0;
+    const double spanX = static_cast<double>(cellsX) * cellWidth;
+    const double spanZ = static_cast<double>(cellsY) * cellDepth;
+    size_t removed = 0;
+    const auto& f = footprint->Footprints().front();
+    const int x0 = int(std::floor(f.low.x / spanX)), x1 = int(std::floor(f.high.x / spanX));
+    const int z0 = int(std::floor(f.low.y / spanZ)), z1 = int(std::floor(f.high.y / spanZ));
+    for (int cz = z0; cz <= z1; ++cz)
+        for (int cx = x0; cx <= x1; ++cx)
+        {
+            const Terrain* terrain = GetLoadedCell(cx, cz);
+            if (!terrain || !terrain->Owner) continue;
+            const glm::vec3 cellOrigin(float(cx * spanX), 0.f, float(cz * spanZ));
+            for (auto* child : terrain->Owner->Children)
+            {
+                auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+                if (!layer) continue;
+                const glm::mat4 layerToCell = child->transform.GetLocalMatrix();
+                const auto before = layer->placements.size();
+                layer->placements.erase(std::remove_if(layer->placements.begin(), layer->placements.end(),
+                    [&](const TerrainObjectLayer::Placement& placement) {
+                        return footprint->Covers(cellOrigin + glm::vec3(layerToCell * glm::vec4(placement.position, 1.f)));
+                    }), layer->placements.end());
+                if (layer->placements.size() == before) continue;
+                removed += before - layer->placements.size();
+                layer->MarkConfigurationDirty();
+            }
+        }
+    return removed;
+}
+
 bool TerrainManager::AddVolumeEdit(const TerrainVolumeEdit& edit, bool followObjects)
 {
     const double spanX = static_cast<double>(cellsX) * cellWidth;
@@ -277,6 +347,7 @@ bool TerrainManager::AddVolumeEdit(const TerrainVolumeEdit& edit, bool followObj
     if (m_volumeEditOwners) m_volumeEditOwners->insert(owner);
     RefreshVolumeCells(owner, low, high);
     if (followObjects) FollowVolumeEdit(low, high);
+    if (followObjects) ClearStampFootprint(edit);
     return true;
 }
 
