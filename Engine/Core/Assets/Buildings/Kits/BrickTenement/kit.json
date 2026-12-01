@@ -67,5 +67,16 @@
       }
     ]
   },
-  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "glassParts": {
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_glass.mesh",
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_window.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_window_glass.mesh"
+  },
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material"
 }

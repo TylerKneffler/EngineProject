@@ -141,6 +141,42 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 4.0")
     float     reflectionStrength { 1.f };
 
+    // Fake interiors (Assets/Shaders/BuildingInterior.hlsl, city stage 7): a
+    // room drawn behind each window pane by parallax, no geometry. The pane's
+    // uv square is one room (whole numbers pick the room, so a curtain wall
+    // spans many); its size comes from the mesh, its depth from here. Rooms
+    // differ by a hash of the room and the object's position: lights on or
+    // off, wall colours, blinds, furniture. Packed into the PMX sphere tint
+    // and edge colour slots, so an interior material is not a PMX one.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior")
+    bool      interiorEnabled { false };
+    // Metres from the glass to the back wall.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.5, 20.0")
+    float     interiorRoomDepth { 4.f };
+    // Share of rooms with their lights on.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 1.0")
+    float     interiorLitShare { 0.2f };
+    // Brightness of a lit room's lights (linear, as emissive).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 8.0")
+    float     interiorLightBrightness { 1.5f };
+    // How much of the scene's daylight reaches a room with its lights off.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 2.0")
+    float     interiorDaylight { 0.35f };
+    // Softness: 0 crisp rooms; 1 blurred toward each room's average colour,
+    // as through dirty or tinted glass.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 1.0")
+    float     interiorBlur { 0.3f };
+    // Share of windows with blinds or curtains drawn part way.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 1.0")
+    float     interiorBlindShare { 0.4f };
+    // Furniture shapes in a room (0 none, 1 furnished).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 1.0")
+    float     interiorFurniture { 0.6f };
+    // How much of the room shows through the glass (the rest is the glass's
+    // own colour and reflection).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Interior", Range = "0.0, 1.0")
+    float     interiorTransmission { 0.8f };
+
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Reflections")
     bool      useCustomReflectionEnvironment { false };
 
@@ -354,7 +390,7 @@ public:
 
 private:
     bool m_validationCached=false;
-    std::array<float,35> m_validatedFloats{};
+    std::array<float,43> m_validatedFloats{};
     std::array<int,6> m_validatedUvSets{};
     std::array<const Texture*,10> m_preparedTextures{};
     IGraphicsProvider* m_preparedTextureProvider=nullptr;

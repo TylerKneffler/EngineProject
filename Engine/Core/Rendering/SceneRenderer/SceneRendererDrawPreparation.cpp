@@ -313,6 +313,15 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         data.pmxSphereTint = mat->sphereTint;
         data.pmxToonTint = mat->toonTint;
         data.pmxEdgeColor = mat->edgeColor;
+        // Fake interiors (BuildingInterior.hlsl) in the PMX sphere tint and
+        // edge colour slots, which only PMX materials read.
+        if (mat->interiorEnabled)
+        {
+            data.pmxSphereTint = {mat->interiorRoomDepth, mat->interiorLitShare,
+                mat->interiorLightBrightness, mat->interiorDaylight};
+            data.pmxEdgeColor = {mat->interiorBlur, mat->interiorBlindShare,
+                mat->interiorFurniture, mat->interiorTransmission};
+        }
         data.pmxParams = { mat->edgeWidth, static_cast<float>(mat->sphereMode),
             static_cast<float>(mat->builtinToon), mat->edgeEnabled ? 1.f : 0.f };
         data.ambientUnlit = glm::vec4(scene.settings.ambientColor + mat->ambientColor,
