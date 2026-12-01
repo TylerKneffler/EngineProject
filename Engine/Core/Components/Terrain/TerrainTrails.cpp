@@ -145,7 +145,7 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                 road->crosswalkOffset, road->crosswalkDepth, road->barWidth, road->barSpacing, road->stopGap,
                 road->stopWidth, road->wear, road->forward0.x, road->forward0.y, road->forward1.x,
                 road->forward1.y, road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
-                road->crosswalks ? 1.f : 0.f, road->stopLines ? 1.f : 0.f};
+                road->crosswalks ? 1.f : 0.f, road->stopLines ? 1.f : 0.f, road->curbs ? 1.f : 0.f};
             Mix(hash, fields, sizeof(fields));
             for (const auto& line : road->lines)
             {

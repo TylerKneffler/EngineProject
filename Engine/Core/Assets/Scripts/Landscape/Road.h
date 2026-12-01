@@ -26,6 +26,11 @@ public:
     // Metres past the curb over which the road fades into the ground.
     PROPERTY(Inspector, EditAnywhere, Category = "Road", ClampMin = "0", ClampMax = "10")
     float softEdge = .5f;
+    // Curbs along its sides (RoadCurbs); off for highways and ramps, which
+    // have barriers. It still counts as a junction arm, so other roads' curbs
+    // stop at it.
+    PROPERTY(Inspector, EditAnywhere, Category = "Road")
+    bool curbs = true;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
     bool crosswalks = true;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")

@@ -595,9 +595,14 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
       Now 3,836 lines, 2,367 closed (every block at Times Square); 1,469 open, mostly highways, ramps and roads
       overlapping roads (FDR, Harlem River Drive), whose junctions also grow small hooks.
     - Checked: Shallow crossing and City aerial views; `RoadSystemTests`.
-  - [ ] Curbs on highways and ramps: real ones have barriers, not curbs; the scene's Roads carry no street type,
-    so `city_streets.py` should write a per-road curbs setting (off for `rw_type` highway and ramp) that
-    `RoadCurbs` honours. The remaining open curb lines and hooks are mostly there.
+  - [x] **No curbs on highways and ramps (2026-12-01):** `Road::curbs` (inspector, on by default; in the
+    network signature): off, the road gets no curbs and makes no corner pieces, but stays a junction arm so other
+    roads' curbs stop at its edges. `city_streets.py` turns it off for `rw_type` highway and ramp (runs now split
+    by it) and gains `--roads-only` (street runs and the scene's road groups only: no paint, archive or trees);
+    `road_test_scene.py` copies it into the city excerpt. Test: a street crossing a highway.
+  - [ ] Run `tools/city_streets.py --roads-only` where the city caches are (`.local/city/lanes`, `ground.npz`:
+    not on the dev PC) so the city scene's highways and ramps lose their curbs; then re-export the roads and
+    count the open curb lines again (1,469 before).
   - Open: the ground inside
     curb corners and in a Y's gore is not roadbed (phase 4); colliders added but not yet walked; curb cost
     unmeasured (captures were at the 60 fps cap). In the city data Broadway has no road south of 47th Street

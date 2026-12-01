@@ -494,6 +494,28 @@ void TestCurbJunctionCases()
         const auto lines = BuildRoadCurbLines(*network, 3.f, .25f);
         DumpCurbCase("deadend", trails, lines);
     }
+    {
+        // A street crossing a highway (curbs off): no curb along the highway,
+        // and the street's curbs stop at its edges (no corner pieces).
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{0.f, -80.f}, {0.f, 80.f}}, "T3.6> T3.6> T3.6>"));   // highway, half 5.4
+        auto highway = Surface("T3.6> T3.6> T3.6>");
+        highway->curbs = false;
+        trails[0].road = highway;
+        trails.push_back(RoadTrail({{-60.f, 0.f}, {60.f, 0.f}}, "P2.4 T3.3< T3.3> P2.4"));   // half 5.7
+        const auto network = TerrainTrailNetwork::Build(trails);
+        const auto lines = BuildRoadCurbLines(*network, 3.f, .25f, false);
+        DumpCurbCase("highway", trails, lines);
+        size_t alongHighway = 0, nearCrossing = 0;
+        for (const auto& line : lines)
+            for (const auto& p : line.points)
+            {
+                if (std::abs(std::abs(p.x) - 5.4f) < .05f && std::abs(p.y) > 10.f) ++alongHighway;
+                if (std::abs(p.x) < 5.3f) ++nearCrossing;   // inside the highway's bed
+            }
+        Require(alongHighway == 0 && nearCrossing == 0);
+        Require(lines.size() == 4);   // the street's two sides on each side of the highway
+    }
 }
 
 // Curbs dissolve out over fadeWidth before viewDistance; 0 keeps them at any range.
