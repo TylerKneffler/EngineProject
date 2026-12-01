@@ -118,11 +118,15 @@ module placements), the reference for the engine-side one.
    follows. Re-running the generator keeps a prefab edited by hand (it compares the file with the hash in
    `Prefabs/generated.json`) and only rewrites the ones it still owns. A fixed prefab fits one frontage and is
    an object per module, so this suits templates and hero buildings, not 45,000 lots; for those see 3.
-3. **Versions of one building (done 2026-12-01):** a `BuildingKit` component on the building's root lists
-   slots of interchangeable options (window bays, shopfronts, cornices, colour materials) and a choice per
-   slot, or "by placement" (from the position and a seed). One prefab placed many times then varies; the
-   options are shared meshes, so the versions still draw instanced. Choose or edit options in its inspector;
-   a placed copy's choices are prefab overrides.
+3. **Variations of one building (done 2026-12-01):** a `BuildingKit` component on the building's root holds
+   slots of layers; a layer is a set of the building's own child objects (a group of window bays in white
+   sashes, a scaffold, wall lamps, a ladder: any custom object placed under the prefab). Each slot shows one
+   layer and hides its others; objects in no layer always show; an empty layer is "none". The choice is a
+   layer or "by placement" (position and seed), so one prefab placed many times varies on its own. Make a
+   variation by dragging objects from the Hierarchy onto a layer or onto "New layer" in its inspector (a
+   parent brings its children; lock the inspector to drag a multi-selection). Hidden objects do not draw
+   and shown ones share meshes, so variations still draw instanced; a placed copy's choices are prefab
+   overrides.
 4. **By hand (tooling to build):**
    - A `BuildingAssembly` component (like `Road`): kit, footprint (drawn, or the record's), floors, seed and
      per-bay overrides, assembled live and drawn instanced; saved as those settings, so undo, save and reload
