@@ -35,3 +35,5 @@ build/
 __pycache__/
 !.local/tests/PhysicalAtmosphereTests.cpp
 !.local/tests/SplineEditingTests.cpp
+!.local/tests/MeshStampTests.cpp
+!.local/tests/VolumeDetailTests.cpp

@@ -324,11 +324,13 @@ void ApplyGeomorphTargets(std::vector<Mesh::Vertex>& vertices, const TerrainVolu
 //     or a density edit reaches it); elsewhere, and outside detail chunks,
 //     they interpolate the coarse lattice, which the mesher reads there anyway.
 int FloorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+}
 
 void MeshDetailChunk(const TerrainVolume& volume,
     const std::array<std::shared_ptr<const TerrainVolume>, 9>& cellVolumes, const glm::ivec3& alignment,
     const glm::ivec2& cellSamples, const TerrainDensityField& field, const glm::ivec3& first, int cells,
-    const VolumeTerrain::Key& key, int factor, std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices)
+    const VolumeTerrain::Key& key, int factor, std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
+    bool shellOnly, DetailMeshTimings* timings)
 {
     vertices.clear();
     indices.clear();
@@ -516,20 +518,29 @@ void MeshDetailChunk(const TerrainVolume& volume,
     if (bandLow > bandHigh) return;   // no surface here
     seams.bandLow = bandLow;
     seams.bandHigh = bandHigh;
+    seams.shellOnly = shellOnly;
     MeshSurfaceNets(*fine, glm::ivec3(Margin * factor), glm::ivec3(cells * factor / own), own, seams,
         vertices, indices);
+    const auto meshEnd = std::chrono::steady_clock::now();
+    const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+    if (timings)
+    {
+        timings->fillMs = ms(fillStart, fillEnd);
+        timings->meshMs = ms(fillEnd, meshEnd);
+    }
     static const bool log = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
     if (log)
     {
         size_t dense = 0;
         for (const auto& chunk : fine->chunks) dense += !chunk.samples.empty();
-        const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         std::printf("[VolumeTerrain] detail fill %.0f ms (%zu of %zu fine chunks dense, margin %d), mesh %.0f ms, band %d..%d\n",
-            ms(fillStart, fillEnd), dense, fine->chunks.size(), Margin, ms(fillEnd, std::chrono::steady_clock::now()),
+            ms(fillStart, fillEnd), dense, fine->chunks.size(), Margin, ms(fillEnd, meshEnd),
             seams.bandLow, seams.bandHigh);
     }
 }
 
+namespace
+{
 TerrainVolumeInput WithNeighbours(TerrainVolumeInput input,
     const std::array<std::vector<float>, 9>& heights, std::vector<TerrainVolumeEdit> edits)
 {

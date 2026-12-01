@@ -364,4 +364,19 @@ private:
     // Edit mode: when Update last ran (fades take wall time there).
     std::chrono::steady_clock::time_point m_editorTick{};
 };
+
+// A detail chunk's mesh (VolumeTerrain::detailDistance): the density on a
+// lattice `factor` times finer than the volume's over the chunk (`cells`
+// coarse cells from sample `first`) and a margin, meshed with the chunk's
+// seams (`key`) in that lattice. `cellVolumes` are this cell's and its
+// neighbours' volumes (index (dz + 1) * 3 + dx + 1), `field` the density the
+// volume was built from. `shellOnly` visits only the fine cells near the
+// surface (SurfaceNetsSeams::shellOnly; the same mesh, todo.md 10b); false
+// walks every fine cell (the reference the tests compare with).
+struct DetailMeshTimings { double fillMs = 0.0, meshMs = 0.0; };
+void MeshDetailChunk(const TerrainVolume& volume,
+    const std::array<std::shared_ptr<const TerrainVolume>, 9>& cellVolumes, const glm::ivec3& alignment,
+    const glm::ivec2& cellSamples, const TerrainDensityField& field, const glm::ivec3& first, int cells,
+    const VolumeTerrain::Key& key, int factor, std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
+    bool shellOnly = true, DetailMeshTimings* timings = nullptr);
 }
