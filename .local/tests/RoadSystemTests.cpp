@@ -14,9 +14,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -349,7 +352,8 @@ void TestCurbLines()
     Require(through);
     // ...and stops on its south side at C's corners.
     Require(curbNear({50.f - 5.7f - 3.f, -6.9f}, .02f) && curbNear({50.f + 5.7f + 3.f, -6.9f}, .02f));
-    // The bend joins D and E's curbs into continuous lines (no gap at the knee).
+    // The bend joins D and E's curbs into continuous lines (no gap at the knee);
+    // with the free ends capped, both sides are one closed line.
     size_t bendLines = 0;
     for (const auto& line : lines)
     {
@@ -359,15 +363,115 @@ void TestCurbLines()
             if (p.y >= 39.f && p.y < 50.f && p.x < -55.f && p.x > -65.f) d = true;   // D's start
             if (p.y > 85.f) e = true;                                  // E's end
         }
-        bendLines += d && e;
+        bendLines += d && e && line.closed;
     }
-    Require(bendLines == 2);
+    Require(bendLines == 1);
+    // Without caps the two sides stay open lines.
+    {
+        const auto open = BuildRoadCurbLines(*network, 3.f, .25f, false);
+        size_t sides = 0;
+        for (const auto& line : open)
+        {
+            bool d = false, e = false;
+            for (const auto& p : line.points)
+            {
+                if (p.y >= 39.f && p.y < 50.f && p.x < -55.f && p.x > -65.f) d = true;
+                if (p.y > 85.f) e = true;
+            }
+            sides += d && e && !line.closed;
+        }
+        Require(sides == 2);
+    }
     std::printf("Curbs: %zu lines, %zu points\n", lines.size(), points);
     if (g_failures)
         for (const auto& line : lines)
             std::printf("  line %zu points, closed %d: (%.2f, %.2f) -> (%.2f, %.2f)\n", line.points.size(),
                 int(line.closed), line.points.front().x, line.points.front().y, line.points.back().x,
                 line.points.back().y);
+}
+
+// ROAD_CURB_DUMP=<folder>: the roads (centre lines, half-widths) and curb
+// lines of a case as text, for tools that draw them.
+void DumpCurbCase(const char* name, const std::vector<TrailData>& trails, const std::vector<RoadCurbLine>& lines)
+{
+    const char* folder = std::getenv("ROAD_CURB_DUMP");
+    if (!folder || !*folder) return;
+    std::ofstream out(std::string(folder) + "/" + name + ".txt");
+    for (const auto& trail : trails)
+    {
+        out << "road " << (trail.road ? trail.road->halfWidth0 : trail.core);
+        for (const auto& p : trail.points) out << ' ' << p.x << ' ' << p.y;
+        out << '\n';
+    }
+    for (const auto& line : lines)
+    {
+        out << "curb " << int(line.closed);
+        for (const auto& p : line.points) out << ' ' << p.x << ' ' << p.y;
+        out << '\n';
+    }
+}
+
+// Curb lines of a case: none inside any roadbed (beyond tolerance).
+size_t CurbPointsInsideRoads(const std::vector<TrailData>& trails, const std::vector<RoadCurbLine>& lines,
+    float tolerance = .05f)
+{
+    size_t inside = 0;
+    for (const auto& line : lines)
+        for (const auto& p : line.points)
+            for (const auto& trail : trails)
+            {
+                float best = 1e9f;
+                for (size_t i = 1; i < trail.points.size(); ++i)
+                {
+                    const glm::vec2 a = trail.points[i - 1], b = trail.points[i], ab = b - a;
+                    const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.f, 1.f);
+                    best = std::min(best, glm::length(p - (a + ab * t)));
+                }
+                if (best < trail.road->halfWidth0 - tolerance)
+                {
+                    if (inside++ < 4)
+                        std::printf("  curb point (%.2f, %.2f) %.2f m inside a road of half-width %.2f\n", p.x, p.y,
+                            trail.road->halfWidth0 - best, trail.road->halfWidth0);
+                    break;
+                }
+            }
+    return inside;
+}
+
+// Junction cases from the city: a shallow crossing of two avenues with a
+// street through it a few metres off (Broadway, 7th Avenue and 45th Street
+// at Times Square), an acute Y off an avenue, a dead end.
+void TestCurbJunctionCases()
+{
+    {
+        // Seventh: x = 0; Broadway crosses it at (0, 12), 18 degrees off;
+        // Cross street: z = 0.
+        const float slope = std::tan(glm::radians(18.f));
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{0.f, -120.f}, {0.f, 120.f}}, "P2.4 T3> T3> T3> T3> P2.4"));
+        trails.push_back(RoadTrail({{-132.f * slope, -120.f}, {108.f * slope, 120.f}}, "P2.4 T3> T3> T3> P2.4"));
+        trails.push_back(RoadTrail({{-120.f, 0.f}, {120.f, 0.f}}, "P2.4 T3.3< T3.3> P2.4"));
+        const auto network = TerrainTrailNetwork::Build(trails);
+        const auto lines = BuildRoadCurbLines(*network, 3.f, .25f);
+        DumpCurbCase("shallow", trails, lines);
+        Require(CurbPointsInsideRoads(trails, lines) == 0);
+    }
+    {
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{0.f, -120.f}, {0.f, 160.f}}, "P2.4 T3> T3> T3> T3> P2.4"));
+        trails.push_back(RoadTrail({{0.f, 0.f}, {60.f, 80.f}, {90.f, 200.f}}, "T3.3< T3.3>"));
+        const auto network = TerrainTrailNetwork::Build(trails);
+        const auto lines = BuildRoadCurbLines(*network, 3.f, .25f);
+        DumpCurbCase("y", trails, lines);
+        Require(CurbPointsInsideRoads(trails, lines) == 0);
+    }
+    {
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{0.f, 0.f}, {0.f, 80.f}}, "P2.4 T3.3< T3.3> P2.4"));
+        const auto network = TerrainTrailNetwork::Build(trails);
+        const auto lines = BuildRoadCurbLines(*network, 3.f, .25f);
+        DumpCurbCase("deadend", trails, lines);
+    }
 }
 
 // Curbs dissolve out over fadeWidth before viewDistance; 0 keeps them at any range.
@@ -411,21 +515,58 @@ void TimeCityGrid()
     size_t curbPoints = 0;
     for (const auto& line : curbs) curbPoints += line.points.size();
     std::printf("City grid curbs: %zu lines, %zu points, %.1f ms\n", curbs.size(), curbPoints, curbMs);
-    // Blocks between streets and avenues close round; the outer ones stay open.
+    // Blocks between streets and avenues close round, and with the road ends
+    // capped the outer edge of the grid is one more closed line.
     size_t closed = 0;
     for (const auto& line : curbs) closed += line.closed;
-    Require(closed == 199 * 11);
+    Require(closed == 199 * 11 + 1 && closed == curbs.size());
 }
+}
+
+// ROAD_CITY_ROADS=<file>: roads as "lanes|x z x z ..." lines (exported from
+// the city scene); times the network and curb build and checks the curbs.
+void TimeCityRoads()
+{
+    const char* path = std::getenv("ROAD_CITY_ROADS");
+    if (!path || !*path) return;
+    std::ifstream in(path);
+    std::vector<TrailData> trails;
+    std::string line;
+    while (std::getline(in, line))
+    {
+        const auto bar = line.find('|');
+        if (bar == std::string::npos) continue;
+        std::vector<glm::vec2> points;
+        std::istringstream values(line.substr(bar + 1));
+        float x, z;
+        while (values >> x >> z) points.push_back({x, z});
+        if (points.size() >= 2) trails.push_back(RoadTrail(std::move(points), line.substr(0, bar)));
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const auto network = TerrainTrailNetwork::Build(trails);
+    const auto built = std::chrono::steady_clock::now();
+    const auto curbs = BuildRoadCurbLines(*network);
+    const auto done = std::chrono::steady_clock::now();
+    size_t points = 0, closed = 0;
+    for (const auto& curb : curbs) { points += curb.points.size(); closed += curb.closed; }
+    std::printf("City roads: %zu roads, %zu stations, network %.0f ms; curbs %zu lines (%zu closed), %zu points, "
+        "%.0f ms\n", trails.size(), network->Stations().size(),
+        std::chrono::duration<double, std::milli>(built - start).count(), curbs.size(), closed, points,
+        std::chrono::duration<double, std::milli>(done - built).count());
+    DumpCurbCase("city", trails, curbs);
 }
 
 int main()
 {
+    TimeCityRoads();
+    if (std::getenv("ROAD_CITY_ROADS")) return 0;
     TestProfiles();
     TestJunctionsAndPaint();
     TestMorph();
     TestRoadScript();
     TestCurbLines();
     TestCurbFade();
+    TestCurbJunctionCases();
     TimeCityGrid();
     if (g_failures)
     {
