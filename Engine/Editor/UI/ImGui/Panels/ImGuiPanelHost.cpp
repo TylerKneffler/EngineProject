@@ -888,6 +888,8 @@ void ImGuiPanelHost::Draw(EditorState& state)
 
 void ImGuiPanelHost::DrawPanels(EditorState& state)
 {
+    // Inspectors that take a dragged multi-selection read it here.
+    m_ui.SetEditorSelection(state.GetHierarchySelection());
     state.UpdateAnimationPlayback(ImGui::GetIO().DeltaTime);
     auto& panels = state.GetPanels();
     bool hasPerformance = false;

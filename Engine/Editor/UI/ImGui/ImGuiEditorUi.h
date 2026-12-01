@@ -80,6 +80,10 @@ public:
     bool IsRangeSelectModifierDown() const override;
     bool BeginDragDropSource() override; void SetDragDropPayload(const char*,const void*,size_t) override; void EndDragDropSource() override;
     bool BeginDragDropTarget() override; const void* AcceptDragDropPayload(const char*,size_t*) override; void EndDragDropTarget() override;
+    // The editor's selection (the primary Hierarchy's), set by the panel host each frame.
+    std::vector<Engine::Core::Object*> EditorSelection() const override
+    { return m_editorSelection ? *m_editorSelection : std::vector<Engine::Core::Object*>{}; }
+    void SetEditorSelection(const std::vector<Engine::Core::Object*>* selection) { m_editorSelection = selection; }
     EditorUiDragDropPayloadResult InspectDragDropPayload(const char*) override;
     EditorUiDragDropPayloadResult WindowDragDropTarget(const char*) override;
     void SetClipboardText(const char*) override; void ScrollToBottom() override;
@@ -114,6 +118,7 @@ public:
     void FocusWindow(const char*) override;
     void DockWindowToArea(const char* title, EditorPanelDockArea area);
 private:
+    const std::vector<Engine::Core::Object*>* m_editorSelection = nullptr;
     bool BeginWindowWithFlags(const char*, bool*, bool, int flags);
     bool ConsumeMixedValue();
     bool m_nextItemMixed = false;

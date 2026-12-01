@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 // Avoid Windows macro collisions with method names in this interface.
 #ifdef Combo
@@ -13,6 +14,7 @@
 
 namespace Engine::Core
 {
+class Object;
 struct InspectorColor { float r = 1.f, g = 1.f, b = 1.f, a = 1.f; };
 
 // The widget surface components use to draw their inspector properties.
@@ -89,5 +91,8 @@ public:
     virtual bool BeginDragDropTarget() = 0;
     virtual const void* AcceptDragDropPayload(const char* type, size_t* size = nullptr) = 0;
     virtual void EndDragDropTarget() = 0;
+    // The objects selected in the editor (the Hierarchy's selection), for drops
+    // that take a whole multi-selection; empty outside the editor.
+    virtual std::vector<Object*> EditorSelection() const { return {}; }
 };
 }

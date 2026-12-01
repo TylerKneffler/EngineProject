@@ -108,6 +108,9 @@ public:
     PreferencesView* GetPreferences() const { return m_preferences.get(); }
 
     std::vector<std::unique_ptr<IEditorPanel>>& GetPanels() { return m_panels; }
+    // The primary Hierarchy's selection (null without one), for inspectors
+    // that take a dragged multi-selection.
+    const std::vector<Engine::Core::Object*>* GetHierarchySelection() const;
     const std::vector<std::unique_ptr<IEditorPanel>>& GetPanels() const { return m_panels; }
 
     // ---- Save/Load State ----
