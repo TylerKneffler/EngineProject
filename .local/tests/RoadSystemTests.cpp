@@ -386,6 +386,17 @@ void TimeCityGrid()
     std::printf("City grid: %zu roads, %zu segments, %zu stations, build %.1f ms, texture %ux%u\n", trails.size(),
         network->Segments().size(), network->Stations().size(), ms, layout.width, layout.height);
     Require(network->Stations().size() == 200 * 12 * 2);
+    const auto curbStart = std::chrono::steady_clock::now();
+    const auto curbs = BuildRoadCurbLines(*network);
+    const double curbMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - curbStart).count();
+    size_t curbPoints = 0;
+    for (const auto& line : curbs) curbPoints += line.points.size();
+    std::printf("City grid curbs: %zu lines, %zu points, %.1f ms\n", curbs.size(), curbPoints, curbMs);
+    // Blocks between streets and avenues close round; the outer ones stay open.
+    size_t closed = 0;
+    for (const auto& line : curbs) closed += line.closed;
+    Require(closed == 199 * 11);
 }
 }
 

@@ -530,9 +530,16 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
   - Test scene: every road has curbs (`RoadCurbs` on "Road test terrain"); the roads moved onto the map (cells
     -2..2 cover -256..384 m; ends off it had held whole cells back). `RoadSystemTests` checks the lines (no curb
     inside a roadbed, the corner arc, straight through the T's far side, the bend joined).
-  - Open: a notch where the Y branch's outer side joins the avenue's curb (the straight join at a reflex angle);
-    colliders added but not yet walked; the city still has its curb boxes (next: RoadCurbs there, then remove the
-    Streetscape curb layer); dead ends stop open (no cap or turn).
+  - [x] **City (2026-12-01):** `city_streets.py` and `build_city_blockout.py` put a `RoadCurbs` on "Manhattan
+    terrain" (`add_curbs`) and drop the 185,511 curb boxes (the "Streetscape" layer, now `RETIRED_LAYERS`: removed
+    from the object archive, 8.9 -> 3.4 MiB, and the layer settings). Node clustering and piece chaining use point
+    grids (a 212-road grid: 2,613 curb lines, 457k points, 64 ms; every inner block a closed loop). Checked:
+    7th Avenue at street level and from 30 m (continuous curbs, rounded corners), the Central Park spot where the
+    boxes stood as white walls along the sunken transverse (gone).
+  - Open: gaps where junctions lie a few metres apart (Broadway crossing 7th Avenue at Times Square: stations
+    more than 2.5 m apart make separate nodes, each with part of the arms); a notch where the Y branch's outer
+    side joins the avenue's curb (the straight join at a reflex angle); colliders added but not yet walked; dead
+    ends stop open (no cap or turn); curb cost unmeasured (captures were at the 60 fps cap).
 
 Proposal as written 2026-11-30:
 
