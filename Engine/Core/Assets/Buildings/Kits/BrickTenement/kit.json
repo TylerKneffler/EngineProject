@@ -67,23 +67,5 @@
       }
     ]
   },
-  "colours": [
-    {
-      "name": "Original",
-      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
-    },
-    {
-      "name": "Warm",
-      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_warm.material"
-    },
-    {
-      "name": "Faded",
-      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_faded.material"
-    },
-    {
-      "name": "Dark",
-      "asset": "Engine/Core/Assets/Buildings/Materials/kit_vertex_dark.material"
-    }
-  ],
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
 }

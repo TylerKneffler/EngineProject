@@ -1269,4 +1269,9 @@ void EditorState::UpdateDeltaTime()
     // Update last counter for next frame
     m_lastCounter = currentCounter;
 }
+
+const std::vector<Engine::Core::Object*>* EditorState::GetHierarchySelection() const
+{
+    return m_primaryHierarchy ? &m_primaryHierarchy->GetSelectedObjects() : nullptr;
+}
 }

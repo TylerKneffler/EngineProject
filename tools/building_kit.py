@@ -449,6 +449,22 @@ def roof_props():
     box(mb, -0.45, 0.45, 0.0, 2.1, 1.6, 1.64, WOOD_DARK, skip={"-y", "-z"})
     box(mb, -1.4, 1.4, 2.6, 2.75, -1.7, 1.7, ROOF_TAR)
     props["bulkhead"] = mb
+    mb = wa.MeshBuilder()   # scaffold over one bay and floor (2 m x 3 m, scaled to the kit's), out of the facade
+    for x in (0.06, 1.94):
+        for z in (0.25, 1.25):
+            box(mb, x - .03, x + .03, 0.0, 3.0, z - .03, z + .03, (0.45, 0.46, 0.47))
+    box(mb, 0.0, 2.0, -0.03, 0.03, 0.2, 1.3, TANK_WOOD)                                  # planks
+    for y in (1.0, 0.5):
+        box(mb, 0.0, 2.0, y - .02, y + .02, 1.23, 1.27, (0.45, 0.46, 0.47))              # rails
+    beam(mb, (0.06, 0.05, 1.29), (1.94, 2.95, 1.29), 0.04, 0.04, (0.45, 0.46, 0.47))      # brace
+    box(mb, 0.0, 2.0, 0.0, 3.0, 1.3, 1.31, (0.18, 0.32, 0.22), skip={"-z"})              # debris net (front)
+    props["scaffold_bay"] = mb
+    mb = wa.MeshBuilder()   # wall lamp: bracket and lantern, its back on the facade
+    box(mb, -0.05, 0.05, -0.1, 0.1, 0.0, 0.06, IRON_DARK)
+    beam(mb, (0.0, 0.0, 0.03), (0.0, 0.05, 0.45), 0.03, 0.03, IRON_DARK)
+    box(mb, -0.1, 0.1, -0.32, -0.02, 0.35, 0.55, (0.95, 0.85, 0.55))
+    box(mb, -0.12, 0.12, -0.02, 0.03, 0.33, 0.57, IRON_DARK)
+    props["wall_lamp"] = mb
     mb = wa.MeshBuilder()   # roof slab (unit, scaled to the footprint) and its parapet cap
     box(mb, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, ROOF_TAR, skip={"-y"})
     props["roof_slab"] = mb
@@ -462,23 +478,16 @@ def asset(path):
     return wa.asset_path(path)
 
 
-# Colour versions of a building: tints of the vertex colours (the BuildingKit
-# "Colour" slot swaps the building's material for one of these).
-COLOURS = [("Original", MATERIAL.name, (1.0, 1.0, 1.0)), ("Warm", "kit_vertex_warm.material", (1.0, 0.86, 0.74)),
-           ("Faded", "kit_vertex_faded.material", (0.88, 0.86, 0.84)),
-           ("Dark", "kit_vertex_dark.material", (0.70, 0.66, 0.64))]
 OPTION_NAMES = {"floor.window": "Green sash", "ground.shop": "Green sign", "crown.cornice": "Original"}
 SLOT_NAMES = {"floor.window": "Windows", "ground.shop": "Shopfronts", "crown.cornice": "Cornice",
               "ground.window": "Ground windows", "ground.entrance": "Entrance"}
 
 
 def write_kits():
-    colours = []
-    for name, file, tint in COLOURS:
-        path = MATERIAL.parent / file
-        wa.write_material(path, baseColor=list(tint), metallic=0, roughness=0.85,
-                          useVertexColors=True, doubleSided=False)
-        colours.append({"name": name, "asset": wa.engine_path(path)})
+    wa.write_material(MATERIAL, baseColor=[1.0, 1.0, 1.0], metallic=0, roughness=0.85,
+                      useVertexColors=True, doubleSided=False)
+    for old in ("kit_vertex_warm", "kit_vertex_faded", "kit_vertex_dark"):   # the dropped colour tints
+        (MATERIAL.parent / f"{old}.material").unlink(missing_ok=True)
     written = {}
     for folder, make in KITS.items():
         kit, modules = make()
@@ -500,13 +509,13 @@ def write_kits():
             entries.sort(key=lambda entry: entry["asset"] != files[role])
         kit["modules"] = files
         kit["options"] = {role: entries for role, entries in options.items() if len(entries) > 1}
-        kit["colours"] = colours
         kit["material"] = wa.engine_path(MATERIAL)
         (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         written[folder] = kit
     props = {}
     for name, mb in roof_props().items():
-        path = BUILDINGS / "Props" / "Roof" / f"{name}.mesh"
+        folder = "Street" if name in ("scaffold_bay", "wall_lamp") else "Roof"
+        path = BUILDINGS / "Props" / folder / f"{name}.mesh"
         mb.write_native(path)
         props[name] = asset(path)
     return written, props
@@ -577,37 +586,99 @@ def _transform(parent, position=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1)):
         ET.SubElement(t, f"Transform.{tag}", _arrayEncoding="spaceSeparatedNumbers").text = _vec(value)
 
 
-def building_prefab_text(name, kit, placements):
+def extras(kit, props, width, floors):
+    """Custom objects a building may carry, by layer: scaffolding over its front (every
+    bay, every floor), wall lamps beside its entrance."""
+    W, G, F = kit["bay"], kit["ground"], kit["floor"]
+    bays = max(1, round(width / W))
+    sx = width / (bays * W)
+    scaffold = []
+    for b in range(bays):
+        for f in range(floors):
+            y = 0.0 if f == 0 else G + (f - 1) * F
+            h = G if f == 0 else F
+            scaffold.append((props["scaffold_bay"], (b * W * sx, y, 0.0), 0.0, (W * sx / 2.0, h / 3.0, 1.0)))
+    entrance = {"centre": bays // 2, "left": 0, "right": bays - 1}[kit["entrance"]]
+    raise_ = kit.get("firstFloorRaise", 0.0)
+    lamps = [(props["wall_lamp"], ((entrance + k) * W * sx + (0.12 if k == 0 else -0.12), raise_ + 2.7, 0.0), 0.0,
+              (1.0, 1.0, 1.0)) for k in (0, 1)]
+    return {"None": [], "Scaffolding": scaffold, "Wall lamps": lamps}
+
+
+def _module_item(parent, name, mesh, material, position=(0, 0, 0), yaw=0.0, scale=(1, 1, 1)):
+    item = ET.SubElement(parent, "item", name=name, enabled="true")
+    _transform(item, position, (0, yaw, 0), scale)
+    comps = ET.SubElement(item, "components")
+    ET.SubElement(comps, f"{{{NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
+    ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": material})
+    ET.SubElement(item, "children")
+    return item
+
+
+def _group(parent, name):
+    item = ET.SubElement(parent, "item", name=name, enabled="true")
+    _transform(item)
+    ET.SubElement(item, "components")
+    return ET.SubElement(item, "children")
+
+
+def building_prefab_text(name, kit, placements, extra_layers=None):
     """A building prefab: a root object (the building's frame: x along the front, +z
-    out of it) holding an object per module."""
+    out of it) holding groups of modules: "Structure", one group per variation of
+    each interchangeable role ("Windows - White sash": every window bay in white
+    sashes) and per extra ("Extras - Scaffolding"). Its BuildingKit's slots show one
+    variation group each (by placement until chosen by hand)."""
     ET.register_namespace("components", NS)
     root = ET.Element("Prefab", {"version": "1", "type": "prefab"})
     building = ET.SubElement(root, "object", name=name, enabled="true")
     components = ET.SubElement(building, "components")
-    # Its versions (Engine BuildingKit): the kit's interchangeable modules and the
-    # colour tints, each picked by placement until chosen by hand.
     kit_component = ET.SubElement(components, f"{{{NS}}}BuildingKit", {"BuildingKit.seed": "0"})
     slots = ET.SubElement(kit_component, "BuildingKit.slots")
-    used = {mesh for mesh, *_ in placements}
-    for role, entries in kit.get("options", {}).items():
-        if not any(entry["asset"] in used for entry in entries):
-            continue
-        slot = ET.SubElement(slots, "item", name=SLOT_NAMES.get(role, role), selected="-1")
-        options = ET.SubElement(slot, "options")
-        for entry in entries:
-            ET.SubElement(options, "item", name=entry["name"], asset=entry["asset"])
-    slot = ET.SubElement(slots, "item", name="Colour", selected="-1")
-    options = ET.SubElement(slot, "options")
-    for entry in kit.get("colours", []):
-        ET.SubElement(options, "item", name=entry["name"], asset=entry["asset"])
     children = ET.SubElement(building, "children")
+    material = kit["material"]
+    base_role = {kit["modules"][role]: role for role in kit.get("options", {})}
+    structure = _group(children, "Structure")
+    by_role = {}
     for k, (mesh, position, yaw, scale) in enumerate(placements):
-        item = ET.SubElement(children, "item", name=f"{Path(mesh).stem} {k + 1}", enabled="true")
-        _transform(item, position, (0, yaw, 0), scale)
-        comps = ET.SubElement(item, "components")
-        ET.SubElement(comps, f"{{{NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
-        ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": kit["material"]})
-        ET.SubElement(item, "children")
+        if mesh in base_role:
+            by_role.setdefault(base_role[mesh], []).append((position, yaw, scale))
+        else:
+            _module_item(structure, f"{Path(mesh).stem} {k + 1}", mesh, material, position, yaw, scale)
+
+    def slot_of(slot_name, layers):
+        slot = ET.SubElement(slots, "item", name=slot_name, selected="-1")
+        items = ET.SubElement(slot, "layers")
+        for layer_name, paths in layers:
+            layer = ET.SubElement(items, "item", name=layer_name)
+            objects = ET.SubElement(layer, "objects")
+            for path in paths:
+                ET.SubElement(objects, "item", path=path)
+
+    for role, entries in kit.get("options", {}).items():
+        if role not in by_role:
+            continue
+        slot_name = SLOT_NAMES.get(role, role)
+        layers = []
+        for entry in entries:
+            group_name = f"{slot_name} - {entry['name']}"
+            group = _group(children, group_name)
+            for k, (position, yaw, scale) in enumerate(by_role[role]):
+                _module_item(group, f"{Path(entry['asset']).stem} {k + 1}", entry["asset"], material,
+                             position, yaw, scale)
+            layers.append((entry["name"], [group_name]))
+        slot_of(slot_name, layers)
+    if extra_layers:
+        layers = []
+        for layer_name, items in extra_layers.items():
+            if not items:
+                layers.append((layer_name, []))
+                continue
+            group_name = f"Extras - {layer_name}"
+            group = _group(children, group_name)
+            for k, (mesh, position, yaw, scale) in enumerate(items):
+                _module_item(group, f"{Path(mesh).stem} {k + 1}", mesh, material, position, yaw, scale)
+            layers.append((layer_name, [group_name]))
+        slot_of("Extras", layers)
     _transform(building)
     ET.indent(root, "  ")
     return "<?xml version='1.0' encoding='utf-8'?>\n" + ET.tostring(root, encoding="unicode") + "\n"
@@ -622,7 +693,8 @@ def write_building_prefab(folder, name, kit, props, width, depth, floors, seed, 
     status "written", "unchanged" or "kept" (edited by hand since this script wrote it)."""
     path = PREFABS / folder / f"{name}.prefab"
     text = building_prefab_text(name.replace("_", " "), kit,
-                                assemble(kit, props, width, depth, floors, seed, ground))
+                                assemble(kit, props, width, depth, floors, seed, ground),
+                                extras(kit, props, width, floors))
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
     key = path.relative_to(PREFABS).as_posix()
     status = "written"
