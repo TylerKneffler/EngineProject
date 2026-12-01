@@ -1,6 +1,7 @@
 """A small scene for testing the road system on its own (.md/todo.md "Road
 system"): every road type and junction kind side by side on a 640 m flat
-terrain with a gentle slope, each with a named camera.
+terrain with a gentle slope (cells -2..2: x and z from -256 to 384 m), each
+with a named camera.
 
 Writes
   Engine/Core/Assets/TerrainData/RoadTest/world.heights, world.paint
@@ -54,18 +55,18 @@ CONCRETE, RIVER_BED, ASPHALT, GRASS, SOIL = range(5)
 TWO_WAY = "P2.4 T3.3< T3.3> P2.4"
 ROADS = [
     # name, lanes, end lanes, points (x, z), extra Road settings
-    ("Main street", TWO_WAY, "", [(-280, 0), (280, 0)], {}),
-    ("Avenue", "P2.4 T3> T3> T3> T3> P2.4", "", [(0, -280), (0, 280)], {}),
-    ("T street", TWO_WAY, "", [(120, -260), (120, 0)], {}),
-    ("Boulevard", "W3 B1.5 T3.3> T3.3> M2 T3.3< T3.3< B1.5 W3", "", [(-150, -260), (-150, 110)], {}),
+    ("Main street", TWO_WAY, "", [(-240, 0), (300, 0)], {}),
+    ("Avenue", "P2.4 T3> T3> T3> T3> P2.4", "", [(0, -240), (0, 340)], {}),
+    ("T street", TWO_WAY, "", [(120, -230), (120, 0)], {}),
+    ("Boulevard", "W3 B1.5 T3.3> T3.3> M2 T3.3< T3.3< B1.5 W3", "", [(-150, -230), (-150, 110)], {}),
     ("Curve", "P2.4 T3< T3> P2.4", "P2.4 T4.5< T4.5> P2.4",
-     [(-280, 200), (-230, 180), (-170, 190), (-120, 225), (-60, 240), (-10, 235)], {"interpolation": "1"}),
+     [(-240, 200), (-200, 180), (-150, 190), (-110, 225), (-60, 240), (-10, 235)], {"interpolation": "1"}),
     ("Bend A", "T3.3< T3.3>", "", [(160, 120), (230, 160)], {}),
     ("Bend B", "T3.3< T3.3>", "", [(230, 160), (270, 250)], {}),
-    ("Worn street", TWO_WAY, "", [(-280, -180), (100, -180)], {"wear": "0.7"}),
+    ("Worn street", TWO_WAY, "", [(-240, -180), (100, -180)], {"wear": "0.7"}),
     ("Y branch", "T3.3< T3.3>", "", [(0, 60), (60, 140), (90, 260)], {}),
 ]
-PATHS = [("Park path", [(-110, -230), (-90, -180), (-60, -140)], 1.0, SOIL)]
+PATHS = [("Park path", [(-110, -225), (-90, -180), (-60, -140)], 1.0, SOIL)]
 VIEWS = [
     # name, eye (x, height above ground, z), target (x, height, z)
     ("Overview", (-40, 220, -330), (0, 0, -20)),
@@ -201,6 +202,11 @@ def main():
             manager.set("TerrainManager.cacheDirectory", ".local/cache/road_test")
             manager.set("TerrainManager.defaultPaintLayer", str(GRASS))
             manager.set("TerrainManager.farRadius", "4")
+            # Curbs along every road (RoadCurbs, phase 3), on the terrain object.
+            ET.SubElement(item.find("components"), f"{{{NS}}}RoadCurbs", {
+                "RoadCurbs.terrainObjectName": "", "RoadCurbs.cornerRadius": "3", "RoadCurbs.curbWidth": "0.15",
+                "RoadCurbs.reveal": "0.02", "RoadCurbs.bury": "0.12", "RoadCurbs.colliders": "true",
+                "RoadCurbs.material": "Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material"})
             city_streets.set_layers(manager)
             for tag in ("objectLayerNames", "objectLayerSettings", "foliageFiles", "objectFiles",
                         "objectLayerCells", "volumeEdits", "cells", "proceduralRuns", "editedCells"):

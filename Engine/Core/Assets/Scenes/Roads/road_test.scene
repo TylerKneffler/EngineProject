@@ -203,6 +203,7 @@
           </TerrainManager.proceduralRuns>
           <TerrainManager.editedCells _arrayEncoding="spaceSeparatedNumbers" />
         </components:TerrainManager>
+        <components:RoadCurbs RoadCurbs.terrainObjectName="" RoadCurbs.cornerRadius="3" RoadCurbs.curbWidth="0.15" RoadCurbs.reveal="0.02" RoadCurbs.bury="0.12" RoadCurbs.colliders="true" RoadCurbs.material="Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material" />
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers" />
     </item>
@@ -227,7 +228,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-280 2 0</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-240 2 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -236,7 +237,7 @@
             </item>
             <item name="Point 2" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">280 2 0</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">300 2 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -258,7 +259,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2 -280</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2 -240</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -267,7 +268,7 @@
             </item>
             <item name="Point 2" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 8.4 280</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 10.8 340</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -289,7 +290,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">120 2 -260</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">120 2 -230</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -320,7 +321,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-150 2 -260</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-150 2 -230</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -351,7 +352,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-280 5.2 200</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-240 5.2 200</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -360,7 +361,7 @@
             </item>
             <item name="Point 2" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-230 4.4 180</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-200 4.4 180</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -369,7 +370,7 @@
             </item>
             <item name="Point 3" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-170 4.8 190</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-150 4.8 190</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -378,7 +379,7 @@
             </item>
             <item name="Point 4" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-120 6.2 225</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 6.2 225</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -480,7 +481,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-280 2 -180</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-240 2 -180</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
@@ -551,7 +552,7 @@
           <children>
             <item name="Point 1" enabled="true">
               <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 2 -230</Transform.position>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 2 -225</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                 <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
               </transform>
