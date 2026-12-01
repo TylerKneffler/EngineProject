@@ -486,3 +486,50 @@ so narrow trails or thin meshes, faded for the setting.
 
 Open questions: whether trails about 10 cm wide render cleanly and what thousands of short marking segments
 cost in the trail network (bin grid); a road-paint layer uses one of the 6 paint layers.
+
+Superseded by "Road system" below (2026-11-30): markings and curbs are not placed objects.
+
+### Road system (proposal, 2026-11-30; awaiting the user's go-ahead)
+
+User direction: road paint, crosswalks and other markings are part of the road surface material, repeating along
+the road's direction; no box objects, no raised geometry. Curbs are curvable objects that join seamlessly along
+the road paths. Roads are paths with scripts that paint and bake them, connectable, and able to morph.
+
+Research (sources in the conversation of 2026-11-30):
+- Road networks in city builders are a graph: segments (curved centreline) between nodes; a node joining three
+  or more segments is a junction, whose geometry is generated (Cities: Skylines). Centreline plus width loses
+  lane intent at splits and merges; a cross-section profile at each connection point (lanes with type and width:
+  travel, parking, bike, median, sidewalk) makes connections explicit and junctions transitions between
+  profiles, with no special cases (Sandbox Spirit, "Data structures of roads"; ASAM OpenDRIVE's lane model).
+- Markings: either geometry decals swept along the spline (z-fighting, extra draws, the dropped first try) or
+  drawn in road space by the surface material: u across, v along the road (tiling by arc length, independent of
+  spline segments), lines from the profile (lateral position, dash, double), widened with distance so they
+  stay visible. Rendering roads into a terrain runtime virtual texture blends them once per page, so the cost
+  per pixel stays one sample and there is no clipping or z-fighting (Unreal RVT roads, Easy Decal Roads RVT,
+  BeamNG DecalRoad).
+- Curbs: swept profile meshes along the road edge (spline mesh), continuous through junction corners; the
+  terrain cannot hold a 15 cm step (Unreal forum reports: landscape resolution vs 20 cm curbs, cracks between
+  spline mesh pieces unless end frames are shared).
+- Road placement tools (Ghost Recon Wildlands, GDC 2017): roads added to the network one at a time by a
+  cost-driven pathfinder that follows the terrain, designers setting waypoints and road types.
+
+Proposal (phases):
+1. Data model: a RoadNetwork with nodes and segments. A segment is a SplinePath plus a Road script with a profile
+   at each end (lanes: type, width, edge marking none/solid/dashed/double, colour; the sidewalk and curb are lanes
+   too); widths morph along the segment between the two profiles. Ends snap to nodes; a node with three or more
+   ends is a junction whose outline comes from the meeting profiles (curb corner radii as fillets).
+2. Surface: the terrain shader (and the terrain virtual texture fill) samples a road-space frame from the network
+   (distance across, arc length along, segment or junction id), shades the road material tiled along it, and
+   draws markings from the profile: lane lines, dashes by arc length, centre lines, crosswalks and stop lines on
+   junction approaches, wear and gaps by noise. Junction interiors draw plain asphalt with crosswalks.
+3. Curbs: a swept curb profile (face, top, gutter lip) along each segment's curb lane and around junction
+   fillets, sharing end frames so pieces join without cracks, with colliders; streamed by cell. Replaces the curb
+   boxes; the sidewalk stays terrain level, the roadbed carved below it.
+4. Terrain: the network carves and grades the roadbed (generalising today's trails), paints, and keeps ground
+   cover and placements off, as trails do.
+5. Editor: draw a road by placing points, choose a profile preset, connect ends to nodes, junctions rebuild
+   live; bake writes the carve, paint and curb meshes.
+6. City import: `city_streets.py` builds the network from the centrelines (profiles from width, travel and
+   parking lanes, direction) and the curb lines, replacing the street trails and curb boxes; park paths become
+   narrow road profiles (no markings).
+
