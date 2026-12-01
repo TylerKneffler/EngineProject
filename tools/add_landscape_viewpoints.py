@@ -28,7 +28,7 @@ and two walking routes along the trails, the way a player would go
                    with the sun behind
 
 The game starts on the flying Landscape Explorer. (A walk camera that
-followed MeadowTrailWalk, insert_walk_camera, is no longer added: the user
+followed MeadowTrailWalk, walk_camera(), is no longer added: the user
 wants the explorer's flight control.)
 
 Where the forest is comes from the saved forest (the "Landscape forest"
@@ -38,14 +38,19 @@ points), so viewpoints follow the map as edited. Ground heights come from the
 landscape height archive. Editor: Viewpoints menu. Captures:
 GameBackendCapture --viewpoint ForestEdge.
 
-Re-running replaces the viewpoints. build_landscape_demo.py calls this after
-writing the scene.
+Re-running updates these objects in place, by name: their position, camera
+target and route points move to what the search finds on the current map;
+anything else a user changed on them stays, and no other object is touched
+or removed (update_scene_items). Missing ones are added after "Vista".
+Opt-in: build_landscape_demo.py --viewpoints runs it; nothing runs it by
+default.
 
 Usage: python tools/add_landscape_viewpoints.py
 """
 
 import json
 import math
+import re
 import struct
 import xml.etree.ElementTree as ET
 import zlib
@@ -54,7 +59,6 @@ from pathlib import Path
 import numpy as np
 
 import build_grass_test_scene as grass
-import scene_static
 from build_landscape_demo import ESCARPMENT
 
 SCENE = grass.ASSETS / "Scenes" / "terrain" / "landscape_demo.scene"
@@ -800,15 +804,6 @@ def walk_camera(route_points_):
     return item, length
 
 
-def insert_walk_camera(objects, route_points_):
-    for item in list(objects):
-        if item.get("name") == WALK_CAMERA:
-            objects.remove(item)
-    item, length = walk_camera(route_points_)
-    objects.insert(0, item)
-    print(f"{WALK_CAMERA}: walks {WALK_ROUTE} ({length:.0f} m) at {WALK_SPEED} m/s, there and back")
-
-
 def viewpoint(name, eye, target):
     item = ET.Element("item", {"name": name, "enabled": "true"})
     components = ET.SubElement(item, "components")
@@ -862,37 +857,121 @@ def main():
         "MeadowTrailWalk": find_meadow_trail_walk(),
     }
 
-    ET.register_namespace("components", NAMESPACE)
-    text = SCENE.read_text(encoding="utf-8")
-    header_end = text.index("<Scene")
-    header = text[:header_end]
-    root = ET.fromstring(text[header_end:])
-    objects = root.find("objects")
-    for item in list(objects):
-        if item.get("name") in NAMES or item.get("name") in ROUTES:
-            objects.remove(item)
-    vista_index = next((i for i, item in enumerate(objects) if item.get("name") == "Vista"), len(objects) - 1)
-    for offset, name in enumerate(NAMES):
+    updates = []
+    for name in NAMES:
         eye, target = poses[name]
-        objects.insert(vista_index + 1 + offset, viewpoint(name, eye, target))
+        updates.append((name, viewpoint(name, eye, target)))
         print(f"{name}: eye ({eye[0]:.0f}, {eye[1]:.1f}, {eye[2]:.0f}) -> "
               f"target ({target[0]:.0f}, {target[1]:.1f}, {target[2]:.0f})")
-    for offset, name in enumerate(ROUTES):
+    for name in ROUTES:
         points = routes[name]
-        objects.insert(vista_index + 1 + len(NAMES) + offset, route_object(name, points))
+        updates.append((name, route_object(name, points)))
         print(f"{name}: {len(points)} points from ({points[0][0]:.0f}, {points[0][2]:.0f}) "
               f"to ({points[-1][0]:.0f}, {points[-1][2]:.0f})")
     # The game starts on the flying explorer (user, 2026-11-25): no walk
-    # camera. insert_walk_camera(objects, routes[WALK_ROUTE]) brings it back.
-    for item in list(objects):
-        if item.get("name") == WALK_CAMERA:
-            objects.remove(item)
-    # Everything but the explorer is static (tools/scene_static.py); this
-    # also covers the objects build_landscape_demo.py just wrote.
-    scene_static.mark_static(objects)
-    ET.indent(root, "  ")
-    SCENE.write_text(header + ET.tostring(root, encoding="unicode") + "\n", encoding="utf-8",
-                     newline="\n")  # keep the scene's LF line endings
+    # camera is added (walk_camera() builds one). Objects not named here,
+    # a walk camera included, are left as they are.
+    text = SCENE.read_text(encoding="utf-8")
+    text = update_scene_items(text, updates)
+    SCENE.write_text(text, encoding="utf-8", newline="\n")  # keep the scene's LF line endings
+
+
+# --- In-place scene edits ----------------------------------------------------
+# The helpers edit only the top-level objects they own, by name, in the scene
+# file's text: the rest of the file (other objects, settings, formatting) is
+# left byte for byte. A found object keeps everything a user may have changed
+# on it (components, settings, flags) except the pose or points the helper
+# computes; a missing one is added (static, as the scene's other viewpoints).
+
+def _top_item_pattern(name):
+    # Top-level objects open at four spaces (two-space indented scene files;
+    # tools/scene_static.py relies on the same).
+    return re.compile(rf'(?ms)^    <item name="{re.escape(name)}"[ >/].*?^    </item>\n')
+
+
+def _parse_item(block):
+    wrapper = f'<wrap xmlns:components="{NAMESPACE}">{block}</wrap>'
+    return ET.fromstring(wrapper)[0]
+
+
+def _item_text(item):
+    ET.register_namespace("components", NAMESPACE)
+    item.tail = None
+    ET.indent(item, "  ")
+    xml = ET.tostring(item, encoding="unicode").replace(f' xmlns:components="{NAMESPACE}"', "")
+    return "\n".join("    " + line for line in xml.split("\n")) + "\n"
+
+
+def _merge_item(existing, computed):
+    """Moves the computed pose or points onto the existing object: its
+    transform position, its camera's target, and (for a route) its control
+    points. Everything else on the existing object stays."""
+    new_position = computed.find("transform/Transform.position")
+    old_position = existing.find("transform/Transform.position")
+    if new_position is not None:
+        if old_position is None:
+            transform = existing.find("transform")
+            if transform is None:
+                existing.insert(0, computed.find("transform"))
+            else:
+                transform.insert(0, new_position)
+        else:
+            old_position.text = new_position.text
+    camera_tag = f"{{{NAMESPACE}}}Camera"
+    new_camera = computed.find(f"components/{camera_tag}")
+    if new_camera is not None:
+        old_camera = existing.find(f"components/{camera_tag}")
+        new_target = new_camera.find("Camera.target")
+        if old_camera is None:
+            components = existing.find("components")
+            if components is None:
+                components = ET.SubElement(existing, "components")
+            components.append(new_camera)
+        elif new_target is not None:
+            old_target = old_camera.find("Camera.target")
+            if old_target is None:
+                old_camera.insert(0, new_target)
+            else:
+                old_target.text = new_target.text
+    if computed.find(f"components/{{{NAMESPACE}}}SplinePath") is not None:
+        old_children = existing.find("children")
+        if old_children is None:
+            old_children = ET.SubElement(existing, "children")
+        for child in list(old_children):
+            old_children.remove(child)
+        old_children.attrib.pop("_arrayEncoding", None)
+        for child in computed.find("children"):
+            old_children.append(child)
+        if existing.find(f"components/{{{NAMESPACE}}}SplinePath") is None:
+            components = existing.find("components")
+            if components is None:
+                components = ET.SubElement(existing, "components")
+            components.append(computed.find(f"components/{{{NAMESPACE}}}SplinePath"))
+
+
+def update_scene_items(text, updates, anchor="Vista"):
+    """updates: (name, computed item) pairs. Each object of that name is
+    updated in place; a missing one is inserted after the previous name's
+    object (the first after `anchor`, else at the end of the objects).
+    Returns the new scene text; nothing else in it changes."""
+    previous = anchor
+    for name, computed in updates:
+        found = _top_item_pattern(name).search(text)
+        if found:
+            item = _parse_item(found.group(0))
+            _merge_item(item, computed)
+            text = text[:found.start()] + _item_text(item) + text[found.end():]
+        else:
+            computed.set("static", "true")
+            after = _top_item_pattern(previous).search(text)
+            if after:
+                at = after.end()
+            else:
+                at = text.index("\n  </objects>") + 1
+            text = text[:at] + _item_text(computed) + text[at:]
+            print(f"{name}: added (no object of that name)")
+        previous = name
+    return text
 
 
 if __name__ == "__main__":
