@@ -1,5 +1,6 @@
 #include "SceneSplineTool.h"
 
+#include "SceneRoadTool.h"
 #include "ScenePlacementAndPicking.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Path/SplineGround.h"
@@ -132,8 +133,11 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         result.consumedClick = buttonHovered;
         return result;
     }
-    ui.DrawViewportText({14.f, input.available.y - 58.f},
-        "Path: click ground to add a point, Ctrl-click to insert, drag points, Delete removes, P or Esc ends",
+    const bool road = RoadTool::IsRoad(*path);
+    ui.DrawViewportText({14.f, input.available.y - 58.f}, road
+        ? "Road: click ground to add a point (its ends snap to other roads), Ctrl-click to insert, drag points, "
+          "Delete removes, P or Esc ends"
+        : "Path: click ground to add a point, Ctrl-click to insert, drag points, Delete removes, P or Esc ends",
         {1.f, .8f, .35f, 1.f});
 
     Projector projector;
@@ -191,6 +195,25 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
                 IM_COL32(255, 190, 60, 255), 0, 1.5f);
         }
     }
+    // A road's next point (or the end being dragged) joining another road.
+    const bool navigatingNow = input.rightDown || input.middleDown || io.KeyAlt;
+    if (road && projector.valid && input.hovered && !navigatingNow && hovered < 0 && !io.KeyCtrl)
+    {
+        bool endPoint = !m_dragPoint;
+        if (m_dragPoint)
+            if (auto* dragged = scene.FindObjectById(m_dragPoint))
+                endPoint = !points.empty() && (dragged == points.front() || dragged == points.back());
+        glm::dvec3 hit{};
+        if (endPoint && PickGround(scene, *path, input, hit) && RoadTool::SnapEnd(scene, *path, hit))
+        {
+            glm::vec2 screen{};
+            if (projector.Project(hit, screen))
+            {
+                draw->AddCircle({screen.x, screen.y}, 9.f, IM_COL32(90, 220, 255, 255), 0, 2.f);
+                draw->AddCircleFilled({screen.x, screen.y}, 3.f, IM_COL32(90, 220, 255, 255));
+            }
+        }
+    }
     draw->PopClipRect();
 
     const bool navigating = input.rightDown || input.middleDown || io.KeyAlt;
@@ -211,7 +234,10 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         glm::dvec3 hit{};
         if (PickGround(scene, *path, input, hit))
         {
-            const glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
+            glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
+            // A road's new last point joins another road it lands on.
+            if (road && !io.KeyCtrl && RoadTool::SnapEnd(scene, *path, hit))
+                position = {hit.x, hit.y + path->groundOffset, hit.z};
             // Append, or with Ctrl insert into the segment nearest the click
             // (on the ground, x and z).
             size_t index = points.size();
@@ -241,6 +267,9 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         glm::dvec3 hit{};
         if (point && point->Parent == path->Owner && PickGround(scene, *path, input, hit))
         {
+            // A road's first or last point joins another road it is dragged onto.
+            if (road && !points.empty() && (point == points.front() || point == points.back()))
+                RoadTool::SnapEnd(scene, *path, hit);
             const glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
             if (glm::length(position - point->transform.GetWorldPositionD()) > 1e-4)
                 SplinePath::SetPointWorldPosition(*point, position);

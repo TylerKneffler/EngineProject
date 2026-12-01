@@ -3301,7 +3301,8 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.
     add_executable(RoadSystemTests EXCLUDE_FROM_ALL
         "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.cpp"
         "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/TerrainTrail.cpp"
-        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/Road.cpp")
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/Road.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/View/Views/Scene/SceneRoadTool.cpp")
     target_link_libraries(RoadSystemTests PRIVATE Engine)
     target_include_directories(RoadSystemTests PRIVATE
         "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")

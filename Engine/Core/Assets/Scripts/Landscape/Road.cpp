@@ -1,5 +1,8 @@
 #include "Scripts/Landscape/Road.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/RoadProfile.h"
+#include "Core/Inspection/IInspectorUi.h"
+#include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include <algorithm>
 #include <memory>
@@ -23,6 +26,75 @@ void Mix(uint64_t& hash, const void* data, size_t size)
     for (size_t i = 0; i < size; ++i)
         hash = (hash ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
 }
+}
+
+const std::vector<Road::Preset>& Road::Presets()
+{
+    static const std::vector<Preset> presets = []
+    {
+        std::vector<Preset> loaded;
+        try
+        {
+            const auto document = Engine::Serialization::JsonParseFile(
+                Engine::Components::Mesh::ResolveFilePath("Engine/Core/Assets/Roads/road_presets.json"));
+            const auto& entries = document["presets"];
+            for (size_t i = 0; i < entries.ArraySize(); ++i)
+            {
+                const auto& entry = entries.ArrayAt(i);
+                Preset preset;
+                preset.name = entry["name"].IsString() ? entry["name"].AsString() : std::string{};
+                preset.lanes = entry["lanes"].IsString() ? entry["lanes"].AsString() : std::string{};
+                preset.endLanes = entry["endLanes"].IsString() ? entry["endLanes"].AsString() : std::string{};
+                preset.curbs = entry["curbs"].IsBool() ? entry["curbs"].AsBool() : true;
+                if (!preset.name.empty() && !preset.lanes.empty()) loaded.push_back(std::move(preset));
+            }
+        }
+        catch (...) {}
+        return loaded;
+    }();
+    return presets;
+}
+
+void Road::ApplyPreset(const Preset& preset)
+{
+    lanes = preset.lanes;
+    endLanes = preset.endLanes;
+    curbs = preset.curbs;
+}
+
+int Road::CurrentPreset() const
+{
+    const auto& presets = Presets();
+    for (size_t i = 0; i < presets.size(); ++i)
+        if (presets[i].lanes == lanes && presets[i].endLanes == endLanes && presets[i].curbs == curbs)
+            return static_cast<int>(i);
+    return -1;
+}
+
+bool Road::DrawProperties(Engine::Core::IInspectorUi& ui)
+{
+    bool changed = false;
+    const auto& presets = Presets();
+    if (!presets.empty())
+    {
+        std::vector<const char*> names;
+        for (const auto& preset : presets) names.push_back(preset.name.c_str());
+        names.push_back("Custom");
+        const int current = CurrentPreset();
+        int selected = current >= 0 ? current : static_cast<int>(presets.size());
+        if (ui.Combo("Preset", &selected, names.data(), static_cast<int>(names.size())) &&
+            selected >= 0 && selected < static_cast<int>(presets.size()))
+        {
+            ApplyPreset(presets[static_cast<size_t>(selected)]);
+            changed = true;
+        }
+        ui.Tooltip("Sets the lanes, end lanes and curbs from a preset (Assets/Roads/road_presets.json). "
+            "Custom: edited by hand.");
+    }
+    changed |= TerrainTrail::DrawProperties(ui);
+    if (!m_profileError.empty())
+        ui.ColoredLabel(("Lanes: " + m_profileError).c_str(), Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
+    return changed;
 }
 
 Road::Road()
