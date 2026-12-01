@@ -1098,6 +1098,18 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("Beyond the shadow distance, the last detail level (a tree's card crown)\n"
                     "keeps casting out to this distance. 0: off.");
+            if (manager && ImGui::Button("All settings and components..."))
+            {
+                // The full editor: the TerrainManager inspector's "Object
+                // layer settings" section, on this layer.
+                manager->inspectedObjectLayer = name;
+                if (OnObjectSelected && manager->Owner) OnObjectSelected(manager->Owner);
+                ImGui::CloseCurrentPopup();
+            }
+            if (manager && ImGui::IsItemHovered())
+                ImGui::SetTooltip("Selects the TerrainManager: its inspector's \"Object layer settings\"\n"
+                    "section has every setting of this layer and the components its object carries\n"
+                    "(e.g. the GrassField of a ground-cover layer).");
             if (changed)
             {
                 if (manager) manager->SetObjectLayerSettings(name, settings);

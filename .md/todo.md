@@ -83,14 +83,32 @@ about 900 m), but world.paint and world.objects cover 189 x 189 cells.
 ### 4. Object layer settings: full editor, GrassField included
 The Objects tool's "Layer..." popup (SceneView.cpp ~986) shows only 5 distances. `Settings::From` doesn't copy
 the layer's components back, so a GrassField edited on a cell's layer object is lost.
-- [ ] Popup (or a "Terrain layers" panel on the TerrainManager inspector) with every `TerrainObjectLayer::Settings`
+- [x] Popup (or a "Terrain layers" panel on the TerrainManager inspector) with every `TerrainObjectLayer::Settings`
       field: hysteresis, LOD reference height, screen LOD selection and pixels, shadow fade, shadow LOD, far
       objects, snap/conform to ground, detail layer.
-- [ ] The layer's component templates (`Settings::components`) edited with the ordinary component inspector:
+      (2026-11-30: a panel, TerrainManager inspector > "Object layer settings"
+      (TerrainManagerObjectLayerUi.cpp): a layer combo (added layers, ones with settings, loaded cells' layers),
+      every field, the detail layer as a combo of the project layers. It is an IInspectorUi section, so the
+      ordinary component inspector draws the templates in it. The Objects tool's popup keeps its 5 distances and
+      gets "All settings and components...", which selects the manager on that layer.)
+- [x] The layer's component templates (`Settings::components`) edited with the ordinary component inspector:
       add/remove a component, and GrassField's properties drawn from its PROPERTY reflection on a temporary
       object, then serialized back into the template. Applying the template reaches every loaded cell's layer.
-- [ ] `Settings::From` copies components too, so "take settings from this cell's layer" round-trips.
-- [ ] Undo/redo of layer setting edits (currently `m_terrainSettingChanged` only marks the scene dirty).
+      (2026-11-30: temporary components cached per layer/index/type; "Add component..." offers the registered
+      types. `Settings::ApplyTo` now removes components an earlier template added that the new one lacks (ones
+      from a setup hook stay), skips a component already equal to the template (no rebuild), and puts the
+      detail layer back to the components' choice when it is cleared.)
+- [x] `Settings::From` copies components too, so "take settings from this cell's layer" round-trips.
+      (2026-11-30: From already copied them; what was missing was a way to take them back.
+      `TerrainManager::TakeObjectLayerSettings` (keeps the detail layer choice), from the Terrain Object Layer
+      inspector's "Use as the layer's settings" on a cell's layer object, or "Take from a loaded cell's layer" in
+      the panel. Test: TerrainEditingTools `TestObjectLayerTemplates`.)
+- [x] Undo/redo of layer setting edits (currently `m_terrainSettingChanged` only marks the scene dirty).
+      (2026-11-30: the panel's edits are inspector edits of the manager (OnComponentsChanged, one step per drag);
+      the popup's `m_terrainSettingChanged` already reached `ReportSceneEditInProgress` -> `MarkSceneEdited`
+      through `m_terrainEditActive`, so it was a snapshot undo step too. Undo reloads the scene, and the
+      manager's saved `objectLayerSettings` re-apply to the cells (tested through Serialize/Deserialize). Not
+      yet tried by hand in the editor.)
 
 ### 5. Terrain paint layers editable
 The inspector shows `terrainLayers` as read-only labels (TerrainManagerSerialization.cpp ~803).

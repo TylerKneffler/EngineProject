@@ -21,6 +21,7 @@
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
 #include "Core/Components/Terrain/TerrainFoliageBrush.h"
 #include "Grass/GrassField.h"
+#include "Core/Rendering/DetailBudget.h"
 #include "Editor/Core/View/Views/Scene/SceneTerrainTools.h"
 
 #include <chrono>
@@ -963,6 +964,144 @@ void TestObjectFilesAndLayerSettings()
         Require(layer && layer->placements.size() == size_t(placed));
     }
     std::filesystem::remove_all(folder, error);
+}
+
+// Object layer settings with component templates (todo.md "Landscape demo"
+// step 4): a template reaches every loaded cell's layer object, a GrassField
+// edited on one cell's layer is taken back by Settings::From (and
+// TakeObjectLayerSettings) and reaches the others, every field survives
+// Serialize as text and the manager's save (what undo restores), a component
+// removed from the template leaves the cells, and the detail layer follows.
+void TestObjectLayerTemplates()
+{
+    using Settings = TerrainObjectLayer::Settings;
+    using Engine::Serialization::JsonValue;
+    auto& budget = Engine::Rendering::DetailBudget::Get();
+    const auto budgetLayers = budget.GetLayers();
+    const auto budgetSettings = budget.GetSettings();
+    {
+        std::vector<Engine::Model::ProjectLayer> layers(4);
+        layers[0].name = "Default"; layers[1].name = "Props"; layers[2].name = "Grass"; layers[3].name = "Trees";
+        budget.Configure(layers, budgetSettings);
+    }
+    const auto builder = [](TerrainManager::Cell, Terrain& terrain)
+    {
+        terrain.layers.assign(1, Terrain::Layer{});
+        terrain.weights.assign(terrain.heights.size(), 1.f);
+        std::fill(terrain.heights.begin(), terrain.heights.end(), 1.f);
+    };
+    const auto makeManager = [&](Engine::Scene::Scene& scene) {
+        auto* manager = scene.AddObject("Manager")->AddComponent<TerrainManager>();
+        manager->cellsX = manager->cellsY = 8;
+        manager->cellWidth = manager->cellDepth = 1.f;
+        manager->loadedRadius = 1;
+        manager->farRadius = 1;
+        manager->generateColliders = false;
+        manager->SetProceduralBuilder(builder);
+        return manager;
+    };
+    const auto layerOf = [](Terrain* cell, const std::string& name) -> TerrainObjectLayer* {
+        if (!cell || !cell->Owner) return nullptr;
+        for (auto* child : cell->Owner->Children)
+            if (auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr)
+                if (layer->layerName == name) return layer;
+        return nullptr;
+    };
+    const auto grassOf = [](TerrainObjectLayer* layer) -> GrassField* {
+        return layer && layer->Owner ? layer->Owner->GetComponent<GrassField>() : nullptr;
+    };
+    Engine::Scene::Scene scene;
+    auto* manager = makeManager(scene);
+    Require(manager->AddProceduralCell(0, 0) && manager->AddProceduralCell(1, 0));
+    Require(manager->AddObjectLayer("Meadow"));
+    manager->SyncLoadedCells(0, 0);
+    auto* a = layerOf(manager->GetLoadedCell(0, 0), "Meadow");
+    auto* b = layerOf(manager->GetLoadedCell(1, 0), "Meadow");
+    Require(a && b && !grassOf(a));
+    if (!a || !b) { budget.Configure(budgetLayers, budgetSettings); return; }
+    const auto names = manager->GetKnownObjectLayerNames();
+    Require(std::find(names.begin(), names.end(), "Meadow") != names.end());
+    Require(manager->FindLoadedObjectLayer("Meadow") != nullptr);
+
+    // Every field away from its default, and a GrassField template with
+    // changed properties: every loaded cell's layer object gets it.
+    Settings settings;
+    settings.viewDistance = 90.f; settings.lod1Distance = 20.f; settings.lod2Distance = 50.f;
+    settings.lodHysteresis = 2.f; settings.lodReferenceHeight = 12.f;
+    settings.screenLodSelection = true; settings.screenLod1Pixels = 200.f; settings.screenLod2Pixels = 40.f;
+    settings.shadowDistance = 30.f; settings.farShadowDistance = 60.f; settings.shadowFadeWidth = 3.f;
+    settings.shadowLod = 1; settings.farObjects = false;
+    settings.snapToGround = 1; settings.conformToGround = 0;
+    settings.detailLayer = "Trees";
+    {
+        GrassField grass;
+        grass.windStrength = .25f;
+        grass.seed = 77;
+        settings.components.Push(JsonValue::MakeObject().Set("type", JsonValue(std::string("GrassField")))
+            .Set("value", grass.Serialize()));
+    }
+    manager->SetObjectLayerSettings("Meadow", settings);
+    Require(grassOf(a) && grassOf(b));
+    if (!grassOf(a) || !grassOf(b)) { budget.Configure(budgetLayers, budgetSettings); return; }
+    Require(Near(grassOf(a)->windStrength, .25f) && grassOf(b)->seed == 77);
+    Require(Near(a->viewDistance, 90.f) && Near(a->lod1Distance, 20.f) && Near(a->lod2Distance, 50.f) &&
+        Near(a->lodHysteresis, 2.f) && Near(a->lodReferenceHeight, 12.f) && a->screenLodSelection &&
+        Near(a->screenLod1Pixels, 200.f) && Near(a->screenLod2Pixels, 40.f) &&
+        Near(a->shadowDistance, 30.f) && Near(a->farShadowDistance, 60.f) && Near(a->shadowFadeWidth, 3.f) &&
+        a->shadowLod == 1 && !a->farObjects && a->snapToGround && !a->conformToGround);
+    Require(a->Owner->layer == budget.FindLayer("Trees") && b->Owner->layer == budget.FindLayer("Trees"));
+
+    // Edited by hand on one cell's layer object, then taken back: From
+    // copies the component with the change, the other cell follows, and the
+    // edited one is left as it is (not rebuilt).
+    GrassField* edited = grassOf(a);
+    edited->windStrength = .5f;
+    const Settings from = Settings::From(*a);
+    Require(from.components.ArraySize() == 1 && from.components.ArrayAt(0)["type"].AsString() == "GrassField");
+    if (from.components.ArraySize() == 1)
+        Require(Near(from.components.ArrayAt(0)["value"]["windStrength"].AsFloat(), .5f) &&
+            from.components.ArrayAt(0)["value"]["seed"].AsInt() == 77);
+    manager->TakeObjectLayerSettings(*a);
+    const auto* stored = manager->GetObjectLayerSettings("Meadow");
+    Require(stored && stored->ComponentsKey() == from.ComponentsKey());
+    Require(stored && stored->detailLayer == "Trees");   // taking keeps the detail layer choice
+    Require(grassOf(a) == edited && Near(grassOf(b)->windStrength, .5f) && grassOf(b)->seed == 77);
+    if (!stored) { budget.Configure(budgetLayers, budgetSettings); return; }
+    const Settings kept = *stored;
+
+    // Every field round-trips through the settings' text.
+    {
+        const Settings back = Settings::Deserialize(Engine::Serialization::JsonParse(
+            Engine::Serialization::JsonWriteCompact(kept.Serialize())));
+        Require(back == kept && back.detailLayer == "Trees" && back.snapToGround == 1 && back.conformToGround == 0);
+    }
+    // Saved with the manager (the scene file, and the snapshot undo
+    // restores): a fresh manager's cells come back with the settings and
+    // the template's components.
+    const auto saved = manager->Serialize();
+    {
+        Engine::Scene::Scene loadScene;
+        auto* loaded = makeManager(loadScene);
+        loaded->Deserialize(saved);
+        loaded->SetProceduralBuilder(builder);
+        loaded->SyncLoadedCells(0, 0);
+        auto* layer = layerOf(loaded->GetLoadedCell(1, 0), "Meadow");
+        Require(layer && grassOf(layer) && Near(grassOf(layer)->windStrength, .5f) && grassOf(layer)->seed == 77);
+        Require(layer && Near(layer->viewDistance, 90.f) && layer->snapToGround && !layer->farObjects);
+        const auto* again = loaded->GetObjectLayerSettings("Meadow");
+        Require(again && *again == kept);
+    }
+
+    // Removed from the template: the GrassField leaves every loaded cell's
+    // layer object, and the detail layer goes back to the components' choice
+    // (none left: Props).
+    Settings removed = kept;
+    removed.components = JsonValue::MakeArray();
+    removed.detailLayer.clear();
+    manager->SetObjectLayerSettings("Meadow", removed);
+    Require(!grassOf(a) && !grassOf(b));
+    Require(a->Owner->layer == budget.FindLayer("Props"));
+    budget.Configure(budgetLayers, budgetSettings);
 }
 
 // The edge band, trail clearance and per-asset height bands.
@@ -2140,6 +2279,7 @@ int main()
         TestBrushRulesOnStrokes();
         TestPlacementBrush();
         TestObjectFilesAndLayerSettings();
+        TestObjectLayerTemplates();
         TestBrushEdgeTrailAndAltitudeRules();
         TestPlacementRegion();
         TestPlacementClusters();
