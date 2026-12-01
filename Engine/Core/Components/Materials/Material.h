@@ -226,16 +226,19 @@ public:
     // painted, this layer turns toward lushTint, by lushStrength (0: the
     // layer ignores lushness, e.g. sand and rock). A pixel takes its layers'
     // tints by their paint weights. Near cells, distant tiles and the macro
-    // colour map all use it (TerrainLushTint).
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain")
+    // colour map all use it (TerrainLushTint). Channels may reach 4 so dark
+    // layers can turn lighter (weeds over asphalt); most tints stay under 1.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain", Range = "0.0, 4.0")
     glm::vec3 lushTint { .72f, .92f, .55f };
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain", Range = "0.0, 1.0")
     float     lushStrength { 1.f };
     // The tint at full lushness as everything draws it: lushTint mixed from
-    // white by lushStrength, 8 bits a channel (the GPU record packs it so).
+    // white by lushStrength, 8 bits a channel times a power of two (the GPU
+    // record packs it so).
     // A layer without a material takes the defaults.
     static glm::vec3 TerrainLushTint(const Material* material);
-    // That tint as RGB8 with bit 24 set (ObjectGPUData terrainLayerParams.y).
+    // That tint as RGB8 with bit 24 set and bits 25-26 the scale exponent
+    // (x1, x2, x4: rgb / 255 << e; ObjectGPUData terrainLayerParams.y).
     static uint32_t PackTerrainLushTint(const Material* material);
 
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "4.0, 64.0")
