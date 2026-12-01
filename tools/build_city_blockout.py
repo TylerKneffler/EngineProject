@@ -7,6 +7,8 @@ Writes
   Engine/Core/Assets/City/Manhattan/Blockout/Special/<bin>.mesh      special buildings, true footprint
   Engine/Core/Assets/City/Manhattan/Materials/blockout*.material     untextured, vertex-coloured
   Engine/Core/Assets/City/Manhattan/source.json                      data sources, counts, origin
+  Engine/Core/Assets/City/Manhattan/buildings.records                one record per building (binary asset)
+  Engine/Core/Assets/City/Manhattan/Terrain/world.objects            the streamed Buildings layer per cell
   Engine/Core/Assets/Scenes/City/manhattan_blockout.scene
 
 Data (cached in .local/city, fetched when missing; --refresh fetches again)
@@ -14,15 +16,28 @@ Data (cached in .local/city, fetched when missing; --refresh fetches again)
     Manhattan = base_bbl starting with 1 (45,171 footprints on 2026-11-30).
   NYC Open Data "Borough Boundaries" (gthc-hcne, water-clipped): the shoreline.
   NYC Open Data "Centerline" (inkn-q76z): street centrelines for the camera routes.
+  The footprints' tax lots (bin -> mappluto_bbl, same dataset) and MapPLUTO
+    (64uk-42ks, NYC Department of City Planning): land use, building class,
+    floors, year built, historic district per lot, joined on BBL.
 
 Buildings (see .md/todo.md, "Buildings: layers, LOD and kits"):
-  - Ordinary buildings are placements of one box prefab per tone in the
-    "Buildings" TerrainObjectLayer, each stretched (Placement::stretch) to the
-    footprint's rotated box and the roof height. A footprint that fills less
-    than ONE_BOX_FILL of its rotated box is split into up to MAX_BOXES
-    non-overlapping boxes covering it. Every placement is selectable and
-    movable in the editor (the layer allows stretching). The layer draws them
-    instanced: a few batch objects for the whole island.
+  - Ordinary buildings are placements of one box prefab per tone, each
+    stretched (Placement::stretch) to the footprint's rotated box and the roof
+    height. A footprint that fills less than ONE_BOX_FILL of its rotated box
+    is split into up to MAX_BOXES non-overlapping boxes covering it. Every
+    placement is selectable and movable in the editor (the layers allow
+    stretching); layers draw them instanced.
+  - Streaming (stage 4): buildings up to SKYLINE_HEIGHT are the "Buildings"
+    layer of the TerrainManager's cells, read from its object archive
+    (world.objects, exact positions) as cells load, with streamed colliders;
+    beyond the loaded cells its far blocks draw them out to FAR_BUILDING_CELLS.
+    Taller buildings (and the few beyond the terrain's cells) are the
+    "Skyline buildings" scene layer, always loaded and drawn to the far clip.
+  - Records (stage 4): buildings.records holds one record per building (BIN,
+    BBL, footprint, heights, MapPLUTO class, land use, year, floors, style
+    kit, damage state, its boxes and layer or its special object). The scene's
+    "Building records" object (CityBuildingRecords) reads it and keeps the
+    editor's per-building edits, which a rebuild carries over.
   - Special buildings (taller than SPECIAL_HEIGHT m, or containing a point in
     LANDMARKS) are separate objects with their true extruded footprint, to be
     replaced by detailed models later.
@@ -111,9 +126,24 @@ LANDMARKS = [
     ("Flatiron Building", (40.74111, -73.98972)),
     ("Grand Central Terminal", (40.75273, -73.97723)),
 ]
-BUILDINGS_LAYER = "Buildings"
+BUILDINGS_LAYER = "Buildings"   # streamed on the terrain cells (object archive)
+SKYLINE_LAYER = "Skyline buildings"   # a scene object: always loaded, drawn to the far clip
+SKYLINE_HEIGHT = 60.0          # m; taller ordinary buildings are in the skyline layer
 COLLIDER_CELL = 128.0          # m; box colliders exist in the camera's square and the 8 around it
 COLLIDER_RADIUS = 1
+FAR_BUILDING_CELLS = 48        # TerrainManager.farObjectRadius: far blocks draw the streamed boxes to 6.1 km
+OBJECT_ARCHIVE = city_ground.TERRAIN / "world.objects"
+RECORDS = CITY / "buildings.records"
+RECORDS_NAME = "Building records"
+REFERENCE = CACHE / "buildings_reference.json"   # the unsplit placements, for .local/tests/CityBuildingsTests
+MAPPLUTO = "https://data.cityofnewyork.us/resource/64uk-42ks.json"
+FLOOR_HEIGHT = 3.5             # m; floors estimated from the roof height where MapPLUTO has none
+# Style kits (todo.md "Buildings: layers, LOD and kits") and damage states
+# (stage 10), as the records and the editor's building inspector name them.
+STYLE_KITS = ["Brick tenement walk-up", "Brownstone / row house", "Pre-war elevator apartment",
+              "Cast-iron / loft", "Shopfront ground floors", "Art deco tower", "Post-war brick",
+              "Glass curtain wall", "Institutional / religious", "Industrial / garage"]
+DAMAGE_STATES = ["Intact", "Damaged", "Gutted", "Partly collapsed", "Collapsed"]
 WATER_LEVEL = city_ground.WATER_LEVEL
 BASE_SINK = 0.3                # m: building walls reach this far below the lowest ground of their footprint
 PIER_DEPTH = 1.0               # m below the water at most (buildings on piers)
@@ -179,7 +209,46 @@ def fetch(refresh):
             break
         page += 1
     island = shape(json.loads(boundary.read_text(encoding="utf-8"))["features"][0]["geometry"])
+    join_mappluto(records, refresh)
     return records, island
+
+
+def fetch_pages(url, params, folder, refresh):
+    """Every row of a Socrata query, PAGE rows a file, cached in `folder`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    rows, page = [], 0
+    while True:
+        path = folder / f"p{page}.json"
+        if refresh or not path.exists():
+            curl(url, {**params, "$limit": PAGE, "$offset": page * PAGE}, path)
+        batch = json.loads(path.read_text(encoding="utf-8"))
+        rows += batch
+        if len(batch) < PAGE:
+            return rows
+        page += 1
+
+
+def join_mappluto(records, refresh):
+    """Adds each footprint's tax lot (BBL) and its MapPLUTO lot data (land use,
+    building class, floors, year built, historic district, landmark, address)
+    as r["bbl"] and r["pluto"]. The footprints' BBLs come from a separate small
+    query (bin -> mappluto_bbl), so the cached footprint pages stay as they are."""
+    lots = fetch_pages(FOOTPRINTS, {"$where": "starts_with(base_bbl,'1')", "$order": "objectid",
+                                    "$select": "bin,base_bbl,mappluto_bbl"}, CACHE / "bbl", refresh)
+    bbl_of = {}
+    for row in lots:
+        bbl = row.get("mappluto_bbl") or row.get("base_bbl")
+        if row.get("bin") and bbl:
+            bbl_of.setdefault(str(row["bin"]), str(int(float(bbl))))
+    pluto = {}
+    for row in fetch_pages(MAPPLUTO, {"$where": "borough='MN'", "$order": "bbl",
+                                      "$select": "bbl,landuse,bldgclass,numfloors,yearbuilt,histdist,landmark,address"},
+                           CACHE / "mappluto", refresh):
+        if row.get("bbl"):
+            pluto[str(int(float(row["bbl"])))] = row
+    for r in records:
+        r["bbl"] = bbl_of.get(str(r.get("bin") or ""), "")
+        r["pluto"] = pluto.get(r["bbl"])
 
 
 def project(geometry):
@@ -432,6 +501,7 @@ def build_buildings(records):
     landmarks = landmark_points()
     stats = {"footprints": len(records), "dropped": 0}
     placements, specials, heights, bases, split = [], [], [], [], 0
+    buildings, keys = [], set()   # one record per building (write_records)
     for r in records:
         if not r.get("the_geom"):
             stats["dropped"] += 1
@@ -457,16 +527,29 @@ def build_buildings(records):
         bin_ = str(r.get("bin") or len(heights))
         tone = tone_for(height, year, int(bin_) if bin_.isdigit() else len(heights))
         name = next((n for n, p in landmarks if geometry.contains(p)), None)
+        key, copy = bin_, 1
+        while key in keys:   # BINs are unique but for a placeholder or two
+            copy += 1
+            key = f"{bin_}-{copy}"
+        keys.add(key)
+        record = building_record(r, key, geometry, base, top, height, year)
+        buildings.append(record)
         if name or height > SPECIAL_HEIGHT:
             specials.append((name or f"Tower {bin_} ({height:.0f} m)", bin_, geometry, base, top, tone))
+            record["object"] = specials[-1][0]
             continue
         boxes = footprint_boxes(geometry.simplify(SIMPLIFY))
         split += len(boxes) > 1
         # Neighbours' rotated boxes can overlap a little; a per-building
         # offset keeps equal roofs from sharing a plane (flicker).
         roof = top - base + ROOF_JITTER * hash01(float(bin_) if bin_.isdigit() else len(heights), 7.0)
+        # Tall ones, and the few beyond the terrain's cells (the island's
+        # tips: Battery Park, Inwood), stay in the always-loaded scene layer.
+        layer = SKYLINE_LAYER if height > SKYLINE_HEIGHT or not on_terrain_cells(boxes) else BUILDINGS_LAYER
+        record["layer"] = layer
+        record["boxes"] = centimetres([(x, z) for x, z, *_ in boxes])
         for x, z, width, depth, axis_u in boxes:
-            placements.append((prefabs[tone], (x, base, z), yaw_degrees(axis_u), (width, roof, depth)))
+            placements.append((prefabs[tone], (x, base, z), yaw_degrees(axis_u), (width, roof, depth), layer))
     heights = np.array(heights)
     bases = np.array(bases) + BASE_SINK
     stats.update(base_min_m=round(float(bases.min()), 1), base_median_m=round(float(np.median(bases)), 1),
@@ -495,10 +578,154 @@ def build_buildings(records):
         path = special_dir / f"{bin_}.mesh"
         special_triangles += builder.write(path)[1]
         objects.append((name, wa.asset_path(path), (centre.x, base, centre.y)))
+        for record in buildings:
+            if record.get("object") == name and record["bin"].split("-")[0] == bin_:
+                record["mesh"] = wa.asset_path(path)
     stats.update(boxes=len(placements), buildings_split=int(split), special_buildings=len(objects),
                  special_triangles=special_triangles,
                  box_tones={t: sum(1 for p in placements if p[0] == prefabs[t]) for t in TONES})
+    stats.update(write_streamed_buildings(placements))
+    stats.update(write_records(buildings))
     return placements, objects, stats
+
+
+# --- building records and streaming (stage 4) ------------------------------------
+
+CAST_IRON_DISTRICTS = ("cast iron", "tribeca", "ladies' mile", "noho")
+
+
+def style_kit(pluto_class, land_use, year, floors, district=""):
+    """The facade kit for a building (todo.md "Buildings: layers, LOD and
+    kits"), from its MapPLUTO building class (first letter: A/B houses, C
+    walk-ups, D elevator apartments, E/F/G/T/U industry, garages, transport
+    and utilities, I/M/N/P/W/Y institutions, K/S stores and mixed use, L lofts,
+    O offices, R condominiums), year built, floors and historic district
+    (MapPLUTO has no loft class L in Manhattan any more: lofts are pre-war
+    buildings of 4-12 floors in the cast-iron districts). A first pass: the
+    record's styleKit is editable per building."""
+    letter = (pluto_class or " ")[0]
+    if letter in "IMNPWY":
+        return "Institutional / religious"
+    if letter in "EFGTU":
+        return "Industrial / garage"
+    if letter == "L" or (0 < year < 1930 and 4 <= floors <= 12 and
+                         any(name in district.lower() for name in CAST_IRON_DISTRICTS)):
+        return "Cast-iron / loft"
+    if year >= 1980 and (floors >= 8 or letter in "ORH"):
+        return "Glass curtain wall"
+    if 1920 <= year < 1940 and floors >= 15:
+        return "Art deco tower"
+    if 1940 <= year < 1980 and floors >= 6:
+        return "Post-war brick"
+    if letter in "AB" or (0 < year < 1900 and floors <= 5):
+        return "Brownstone / row house"
+    if letter in "KS" or (letter == "C" and land_use == "4"):
+        return "Shopfront ground floors"
+    if floors <= 6:
+        return "Brick tenement walk-up"
+    if year >= 1980:
+        return "Glass curtain wall"
+    return "Pre-war elevator apartment" if year < 1940 else "Post-war brick"
+
+
+def building_record(r, key, geometry, base, top, height, year):
+    """One building's record (CityBuildingRecords in the engine): footprint
+    outlines (city frame, cm), heights, lot data and the editable style kit and
+    damage state. Boxes, layer, special object and mesh are added by the caller."""
+    pluto = r.get("pluto") or {}
+    floors = float(pluto.get("numfloors") or 0)
+    estimated = floors <= 0
+    if estimated:
+        floors = max(1.0, float(round(height / FLOOR_HEIGHT)))
+    year = int(float(pluto.get("yearbuilt") or 0)) or year
+    surveyed = r.get("ground_elevation")
+    outlines = [centimetres(shapely.get_coordinates(p.exterior)[:-1]) for p in polygons(geometry.simplify(SIMPLIFY))]
+    record = {"bin": key, "bbl": r.get("bbl", ""), "footprint": outlines,
+              "base": round(base, 2), "roof": round(top, 2), "height": round(height, 2),
+              "ground": round(float(surveyed) * FEET, 2) if surveyed not in (None, "") else None,
+              "floors": floors, "floorsEstimated": estimated, "year": year,
+              "landUse": pluto.get("landuse", ""), "buildingClass": pluto.get("bldgclass", ""),
+              "address": pluto.get("address", ""), "historicDistrict": pluto.get("histdist", ""),
+              "landmark": pluto.get("landmark", ""),
+              "styleKit": style_kit(pluto.get("bldgclass", ""), pluto.get("landuse", ""), year, floors,
+                                    pluto.get("histdist", "")),
+              "damage": DAMAGE_STATES[0]}
+    return {k: v for k, v in record.items() if v not in ("", None)}
+
+
+def centimetres(points):
+    """x, z pairs as one flat list of whole centimetres (compact in the records)."""
+    return [int(round(float(v) * 100)) for point in points for v in point[:2]]
+
+
+def write_records(buildings):
+    """The records asset beside the city data, keyed by BIN: the engine's
+    binary asset format (tools/engine_binary_asset.py; a third of the JSON)."""
+    import engine_binary_asset
+    data = {"format": "CityBuildingRecords", "version": 1,
+            "frame": "city frame (tools/city_ground.py): metres, x across the avenues, z up them, y NAVD88; "
+                     "footprint (one flat x, z list per outline) and boxes (centres) in centimetres",
+            "layers": {"streamed": BUILDINGS_LAYER, "skyline": SKYLINE_LAYER},
+            "styleKits": STYLE_KITS, "damageStates": DAMAGE_STATES,
+            "sources": {"footprints": "NYC Open Data Building Footprints (5zhs-2jue)",
+                        "lots": "MapPLUTO (NYC Department of City Planning, 64uk-42ks), joined on BBL"},
+            "buildings": buildings}
+    blob = engine_binary_asset.dumps(data)
+    RECORDS.write_bytes(blob)
+    kits = {}
+    for b in buildings:
+        kits[b["styleKit"]] = kits.get(b["styleKit"], 0) + 1
+    return {"records": len(buildings), "records_with_mappluto": sum(1 for b in buildings if "buildingClass" in b),
+            "records_mib": round(len(blob) / 2**20, 1), "style_kits": kits}
+
+
+def on_terrain_cells(boxes):
+    """Whether every box centre lies in one of the TerrainManager's cells."""
+    span, extent = city_ground.SPAN, city_ground.EXTENT
+    return all(max(abs(math.floor(x / span)), abs(math.floor(z / span))) <= extent for x, z, *_ in boxes)
+
+
+def box_prefabs():
+    return [wa.asset_path(CITY / "Prefabs" / f"BlockoutBox_{tone}.prefab") for tone in TONES]
+
+
+def layer_template(name, skyline):
+    """The Buildings layers' settings (TerrainObjectLayer JSON without
+    placements): the archive's template and, for the skyline, the scene layer."""
+    template = {"type": "TerrainObjectLayer", "layerName": name,
+                "viewDistance": 30000.0, "lod1Distance": 30000.0, "lod2Distance": 30000.0,
+                "shadowDistance": 2500.0, "farObjects": not skyline, "allowStretch": True,
+                "colliderCellSize": COLLIDER_CELL, "colliderCellRadius": COLLIDER_RADIUS}
+    if not skyline:
+        # Far blocks draw the boxes as they are out to the far object radius.
+        reach = FAR_BUILDING_CELLS * city_ground.SPAN
+        template["objectLods"] = [{"asset": asset, "meshes": [], "shadowMeshes": [], "distances": [],
+                                   "cullDistance": reach} for asset in box_prefabs()]
+    return template
+
+
+def write_streamed_buildings(placements):
+    """The Buildings layer's boxes into the TerrainManager's object archive,
+    each in the 128 m cell holding its centre (cell-local, exact positions),
+    and the unsplit placement list for the round-trip test."""
+    import terrain_object_archive as toa
+    span = city_ground.SPAN
+    cells = {}
+    for asset, (x, y, z), yaw, stretch, layer in placements:
+        if layer != BUILDINGS_LAYER:
+            continue
+        cx, cz = math.floor(x / span), math.floor(z / span)
+        cells.setdefault((cx, cz), []).append((asset, (x - cx * span, y, z - cz * span), yaw, 1.0, stretch))
+    size = toa.write(OBJECT_ARCHIVE, city_ground.EXTENT, city_ground.CELLS, city_ground.CELLS,
+                     city_ground.SPACING, city_ground.SPACING,
+                     [(BUILDINGS_LAYER, layer_template(BUILDINGS_LAYER, False))],
+                     {cell: [(BUILDINGS_LAYER, items, True)] for cell, items in cells.items()})
+    REFERENCE.write_text(json.dumps({"cell": span, "placements": [
+        [p[0], *map(float, p[1]), float(p[2]), *map(float, p[3]), p[4]] for p in placements]}), encoding="utf-8")
+    counts = [len(v) for v in cells.values()]
+    return {"streamed_boxes": sum(counts), "streamed_cells": len(cells), "boxes_per_cell_max": max(counts),
+            "skyline_boxes": sum(1 for p in placements if p[4] == SKYLINE_LAYER),
+            "object_archive_mib": round(size / 2**20, 2)}
 
 
 def packed_placements(placements):
@@ -511,7 +738,7 @@ def packed_placements(placements):
     for asset in assets:
         data = asset.encode("utf-8")
         out += struct.pack("<I", len(data)) + data
-    for i, (asset, position, yaw, stretch) in enumerate(placements):
+    for i, (asset, position, yaw, stretch, *_) in enumerate(placements):
         out += struct.pack("<QI11f", i + 1, index[asset], *position, 0.0, 1.0, 0.0, yaw, 1.0, *stretch)
     return out.hex()
 
@@ -557,6 +784,7 @@ def terrain_item(template):
     runs = manager.find("TerrainManager.proceduralRuns")
     for y in range(-extent, extent + 1):
         ET.SubElement(runs, "item", y=str(y), start=str(-extent), end=str(extent))
+    buildings_streaming(manager)   # stage 4: the Buildings layer streams on the cells
     return item
 
 
@@ -676,25 +904,77 @@ def route_items(template_camera, name, points):
 
 
 def buildings_layer(placements):
-    """The scene object holding every box placement (world space: the
-    object stays at the origin)."""
-    item = ET.Element("item", name="Buildings", enabled="true")
+    """The scene object holding the skyline layer's box placements (world
+    space: the object stays at the origin). The other boxes stream with the
+    terrain cells (write_streamed_buildings, buildings_streaming)."""
+    skyline = [p for p in placements if p[4] == SKYLINE_LAYER]
+    template = layer_template(SKYLINE_LAYER, True)
+    item = ET.Element("item", name="Skyline buildings", enabled="true")
     item.append(transform_xml((0, 0, 0)))
     comps = ET.SubElement(item, "components")
-    ET.SubElement(comps, f"{{{NS}}}TerrainObjectLayer", {
-        "TerrainObjectLayer.layerName": BUILDINGS_LAYER,
-        "TerrainObjectLayer.viewDistance": "30000",
-        "TerrainObjectLayer.lod1Distance": "30000",
-        "TerrainObjectLayer.lod2Distance": "30000",
-        "TerrainObjectLayer.shadowDistance": "2500",
-        "TerrainObjectLayer.farObjects": "false",
-        "TerrainObjectLayer.allowStretch": "true",
-        "TerrainObjectLayer.colliderCellSize": f"{COLLIDER_CELL:g}",
-        "TerrainObjectLayer.colliderCellRadius": str(COLLIDER_RADIUS),
-        "TerrainObjectLayer.placementsPacked": packed_placements(placements),
-    })
+    attributes = {f"TerrainObjectLayer.{k}": json_attribute(v) for k, v in template.items() if k != "type"}
+    attributes["TerrainObjectLayer.placementsPacked"] = packed_placements(skyline)
+    ET.SubElement(comps, f"{{{NS}}}TerrainObjectLayer", attributes)
     ET.SubElement(item, "children", _arrayEncoding="spaceSeparatedNumbers")
     return item
+
+
+def json_attribute(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return f"{value:g}" if isinstance(value, float) else str(value)
+
+
+def records_item():
+    """The scene object with CityBuildingRecords: the records asset and the
+    per-building edits made in the editor (style kit, damage state), which a
+    rebuild keeps (read from the scene it replaces)."""
+    overrides = []
+    if SCENE.exists():
+        old = ET.parse(SCENE).getroot()
+        for component in old.iter(f"{{{NS}}}CityBuildingRecords"):
+            element = component.find("CityBuildingRecords.overrides")
+            if element is not None:
+                overrides += [dict(entry.attrib) for entry in element.findall("item")]
+    item = ET.Element("item", name=RECORDS_NAME, enabled="true")
+    item.append(transform_xml((0, 0, 0)))
+    comps = ET.SubElement(item, "components")
+    component = ET.SubElement(comps, f"{{{NS}}}CityBuildingRecords", {
+        "CityBuildingRecords.recordsAsset": wa.asset_path(RECORDS),
+        "CityBuildingRecords.terrainObjectName": TERRAIN_NAME,
+    })
+    element = ET.SubElement(component, "CityBuildingRecords.overrides")
+    if not overrides:
+        element.set("_arrayEncoding", "spaceSeparatedNumbers")
+    for entry in overrides:
+        ET.SubElement(element, "item", entry)
+    ET.SubElement(item, "children", _arrayEncoding="spaceSeparatedNumbers")
+    return item
+
+
+def buildings_streaming(manager):
+    """The TerrainManager streams the Buildings layer from the object archive
+    (each loaded cell's boxes, with their colliders) and draws it beyond the
+    loaded cells as far blocks out to FAR_BUILDING_CELLS."""
+    template = layer_template(BUILDINGS_LAYER, False)
+    manager.attrib.update({
+        "TerrainManager.objectArchive": wa.asset_path(OBJECT_ARCHIVE),
+        "TerrainManager.farObjectRadius": str(FAR_BUILDING_CELLS),
+        "TerrainManager.farCanopyDistance": "0",          # far blocks to their whole radius
+        "TerrainManager.farObjectProjectLayer": "Props",  # as the cells' own layers
+    })
+    settings = manager.find("TerrainManager.objectLayerSettings")
+    settings.attrib.pop("_arrayEncoding", None)
+    entry = ET.SubElement(ET.SubElement(settings, "item", name=BUILDINGS_LAYER), "settings", {
+        "viewDistance": json_attribute(template["viewDistance"]),
+        "lod1Distance": json_attribute(template["lod1Distance"]),
+        "lod2Distance": json_attribute(template["lod2Distance"]),
+        "lodHysteresis": "0.75", "lodReferenceHeight": "0", "screenLodSelection": "false",
+        "screenLod1Pixels": "300", "screenLod2Pixels": "80",
+        "shadowDistance": json_attribute(template["shadowDistance"]), "farShadowDistance": "0",
+        "shadowFadeWidth": "1", "shadowLod": "-1", "farObjects": "true",
+        "snapToGround": "0", "conformToGround": "0", "detailLayer": "Props"})
+    ET.SubElement(entry, "components", _arrayEncoding="spaceSeparatedNumbers")
 
 
 def build_scene(placements, specials, routes):
@@ -734,6 +1014,7 @@ def build_scene(placements, specials, routes):
     objs.append(terrain_item(objects["Landscape"]))
     objs.extend(city_streets.scene_items())   # city_streets: the Streets group (street trails)
     objs.append(buildings_layer(placements))
+    objs.append(records_item())
     for name, mesh, position in specials:
         objs.append(mesh_object(name, mesh, position, material, collider=True))
 
@@ -792,8 +1073,8 @@ def main():
     (CITY / "source.json").write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8", newline="\n")
     size = sum(p.stat().st_size for p in BLOCKOUT.rglob("*.mesh"))
     print(json.dumps(stats, indent=2))
-    print(f"{SCENE.relative_to(ROOT)}: {len(placements)} box placements, {len(specials)} special "
-          f"buildings; meshes {size / 2**20:.1f} MiB; scene {SCENE.stat().st_size / 2**20:.1f} MiB")
+    print(f"{SCENE.relative_to(ROOT)}: {len(placements)} box placements ({stats['streamed_boxes']} streamed), "
+          f"{len(specials)} special buildings; meshes {size / 2**20:.1f} MiB; scene {SCENE.stat().st_size / 2**20:.1f} MiB")
 
 
 if __name__ == "__main__":
