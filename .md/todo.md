@@ -106,14 +106,31 @@ Lake positions and radii, the start, the hills and the escarpment are constants 
 ### 7. Splines drawn on the terrain (trails, routes)
 Trails (60 splines, 4,292 points) and routes (FlightTour 443 points, walks 68 and 90) came from scripts. Points are
 child objects moved one at a time with the gizmo.
-- [ ] SplinePath edit mode in the Scene View: click on the terrain to append a point, Ctrl-click to insert
+- [x] SplinePath edit mode in the Scene View: click on the terrain to append a point, Ctrl-click to insert
       between, Delete to remove, drag points along the ground. The point's height comes from the ground plus a
       SplinePath `groundOffset` property (0 for trails, 1.7 m walks, 30/60 m flights).
-- [ ] SplinePath "Follow ground" settings: offset, smoothing window (m) and "highest ground within window"
+      (2026-11-30: Scene/SceneSplineTool, in Object mode with a path or one of its points selected: "Edit path"
+      button in the viewport's lower left, or P; Esc ends. Ground = the Terrain Manager's field
+      (`groundObjectName`, empty: the scene's first), else Terrain components. Gizmo hidden while it is on.
+      Each click, drag or delete is one undo step (reported like a gizmo drag). Not yet tried by hand in the
+      editor.)
+- [x] SplinePath "Follow ground" settings: offset, smoothing window (m) and "highest ground within window"
       (what add_flight_route.py does), re-run on demand or on terrain edits.
-- [ ] "Resample points" (spacing in m, simplify tolerance) so a hand-drawn line gets even control points.
-- [ ] TerrainTrail updates its carve and paint live while points move (check how much rebuild that costs per
+      (`groundOffset`, `followGroundWindow`, `followGroundHighest`, `followGroundOnTerrainEdit`; inspector
+      button "Follow Ground"; Path/SplineGround.h `FollowGroundHeights`. Highest: max ground within +-window/2
+      along the path (sampled between points too), eased by a mean over +-window/4, never under ground + offset;
+      add_flight_route.py's 0.6 x clearance floor is gone. On terrain edits: the Scene View re-runs it when the
+      manager's terrain field revision changes. Test: .local/tests/SplineEditingTests.cpp.)
+- [x] "Resample points" (spacing in m, simplify tolerance) so a hand-drawn line gets even control points.
+      (`resampleSpacing`, `resampleTolerance`, inspector button; even points fitted to the length, then
+      Douglas-Peucker; point objects reused, extra ones added or removed, "Point N" renumbered.)
+- [x] TerrainTrail updates its carve and paint live while points move (check how much rebuild that costs per
       edit).
+      (It already republished every editor frame; paint is live, the carve reloads cells 400 ms after the last
+      edit. Measured (SplineEditingTests, 60 synthetic trails of the demo's size, 16k segments): a drag on the
+      870-point trail cost 740 ms per edit, all in sampling (EvaluatePosition per sample); now
+      `SplinePath::SampleCurve`: 9 ms per edit = network rebuild 7.4 ms + GPU pack 1 ms (3.5 MB texture
+      re-uploaded); carving a 128 m cell 0.14 ms. Loading all 60 trails publishes 60 network rebuilds: 310 ms.)
 
 ### 8. Tree crown table and card crowns from the editor
 - [ ] Add tools/measure_tree_crowns.py and tools/bake_card_crowns.py to AssetGeneratorRunner (the Tools menu's
