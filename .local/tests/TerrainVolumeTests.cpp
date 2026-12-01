@@ -617,6 +617,107 @@ void MapEdgeOpen()
     Require(beyond == 0 && skirtOnEdge == 0 && skirtElsewhere > 0);
 }
 
+// Distant terrain nodes (TerrainManagerFarVolume) each mesh a volume of their
+// own, at their own spacing, band and quantization. A node beside one twice
+// its size meshes the seam between them from that node's samples, given as a
+// volume built the coarser node's way (SurfaceNetsSeams::coarser: its
+// parent's): the two meshes share every vertex along the face, with no
+// skirt. Read from its own finer samples instead, the coarse vertices miss.
+std::shared_ptr<TerrainVolume> NodeVolume(float x0, float z0, float spacing)
+{
+    const float width = Cells * spacing;
+    const auto heights = [&](float ox, float oz) {
+        std::vector<float> result;
+        for (int row = 0; row <= Cells; ++row)
+            for (int col = 0; col <= Cells; ++col)
+                result.push_back(Ground(ox + col * spacing, oz + row * spacing));
+        return result;
+    };
+    TerrainVolumeInput input;
+    input.cellsX = input.cellsY = Cells;
+    input.cellWidth = input.cellDepth = spacing;
+    input.heights = heights(x0, z0);
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx)
+            if (dx || dz) input.neighbourHeights[size_t((dz + 1) * 3 + dx + 1)] = heights(x0 + dx * width, z0 + dz * width);
+    return BuildTerrainVolume(input, spacing, std::max(8.f, 2.f * spacing));
+}
+
+size_t CoarseSeamOpenEdges(bool coarserVolume)
+{
+    // Fine node F (x 32..64, z 0..32, 4 m), its parent P (0..64, 8 m), the
+    // coarser node C beside it (64..128, 0..64, 8 m).
+    const auto fine = NodeVolume(Width, 0.f, Spacing);
+    const auto parent = NodeVolume(0.f, 0.f, 2.f * Spacing);
+    const auto coarse = NodeVolume(2.f * Width, 0.f, 2.f * Spacing);
+    Require(fine && parent && coarse);
+    if (!fine || !parent || !coarse) return SIZE_MAX;
+    const auto index = [](int dx, int dz) { return size_t(9 + (dz + 1) * 3 + dx + 1); };
+    SurfaceNetsSeams fineSeams;
+    fineSeams.alignment = fine->interiorFirst;
+    fineSeams.strides.fill(0);
+    fineSeams.strides[13] = 1;
+    fineSeams.strides[index(1, 0)] = fineSeams.strides[index(1, 1)] = 2;
+    if (coarserVolume)
+    {
+        fineSeams.coarser = parent.get();
+        fineSeams.coarserShift = glm::vec3(-Width, 0.f, 0.f);   // parent's origin less the node's
+        const glm::vec3 zero = parent->origin + fineSeams.coarserShift - fine->origin;
+        fineSeams.coarserZero = glm::ivec3(glm::round(zero / fine->spacing));
+    }
+    SurfaceNetsSeams coarseSeams;
+    coarseSeams.alignment = coarse->interiorFirst;
+    coarseSeams.strides.fill(0);
+    coarseSeams.strides[13] = 1;
+    coarseSeams.strides[index(-1, 0)] = 1;
+    coarseSeams.finer[index(-1, 0)] = true;
+    std::vector<Mesh::Vertex> fineVertices, coarseVertices;
+    std::vector<uint32_t> fineIndices, coarseIndices;
+    MeshSurfaceNets(*fine, fine->interiorFirst, fine->InteriorCells(), 1, fineSeams, fineVertices, fineIndices);
+    MeshSurfaceNets(*coarse, coarse->interiorFirst, coarse->InteriorCells(), 1, coarseSeams, coarseVertices, coarseIndices);
+    // One mesh in world space, vertices merged by position (millimetres).
+    std::map<std::tuple<long long, long long, long long>, uint32_t> ids;
+    std::vector<glm::vec3> points;
+    const auto id = [&](const Mesh::Vertex& v, float shift) {
+        const glm::vec3 p(v.pos[0] + shift, v.pos[1], v.pos[2]);
+        const auto key = std::make_tuple(std::llround(p.x * 1000.0), std::llround(p.y * 1000.0), std::llround(p.z * 1000.0));
+        const auto [it, inserted] = ids.emplace(key, uint32_t(points.size()));
+        if (inserted) points.push_back(p);
+        return it->second;
+    };
+    std::map<std::pair<uint32_t, uint32_t>, int> uses;
+    const auto add = [&](const std::vector<Mesh::Vertex>& vertices, const std::vector<uint32_t>& indices, float shift) {
+        for (size_t t = 0; t + 2 < indices.size(); t += 3)
+        {
+            const uint32_t a = id(vertices[indices[t]], shift), b = id(vertices[indices[t + 1]], shift),
+                c = id(vertices[indices[t + 2]], shift);
+            for (const auto [p, q] : {std::pair{a, b}, std::pair{b, c}, std::pair{c, a}})
+                ++uses[{std::min(p, q), std::max(p, q)}];
+        }
+    };
+    add(fineVertices, fineIndices, Width);
+    add(coarseVertices, coarseIndices, 2.f * Width);
+    // Open edges by the face (x 64), away from the ends of the fine node's side.
+    size_t open = 0;
+    for (const auto& [edge, count] : uses)
+    {
+        if (count != 1) continue;
+        const glm::vec3 a = points[edge.first], b = points[edge.second];
+        const auto near = [&](const glm::vec3& p) {
+            return std::abs(p.x - 2.f * Width) < 2.f * Spacing + .01f && p.z > Spacing && p.z < Width - Spacing; };
+        open += near(a) && near(b);
+    }
+    return open;
+}
+
+void CoarseSeam()
+{
+    const size_t joined = CoarseSeamOpenEdges(true), own = CoarseSeamOpenEdges(false);
+    std::cout << "  coarser neighbour: " << joined << " open edges at the face (" << own
+              << " from the node's own samples)\n";
+    Require(joined == 0 && own > 0);
+}
+
 int main()
 {
     EditFiles();
@@ -626,6 +727,7 @@ int main()
     ContinuousLayer();
     ReplayDump();
     MapEdgeOpen();
+    CoarseSeam();
     if (g_failures)
     {
         std::cerr << g_failures << " TerrainVolume check(s) failed\n";

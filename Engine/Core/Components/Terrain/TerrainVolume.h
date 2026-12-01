@@ -141,6 +141,27 @@ struct SurfaceNetsSeams
     // same as the full walk's, bit for bit. Ignored where samples come from
     // neighbouring cells' volumes (cellVolumes).
     bool shellOnly = false;
+    // A coarser neighbour's own samples (distant terrain nodes, each meshed
+    // from a volume of its own): where this block reads a coarser block's
+    // lattice (its cells, and the faces toward it) the samples come from
+    // here, a volume built as that block builds its own, so both see the
+    // same numbers and their shared vertices coincide. Its spacing is
+    // `coarserStride` of this volume's; its sample s is this volume's sample
+    // coarserZero + s * coarserStride; a position in this volume's space is
+    // at position - coarserShift in its space. Null: this volume's samples.
+    const TerrainVolume* coarser = nullptr;
+    int coarserStride = 2;
+    glm::ivec3 coarserZero{0};
+    glm::vec3 coarserShift{0.f};
+    // Out (optional): per vertex, the cell it was made for: its low sample,
+    // its size in samples and the block it lies in (index as `strides`).
+    struct VertexCell
+    {
+        glm::ivec3 low{0};
+        int size = 1;
+        int block = 13;
+    };
+    std::vector<VertexCell>* vertexCells = nullptr;
 };
 void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first,
     const glm::ivec3& cells, int stride, const SurfaceNetsSeams& seams,

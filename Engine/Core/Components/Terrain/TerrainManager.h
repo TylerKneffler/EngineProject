@@ -1172,8 +1172,13 @@ private:
         // its layers and a child of it. The same ground as the distant tile
         // of this x, z, size, but another node.
         bool nearShaded = false;
+        // Its neighbours as its mesh joins them (FarSeams, hashed): the
+        // same ground with other neighbours is another mesh.
+        uint64_t seams = 0;
         // The ground it covers (errors are measured per shape).
         FarVolumeKey Shape() const { FarVolumeKey shape; shape.x = x; shape.z = z; shape.size = size; return shape; }
+        // The node without its neighbours (the choice of nodes).
+        FarVolumeKey Bare() const { FarVolumeKey bare = *this; bare.seams = 0; return bare; }
         // The cell (x, z) and this key share ground / the key lies in it.
         bool OverlapsCell(int cx, int cz) const
         {
@@ -1196,10 +1201,14 @@ private:
         bool operator<(const FarVolumeKey& other) const
         {
             return x != other.x ? x < other.x : z != other.z ? z < other.z :
-                size != other.size ? size < other.size : nearShaded < other.nearShaded;
+                size != other.size ? size < other.size : nearShaded != other.nearShaded ? nearShaded < other.nearShaded :
+                seams < other.seams;
         }
         bool operator==(const FarVolumeKey& other) const
-        { return x == other.x && z == other.z && size == other.size && nearShaded == other.nearShaded; }
+        {
+            return x == other.x && z == other.z && size == other.size && nearShaded == other.nearShaded &&
+                seams == other.seams;
+        }
         bool operator!=(const FarVolumeKey& other) const { return !(*this == other); }
     };
     struct FarVolumeMesh
@@ -1252,6 +1261,20 @@ private:
     std::map<FarVolumeKey, float> m_farNodeErrors;
     std::map<FarVolumeKey, std::future<float>> m_farErrorJobs;
     std::map<FarVolumeKey, FarVolumeNode> m_farNodes;
+    // Watertight distant terrain (no skirts): how a node joins its eight
+    // neighbours, as chosen (index (dz + 1) * 3 + dx + 1, the centre the node).
+    // Every edge between two nodes is meshed once, by the finer (ties: the
+    // one with the higher coordinates), from vertices both compute alike.
+    struct FarSeams
+    {
+        enum Relation : uint8_t { Missing, Finer, Equal, Coarser };
+        std::array<uint8_t, 9> relation{};
+        // Each node's morph distance (0: none); an equal neighbour's
+        // vertices this node copies morph as that node's do.
+        std::array<float, 9> morph{};
+        uint64_t Hash() const;
+    };
+    std::map<FarVolumeKey, FarSeams> m_farSeams;   // by wanted key
     std::vector<FarVolumeKey> m_farWanted, m_farShown, m_farBuildOrder;
     std::set<Cell> m_farShownCells;
     // Near leaves: each loaded cell's paint as the leaves

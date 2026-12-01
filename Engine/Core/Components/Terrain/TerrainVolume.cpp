@@ -353,6 +353,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
 {
     vertices.clear();
     indices.clear();
+    if (seams.vertexCells) seams.vertexCells->clear();
     stride = std::max(stride, 1);
     // Blocks must be two cells across or more: a block one cell thick puts
     // cells beside this block on its far face, whose neighbours this block
@@ -414,10 +415,18 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                     coarsest = std::max(coarsest, neighbour(glm::ivec3(x, y, z)));
                 }
         if (coarsest <= 1) return raw(g);
+        // The coarser lattice's samples, from the coarser block's own volume
+        // where given (SurfaceNetsSeams::coarser).
+        const bool fromCoarser = seams.coarser && coarsest == seams.coarserStride;
+        const auto lattice = [&](const glm::ivec3& at) {
+            if (!fromCoarser) return raw(at);
+            const glm::ivec3 rel = at - seams.coarserZero;
+            return seams.coarser->At(FloorDiv(rel.x, coarsest), FloorDiv(rel.y, coarsest), FloorDiv(rel.z, coarsest));
+        };
         const glm::ivec3 a = g - seams.alignment;
         const glm::ivec3 base = glm::ivec3(FloorDiv(a.x, coarsest), FloorDiv(a.y, coarsest), FloorDiv(a.z, coarsest)) *
             coarsest;
-        if (base == a) return raw(g);
+        if (base == a) return lattice(g);
         const glm::vec3 t = glm::vec3(a - base) / static_cast<float>(coarsest);
         const glm::ivec3 b = seams.alignment + base;
         float result = 0.f;
@@ -425,7 +434,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
         {
             const int dx = corner & 1, dy = (corner >> 1) & 1, dz = (corner >> 2) & 1;
             const float w = (dx ? t.x : 1.f - t.x) * (dy ? t.y : 1.f - t.y) * (dz ? t.z : 1.f - t.z);
-            if (w > 0.f) result += w * raw(b + glm::ivec3(dx, dy, dz) * coarsest);
+            if (w > 0.f) result += w * lattice(b + glm::ivec3(dx, dy, dz) * coarsest);
         }
         return result;
     };
@@ -449,13 +458,20 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
     const glm::vec3 low = volume.origin + glm::vec3(first) * volume.spacing;
     const glm::vec3 high = volume.origin + glm::vec3(first + cells * stride) * volume.spacing;
 
-    const auto addVertex = [&](const glm::vec3& position, float cellSize)
+    // A vertex for the cell at `low` (`cells` samples) of block `o`; a
+    // coarser block's cell takes its normal from that block's samples.
+    const auto addVertex = [&](const glm::vec3& position, const glm::ivec3& low, int cellSamples, const glm::ivec3& o)
     {
-        const float h = cellSize * .5f;
+        const float h = volume.spacing * cellSamples * .5f;
+        const bool fromCoarser = seams.coarser && o != glm::ivec3(0) && cellSamples == seams.coarserStride * stride;
+        const auto sample = [&](const glm::vec3& p) {
+            return fromCoarser ? seams.coarser->Sample(p - seams.coarserShift) : volume.Sample(p); };
         const glm::vec3 gradient(
-            volume.Sample(position + glm::vec3(h, 0.f, 0.f)) - volume.Sample(position - glm::vec3(h, 0.f, 0.f)),
-            volume.Sample(position + glm::vec3(0.f, h, 0.f)) - volume.Sample(position - glm::vec3(0.f, h, 0.f)),
-            volume.Sample(position + glm::vec3(0.f, 0.f, h)) - volume.Sample(position - glm::vec3(0.f, 0.f, h)));
+            sample(position + glm::vec3(h, 0.f, 0.f)) - sample(position - glm::vec3(h, 0.f, 0.f)),
+            sample(position + glm::vec3(0.f, h, 0.f)) - sample(position - glm::vec3(0.f, h, 0.f)),
+            sample(position + glm::vec3(0.f, 0.f, h)) - sample(position - glm::vec3(0.f, 0.f, h)));
+        if (seams.vertexCells)
+            seams.vertexCells->push_back({low, cellSamples, (o.y + 1) * 9 + (o.z + 1) * 3 + (o.x + 1)});
         const glm::vec3 normal = glm::dot(gradient, gradient) > 1.e-12f
             ? -glm::normalize(gradient) : glm::vec3(0.f, 1.f, 0.f);
         Mesh::Vertex vertex{};
@@ -684,7 +700,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                     }
                     if (NetsVertex(volume, cached, gc, n, position))
                     {
-                        const uint32_t index = addVertex(snapped(o, gc, n, position), volume.spacing * n);
+                        const uint32_t index = addVertex(snapped(o, gc, n, position), gc, n, o);
                         coarse.emplace(key, index);
                         cellVertex[slot(i, j, k)] = index;
                         continue;
@@ -693,7 +709,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
                     // fall back to this level's vertex.
                 }
                 if (!NetsVertex(volume, cached, g, stride, position)) continue;
-                cellVertex[slot(i, j, k)] = addVertex(snapped(o, g, stride, position), volume.spacing * stride);
+                cellVertex[slot(i, j, k)] = addVertex(snapped(o, g, stride, position), g, stride, o);
             }
 
     // Faces: a quad across every sign-changing edge this block owns. An edge
@@ -806,6 +822,8 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             }, seams.skirtVertical);
         }
     }
+    // Skirt vertices: no cell of their own.
+    if (seams.vertexCells) seams.vertexCells->resize(vertices.size());
 }
 
 void MeshSurfaceNets(const TerrainVolume& volume,
