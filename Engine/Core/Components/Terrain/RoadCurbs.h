@@ -33,9 +33,11 @@ struct RoadCurbLine
 // roadbed edge, stopping at junctions, where neighbouring arms join with an
 // arc of cornerRadius tangent to both edges (arms nearly opposite, the far
 // side of a T, and bends where two roads meet end to end join straight).
-// Pieces meeting end to end are chained into one line.
+// Junction nodes whose areas overlap are merged into one junction. Free road
+// ends (capEnds) get a half circle round the roadbed's rounded end. Pieces
+// meeting end to end are chained into one line.
 std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network, float cornerRadius = 3.f,
-    float arcStep = .5f);
+    float arcStep = .5f, bool capEnds = true);
 
 // Draws curbs along a TerrainManager's roads: the curb lines swept with a
 // curb profile (face from below the roadbed to just above the sidewalk, a
@@ -62,6 +64,7 @@ public:
     float reveal = .02f;      // top above the sidewalk
     float bury = .12f;        // face below the roadbed
     bool colliders = true;
+    bool capEnds = true;          // curb round free road ends
     float viewDistance = 120.f;   // metres; 0 draws curbs at any distance
     float fadeWidth = 30.f;       // metres of dissolve before viewDistance
     float chunkSize = 32.f;       // metres: the pieces that fade as one
