@@ -2,15 +2,15 @@
 CLEARANCE metres above the ground (smoothed so the flight does not follow every
 bump), over meadow, forest, cliffs and lakes, for automated fast-flight runs
 (.local/routes/fly.py). An ordinary SplinePath object, editable in the editor.
-Replaces an existing FlightTour item, else inserts it before ForestTrailWalk.
-build_landscape_demo.py runs it after the viewpoints, so a rebuild keeps it.
+Updates the control points of the existing FlightTour and FlightTourLow objects
+in place (their other settings and every other object stay), or adds them
+after FieldWalk when missing. Opt-in: build_landscape_demo.py --flight-route
+runs it; nothing runs it by default.
 
 Usage: python tools/add_flight_route.py [clearance_m]"""
 import math
-import re
 import sys
 from pathlib import Path
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import add_landscape_viewpoints as v  # noqa: E402
@@ -43,7 +43,7 @@ def smooth_corners(points, passes=6):
     return points
 
 
-def write_route(name, clearance, window):
+def write_route(name, clearance, window, anchor):
     path = smooth_corners(densify(WAYPOINTS))
     grounds = [v.ground(x, z) for x, z in path]
     reach = max(1, int(window / 2 / SPACING))
@@ -54,34 +54,20 @@ def write_route(name, clearance, window):
     route = [(x, y, z) for (x, z), y in zip(path, heights)]
     length = sum(math.dist(a, b) for a, b in zip(route, route[1:]))
 
-    ET.register_namespace("components", v.NAMESPACE)
-    item = v.route_object(name, route)
-    item.set("static", "true")
-    ET.indent(item, "  ")
-    xml = ET.tostring(item, encoding="unicode").replace(f' xmlns:components="{v.NAMESPACE}"', "")
+    # Only this route's control points change (v.update_scene_items); its
+    # SplinePath settings and every other object stay as they are.
     text = v.SCENE.read_text(encoding="utf-8")
-    existing = re.search(rf'(?ms)^(\s*)<item name="{name}".*?^\1</item>\n', text)
-    if existing:
-        indent = existing.group(1)
-        block = "\n".join(indent + line for line in xml.split("\n")) + "\n"
-        text = text.replace(existing.group(0), block)
-    else:
-        anchor = re.search(r'(?m)^(\s*)<item name="ForestTrailWalk"', text)
-        if not anchor:
-            raise SystemExit("ForestTrailWalk not found (insertion point)")
-        indent = anchor.group(1)
-        block = "\n".join(indent + line for line in xml.split("\n")) + "\n"
-        text = text[:anchor.start()] + block + text[anchor.start():]
+    text = v.update_scene_items(text, [(name, v.route_object(name, route))], anchor=anchor)
     v.SCENE.write_text(text, encoding="utf-8", newline="\n")
     print(f"{name}: {length / 1000:.1f} km, {len(route)} points, height above ground "
           f"{min(h - g for h, g in zip(heights, grounds)):.0f}-{max(h - g for h, g in zip(heights, grounds)):.0f} m")
 
 
 def main(clearance=CLEARANCE):
-    write_route(NAME, clearance, WINDOW)
+    write_route(NAME, clearance, WINDOW, anchor="FieldWalk")
     # Low pass: skimming the canopy (the near trees' LOD switches), hugging
     # the ground more closely.
-    write_route(NAME + "Low", LOW_CLEARANCE, LOW_WINDOW)
+    write_route(NAME + "Low", LOW_CLEARANCE, LOW_WINDOW, anchor=NAME)
 
 
 if __name__ == "__main__":
