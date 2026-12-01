@@ -412,6 +412,57 @@ void TestPiecesContinue()
     Require(onAvenue == 2);
 }
 
+// Junction fills (phase 4): a crossroads' corner between the two road edges
+// and the curb arc is roadbed (shaded, carved, kept clear), without markings;
+// past the arc it is not.
+void TestJunctionFills()
+{
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.f, -100.f}, {0.f, 100.f}}, "P2.4 T3.3< T3.3> P2.4"));   // half 5.7
+    trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "P2.4 T3> T3> T3> P2.4"));   // half 6.9
+    const auto plain = TerrainTrailNetwork::Build(trails);
+    const auto filled = TerrainTrailNetwork::Build(trails, 3.f);
+    Require(plain->Signature() != filled->Signature());
+    // The north-east corner: edges meet at (5.7, 6.9), the arc's centre (8.7, 9.9).
+    const glm::vec2 corner(6.4f, 7.6f), sidewalk(7.5f, 8.7f), beyond(12.f, 12.f);   // past both soft edges
+    Require(plain->Share(corner.x, corner.y) < .05f);
+    Require(filled->Share(corner.x, corner.y) > .95f);
+    Require(filled->Evaluate(corner.x, corner.y).paint == 0.f);
+    Require(filled->Share(sidewalk.x, sidewalk.y) < .05f && filled->Share(beyond.x, beyond.y) < .05f);
+    // Every corner is filled, and the roads keep their shares and markings.
+    for (const glm::vec2 sign : {glm::vec2(1, 1), glm::vec2(-1, 1), glm::vec2(1, -1), glm::vec2(-1, -1)})
+        Require(filled->Share(corner.x * sign.x, corner.y * sign.y) > .95f);
+    for (float x = -40.f; x <= 40.f; x += 1.3f)
+        for (float z = -40.f; z <= 40.f; z += 1.7f)
+        {
+            const auto a = plain->Evaluate(x, z), b = filled->Evaluate(x, z);
+            if (a.share > .99f) Require(b.share > .99f && a.paint == b.paint);
+        }
+    // The GPU copy carries each fill's third corner and the curb circle's
+    // centre (radius |b - centre| = the corner radius), with no road record.
+    {
+        const auto layout = filled->PackGpu(nullptr, 0);
+        size_t fills = 0;
+        for (size_t index = 0; index < filled->Segments().size(); ++index)
+        {
+            const auto& segment = filled->Segments()[index];
+            if (!segment.fill) continue;
+            ++fills;
+            const float* texel = layout.texels.data() +
+                (size_t(layout.keys.z) + index * TerrainTrailNetwork::SegmentTexels) * 4;
+            const glm::vec2 b(texel[2], texel[3]), c(texel[11], texel[12]), centre(texel[14], texel[15]);
+            Require(texel[4] == -1.f && texel[13] == 0.f);
+            Require(glm::length(c - segment.c) < 1.e-3f && glm::length(centre - segment.centre) < 1.e-3f);
+            Require(Near(glm::length(b - centre), 3.f, .01));
+        }
+        Require(fills == 4);
+    }
+    // The carve follows: the corner sinks by the road's depth.
+    std::vector<float> heights(3 * 3, 0.f), none;
+    filled->Carve(6.f, 7.f, 2, 2, .5f, .5f, none, 0, heights);
+    Require(heights[4] < -.1f);   // (6.5, 7.5): inside the fill
+}
+
 // ROAD_CURB_DUMP=<folder>: the roads (centre lines, half-widths) and curb
 // lines of a case as text, for tools that draw them.
 void DumpCurbCase(const char* name, const std::vector<TrailData>& trails, const std::vector<RoadCurbLine>& lines)
@@ -587,17 +638,57 @@ void TimeCityRoads()
         if (points.size() >= 2) trails.push_back(RoadTrail(std::move(points), line.substr(0, bar)));
     }
     const auto start = std::chrono::steady_clock::now();
-    const auto network = TerrainTrailNetwork::Build(trails);
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
     const auto built = std::chrono::steady_clock::now();
     const auto curbs = BuildRoadCurbLines(*network);
     const auto done = std::chrono::steady_clock::now();
-    size_t points = 0, closed = 0;
+    size_t points = 0, closed = 0, fills = 0;
     for (const auto& curb : curbs) { points += curb.points.size(); closed += curb.closed; }
-    std::printf("City roads: %zu roads, %zu stations, network %.0f ms; curbs %zu lines (%zu closed), %zu points, "
-        "%.0f ms\n", trails.size(), network->Stations().size(),
+    for (const auto& segment : network->Segments()) fills += segment.fill;
+    std::printf("City roads: %zu roads, %zu stations, %zu fill triangles, network %.0f ms; curbs %zu lines (%zu "
+        "closed), %zu points, %.0f ms\n", trails.size(), network->Stations().size(), fills,
         std::chrono::duration<double, std::milli>(built - start).count(), curbs.size(), closed, points,
         std::chrono::duration<double, std::milli>(done - built).count());
     DumpCurbCase("city", trails, curbs);
+    // ROAD_SHARE_MAP=x0,z0,x1,z1,<file.pgm>: the share (white) at 0.25 m, curbs black.
+    if (const char* map = std::getenv("ROAD_SHARE_MAP"))
+    {
+        float x0, z0, x1, z1;
+        char file[512] = {};
+        if (std::sscanf(map, "%f,%f,%f,%f,%511s", &x0, &z0, &x1, &z1, file) == 5)
+        {
+            const int w = int((x1 - x0) / .25f), h = int((z1 - z0) / .25f);
+            std::vector<unsigned char> pixels(size_t(w) * h);
+            for (int j = 0; j < h; ++j)
+                for (int i = 0; i < w; ++i)
+                    pixels[size_t(j) * w + i] = static_cast<unsigned char>(
+                        std::clamp(network->Share(x0 + (i + .5f) * .25f, z1 - (j + .5f) * .25f), 0.f, 1.f) * 200.f + 40.f);
+            for (const auto& curb : curbs)
+                for (const auto& p : curb.points)
+                {
+                    const int i = int((p.x - x0) / .25f), j = int((z1 - p.y) / .25f);
+                    if (i >= 0 && j >= 0 && i < w && j < h) pixels[size_t(j) * w + i] = 0;
+                }
+            std::ofstream out(file, std::ios::binary);
+            out << "P5\n" << w << ' ' << h << "\n255\n";
+            out.write(reinterpret_cast<const char*>(pixels.data()), std::streamsize(pixels.size()));
+        }
+    }
+    // The fullest bin (Object.hlsl reads at most 48 entries of one).
+    for (const float radius : {0.f, 3.f})
+    {
+        const auto net = radius > 0.f ? network : TerrainTrailNetwork::Build(trails);
+        const auto layout = net->PackGpu(nullptr, 0);
+        const size_t bins = size_t(layout.grid.w) * layout.keys.x;
+        size_t fullest = 0, over = 0;
+        for (size_t bin = 0; bin < bins; ++bin)
+        {
+            const size_t count = size_t(layout.texels[bin + 1] - layout.texels[bin]);
+            fullest = std::max(fullest, count);
+            over += count > 48;
+        }
+        std::printf("  junction radius %.0f: fullest bin %zu entries, %zu bins over 48\n", radius, fullest, over);
+    }
     // ROAD_PROBE=x,z: the stations of the roads starting within 3 m of a point.
     if (const char* probe = std::getenv("ROAD_PROBE"))
     {
@@ -630,6 +721,7 @@ int main()
     TestCurbLines();
     TestCurbFade();
     TestPiecesContinue();
+    TestJunctionFills();
     TestCurbJunctionCases();
     TimeCityGrid();
     if (g_failures)

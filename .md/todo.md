@@ -604,8 +604,23 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
   - [ ] Run `tools/city_streets.py --roads-only` where the city caches are (`.local/city/lanes`, `ground.npz`:
     not on the dev PC) so the city scene's highways and ramps lose their curbs; then re-export the roads and
     count the open curb lines again (1,469 before).
-  - Open: the ground inside
-    curb corners and in a Y's gore is not roadbed (phase 4); colliders added but not yet walked; curb cost
+  - [x] **Junction surfaces (phase 4, first part; 2026-12-01):** the ground inside each junction corner's curb
+    arc is roadbed. `BuildRoadJunctionFills` (RoadCurbs.h, sharing the curb corner code) gives each corner the
+    triangle from where the two road edges meet to the arc's tangent points, less the arc's circle; the network
+    adds them as fill segments (`Segment::fill`, built by `TerrainTrailNetwork::Build(trails, junctionRadius)`
+    after the stations, then binned again). They shade, carve and keep grass off as their road does (shader
+    `TerrainTrailSample` and CPU `Evaluate` share the distance: triangle less circle), lose ties to the roads
+    (markings stay) and carry no road record. The radius is the RoadCurbs' `cornerRadius`
+    (`TerrainManager::SetRoadJunctionRadius`, 3 m without one), so fill and curb meet. One primitive per corner:
+    a fan of arc triangles was 140,569 on the city roads, now 14,142; the fullest bin went 22 -> 27 entries
+    (Object.hlsl reads 48). City network build 95 -> ~200-270 ms (the corners are computed twice, for the fills
+    and the curbs). Tests: `TestJunctionFills` (corner roadbed, past the arc not, markings unchanged, carve, the
+    GPU texels); `ROAD_SHARE_MAP=x0,z0,x1,z1,file.pgm` with `ROAD_CITY_ROADS` draws the CPU share and curbs.
+    Fixed on the way: the GPU packing wrote the curb circle's centre before the station texels overwrote it.
+    Checked: top-down crossroads and shallow crossing, Crossroads aerial, Y branch (gore filled to the arc).
+  - Open from phase 4: gore areas as painted islands (chevrons) rather than plain asphalt; the network build
+    computes the corners twice (fills, then curbs: share them); roads crossing at a grade (carve depths of
+    neighbouring roads differ). Colliders added but not yet walked; curb cost
     unmeasured (captures were at the 60 fps cap). In the city data Broadway has no road south of 47th Street
     (Times Square plazas), so the gap reported there was not a shallow crossing.
   - [x] **Roads flickered at far distance, mostly near eye level** (user, 2026-12-01): the curbs, not the paint.

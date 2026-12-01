@@ -1779,7 +1779,28 @@ float4 TerrainTrailTexel(uint index, uint width)
     return occlusionMap.Load(int3(int(index % width), int(index / width), 0));
 }
 
-// dx, dy: the pixel's ground derivatives (x, z), metres.
+// Metres from p to the triangle a, b, c (0 inside). CPU twin:
+// TerrainTrails.cpp TriangleDistance.
+float TerrainTrailTriangleDistance(float2 p, float2 a, float2 b, float2 c)
+{
+    const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const float s0 = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    const float s1 = (c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x);
+    const float s2 = (a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x);
+    const bool inside = area >= 0.0 ? (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) : (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0);
+    [branch] if (inside) return 0.0;
+    const float2 ab = b - a, bc = c - b, ca = a - c;
+    const float2 pa = p - a, pb = p - b, pc = p - c;
+    const float dab = length(pa - ab * saturate(dot(pa, ab) / max(dot(ab, ab), 1e-8)));
+    const float dbc = length(pb - bc * saturate(dot(pb, bc) / max(dot(bc, bc), 1e-8)));
+    const float dca = length(pc - ca * saturate(dot(pc, ca) / max(dot(ca, ca), 1e-8)));
+    return min(dab, min(dbc, dca));
+}
+
+// dx, dy: the pixel's ground derivatives (x, z), metres. Junction fills
+// (core -1: TerrainTrails.h Segment::fill) are triangles of roadbed in
+// junction corners; they lose ties to the roads (whose markings show) and
+// carry no road record.
 TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float2 dx, float2 dy)
 {
     TerrainTrailHit hit;
@@ -1804,17 +1825,34 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
         const uint segment = uint(TerrainTrailTexel(keys.y + (entry >> 2u), keys.w)[entry & 3u]);
         const uint texel = keys.z + segment * 4u;
         const float4 ends = TerrainTrailTexel(texel, keys.w);
+        const float4 shape = TerrainTrailTexel(texel + 1u, keys.w);
         const float2 ab = ends.zw - ends.xy;
-        const float t = saturate(dot(position - ends.xy, ab) / max(dot(ab, ab), 1e-8));
-        const float metres = length(position - (ends.xy + ab * t));
         const float2 along = ab * rsqrt(max(dot(ab, ab), 1e-8));
         const float2 across = float2(-along.y, along.x);
-        const float spread = min(max(abs(dot(dx, across)), abs(dot(dy, across))), 16.0);
-        const float4 shape = TerrainTrailTexel(texel + 1u, keys.w);
-        const float core = shape.x, edge = shape.y;
-        [branch] if (metres >= edge + 0.5 * spread) continue;
-        const float track = (1.0 - smoothstep(core - 0.5 * spread, edge + 0.5 * spread, metres)) *
-            (core + edge) / (core + edge + spread);
+        float metres, spread, track;
+        [branch] if (shape.x < 0.0)
+        {
+            // The triangle less the curb arc's circle (centre in the last
+            // texel's zw, radius to b). CPU twin: TerrainTrails.cpp FillDistance.
+            const float4 last = TerrainTrailTexel(texel + 3u, keys.w);
+            const float2 c = float2(TerrainTrailTexel(texel + 2u, keys.w).w, last.x);
+            const float d = max(max(TerrainTrailTriangleDistance(position, ends.xy, ends.zw, c),
+                length(ends.zw - last.zw) - length(position - last.zw)), 0.0);
+            spread = min(max(length(dx), length(dy)), 16.0);
+            [branch] if (d >= shape.y + 0.5 * spread) continue;
+            track = 1.0 - smoothstep(-0.5 * spread, shape.y + 0.5 * spread, d);
+            metres = 1e3 + d;
+        }
+        else
+        {
+            const float t = saturate(dot(position - ends.xy, ab) / max(dot(ab, ab), 1e-8));
+            metres = length(position - (ends.xy + ab * t));
+            spread = min(max(abs(dot(dx, across)), abs(dot(dy, across))), 16.0);
+            const float core = shape.x, edge = shape.y;
+            [branch] if (metres >= edge + 0.5 * spread) continue;
+            track = (1.0 - smoothstep(core - 0.5 * spread, edge + 0.5 * spread, metres)) *
+                (core + edge) / (core + edge + spread);
+        }
         const float share = track * shape.z;
         [branch] if (share > hit.share || (share == hit.share && (track > bestTrack ||
             (track == bestTrack && metres < bestMetres))))
