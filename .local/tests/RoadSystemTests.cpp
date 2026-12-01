@@ -360,6 +360,44 @@ void TestEditorRoadTools()
     secondPath->InsertControlPoint(1, onRoad);
     second->GetComponent<Road>()->Publish();
     Require(manager->GetTrails()->Trails().size() == 2 && manager->GetTrails()->Stations().size() == 2);
+
+    // Dragging a junction: a third road continues the first from its end
+    // (snapped onto it); dragging that end carries the third road's end, and
+    // the T road's end follows the first road's curve (its middle).
+    auto* third = RoadTool::CreateRoad(scene);
+    if (!third) { Require(false); return; }
+    auto* thirdPath = third->GetComponent<SplinePath>();
+    thirdPath->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+    glm::dvec3 start(1.0, 0.0, 101.0);
+    Require(RoadTool::SnapEnd(scene, *thirdPath, start));
+    thirdPath->InsertControlPoint(0, start);
+    thirdPath->InsertControlPoint(1, glm::dvec3(0.0, 0.0, 180.0));
+    auto* end = path->GetControlPointObjects().back();
+    const auto attachments = RoadTool::FindAttachments(scene, *path, *end);
+    Require(attachments.size() == 2);
+    size_t onPoint = 0, onCurve = 0;
+    for (const auto& attachment : attachments)
+    {
+        onPoint += !attachment.onCurve;
+        if (attachment.onCurve) { ++onCurve; Require(Near(attachment.along, .5, .01)); }
+    }
+    Require(onPoint == 1 && onCurve == 1);
+    // Snapping while dragged skips the roads moving along (it pinned the drag).
+    std::vector<const Engine::Core::Object*> ignore;
+    for (const auto& attachment : attachments) ignore.push_back(attachment.road);
+    glm::dvec3 dragged(20.0, 0.0, 100.0);
+    Require(!RoadTool::SnapEnd(scene, *path, dragged, &ignore) && dragged.x == 20.0);
+    SplinePath::SetPointWorldPosition(*end, dragged);
+    RoadTool::MoveAttachments(scene, *path, attachments, dragged);
+    const glm::dvec3 thirdStart = thirdPath->GetControlPointObjects().front()->transform.GetWorldPositionD();
+    const glm::dvec3 tEnd = secondPath->GetControlPointObjects().back()->transform.GetWorldPositionD();
+    Require(glm::length(thirdStart - dragged) < 1e-4);
+    Require(glm::length(tEnd - glm::dvec3(10.0, 0.0, 50.0)) < .05);
+    // Their far ends stay.
+    Require(glm::length(thirdPath->GetControlPointObjects().back()->transform.GetWorldPositionD() -
+        glm::dvec3(0.0, 0.0, 180.0)) < 1e-4);
+    Require(glm::length(secondPath->GetControlPointObjects().front()->transform.GetWorldPositionD() -
+        glm::dvec3(60.0, 0.0, 50.0)) < 1e-4);
 }
 
 // Curbs (phase 3): lines along the road edges that stop at junctions, arcs

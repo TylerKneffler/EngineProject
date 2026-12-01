@@ -218,16 +218,28 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
 
     const bool navigating = input.rightDown || input.middleDown || io.KeyAlt;
     const bool click = input.rawLeftClicked && !navigating && !buttonHovered;
-    if (!input.leftDown) m_dragPoint = 0;
+    if (!input.leftDown)
+    {
+        m_dragPoint = 0;
+        m_attachments.clear();
+        m_attachedRoads.clear();
+    }
     // The tool owns the left button inside the viewport while it is on.
     result.consumedClick = input.hovered && (input.leftDown || input.rawLeftClicked || input.leftClicked);
     if (!allowEdit) return result;
 
     if (click && hovered >= 0)
     {
-        // Pick a point and drag it.
+        // Pick a point and drag it (a road's joined ends come along).
         result.select = points[static_cast<size_t>(hovered)];
         m_dragPoint = scene.GetObjectId(result.select);
+        m_attachments.clear();
+        m_attachedRoads.clear();
+        if (road)
+        {
+            m_attachments = RoadTool::FindAttachments(scene, *path, *result.select);
+            for (const auto& attachment : m_attachments) m_attachedRoads.push_back(attachment.road);
+        }
     }
     else if (click)
     {
@@ -269,10 +281,13 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         {
             // A road's first or last point joins another road it is dragged onto.
             if (road && !points.empty() && (point == points.front() || point == points.back()))
-                RoadTool::SnapEnd(scene, *path, hit);
+                RoadTool::SnapEnd(scene, *path, hit, &m_attachedRoads);
             const glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
             if (glm::length(position - point->transform.GetWorldPositionD()) > 1e-4)
+            {
                 SplinePath::SetPointWorldPosition(*point, position);
+                if (!m_attachments.empty()) RoadTool::MoveAttachments(scene, *path, m_attachments, position);
+            }
             // In progress until the button is released: one undo step.
             result.editActive = true;
         }
