@@ -633,10 +633,17 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     - Test: `RoadSystemTests` `TestEditorRoadTools` (compiles SceneRoadTool.cpp: creation, presets, snapping,
       the snapped T is a junction). Editor builds; not yet tried by hand in the editor (create, place points,
       preset, undo, save and reload).
+  - [x] **Dragging a junction moves the joined road ends (2026-12-01):** when the path tool starts dragging a
+    road's point, `RoadTool::FindAttachments` finds the other roads' ends joined to it: ends on the dragged
+    point (within 5 cm: roads continuing each other, a node of several) move with it; ends on the road's
+    centre line (within 10 cm: T junctions) keep their share of its length and follow the curve
+    (`MoveAttachments`, same undo step). Snapping while dragging skips the attached roads (they pinned the
+    drag to where it started). Test: `TestEditorRoadTools` (an end with a continuing road and a T road
+    joined at its middle). Not yet tried by hand in the editor.
   - [ ] Phase 5 rest: a bake (the proposal's "bake writes the carve, paint and curb meshes": today the carve,
-    paint and curbs are derived from the Roads at load, editable as Roads); dragging a junction moves the
-    joined road ends with it (joined ends are separate points today); preset thumbnails or a cross-section
-    preview in the inspector.
+    paint and curbs are derived from the Roads at load, editable as Roads); preset thumbnails or a
+    cross-section preview in the inspector; a T end follows its road's length share, so it slides when the
+    road gets longer or shorter (keep its distance from the nearer end instead?).
   - Open from phase 4: gore areas as painted islands (chevrons) rather than plain asphalt; the network build
     computes the corners twice (fills, then curbs: share them); roads crossing at a grade (carve depths of
     neighbouring roads differ). Colliders added but not yet walked; curb cost
