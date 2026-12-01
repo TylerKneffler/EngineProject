@@ -1831,6 +1831,12 @@ void VolumeTerrain::Update()
         // 2026-11-28).
         seams.skirt = 2.f * m_volume->spacing * float(stride) + 2.f;
         seams.skirtVertical = true;
+        // A chunk on the map's outer edge: no skirt there, the terrain ends.
+        {
+            const glm::ivec3 interior = m_volume->InteriorCells();
+            seams.outerEdge = {mapEdge[0] && chunk.index.x == 0, mapEdge[1] && (chunk.index.x + 1) * cells >= interior.x,
+                               mapEdge[2] && chunk.index.z == 0, mapEdge[3] && (chunk.index.z + 1) * cells >= interior.z};
+        }
         auto cellVolumes = m_cellVolumes;   // held by the job
         const float start = steepStart, end = steepEnd, extent = m_extent;
         const bool weights = !m_layerMaterials.empty();

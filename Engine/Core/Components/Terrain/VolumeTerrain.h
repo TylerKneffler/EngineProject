@@ -101,6 +101,9 @@ public:
     // group stands alone.
     const void* group = nullptr;
     int cellX = 0, cellZ = 0;
+    // Faces of this cell on the map's outer edge (-x, +x, -z, +z; set by the
+    // TerrainManager, not serialized): no skirt there, the terrain ends.
+    std::array<bool, 4> mapEdge{};
     // fromTerrain: scanned rock over steep faces (a seamless rock tile,
     // projected from three sides at its terrainUvScale), tinted.
     std::string rockMaterial = "Assets/TerrainData/Sculpts/cliff_rock.material";

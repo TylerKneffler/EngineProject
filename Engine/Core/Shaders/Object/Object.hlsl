@@ -1718,12 +1718,20 @@ float SampleDirectionalShadowCascadeBlended(ObjectData objectData,
 // height slot (logical 5), which terrain does not use: linear albedo of the
 // map sample under worldPosition, alpha = forest cover. Gradients come from
 // the caller so it may be sampled inside divergent branches.
+// The terrain's macro and distant paint maps at a ground point: clamped to
+// the map, so ground past its edge (the map edge apron, TerrainManager::
+// edgeApron) takes the edge's colours instead of the map repeating.
+float2 TerrainMacroUv(ObjectData objectData, float3 worldPosition)
+{
+    return clamp((worldPosition.xz - objectData.terrainMacroMap.xy) * objectData.terrainMacroMap.zw, 0.0005, 0.9995);
+}
+
 float4 SampleTerrainMacroColor(ObjectData objectData, float3 worldPosition,
     float3 worldDx, float3 worldDy)
 {
     const float2 scale = objectData.terrainMacroMap.zw;
     return heightMap.SampleGrad(materialSampler,
-        (worldPosition.xz - objectData.terrainMacroMap.xy) * scale,
+        TerrainMacroUv(objectData, worldPosition),
         worldDx.xz * scale, worldDy.xz * scale);
 }
 
@@ -1736,7 +1744,7 @@ float SampleTerrainMacroGrass(ObjectData objectData, float3 worldPosition,
 {
     const float2 scale = objectData.terrainMacroMap.zw;
     return normalMap.SampleGrad(materialSampler,
-        (worldPosition.xz - objectData.terrainMacroMap.xy) * scale,
+        TerrainMacroUv(objectData, worldPosition),
         worldDx.xz * scale, worldDy.xz * scale).a;
 }
 
@@ -1745,7 +1753,7 @@ float3 SampleTerrainMacroNormal(ObjectData objectData, float3 worldPosition,
 {
     const float2 scale = objectData.terrainMacroMap.zw;
     const float3 encoded = normalMap.SampleGrad(materialSampler,
-        (worldPosition.xz - objectData.terrainMacroMap.xy) * scale,
+        TerrainMacroUv(objectData, worldPosition),
         worldDx.xz * scale, worldDy.xz * scale).xyz;
     return normalize(encoded * 2.0 - 1.0);
 }
@@ -3775,7 +3783,7 @@ float4 ObjectSurfacePS(
             [branch] if (distantPaint)
             {
                 const float2 paintScale = objectData.terrainMacroMap.zw;
-                const float2 paintUv = (worldPos.xz - objectData.terrainMacroMap.xy) * paintScale;
+                const float2 paintUv = TerrainMacroUv(objectData, worldPos);
                 const float4 paintA = terrainPaint.SampleGrad(materialSampler, float3(paintUv, 0.0),
                     positionDx.xz * paintScale, positionDy.xz * paintScale);
                 const float4 paintB = terrainPaint.SampleGrad(materialSampler, float3(paintUv, 1.0),
