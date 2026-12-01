@@ -66,6 +66,15 @@ Material::Material()
     RegisterField("environmentDiffuseStrength", environmentDiffuseStrength, "PBR");
     RegisterField("occlusionStrength", occlusionStrength, "PBR");
     RegisterField("reflectionStrength", reflectionStrength, "Reflections");
+    RegisterField("interiorEnabled", interiorEnabled, "Interior");
+    RegisterField("interiorRoomDepth", interiorRoomDepth, "Interior");
+    RegisterField("interiorLitShare", interiorLitShare, "Interior");
+    RegisterField("interiorLightBrightness", interiorLightBrightness, "Interior");
+    RegisterField("interiorDaylight", interiorDaylight, "Interior");
+    RegisterField("interiorBlur", interiorBlur, "Interior");
+    RegisterField("interiorBlindShare", interiorBlindShare, "Interior");
+    RegisterField("interiorFurniture", interiorFurniture, "Interior");
+    RegisterField("interiorTransmission", interiorTransmission, "Interior");
     RegisterField("useCustomReflectionEnvironment", useCustomReflectionEnvironment, "Reflections");
     RegisterField("reflectionEnvironmentTexture", reflectionEnvironmentTexture, "Reflections");
     RegisterField("reflectionEnvironmentExposure", reflectionEnvironmentExposure, "Reflections");
@@ -290,6 +299,15 @@ bool Material::LoadFromFile(const std::string& path)
         if (root.Has("subsurfaceTransmission")) subsurfaceTransmission = root["subsurfaceTransmission"].AsFloat();
         if (root.Has("environmentDiffuseStrength")) environmentDiffuseStrength = root["environmentDiffuseStrength"].AsFloat();
         if (root.Has("reflectionStrength")) reflectionStrength = root["reflectionStrength"].AsFloat();
+        if (root.Has("interiorEnabled")) interiorEnabled = root["interiorEnabled"].AsBool();
+        if (root.Has("interiorRoomDepth")) interiorRoomDepth = root["interiorRoomDepth"].AsFloat();
+        if (root.Has("interiorLitShare")) interiorLitShare = root["interiorLitShare"].AsFloat();
+        if (root.Has("interiorLightBrightness")) interiorLightBrightness = root["interiorLightBrightness"].AsFloat();
+        if (root.Has("interiorDaylight")) interiorDaylight = root["interiorDaylight"].AsFloat();
+        if (root.Has("interiorBlur")) interiorBlur = root["interiorBlur"].AsFloat();
+        if (root.Has("interiorBlindShare")) interiorBlindShare = root["interiorBlindShare"].AsFloat();
+        if (root.Has("interiorFurniture")) interiorFurniture = root["interiorFurniture"].AsFloat();
+        if (root.Has("interiorTransmission")) interiorTransmission = root["interiorTransmission"].AsFloat();
         if (root.Has("useCustomReflectionEnvironment")) useCustomReflectionEnvironment = root["useCustomReflectionEnvironment"].AsBool();
         if (root.Has("reflectionEnvironmentExposure")) reflectionEnvironmentExposure = root["reflectionEnvironmentExposure"].AsFloat();
         if (root.Has("reflectionEnvironmentRotation")) reflectionEnvironmentRotation = root["reflectionEnvironmentRotation"].AsFloat();
@@ -408,6 +426,15 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("subsurfaceTransmission", JsonValue(subsurfaceTransmission));
     root.Set("environmentDiffuseStrength", JsonValue(environmentDiffuseStrength));
     root.Set("reflectionStrength", JsonValue(reflectionStrength));
+    root.Set("interiorEnabled", JsonValue(interiorEnabled));
+    root.Set("interiorRoomDepth", JsonValue(interiorRoomDepth));
+    root.Set("interiorLitShare", JsonValue(interiorLitShare));
+    root.Set("interiorLightBrightness", JsonValue(interiorLightBrightness));
+    root.Set("interiorDaylight", JsonValue(interiorDaylight));
+    root.Set("interiorBlur", JsonValue(interiorBlur));
+    root.Set("interiorBlindShare", JsonValue(interiorBlindShare));
+    root.Set("interiorFurniture", JsonValue(interiorFurniture));
+    root.Set("interiorTransmission", JsonValue(interiorTransmission));
     root.Set("useCustomReflectionEnvironment", JsonValue(useCustomReflectionEnvironment));
     root.Set("reflectionEnvironmentTexture", JsonValue(reflectionEnvironmentTexture));
     root.Set("reflectionEnvironmentExposure", JsonValue(reflectionEnvironmentExposure));
@@ -685,7 +712,7 @@ void Material::Validate()
 {
     // Public fields can change without configuration notifications. Keep this
     // normalized-input snapshot in sync with every clamp below.
-    const auto captureFloats=[&] { return std::array<float,35>{
+    const auto captureFloats=[&] { return std::array<float,43>{
         metallicFactor, roughnessFactor, subsurfaceWeight,
         subsurfaceRadius[0], subsurfaceRadius[1], subsurfaceRadius[2],
         subsurfaceColor[0], subsurfaceColor[1], subsurfaceColor[2],
@@ -695,7 +722,8 @@ void Material::Validate()
         terrainMacroColor[0], terrainMacroColor[1], terrainMacroColor[2],
         heightMinSteps, heightMaxSteps, occlusionStrength, parallaxShadowStrength,
         textureLod.nearDistance, textureLod.farDistance, textureLod.mipBias, textureLod.alphaMipBias,
-        terrainUvScale, lushTint[0], lushTint[1], lushTint[2], lushStrength}; };
+        terrainUvScale, lushTint[0], lushTint[1], lushTint[2], lushStrength,
+        interiorRoomDepth, interiorLitShare, interiorLightBrightness, interiorDaylight, interiorBlur, interiorBlindShare, interiorFurniture, interiorTransmission}; };
     const auto captureUvSets=[&] { return std::array<int,6>{baseColorUvSet,
         metallicRoughnessUvSet, normalUvSet, occlusionUvSet, emissiveUvSet, heightUvSet}; };
     if(m_validationCached && (specularModel=="BlinnPhong" || specularModel=="MetallicRoughness") &&
@@ -712,6 +740,14 @@ void Material::Validate()
     subsurfaceTransmission = std::clamp(subsurfaceTransmission, 0.f, 1.f);
     environmentDiffuseStrength = std::clamp(environmentDiffuseStrength, 0.f, 4.f);
     reflectionStrength = std::clamp(reflectionStrength, 0.f, 4.f);
+    interiorRoomDepth = std::clamp(interiorRoomDepth, 0.5f, 20.f);
+    interiorLitShare = std::clamp(interiorLitShare, 0.f, 1.f);
+    interiorLightBrightness = std::clamp(interiorLightBrightness, 0.f, 8.f);
+    interiorDaylight = std::clamp(interiorDaylight, 0.f, 2.f);
+    interiorBlur = std::clamp(interiorBlur, 0.f, 1.f);
+    interiorBlindShare = std::clamp(interiorBlindShare, 0.f, 1.f);
+    interiorFurniture = std::clamp(interiorFurniture, 0.f, 1.f);
+    interiorTransmission = std::clamp(interiorTransmission, 0.f, 1.f);
     reflectionEnvironmentExposure = std::clamp(
         reflectionEnvironmentExposure, -16.f, 16.f);
     baseColorAlpha = std::clamp(baseColorAlpha, 0.f, 1.f);

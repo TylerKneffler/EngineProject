@@ -60,7 +60,6 @@ METAL_CORNICE = (0.52, 0.50, 0.46)
 WOOD_DARK = (0.20, 0.12, 0.08)
 FRAME_GREEN = (0.08, 0.16, 0.11)
 FRAME_WHITE = (0.82, 0.82, 0.78)
-GLASS = (0.05, 0.07, 0.09)
 SIGN_GREEN = (0.10, 0.26, 0.18)
 ROOF_TAR = (0.16, 0.16, 0.17)
 TANK_WOOD = (0.36, 0.27, 0.19)
@@ -174,11 +173,32 @@ def wall_with_openings(mb, width, height, openings, color, skip_sides=True):
             box(mb, x0, x1, y0, y1, -WALL, 0.0, color, skip)
 
 
+def glass_part(mb):
+    """The module's glass, beside its frame: written as its own mesh on the kit's
+    glass material (fake interiors: Assets/Shaders/BuildingInterior.hlsl)."""
+    if not hasattr(mb, "glass"):
+        mb.glass = wa.MeshBuilder()
+    return mb.glass
+
+
+def glass_pane(mb, x0, x1, y0, y1, z):
+    """A window pane facing out, in the module's glass part. White: a vision pane,
+    with a room behind it (rooms_uv sets its uv when the kit is written)."""
+    box(glass_part(mb), x0, x1, y0, y1, z - 0.01, z, VISION, skip={"-z", "+x", "-x", "+y", "-y"})
+
+
+def rooms_uv(glass, room_width, room_height):
+    """Glass uv in rooms: whole numbers pick the room, the fraction is the point on
+    its window wall (box() wrote metres on the face: x across, y up from the module's
+    floor line). One room a bay (towers: two) and a storey."""
+    glass.uv = [(u / room_width, v / room_height) for u, v in glass.uv]
+
+
 def window(mb, x0, x1, y0, y1, frame=FRAME_GREEN, panes=(1, 2), depth=0.12):
     """Glass and a frame recessed in an opening, with muntins (columns, rows)."""
     z = -depth
     t = 0.06
-    box(mb, x0, x1, y0, y1, z - 0.02, z - 0.01, GLASS, skip={"-z", "+x", "-x", "+y", "-y"})
+    glass_pane(mb, x0, x1, y0, y1, z - 0.01)
     box(mb, x0, x1, y0, y0 + t, z - 0.02, z + 0.03, frame, skip={"-z"})
     box(mb, x0, x1, y1 - t, y1, z - 0.02, z + 0.03, frame, skip={"-z"})
     box(mb, x0, x0 + t, y0 + t, y1 - t, z - 0.02, z + 0.03, frame, skip={"-z"})
@@ -257,7 +277,7 @@ def tenement():
       box(mb, 0.12, 1.78, 0.0, 0.5, -0.25, -0.2, WOOD_DARK, skip={"-z", "-y"})            # bulkhead
       window(mb, 0.12, 1.78, 0.5, 2.7, IRON_DARK, (2, 1), depth=0.22)
       box(mb, 0.12, 1.78, 2.7, 2.78, -0.25, -0.15, IRON_DARK, skip={"-z"})
-      box(mb, 0.12, 1.78, 2.78, 3.25, -0.25, -0.2, GLASS, skip={"-z", "-y", "+y"})       # transom
+      glass_pane(mb, 0.12, 1.78, 2.78, 3.25, -0.2)                                       # transom
       box(mb, 0.0, 1.9, 3.25, 3.3, -0.1, 0.18, METAL_CORNICE)                            # sign cap
       box(mb, 0.0, 1.9, 2.82, 3.25, 0.0, 0.08, sign, skip={"-z", "-y"})                  # sign band
       return mb
@@ -495,14 +515,30 @@ def roof_props():
 
 ALUMINIUM = (0.60, 0.62, 0.64)
 ALUMINIUM_DARK = (0.17, 0.18, 0.19)
-VISION = (1.0, 1.0, 1.0)
+VISION = (1.0, 1.0, 1.0)      # vision glass: a room behind it (BuildingInterior.hlsl: white only)
 SPANDREL = (0.40, 0.40, 0.42)
+PARAPET_GLASS = (0.66, 0.68, 0.70)   # glass against the sky: no room
 GLASS_MATERIALS = {
     # name: (tint, metallic): smooth, reflective (they show the scene's sky).
     "bronze": ((0.30, 0.23, 0.16), 0.85),       # Seagram-era tinted glass
     "silverblue": ((0.42, 0.50, 0.56), 0.90),   # contemporary (One WTC, Hudson Yards)
     "grey": ((0.26, 0.29, 0.31), 0.80),         # residential window walls
+    "window": ((0.06, 0.06, 0.06), 0.0),        # punched windows of the masonry kits: clear glass
 }
+# Fake interiors behind the vision glass (Material | Interior). Each glass material
+# comes in each: glass_<name>.material the first (the city's), glass_<name>_<interior>
+# the others, to swap in on a building's glass parts.
+INTERIORS = {
+    # Daytime city: dim rooms, a few lights on, soft as through dusty glass.
+    "dark": dict(interiorRoomDepth=4.5, interiorLitShare=0.08, interiorLightBrightness=0.6,
+                 interiorDaylight=0.9, interiorBlur=0.55, interiorBlindShare=0.5, interiorFurniture=0.6,
+                 interiorTransmission=0.75),
+    # Evening: most lights on, crisper.
+    "lit": dict(interiorRoomDepth=4.5, interiorLitShare=0.6, interiorLightBrightness=2.5,
+                interiorDaylight=0.3, interiorBlur=0.25, interiorBlindShare=0.4, interiorFurniture=0.7,
+                interiorTransmission=0.8),
+}
+INTERIOR_SHADER = "Assets/Shaders/BuildingInterior.hlsl"
 BRONZE = (0.24, 0.17, 0.11)
 CONCRETE = (0.78, 0.77, 0.74)
 BLOCK_BAYS = 4
@@ -574,7 +610,7 @@ def louvered_screen(W, H, frame):
 def glass_parapet(W, H, frame):
     fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
     width = W * BLOCK_BAYS
-    box(gm, 0.0, width, 0.0, H, -0.07, -0.06, VISION, skip={"-z", "-x", "+x", "-y", "+y"})
+    box(gm, 0.0, width, 0.0, H, -0.07, -0.06, PARAPET_GLASS, skip={"-z", "-x", "+x", "-y", "+y"})
     box(fm, 0.0, width, H - 0.1, H, -0.1, 0.08, frame, skip={"-x", "+x"})
     for b in range(BLOCK_BAYS):
         box(fm, b * W - 0.03, b * W + 0.03, 0.0, H, -0.07, 0.05, frame, skip={"-y", "+y"})
@@ -600,7 +636,7 @@ def glass_tower(name, glass, frame, fin, spandrel, glass_spandrel, F, G, spandre
     m["corner"] = mb
     kit = {"name": name, "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": 0.0, "entrance": "centre", "groundDefault": "ground.lobby", "floors": list(floors),
-           "roof": [], "overlays": {}, "blockBays": BLOCK_BAYS, "glass": glass}
+           "roof": [], "overlays": {}, "blockBays": BLOCK_BAYS, "glass": glass, "roomBays": 2}
     return kit, m
 
 
@@ -648,10 +684,13 @@ def write_kits():
         (MATERIAL.parent / f"{old}.material").unlink(missing_ok=True)
     glass_materials = {}
     for name, (tint, metallic) in GLASS_MATERIALS.items():
-        path = MATERIAL.parent / f"glass_{name}.material"
-        wa.write_material(path, baseColor=list(tint), metallic=metallic, roughness=0.04, useVertexColors=True,
-                          doubleSided=False, reflectionStrength=1.0)
-        glass_materials[name] = wa.engine_path(path)
+        for k, (interior, fields) in enumerate(INTERIORS.items()):
+            path = MATERIAL.parent / (f"glass_{name}.material" if k == 0 else f"glass_{name}_{interior}.material")
+            wa.write_material(path, baseColor=list(tint), metallic=metallic, roughness=0.04, useVertexColors=True,
+                              doubleSided=False, reflectionStrength=1.0, shader=INTERIOR_SHADER,
+                              interiorEnabled=True, **fields)
+            if k == 0:
+                glass_materials[name] = wa.engine_path(path)
     written = {}
     for folder, make in KITS.items():
         kit, modules = make()
@@ -664,8 +703,12 @@ def write_kits():
             role, _, variant = key.partition("#")
             stem = role.replace(".", "_") + ("__" + variant.lower().replace(" ", "_") if variant else "")
             path = out / "Modules" / f"{stem}.mesh"
+            if not isinstance(mb, tuple) and hasattr(mb, "glass"):
+                mb = (mb, mb.glass)
             if isinstance(mb, tuple):   # (frame, glass): the glass beside it, on the glass material
                 mb, glass = mb
+                rooms_uv(glass, kit["bay"] * kit.get("roomBays", 1),
+                         kit["ground"] if role.startswith("ground") else kit["floor"])
                 glass_path = out / "Modules" / f"{stem}_glass.mesh"
                 glass.write_native(glass_path)
                 glass_parts[asset(path)] = asset(glass_path)
@@ -682,7 +725,7 @@ def write_kits():
         kit["material"] = wa.engine_path(MATERIAL)
         if glass_parts:
             kit["glassParts"] = glass_parts
-            kit["glassMaterial"] = glass_materials[kit["glass"]]
+            kit["glassMaterial"] = glass_materials[kit.get("glass", "window")]
         (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         written[folder] = kit
     props = {}
