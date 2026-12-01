@@ -88,6 +88,31 @@ struct Arm
     float h = 0.f;
     float angle = 0.f;
 };
+
+// Points by grid cell, for finding the ones near a point (nodes, chain ends).
+class PointGrid
+{
+public:
+    explicit PointGrid(float cell) : m_cell(cell) {}
+    void Add(glm::vec2 p, uint32_t value) { m_cells[Key(Cell(p.x), Cell(p.y))].push_back({p, value}); }
+    // Calls visit(value, point) for points within radius (radius <= cell);
+    // stops when it returns true.
+    template<typename Visit> bool Near(glm::vec2 p, float radius, Visit&& visit) const
+    {
+        const int cx = Cell(p.x), cz = Cell(p.y);
+        for (int z = cz - 1; z <= cz + 1; ++z)
+            for (int x = cx - 1; x <= cx + 1; ++x)
+                if (auto it = m_cells.find(Key(x, z)); it != m_cells.end())
+                    for (const auto& [q, value] : it->second)
+                        if (glm::length(q - p) <= radius && visit(value, q)) return true;
+        return false;
+    }
+private:
+    int Cell(float v) const { return int(std::floor(v / m_cell)); }
+    static int64_t Key(int x, int z) { return (int64_t(x) << 32) ^ int64_t(uint32_t(z)); }
+    float m_cell;
+    std::unordered_map<int64_t, std::vector<std::pair<glm::vec2, uint32_t>>> m_cells;
+};
 }
 
 std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network, float cornerRadius, float arcStep)
@@ -120,10 +145,14 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     // other road ends (bends, a road in pieces).
     struct Node { glm::vec2 position; std::vector<Arm> arms; };
     std::vector<Node> nodes;
+    const float nodeReach = TerrainTrailNetwork::JoinDistance + 1.f;
+    PointGrid nodeGrid(nodeReach);
     const auto nodeAt = [&](glm::vec2 p) -> Node&
     {
-        for (auto& node : nodes)
-            if (glm::length(node.position - p) <= TerrainTrailNetwork::JoinDistance + 1.f) return node;
+        uint32_t found = 0;
+        if (nodeGrid.Near(p, nodeReach, [&](uint32_t index, glm::vec2) { found = index; return true; }))
+            return nodes[found];
+        nodeGrid.Add(p, static_cast<uint32_t>(nodes.size()));
         nodes.push_back({p, {}});
         return nodes.back();
     };
@@ -141,6 +170,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     }
     {
         std::vector<Node> ends;
+        PointGrid endGrid(TerrainTrailNetwork::JoinDistance);
         for (uint32_t trail = 0; trail < trails.size(); ++trail)
         {
             if (!lines[trail]) continue;
@@ -149,15 +179,15 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 if (endTaken[trail][end]) continue;
                 const float s = end ? lines[trail]->length : 0.f;
                 const Arm arm = makeArm(trail, s, end ? -1 : 1);
-                bool joined = false;
-                for (auto& node : ends)
-                    if (glm::length(node.position - arm.origin) <= TerrainTrailNetwork::JoinDistance)
-                    {
-                        node.arms.push_back(arm);
-                        joined = true;
-                        break;
-                    }
-                if (!joined) ends.push_back({arm.origin, {arm}});
+                uint32_t found = 0;
+                if (endGrid.Near(arm.origin, TerrainTrailNetwork::JoinDistance,
+                        [&](uint32_t index, glm::vec2) { found = index; return true; }))
+                    ends[found].arms.push_back(arm);
+                else
+                {
+                    endGrid.Add(arm.origin, static_cast<uint32_t>(ends.size()));
+                    ends.push_back({arm.origin, {arm}});
+                }
             }
         }
         for (auto& node : ends)
@@ -299,18 +329,23 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     // Chain pieces meeting end to end (within 3 cm).
     const float join = .03f;
     std::vector<bool> used(pieces.size(), false);
+    // Piece ends by position: value = piece * 2 + (1 at its back).
+    PointGrid pieceEnds(.5f);
+    for (size_t i = 0; i < pieces.size(); ++i)
+    {
+        pieceEnds.Add(pieces[i].points.front(), static_cast<uint32_t>(i * 2));
+        pieceEnds.Add(pieces[i].points.back(), static_cast<uint32_t>(i * 2 + 1));
+    }
     const auto findNext = [&](glm::vec2 p, size_t& index, bool& reversed)
     {
-        for (size_t i = 0; i < pieces.size(); ++i)
+        return pieceEnds.Near(p, join, [&](uint32_t value, glm::vec2)
         {
-            if (used[i]) continue;
-            if (glm::length(pieces[i].points.front() - p) <= join) { index = i; reversed = false; return true; }
-            if (glm::length(pieces[i].points.back() - p) <= join) { index = i; reversed = true; return true; }
-        }
-        return false;
+            if (used[value / 2]) return false;
+            index = value / 2;
+            reversed = (value & 1u) != 0u;
+            return true;
+        });
     };
-    // Spatial index of piece ends would make this linear; pieces per network
-    // are few thousand at most, and chaining runs only when the roads change.
     std::vector<RoadCurbLine> result;
     for (size_t start = 0; start < pieces.size(); ++start)
     {
