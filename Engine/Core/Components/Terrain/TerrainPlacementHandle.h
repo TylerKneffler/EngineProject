@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Core/Component.h"
+#include "Core/Components/Terrain/TerrainObjectLayer.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <glm/glm.hpp>
 
 namespace Engine::Scene { class Scene; }
@@ -43,6 +45,18 @@ public:
     // that placement. Returns nullptr if the layer has no such placement.
     static Engine::Core::Object* Acquire(Engine::Scene::Scene& scene,
         Engine::Core::Object* layerObject, uint64_t placementId);
+
+    // The placement this handle refers to (null when it is gone).
+    const TerrainObjectLayer::Placement* GetPlacement() const;
+
+    // Extra inspector sections for a selected placement, drawn below its
+    // own fields: a scene script adds what it knows about the placement
+    // (the city's building record of a box). A section returns true when it
+    // changed scene data (the editor then records an undo step).
+    using InspectorSection = std::function<bool(Engine::Core::IInspectorUi&, TerrainPlacementHandle&)>;
+    static uint64_t AddInspectorSection(InspectorSection section);
+    static void RemoveInspectorSection(uint64_t token);
+    bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
 
     // Exposed for tests: decompose a layer-local rotation into the placement's
     // surface normal and yaw. Layers with conformToGround keep their normal

@@ -474,10 +474,14 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
         for (const auto& shadowMesh : settings.shadowMeshes)
             shadowMeshes.Push(JsonValue(shadowMesh));
         for (float distance : GetObjectLodDistances(asset, count)) distances.Push(JsonValue(distance));
-        lodEntries.Push(JsonValue::MakeObject().Set("asset", JsonValue(asset))
+        JsonValue entry = JsonValue::MakeObject().Set("asset", JsonValue(asset))
             .Set("meshes", std::move(meshes))
             .Set("shadowMeshes", std::move(shadowMeshes))
-            .Set("distances", std::move(distances)));
+            .Set("distances", std::move(distances));
+        // Saved only when set, so other layers save as before.
+        if (settings.cullAfterLastLod && settings.finalLodCullDistance > 0.f)
+            entry.Set("cullDistance", JsonValue(settings.finalLodCullDistance));
+        lodEntries.Push(std::move(entry));
     }
     out.Set("objectLods", std::move(lodEntries));
     {
@@ -566,6 +570,15 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
         const size_t count = settings.meshes.empty() ? MaximumObjectLods : settings.meshes.size();
         for (size_t j = 0; j < distances.ArraySize() && j + 1 < count; ++j)
             settings.distances.push_back(distances.ArrayAt(j).AsFloat());
+        if (entry.Has("cullDistance"))
+        {
+            const float cull = entry["cullDistance"].AsFloat();
+            if (std::isfinite(cull) && cull > 0.f)
+            {
+                settings.cullAfterLastLod = true;
+                settings.finalLodCullDistance = std::min(cull, 100000.f);
+            }
+        }
         objectLods[asset] = std::move(settings);
         const size_t normalizedCount = objectLods[asset].meshes.empty()
             ? objectLods[asset].distances.size() + 1 : objectLods[asset].meshes.size();
@@ -708,6 +721,28 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
         {
             objectLods[asset].distances = std::move(distances);
             changed = true;
+        }
+        {
+            const auto found = objectLods.find(asset);
+            bool cull = found != objectLods.end() && found->second.cullAfterLastLod;
+            const std::string cullLabel = "Hide beyond a distance##" + asset;
+            if (ui.Checkbox(cullLabel.c_str(), &cull))
+            {
+                auto& settings = objectLods[asset];
+                settings.cullAfterLastLod = cull;
+                if (cull && !(settings.finalLodCullDistance > 0.f)) settings.finalLodCullDistance = viewDistance;
+                changed = true;
+            }
+            ui.Tooltip("The asset's last level is hidden beyond the distance below. With it, TerrainManager's far "
+                "blocks also draw this asset as it is out to that distance beyond the loaded cells (building "
+                "boxes, cliff pieces); without it only assets with a cheaper last level (trees) draw far away.");
+            if (cull)
+            {
+                auto& settings = objectLods[asset];
+                const std::string distanceLabel = "Hide beyond (m)##" + asset;
+                changed |= ui.DragFloat(distanceLabel.c_str(), &settings.finalLodCullDistance, 10.f, 1.f, 100000.f);
+                settings.finalLodCullDistance = std::clamp(settings.finalLodCullDistance, 1.f, 100000.f);
+            }
         }
         const std::string header = "LOD mesh definitions##" + asset;
         if (ui.CollapsingHeader(header.c_str(), false))
