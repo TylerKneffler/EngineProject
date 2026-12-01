@@ -16,7 +16,7 @@ class SplinePath;
 // the terrain shades the track per pixel on every level, carves it into the
 // procedural cells, and ground cover and placement rules keep off it. Only
 // the spline's x and z matter; the track follows the ground.
-class TerrainTrail final : public Engine::Core::Script
+class TerrainTrail : public Engine::Core::Script
 {
 public:
     TerrainTrail();
@@ -62,6 +62,12 @@ public:
     const std::vector<glm::vec2>& GetPolyline() const { return m_polyline; }
     // Samples the path now and publishes it when anything changed.
     void Publish();
+
+protected:
+    // Subclasses (Road) shape the published trail and add their settings to
+    // the change signature.
+    virtual void CustomizeTrail(Engine::Components::TerrainTrail&) const {}
+    virtual void MixSettings(uint64_t&) const {}
 
 private:
     Engine::Components::TerrainManager* ResolveManager();

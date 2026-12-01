@@ -1,0 +1,326 @@
+// Road system phases 1 and 2 (.md/todo.md "Road system"): lane profiles,
+// their marking lines, junction stations in the trail network, road paint in
+// road space (the CPU twin of Object.hlsl TerrainTrailRoadPaint), the GPU
+// packing, and the Road script publishing through a TerrainManager.
+#include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/RoadProfile.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/TerrainTrails.h"
+#include "Core/Scene/Object.h"
+#include "Core/Scene/Scene.h"
+#include "Scripts/Landscape/Road.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace Engine::Components;
+using TrailData = Engine::Components::TerrainTrail;
+
+namespace
+{
+int g_failures = 0;
+void RequireAt(bool condition, const char* text, int line)
+{
+    if (condition) return;
+    std::cerr << "RoadSystem failed at line " << line << ": " << text << '\n';
+    ++g_failures;
+}
+#define Require(condition) RequireAt((condition), #condition, __LINE__)
+
+bool Near(double a, double b, double tolerance = 1e-4) { return std::abs(a - b) <= tolerance; }
+
+void TestProfiles()
+{
+    RoadProfile street;
+    Require(ParseRoadProfile("P2.4 T3.3< T3.3> P2.4", street));
+    Require(street.lanes.size() == 4 && Near(street.RoadbedWidth(), 11.4));
+    Require(street.lanes[1].direction == -1 && street.lanes[2].direction == 1);
+    // Two-way: a double yellow centre line, nothing beside the parking.
+    auto lines = street.Lines(.12f, .12f);
+    Require(lines.size() == 2);
+    Require(lines[0].colour == RoadLineSpec::Colour::Yellow && lines[1].colour == RoadLineSpec::Colour::Yellow);
+    Require(Near(lines[0].offset, -.12) && Near(lines[1].offset, .12));
+    float low = 0.f, high = 0.f;
+    street.TrafficSpan(1, low, high);
+    Require(Near(low, 0.0) && Near(high, 3.3));   // forward lanes on the right
+    street.TrafficSpan(-1, low, high);
+    Require(Near(low, -3.3) && Near(high, 0.0));
+
+    // One-way avenue: dashed white between its travel lanes.
+    RoadProfile avenue;
+    Require(ParseRoadProfile("P2.4 T3> T3> T3> P2.4", avenue));
+    lines = avenue.Lines();
+    Require(lines.size() == 2);
+    Require(lines[0].pattern == RoadLineSpec::Pattern::Dashed && lines[0].colour == RoadLineSpec::Colour::White);
+    Require(Near(lines[0].offset, -1.5) && Near(lines[1].offset, 1.5));
+
+    // Bike lane: solid white; median: yellow; separators override.
+    RoadProfile mixed;
+    Require(ParseRoadProfile("W3 B1.5 T3.3> | T3.3> M2 T3.3< - T3.3< W3", mixed));
+    Require(Near(mixed.RoadbedWidth(), 1.5 + 3.3 * 4 + 2));
+    lines = mixed.Lines();
+    // bike|travel solid white, override |, median both sides yellow, override - (none).
+    Require(lines.size() == 4);
+    Require(lines[0].pattern == RoadLineSpec::Pattern::Solid && lines[0].colour == RoadLineSpec::Colour::White);
+    Require(lines[1].pattern == RoadLineSpec::Pattern::Solid && lines[1].colour == RoadLineSpec::Colour::White);
+    Require(lines[2].colour == RoadLineSpec::Colour::Yellow && lines[3].colour == RoadLineSpec::Colour::Yellow);
+    Require(FormatRoadProfile(mixed) == "W3 B1.5 T3.3> | T3.3> M2 T3.3< - T3.3< W3");
+
+    std::string error;
+    RoadProfile bad;
+    Require(!ParseRoadProfile("X3", bad, &error) && !error.empty());
+    Require(!ParseRoadProfile("T", bad, &error));
+    Require(!ParseRoadProfile("| T3", bad, &error));
+    Require(!ParseRoadProfile("W3 W3", bad, &error));  // nothing paved
+    Require(!ParseRoadProfile("", bad, &error));
+}
+
+std::shared_ptr<TerrainRoadSurface> Surface(const std::string& spec)
+{
+    RoadProfile profile;
+    ParseRoadProfile(spec, profile);
+    auto road = std::make_shared<TerrainRoadSurface>();
+    road->halfWidth0 = road->halfWidth1 = profile.RoadbedWidth() * .5f;
+    for (const auto& spec : profile.Lines())
+    {
+        TerrainRoadSurface::Line line;
+        line.offset0 = line.offset1 = spec.offset;
+        line.width = spec.width;
+        line.dashed = spec.pattern == RoadLineSpec::Pattern::Dashed;
+        line.yellow = spec.colour == RoadLineSpec::Colour::Yellow;
+        road->lines.push_back(line);
+    }
+    profile.TrafficSpan(1, road->forward0.x, road->forward0.y);
+    road->forward1 = road->forward0;
+    profile.TrafficSpan(-1, road->backward0.x, road->backward0.y);
+    road->backward1 = road->backward0;
+    return road;
+}
+
+TrailData RoadTrail(std::vector<glm::vec2> points, const std::string& spec)
+{
+    TrailData trail;
+    trail.points = std::move(points);
+    trail.road = Surface(spec);
+    trail.core = trail.road->halfWidth0;
+    trail.edge = trail.core + .5f;
+    trail.strength = 1.f;
+    trail.depth = .15f;
+    trail.layer = 2;
+    return trail;
+}
+
+void TestJunctionsAndPaint()
+{
+    // A: two-way street north (+z) through the origin; B: one-way avenue
+    // east (+x) through it; C: a street ending on B at x = 50 (a T);
+    // D and E: one street drawn in two pieces end to end (no junction).
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.f, -100.f}, {0.f, 100.f}}, "P2.4 T3.3< T3.3> P2.4"));       // A, half 5.7
+    trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "P2.4 T3> T3> T3> P2.4"));     // B, half 6.9
+    trails.push_back(RoadTrail({{50.f, -100.f}, {50.f, 0.f}}, "P2.4 T3.3< T3.3> P2.4"));     // C
+    trails.push_back(RoadTrail({{-60.f, 40.f}, {-60.f, 70.f}}, "T3.3< T3.3>"));              // D
+    trails.push_back(RoadTrail({{-60.f, 70.f}, {-60.f, 95.f}}, "T3.3< T3.3>"));              // E
+    TrailData path; // a plain trail crossing A: no junction
+    path.points = {{-30.f, -60.f}, {30.f, -60.f}};
+    path.core = 1.f; path.edge = 1.5f; path.strength = 1.f;
+    trails.push_back(path);
+    const auto network = TerrainTrailNetwork::Build(trails);
+
+    // Stations: A at 100 (both sides), B at 100 (A crossing) and 150 (C's
+    // end on it), C at its end (before side only); none on D, E or the path.
+    const auto& stations = network->Stations();
+    Require(stations.size() == 4);
+    const auto find = [&](uint32_t trail, float s) -> const TerrainTrailNetwork::Station*
+    {
+        for (const auto& station : stations)
+            if (station.trail == trail && Near(station.s, s, .05)) return &station;
+        return nullptr;
+    };
+    const auto* a = find(0, 100.f);
+    const auto* b1 = find(1, 100.f);
+    const auto* b2 = find(1, 150.f);
+    const auto* c = find(2, 100.f);
+    Require(a && b1 && b2 && c);
+    if (!a || !b1 || !b2 || !c) return;
+    Require(a->sides == 3u && b1->sides == 3u && b2->sides == 3u && c->sides == 1u);
+    Require(Near(a->clear, 6.9, 1e-3) && Near(b1->clear, 5.7, 1e-3) && Near(c->clear, 6.9, 1e-3));
+    // Segments: roads cut to 24 m or less.
+    for (const auto& segment : network->Segments())
+        if (network->Trails()[segment.trail].road)
+            Require(glm::length(segment.b - segment.a) <= TerrainTrailNetwork::RoadSegmentLength + 1e-3f);
+
+    // On A (heading +z, across = +x): the double yellow at +-0.12, its gap at 0.
+    auto sample = network->Evaluate(.12f, -50.f);
+    Require(sample.trail == 0 && Near(sample.along, 50.0, 1e-3) && Near(sample.across, .12, 1e-4));
+    Require(sample.paint > .99f && sample.paintColour == 1);
+    Require(network->Evaluate(-.12f, -50.f).paint > .99f);
+    Require(network->Evaluate(0.f, -50.f).paint == 0.f);
+    Require(network->Evaluate(2.f, -50.f).paint == 0.f);  // inside a lane
+
+    // On B (heading +x, across = -z): dashed white at across +-1.5, 3 m on, 9 m off.
+    sample = network->Evaluate(-48.f, -1.5f);       // along 52: 52 mod 12 = 4, off
+    Require(sample.trail == 1 && Near(sample.across, 1.5, 1e-4) && sample.paint == 0.f);
+    sample = network->Evaluate(-50.f, -1.5f);       // along 50: 2, on
+    Require(sample.paint > .99f && sample.paintColour == 0);
+    Require(network->Evaluate(-50.f, 1.5f).paint > .99f);
+
+    // Junction A x B: nothing inside it; A's lines stop short of it.
+    Require(network->Evaluate(.12f, -3.f).paint == 0.f);
+    const float crosswalkMid = 6.9f + .8f + 1.8f;     // from the crossing, along A
+    Require(network->Evaluate(.12f, -(crosswalkMid + 2.4f)).paint == 0.f);  // in the stop gap: no centre line
+    // Crosswalk bars on A before the junction: bars centred at
+    // across = -5.7 + 0.3 + 0.6 + k 1.2.
+    sample = network->Evaluate(-5.7f + .3f + .6f + 1.2f * 2.f, -crosswalkMid);
+    Require(sample.trail == 0 && sample.paint > .99f && sample.paintColour == 0);
+    Require(network->Evaluate(-5.7f + .3f + .6f + 1.2f * 2.f + .6f, -crosswalkMid).paint == 0.f); // between bars
+    // Stop line before the junction (A heading +z approaches it): forward
+    // lanes only (right, across > 0); after it (south side of B is before,
+    // north side after) the backward lanes.
+    const float stopMid = 6.9f + .8f + 3.6f + 1.2f + .225f;
+    Require(network->Evaluate(1.5f, -stopMid).paint > .99f);
+    Require(network->Evaluate(-1.5f, -stopMid).paint == 0.f);
+    Require(network->Evaluate(-1.5f, stopMid).paint > .99f);
+    Require(network->Evaluate(1.5f, stopMid).paint == 0.f);
+    // Far from any junction the centre line is back.
+    Require(network->Evaluate(.12f, -40.f).paint > .99f);
+
+    // C ends on B: its crosswalk before its end; nothing past it on B's far side.
+    Require(network->Evaluate(50.f - 5.7f + .3f + .6f, -crosswalkMid).paint > .99f);
+    // B's one-way stop lines: forward lanes (all three) before each station.
+    const float stopB = 5.7f + .8f + 3.6f + 1.2f + .225f;
+    Require(network->Evaluate(-stopB, 0.f).paint > .99f);
+    Require(network->Evaluate(stopB, 0.f).paint == 0.f);   // after A: no lane approaches from there
+    // D and E meet end to end: the centre line runs through.
+    Require(network->Evaluate(-60.f + .12f, 70.f).paint > .99f);
+    // The plain path crossing A is no junction: A's centre line runs on beside it.
+    Require(network->Evaluate(.12f, -60.f + 2.f).paint > .99f);
+
+    // GPU packing: four texels per segment, road segments point at their
+    // record, the plain path at none.
+    const auto layout = network->PackGpu(nullptr, 0);
+    Require(layout.width == 2048 && layout.height >= 1);
+    size_t roadSegments = 0, plain = 0;
+    for (size_t i = 0; i < network->Segments().size(); ++i)
+    {
+        const float* extra = layout.texels.data() + (layout.keys.z + i * 4 + 3) * 4;
+        const bool road = network->Trails()[network->Segments()[i].trail].road != nullptr;
+        if (road) { roadSegments += extra[1] > 0.f; }
+        else plain += extra[1] == 0.f;
+        if (road && extra[1] > 0.f)
+        {
+            const float* record = layout.texels.data() + static_cast<size_t>(extra[1]) * 4;
+            const auto& trail = network->Trails()[network->Segments()[i].trail];
+            Require(Near(record[0], network->TrailLengths()[network->Segments()[i].trail], 1e-3));
+            Require(static_cast<size_t>(record[1]) == trail.road->lines.size());
+            Require(Near(record[4], trail.road->halfWidth0));
+        }
+    }
+    Require(plain == 1);
+    Require(roadSegments + plain == network->Segments().size());
+}
+
+void TestMorph()
+{
+    // A road widening from 2 to 4 lanes: its core follows; lines pair up.
+    auto road = Surface("T3.3< T3.3>");
+    auto wide = Surface("T3.3< T3.3< T3.3> T3.3>");
+    Require(road->lines.size() == 2 && wide->lines.size() == 4);
+    TrailData trail;
+    trail.points = {{0.f, 0.f}, {0.f, 100.f}};
+    auto morph = std::make_shared<TerrainRoadSurface>(*road);
+    morph->halfWidth1 = wide->halfWidth0;
+    trail.road = morph;
+    trail.core = 6.6f; trail.edge = 7.f; trail.strength = 1.f;
+    const auto network = TerrainTrailNetwork::Build({trail});
+    const auto& segments = network->Segments();
+    Require(segments.size() == 5);
+    Require(segments.front().core < segments.back().core);
+    Require(Near(segments.front().core, 3.3 + 3.3 * .1, 1e-3));   // middle of the first 20 m
+    // The share follows the width: 5 m out is off the road at the start, on it at the end.
+    Require(network->Evaluate(5.f, 5.f).share == 0.f && network->Evaluate(5.f, 95.f).share > .99f);
+}
+
+void TestRoadScript()
+{
+    Engine::Scene::Scene scene;
+    auto* manager = scene.AddObject("Terrain")->AddComponent<TerrainManager>();
+    auto* object = scene.AddObject("Road");
+    auto* path = object->AddComponent<SplinePath>();
+    path->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto* point = scene.AddObject("Point " + std::to_string(i + 1));
+        scene.SetParentLocal(point, object);
+        point->transform.position = glm::dvec3(0.0, 0.0, 50.0 * i);
+    }
+    auto* road = object->AddComponent<Road>();
+    road->lanes = "P2.4 T3.3< T3.3> P2.4";
+    road->endLanes = "P2.4 T3.6< T3.6> P2.4";
+    road->wear = .3f;
+    road->Publish();
+    Require(road->GetProfileError().empty());
+    auto network = manager->GetTrails();
+    Require(network->Trails().size() == 1 && network->Trails()[0].road);
+    if (network->Trails().size() == 1 && network->Trails()[0].road)
+    {
+        const auto& surface = *network->Trails()[0].road;
+        Require(Near(surface.halfWidth0, 5.7) && Near(surface.halfWidth1, 6.0));
+        Require(surface.lines.size() == 2 && surface.lines[0].yellow && Near(surface.wear, .3));
+        Require(Near(network->Trails()[0].core, 6.0) && Near(network->Trails()[0].edge, 6.5));
+    }
+    // A bad spec reports and falls back to a plain trail.
+    road->lanes = "T3.3 X";
+    road->Publish();
+    Require(!road->GetProfileError().empty());
+    Require(manager->GetTrails()->Trails().size() == 1 && !manager->GetTrails()->Trails()[0].road);
+    // Saved and loaded with the scene.
+    road->lanes = "P2.4 T3> T3> P2.4";
+    const auto json = road->Serialize();
+    Require(json.Has("lanes") && json.Has("endLanes") && json.Has("wear") && json.Has("halfWidth"));
+    Engine::Scene::Scene other;
+    auto* copy = other.AddObject("Copy")->AddComponent<Road>();
+    copy->Deserialize(json);
+    Require(copy->lanes == "P2.4 T3> T3> P2.4" && Near(copy->wear, .3));
+}
+
+// Build cost of a Manhattan-sized grid: 200 streets crossing 12 avenues.
+void TimeCityGrid()
+{
+    std::vector<TrailData> trails;
+    for (int i = 0; i < 200; ++i)
+        trails.push_back(RoadTrail({{-1500.f, i * 80.f}, {1500.f, i * 80.f}}, "P2.4 T3.3< T3.3> P2.4"));
+    for (int j = 0; j < 12; ++j)
+        trails.push_back(RoadTrail({{-1400.f + j * 250.f, -50.f}, {-1400.f + j * 250.f, 16050.f}},
+            "P2.4 T3> T3> T3> T3> P2.4"));
+    const auto start = std::chrono::steady_clock::now();
+    const auto network = TerrainTrailNetwork::Build(trails);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const auto layout = network->PackGpu(nullptr, 0);
+    std::printf("City grid: %zu roads, %zu segments, %zu stations, build %.1f ms, texture %ux%u\n", trails.size(),
+        network->Segments().size(), network->Stations().size(), ms, layout.width, layout.height);
+    Require(network->Stations().size() == 200 * 12 * 2);
+}
+}
+
+int main()
+{
+    TestProfiles();
+    TestJunctionsAndPaint();
+    TestMorph();
+    TestRoadScript();
+    TimeCityGrid();
+    if (g_failures)
+    {
+        std::cerr << "RoadSystem: " << g_failures << " failures\n";
+        return 1;
+    }
+    std::cout << "RoadSystem passed\n";
+    return 0;
+}

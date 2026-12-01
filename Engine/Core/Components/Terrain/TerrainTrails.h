@@ -8,6 +8,42 @@
 
 namespace Engine::Components
 {
+// Road paint (.md/todo.md "Road system"): what a trail's surface carries when
+// it is a road (Road scripts, RoadProfile.h). Drawn in road space by the
+// terrain shader (Object.hlsl TerrainRoadPaint; CPU twin
+// TerrainTrailNetwork::Evaluate): offset across the road (+ right, looking
+// along it from its first point) and distance along it. Lines run the whole
+// road and morph from their start offsets to their end offsets; where other
+// roads cross or meet it (stations, found by TerrainTrailNetwork::Build) they
+// stop short, with a crosswalk past the other road's curb and a stop line
+// across the lanes approaching the junction.
+struct TerrainRoadSurface
+{
+    struct Line
+    {
+        float offset0 = 0.f, offset1 = 0.f; // centre offset at the road's start and end
+        float width = .12f;
+        bool dashed = false;
+        bool yellow = false;
+    };
+    std::vector<Line> lines;
+    // Roadbed half-widths (curb to centre) at the start and end: the trail's
+    // core along the road, and the reach of crosswalks and the clearance
+    // other roads keep from it.
+    float halfWidth0 = 3.f, halfWidth1 = 3.f;
+    // Offsets of the lanes carrying traffic forward (toward the last point)
+    // and backward, at the start and end: x low, y high (low > high: none).
+    glm::vec2 forward0{1.f, -1.f}, forward1{1.f, -1.f};
+    glm::vec2 backward0{1.f, -1.f}, backward1{1.f, -1.f};
+    float dash = 3.f, gap = 9.f;           // dashed line: paint and gap, metres
+    bool crosswalks = true, stopLines = true;
+    float crosswalkOffset = .8f;           // from the crossing road's curb line
+    float crosswalkDepth = 3.6f;           // along the road
+    float barWidth = .6f, barSpacing = 1.2f;
+    float stopGap = 1.2f, stopWidth = .45f;
+    float wear = 0.f;                      // 0..1: share of the paint worn away (noise)
+};
+
 // Trails drawn on a TerrainManager's ground: polylines in the manager's
 // space (x, z), each with its track shape. Scene objects publish them
 // (TerrainTrail scripts: a SplinePath sampled into a polyline), the manager
@@ -18,7 +54,8 @@ struct TerrainTrail
 {
     std::vector<glm::vec2> points;
     // Half-widths from the centre line, metres: full track inside core,
-    // none past edge.
+    // none past edge. A road's core follows its surface's half-widths
+    // (edge - core stays the soft edge).
     float core = 1.6f, edge = 4.2f;
     float strength = .9f;
     // Metres the track sinks into procedural cells at full share (0: none).
@@ -30,6 +67,8 @@ struct TerrainTrail
     // Far tiles (no paint): the track's colour there; negative takes the
     // manager's far palette colour of the layer.
     glm::vec3 farColor{-1.f};
+    // Set for roads: markings, crosswalks and stop lines (null: a plain trail).
+    std::shared_ptr<const TerrainRoadSurface> road;
 };
 
 // An immutable set of trails with a bin grid over their segments, shared by
@@ -41,6 +80,19 @@ public:
     {
         glm::vec2 a{0.f}, b{0.f};
         uint32_t trail = 0;
+        float core = 0.f, edge = 0.f; // the trail's, or a road's at this segment
+        float arcStart = 0.f;         // metres along the trail at a
+        int stations[2] = {-1, -1};   // a road's nearest junction stations (Stations())
+    };
+    // Where another road meets or crosses a road: s metres along it; the
+    // lines stop within `clear` (the other road's half-width over the sine
+    // of the crossing angle) plus the crosswalk and stop line; sides: 1 the
+    // side before s, 2 the side after (a road ending at a junction has one).
+    struct Station
+    {
+        uint32_t trail = 0;
+        float s = 0.f, clear = 0.f;
+        uint32_t sides = 3;
     };
     // Side of a bin, metres (at least; larger networks take larger bins so
     // the grid stays under MaxBins); each bin lists the segments within
@@ -50,6 +102,11 @@ public:
     // Reach past a segment's edge that its bins still list, so the far
     // tiles' widened soft edge (pixel footprint) keeps its tail.
     static constexpr float BinMargin = 8.f;
+    // Roads are cut into segments no longer than this, so each holds its
+    // nearest two stations.
+    static constexpr float RoadSegmentLength = 24.f;
+    // Road ends within this of another road join it.
+    static constexpr float JoinDistance = 1.5f;
 
     static std::shared_ptr<const TerrainTrailNetwork> Build(std::vector<TerrainTrail> trails);
 
@@ -57,6 +114,9 @@ public:
     uint64_t Signature() const { return m_signature; }
     const std::vector<TerrainTrail>& Trails() const { return m_trails; }
     const std::vector<Segment>& Segments() const { return m_segments; }
+    const std::vector<Station>& Stations() const { return m_stations; }
+    // Length of each trail's polyline, metres.
+    const std::vector<float>& TrailLengths() const { return m_lengths; }
 
     struct Sample
     {
@@ -64,9 +124,16 @@ public:
         float share = 0.f; // track times the trail's strength
         float metres = std::numeric_limits<float>::infinity(); // to the nearest centre line
         int trail = -1;    // the trail giving the share
+        // Road space of the winning segment (roads only): across + right of
+        // the road's direction, along from its first point.
+        float across = 0.f, along = 0.f;
+        // Road paint at full resolution: 0..1 coverage and its colour
+        // (0 white, 1 yellow).
+        float paint = 0.f;
+        int paintColour = 0;
     };
     // The track at a position (manager space), as the shader shades it at
-    // full resolution (no paint rules, no pixel footprint).
+    // full resolution (no paint rules, no pixel footprint, no wear).
     Sample Evaluate(float x, float z) const;
     float Distance(float x, float z) const { return Evaluate(x, z).metres; }
     float Share(float x, float z) const { return Evaluate(x, z).share; }
@@ -83,9 +150,14 @@ public:
     // The renderer's copy: one RGBA32F texture of `width` texels per row.
     // Texels [0, (bins + 4) / 4): each bin's first list entry, four bins per
     // texel, row-major, with one more start after the last bin (a bin's
-    // entries run to the next bin's start); then the list (segment indices, four per texel); then three texels per
-    // segment: (a.x, a.y, b.x, b.y), (core, edge, strength, layer * 64 +
-    // crossable mask), (far colour, 0). Integers are stored as float values.
+    // entries run to the next bin's start); then the list (segment indices,
+    // four per texel); then four texels per segment: (a.x, a.y, b.x, b.y),
+    // (core, edge, strength, layer * 64 + crossable mask), (far colour, 0),
+    // (arc start, road record texel, station texel, station texel; 0: none);
+    // then each road's record (RoadRecordTexels + one per line) and the
+    // stations (s, clear, sides, 0). Integers are stored as float values.
+    static constexpr uint32_t SegmentTexels = 4;
+    static constexpr uint32_t RoadRecordTexels = 6;
     struct GpuLayout
     {
         std::vector<float> texels; // RGBA per texel
@@ -96,8 +168,12 @@ public:
     GpuLayout PackGpu(const glm::vec3* layerFarColors, size_t layerColorCount) const;
 
 private:
+    void FindStations();
+
     std::vector<TerrainTrail> m_trails;
+    std::vector<float> m_lengths;
     std::vector<Segment> m_segments;
+    std::vector<Station> m_stations;
     glm::vec2 m_origin{0.f};
     float m_binSize = BinSize;
     int m_binsX = 0, m_binsZ = 0;
@@ -105,4 +181,10 @@ private:
     std::vector<uint32_t> m_binList;
     uint64_t m_signature = 0;
 };
+
+// Road paint at a point in road space (CPU twin of Object.hlsl
+// TerrainRoadPaint, without the pixel footprint and wear): coverage 0..1 and
+// colour (0 white, 1 yellow). stations: up to two, null for none.
+float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float across, float along,
+    const TerrainTrailNetwork::Station* stationA, const TerrainTrailNetwork::Station* stationB, int& colour);
 }

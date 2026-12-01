@@ -92,6 +92,9 @@ TRAIL_EDGE = 0.6                # m of soft edge past the roadbed's half width
 TRAIL_DEPTH = 0.15              # m the roadbed sinks into the cells
 TRAIL_SIMPLIFY = 0.5            # m
 MIN_WIDTH = 6.0                 # m: narrower (or unknown) widths
+PARK_LANE = 2.4                 # m: a parking lane (Road lanes)
+MIN_LANE = 2.7                  # m: travel lanes keep at least this before parking fits
+ROAD_WEAR = 0.35                # share of the road paint worn away (the setting)
 TERRAIN_NAME = "Manhattan terrain"
 
 # Streetscape placements (stage 3 parts 3 and 6), streamed with the
@@ -166,10 +169,11 @@ def fetch(refresh):
     band = f"within_polygon(the_geom, '{band_polygon()}')"
     layers = {name: fetch_pages(name, url, band, "the_geom", refresh) for name, url in SOURCES.items()}
     types = ",".join(f"'{t}'" for t in ROAD_TYPES)
-    streets = fetch_pages("centerlines", CENTERLINES,
+    streets = fetch_pages("lanes", CENTERLINES,
                           f"boroughcode='1' AND rw_type in ({types}) AND from_level_code='{GROUND_LEVEL}' "
                           f"AND to_level_code='{GROUND_LEVEL}'",
-                          "the_geom,full_street_name,streetwidth,rw_type", refresh)
+                          "the_geom,full_street_name,streetwidth,rw_type,trafdir,number_travel_lanes,"
+                          "number_park_lanes", refresh)
     return layers, streets
 
 
@@ -300,30 +304,72 @@ def weeds(planes, curbs):
 
 # --- trails ----------------------------------------------------------------------
 
+def lane_layout(record):
+    """(width, travel lanes, parking lanes, traffic) of a centreline segment:
+    traffic 1 along its geometry (FT), -1 against (TF), 0 two-way (TW)."""
+    width = max(float(record.get("streetwidth") or 0) * FEET, MIN_WIDTH)
+    travel = max(int(float(record.get("number_travel_lanes") or 1)), 1)
+    parking = max(int(float(record.get("number_park_lanes") or 0)), 0)
+    traffic = {"FT": 1, "TF": -1}.get(record.get("trafdir"), 0)
+    return round(width, 1), travel, parking, traffic
+
+
+def lanes_spec(width, travel, parking, traffic):
+    """The Road lanes (RoadProfile.h) of a layout, left to right along the run:
+    parking (PARK_LANE each, never squeezing a travel lane under MIN_LANE)
+    split over both sides, the travel lanes sharing the rest; one-way runs
+    all forward (traffic 1) or backward (-1), two-way runs backward on the
+    left, forward on the right."""
+    park = min(parking * PARK_LANE, max(width - travel * MIN_LANE, 0.0))
+    left_park = park / 2 if parking >= 2 else 0.0
+    right_park = park - left_park
+    lane = (width - park) / travel
+    if traffic:
+        arrows = [">" if traffic > 0 else "<"] * travel
+    elif travel >= 2:
+        arrows = ["<"] * (travel // 2) + [">"] * (travel - travel // 2)
+    else:
+        arrows = [""]
+    tokens = ([f"P{left_park:.2f}"] if left_park > 0.05 else []) + [f"T{lane:.2f}{a}" for a in arrows] +         ([f"P{right_park:.2f}"] if right_park > 0.05 else [])
+    return " ".join(t.replace(".00", "") for t in tokens)
+
+
 def street_trails(streets, ground):
-    """One trail per connected run of each street: centre line (x, z) and half width."""
-    by_name = {}
+    """One road per connected run of each street with one lane layout: centre
+    line (x, z) and its lanes (lanes_spec). One-way runs take their traffic
+    direction from the segments (line_merge may reverse a run)."""
+    groups = {}
     for r in streets:
         if not r.get("the_geom"):
             continue
-        width = float(r.get("streetwidth") or 0) * FEET
+        width, travel, parking, traffic = lane_layout(r)
         name = r.get("full_street_name") or "unnamed"
-        by_name.setdefault(name, []).append((project(shape(r["the_geom"])), max(width, MIN_WIDTH)))
+        key = (name, width, travel, parking, traffic != 0)
+        groups.setdefault(key, []).append((project(shape(r["the_geom"])), traffic))
     trails = []
-    for name, parts in sorted(by_name.items()):
+    for (name, width, travel, parking, one_way), parts in sorted(groups.items()):
         merged = shapely.line_merge(shapely.union_all([g for g, _ in parts]))
-        widths = [(g, w) for g, w in parts]
         for line in getattr(merged, "geoms", [merged]):
             if line.geom_type != "LineString" or line.length < 2.0:
                 continue
+            traffic = 0
+            if one_way:
+                # Votes by length: each segment's traffic times whether it
+                # runs the run's way.
+                vote = 0.0
+                for g, t in parts:
+                    for piece in getattr(g, "geoms", [g]):
+                        if piece.distance(line) > 0.5:
+                            continue
+                        c = np.asarray(piece.coords)
+                        along = line.project(shapely.Point(c[-1])) - line.project(shapely.Point(c[0]))
+                        vote += t * along
+                traffic = 1 if vote >= 0 else -1
             line = line.simplify(TRAIL_SIMPLIFY)
-            # The run's width: the widest segment along it (avenues widen at
-            # some blocks; the run takes the full roadbed).
-            near = [w for g, w in widths if g.distance(line) < 1.0]
-            width = max(near) if near else MIN_WIDTH
             points = np.asarray(line.coords)
             y = ground.at(points[:, 0], points[:, 1])
             trails.append({"name": name, "half_width": round(width / 2, 2),
+                           "lanes": lanes_spec(width, travel, parking, traffic),
                            "points": [[round(float(x), 2), round(float(h), 2), round(float(z), 2)]
                                       for (x, z), h in zip(points, y)]})
     return trails
@@ -369,13 +415,20 @@ def trail_group(name, trails, edge, depth):
         ET.SubElement(comps, f"{{{NS}}}SplinePath", {
             "SplinePath.interpolation": "0", "SplinePath.closed": "false", "SplinePath.tension": "0",
             "SplinePath.arcLengthSamplesPerSegment": "4", "SplinePath.includeDisabledPoints": "false"})
-        ET.SubElement(comps, f"{{{NS}}}TerrainTrail", {
-            "TerrainTrail.terrainObjectName": TERRAIN_NAME,
-            "TerrainTrail.halfWidth": f"{trail['half_width']:g}",
-            "TerrainTrail.edgeHalfWidth": f"{trail['half_width'] + edge:g}",
-            "TerrainTrail.strength": "1", "TerrainTrail.carveDepth": f"{depth:g}",
-            "TerrainTrail.layer": str(layer), "TerrainTrail.crossableLayers": str(crossable),
-            "TerrainTrail.sampleSpacing": "2", "TerrainTrail.simplifyTolerance": "0.05"})
+        # Streets are Roads (lanes and markings, .md/todo.md "Road system");
+        # park paths plain trails.
+        kind = "Road" if trail.get("lanes") else "TerrainTrail"
+        attributes = {
+            f"{kind}.terrainObjectName": TERRAIN_NAME,
+            f"{kind}.halfWidth": f"{trail['half_width']:g}",
+            f"{kind}.edgeHalfWidth": f"{trail['half_width'] + edge:g}",
+            f"{kind}.strength": "1", f"{kind}.carveDepth": f"{depth:g}",
+            f"{kind}.layer": str(layer), f"{kind}.crossableLayers": str(crossable),
+            f"{kind}.sampleSpacing": "2", f"{kind}.simplifyTolerance": "0.05"}
+        if kind == "Road":
+            attributes |= {"Road.lanes": trail["lanes"], "Road.softEdge": f"{edge:g}",
+                           "Road.wear": f"{ROAD_WEAR:g}"}
+        ET.SubElement(comps, f"{{{NS}}}{kind}", attributes)
         points = ET.SubElement(item, "children")
         for k, p in enumerate(trail["points"]):
             point = ET.SubElement(points, "item", name=f"Point {k + 1}", enabled="true")

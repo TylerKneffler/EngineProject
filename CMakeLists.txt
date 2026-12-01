@@ -3294,6 +3294,22 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTes
     set_tests_properties(SplineEditing PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
+# Road system phases 1-2: lane profiles, junction stations, road paint (the
+# shader's CPU twin) and the Road script (.md/todo.md "Road system").
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.cpp")
+    enable_testing()
+    add_executable(RoadSystemTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/TerrainTrail.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/Road.cpp")
+    target_link_libraries(RoadSystemTests PRIVATE Engine)
+    target_include_directories(RoadSystemTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    target_compile_definitions(RoadSystemTests PRIVATE NOMINMAX)
+    add_test(NAME RoadSystem COMMAND RoadSystemTests)
+    set_tests_properties(RoadSystem PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
 # City stage 4: building records, the streamed Buildings layer and its archive.
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp")
     enable_testing()
