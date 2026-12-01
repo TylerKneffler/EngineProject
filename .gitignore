@@ -40,3 +40,4 @@ __pycache__/
 !.local/tests/CityBuildingsTests.cpp
 !.local/tests/RoadSystemTests.cpp
 !.local/tests/BuildingKitTests.cpp
+!.local/tests/TerrainVolumeTests.cpp

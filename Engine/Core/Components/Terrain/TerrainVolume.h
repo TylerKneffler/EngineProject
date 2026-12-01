@@ -123,6 +123,10 @@ struct SurfaceNetsSeams
     // and distant mountains showed the sky through their tile seams (user,
     // 2026-11-28).
     bool skirtVertical = false;
+    // Faces on the map's outer edge (-x, +x, -z, +z): no neighbour will ever
+    // continue the sheet there, so no skirt: the terrain simply ends at the
+    // map's edge (a skirt there stood as a wall into the void).
+    std::array<bool, 4> outerEdge{};
     // Samples (y) outside which the surface cannot pass (the caller knows:
     // detail chunks are uniform there): cells and edges wholly outside are
     // skipped. Defaults: no band.

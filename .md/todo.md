@@ -21,6 +21,16 @@ per building record, road wear, a spare paint layer) but does not build it.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
    streets); Hudson Yards' rail yard pit; load and frame cost of the roads measured.
+   - Map edge (done 2026-12-01): the terrain ends flat at the map's outer edge (cells -h..h), no skirt wall
+     and nothing past it. Distant nodes over the edge split until it falls on their grid lines and mesh only
+     their part inside; nodes outside are not drawn (the extra cell column past -h is gone too).
+   - **Watertight terrain seams (next):** remove skirts entirely. Today every distant node hangs a vertical
+     skirt (8 x spacing + 4 m, up to 1 km for the largest) under each face toward another node; they are
+     hidden from inside the map but show under its open edge from outside. Plan: nodes as blocks of one global
+     lattice, restricted quadtree (done: 2:1 balance), meshed with their neighbours' strides
+     (SurfaceNetsSeams), neighbour edges rebuilt on split/merge, shared edges morphing under the coarser
+     owner, loaded cells joining the same way; then skirts off after a crack check (`ENGINE_FAR_SKIRT=0`
+     captures and a test).
 3. **Buildings:** stage 4 checked in the engine, then LOD and streaming (5), facade kits (6), lit/dark fake
    interiors (7), landmarks (11).
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic

@@ -395,6 +395,9 @@ void TerrainManager::ConfigureCellPhysics(Engine::Core::Object& object) const
     volume->group = this;
     volume->cellX = cell.first;
     volume->cellZ = cell.second;
+    // Cells on the map's outer edge end there (no skirt).
+    if (const int extent = ArchiveHalfExtent(); extent > 0)
+        volume->mapEdge = {cell.first == -extent, cell.first == extent, cell.second == -extent, cell.second == extent};
     FeedVolumeNeighbours(cell, *volume);
     volume->collisionDistance = generateColliders ? VolumeTerrain{}.collisionDistance : 0.f;
     volume->Rebuild();

@@ -148,7 +148,27 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         return value && value[0] ? std::max(0.f, static_cast<float>(std::atof(value))) : 1.f; }();
     seams.skirt = (8.f * spacing + 4.f) * skirtScale;
     seams.skirtVertical = true;
-    MeshSurfaceNets(*volume, volume->interiorFirst, volume->InteriorCells(), 1, seams, surface, indices);
+    // The map (cells -h..h) ends at its outer edge: a node over it meshes only
+    // its part inside (the choice splits nodes until the edge falls on their
+    // grid lines, fitsMap), open there with no skirt.
+    glm::ivec3 meshFirst = volume->interiorFirst, meshCells = volume->InteriorCells();
+    if (in.halfExtent > 0)
+    {
+        const int low = -in.halfExtent * FarUnitsPerCell, high = (in.halfExtent + 1) * FarUnitsPerCell;
+        seams.outerEdge = {in.key.x <= low, in.key.x + in.key.size >= high,
+                           in.key.z <= low, in.key.z + in.key.size >= high};
+        // Grid cells of the node inside [low, high) along one axis.
+        const auto inside = [&](int start, int& from, int& to) {
+            from = std::clamp((low - start) * NodeGrid / in.key.size, 0, NodeGrid);
+            to = std::clamp((high - start) * NodeGrid / in.key.size, 0, NodeGrid);
+        };
+        int fromX, toX, fromZ, toZ;
+        inside(in.key.x, fromX, toX);
+        inside(in.key.z, fromZ, toZ);
+        meshFirst.x += fromX; meshFirst.z += fromZ;
+        meshCells.x = toX - fromX; meshCells.z = toZ - fromZ;
+    }
+    MeshSurfaceNets(*volume, meshFirst, meshCells, 1, seams, surface, indices);
 
     // Morph targets: each surface vertex's height on the parent's surface
     // (the parent's grid at its spacing, interpolated) less its own
@@ -738,10 +758,27 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         const auto floorTo = [](int value, int step) {
             return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
         };
+        // The map itself (cells -h..h): nothing is drawn past it, and a node
+        // over its edge must have the edge on its grid lines, two or more of
+        // them inside (BuildFarVolumeNode meshes that part), or it splits.
+        const int mapLow = m_farHalfExtentCells > 0 ? -m_farHalfExtentCells * FarUnitsPerCell : first;
+        const int mapHigh = last;
+        const auto outsideMap = [&](const FarVolumeKey& key) {
+            return key.x + key.size <= mapLow || key.x >= mapHigh || key.z + key.size <= mapLow || key.z >= mapHigh;
+        };
+        const auto fitsMap = [&](const FarVolumeKey& key) {
+            const auto fits = [&](int start) {
+                const int from = mapLow - start, to = mapHigh - start;   // the map, from the node's start
+                for (const int offset : {from, to})
+                    if (offset > 0 && offset < key.size && offset * NodeGrid % key.size != 0) return false;
+                const int inside = (std::min(to, key.size) - std::max(from, 0)) * NodeGrid / key.size;
+                return inside >= 2;
+            };
+            return fits(key.x) && fits(key.z);
+        };
         // Visits a node: splits it near the viewer or over loaded cells.
         const std::function<void(FarVolumeKey)> visit = [&](FarVolumeKey key) {
-            if (key.x + key.size <= first || key.x >= last || key.z + key.size <= first || key.z >= last)
-                return;
+            if (outsideMap(key)) return;
             const double x0 = key.x * unitSpanX, x1 = (key.x + key.size) * unitSpanX;
             const double z0 = key.z * unitSpanZ, z1 = (key.z + key.size) * unitSpanZ;
             const double dx = std::max({x0 - eye.x, 0.0, eye.x - x1});
@@ -776,7 +813,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                         threshold * (shownWhole ? 1.15 : 0.87);
                 else measure.push_back(key.Shape());
             }
-            if (key.size > 1 && ((overLoaded && !insideLoaded) || split))
+            if (key.size > 1 && ((overLoaded && !insideLoaded) || split || !fitsMap(key)))
             {
                 const int half = key.size / 2;
                 for (int cz = 0; cz < 2; ++cz)
@@ -829,6 +866,7 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                         for (int cx = 0; cx < 2; ++cx)
                         {
                             FarVolumeKey child{key.x + cx * half, key.z + cz * half, half};
+                            if (outsideMap(child)) continue;
                             bool insideLoaded = false;
                             for (const Cell cell : shownCells)
                                 if (child.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }

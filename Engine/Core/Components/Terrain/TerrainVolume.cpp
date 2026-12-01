@@ -195,6 +195,7 @@ void AddSkirts(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indic
             indices.insert(indices.end(), {b, a, la, b, la, lb});
         }
 }
+
 }
 
 void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first,
@@ -789,11 +790,13 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
     // join exactly, in the old sheet and in the new one alike (every chunk
     // of a step fades with one progress: VolumeTerrain LevelSteps), so no
     // skirt is needed there.
+    // Faces on the map's outer edge stay open: the terrain ends there.
     if (seams.skirt > 0.f)
     {
         const auto missing = [&](int dx, int dz) {
             return seams.strides[size_t(1 * 9 + (dz + 1) * 3 + dx + 1)] == 0; };
-        const bool lowX = missing(-1, 0), highX = missing(1, 0), lowZ = missing(0, -1), highZ = missing(0, 1);
+        const bool lowX = missing(-1, 0) && !seams.outerEdge[0], highX = missing(1, 0) && !seams.outerEdge[1];
+        const bool lowZ = missing(0, -1) && !seams.outerEdge[2], highZ = missing(0, 1) && !seams.outerEdge[3];
         if (lowX || highX || lowZ || highZ)
         {
             const float metres = volume.spacing * float(stride);
