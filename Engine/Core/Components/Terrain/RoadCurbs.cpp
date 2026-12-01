@@ -426,6 +426,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
             Piece piece;
             const float depth = .5f * (depthOf(a.trail) + depthOf(b.trail));
             const float apron = .5f * (apronOf(a.trail) + apronOf(b.trail));
+            const bool curbed = trails[a.trail].road->curbs && trails[b.trail].road->curbs;
             if (alpha < glm::radians(1.f) || std::abs(Cross(a.u, b.u)) < 1.e-4f && alpha < glm::pi<float>())
             {
                 // Two arms leaving the same way (overlapping roads): no
@@ -449,7 +450,9 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 stop(a, true, 0.f);
                 stop(b, false, 0.f);
             }
-            if (piece.points.size() >= 2) pieces.push_back(std::move(piece));
+            // A corner with a road without curbs (a highway or ramp) stops
+            // the other road's curb there without a piece.
+            if (curbed && piece.points.size() >= 2) pieces.push_back(std::move(piece));
         }
         // Each side's curb is cut between its stops (from the road's start
         // when it begins at the node, to its end when it ends there).
@@ -465,6 +468,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     // road's right edge to its left (the roadbed's own rounded end).
     for (const Arm& arm : freeEnds)
     {
+        if (!trails[arm.trail].road->curbs) continue;
         const glm::vec2 n = Left(arm.u), outward = -arm.u;
         const int steps = std::max(4, int(std::ceil(glm::pi<float>() * arm.h / std::max(arcStep, .05f))));
         Piece piece;
@@ -480,7 +484,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     // Edge pieces: each road side minus its cuts.
     for (uint32_t trail = 0; trail < trails.size(); ++trail)
     {
-        if (!lines[trail]) continue;
+        if (!lines[trail] || !trails[trail].road->curbs) continue;
         const auto& line = *lines[trail];
         for (int side = 0; side < 2; ++side)
         {

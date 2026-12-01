@@ -62,6 +62,7 @@ SOURCES = {
 }
 CENTERLINES = "https://data.cityofnewyork.us/resource/inkn-q76z.json"
 ROAD_TYPES = ("1", "2", "9", "10", "13")     # street, highway, ramp, alley, U-turn
+NO_CURB_TYPES = ("2", "9")                   # highways and ramps: barriers, not curbs (Road.curbs off)
 GROUND_LEVEL = "13"
 PAGE = 5000
 FEET = 0.3048
@@ -342,10 +343,11 @@ def street_trails(streets, ground):
             continue
         width, travel, parking, traffic = lane_layout(r)
         name = r.get("full_street_name") or "unnamed"
-        key = (name, width, travel, parking, traffic != 0)
+        curbs = r.get("rw_type") not in NO_CURB_TYPES
+        key = (name, width, travel, parking, traffic != 0, curbs)
         groups.setdefault(key, []).append((project(shape(r["the_geom"])), traffic))
     trails = []
-    for (name, width, travel, parking, one_way), parts in sorted(groups.items()):
+    for (name, width, travel, parking, one_way, curbs), parts in sorted(groups.items()):
         merged = shapely.line_merge(shapely.union_all([g for g, _ in parts]))
         for line in getattr(merged, "geoms", [merged]):
             if line.geom_type != "LineString" or line.length < 2.0:
@@ -368,6 +370,7 @@ def street_trails(streets, ground):
             y = ground.at(points[:, 0], points[:, 1])
             trails.append({"name": name, "half_width": round(width / 2, 2),
                            "lanes": lanes_spec(width, travel, parking, traffic),
+                           **({} if curbs else {"curbs": False}),
                            "points": [[round(float(x), 2), round(float(h), 2), round(float(z), 2)]
                                       for (x, z), h in zip(points, y)]})
     return trails
@@ -426,6 +429,8 @@ def trail_group(name, trails, edge, depth):
         if kind == "Road":
             attributes |= {"Road.lanes": trail["lanes"], "Road.softEdge": f"{edge:g}",
                            "Road.wear": f"{ROAD_WEAR:g}"}
+            if trail.get("curbs") is False:
+                attributes["Road.curbs"] = "false"
         ET.SubElement(comps, f"{{{NS}}}{kind}", attributes)
         points = ET.SubElement(item, "children")
         for k, p in enumerate(trail["points"]):
@@ -590,11 +595,20 @@ def update_scene():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--refresh", action="store_true", help="fetch the map data again")
+    parser.add_argument("--roads-only", action="store_true",
+                        help="rebuild only the street runs and the scene's road groups (no paint, archive or trees)")
     args = parser.parse_args()
     if not city_ground.GRID_CACHE.exists():
         raise SystemExit("no ground grid: run tools/city_ground.py first")
     ground = city_ground.Ground()
     layers, streets = fetch(args.refresh)
+    if args.roads_only:
+        trails = street_trails(streets, ground)
+        TRAILS.write_text(json.dumps(trails), encoding="utf-8")
+        if SCENE.exists():
+            update_scene()
+        print({"trails": len(trails), "without_curbs": sum(1 for t in trails if t.get("curbs") is False)})
+        return
     print({name: len(records) for name, records in layers.items()} | {"centerlines": len(streets)}, flush=True)
     write_materials()
     roadbed, parks = geometries(layers["roadbed"]), geometries(layers["parks"])

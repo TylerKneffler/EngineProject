@@ -42,6 +42,7 @@ struct TerrainRoadSurface
     float barWidth = .6f, barSpacing = 1.2f;
     float stopGap = 1.2f, stopWidth = .45f;
     float wear = 0.f;                      // 0..1: share of the paint worn away (noise)
+    bool curbs = true;                     // RoadCurbs draws curbs along it
 };
 
 // Trails drawn on a TerrainManager's ground: polylines in the manager's
