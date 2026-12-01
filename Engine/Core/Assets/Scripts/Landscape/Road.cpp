@@ -31,6 +31,7 @@ Road::Road()
     RegisterField("lanes", lanes, "Road");
     RegisterField("endLanes", endLanes, "Road");
     RegisterField("softEdge", softEdge, "Road");
+    RegisterField("curbs", curbs, "Road");
     RegisterField("crosswalks", crosswalks, "Markings");
     RegisterField("stopLines", stopLines, "Markings");
     RegisterField("lineWidth", lineWidth, "Markings");
@@ -43,6 +44,7 @@ Road::Road()
         "e.g. P2.4 T3.3< T3.3> P2.4");
     RegisterFieldTooltip("endLanes", "Lanes at the path's end (same syntax); the road morphs toward them. Empty: the same as Lanes.");
     RegisterFieldTooltip("softEdge", "Metres past the curb over which the road fades into the ground.");
+    RegisterFieldTooltip("curbs", "Curbs along its sides (RoadCurbs on the terrain). Off for highways and ramps.");
     RegisterFieldTooltip("crosswalks", "Crosswalks where other roads cross or meet this one, past their curb.");
     RegisterFieldTooltip("stopLines", "Stop lines before crosswalks, across the lanes approaching the junction.");
     RegisterFieldTooltip("wear", "Share of the paint worn away (0 fresh, 1 gone).");
@@ -55,7 +57,7 @@ void Road::MixSettings(uint64_t& hash) const
     Mix(hash, &separator, 1);
     Mix(hash, endLanes.data(), endLanes.size());
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
-        gapLength, wear};
+        gapLength, wear, curbs ? 1.f : 0.f};
     Mix(hash, fields, sizeof(fields));
 }
 
@@ -109,6 +111,7 @@ void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
     road->crosswalks = crosswalks;
     road->stopLines = stopLines;
     road->wear = std::clamp(wear, 0.f, 1.f);
+    road->curbs = curbs;
     trail.core = std::max(road->halfWidth0, road->halfWidth1);
     trail.edge = trail.core + std::max(softEdge, .01f);
     trail.road = std::move(road);

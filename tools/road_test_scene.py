@@ -210,7 +210,7 @@ def city_roads():
             if child.get("name", "").startswith("Point") and position is not None:
                 x, _, z = map(float, position.text.split())
                 points.append((x, z))
-        extra = {"wear": road.get("Road.wear")} if road.get("Road.wear") else {}
+        extra = {k: road.get(f"Road.{k}") for k in ("wear", "curbs") if road.get(f"Road.{k}")}
         for k, piece in enumerate(clip_polyline(points, CITY_BOX)):
             moved = [(round(x - CITY_BOX[0] + CITY_AT[0], 3), round(z - CITY_BOX[1] + CITY_AT[1], 3))
                      for x, z in piece]
