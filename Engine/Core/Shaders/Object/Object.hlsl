@@ -946,15 +946,16 @@ void VSTerrainMain(
     float3 morphed = pos;
     // Distant tiles' per-vertex morph (TerrainManagerFarVolume, todo.md
     // "Unified terrain LOD" Phase 3): uv = (metres to the parent's surface,
-    // -distance at which the parent would split). At and past that distance
-    // the vertex lies on the parent's surface, so a split or merge swaps
-    // identical shapes; it eases to its own over the 30 % nearer.
+    // -switch distance, the morph distance / 0.88). At and past the morph
+    // distance the vertex lies on the parent's surface, so a split or merge
+    // swaps identical shapes. The near leaves' curve (VSMain geomorph), so a
+    // vertex a near leaf and a distant tile share moves alike: no crack.
     [branch] if ((((uint)objectData.materialParams.w) & 16384u) != 0u && uv.y < 0.0)
     {
         const float3 placed = mul(objectData.world, float4(pos, 1.0)).xyz;
-        const float range = -uv.y;
-        morphed.y += uv.x * smoothstep(range * 0.7, range,
-            distance(placed, objectData.viewPositionAlphaCutoff.xyz));
+        const float switchDistance = -uv.y;
+        morphed.y += uv.x * smoothstep(switchDistance * 0.6, switchDistance * 0.88,
+            length(placed - objectData.viewPositionAlphaCutoff.xyz));
     }
     const float4 worldPosition = mul(objectData.world, float4(morphed, 1.0));
     oPos = mul(objectData.viewProjection, worldPosition);
