@@ -170,9 +170,11 @@ void TerrainTrail::Publish()
             ? glm::inverse(manager->Owner->transform.GetWorldMatrixD()) : glm::dmat4(1.0);
         std::vector<glm::vec2> samples;
         samples.reserve(steps + 1);
-        for (size_t i = 0; i <= steps; ++i)
+        // One pass over the points: EvaluatePosition per sample collected
+        // them every time (740 ms per edit while dragging a point of an
+        // 870-point trail; SplineEditingTests TimeTrailEdits).
+        for (const glm::vec3& world : path->SampleCurve(steps))
         {
-            const glm::vec3 world = path->EvaluatePosition(static_cast<float>(i) / steps);
             const glm::dvec4 local = toManager * glm::dvec4(glm::dvec3(world), 1.0);
             samples.emplace_back(static_cast<float>(local.x), static_cast<float>(local.z));
         }

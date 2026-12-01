@@ -3279,6 +3279,21 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_ROOT}/Tests/SplineGeometryTests.c
     set_tests_properties(SplineGeometry PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
+# Paths drawn on the terrain: SplinePath follow ground, resample, its saved
+# settings, and the cost of a trail edit (TerrainTrail is an asset script).
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTests.cpp")
+    enable_testing()
+    add_executable(SplineEditingTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/TerrainTrail.cpp")
+    target_link_libraries(SplineEditingTests PRIVATE Engine)
+    target_include_directories(SplineEditingTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    target_compile_definitions(SplineEditingTests PRIVATE NOMINMAX)
+    add_test(NAME SplineEditing COMMAND SplineEditingTests)
+    set_tests_properties(SplineEditing PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
 if(BUILD_TESTING AND EXISTS "${ENGINE_ROOT}/Tests/GraphicsQualityTests.cpp")
     add_executable(GraphicsQualityTests EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Tests/GraphicsQualityTests.cpp")
     target_link_libraries(GraphicsQualityTests PRIVATE Engine)
