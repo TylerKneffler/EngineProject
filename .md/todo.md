@@ -582,7 +582,23 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     each other with no clearance (`FindStations`); the 7th Avenue stations' clearances went from 21-30 m to
     4.6-7.6 m (the cross streets). `RoadSystemTests` `TestPiecesContinue`; `ROAD_PROBE=x,z` with
     `ROAD_CITY_ROADS` prints the stations of a city road. Checked: City street and City aerial views.
-  - Open: the paint at a merged junction still treats its stations apart (crosswalks overlap); the ground inside
+  - [x] **Merged junction paint and broken city curb lines (2026-12-01):**
+    - Paint: a road's stations whose painted zones overlap (clearance plus crosswalk and stop line) merge into
+      one spanning them (`FindStations`; one at a road's end stays there), so a shallow crossing draws its
+      crosswalks once, on the junction's outer edges. City: 12,369 stations to 11,699.
+    - Curbs on the city's roads (`ROAD_CITY_ROADS`, then `ROAD_CURB_DUMP` plotted): 4,791 of 6,130 lines were
+      open. A corner's arc ended on its arm's straight start direction while the edge piece follows the road's
+      polyline, which bends within a corner's reach on many city pieces, so they missed the 3 cm join. Corners
+      now end on the road's real edge point (`edgeAt`, shared with the edge pieces) when it lies within 12 m
+      (beyond that a short road's clamped end drew spikes: 738 segments over 15 m without the limit, 36 with
+      it). Two arms leaving the same way (overlapping roads) make no corner (it divided by zero: 3 NaN points).
+      Now 3,836 lines, 2,367 closed (every block at Times Square); 1,469 open, mostly highways, ramps and roads
+      overlapping roads (FDR, Harlem River Drive), whose junctions also grow small hooks.
+    - Checked: Shallow crossing and City aerial views; `RoadSystemTests`.
+  - [ ] Curbs on highways and ramps: real ones have barriers, not curbs; the scene's Roads carry no street type,
+    so `city_streets.py` should write a per-road curbs setting (off for `rw_type` highway and ramp) that
+    `RoadCurbs` honours. The remaining open curb lines and hooks are mostly there.
+  - Open: the ground inside
     curb corners and in a Y's gore is not roadbed (phase 4); colliders added but not yet walked; curb cost
     unmeasured (captures were at the 60 fps cap). In the city data Broadway has no road south of 47th Street
     (Times Square plazas), so the gap reported there was not a shallow crossing.

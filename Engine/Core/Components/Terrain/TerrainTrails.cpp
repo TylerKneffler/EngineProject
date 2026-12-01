@@ -350,19 +350,71 @@ void TerrainTrailNetwork::FindStations()
             m_stations.push_back(station);
         }
     }
-    // Merge a road's stations closer than JoinDistance (several nodes of one
-    // junction).
+    // Merge a road's stations whose painted zones overlap: each clears its
+    // lines over [s - clear, s + clear] and paints a crosswalk and stop line
+    // past that, so stations a few metres apart (several nodes of one
+    // junction, a shallow crossing with a street through it) drew crosswalks
+    // across each other. The merged station spans all of them; one at a
+    // road's end stays at that end.
     std::sort(m_stations.begin(), m_stations.end(),
         [](const Station& a, const Station& b) { return a.trail != b.trail ? a.trail < b.trail : a.s < b.s; });
-    std::vector<Station> merged;
+    struct Group
+    {
+        Station station;
+        float low = 0.f, high = 0.f;
+        bool atStart = false, atEnd = false;
+    };
+    const auto paintedReach = [&](uint32_t trail)
+    {
+        const auto& road = *m_trails[trail].road;
+        return (road.crosswalks ? road.crosswalkOffset + road.crosswalkDepth : 0.f) +
+            (road.stopLines ? road.stopGap + road.stopWidth : 0.f);
+    };
+    std::vector<Group> groups;
     for (const auto& station : m_stations)
     {
-        if (!merged.empty() && merged.back().trail == station.trail && station.s - merged.back().s < JoinDistance)
+        const float low = station.s - station.clear, high = station.s + station.clear;
+        const bool atStart = station.s < JoinDistance, atEnd = station.s > m_lengths[station.trail] - JoinDistance;
+        if (!groups.empty() && groups.back().station.trail == station.trail &&
+            (station.s - groups.back().station.s < JoinDistance ||
+             low - paintedReach(station.trail) <= groups.back().high + paintedReach(station.trail)))
         {
-            merged.back().clear = std::max(merged.back().clear, station.clear);
-            merged.back().sides |= station.sides;
+            Group& group = groups.back();
+            group.low = std::min(group.low, low);
+            group.high = std::max(group.high, high);
+            group.atStart = group.atStart || atStart;
+            group.atEnd = group.atEnd || atEnd;
+            group.station.sides |= station.sides;
             continue;
         }
+        groups.push_back({station, low, high, atStart, atEnd});
+    }
+    std::vector<Station> merged;
+    merged.reserve(groups.size());
+    for (auto& group : groups)
+    {
+        Station station = group.station;
+        const float length = m_lengths[station.trail];
+        if (group.atStart && !group.atEnd)
+        {
+            station.s = 0.f;
+            station.clear = std::max(group.high, 0.f);
+            station.sides = 2u;
+        }
+        else if (group.atEnd && !group.atStart)
+        {
+            station.s = length;
+            station.clear = std::max(length - group.low, 0.f);
+            station.sides = 1u;
+        }
+        else if (!group.atStart && !group.atEnd)
+        {
+            station.s = .5f * (group.low + group.high);
+            station.clear = .5f * (group.high - group.low);
+        }
+        // (A short road with a junction at both ends merged into one: kept
+        // at its first station's place, the widest clearance.)
+        else station.clear = std::max(station.s - group.low, group.high - station.s);
         merged.push_back(station);
     }
     m_stations = std::move(merged);
