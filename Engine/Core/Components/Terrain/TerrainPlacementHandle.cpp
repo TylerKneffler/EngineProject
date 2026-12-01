@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <map>
+#include <mutex>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/euler_angles.hpp>
@@ -210,5 +212,57 @@ Engine::Core::Object* TerrainPlacementHandle::Acquire(Engine::Scene::Scene& scen
         return nullptr;
     }
     return proxy;
+}
+
+const TerrainObjectLayer::Placement* TerrainPlacementHandle::GetPlacement() const
+{
+    const auto* layer = GetLayer();
+    const size_t index = FindPlacementIndex();
+    return layer && index != SIZE_MAX ? &layer->placements[index] : nullptr;
+}
+
+namespace
+{
+struct InspectorSections
+{
+    std::mutex mutex;
+    uint64_t next = 1;
+    std::map<uint64_t, TerrainPlacementHandle::InspectorSection> sections;
+};
+InspectorSections& Sections()
+{
+    static InspectorSections sections;
+    return sections;
+}
+}
+
+uint64_t TerrainPlacementHandle::AddInspectorSection(InspectorSection section)
+{
+    auto& all = Sections();
+    std::lock_guard lock(all.mutex);
+    const uint64_t token = all.next++;
+    all.sections[token] = std::move(section);
+    return token;
+}
+
+void TerrainPlacementHandle::RemoveInspectorSection(uint64_t token)
+{
+    auto& all = Sections();
+    std::lock_guard lock(all.mutex);
+    all.sections.erase(token);
+}
+
+bool TerrainPlacementHandle::DrawProperties(Engine::Core::IInspectorUi& ui)
+{
+    bool changed = Component::DrawProperties(ui);
+    std::vector<InspectorSection> sections;
+    {
+        auto& all = Sections();
+        std::lock_guard lock(all.mutex);
+        for (const auto& [token, section] : all.sections) sections.push_back(section);
+    }
+    for (const auto& section : sections)
+        if (section) changed |= section(ui, *this);
+    return changed;
 }
 }

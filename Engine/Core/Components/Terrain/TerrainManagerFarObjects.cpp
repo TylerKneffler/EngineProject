@@ -1168,6 +1168,9 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             block.layer = block.object->AddComponent<TerrainObjectLayer>();
             block.layer->layerName = "Far objects";
             block.layer->handoverRole = 2;   // far trees (CellHandover)
+            // Nothing collides out there: far prefabs with colliders (the
+            // city's building boxes) would otherwise make one per placement.
+            block.layer->suppressPrefabColliders = true;
             // Single-level chains: the far assets are already the last LOD.
             // Out to the far canopy distance when there is one: past it
             // the terrain's canopy (from these same placements) takes over.

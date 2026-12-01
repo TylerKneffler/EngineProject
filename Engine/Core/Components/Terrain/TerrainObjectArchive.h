@@ -14,7 +14,7 @@
 // instead of generating them. Each layer name is stored once with its
 // template (settings and per-asset LOD chains: a TerrainObjectLayer saved
 // without placements); each cell holds its placements, compressed:
-//   u64 magic "TRNROBJA", u32 version 3 (2 still loads), i32 extent, i32 cellsX, i32 cellsY,
+//   u64 magic "TRNROBJA", u32 version 4 (2 and 3 still load), i32 extent, i32 cellsX, i32 cellsY,
 //   f32 cellWidth, f32 cellDepth,
 //   u32 layer count, per layer: u32 name length, name, u32 template length,
 //     template (binary asset, Json AssetWriteBinary),
@@ -28,7 +28,11 @@
 //     across the cell), u16 z, i16 y (1/16 m), i8 normal x, i8 normal z
 //     (normal.y from them), u8 yaw (256 steps), u8 scale (s / 40); then
 //     (version 3) u8 stretched and, when 1, the per-axis stretch as three
-//     f32 columns x, y, z (Placement::stretch).
+//     f32 columns x, y, z (Placement::stretch). Version 4: that byte is a
+//     set of flags: 1 the stretch columns, 2 exact columns after them: f32
+//     x, y, z (cell-local) and f32 yaw, each n long, which replace the
+//     quantized position and yaw (Layer::exact; building boxes need their
+//     surveyed position and angle, not 2 mm, 1/16 m and 1.4 degree steps).
 // TerrainManager::objectArchive names one; a cell's own .objects file (an
 // edit) wins over its archive block.
 namespace Engine::Components
@@ -42,6 +46,9 @@ public:
     {
         std::string name;
         std::vector<TerrainObjectLayer::Placement> placements;
+        // Store exact positions and yaws (version 4 flag 2). Write also sets
+        // it for any layer with a stretched placement; ReadCell reports it.
+        bool exact = false;
     };
     struct Header
     {

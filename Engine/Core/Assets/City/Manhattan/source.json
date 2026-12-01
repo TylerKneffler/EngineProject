@@ -71,6 +71,26 @@
       "Concrete": 12079,
       "Glass": 1491
     },
+    "streamed_boxes": 71774,
+    "streamed_cells": 3075,
+    "boxes_per_cell_max": 112,
+    "skyline_boxes": 4478,
+    "object_archive_mib": 2.53,
+    "records": 45033,
+    "records_with_mappluto": 44991,
+    "records_mib": 10.6,
+    "style_kits": {
+      "Shopfront ground floors": 8645,
+      "Pre-war elevator apartment": 2793,
+      "Art deco tower": 908,
+      "Institutional / religious": 2776,
+      "Post-war brick": 2292,
+      "Brick tenement walk-up": 13177,
+      "Brownstone / row house": 9681,
+      "Industrial / garage": 888,
+      "Cast-iron / loft": 1329,
+      "Glass curtain wall": 2544
+    },
     "land_parts": 28,
     "land_km2": 58.8,
     "routes": {

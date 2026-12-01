@@ -37,3 +37,4 @@ __pycache__/
 !.local/tests/SplineEditingTests.cpp
 !.local/tests/MeshStampTests.cpp
 !.local/tests/VolumeDetailTests.cpp
+!.local/tests/CityBuildingsTests.cpp
