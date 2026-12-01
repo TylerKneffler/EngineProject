@@ -225,6 +225,11 @@ int PlaceOverArea(Engine::Scene::Scene& scene, TerrainManager* manager, Terrain*
         // unclustered brush draws the same random numbers as before).
         const float acts = actsAt(x, z, spot, height, normal) * place.ClusterWeight(x, z);
         if (acts <= 0.f || NextRandom(random) >= acts) continue;
+        // Off the ground under merged mesh stamps, unless the brush grows there.
+        if (manager && !place.onStamps)
+            if (const auto stamps = manager->StampFootprintsAt(x, z);
+                stamps && stamps->Covers(glm::vec3(float(x), height, float(z))))
+                continue;
         if (std::any_of(taken.begin(), taken.end(), [&](const glm::dvec2& other) {
                 const glm::dvec2 d = other - glm::dvec2(x, z); return glm::dot(d, d) < spacing2; }))
             continue;

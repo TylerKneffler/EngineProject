@@ -148,6 +148,13 @@ public:
     // they reach from the field (FarVolumeCells); ground queries read the
     // field (GetTerrainField).
     const std::vector<TerrainVolumeEdit>& GetVolumeEdits(Cell cell) const;
+    // The ground stitched mesh stamps cover around a cell (its edits and its
+    // neighbours', which may reach in), in the manager's space: grass and
+    // placement brushes keep off it (TerrainStampFootprints). Cached per cell
+    // until the volume edits change.
+    std::shared_ptr<const TerrainStampFootprints> GetStampFootprints(Cell cell) const;
+    // The same for the cell holding a point of the manager's space.
+    std::shared_ptr<const TerrainStampFootprints> StampFootprintsAt(double x, double z) const;
     // Cells that own a .volumeedit file (cellDataDirectory, scanned once;
     // AddVolumeEdit adds to it).
     const std::set<Cell>& VolumeEditOwners() const;
@@ -164,7 +171,8 @@ public:
     // reaches (their current chunks draw until the new ones are ready).
     // False when the file cannot be written; an edit a cell or more across
     // is refused. followObjects: placements of the loaded cells under the
-    // edit move onto the new surface (FollowVolumeEdit).
+    // edit move onto the new surface (FollowVolumeEdit), and those under a
+    // stitched stamp go (ClearStampFootprint).
     bool AddVolumeEdit(const TerrainVolumeEdit& edit, bool followObjects = false);
     // Placements of loaded cells within [low, high] (grid space) after the
     // ground there changed: buried ones rise to the top surface, ones left in
@@ -172,6 +180,13 @@ public:
     // steeper than about 60 degrees (a carved wall) or on none are removed.
     // Returns how many moved or went.
     size_t FollowVolumeEdit(const glm::vec3& low, const glm::vec3& high);
+    // Placements of loaded cells under a stitched mesh stamp (an edit in grid
+    // space: inside its border, in its height range) are removed: they were
+    // placed for the ground the stamp now covers and would stand in its mesh
+    // (todo.md City 10c step 6). AddVolumeEdit with followObjects does this;
+    // undo brings them back with the scene. Plants placed on a stamp later on
+    // purpose (BrushPlacement::onStamps) stay. Returns how many went.
+    size_t ClearStampFootprint(const TerrainVolumeEdit& edit);
     // Replaces a cell's whole edit list (saving or deleting its file), and
     // rebuilds what it reaches, as AddVolumeEdit does. The scene's copy of
     // the edits (Serialize "volumeEdits") comes back through this on load
@@ -962,6 +977,7 @@ private:
     // Volume edits read so far, per cell (GetVolumeEdits).
     mutable std::map<Cell, std::vector<TerrainVolumeEdit>> m_volumeEdits;
     mutable std::optional<std::set<Cell>> m_volumeEditOwners;
+    mutable std::map<Cell, std::shared_ptr<const TerrainStampFootprints>> m_stampFootprints;
     // Rebuilds the loaded volume cells within reach of [low, high] (grid
     // space) after an owner's edit list changed.
     void RefreshVolumeCells(Cell owner, const glm::vec3& low, const glm::vec3& high);
