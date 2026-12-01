@@ -136,15 +136,31 @@ The inspector shows `terrainLayers` as read-only labels (TerrainManagerSerializa
 ### 6. Generator features as editable settings
 Lake positions and radii, the start, the hills and the escarpment are constants in LandscapeGenerator.cpp
 (43-49). The window only turns them on or off.
-- [ ] `LandscapeGeneratorSettings`: lakes list (centre, radius, depth, shoreline noise), start/lowland
+- [x] `LandscapeGeneratorSettings`: lakes list (centre, radius, depth, shoreline noise), start/lowland
       centre and radius, hills (height, clear and reach radii), escarpment (centre, facing, height, half
       length, back). Today's values are the defaults; the map must come out bit-identical with them
-      (TestLandscapeGenerator).
-- [ ] Saved with the scene (a generator settings block on the TerrainManager), so the window opens with the
-      map's own values.
-- [ ] Scene View gizmos while the window is open: lake circles, start, escarpment line with facing arrow,
-      dragged in place.
-- [ ] Water level change: offer to move the "Lake water" object and the explorer's `flightMinimumHeight` with it.
+      (TestLandscapeGenerator). (2026-11-30: `lakeBasins` (`LandscapeLake`), `startX/Z`, `lowlandRadius`,
+      `startPadRadius`, `hill*`, `escarpment*` (facing a vector, normalized when used), all doubles so the
+      defaults stay exact; the start also centres the ranges' rim. Edited in the window's Start/Hills/
+      Escarpment/Lakes sections (add/remove lakes). `TestLandscapeGeneratorDefaults` checks three maps
+      against signatures taken from the old code (defaults, features off, seed/relief/water varied) and that
+      each feature setting changes the map. `LandscapeGenerate --settings/--write-settings` read and write
+      the block as JSON.)
+- [x] Saved with the scene (a generator settings block on the TerrainManager), so the window opens with the
+      map's own values. (2026-11-30: `TerrainManager::generatorSettings` (optional, key `generatorSettings`),
+      written on the first edit in the window or on Generate; window edits are scene edits (undo/redo sync
+      back into the window). Inspector shows whether the block is saved. Test: round trip through the
+      manager, the scene XML and the undo snapshot. Not yet exercised by hand in the editor.)
+- [x] Scene View gizmos while the window is open: lake circles, start, escarpment line with facing arrow,
+      dragged in place. (2026-11-30: `Scene/SceneGeneratorGizmos.*`: lake centre/radius, start and lowland
+      radius, escarpment centre/half length/facing/back handles; hill rings drawn; outlines drape over loaded
+      cells, at the water level beyond. Drags snap to whole metres (facing to whole degrees) and are one undo
+      step. Built, not yet tried by hand.)
+- [x] Water level change: offer to move the "Lake water" object and the explorer's `flightMinimumHeight` with it.
+      (2026-11-30: when the water level and the "Lake water" plane differ the window offers "Move the water
+      plane and flight floor" (every FirstPersonController's floor moves by the same delta; one undo step) or
+      "Keep". After generating, the plane is still resized with the map but no longer moved in height
+      automatically. Not yet tried by hand.)
 
 ### 7. Splines drawn on the terrain (trails, routes)
 Trails (60 splines, 4,292 points) and routes (FlightTour 443 points, walks 68 and 90) came from scripts. Points are

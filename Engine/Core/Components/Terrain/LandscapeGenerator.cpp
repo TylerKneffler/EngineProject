@@ -40,16 +40,6 @@ constexpr float Scale = 16.f;        // stored units per metre
 constexpr double MaxHeight = 2040.0;
 constexpr uint64_t ArchiveMagic = 0x31544748524E5254ull;
 
-// Features placed in metres around the start (build_landscape_demo.py).
-constexpr double StartX = 0.0, StartZ = 40.0;
-struct Lake { double x, z, radius; };
-constexpr std::array<Lake, 5> Lakes{{{180.0, 560.0, 430.0}, {-1500.0, -700.0, 560.0},
-    {1350.0, -1300.0, 520.0}, {1500.0, 900.0, 380.0}, {-700.0, 1650.0, 300.0}}};
-constexpr double HillHeight = 150.0, HillClear0 = 260.0, HillClear1 = 620.0,
-    HillReach0 = 1900.0, HillReach1 = 2900.0;
-constexpr double EscarpCentreX = -150.0, EscarpCentreZ = -660.0, EscarpFacingX = 0.0, EscarpFacingZ = 1.0,
-    EscarpHeight = 80.0, EscarpHalfLength = 430.0, EscarpBack = 650.0;
-
 double SmoothStep(double a, double b, double x)
 {
     const double t = std::clamp((x - a) / (b - a), 0.0, 1.0);
@@ -153,7 +143,7 @@ struct Shapes
     {
         const double wx = x + (noise.Fbm(x, z, 9000.0, 7, 2) - 0.5) * 2400.0;
         const double wz = z + (noise.Fbm(x, z, 9000.0, 19, 2) - 0.5) * 2400.0;
-        const double distance = std::hypot(x - StartX, (z - StartZ) * 0.85);
+        const double distance = std::hypot(x - settings.startX, (z - settings.startZ) * 0.85);
         const double rim = 2700.0 + (noise.Fbm(x, z, 2600.0, 41, 3) - 0.5) * 2400.0;
         const double openLand = SmoothStep(rim - 700.0, rim + 1800.0, distance);
         const double ranges = SmoothStep(0.40, 0.66, noise.Fbm(wx, wz, 9000.0, 101, 3));
@@ -169,21 +159,28 @@ struct Shapes
 
     double LowlandHills(double x, double z) const
     {
-        const double distance = std::hypot(x - StartX, z - StartZ);
-        double region = (1.0 - SmoothStep(HillReach0, HillReach1, distance)) *
-            SmoothStep(HillClear0, HillClear1, distance);
+        const double distance = std::hypot(x - settings.startX, z - settings.startZ);
+        double region = (1.0 - SmoothStep(settings.hillReachInner, settings.hillReachOuter, distance)) *
+            SmoothStep(settings.hillClearInner, settings.hillClearOuter, distance);
         if (region <= 0.0) return 0.0;
-        for (const auto& lake : Lakes)
+        for (const auto& lake : settings.lakeBasins)
             region *= SmoothStep(lake.radius * 1.05, lake.radius * 1.05 + 450.0,
                 std::hypot(x - lake.x, z - lake.z));
         if (region <= 0.0) return 0.0;
         const double shape = SmoothStep(0.40, 0.72, noise.Fbm(x, z, 1500.0, 601, 2));
         const double relief = 0.75 + 0.5 * noise.Fbm(x, z, 420.0, 613, 3);
-        return HillHeight * region * shape * relief;
+        return settings.hillHeight * region * shape * relief;
     }
 
     double Escarpment(double x, double z) const
     {
+        const double EscarpCentreX = settings.escarpmentX, EscarpCentreZ = settings.escarpmentZ;
+        const double EscarpHeight = settings.escarpmentHeight, EscarpHalfLength = settings.escarpmentHalfLength,
+            EscarpBack = settings.escarpmentBack;
+        // The facing normalized ((0, 1) stays exact); none: +Z.
+        const double facingLength = std::hypot(settings.escarpmentFacingX, settings.escarpmentFacingZ);
+        const double EscarpFacingX = facingLength > 0.0 ? settings.escarpmentFacingX / facingLength : 0.0;
+        const double EscarpFacingZ = facingLength > 0.0 ? settings.escarpmentFacingZ / facingLength : 1.0;
         const double u = -(x - EscarpCentreX) * EscarpFacingZ + (z - EscarpCentreZ) * EscarpFacingX;
         const double v = -((x - EscarpCentreX) * EscarpFacingX + (z - EscarpCentreZ) * EscarpFacingZ);
         if (!(v > -160.0 && v < EscarpBack && std::abs(u) < EscarpHalfLength)) return 0.0;
@@ -202,7 +199,7 @@ struct Shapes
     double Carve(double height, double x, double z) const
     {
         const double water = settings.waterLevel;
-        const double lowland = Bump(x, z, StartX, StartZ, 900.0);
+        const double lowland = Bump(x, z, settings.startX, settings.startZ, settings.lowlandRadius);
         if (lowland > 0.0)
         {
             const double rolling = (noise.Fbm(x, z, 900.0, 3) - 0.5) * 2.0 * 24.0;
@@ -214,18 +211,20 @@ struct Shapes
         if (settings.hills) height += LowlandHills(x, z);
         if (settings.escarpment) height += Escarpment(x, z);
         if (settings.lakes)
-            for (size_t index = 0; index < Lakes.size(); ++index)
+            for (size_t index = 0; index < settings.lakeBasins.size(); ++index)
             {
-                const auto& lake = Lakes[index];
+                const auto& lake = settings.lakeBasins[index];
                 if (std::hypot(x - lake.x, z - lake.z) > lake.radius * 2.2) continue;
-                const double wx = x + (noise.Fbm(x, z, 420.0, 401 + int64_t(index) * 7, 3) - 0.5) * 2.0 * lake.radius * 0.55;
-                const double wz = z + (noise.Fbm(x, z, 420.0, 433 + int64_t(index) * 7, 3) - 0.5) * 2.0 * lake.radius * 0.55;
+                const double wx = x + (noise.Fbm(x, z, 420.0, 401 + int64_t(index) * 7, 3) - 0.5) * 2.0 * lake.radius * lake.shoreline;
+                const double wz = z + (noise.Fbm(x, z, 420.0, 433 + int64_t(index) * 7, 3) - 0.5) * 2.0 * lake.radius * lake.shoreline;
                 const double d = std::hypot(wx - lake.x, (wz - lake.z) * 1.25) / lake.radius;
                 const double basin = 1.0 - SmoothStep(0.45, 1.0, d);
-                const double floor = water - 3.0 - 13.0 * (1.0 - SmoothStep(0.0, 0.7, d));
+                // A 3 m shelf and a 13 m bowl at the default depth of 16
+                // (the fractions are exact in binary, so the default is too).
+                const double floor = water - lake.depth * 0.1875 - lake.depth * 0.8125 * (1.0 - SmoothStep(0.0, 0.7, d));
                 height = height * (1.0 - basin) + std::min(height, floor) * basin;
             }
-        const double pad = Bump(x, z, StartX, StartZ, 45.0);
+        const double pad = Bump(x, z, settings.startX, settings.startZ, settings.startPadRadius);
         return height * (1.0 - pad) + std::max(height, water + 7.0) * pad;
     }
 };
@@ -409,6 +408,124 @@ bool Replace(const std::string& from, const std::string& to)
     fs::remove(from, error);
     return true;
 }
+}
+
+std::vector<LandscapeLake> LandscapeGeneratorSettings::DefaultLakes()
+{
+    // The demo map's lakes (build_landscape_demo.py).
+    const double places[5][3] = {{180.0, 560.0, 430.0}, {-1500.0, -700.0, 560.0},
+        {1350.0, -1300.0, 520.0}, {1500.0, 900.0, 380.0}, {-700.0, 1650.0, 300.0}};
+    std::vector<LandscapeLake> lakes;
+    for (const auto& place : places)
+    {
+        LandscapeLake lake;
+        lake.x = place[0];
+        lake.z = place[1];
+        lake.radius = place[2];
+        lakes.push_back(lake);
+    }
+    return lakes;
+}
+
+bool operator==(const LandscapeLake& a, const LandscapeLake& b)
+{
+    return a.x == b.x && a.z == b.z && a.radius == b.radius && a.depth == b.depth && a.shoreline == b.shoreline;
+}
+
+bool operator==(const LandscapeGeneratorSettings& a, const LandscapeGeneratorSettings& b)
+{
+    return a.halfExtentCells == b.halfExtentCells && a.fineHalfExtentCells == b.fineHalfExtentCells &&
+        a.seed == b.seed && a.relief == b.relief && a.erosion == b.erosion && a.waterLevel == b.waterLevel &&
+        a.lakes == b.lakes && a.hills == b.hills && a.escarpment == b.escarpment &&
+        a.startX == b.startX && a.startZ == b.startZ && a.lowlandRadius == b.lowlandRadius &&
+        a.startPadRadius == b.startPadRadius && a.hillHeight == b.hillHeight &&
+        a.hillClearInner == b.hillClearInner && a.hillClearOuter == b.hillClearOuter &&
+        a.hillReachInner == b.hillReachInner && a.hillReachOuter == b.hillReachOuter &&
+        a.escarpmentX == b.escarpmentX && a.escarpmentZ == b.escarpmentZ &&
+        a.escarpmentFacingX == b.escarpmentFacingX && a.escarpmentFacingZ == b.escarpmentFacingZ &&
+        a.escarpmentHeight == b.escarpmentHeight && a.escarpmentHalfLength == b.escarpmentHalfLength &&
+        a.escarpmentBack == b.escarpmentBack && a.lakeBasins == b.lakeBasins;
+}
+
+namespace
+{
+using Engine::Serialization::JsonValue;
+
+// The scalar fields by key, for writing and reading alike.
+template <typename Settings, typename Visit>
+void VisitScalars(Settings& s, const Visit& visit)
+{
+    visit("halfExtentCells", s.halfExtentCells);
+    visit("fineHalfExtentCells", s.fineHalfExtentCells);
+    visit("seed", s.seed);
+    visit("relief", s.relief);
+    visit("erosion", s.erosion);
+    visit("waterLevel", s.waterLevel);
+    visit("lakes", s.lakes);
+    visit("hills", s.hills);
+    visit("escarpment", s.escarpment);
+    visit("startX", s.startX);
+    visit("startZ", s.startZ);
+    visit("lowlandRadius", s.lowlandRadius);
+    visit("startPadRadius", s.startPadRadius);
+    visit("hillHeight", s.hillHeight);
+    visit("hillClearInner", s.hillClearInner);
+    visit("hillClearOuter", s.hillClearOuter);
+    visit("hillReachInner", s.hillReachInner);
+    visit("hillReachOuter", s.hillReachOuter);
+    visit("escarpmentX", s.escarpmentX);
+    visit("escarpmentZ", s.escarpmentZ);
+    visit("escarpmentFacingX", s.escarpmentFacingX);
+    visit("escarpmentFacingZ", s.escarpmentFacingZ);
+    visit("escarpmentHeight", s.escarpmentHeight);
+    visit("escarpmentHalfLength", s.escarpmentHalfLength);
+    visit("escarpmentBack", s.escarpmentBack);
+}
+
+void Read(const JsonValue& value, const char* key, int& out) { if (value[key].IsNumber()) out = value[key].AsInt(); }
+void Read(const JsonValue& value, const char* key, float& out) { if (value[key].IsNumber()) out = value[key].AsFloat(); }
+void Read(const JsonValue& value, const char* key, double& out) { if (value[key].IsNumber()) out = value[key].AsDouble(); }
+void Read(const JsonValue& value, const char* key, bool& out) { if (value[key].IsBool()) out = value[key].AsBool(); }
+JsonValue Write(int value) { return JsonValue(value); }
+JsonValue Write(float value) { return JsonValue(value); }
+JsonValue Write(double value) { return JsonValue(value); }
+JsonValue Write(bool value) { return JsonValue(value); }
+}
+
+Engine::Serialization::JsonValue SerializeLandscapeGeneratorSettings(const LandscapeGeneratorSettings& settings)
+{
+    JsonValue out = JsonValue::MakeObject();
+    VisitScalars(settings, [&](const char* key, const auto& value) { out.Set(key, Write(value)); });
+    JsonValue lakes = JsonValue::MakeArray();
+    for (const auto& lake : settings.lakeBasins)
+        lakes.Push(JsonValue::MakeObject().Set("x", JsonValue(lake.x)).Set("z", JsonValue(lake.z))
+            .Set("radius", JsonValue(lake.radius)).Set("depth", JsonValue(lake.depth))
+            .Set("shoreline", JsonValue(lake.shoreline)));
+    out.Set("lakeBasins", std::move(lakes));
+    return out;
+}
+
+LandscapeGeneratorSettings DeserializeLandscapeGeneratorSettings(const Engine::Serialization::JsonValue& value)
+{
+    LandscapeGeneratorSettings settings;
+    if (!value.IsObject()) return settings;
+    VisitScalars(settings, [&](const char* key, auto& field) { Read(value, key, field); });
+    if (value["lakeBasins"].IsArray())
+    {
+        settings.lakeBasins.clear();
+        for (size_t i = 0; i < value["lakeBasins"].ArraySize(); ++i)
+        {
+            const auto& entry = value["lakeBasins"].ArrayAt(i);
+            LandscapeLake lake;
+            Read(entry, "x", lake.x);
+            Read(entry, "z", lake.z);
+            Read(entry, "radius", lake.radius);
+            Read(entry, "depth", lake.depth);
+            Read(entry, "shoreline", lake.shoreline);
+            settings.lakeBasins.push_back(lake);
+        }
+    }
+    return settings;
 }
 
 bool GenerateLandscape(const LandscapeGeneratorSettings& settings, const LandscapeGeneratorPaths& paths,
