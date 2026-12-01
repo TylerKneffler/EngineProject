@@ -53,9 +53,8 @@ and lets the far rings stay coarse.
   exact for boxes; other meshes' normals lean slightly under an uneven stretch (instances transform normals
   by the placement matrix in Object.hlsl; a cofactor transform would fix it). Regression test:
   `.local/tests/PlacementStretchTests.cpp` (25 checks).
-- Streaming (stage 4, 2026-11-30): 71,774 boxes stream with the TerrainManager's cells from its object
-  archive; 4,478 (buildings over 60 m and the few beyond the terrain's cells) stay in an always-loaded scene
-  layer. Object archive version 4 stores exact positions and yaws for stretched or `exact` layers (version 3
+- Streaming (stage 4, 2026-11-30): 71,997 boxes stream with the TerrainManager's cells from its object
+  archive; 4,255 (buildings over 60 m) stay in an always-loaded scene layer. Object archive version 4 stores exact positions and yaws for stretched or `exact` layers (version 3
   quantized to 2 mm, 1/16 m and 1.4 degrees). Scene parse and deserialize (no graphics) 1.2 s before and
   after: the 1.9 s scene start was batch preparation, not measured without an engine run.
 - Collision (done 2026-11-30): the box prefabs carry a box collider and a static body. The Buildings layer
@@ -114,8 +113,9 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   takes over the view on Play at 12 m/s; `GameBackendCapture --route "Midtown loop"` drives it.
 - [x] **2. Ground (2026-11-30):** `tools/city_ground.py` (run before `build_city_blockout.py`).
   - Frame: the world is turned 28.9 deg so +z runs up the avenues and +x across them (user's choice over growing
-    the map); everything goes through `city_ground.local()`. Terrain: 128 m cells (32 x 4 m), cells -89..89 on
-    both axes (22.9 km square), heights in NAVD88 m (the DEM's and the footprints' datum), water plane at 0.
+    the map); everything goes through `city_ground.local()`. Terrain: 128 m cells (32 x 4 m), cells -98..98 on
+    both axes (25.2 km square; -89..89 at first missed Governors and Liberty Islands and Inwood, which run
+    to cells -95 and 91), heights in NAVD88 m (the DEM's and the footprints' datum), water plane at 0.
   - Heights from the USGS 3DEP ImageServer (public domain; user's choice over the NYC 1 ft LiDAR DEM): 4 m over
     the island band (|x| <= 4.8 km: the island, both rivers, the facing shores), 16 m over the rest; 113 MB
     cached in `.local/city/dem2`. Tiles are sampled by the extent the service returns (it widens a requested one
@@ -123,7 +123,7 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     edges step more than the terrain does (now 0.09 against 0.06 m median).
   - River bed: low ground joined to the map edge is water; the bed drops 3 m at the shore and deepens 0.12 m per
     m to 15 m (the DEM has no bathymetry). Water 16.4% of the map; land up to 121 m.
-  - Writes `City/Manhattan/Terrain/world.heights` (version 3, full resolution everywhere: 75 MiB) and
+  - Writes `City/Manhattan/Terrain/world.heights` (version 3, full resolution everywhere: 91 MiB) and
     `world.paint` (gravel ground, sand river bed: 2 MiB), both in Git LFS. The scene's flat island mesh is
     replaced by a TerrainManager ("Manhattan terrain", the landscape's settings without its object layers).
   - Buildings stand on the lowest ground along their footprint (0.3 m below it), roofs at the surveyed ground
@@ -196,8 +196,8 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     `Terrain/world.objects` (2.5 MiB, Git LFS), colliders streamed as before (template: 128 m squares,
     radius 1); far blocks draw the boxes beyond the loaded cells out to `farObjectRadius` 48 (6.1 km),
     through a per-asset cull distance now saved in a layer's objectLods ("Hide beyond a distance" in the
-    inspector). "Skyline buildings" (scene layer, 4,478 boxes, 30 km) keeps the tall ones and the buildings
-    beyond the terrain's cells (Battery Park, Inwood: the terrain's cells -89..89 do not reach them). Far
+    inspector). "Skyline buildings" (scene layer, 4,255 boxes, 30 km) keeps the buildings over 60 m (it also
+    held 223 boxes beyond the terrain's cells until the map grew to cells -98..98). Far
     blocks no longer make prefab colliders. Scene file 8.3 MiB to 0.65 MiB.
   - Test: `.local/tests/CityBuildingsTests.cpp` (archive v4 round trip, cull distance, archive plus skyline
     layer identical to the single layer, layer template and colliders, records lookups and overrides through
