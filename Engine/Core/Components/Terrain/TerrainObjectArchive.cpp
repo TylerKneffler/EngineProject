@@ -16,7 +16,10 @@ namespace
 constexpr uint64_t Magic = 0x414a424f524e5254ull; // TRNROBJA
 // 3 (2026-11-30): after each layer's columns, u8 stretched and, when 1, the
 // per-axis stretch as three f32 columns (x, y, z). Version 2 files still load.
-constexpr uint32_t Version = 3;
+// 4 (2026-11-30): that byte holds flags, 1 stretch, 2 exact columns (f32 x,
+// y, z, yaw) after the stretch ones. Version 3 files still load.
+constexpr uint32_t Version = 4;
+constexpr uint8_t StretchFlag = 1, ExactFlag = 2;
 constexpr size_t RecordBytes = 12;   // a placement over all columns
 
 template<class T> void Put(std::vector<uint8_t>& out, const T& value)
@@ -81,7 +84,11 @@ bool TerrainObjectArchive::Write(const std::string& path, const Header& header,
                 if (found == layerIndex.end() || layer.placements.empty()) continue;
                 Put(raw, found->second);
                 Put(raw, uint32_t(layer.placements.size()));
-                struct Record { uint16_t asset, x, z; int16_t y; int8_t nx, nz; uint8_t yaw, scale; glm::vec3 stretch; };
+                struct Record
+                {
+                    uint16_t asset, x, z; int16_t y; int8_t nx, nz; uint8_t yaw, scale; glm::vec3 stretch;
+                    glm::vec3 position; float yawDegrees;
+                };
                 bool stretched = false;
                 std::vector<Record> records;
                 records.reserve(layer.placements.size());
@@ -108,7 +115,7 @@ bool TerrainObjectArchive::Write(const std::string& path, const Header& header,
                         int8_t(std::clamp(std::lround(n.z * 127.f), -127l, 127l)),
                         uint8_t(std::lround(yaw / 360.f * 256.f) & 255),
                         uint8_t(std::clamp(std::lround(placement.scale * 40.f), 1l, 255l)),
-                        placement.stretch});
+                        placement.stretch, placement.position, placement.yawDegrees});
                     stretched = stretched || placement.IsStretched();
                 }
                 std::stable_sort(records.begin(), records.end(), [](const Record& a, const Record& b) {
@@ -123,10 +130,17 @@ bool TerrainObjectArchive::Write(const std::string& path, const Header& header,
                 for (const auto& r : records) Put(raw, r.nz);
                 for (const auto& r : records) Put(raw, r.yaw);
                 for (const auto& r : records) Put(raw, r.scale);
-                Put(raw, uint8_t(stretched ? 1 : 0));
+                const bool exact = layer.exact || stretched;
+                Put(raw, uint8_t((stretched ? StretchFlag : 0) | (exact ? ExactFlag : 0)));
                 if (stretched)
                     for (int axis = 0; axis < 3; ++axis)
                         for (const auto& r : records) Put(raw, r.stretch[axis]);
+                if (exact)
+                {
+                    for (int axis = 0; axis < 3; ++axis)
+                        for (const auto& r : records) Put(raw, r.position[axis]);
+                    for (const auto& r : records) Put(raw, r.yawDegrees);
+                }
                 ++written;
             }
             if (written)
@@ -191,7 +205,7 @@ std::shared_ptr<const TerrainObjectArchive> TerrainObjectArchive::Open(const std
     uint32_t version = 0, layers = 0, assets = 0;
     int32_t extent = 0, cellsX = 0, cellsY = 0;
     auto& h = archive->m_header;
-    if (!ReadValue(in, magic) || magic != Magic || !ReadValue(in, version) || (version != 2 && version != Version) ||
+    if (!ReadValue(in, magic) || magic != Magic || !ReadValue(in, version) || version < 2 || version > Version ||
         !ReadValue(in, extent) || extent < 0 || extent > 4096 || !ReadValue(in, cellsX) || cellsX < 1 ||
         !ReadValue(in, cellsY) || cellsY < 1 || !ReadValue(in, h.cellWidth) || !(h.cellWidth > 0.f) ||
         !ReadValue(in, h.cellDepth) || !(h.cellDepth > 0.f) || !ReadValue(in, layers) || layers > 4096)
@@ -291,9 +305,10 @@ bool TerrainObjectArchive::ReadCell(Cell cell, std::vector<Layer>& layers) const
         at += n * RecordBytes;
         if (m_version >= 3)
         {
-            uint8_t stretched = 0;
-            if (!Take(raw, at, stretched) || stretched > 1) return false;
-            if (stretched)
+            uint8_t flags = 0;
+            if (!Take(raw, at, flags) || flags > (m_version >= 4 ? (StretchFlag | ExactFlag) : StretchFlag))
+                return false;
+            if (flags & StretchFlag)
             {
                 if (at + n * 3 * sizeof(float) > raw.size()) return false;
                 for (int axis = 0; axis < 3; ++axis)
@@ -305,6 +320,26 @@ bool TerrainObjectArchive::ReadCell(Cell cell, std::vector<Layer>& layers) const
                         layer.placements[i].stretch[axis] = std::max(0.f, value);
                     }
                 at += n * 3 * sizeof(float);
+            }
+            if (flags & ExactFlag)
+            {
+                if (at + n * 4 * sizeof(float) > raw.size()) return false;
+                const auto column = [&](size_t index, size_t row) {
+                    float value = 0.f;
+                    std::memcpy(&value, raw.data() + at + (index * n + row) * sizeof(float), sizeof(float));
+                    return value;
+                };
+                for (size_t row = 0; row < n; ++row)
+                {
+                    const glm::vec3 position{column(0, row), column(1, row), column(2, row)};
+                    const float yaw = column(3, row);
+                    if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z) ||
+                        !std::isfinite(yaw)) return false;
+                    layer.placements[row].position = position;
+                    layer.placements[row].yawDegrees = yaw;
+                }
+                at += n * 4 * sizeof(float);
+                layer.exact = true;
             }
         }
         layers.push_back(std::move(layer));
