@@ -472,6 +472,117 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
     const auto slot = [&](int i, int j, int k)
     { return (static_cast<size_t>(j + 1) * span.z + (k + 1)) * span.x + (i + 1); };
     std::vector<uint32_t> cellVertex(static_cast<size_t>(span.x) * span.y * span.z, UINT32_MAX);
+
+    // Shell only (SurfaceNetsSeams::shellOnly): cells in tiles of TileCells^3
+    // (from cell -1) are skipped where every sample their reads can reach lies
+    // in bricks of BrickSamples^3 samples that are all rock or all air.
+    constexpr int BrickSamples = 4, TileCells = 4;
+    bool shell = seams.shellOnly;
+    if (shell && seams.cellSamples.x > 0 && seams.cellSamples.y > 0)
+        for (size_t n = 0; n < seams.cellVolumes.size(); ++n)
+            if (n != 4 && seams.cellVolumes[n]) shell = false;
+    const glm::ivec3 tiles = (span + TileCells - 1) / TileCells;
+    std::vector<uint8_t> quiet;
+    if (shell)
+    {
+        // Bricks: 1 all rock (> 0), 2 all air, 3 both.
+        const glm::ivec3 bricks = (size + BrickSamples - 1) / BrickSamples;
+        std::vector<uint8_t> brick(size_t(bricks.x) * bricks.y * bricks.z, 0);
+        const int c = volume.chunkSamples;
+        const bool aligned = c % BrickSamples == 0;
+        for (int by = 0; by < bricks.y; ++by)
+            for (int bz = 0; bz < bricks.z; ++bz)
+                for (int bx = 0; bx < bricks.x; ++bx)
+                {
+                    const glm::ivec3 s0 = glm::ivec3(bx, by, bz) * BrickSamples;
+                    const glm::ivec3 s1 = glm::min(s0 + BrickSamples, size);
+                    uint8_t kind = 0;
+                    if (aligned)
+                    {
+                        // The brick lies in one storage chunk.
+                        const auto& chunk = volume.chunks[(size_t(s0.y / c) * volume.chunksZ + s0.z / c) *
+                            volume.chunksX + s0.x / c];
+                        if (chunk.samples.empty()) kind = chunk.uniform > 0 ? 1 : 2;
+                        else
+                            for (int y = s0.y; y < s1.y && kind != 3; ++y)
+                                for (int z = s0.z; z < s1.z; ++z)
+                                {
+                                    const int16_t* row = chunk.samples.data() +
+                                        (size_t(y % c) * c + z % c) * c;
+                                    for (int x = s0.x; x < s1.x; ++x) kind |= row[x % c] > 0 ? 1 : 2;
+                                }
+                    }
+                    else
+                        for (int y = s0.y; y < s1.y; ++y)
+                            for (int z = s0.z; z < s1.z; ++z)
+                                for (int x = s0.x; x < s1.x; ++x) kind |= volume.At(x, y, z) > 0.f ? 1 : 2;
+                    brick[(size_t(by) * bricks.z + bz) * bricks.x + bx] = kind;
+                }
+        int coarsestAround = stride;
+        for (size_t n = 0; n < seams.strides.size(); ++n)
+            if (n != 13) coarsestAround = std::max(coarsestAround, seams.strides[n]);
+        quiet.assign(size_t(tiles.x) * tiles.y * tiles.z, 0);
+        for (int ty = 0; ty < tiles.y; ++ty)
+            for (int tz = 0; tz < tiles.z; ++tz)
+                for (int tx = 0; tx < tiles.x; ++tx)
+                {
+                    // The tile's cells (inclusive) and the samples their
+                    // corners read.
+                    const glm::ivec3 lo = glm::ivec3(tx, ty, tz) * TileCells - 1;
+                    const glm::ivec3 hi = glm::min(lo + TileCells - 1, cells);
+                    glm::ivec3 sampleLow = first + lo * stride, sampleHigh = first + hi * stride + stride;
+                    // Inside the block, away from its faces, a cell reads its
+                    // own corners and nothing else. Near a face toward a
+                    // coarser block n it may join that block's cell (n wide)
+                    // and interpolate the coarsest lattice touching a point
+                    // (c): 2c + stride around it covers both.
+                    const bool inner = glm::all(glm::greaterThanEqual(lo, glm::ivec3(1))) &&
+                        glm::all(glm::lessThanEqual(hi, cells - 2));
+                    if (!inner)
+                    {
+                        const int wide = 2 * coarsestAround + stride;
+                        int coarsest = stride;
+                        for (int oy = -1; oy <= 1; ++oy)
+                            for (int oz = -1; oz <= 1; ++oz)
+                                for (int ox = -1; ox <= 1; ++ox)
+                                {
+                                    const glm::ivec3 o(ox, oy, oz);
+                                    const glm::ivec3 blockLow = first + o * blockSize;
+                                    const glm::ivec3 blockHigh = blockLow + blockSize;
+                                    if (glm::any(glm::lessThan(blockHigh, sampleLow - wide)) ||
+                                        glm::any(glm::greaterThan(blockLow, sampleHigh + wide))) continue;
+                                    coarsest = std::max(coarsest, neighbour(o));
+                                }
+                        if (coarsest > stride)
+                        {
+                            const int margin = 2 * coarsest + stride;
+                            sampleLow -= margin;
+                            sampleHigh += margin;
+                        }
+                    }
+                    // Wholly off the grid: no cell there has a vertex or an edge.
+                    uint8_t& tileQuiet = quiet[(size_t(ty) * tiles.z + tz) * tiles.x + tx];
+                    if (glm::any(glm::lessThan(sampleHigh, glm::ivec3(0))) ||
+                        glm::any(glm::greaterThanEqual(sampleLow, size)))
+                    {
+                        tileQuiet = 1;
+                        continue;
+                    }
+                    // Reads past the grid are clamped onto its edge samples.
+                    const glm::ivec3 b0 = glm::clamp(sampleLow, glm::ivec3(0), size - 1) / BrickSamples;
+                    const glm::ivec3 b1 = glm::clamp(sampleHigh, glm::ivec3(0), size - 1) / BrickSamples;
+                    uint8_t kind = 0;
+                    for (int y = b0.y; y <= b1.y && kind != 3; ++y)
+                        for (int z = b0.z; z <= b1.z && kind != 3; ++z)
+                            for (int x = b0.x; x <= b1.x; ++x)
+                                kind |= brick[(size_t(y) * bricks.z + z) * bricks.x + x];
+                    tileQuiet = kind == 1 || kind == 2;
+                }
+    }
+    const auto skipped = [&](int i, int j, int k) {
+        return shell && quiet[(size_t((j + 1) / TileCells) * tiles.z + (k + 1) / TileCells) * tiles.x +
+            (i + 1) / TileCells];
+    };
     // A coarser neighbour's cells, by their low corner (and the faces they
     // were clipped to), shared by every one of this block's cells inside them.
     std::map<std::tuple<int, int, int>, uint32_t> coarse;
@@ -551,7 +662,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             {
                 const glm::ivec3 o = offsetOf(i, j, k);
                 const glm::ivec3 g = global(i, j, k);
-                if (g.y > seams.bandHigh || g.y + stride < seams.bandLow) continue;
+                if (g.y > seams.bandHigh || g.y + stride < seams.bandLow || skipped(i, j, k)) continue;
                 // A cell in a missing block (past the draw distance, or a cell
                 // that is not a volume) has no vertex: the sheet ends on the
                 // face toward it (snapped, below).
@@ -654,7 +765,7 @@ void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first, const
             for (int i = 0; i <= cells.x; ++i)
             {
                 const glm::ivec3 g = global(i, j, k);
-                if (!inside(g) || g.y > seams.bandHigh || g.y + stride < seams.bandLow) continue;
+                if (skipped(i, j, k) || !inside(g) || g.y > seams.bandHigh || g.y + stride < seams.bandLow) continue;
                 const bool here = cached(g) > 0.f;
                 const auto crosses = [&](const glm::ivec3& step)
                 {

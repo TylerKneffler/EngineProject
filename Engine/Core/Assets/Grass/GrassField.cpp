@@ -142,6 +142,7 @@ GrassField::GrassField()
     RegisterField("allowProceduralGeneration", allowProceduralGeneration, "Tiles");
     RegisterField("proceduralLayerMask", proceduralLayerMask, "Tiles");
     RegisterField("foliageLayer", foliageLayer, "Tiles");
+    RegisterField("growOnStamps", growOnStamps, "Tiles");
     RegisterField("retainDormantTiles", retainDormantTiles, "Tiles");
     RegisterField("accentMeshes", accentMeshes, "Accents");
     RegisterField("accentPatchesPerSquareMeter", accentPatchesPerSquareMeter, "Accents");
@@ -726,6 +727,9 @@ uint64_t GrassField::ComputeGenerationSignature() const
         // when either changes.
         const uint64_t trails = TrailSignature();
         HashBytes(hash, &trails, sizeof(trails));
+        // And off stitched stamps.
+        const uint64_t stamps = growOnStamps ? 0 : StampSignature();
+        HashBytes(hash, &stamps, sizeof(stamps));
         const uint64_t foliage = FoliageRevision();
         HashBytes(hash, &foliage, sizeof(foliage));
         HashBytes(hash, foliageLayer.data(), foliageLayer.size());
@@ -740,6 +744,20 @@ uint64_t GrassField::FoliageRevision() const
     if (!manager) return 0;
     const auto cell = manager->CellOf(*m_cachedTerrain);
     return cell ? manager->GetFoliageRevision(*cell) : 0;
+}
+
+std::shared_ptr<const Engine::Components::TerrainStampFootprints> GrassField::StampFootprints() const
+{
+    const auto* manager = m_cachedTerrain && m_cachedTerrain->Owner
+        ? m_cachedTerrain->Owner->GetComponentInParent<Engine::Components::TerrainManager>() : nullptr;
+    const auto cell = manager ? manager->CellOf(*m_cachedTerrain) : std::nullopt;
+    return cell ? manager->GetStampFootprints(*cell) : nullptr;
+}
+
+uint64_t GrassField::StampSignature() const
+{
+    const auto stamps = StampFootprints();
+    return stamps ? stamps->Signature() : 0;
 }
 
 uint64_t GrassField::TrailSignature() const
@@ -865,6 +883,9 @@ void GrassField::GenerateTile(Tile tile, std::vector<Placement>& out)
         static_cast<int>(std::lround(origin.z)));
     auto paths = manager ? manager->GetTrails() : nullptr;
     if (paths && paths->Empty()) paths = nullptr;
+    // Stitched stamps (roads, slabs): nothing grows under them unless asked.
+    auto stamps = growOnStamps ? nullptr : StampFootprints();
+    if (stamps && stamps->Empty()) stamps = nullptr;
 
     // Painted density (3D) over the baseline.
     std::shared_ptr<const TerrainFoliageCell> foliage;
@@ -1063,6 +1084,7 @@ void GrassField::GenerateTile(Tile tile, std::vector<Placement>& out)
                             HashRandom random{HashKey(key, hit.key, axis, group, 7u)};
                             if (random.Next() >= density(p, hit.normal)) continue;
                             if (paths && paths->Share(worldX + p.x, worldZ + p.z) > .45f) continue;
+                            if (stamps && stamps->Covers(origin + p)) continue;
                             Placement placement;
                             placement.position = p;
                             placement.normal = hit.normal;
@@ -1847,7 +1869,8 @@ void GrassField::SyncGpuBlades()
     RefreshField();
     // Blades thin along the trails (below): a trail change repaints them.
     const uint64_t revision = terrain.GetConfigurationRevision() ^ (m_field ? m_fieldRevision << 40 : 0) ^
-        TrailSignature() ^ (FoliageRevision() * 0x9e3779b97f4a7c15ull);
+        TrailSignature() ^ (FoliageRevision() * 0x9e3779b97f4a7c15ull) ^
+        (growOnStamps ? 0 : StampSignature() * 0xc2b2ae3d27d4eb4full);
     if (m_bladeTerrain != &terrain || m_bladeTerrainRevision != revision)
     {
         const int samplesX = terrain.cellsX + 1, samplesZ = terrain.cellsY + 1;
@@ -1892,6 +1915,8 @@ void GrassField::SyncGpuBlades()
             const auto* painted = foliage ? foliage->Find(FoliageLayerName()) : nullptr;
             auto paths = manager ? manager->GetTrails() : nullptr;
             if (paths && paths->Empty()) paths = nullptr;
+            auto stamps = growOnStamps ? nullptr : StampFootprints();
+            if (stamps && stamps->Empty()) stamps = nullptr;
             const glm::vec3 origin(terrain.Owner->transform.GetWorldMatrix()[3]);
             // The cell corner in the manager space (trails are in it).
             const glm::vec3 corner = manager && manager->Owner
@@ -1922,6 +1947,8 @@ void GrassField::SyncGpuBlades()
                     }
                     // Trails are not in the paint: the blades keep off them.
                     if (paths) value *= 1.f - std::min(1.f, paths->Share(corner.x + x, corner.z + z) / .9f);
+                    // Nor under stitched stamps.
+                    if (stamps && stamps->Covers(corner + glm::vec3(x, bilinear(heights, x, z), z))) value = 0.f;
                     paint[static_cast<size_t>(row) * paintSamples + col] = value;
                 }
             blades->SetCell(this, origin, samplesX, terrain.cellWidth, std::move(heights),

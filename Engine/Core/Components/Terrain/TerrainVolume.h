@@ -127,6 +127,16 @@ struct SurfaceNetsSeams
     // detail chunks are uniform there): cells and edges wholly outside are
     // skipped. Defaults: no band.
     int bandLow = INT_MIN, bandHigh = INT_MAX;
+    // Visit only the shell around the surface (detail chunks, todo.md 10b:
+    // a 4x chunk is ~2 million fine cells, nearly all far from it): the
+    // volume's samples are sorted into small bricks (all rock, all air,
+    // mixed) and every group of cells whose reads (its corners; at a face
+    // toward a coarser block, the coarser lattice it interpolates and the
+    // coarser cells it joins) lie in bricks of one kind is skipped. Such
+    // cells have no vertex and no sign-changing edge, so the mesh is the
+    // same as the full walk's, bit for bit. Ignored where samples come from
+    // neighbouring cells' volumes (cellVolumes).
+    bool shellOnly = false;
 };
 void MeshSurfaceNets(const TerrainVolume& volume, const glm::ivec3& first,
     const glm::ivec3& cells, int stride, const SurfaceNetsSeams& seams,

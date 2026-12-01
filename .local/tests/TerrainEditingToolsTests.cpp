@@ -22,6 +22,7 @@
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
+#include "Core/Components/Terrain/TerrainMeshStamp.h"
 #include "Core/Components/Terrain/TerrainFoliageBrush.h"
 #include "Grass/GrassField.h"
 #include "Core/Rendering/DetailBudget.h"
@@ -2459,6 +2460,179 @@ void TestFoliage()
     std::filesystem::remove_all(folder, error);
 }
 
+// Grass and placements keep off merged mesh stamps (todo.md City 10c step 6;
+// TerrainStampFootprints): the footprint is the stamp's border seen from
+// above (its band stays open ground), placements already under a new stamp
+// go, a Place brush and a GrassField leave it bare, and each grows there again
+// when set to (BrushPlacement::onStamps, GrassField::growOnStamps).
+void TestStampsKeepPlantsOff()
+{
+    using Engine::Components::TerrainVolumeEdit;
+    namespace B = Engine::Brushes;
+    const auto folder = std::filesystem::temp_directory_path() / "engine_stamp_plants_test";
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::create_directories(folder, error);
+    Engine::Scene::Scene scene;
+    auto* manager = MakeHillManager(scene);
+    manager->cellDataDirectory = folder.string();
+    auto* cell = manager->GetLoadedCell(0, 0);
+    Require(cell != nullptr);
+    if (!cell) return;
+    const auto groundAt = [&](float x, float z) {
+        float h = 0.f;
+        Engine::Components::SampleTerrainSurface(cell->heights, 32, 32, 1.f, 1.f, x, z, h);
+        return h;
+    };
+    // Placements standing on the ground: one where the stamp goes, one in its
+    // band, one well away.
+    auto* objects = scene.AddObject("Objects");
+    scene.MoveObject(objects, cell->Owner, Engine::Scene::Scene::ObjectPlacement::AsChild);
+    auto* objectLayer = objects->AddComponent<TerrainObjectLayer>();
+    objectLayer->layerName = "Objects";
+    objectLayer->placements.push_back({0, "Assets/rock.prefab", {12.f, groundAt(12.f, 16.f), 16.f}});
+    objectLayer->placements.push_back({0, "Assets/rock.prefab", {12.f, groundAt(12.f, 19.5f), 19.5f}});
+    objectLayer->placements.push_back({0, "Assets/rock.prefab", {3.f, groundAt(3.f, 3.f), 3.f}});
+
+    // An open road piece, 8 x 6 m, its top 0.15 m up, skirt to -0.3 m (open
+    // below), unturned, with a 1 m band.
+    std::vector<glm::vec3> triangles;
+    {
+        const glm::vec3 top[4] = {{-4, .15f, -3}, {4, .15f, -3}, {4, .15f, 3}, {-4, .15f, 3}};
+        const auto quad = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d) {
+            triangles.insert(triangles.end(), {a, b, c, a, c, d}); };
+        quad(top[0], top[3], top[2], top[1]);
+        for (int i = 0; i < 4; ++i)
+        {
+            const glm::vec3 a = top[i], b = top[(i + 1) % 4];
+            quad(a, b, b - glm::vec3(0, .45f, 0), a - glm::vec3(0, .45f, 0));
+        }
+    }
+    std::vector<Engine::Components::Mesh::Vertex> roadVertices;
+    std::vector<uint32_t> roadIndices;
+    for (const auto& p : triangles)
+    {
+        Engine::Components::Mesh::Vertex v{};
+        v.pos[0] = p.x; v.pos[1] = p.y; v.pos[2] = p.z;
+        v.normal[1] = 1.f;
+        roadIndices.push_back(uint32_t(roadVertices.size()));
+        roadVertices.push_back(v);
+    }
+    const auto roadPath = (folder / "road.mesh").string();
+    Require(Engine::Components::Mesh::SaveNativeFile(roadPath, roadVertices, roadIndices));
+    TerrainVolumeEdit road;
+    road.shape = TerrainVolumeEdit::Shape::Mesh;
+    road.subtract = false;
+    road.meshPath = roadPath;
+    road.stitch = true;
+    Require(road.ResolveMesh());
+    road.band = 1.f;
+    road.blend = .05f;
+    road.a = {12.f, groundAt(12.f, 16.f), 16.f};
+    road.b = glm::vec3(1.f);
+    Require(road.stampShape && road.stampShape->open && road.Stitched() && !road.ChangesDensity());
+    if (!road.Stitched()) return;
+    Require(manager->AddVolumeEdit(road, true));
+
+    // The footprint: the border (8 x 6 m around (12, 16)), not the band, seen
+    // from this cell and from the neighbour it does not reach into alike.
+    const auto stamps = manager->GetStampFootprints({0, 0});
+    Require(stamps && !stamps->Empty() && stamps->Footprints().size() == 1);
+    if (!stamps || stamps->Empty()) return;
+    const auto covered = [&](float x, float z) { return stamps->Covers({x, groundAt(x, z), z}); };
+    Require(covered(12.f, 16.f) && covered(8.2f, 13.2f) && covered(15.8f, 18.8f));
+    Require(!covered(12.f, 19.5f) && !covered(7.5f, 16.f) && !covered(3.f, 3.f));
+    Require(!stamps->Covers({12.f, groundAt(12.f, 16.f) - 20.f, 16.f}));   // a cave far below
+    Require(stamps->Covers({12.f, groundAt(12.f, 19.5f), 19.5f}, 1.f));     // within a clearance
+    Require(manager->StampFootprintsAt(12.0, 16.0)->Signature() == stamps->Signature());
+    Require(manager->GetStampFootprints({1, 0})->Signature() == stamps->Signature());
+    Require(manager->GetStampFootprints({5, 5})->Empty());
+
+    // The placement under it went; the ones in the band and away stayed.
+    Require(objectLayer->placements.size() == 2);
+    for (const auto& placement : objectLayer->placements)
+        Require(!covered(placement.position.x, placement.position.z));
+
+    // A Place brush over the stamp leaves it bare; set to, it places there.
+    B::BrushPreset brush;
+    brush.terrain.placement.assets = {{"Assets/bush.prefab", 1.f, 1.f, 1.f}};
+    brush.terrain.placement.density = 2.f;
+    brush.terrain.placement.minSpacing = .4f;
+    Engine::Components::TerrainPlacementDab dab;
+    dab.center = {12.0, 0.0, 16.0};
+    dab.radius = 7.f;
+    dab.hardness = 1.f;
+    dab.layer = "Painted";
+    uint32_t random = 41u;
+    const auto paintedLayer = [&]() -> TerrainObjectLayer* {
+        for (auto* child : cell->Owner->Children)
+            if (auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr)
+                if (layer->layerName == "Painted") return layer;
+        return nullptr;
+    };
+    const auto countUnder = [&](const TerrainObjectLayer* layer) {
+        size_t under = 0;
+        if (layer)
+            for (const auto& p : layer->placements) under += covered(p.position.x, p.position.z) ? 1 : 0;
+        return under;
+    };
+    const int placed = Engine::Components::ApplyPlacementBrush(scene, manager, nullptr, brush, dab, random);
+    Require(placed > 40);
+    Require(paintedLayer() && countUnder(paintedLayer()) == 0);
+    // Some went into the band, right beside the border.
+    size_t inBand = 0;
+    if (auto* layer = paintedLayer())
+        for (const auto& p : layer->placements)
+            inBand += stamps->Covers({p.position.x, p.position.y, p.position.z}, 1.f) ? 1 : 0;
+    Require(inBand > 0);
+    // Overgrowth on purpose: the setting round-trips through a .brush.
+    brush.terrain.placement.onStamps = true;
+    const auto brushPath = folder / "Overgrowth.brush";
+    std::string brushError;
+    Require(B::SaveBrushPreset(brushPath, brush, brushError));
+    B::BrushPreset read;
+    Require(B::LoadBrushPreset(brushPath, read, brushError) && read.terrain.placement.onStamps);
+    brush.terrain.placement.onStamps = false;
+    Require(B::SaveBrushPreset(brushPath, brush, brushError));
+    B::BrushPreset off;
+    Require(B::LoadBrushPreset(brushPath, off, brushError) && !off.terrain.placement.onStamps);
+    if (auto* layer = paintedLayer()) layer->placements.clear();
+    Require(Engine::Components::ApplyPlacementBrush(scene, manager, nullptr, read, dab, random) > 40);
+    Require(countUnder(paintedLayer()) > 5);
+
+    // Ground cover: none under the stamp; with growOnStamps, there too.
+    auto* meadowObject = scene.AddObject("Meadow");
+    scene.MoveObject(meadowObject, cell->Owner, Engine::Scene::Scene::ObjectPlacement::AsChild);
+    auto* meadow = meadowObject->AddComponent<TerrainObjectLayer>();
+    meadow->layerName = "Meadow";
+    auto* grass = new GrassField();
+    grass->shortMesh = "Assets/a.obj";
+    grass->tallMesh = "Assets/b.obj";
+    grass->shortPatchesPerSquareMeter = 2.f;
+    grass->tallPatchesPerSquareMeter = .5f;
+    grass->proceduralLayerMask = 0;
+    grass->seed = 5;
+    grass->allowProceduralGeneration = true;
+    meadowObject->AddComponent(grass);
+    const auto plants = [&](size_t& under, size_t& beside) {
+        under = beside = 0;
+        for (int z = 0; z < 8; ++z)
+            for (int x = 0; x < 8; ++x)
+                for (const auto& p : grass->GenerateTileForTesting(x, z))
+                {
+                    if (covered(p.position.x, p.position.z)) ++under;
+                    else if (stamps->Covers(p.position, 1.f)) ++beside;
+                }
+    };
+    size_t under = 0, beside = 0;
+    plants(under, beside);
+    Require(under == 0 && beside > 20);
+    grass->growOnStamps = true;
+    plants(under, beside);
+    Require(under > 50);
+    std::filesystem::remove_all(folder, error);
+}
+
 // The landscape generator (LandscapeGenerator.h): a small map written,
 // read back by the engine's readers, generated again the same, and
 // re-generated with another seed: what stood on the old ground moves with it.
@@ -2761,6 +2935,7 @@ int main()
         TestRegionPaint();
         TestVolumeSculpt();
         TestFoliage();
+        TestStampsKeepPlantsOff();
         TestLandscapeGenerator();
         TestLandscapeGeneratorDefaults();
         TestArchiveV3();
