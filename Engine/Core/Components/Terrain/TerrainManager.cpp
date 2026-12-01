@@ -56,6 +56,7 @@ TerrainManager::TerrainManager()
 
 TerrainManager::~TerrainManager()
 {
+    StopPaintLayerJob();
     FenceBackgroundWork();
 }
 

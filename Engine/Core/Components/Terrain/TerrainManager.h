@@ -4,6 +4,7 @@
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/TerrainHeightArchive.h"
+#include "Core/Components/Terrain/TerrainPaintArchive.h"
 #include "Core/Components/Terrain/TerrainFarCellDetail.h"
 #include "Core/Components/Terrain/TerrainField.h"
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
@@ -525,6 +526,40 @@ public:
     std::vector<TerrainLayerSource> terrainLayers;
     int defaultPaintLayer = 0;
     float layerRepeatMetres = 2.f;
+    // Paint layer edits (inspector "Paint layers"; TerrainManagerPaintLayers
+    // .cpp). A layer's material and preview colour change in place. Adding,
+    // removing and reordering change what the stored weights mean, so they
+    // remap the paint archive (a background job: the archive is rewritten
+    // beside itself and moved over it only when done; a cancel writes
+    // nothing), then the cells' .terrainedit weights, defaultPaintLayer and
+    // volumeSteepLayer, and reload the cells. Brush rules name layers by
+    // material, so they need nothing. Undo and redo bring the files back from
+    // snapshots taken around each change (paintLayoutRevision in the scene).
+    // At most MaxPaintLayers: the terrain shader blends six (two RGBA paint
+    // slices) and the per-layer GPU data fills a fixed object record.
+    static constexpr size_t MaxPaintLayers = 6;
+    // Why `layers` paint layers cannot be had (empty when they can).
+    static std::string PaintLayerLimitReason(size_t layers);
+    // Starts a change: false with `error` when refused (a job running, play
+    // mode, a script's own builder, the limit, a bad index).
+    bool AddPaintLayer(const TerrainLayerSource& layer, std::string* error = nullptr);
+    bool RemovePaintLayer(size_t layer, std::string* error = nullptr);
+    bool MovePaintLayer(size_t from, size_t to, std::string* error = nullptr);
+    struct PaintLayerJobStatus
+    {
+        bool running = false;
+        size_t cellsDone = 0, cellsTotal = 0;
+        std::string description;
+    };
+    PaintLayerJobStatus GetPaintLayerJobStatus() const;
+    void CancelPaintLayerJob();
+    // Installs a finished job (main thread; wait: block until it finishes).
+    // True when the layers changed; the inspector then marks the scene
+    // edited, which records the undo step.
+    bool FinishPaintLayerJob(bool wait = false);
+    // The last refusal or failure, for the inspector.
+    const std::string& GetPaintLayerMessage() const { return m_paintLayerMessage; }
+    uint64_t GetPaintLayoutRevision() const { return m_paintLayoutRevision; }
     // The height archive's half extent in cells and signature (0 and 0
     // without one); the paint archive (null without one).
     int ArchiveHalfExtent() const;
@@ -1361,5 +1396,26 @@ private:
     bool SaveEdit(Cell cell, const Terrain& terrain) const;
     bool LoadEdit(Cell cell, Terrain& terrain) const;
     void ConfigureCellPhysics(Engine::Core::Object& object) const;
+    // Paint layer edits (TerrainManagerPaintLayers.cpp).
+    struct PaintLayerJob;
+    std::shared_ptr<PaintLayerJob> m_paintLayerJob;
+    std::string m_paintLayerMessage;
+    uint64_t m_paintLayoutRevision = 0;
+    // A preview colour edit waiting for the drag to end before the cells
+    // rebuild with it.
+    bool m_paintLayerReloadPending = false;
+    bool StartPaintLayerJob(const TerrainLayerRemap& remap, std::vector<TerrainLayerSource> layers,
+        std::string description, std::string* error);
+    void StopPaintLayerJob();
+    // The archive path (resolved) and the key its undo snapshots go under.
+    std::string PaintLayoutKey() const;
+    std::vector<std::string> PaintLayerEditFiles() const;
+    // Deserialize: the files back to the scene's revision when this session
+    // knows it (undo, redo, reopening an unsaved scene).
+    void RestorePaintLayout(uint64_t revision);
+    // After the layers or their materials changed: the archive reopened, the
+    // builder and caches rekeyed, distant tiles given the new materials.
+    void ReloadPaintLayers();
+    bool DrawPaintLayers(Engine::Core::IInspectorUi& ui);
 };
 }
