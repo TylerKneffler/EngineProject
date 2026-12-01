@@ -3395,7 +3395,8 @@ void TerrainCoverShare(ObjectData objectData, float weights[6], float weightSum,
 
 // terrainLayerParams[layer] (SceneRendererDrawPreparation): x holds the
 // layer's roughness and normal scale as two halves, y its lush tint (RGB8,
-// bit 24 set; Material::PackTerrainLushTint), z height blend, w uv scale.
+// bit 24 set, bits 25-26 a scale exponent: x1, x2 or x4 so dark layers can
+// turn lighter; Material::PackTerrainLushTint), z height blend, w uv scale.
 float TerrainLayerRoughness(ObjectData objectData, uint layer)
 {
     return f16tof32(asuint(objectData.terrainLayerParams[layer].x) & 0xffffu);
@@ -3417,6 +3418,7 @@ float3 TerrainLushTint(ObjectData objectData, float weights[6])
         const uint packed = asuint(objectData.terrainLayerParams[layer].y);
         const float3 own = (packed & (1u << 24)) != 0u
             ? float3(packed & 255u, (packed >> 8) & 255u, (packed >> 16) & 255u) / 255.0
+                * float(1u << ((packed >> 25) & 3u))
             : float3(184.0, 235.0, 140.0) / 255.0;
         tint += own * weights[layer];
         total += weights[layer];

@@ -723,7 +723,7 @@ void Material::Validate()
     terrainMacroColor = glm::clamp(terrainMacroColor,
         glm::vec3(0.f), glm::vec3(1.f));
     terrainUvScale = std::clamp(terrainUvScale, 0.05f, 16.f);
-    lushTint = glm::clamp(lushTint, glm::vec3(0.f), glm::vec3(1.f));
+    lushTint = glm::clamp(lushTint, glm::vec3(0.f), glm::vec3(4.f));
     lushStrength = std::clamp(lushStrength, 0.f, 1.f);
     heightMinSteps = std::clamp(heightMinSteps, 4.f, 64.f);
     heightMaxSteps = std::clamp(heightMaxSteps, heightMinSteps, 64.f);
@@ -748,18 +748,23 @@ void Material::Validate()
 
 uint32_t Material::PackTerrainLushTint(const Material* material)
 {
-    const glm::vec3 tint = material ? glm::clamp(material->lushTint, glm::vec3(0.f), glm::vec3(1.f))
+    const glm::vec3 tint = material ? glm::clamp(material->lushTint, glm::vec3(0.f), glm::vec3(4.f))
         : glm::vec3(.72f, .92f, .55f);
     const float strength = material ? std::clamp(material->lushStrength, 0.f, 1.f) : 1.f;
     const glm::vec3 full = glm::mix(glm::vec3(1.f), tint, strength);
-    const auto byte = [](float value) { return uint32_t(std::lround(value * 255.f)) & 255u; };
-    return byte(full.r) | (byte(full.g) << 8) | (byte(full.b) << 16) | (1u << 24);
+    // Channels over 1 (dark layers turning lighter) take a power-of-two scale.
+    const float peak = std::max({full.r, full.g, full.b});
+    const uint32_t exponent = peak > 2.f ? 2u : peak > 1.f ? 1u : 0u;
+    const float scale = 1.f / float(1u << exponent);
+    const auto byte = [scale](float value) { return uint32_t(std::lround(std::clamp(value * scale, 0.f, 1.f) * 255.f)) & 255u; };
+    return byte(full.r) | (byte(full.g) << 8) | (byte(full.b) << 16) | (1u << 24) | (exponent << 25);
 }
 
 glm::vec3 Material::TerrainLushTint(const Material* material)
 {
     const uint32_t packed = PackTerrainLushTint(material);
-    return glm::vec3(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u)) / 255.f;
+    return glm::vec3(float(packed & 255u), float((packed >> 8) & 255u), float((packed >> 16) & 255u)) / 255.f *
+        float(1u << ((packed >> 25) & 3u));
 }
 
 Material::JsonValue Material::Serialize() const

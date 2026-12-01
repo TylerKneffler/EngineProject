@@ -191,6 +191,29 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       read as these).
     - Checked: top-down overlay at Times Square (curbs on the roadbed edges, trees along the sidewalks), a
       street-level capture on W 81st St, a blockout rebuild keeping all three archive layers.
+  - [x] **Parts 5 and 7 (2026-11-30):** `tools/city_parks.py` (called by `city_streets.py`): one Overpass query
+    over the band, cached in `.local/city/parks/osm.json` (OpenStreetMap, ODbL).
+    - Paint gains a fifth layer, forest soil. Off the roadbed: water (lakes, the reservoir) takes the bed layer
+      (no water surface, as the rivers); playgrounds, courts, tracks, plazas and bare rock concrete; dirt fields,
+      dog runs and wetland soil; parks, lawns and woods grass, woods with 45% soil. Areas apply in the whole
+      band (housing lawns too); 23.6 km2 green, 8.7 km2 woods.
+    - "Park paths" group: 4,694 trails (22,582 points) on Manhattan's islands (`island_mask`: Manhattan,
+      Randall's and Wards, Roosevelt, Governors, Liberty, Ellis), asphalt, concrete or soil by surface; the scene
+      grows to 23 MiB.
+    - "Park trees" layer: 6,824 mapped trees in parks and 26,390 scattered in woods (7 m jittered grid, clear of
+      paths, water and mapped trees), oaks and broadleaf (conifers where needle-leaved), crowns 3-6.5 m.
+    - Weeds (part 7): the lushness plane (patchy noise times nearness to green ground, 30 m falloff, and the
+      curb lines) with asphalt's lush tint lighter than 1 (weedy green) and concrete's mossy.
+      `Material::lushTint` takes up to 4 (packed with a power-of-two exponent in bits 25-26 of the GPU tint).
+      Paint 11.2 MiB.
+    - Checked: top-down overlay of Central Park (the Lake, the Ramble, the Mall, ballfields); captures on Sheep
+      Meadow, over the park's south end and inside the park by Central Park West.
+  - [ ] **Part 4 and the curbs are being reworked as a road system** (2026-11-30, user): no box objects or raised
+    geometry for markings; road paint, crosswalks and other markings belong to the road surface material, laid
+    along the road's direction; curbs are curvable, seamlessly connected objects along the road paths; roads are
+    paths with scripts that paint and bake them, connectable and able to morph. A first try with marking boxes
+    (159k) was dropped. The curb boxes also stand as white walls along the sunken Central Park transverses
+    (each box spans the lowest to the highest ground). Research and design below ("Road system"), then build.
   - [ ] Open from parts 1-3 and 6: paved plazas in the Parks data (Father Duffy Square at Times Square) paint as
     grass (sort by the data's feature codes); load and frame cost of 1,903 trails, 185k curb boxes and their
     colliders are unmeasured; dead trees and stumps (1,802 and 1,194 in the census) for the setting; a curb

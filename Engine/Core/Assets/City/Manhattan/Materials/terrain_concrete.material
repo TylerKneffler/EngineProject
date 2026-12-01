@@ -16,5 +16,10 @@
         0.33,
         0.31
     ],
-    "lushStrength": 0.0
+    "lushTint": [
+        0.647,
+        0.818,
+        0.484
+    ],
+    "lushStrength": 1.0
 }

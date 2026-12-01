@@ -195,6 +195,18 @@ void TestLushnessPaint()
     half.lushStrength = .5f;
     Require(Near(Material::TerrainLushTint(&half).r, 191.f / 255.f));
     Require((Material::PackTerrainLushTint(&sand) >> 24) == 1u);
+    // Tints over 1 (weeds over dark asphalt) keep their size through the
+    // power-of-two scale, within a step of 4/255.
+    Material asphalt;
+    asphalt.lushTint = glm::vec3(1.467f, 2.f, .688f);
+    asphalt.lushStrength = 1.f;
+    const glm::vec3 weedy = Material::TerrainLushTint(&asphalt);
+    Require(std::abs(weedy.r - 1.467f) < 4.f / 255.f && std::abs(weedy.g - 2.f) < 4.f / 255.f &&
+        std::abs(weedy.b - .688f) < 4.f / 255.f);
+    Require(((Material::PackTerrainLushTint(&asphalt) >> 25) & 3u) == 1u);
+    asphalt.lushTint = glm::vec3(3.5f, 1.f, 1.f);
+    Require(((Material::PackTerrainLushTint(&asphalt) >> 25) & 3u) == 2u);
+    Require(std::abs(Material::TerrainLushTint(&asphalt).r - 3.5f) < 4.f / 255.f);
 }
 
 void TestManagerFlattenSeam()
