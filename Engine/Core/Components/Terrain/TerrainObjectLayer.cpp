@@ -11,6 +11,7 @@
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Serialization/PrefabLod.h"
 #include <glm/gtc/matrix_transform.hpp>
+#include "Core/Components/Terrain/TerrainManager.h"
 
 namespace Engine::Components
 {
@@ -654,6 +655,24 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = false;
     ui.ValueLabel("Layer", layerName.c_str());
+    // A streamed cell's layer: its object's components (a GrassField edited
+    // here) last only while the cell is loaded unless they become the layer
+    // name's settings on the TerrainManager.
+    TerrainManager* manager = nullptr;
+    for (auto* object = Owner ? Owner->Parent : nullptr; object && !manager; object = object->Parent)
+        manager = object->GetComponent<TerrainManager>();
+    if (manager)
+    {
+        if (ui.Button("Use as the layer's settings"))
+        {
+            manager->TakeObjectLayerSettings(*this);
+            manager->inspectedObjectLayer = layerName;
+            changed = true;
+        }
+        ui.Tooltip("This layer's distances, shadows and its object's components (e.g. its GrassField) "
+            "become the TerrainManager's settings for every cell's layer of this name, saved with "
+            "the scene (TerrainManager > Object layer settings).");
+    }
     changed |= ui.Checkbox("Conform mesh to ground while upright",
         &conformToGround);
     ui.Tooltip("Shears placement vertices to follow local terrain height without tilting the object's vertical axis. Best for small grass clumps.");

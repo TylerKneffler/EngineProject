@@ -698,7 +698,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
             "canopy splatted from the same placements. 0: trees to the far-object radius.");
         changed |= ui.SliderInt("Editor detail distance (cells)", &editorRadius, 0, 32);
         ui.Tooltip("Editable full-resolution cell radius around the Scene view camera, separate from play mode.");
-        ui.Label("Object view distance, LOD distances and shadow distance: Terrain Object Layer.");
+        ui.Label("Object view, detail and shadow distances: Object layer settings, below.");
         ui.Label("Shadow quality and global shadow range: Preferences > Rendering > Realtime Shadows.");
     }
     if (ui.CollapsingHeader("Advanced streaming and memory", false))
@@ -934,6 +934,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
                 }
             }
         }
+        changed |= DrawObjectLayerSettings(ui);
         if (changed) MarkConfigurationDirty();
         return changed;
     }

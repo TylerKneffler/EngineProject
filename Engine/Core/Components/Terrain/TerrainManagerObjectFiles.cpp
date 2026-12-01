@@ -14,6 +14,7 @@
 #include <fstream>
 #include <mutex>
 #include <random>
+#include <set>
 
 // Object layer settings by name, and the per-cell object files of procedural
 // cells (TerrainManager.h, "Object placements of procedural cells").
@@ -55,30 +56,71 @@ void TerrainObjectLayer::Settings::ApplyTo(TerrainObjectLayer& layer) const
     // since it was last applied (a GrassField rebuilds its tiles on change).
     if (layer.Owner)
     {
+        auto& owner = *layer.Owner;
+        const auto find = [&](const std::string& type) -> Engine::Core::Component* {
+            for (auto* existing : owner.Components)
+                if (existing && existing->GetTypeName() == type) return existing;
+            return nullptr;
+        };
+        std::set<std::string> wanted;
         for (size_t i = 0; i < components.ArraySize(); ++i)
         {
             const auto& entry = components.ArrayAt(i);
             const std::string type = entry["type"].AsString();
             if (type.empty() || type == "TerrainObjectLayer") continue;
-            Engine::Core::Component* component = nullptr;
-            for (auto* existing : layer.Owner->Components)
-                if (existing && existing->GetTypeName() == type) { component = existing; break; }
+            wanted.insert(type);
+            Engine::Core::Component* component = find(type);
             const std::string key = Engine::Serialization::JsonWriteCompact(entry["value"]);
             auto& applied = layer.m_appliedComponents[type];
             if (component && applied == key) continue;
+            // Already so (the template was taken from this layer): nothing
+            // to rebuild.
+            if (component && Engine::Serialization::JsonWriteCompact(component->Serialize()) == key)
+            { applied = key; continue; }
             if (!component)
             {
                 component = Engine::Serialization::SceneSerializer::CreateRegisteredComponent(type);
                 if (!component) continue;
                 component->Deserialize(entry["value"]);
-                layer.Owner->AddComponent(component);
+                owner.AddComponent(component);
             }
             else
                 component->Deserialize(entry["value"]);
             applied = key;
         }
+        // Components an earlier template added that this one no longer has
+        // (removed in the editor). Ones the layer got elsewhere (a scene
+        // script's setup hook) were never applied and stay.
+        for (auto it = layer.m_appliedComponents.begin(); it != layer.m_appliedComponents.end();)
+        {
+            if (wanted.count(it->first)) { ++it; continue; }
+            if (auto* component = find(it->first))
+            {
+                owner.Components.remove(component);
+                owner.NotifyStructureChanged();
+                if (auto* scene = owner.GetScene())
+                {
+                    scene->WaitForSceneJobs();
+                    scene->WaitForGpuResourceDestruction();
+                }
+                component->FenceBackgroundWork();
+                component->DispatchDestroy();
+                delete component;
+            }
+            it = layer.m_appliedComponents.erase(it);
+        }
         if (!detailLayer.empty())
-            layer.Owner->layer = Engine::Rendering::DetailBudget::Get().FindLayerOrDefault(detailLayer.c_str());
+            owner.layer = Engine::Rendering::DetailBudget::Get().FindLayerOrDefault(detailLayer.c_str());
+        else if (!layer.m_appliedDetailLayer.empty())
+        {
+            // Back to the one its components prefer (as a new cell's layer).
+            const char* preferred = "Props";
+            for (const auto* component : owner.Components)
+                if (const char* layerPreference = component ? component->PreferredDetailLayer() : nullptr)
+                { preferred = layerPreference; break; }
+            owner.layer = Engine::Rendering::DetailBudget::Get().FindLayerOrDefault(preferred);
+        }
+        layer.m_appliedDetailLayer = detailLayer;
     }
     if (snapToGround >= 0) layer.snapToGround = snapToGround != 0;
     if (conformToGround >= 0) layer.conformToGround = conformToGround != 0;
@@ -171,6 +213,36 @@ void TerrainManager::SetObjectLayerSettings(const std::string& name,
 void TerrainManager::ApplyObjectLayerSettings(TerrainObjectLayer& layer) const
 {
     if (const auto* settings = GetObjectLayerSettings(layer.layerName)) settings->ApplyTo(layer);
+}
+
+void TerrainManager::TakeObjectLayerSettings(const TerrainObjectLayer& layer)
+{
+    auto settings = TerrainObjectLayer::Settings::From(layer);
+    if (const auto* stored = GetObjectLayerSettings(layer.layerName))
+        settings.detailLayer = stored->detailLayer;
+    SetObjectLayerSettings(layer.layerName, settings);
+}
+
+TerrainObjectLayer* TerrainManager::FindLoadedObjectLayer(const std::string& name) const
+{
+    for (const auto& [cell, terrain] : m_loaded)
+        if (terrain && terrain->Owner)
+            for (auto* child : terrain->Owner->Children)
+                if (auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr)
+                    if (layer->layerName == name) return layer;
+    return nullptr;
+}
+
+std::vector<std::string> TerrainManager::GetKnownObjectLayerNames() const
+{
+    std::set<std::string> names(m_objectLayerNames.begin(), m_objectLayerNames.end());
+    for (const auto& [name, settings] : m_objectLayerSettings) names.insert(name);
+    for (const auto& [cell, terrain] : m_loaded)
+        if (terrain && terrain->Owner)
+            for (auto* child : terrain->Owner->Children)
+                if (auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr)
+                    names.insert(layer->layerName);
+    return {names.begin(), names.end()};
 }
 
 // ---- object files -----------------------------------------------------------
