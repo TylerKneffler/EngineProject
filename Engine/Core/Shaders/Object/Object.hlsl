@@ -4001,8 +4001,9 @@ float4 ObjectSurfacePS(
             float roughnessSum = 0.0;
             [unroll] for (uint layer = 0u; layer < 6u; ++layer)
             {
-                if (masks.w & (1u << layer))
-                    base.rgb += objectData.terrainMacroColors[layer].rgb * weights[layer];
+                // Every layer's mean colour, textured or not (a plain-colour
+                // layer is its colour).
+                base.rgb += objectData.terrainMacroColors[layer].rgb * weights[layer];
                 roughnessSum += weights[layer] * TerrainLayerRoughness(objectData, layer);
             }
             if (originalWeightSum > 0.00001)
@@ -4219,6 +4220,13 @@ float4 ObjectSurfacePS(
                     }
                     base.rgb += lerp(albedo, macroColor, macroBlend) *
                         (w * originalWeightSum);
+                }
+                else
+                {
+                    // A layer without an albedo map (a plain-colour material)
+                    // shows its colour, as the distant tiles do; it added
+                    // nothing before, so such ground drew black.
+                    base.rgb += macroColor * (w * originalWeightSum);
                 }
                 roughnessSum += TerrainLayerRoughness(objectData, layer) *
                     lerp(1.0, samples[k].roughness, materialDetail) * w;
