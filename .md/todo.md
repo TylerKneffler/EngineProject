@@ -16,7 +16,7 @@ per building record, road wear, a spare paint layer) but does not build it.
 1. **Roads finished** ("Road system" below): the curb leftovers; junction surfaces (the ground inside curb
    corners and in a Y's gore is not roadbed yet: phase 4 fills and grades it); paint at merged junctions
    (done 2026-12-01); markings on far tiles; far roads fading at grazing angles (done 2026-12-01); road wear
-   tuned for an intact city (0.35 reads broken); city highways without curbs (run `city_streets.py
+   for an intact city (0.35 to 0.1, done 2026-12-01); city highways without curbs (run `city_streets.py
    --roads-only` where the caches are); phases 4-6.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
@@ -681,7 +681,8 @@ leaves room for them.
   subway trenches use the terrain detail and mesh stamps (10a, 10c).
 - [ ] **Overgrowth:** the grass and foliage systems seeded from street trees and parks; grass allowed back onto
   chosen roads and stamps (`growOnStamps`); heavier weeds through the lushness channel.
-- [ ] **Worn streets:** road paint faded and broken (`Road` wear), cracked asphalt; dead trees and stumps from
+- [ ] **Worn streets:** road paint faded and broken (`Road` wear: the base city uses 0.1, `city_streets.py`
+  `ROAD_WEAR`; 0.35 read broken), cracked asphalt; dead trees and stumps from
   the census (1,802 and 1,194).
 - [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
 - [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).

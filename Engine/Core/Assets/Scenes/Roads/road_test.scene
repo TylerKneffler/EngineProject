@@ -652,7 +652,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.05&lt; T3.05&lt; T3.05&lt; T3.05&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.05&lt; T3.05&lt; T3.05&lt; T3.05&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -683,7 +683,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T2.56&lt; T2.56&lt; T2.56&lt; T2.56&lt; T2.56&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T2.56&lt; T2.56&lt; T2.56&lt; T2.56&lt; T2.56&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -714,7 +714,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.20&lt; T5.20&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.20&lt; T5.20&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -745,7 +745,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.80&lt; T3.80&lt; T3.80&lt; T3.80&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.80&lt; T3.80&lt; T3.80&lt; T3.80&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -776,7 +776,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.50&lt; T4.50&lt; T4.50&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.50&lt; T4.50&lt; T4.50&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -807,7 +807,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T4.58&lt; T4.58&lt; T4.58&lt; T4.58&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T4.58&lt; T4.58&lt; T4.58&lt; T4.58&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -838,7 +838,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -869,7 +869,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T6.75&lt; T6.75&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T6.75&lt; T6.75&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -927,7 +927,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.90&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.90&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -958,7 +958,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -989,7 +989,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1020,7 +1020,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T4.55&lt; T4.55&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T4.55&lt; T4.55&lt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1051,7 +1051,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T3.70&gt; T3.70&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T3.70&gt; T3.70&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1091,7 +1091,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.60&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.60&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1122,7 +1122,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1153,7 +1153,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.60&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T5.60&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1184,7 +1184,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.70&lt; T3.70&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.70&lt; T3.70&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1215,7 +1215,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T2.80&lt; T2.80&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T2.80&lt; T2.80&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1246,7 +1246,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1277,7 +1277,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.70&gt; T3.70&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.70&gt; T3.70&gt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
@@ -1317,7 +1317,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.35" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.40 T4.30&lt; P2.40" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" />
               </components>
               <children>
                 <item name="Point 1" enabled="true">
