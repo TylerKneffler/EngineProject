@@ -156,6 +156,25 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   6. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
   7. Weeds in cracked asphalt near parks and along curbs through the lushness channel; grass allowed back
      onto chosen trails for overgrowth.
+  - [x] **Parts 1 and 2 (2026-11-30):** `tools/city_streets.py` (after `city_ground.py`, before
+    `build_city_blockout.py`; it also updates the scene in place). Data in `.local/city/streets` (NYC Open Data,
+    inside the island band): Planimetric Roadbed (i36f-5ih7, 20,142 polygons), Sidewalk (52n9-sdep), Open Space
+    (Parks) (y6ja-fw4f, 3,592), Street Centerline (inkn-q76z: Manhattan, ground level, street, highway, ramp,
+    alley and U-turn: 9,941 segments).
+    - Paint (`world.paint`, 3.3 MiB; it moved here from `city_ground.py`): concrete, river bed (sand), asphalt,
+      grass, from roadbed and park coverage sampled at 2 m on the 4 m grid (25.2 km2 of roadbed, 13.4 km2 of
+      park in the band). Base paint comes from the planimetrics rather than Land Cover 2017 (no raster
+      download); concrete and asphalt are untextured materials (`City/Manhattan/Materials/terrain_*.material`,
+      lushness off) until there are textures.
+    - Trails: 1,903 street runs (one per connected run of each street, 11,659 points), asphalt layer, half
+      the surveyed street width (at least 3 m) plus a 0.6 m soft edge, sunk 0.15 m, in a "Streets" group.
+      Scene 8.3 -> 15.7 MiB.
+    - Fixed on the way (Object.hlsl): a terrain layer without an albedo map added no colour to near ground,
+      so plain-colour layers drew black; it now shows its colour as the distant tiles do.
+    - Checked: top-down overlay of paint, footprints and trails at Times Square (aligned); captures at Times
+      Square street level, over Midtown and the Uptown aerial.
+  - [ ] Open from parts 1-2: paved plazas in the Parks data (Father Duffy Square at Times Square) paint as
+    grass (sort by the data's feature codes); trail load cost with 1,903 trails is unmeasured; parts 3-7.
 - [ ] **4. Building records and layer:** the "Buildings" layer exists (stage 1a) and its boxes can be
   selected, moved and stretched one by one in the editor. Still open: one record per building (BIN, footprint,
   roof height, ground elevation, floors, MapPLUTO class and year, style kit, damage state) linked to its

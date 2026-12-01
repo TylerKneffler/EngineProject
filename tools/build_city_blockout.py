@@ -42,6 +42,9 @@ height; viewpoint and route heights are above the ground there.
 
 Deterministic for a given data snapshot. Re-running replaces the outputs.
 Usage: python tools/build_city_blockout.py [--refresh]
+Order: tools/city_ground.py (terrain heights), tools/city_streets.py (paint,
+street trails), then this script (it adds the Streets group and paint layers
+city_streets.py made).
 """
 
 import argparse
@@ -57,6 +60,7 @@ import numpy as np
 import shapely
 
 import city_ground
+import city_streets
 from shapely.geometry import shape
 
 import scene_static
@@ -548,7 +552,7 @@ def terrain_item(template):
             for child in list(element):
                 element.remove(child)
     layers = manager.find("TerrainManager.terrainLayers")
-    for material in city_ground.PAINT_LAYERS:
+    for material in city_streets.PAINT_LAYERS:   # city_streets: the paint layers of world.paint
         ET.SubElement(layers, "item", material=material)
     runs = manager.find("TerrainManager.proceduralRuns")
     for y in range(-extent, extent + 1):
@@ -728,6 +732,7 @@ def build_scene(placements, specials, routes):
     water.find("transform/Transform.scale").text = vec((40000, 1, 40000))
     objs.append(water)
     objs.append(terrain_item(objects["Landscape"]))
+    objs.extend(city_streets.scene_items())   # city_streets: the Streets group (street trails)
     objs.append(buildings_layer(placements))
     for name, mesh, position in specials:
         objs.append(mesh_object(name, mesh, position, material, collider=True))

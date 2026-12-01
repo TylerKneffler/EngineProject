@@ -9,8 +9,8 @@ them, +y up. Heights are NAVD88 metres (the DEM's and the footprints' datum).
 
 Writes
   Engine/Core/Assets/City/Manhattan/Terrain/world.heights   height archive (TerrainHeightArchive v3)
-  Engine/Core/Assets/City/Manhattan/Terrain/world.paint     paint archive: ground, river bed
-  .local/city/ground.npz                                    the height grid (blockout reads it)
+  .local/city/ground.npz                                    the height grid (blockout and streets read it)
+The paint archive (world.paint) comes from tools/city_streets.py, run next.
 
 Data (cached in .local/city/dem, fetched when missing; --refresh fetches again)
   USGS 3DEP Elevation ImageServer (public domain), exportImage in WGS84:
@@ -72,11 +72,6 @@ BED_SLOPE = 0.12                # m deeper per metre from the shore
 BED_DEPTH = 15.0                # m at most
 WATER_LEVEL = 0.0               # the scene's water plane
 
-# Paint layers (TerrainManager.terrainLayers, in this order).
-PAINT_LAYERS = [
-    "Assets/Materials/Terrain/PBR/gravel.material",   # ground (stage 3 paints streets and parks)
-    "Assets/Materials/Terrain/PBR/sand.material",     # river bed
-]
 
 
 # --- frame -----------------------------------------------------------------------
@@ -259,23 +254,29 @@ def write_heights(heights):
     return signature
 
 
-def write_paint(heights, water):
-    """TerrainPaintArchive version 1: ground, river bed (soft across the shore)."""
+def river_bed(heights):
+    """0..1: the river bed's share (1 under the water, soft across the shore)."""
     bed = np.clip((0.5 - heights) / 2.0, 0.0, 1.0)
-    bed = bed * bed * (3.0 - 2.0 * bed)
-    bed = np.where(water, 1.0, bed)
-    planes = np.stack([1.0 - bed, bed])
+    return bed * bed * (3.0 - 2.0 * bed)
+
+
+def write_paint(planes, lushness=None):
+    """TerrainPaintArchive version 1 from per-layer weight planes (layers, rows,
+    columns; 0..1 on the vertex grid; city_streets.py makes them)."""
+    planes = np.asarray(planes, dtype=np.float32)
+    layers = planes.shape[0]
     quantized = np.clip(np.rint(planes * 255.0), 0, 255).astype(np.uint8)
-    lushness = np.zeros(heights.shape, dtype=np.uint8)
+    lushness = (np.zeros(planes.shape[1:], dtype=np.uint8) if lushness is None
+                else np.clip(np.rint(lushness * 255.0), 0, 255).astype(np.uint8))
     side = 2 * EXTENT + 1
     blocks = []
     for _, _, rows, cols in cells():
-        raw = b"".join(quantized[layer][rows, cols].tobytes() for layer in range(len(PAINT_LAYERS)))
+        raw = b"".join(quantized[layer][rows, cols].tobytes() for layer in range(layers))
         raw += lushness[rows, cols].tobytes()
         blocks.append((zlib.compress(raw, 9), len(raw)))
     temporary = PAINT.with_suffix(".paint.tmp")
     with open(temporary, "wb") as out:
-        out.write(struct.pack("<QIiiiI", 0x41544E50524E5254, 1, EXTENT, CELLS, CELLS, len(PAINT_LAYERS)))
+        out.write(struct.pack("<QIiiiI", 0x41544E50524E5254, 1, EXTENT, CELLS, CELLS, layers))
         offset = out.tell() + side * side * 16
         for block, raw in blocks:
             out.write(struct.pack("<QII", offset, len(block), raw))
@@ -332,12 +333,10 @@ def main():
     heights, water = shape_water(dem)
     np.savez_compressed(GRID_CACHE, heights=heights)
     signature = write_heights(heights)
-    write_paint(heights, water)
     land = heights[~water]
     print(f"missing DEM samples {missing}; water {water.mean() * 100:.1f}% of the map; "
           f"land {land.min():.1f}..{land.max():.1f} m; bed down to {heights.min():.1f} m")
-    print(f"{HEIGHTS.relative_to(ROOT)}: {HEIGHTS.stat().st_size / 2**20:.1f} MiB (signature {signature:#018x}); "
-          f"{PAINT.relative_to(ROOT)}: {PAINT.stat().st_size / 2**20:.1f} MiB")
+    print(f"{HEIGHTS.relative_to(ROOT)}: {HEIGHTS.stat().st_size / 2**20:.1f} MiB (signature {signature:#018x})")
 
 
 if __name__ == "__main__":
