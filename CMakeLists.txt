@@ -3294,6 +3294,20 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTes
     set_tests_properties(SplineEditing PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
+# City stage 4: building records, the streamed Buildings layer and its archive.
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp")
+    enable_testing()
+    add_executable(CityBuildingsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/City/CityBuildingRecords.cpp")
+    target_link_libraries(CityBuildingsTests PRIVATE Engine)
+    target_include_directories(CityBuildingsTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    target_compile_definitions(CityBuildingsTests PRIVATE NOMINMAX)
+    add_test(NAME CityBuildings COMMAND CityBuildingsTests)
+    set_tests_properties(CityBuildings PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 300)
+endif()
+
 if(BUILD_TESTING AND EXISTS "${ENGINE_ROOT}/Tests/GraphicsQualityTests.cpp")
     add_executable(GraphicsQualityTests EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Tests/GraphicsQualityTests.cpp")
     target_link_libraries(GraphicsQualityTests PRIVATE Engine)

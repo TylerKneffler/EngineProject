@@ -53,8 +53,11 @@ and lets the far rings stay coarse.
   exact for boxes; other meshes' normals lean slightly under an uneven stretch (instances transform normals
   by the placement matrix in Object.hlsl; a cofactor transform would fix it). Regression test:
   `.local/tests/PlacementStretchTests.cpp` (25 checks).
-- Streaming: the Buildings layer sits on a plain scene object, so all 76k placements load at start (1.9 s
-  to scene start). Moving it onto TerrainManager cells is stage 4 (the ground is a TerrainManager since stage 2).
+- Streaming (stage 4, 2026-11-30): 71,774 boxes stream with the TerrainManager's cells from its object
+  archive; 4,478 (buildings over 60 m and the few beyond the terrain's cells) stay in an always-loaded scene
+  layer. Object archive version 4 stores exact positions and yaws for stretched or `exact` layers (version 3
+  quantized to 2 mm, 1/16 m and 1.4 degrees). Scene parse and deserialize (no graphics) 1.2 s before and
+  after: the 1.9 s scene start was batch preparation, not measured without an engine run.
 - Collision (done 2026-11-30): the box prefabs carry a box collider and a static body. The Buildings layer
   streams them (`TerrainObjectLayer::colliderCellSize` 128 m, `colliderCellRadius` 1, both in the
   inspector): while playing, the placements in the game camera's 128 m square and the eight around it have
@@ -156,11 +159,34 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   6. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
   7. Weeds in cracked asphalt near parks and along curbs through the lushness channel; grass allowed back
      onto chosen trails for overgrowth.
-- [ ] **4. Building records and layer:** the "Buildings" layer exists (stage 1a) and its boxes can be
-  selected, moved and stretched one by one in the editor. Still open: one record per building (BIN, footprint,
-  roof height, ground elevation, floors, MapPLUTO class and year, style kit, damage state) linked to its
-  boxes; streaming the placements themselves on TerrainManager cells (colliders already stream). The records drive what the near rings place (stage
-  6). See "Buildings: layers, LOD and kits" below.
+- [x] **4. Building records and layer (2026-11-30, branch `city-stage4-buildings`; not yet checked in an
+  engine run):**
+  - Records: `City/Manhattan/buildings.records` (engine binary asset, 10.6 MiB, Git LFS), one per building
+    keyed by BIN: BBL, footprint outlines, base, roof, height, surveyed ground, floors (MapPLUTO, else
+    estimated at 3.5 m), year, land use, building class, address, historic district, landmark, style kit,
+    damage state, its box centres and layer or its special object and mesh. MapPLUTO (`64uk-42ks`) and the
+    footprints' BBLs are new cached fetches (`.local/city/mappluto`, `.local/city/bbl`, `--refresh`); 44,991
+    of 45,033 buildings have lot data. Style kit from class, year, floors and historic district (first pass).
+  - Scene object "Building records" (`CityBuildingRecords`, `Assets/Scripts/City`): reads the records and
+    keeps per-building style kit and damage overrides, saved with the scene (undo, save, and a rebuild of the
+    blockout keeps them). Selecting a box shows its record in the placement inspector
+    (`TerrainPlacementHandle::AddInspectorSection`), with style kit and damage as combos; the component's own
+    inspector finds a building by BIN. Boxes link to records by position (box centre within 5 cm, else the
+    footprint holding it), not by placement id (archive placements get ids on load).
+  - Streaming: "Buildings" (up to 60 m) is a layer of the TerrainManager's cells from
+    `Terrain/world.objects` (2.5 MiB, Git LFS), colliders streamed as before (template: 128 m squares,
+    radius 1); far blocks draw the boxes beyond the loaded cells out to `farObjectRadius` 48 (6.1 km),
+    through a per-asset cull distance now saved in a layer's objectLods ("Hide beyond a distance" in the
+    inspector). "Skyline buildings" (scene layer, 4,478 boxes, 30 km) keeps the tall ones and the buildings
+    beyond the terrain's cells (Battery Park, Inwood: the terrain's cells -89..89 do not reach them). Far
+    blocks no longer make prefab colliders. Scene file 8.3 MiB to 0.65 MiB.
+  - Test: `.local/tests/CityBuildingsTests.cpp` (archive v4 round trip, cull distance, archive plus skyline
+    layer identical to the single layer, layer template and colliders, records lookups and overrides through
+    a scene save and load).
+  - Open: check in the engine (far blocks' look and cost from the air, cell handover of boxes, collider
+    streaming in cell layers, selecting a box in a loaded cell); boxes wider than a cell keep their collider
+    only while the camera is within one cell of the cell holding their centre; the records drive what the
+    near rings place (stage 6). See "Buildings: layers, LOD and kits" below.
 - [ ] **5. City LOD and streaming:** the three rings in the table below; merging unique building shells per
   block (TerrainManager's far blocks only merge copies of shared prefabs); a clean swap so a building's near
   version hides its copy in the merged tile; skyline-only beyond ~6 km; lean static vertex format (see engine
