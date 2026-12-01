@@ -1,11 +1,10 @@
 """Builds the Manhattan blockout scene from NYC open data: every building as
-boxes at its surveyed roof height, on a flat island over water.
+boxes at its surveyed roof height, on the DEM terrain from tools/city_ground.py.
 
 Writes
   Engine/Core/Assets/City/Manhattan/Blockout/box_<tone>.mesh         unit box, pivot at its base centre
   Engine/Core/Assets/City/Manhattan/Prefabs/BlockoutBox_<Tone>.prefab the box per facade tone
   Engine/Core/Assets/City/Manhattan/Blockout/Special/<bin>.mesh      special buildings, true footprint
-  Engine/Core/Assets/City/Manhattan/Blockout/ground.mesh             island top + seawall
   Engine/Core/Assets/City/Manhattan/Materials/blockout*.material     untextured, vertex-coloured
   Engine/Core/Assets/City/Manhattan/source.json                      data sources, counts, origin
   Engine/Core/Assets/Scenes/City/manhattan_blockout.scene
@@ -33,9 +32,13 @@ Camera routes (ROUTES): a closed SplinePath along the named streets plus a
 "Path camera <name>" (PathCamera, takes over the view on Play). Capture a drive:
   GameBackendCapture --backend vulkan --scene Engine/Core/Assets/Scenes/City/manhattan_blockout.scene     --route "Midtown loop" --route-speed 15 --capture-every 4 --capture-async ...
 
-Coordinates: local tangent plane at ORIGIN (Manhattan's reference point,
-Central Park), metres, +x east, +z north, +y up; under 0.1% error over the
-island. Ground is flat at y=0 (no DEM yet); buildings stand on it.
+Coordinates: city_ground.py's frame: a local tangent plane at ORIGIN
+(Manhattan's reference point, Central Park), metres, turned 28.9 degrees so
++z runs up the avenues and +x across them, +y up (NAVD88 metres); under 0.1%
+error over the island. The ground is the TerrainManager's terrain from
+city_ground.py (run it first): each building stands on the lowest ground
+along its footprint, its roof at the surveyed ground elevation plus roof
+height; viewpoint and route heights are above the ground there.
 
 Deterministic for a given data snapshot. Re-running replaces the outputs.
 Usage: python tools/build_city_blockout.py [--refresh]
@@ -52,6 +55,8 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+
+import city_ground
 from shapely.geometry import shape
 
 import scene_static
@@ -81,7 +86,7 @@ ROUTE_SPEED = 12.0
 ROUTE_STEP = 40.0              # control point spacing along a street, metres
 PAGE = 5000
 
-ORIGIN = (40.7831, -73.9712)   # lat, lon: Manhattan's reference point (Central Park)
+ORIGIN = city_ground.ORIGIN    # lat, lon: Manhattan's reference point (Central Park)
 FEET = 0.3048
 SIMPLIFY = 0.5                 # footprint outline tolerance, metres
 MIN_AREA = 15.0
@@ -105,8 +110,10 @@ LANDMARKS = [
 BUILDINGS_LAYER = "Buildings"
 COLLIDER_CELL = 128.0          # m; box colliders exist in the camera's square and the 8 around it
 COLLIDER_RADIUS = 1
-SHORE_DEPTH = 3.0              # seawall drop from the island edge to below the water
-WATER_LEVEL = -1.0
+WATER_LEVEL = city_ground.WATER_LEVEL
+BASE_SINK = 0.3                # m: building walls reach this far below the lowest ground of their footprint
+PIER_DEPTH = 1.0               # m below the water at most (buildings on piers)
+TERRAIN_NAME = "Manhattan terrain"
 
 # Viewpoints: name, eye (lat, lon, height), target (lat, lon, height).
 VIEWS = [
@@ -118,18 +125,23 @@ VIEWS = [
 ]
 START = VIEWS[0]
 
-KX = 111320.0 * math.cos(math.radians(ORIGIN[0]))
-KY = 110574.0
-
-
 def local(lon, lat):
-    """Degrees to local metres (east, north)."""
-    return (np.asarray(lon) - ORIGIN[1]) * KX, (np.asarray(lat) - ORIGIN[0]) * KY
+    """Degrees to city-frame metres (x across the avenues, z up them; city_ground.py)."""
+    return city_ground.local(lon, lat)
+
+
+GROUND = None   # city_ground.Ground, loaded in main
+
+
+def surface(x, z):
+    """The ground, or the water where the ground is below it."""
+    return max(float(GROUND.at(x, z)), city_ground.WATER_LEVEL)
 
 
 def world(lat, lon, height):
+    """A point `height` m above the ground (or the water) there."""
     x, z = local(lon, lat)
-    return float(x), float(height), float(z)
+    return float(x), surface(x, z) + float(height), float(z)
 
 
 # --- data ------------------------------------------------------------------------
@@ -415,7 +427,7 @@ def build_buildings(records):
     prefabs = write_box_assets()
     landmarks = landmark_points()
     stats = {"footprints": len(records), "dropped": 0}
-    placements, specials, heights, split = [], [], [], 0
+    placements, specials, heights, bases, split = [], [], [], [], 0
     for r in records:
         if not r.get("the_geom"):
             stats["dropped"] += 1
@@ -425,22 +437,36 @@ def build_buildings(records):
         if height < MIN_HEIGHT or geometry.area < MIN_AREA:
             stats["dropped"] += 1
             continue
+        # The roof at the surveyed ground plus roof height; the walls reach
+        # down to the lowest terrain along the footprint (BASE_SINK below
+        # it), so no building floats where the ground slopes.
+        # Over water (105 pier buildings) the walls stop PIER_DEPTH below the
+        # water instead of reaching the river bed.
+        hull = geometry if geometry.geom_type == "Polygon" else geometry.convex_hull
+        base = max(GROUND.lowest(hull), WATER_LEVEL - PIER_DEPTH) - BASE_SINK
+        surveyed = r.get("ground_elevation")
+        top = (float(surveyed) * FEET if surveyed not in (None, "") else base + BASE_SINK) + height
+        top = max(top, base + MIN_HEIGHT)
+        bases.append(base)
         heights.append(height)
         year = int(r.get("construction_year") or 0)
         bin_ = str(r.get("bin") or len(heights))
         tone = tone_for(height, year, int(bin_) if bin_.isdigit() else len(heights))
         name = next((n for n, p in landmarks if geometry.contains(p)), None)
         if name or height > SPECIAL_HEIGHT:
-            specials.append((name or f"Tower {bin_} ({height:.0f} m)", bin_, geometry, height, tone))
+            specials.append((name or f"Tower {bin_} ({height:.0f} m)", bin_, geometry, base, top, tone))
             continue
         boxes = footprint_boxes(geometry.simplify(SIMPLIFY))
         split += len(boxes) > 1
         # Neighbours' rotated boxes can overlap a little; a per-building
         # offset keeps equal roofs from sharing a plane (flicker).
-        roof = height + ROOF_JITTER * hash01(float(bin_) if bin_.isdigit() else len(heights), 7.0)
+        roof = top - base + ROOF_JITTER * hash01(float(bin_) if bin_.isdigit() else len(heights), 7.0)
         for x, z, width, depth, axis_u in boxes:
-            placements.append((prefabs[tone], (x, 0.0, z), yaw_degrees(axis_u), (width, roof, depth)))
+            placements.append((prefabs[tone], (x, base, z), yaw_degrees(axis_u), (width, roof, depth)))
     heights = np.array(heights)
+    bases = np.array(bases) + BASE_SINK
+    stats.update(base_min_m=round(float(bases.min()), 1), base_median_m=round(float(np.median(bases)), 1),
+                 base_max_m=round(float(bases.max()), 1))
     stats.update(kept=len(heights), height_median_m=round(float(np.median(heights)), 1),
                  height_max_m=round(float(heights.max()), 1),
                  over_60m=int((heights > 60).sum()), over_120m=int((heights > 120).sum()),
@@ -452,7 +478,7 @@ def build_buildings(records):
     for old in special_dir.glob("*.mesh"):
         old.unlink()
     objects, special_triangles = [], 0
-    for name, bin_, geometry, height, tone in specials:
+    for name, bin_, geometry, base, top, tone in specials:
         centre = geometry.centroid
         builder = Builder()
         colour = np.array(TONES[tone])
@@ -460,11 +486,11 @@ def build_buildings(records):
             polygon = shapely.orient_polygons(
                 shapely.transform(polygon, lambda c: c - np.array([centre.x, centre.y])))
             for ring in [polygon.exterior, *polygon.interiors]:
-                add_walls(builder, ring.coords, 0.0, height, colour)
-            add_cap(builder, polygon, height, colour * 0.8)
+                add_walls(builder, ring.coords, 0.0, top - base, colour)
+            add_cap(builder, polygon, top - base, colour * 0.8)
         path = special_dir / f"{bin_}.mesh"
         special_triangles += builder.write(path)[1]
-        objects.append((name, wa.asset_path(path), (centre.x, 0.0, centre.y)))
+        objects.append((name, wa.asset_path(path), (centre.x, base, centre.y)))
     stats.update(boxes=len(placements), buildings_split=int(split), special_buildings=len(objects),
                  special_triangles=special_triangles,
                  box_tones={t: sum(1 for p in placements if p[0] == prefabs[t]) for t in TONES})
@@ -486,18 +512,48 @@ def packed_placements(placements):
     return out.hex()
 
 
-def build_ground(island):
-    builder = Builder()
-    land = shapely.orient_polygons(island.simplify(2.0))
-    parts = [p for p in polygons(land) if p.area > 500]
-    for polygon in parts:
-        add_cap(builder, polygon, 0.0, np.array([0.30, 0.30, 0.29]))
-        add_walls(builder, polygon.exterior.coords, -SHORE_DEPTH, 0.0, np.array([0.36, 0.34, 0.31]), 0.6)
-    path = BLOCKOUT / "ground.mesh"
-    v, t = builder.write(path)
-    area = sum(p.area for p in parts)
-    return wa.asset_path(path), {"land_parts": len(parts), "land_km2": round(area / 1e6, 2),
-                                 "ground_triangles": t}
+def ground_stats(island):
+    parts = [p for p in polygons(island) if p.area > 500]
+    return {"land_parts": len(parts), "land_km2": round(sum(p.area for p in parts) / 1e6, 2)}
+
+
+def terrain_item(template):
+    """The TerrainManager streaming city_ground.py's archives: the landscape
+    demo's manager with the city's archives, layers and cells, and none of
+    the landscape's object layers."""
+    item = ET.fromstring(ET.tostring(template))
+    item.set("name", TERRAIN_NAME)
+    manager = item.find(f"components/{{{NS}}}TerrainManager")
+    asset = wa.asset_path(city_ground.TERRAIN)
+    extent = city_ground.EXTENT
+    manager.attrib.update({
+        "TerrainManager.cellsX": str(city_ground.CELLS), "TerrainManager.cellsY": str(city_ground.CELLS),
+        "TerrainManager.cellWidth": f"{city_ground.SPACING:g}", "TerrainManager.cellDepth": f"{city_ground.SPACING:g}",
+        "TerrainManager.heightArchive": f"{asset}/world.heights",
+        "TerrainManager.paintArchive": f"{asset}/world.paint",
+        "TerrainManager.objectArchive": "",
+        "TerrainManager.cellDataDirectory": wa.engine_path(city_ground.TERRAIN),
+        "TerrainManager.cacheDirectory": ".local/cache/manhattan",
+        "TerrainManager.defaultPaintLayer": "0",
+        "TerrainManager.viewerObjectName": "City Explorer",
+        "TerrainManager.canopyCrownTable": "",
+        "TerrainManager.distantGrass": "false",
+        "TerrainManager.farObjectRadius": "0",
+        "TerrainManager.cellDataGeneration": "0",
+    })
+    for tag in ("objectLayerNames", "objectLayerSettings", "foliageFiles", "objectFiles", "objectLayerCells",
+                "volumeEdits", "cells", "editedCells", "terrainLayers", "proceduralRuns"):
+        element = manager.find(f"TerrainManager.{tag}")
+        if element is not None:
+            for child in list(element):
+                element.remove(child)
+    layers = manager.find("TerrainManager.terrainLayers")
+    for material in city_ground.PAINT_LAYERS:
+        ET.SubElement(layers, "item", material=material)
+    runs = manager.find("TerrainManager.proceduralRuns")
+    for y in range(-extent, extent + 1):
+        ET.SubElement(runs, "item", y=str(y), start=str(-extent), end=str(extent))
+    return item
 
 
 # --- scene -----------------------------------------------------------------------
@@ -589,7 +645,7 @@ def route_points(streets, names):
         steps = max(1, int(abs(s1 - s0) // ROUTE_STEP))
         for k in range(steps):
             p = line.interpolate(s0 + (s1 - s0) * k / steps)
-            points.append((p.x, ROUTE_HEIGHT, p.y))
+            points.append((p.x, surface(p.x, p.y) + ROUTE_HEIGHT, p.y))
     return points
 
 
@@ -637,13 +693,13 @@ def buildings_layer(placements):
     return item
 
 
-def build_scene(placements, specials, ground, routes):
+def build_scene(placements, specials, routes):
     template = ET.parse(TEMPLATE).getroot()
     objects = {i.get("name"): i for i in template.find("objects").findall("item")}
     scene = ET.Element("Scene", version="1")
     settings = ET.fromstring(ET.tostring(template.find("settings")))
-    # Dust haze for the setting; the world has no terrain to wait for.
-    settings.set("waitForWorldBeforePlay", "false")
+    # Dust haze for the setting. Play waits for the terrain around the start.
+    settings.set("waitForWorldBeforePlay", "true")
     settings.set("gradingSaturation", "0.8")
     fog = settings.find("atmosphereFog")
     fog.set("density", "0.00035")
@@ -671,7 +727,7 @@ def build_scene(placements, specials, ground, routes):
     water.find("transform/Transform.position").text = vec((0, WATER_LEVEL, 0))
     water.find("transform/Transform.scale").text = vec((40000, 1, 40000))
     objs.append(water)
-    objs.append(mesh_object("Island ground", ground, (0, 0, 0), material, collider=True))
+    objs.append(terrain_item(objects["Landscape"]))
     objs.append(buildings_layer(placements))
     for name, mesh, position in specials:
         objs.append(mesh_object(name, mesh, position, material, collider=True))
@@ -689,13 +745,16 @@ def main():
     parser.add_argument("--refresh", action="store_true", help="fetch the open data again")
     args = parser.parse_args()
 
+    global GROUND
+    if not city_ground.GRID_CACHE.exists():
+        raise SystemExit("no ground grid: run tools/city_ground.py first")
+    GROUND = city_ground.Ground()
     records, island = fetch(args.refresh)
     island = project(island)
     for old in BLOCKOUT.glob("*.mesh"):
         old.unlink()
     placements, specials, stats = build_buildings(records)
-    ground, ground_stats = build_ground(island)
-    stats.update(ground_stats)
+    stats.update(ground_stats(island))
     wa.write_material(MATERIAL, baseColor=[1, 1, 1], useVertexColors=True, metallic=0, roughness=0.92)
     routes = {}
     for name, names in ROUTES.items():
@@ -703,10 +762,17 @@ def main():
         length = sum(math.dist(a, b) for a, b in zip(routes[name], routes[name][1:] + routes[name][:1]))
         stats.setdefault("routes", {})[name] = {"streets": names, "points": len(routes[name]),
                                                 "length_m": round(length)}
-    build_scene(placements, specials, ground, routes)
+    build_scene(placements, specials, routes)
     source = {
         "built": datetime.date.today().isoformat(),
-        "origin_lat_lon": ORIGIN, "axes": "+x east, +y up, +z north (metres)",
+        "origin_lat_lon": ORIGIN,
+        "axes": f"+x across the avenues, +z up them ({city_ground.GRID_ROTATION:g} deg east of true north), "
+                "+y up (NAVD88 metres)",
+        "terrain": {"heights": wa.asset_path(city_ground.HEIGHTS), "paint": wa.asset_path(city_ground.PAINT),
+                    "extent_cells": city_ground.EXTENT, "cell_m": city_ground.SPAN,
+                    "spacing_m": city_ground.SPACING, "water_level_m": WATER_LEVEL,
+                    "dem": {"url": city_ground.DEM_SERVICE, "dataset": "USGS 3DEP (public domain)",
+                            "fine_m": city_ground.FINE_RES, "coarse_m": city_ground.COARSE_RES}},
         "sources": {
             "footprints": {"url": FOOTPRINTS, "dataset": "NYC Open Data Building Footprints (5zhs-2jue)",
                            "filter": "base_bbl starts with 1 (Manhattan)"},

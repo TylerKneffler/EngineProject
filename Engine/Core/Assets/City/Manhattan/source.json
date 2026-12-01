@@ -4,7 +4,21 @@
     40.7831,
     -73.9712
   ],
-  "axes": "+x east, +y up, +z north (metres)",
+  "axes": "+x across the avenues, +z up them (28.9 deg east of true north), +y up (NAVD88 metres)",
+  "terrain": {
+    "heights": "Assets/City/Manhattan/Terrain/world.heights",
+    "paint": "Assets/City/Manhattan/Terrain/world.paint",
+    "extent_cells": 89,
+    "cell_m": 128.0,
+    "spacing_m": 4.0,
+    "water_level_m": 0.0,
+    "dem": {
+      "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage",
+      "dataset": "USGS 3DEP (public domain)",
+      "fine_m": 4.0,
+      "coarse_m": 16.0
+    }
+  },
   "sources": {
     "footprints": {
       "url": "https://data.cityofnewyork.us/resource/5zhs-2jue.json",
@@ -37,6 +51,9 @@
   "stats": {
     "footprints": 45171,
     "dropped": 138,
+    "base_min_m": -1.0,
+    "base_median_m": 9.5,
+    "base_max_m": 79.5,
     "kept": 45033,
     "height_median_m": 17.8,
     "height_max_m": 472.4,
@@ -49,14 +66,13 @@
     "special_buildings": 90,
     "special_triangles": 2310,
     "box_tones": {
-      "Brick": 35781,
-      "Stone": 26900,
-      "Concrete": 12078,
-      "Glass": 1493
+      "Brick": 35784,
+      "Stone": 26898,
+      "Concrete": 12079,
+      "Glass": 1491
     },
     "land_parts": 28,
     "land_km2": 58.8,
-    "ground_triangles": 6127,
     "routes": {
       "Midtown loop": {
         "streets": [
@@ -66,7 +82,7 @@
           "W  42 ST"
         ],
         "points": 96,
-        "length_m": 3906
+        "length_m": 3907
       }
     }
   }
