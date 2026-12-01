@@ -4,6 +4,9 @@
 #include "Core/Components/Component.h"
 #include <glm/glm.hpp>
 #include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
 #include <vector>
 
 // General-purpose scene-editable world-space path. Direct child objects are
@@ -25,6 +28,31 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Spline")
     bool includeDisabledPoints = false;
 
+    // Ground (paths drawn on the terrain): points the Scene View's path tool
+    // draws or drags sit groundOffset metres above the ground (0 trails,
+    // about 1.7 walks, 30-60 flights). "Follow ground" sets every point's
+    // height the same way, looking along the path over followGroundWindow
+    // metres (SplineGround.h FollowGroundHeights): the mean ground, or the
+    // highest with followGroundHighest. followGroundOnTerrainEdit re-runs it
+    // in the editor whenever the ground changes.
+    PROPERTY(Inspector, EditAnywhere, Category = "Ground")
+    std::string groundObjectName;
+    PROPERTY(Inspector, EditAnywhere, Category = "Ground", ClampMin = "-100", ClampMax = "1000")
+    float groundOffset = 0.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Ground", ClampMin = "0", ClampMax = "5000")
+    float followGroundWindow = 0.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Ground")
+    bool followGroundHighest = false;
+    PROPERTY(Inspector, EditAnywhere, Category = "Ground")
+    bool followGroundOnTerrainEdit = false;
+    // "Resample points": even control points about resampleSpacing metres
+    // apart along the current curve, then (tolerance > 0) only those needed
+    // to keep the shape within resampleTolerance metres.
+    PROPERTY(Inspector, EditAnywhere, Category = "Resample", ClampMin = "0.25", ClampMax = "1000")
+    float resampleSpacing = 10.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Resample", ClampMin = "0", ClampMax = "100")
+    float resampleTolerance = 0.f;
+
     // forceClosed is used by continuous-loop followers. It closes even an
     // authored open path without modifying the reusable path component.
     glm::vec3 EvaluatePosition(float normalizedTime,
@@ -35,6 +63,25 @@ public:
     size_t GetControlPointCount() const;
     uint64_t GetPointSignature() const { return BuildPointSignature(closed); }
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+
+    // samples + 1 world positions evenly spaced along the curve (one pass
+    // over the points, unlike as many EvaluatePosition calls).
+    std::vector<glm::vec3> SampleCurve(size_t samples) const;
+    // The child objects that are control points, in order.
+    std::vector<Engine::Core::Object*> GetControlPointObjects() const;
+    // Sets each control point's height from the ground (the scene's, or the
+    // given one) with the Ground settings. Returns the points that moved.
+    size_t FollowGround();
+    size_t FollowGround(const std::function<std::optional<double>(double, double)>& ground);
+    // Replaces the control points with evenly spaced ones along the current
+    // curve (Resample settings). Reuses point objects, adds or removes the
+    // rest. False when there is nothing to resample.
+    bool ResamplePoints();
+    // Adds a control point at a world position: at the end (index past the
+    // last), or before the point at `index`. Returns the new object.
+    Engine::Core::Object* InsertControlPoint(size_t index, const glm::dvec3& worldPosition);
+    // Moves a control point object to a world position.
+    static void SetPointWorldPosition(Engine::Core::Object& point, const glm::dvec3& worldPosition);
 
 private:
     struct ArcSample { float parameter = 0.f; float distance = 0.f; };

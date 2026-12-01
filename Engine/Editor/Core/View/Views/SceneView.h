@@ -12,6 +12,7 @@
 #include "Core/ProjectLoader.h"
 #include "Engine/Editor/Core/Gizmos/EditorGizmoSystem.h"
 #include "Scene/SceneViewportToolbar.h"
+#include "Scene/SceneSplineTool.h"
 #include "Core/Serialization/PreparedPrefab.h"
 #include "Engine/Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
 
@@ -330,5 +331,8 @@ private:
     int m_modelScope = 1;
     EditorGizmoSystem m_gizmos;
     SceneViewportToolbar m_toolbar;
+    // Path tool: draws a selected SplinePath's points on the ground.
+    SceneSplineTool m_splineTool;
+    bool m_splineEditActive = false;
 };
 }

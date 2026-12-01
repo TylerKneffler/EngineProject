@@ -1326,9 +1326,18 @@ void SceneView::DrawPanel(IEditorUi& ui)
         ui.EndWindow();
         return;
     }
-    if (AllowObjectTransform && ui.DeleteShortcutPressed() &&
-        OnDeleteSelectionRequested)
-        OnDeleteSelectionRequested();
+    m_splineEditActive = false;
+    if (AllowObjectTransform && ui.DeleteShortcutPressed())
+    {
+        // The path tool deletes its selected point and selects a neighbour.
+        if (m_scene && m_editMode == SceneEditMode::Object &&
+            m_splineTool.DeleteSelectedPoint(*m_scene,
+                Engine::Editor::EditorViewState::For(*m_scene).selectedObject,
+                [this](Engine::Core::Object* next) { if (OnObjectSelected) OnObjectSelected(next); }))
+            m_splineEditActive = true;
+        else if (OnDeleteSelectionRequested)
+            OnDeleteSelectionRequested();
+    }
 
     float panDX = 0.f, panDY = 0.f;
     float orbitDX = 0.f, orbitDY = 0.f;
@@ -2035,6 +2044,20 @@ void SceneView::DrawPanel(IEditorUi& ui)
     }
     if (OnDrawRigControls && m_scene && Engine::Editor::EditorViewState::For(*m_scene).bonesVisible)
         overlayConsumedClick = OnDrawRigControls(ui, input) || overlayConsumedClick;
+    // Path tool (Scene/SceneSplineTool.h): a selected SplinePath's points on
+    // the ground; paths that follow the ground re-run after terrain edits.
+    bool splineToolActive = false;
+    if (m_scene && m_editMode == SceneEditMode::Object)
+    {
+        const auto spline = m_splineTool.Update(ui, *m_scene, selected, input,
+            AllowObjectTransform && AllowObjectCreation);
+        splineToolActive = m_splineTool.IsActive(selected);
+        overlayConsumedClick = spline.consumedClick || overlayConsumedClick;
+        m_splineEditActive = spline.editActive || m_splineEditActive;
+        if (spline.created && OnObjectCreated) OnObjectCreated(spline.created);
+        else if (spline.select && OnObjectSelected) OnObjectSelected(spline.select);
+    }
+    if (m_scene && m_splineTool.FollowGroundOnTerrainEdits(*m_scene)) m_splineEditActive = true;
     const EditorUiContextMenuResult createMenu = AllowObjectCreation
         ? ui.ContextMenu(this, "Create", nullptr, true)
         : EditorUiContextMenuResult{};
@@ -2113,7 +2136,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     m_gizmos.SetModelPickFilter(CanSelectObject);
     m_gizmos.SetBoneEditing(m_editMode == SceneEditMode::Skeleton &&
         AllowObjectTransform);
-    const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform
+    const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive
         ? m_gizmos.DrawAndHandle(*m_scene, ui, gizmoInput,
             m_modelManipulation ? EditorTransformTool::Hand : transformTool)
         : EditorGizmoResult{};
@@ -2122,7 +2145,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
         OnObjectSelected(gizmoResult.selectedObject);
     if (OnGizmoInteraction)
         OnGizmoInteraction(gizmoResult.transformDragging || m_terrainEditActive ||
-            m_toolbar.IsTransformDragging());
+            m_splineEditActive || m_toolbar.IsTransformDragging());
     if (m_prefabDropPending && ImGui::IsKeyPressed(ImGuiKey_Escape)) CancelPrefabPreview();
     if (m_prefabDropPending) PollPrefabPreparation();
     if (m_prefabDropPending)
