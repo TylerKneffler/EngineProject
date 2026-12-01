@@ -227,13 +227,13 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       Paint 11.2 MiB.
     - Checked: top-down overlay of Central Park (the Lake, the Ramble, the Mall, ballfields); captures on Sheep
       Meadow, over the park's south end and inside the park by Central Park West.
-  - [ ] **Part 4 and the curbs are being reworked as a road system** (2026-11-30, user): no box objects or raised
+  - [x] **Part 4 and the curbs are being reworked as a road system** (2026-11-30, user): no box objects or raised
     geometry for markings; road paint, crosswalks and other markings belong to the road surface material, laid
     along the road's direction; curbs are curvable, seamlessly connected objects along the road paths; roads are
     paths with scripts that paint and bake them, connectable and able to morph. A first try with marking boxes
     (159k) was dropped. The curb boxes also stand as white walls along the sunken Central Park transverses
     (each box spans the lowest to the highest ground). Research and design below ("Road system"), then build.
-  - [ ] Open from parts 1-3 and 6 (updated 2026-12-01): paved plazas in the Parks data (Father Duffy Square at
+  - [x] Open from parts 1-3 and 6 (updated 2026-12-01): paved plazas in the Parks data (Father Duffy Square at
     Times Square) paint as grass (sort by the data's feature codes); species-matched street trees. Both need a
     `city_streets.py` run, and its caches (`.local/city/streets`, `parks`, `ground.npz`) are not on the dev PC.
     Load and frame cost of the 4,612 Roads, their junction fills and the swept curbs (which replaced the 1,903
@@ -273,7 +273,26 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   requirements).
 - [ ] **6. Facade kits:** the 10-12 style kits below, assembled onto each building's real footprint and
   height; per-building variation (brick or stone tint, cornice, shopfront type, window pattern); roof features
-  (water tanks, bulkheads, AC units) on low-rise. Placed as instanced terrain object layers.
+  (water tanks, bulkheads, AC units) on low-rise. Placed as instanced terrain object layers. Research, module
+  grammar, asset layout and the tooling plan: `.md/buildings_notes.md`.
+  - [x] **First kits and a test street (2026-12-01):** `tools/building_kit.py` writes `Assets/Buildings`
+    (`Kits/<Kit>/kit.json` + `Modules/<role>.mesh`, `Props/Roof`, `Materials/kit_vertex.material`): brick
+    tenement (shopfront, residential entrance 3 steps up, raised ground window, window bay with stone lintel and
+    sill, blind wall, bracketed metal cornice, two-bay fire escape), brownstone (garden level behind an areaway
+    railing with a tall parlour window, high stoop with cheek walls and a door hood, hooded upper windows, wood
+    cornice) and cast-iron loft (storefront between columns on a loading platform, door with side steps, big
+    windows between pilasters, heavy cornice); roof water tank, bulkhead and slab. Modules are vertex-coloured
+    boxes on one material (blockout quality), 0..bay wide, pivot bottom left of the facade plane, +z out;
+    ground modules carry their steps. `assemble()` lays a kit on a rectangular building (bays stretched to the
+    frontage, entrance by the kit's rule, floors, cornice, fire escapes, blind sides, windowed back, roof
+    props by seed). The road test scene's "Kit row" (`road_test_scene.py`) has seven sample buildings, an
+    object per module under each building, editable by hand; views "Kit row street" and "Kit row aerial".
+  - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
+    overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
+    its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other
+    seven kits, colour variants per area palette, real materials (textures, glass, a lean static vertex), corner
+    and party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the
+    excerpt and the city.
 - [ ] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
   parallax, no geometry) with lit and dark variants (gutted and burned ones later, with the setting), for every
   building that cannot be entered.

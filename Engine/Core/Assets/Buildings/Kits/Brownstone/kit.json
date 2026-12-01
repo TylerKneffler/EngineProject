@@ -1,0 +1,26 @@
+{
+  "name": "Brownstone / row house",
+  "bay": 2.1,
+  "ground": 5.4,
+  "floor": 3.2,
+  "crown": 0.9,
+  "firstFloorRaise": 1.6,
+  "entrance": "left",
+  "groundDefault": "ground.window",
+  "floors": [
+    3,
+    5
+  ],
+  "roof": [
+    "bulkhead"
+  ],
+  "overlays": {},
+  "modules": {
+    "floor.window": "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh",
+    "floor.blind": "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh",
+    "ground.window": "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh",
+    "ground.entrance": "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh",
+    "crown.cornice": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh"
+  },
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material"
+}

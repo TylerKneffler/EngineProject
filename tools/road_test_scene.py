@@ -25,6 +25,8 @@ Roads (Road components; lanes as RoadProfile.h writes them):
                 street: three stations a few metres apart, one junction (Times
                 Square); every road end not on another road is a capped dead end
   Park path     a plain trail (soil) crossing the Worn street: no junction
+  Kit row       a street with sample buildings from the facade kits (building_kit.py),
+                one per kit and variant, on its north side
   City ...      the city scene's Roads inside CITY_BOX, clipped to it and moved
                 to CITY_AT (their lanes, end lanes and wear as in the city);
                 skipped when the city scene is missing
@@ -34,6 +36,7 @@ Captures: GameBackendCapture --scene Engine/Core/Assets/Scenes/Roads/road_test.s
 """
 
 import hashlib
+import math
 import struct
 import xml.etree.ElementTree as ET
 import zlib
@@ -41,6 +44,7 @@ from pathlib import Path
 
 import numpy as np
 
+import building_kit
 import city_streets
 import woodland_assets as wa
 
@@ -77,6 +81,21 @@ ROADS = [
     ("Seventh", "P2.4 T3> T3> T3> T3> P2.4", "", [(260, -235), (260, -30)], {}),
     ("Broadway", "P2.4 T3> T3> T3> P2.4", "", [(260 - 0.3249 * 117, -235), (260 + 0.3249 * 88, -30)], {}),
     ("Cross street", TWO_WAY, "", [(165, -130), (370, -130)], {}),
+    ("Kit row", TWO_WAY, "", [(395, -380), (635, -380)], {}),
+]
+# Sample buildings on Kit row's north side, west to east: kit folder, frontage,
+# depth, floors (the ground floor counted; a row house's base is one), ground
+# bays (None: the kit's), seed. Fronts face the street (south).
+KIT_ROW_FRONT = -380 + 5.7 + 3.3      # z of the facades: the road's half-width and a 3.3 m sidewalk
+KIT_ROW_START = 420.0
+KIT_ROW = [
+    ("BrickTenement", 7.6, 22.0, 5, None, 1),
+    ("BrickTenement", 9.5, 22.0, 6, "ground.window", 2),
+    ("Brownstone", 6.3, 15.0, 4, None, 3),
+    ("Brownstone", 6.3, 15.0, 4, None, 4),
+    ("Brownstone", 6.3, 15.0, 5, None, 5),
+    ("CastIronLoft", 12.0, 30.0, 6, None, 6),
+    ("CastIronLoft", 9.0, 30.0, 7, "ground.shop", 7),
 ]
 # City excerpt: city scene x0, z0, x1, z1 (Times Square: Broadway and 7th
 # Avenue, 41st to 49th Street), laid with its x0, z0 corner at CITY_AT (flat
@@ -100,6 +119,8 @@ VIEWS = [
     ("Dead end", (265, 12, -10), (260, 0, -35)),
     ("City street", (-347, 1.7, -420), (-342, 0.5, -200)),
     ("City aerial", (-300, 30, -250), (-370, 0, -165)),
+    ("Kit row street", (447, 1.7, -389), (458, 7, -371)),
+    ("Kit row aerial", (470, 30, -430), (472, 6, -365)),
 ]
 
 
@@ -132,6 +153,8 @@ def write_archives():
     planes = np.zeros((len(city_streets.PAINT_LAYERS),) + heights.shape, dtype=np.float32)
     planes[GRASS] = 1.0
     plaza = (gx > 150) & (gz > 180)
+    # Kit row's sidewalks and lots: concrete (the road paints over it).
+    plaza |= (gx > 393) & (gx < 637) & (gz > -394) & (gz < -340)
     planes[GRASS][plaza] = 0.0
     planes[CONCRETE][plaza] = 1.0
     quantized = np.clip(np.rint(planes * 255.0), 0, 255).astype(np.uint8)
@@ -257,6 +280,41 @@ def road_item(name, lanes, end_lanes, points, extra):
     return path_item(name, points, "Road", attributes, extra.get("interpolation", "0"))
 
 
+def mesh_item(name, mesh, material, position, yaw, scale):
+    item = ET.Element("item", name=name, enabled="true")
+    item.append(transform(position, (0, yaw, 0)))
+    item.find("transform/Transform.scale").text = vec(scale)
+    comps = ET.SubElement(item, "components")
+    ET.SubElement(comps, f"{{{NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
+    ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": material})
+    ET.SubElement(item, "children")
+    return item
+
+
+def kit_row_items():
+    """Kit row's buildings: an object per building (at its front's left end, turned to
+    face the street) holding an object per module, all ordinary editable objects."""
+    kits, props = building_kit.write_kits()
+    group = ET.Element("item", name="Kit row buildings", enabled="true")
+    group.append(transform((0, 0, 0)))
+    ET.SubElement(group, "components")
+    children = ET.SubElement(group, "children")
+    x = KIT_ROW_START
+    for index, (folder, width, depth, floors, ground_role, seed) in enumerate(KIT_ROW):
+        kit = kits[folder]
+        # Facing south (yaw pi): the building's +x runs west, so its origin is the east end.
+        origin = (x + width, float(ground(x, KIT_ROW_FRONT)), KIT_ROW_FRONT)
+        building = ET.SubElement(children, "item", name=f"{kit['name']} {index + 1}", enabled="true")
+        building.append(transform(origin, (0, math.pi, 0)))
+        ET.SubElement(building, "components")
+        parts = ET.SubElement(building, "children")
+        for k, (mesh, position, yaw, scale) in enumerate(
+                building_kit.assemble(kit, props, width, depth, floors, seed, ground_role)):
+            parts.append(mesh_item(f"{Path(mesh).stem} {k + 1}", mesh, kit["material"], position, yaw, scale))
+        x += width
+    return group
+
+
 def camera_item(name, eye, target):
     """An inactive camera at eye looking at target (heights above the ground):
     a --viewpoint for captures and a view to switch to in the editor."""
@@ -333,6 +391,7 @@ def main():
             "TerrainTrail.carveDepth": "0.03", "TerrainTrail.layer": str(layer),
             "TerrainTrail.crossableLayers": str(sum(1 << l for l in (CONCRETE, GRASS, SOIL))),
             "TerrainTrail.sampleSpacing": "1", "TerrainTrail.simplifyTolerance": "0.03"}, "1"))
+    objects.append(kit_row_items())
     views = ET.SubElement(objects, "item", name="Views", enabled="true")
     views.append(transform((0, 0, 0)))
     ET.SubElement(views, "components")
