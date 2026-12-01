@@ -482,6 +482,18 @@ public:
     const TerrainObjectLayer::Settings* GetObjectLayerSettings(const std::string& name) const;
     void SetObjectLayerSettings(const std::string& name, const TerrainObjectLayer::Settings& settings);
     void ApplyObjectLayerSettings(TerrainObjectLayer& layer) const;
+    // A cell's layer as its name's settings, components included (a
+    // GrassField edited on one cell's layer object then grows in every
+    // cell). Keeps the name's detail layer choice.
+    void TakeObjectLayerSettings(const TerrainObjectLayer& layer);
+    // The first loaded cell's layer of that name, or null.
+    TerrainObjectLayer* FindLoadedObjectLayer(const std::string& name) const;
+    // Layer names the editor offers: added layers, ones with settings and
+    // the loaded cells' layers.
+    std::vector<std::string> GetKnownObjectLayerNames() const;
+    // Editor: the layer the inspector's "Object layer settings" section
+    // shows (the Scene view's Objects tool sets it). Not saved.
+    std::string inspectedObjectLayer;
     // Object placements of procedural cells (TerrainManager::cellDataDirectory
     // set) live in one file per cell, <dir>/<x>_<z>.objects, written only
     // when a cell's layers differ from what it loaded with (painted,
@@ -810,6 +822,11 @@ private:
     void RestoreObjectLayers(Cell cell, Engine::Core::Object& cellObject);
     void CaptureObjectLayers(Cell cell, const Engine::Core::Object& cellObject);
     std::map<std::string, TerrainObjectLayer::Settings> m_objectLayerSettings;
+    // Inspector section for m_objectLayerSettings, with the component
+    // templates drawn on temporary components (TerrainManagerObjectLayerUi.cpp).
+    bool DrawObjectLayerSettings(Engine::Core::IInspectorUi& ui);
+    struct ObjectLayerTemplateEditor;
+    std::shared_ptr<ObjectLayerTemplateEditor> m_objectLayerTemplateEditor;
     bool UsesObjectFiles(Cell cell) const;
     static JsonValue CollectObjectLayers(const Engine::Core::Object& cellObject);
     // What an edit changes in a cell's layers: names, settings and
