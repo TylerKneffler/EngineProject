@@ -18,6 +18,8 @@
 #include "Core/Components/Terrain/TerrainObjectArchive.h"
 #include "Core/Components/Terrain/TerrainFoliage.h"
 #include "Core/Components/Terrain/LandscapeGenerator.h"
+#include "Core/Serialization/Json.h"
+#include "Core/Serialization/SceneSerializer.h"
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
 #include "Core/Components/Terrain/TerrainFoliageBrush.h"
 #include "Grass/GrassField.h"
@@ -1984,6 +1986,127 @@ void TestLandscapeGenerator()
     std::filesystem::remove_all(folder, error);
 }
 
+// The generator's features as settings (todo.md "Landscape demo" step 6):
+// the defaults reproduce the map the fixed constants made, bit for bit. The
+// signatures were taken from the generator before its features became
+// settings (commit cf6c1422), on a map wide enough to hold the start, the
+// hills, two lakes and the escarpment.
+uint64_t GenerateSignature(const Engine::Components::LandscapeGeneratorSettings& settings,
+    const std::filesystem::path& folder)
+{
+    using namespace Engine::Components;
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::create_directories(folder, error);
+    LandscapeGeneratorPaths paths;
+    paths.heights = (folder / "world.heights").string();
+    std::string message;
+    LandscapeGeneratorReport report;
+    Require(GenerateLandscape(settings, paths, message, {}, nullptr, &report));
+    std::filesystem::remove_all(folder, error);
+    return report.signature;
+}
+
+void TestLandscapeGeneratorDefaults()
+{
+    using namespace Engine::Components;
+    const auto folder = std::filesystem::temp_directory_path() / "engine_landscape_generator_defaults";
+    LandscapeGeneratorSettings settings;
+    settings.halfExtentCells = 7;
+    settings.fineHalfExtentCells = 2;
+    settings.erosion = .05f;
+    const uint64_t defaults = GenerateSignature(settings, folder);
+    LandscapeGeneratorSettings bare = settings;
+    bare.lakes = bare.hills = bare.escarpment = false;
+    const uint64_t noFeatures = GenerateSignature(bare, folder);
+    LandscapeGeneratorSettings varied = settings;
+    varied.seed = 5;
+    varied.relief = .7f;
+    varied.waterLevel = -30.f;
+    const uint64_t variedSignature = GenerateSignature(varied, folder);
+    std::cout << "generator signatures: " << std::hex << defaults << ' ' << noFeatures << ' '
+              << variedSignature << std::dec << '\n';
+    Require(defaults == 0xc621ef578fe58b10ull);
+    Require(noFeatures == 0xdd6605411b697b70ull);
+    Require(variedSignature == 0x6cf2b67904bc42f7ull);
+    Require(settings.lakeBasins.size() == 5 && settings.lakeBasins[1].x == -1500.0 &&
+        settings.lakeBasins[1].radius == 560.0);
+
+    // Each feature setting changes the map.
+    const auto differs = [&](const auto& change) {
+        LandscapeGeneratorSettings edited = settings;
+        change(edited);
+        return GenerateSignature(edited, folder) != defaults;
+    };
+    Require(differs([](LandscapeGeneratorSettings& s) { s.lakeBasins[0].radius = 380.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.lakeBasins[0].depth = 25.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.lakeBasins[0].shoreline = .3; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.lakeBasins.erase(s.lakeBasins.begin()); }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.startX = 120.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.lowlandRadius = 700.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.hillHeight = 90.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.escarpmentZ = -500.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.escarpmentFacingX = 1.0; s.escarpmentFacingZ = 1.0; }));
+    Require(differs([](LandscapeGeneratorSettings& s) { s.escarpmentHeight = 120.0; }));
+    // A facing of any length is its direction.
+    {
+        LandscapeGeneratorSettings scaled = settings;
+        scaled.escarpmentFacingZ = 4.0;
+        Require(GenerateSignature(scaled, folder) == defaults);
+    }
+
+    // Saved with the scene: the TerrainManager's generator block round-trips
+    // (none until set), through text as a scene file holds it.
+    LandscapeGeneratorSettings edited = settings;
+    edited.seed = 3;
+    edited.waterLevel = -35.5f;
+    edited.hills = false;
+    edited.startX = 12.3;
+    edited.escarpmentFacingX = std::cos(.7);
+    edited.escarpmentFacingZ = std::sin(.7);
+    edited.lakeBasins.erase(edited.lakeBasins.begin() + 2);
+    edited.lakeBasins[0].shoreline = .1;
+    LandscapeLake added;
+    added.x = 2500.25;
+    added.z = -40.0;
+    added.radius = 210.0;
+    added.depth = 9.5;
+    edited.lakeBasins.push_back(added);
+    Require(edited != settings);
+    Require(DeserializeLandscapeGeneratorSettings(SerializeLandscapeGeneratorSettings(settings)) == settings);
+    Require(DeserializeLandscapeGeneratorSettings(Engine::Serialization::JsonValue::MakeObject()) ==
+        LandscapeGeneratorSettings{});
+    {
+        Engine::Scene::Scene scene;
+        auto* manager = scene.AddObject("Manager")->AddComponent<TerrainManager>();
+        manager->loadedRadius = 0;
+        manager->farRadius = 0;
+        Require(!manager->Serialize().Has("generatorSettings"));
+        manager->generatorSettings = edited;
+        const auto text = Engine::Serialization::JsonWrite(manager->Serialize());
+        Engine::Scene::Scene other;
+        auto* loaded = other.AddObject("Manager")->AddComponent<TerrainManager>();
+        loaded->generatorSettings = settings;
+        loaded->Deserialize(Engine::Serialization::JsonParse(text));
+        Require(loaded->generatorSettings && *loaded->generatorSettings == edited);
+        // The scene file (XML) and the editor's undo snapshot.
+        for (const bool snapshot : {false, true})
+        {
+            const std::string saved = snapshot ? Engine::Serialization::SceneSerializer::SaveSnapshotToString(scene)
+                                               : Engine::Serialization::SceneSerializer::SaveToString(scene);
+            Engine::Scene::Scene restored;
+            Require(Engine::Serialization::SceneSerializer::LoadFromString(restored, saved));
+            const TerrainManager* found = nullptr;
+            for (const auto& object : restored.GetObjects())
+                if (object && object->GetComponent<TerrainManager>()) found = object->GetComponent<TerrainManager>();
+            Require(found && found->generatorSettings && *found->generatorSettings == edited);
+        }
+        manager->generatorSettings.reset();
+        loaded->Deserialize(manager->Serialize());
+        Require(!loaded->generatorSettings);
+    }
+}
+
 int main()
 {
     try
@@ -2012,6 +2135,7 @@ int main()
         TestVolumeSculpt();
         TestFoliage();
         TestLandscapeGenerator();
+        TestLandscapeGeneratorDefaults();
         TestArchiveV3();
                 TestEditRoundTrip();
         TestMacroColorPatches();

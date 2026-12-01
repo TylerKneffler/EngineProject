@@ -10,6 +10,7 @@
 #include "Core/Rendering/RenderJobs.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
 #include "Scene/SceneCameraController.h"
+#include "Scene/SceneGeneratorGizmos.h"
 #include "Scene/ScenePlacementAndPicking.h"
 #include "Scene/SceneTerrainTools.h"
 #include "Scene/SurfacePlacement.h"
@@ -2014,6 +2015,9 @@ void SceneView::DrawPanel(IEditorUi& ui)
             }
         }
     }
+    // Tools > Terrain generator's feature handles (lakes, start, escarpment).
+    const auto generatorGizmos = m_scene ? SceneGeneratorGizmos::Draw(*m_scene, input) : SceneGeneratorGizmos::Result{};
+    terrainConsumedClick = terrainConsumedClick || generatorGizmos.consumedClick;
     panDX = input.keyPanDX;
     panDY = input.keyPanDY;
     dolly = input.keyDolly;
@@ -2122,7 +2126,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
         OnObjectSelected(gizmoResult.selectedObject);
     if (OnGizmoInteraction)
         OnGizmoInteraction(gizmoResult.transformDragging || m_terrainEditActive ||
-            m_toolbar.IsTransformDragging());
+            m_toolbar.IsTransformDragging() || generatorGizmos.editing);
     if (m_prefabDropPending && ImGui::IsKeyPressed(ImGuiKey_Escape)) CancelPrefabPreview();
     if (m_prefabDropPending) PollPrefabPreparation();
     if (m_prefabDropPending)

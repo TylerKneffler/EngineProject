@@ -9,6 +9,7 @@
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
 #include "Core/Components/Terrain/TerrainFoliage.h"
+#include "Core/Components/Terrain/LandscapeGenerator.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
 #include <climits>
 #include <map>
@@ -536,6 +537,11 @@ public:
     bool archiveFarTerrain = true;
     float archiveColorBrightness = .85f;
     std::string steepMaterial, canopyCrownTable;
+    // Tools > Terrain generator's settings for this map (LandscapeGenerator.h:
+    // size, noise, water level and the features: lakes, start, hills,
+    // escarpment), saved with the scene so the window opens with the map's
+    // own values. None until the window edits or generates.
+    std::optional<LandscapeGeneratorSettings> generatorSettings;
     // Fingerprint of everything the far terrain and macro map read (0
     // without an archive).
     uint64_t ArchiveMapKey() const;
