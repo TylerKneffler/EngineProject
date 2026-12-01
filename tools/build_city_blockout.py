@@ -716,10 +716,15 @@ def write_streamed_buildings(placements):
             continue
         cx, cz = math.floor(x / span), math.floor(z / span)
         cells.setdefault((cx, cz), []).append((asset, (x - cx * span, y, z - cz * span), yaw, 1.0, stretch))
+    archive_cells = {cell: [(BUILDINGS_LAYER, items, True)] for cell, items in cells.items()}
+    streetscape = city_streets.archive_layers()   # city_streets: curbs and street trees in the same archive
+    for cell, entries in city_streets.archive_cells(streetscape).items():
+        archive_cells.setdefault(cell, []).extend(entries)
     size = toa.write(OBJECT_ARCHIVE, city_ground.EXTENT, city_ground.CELLS, city_ground.CELLS,
                      city_ground.SPACING, city_ground.SPACING,
-                     [(BUILDINGS_LAYER, layer_template(BUILDINGS_LAYER, False))],
-                     {cell: [(BUILDINGS_LAYER, items, True)] for cell, items in cells.items()})
+                     [(BUILDINGS_LAYER, layer_template(BUILDINGS_LAYER, False))] +
+                     [(name, template) for name, template, *_ in streetscape],
+                     archive_cells)
     REFERENCE.write_text(json.dumps({"cell": span, "placements": [
         [p[0], *map(float, p[1]), float(p[2]), *map(float, p[3]), p[4]] for p in placements]}), encoding="utf-8")
     counts = [len(v) for v in cells.values()]
@@ -975,6 +980,7 @@ def buildings_streaming(manager):
         "shadowFadeWidth": "1", "shadowLod": "-1", "farObjects": "true",
         "snapToGround": "0", "conformToGround": "0", "detailLayer": "Props"})
     ET.SubElement(entry, "components", _arrayEncoding="spaceSeparatedNumbers")
+    city_streets.add_layer_settings(manager)   # city_streets: the curb and street tree layers' settings
 
 
 def build_scene(placements, specials, routes):

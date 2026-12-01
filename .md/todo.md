@@ -176,8 +176,25 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       so plain-colour layers drew black; it now shows its colour as the distant tiles do.
     - Checked: top-down overlay of paint, footprints and trails at Times Square (aligned); captures at Times
       Square street level, over Midtown and the Uptown aerial.
-  - [ ] Open from parts 1-2: paved plazas in the Parks data (Father Duffy Square at Times Square) paint as
-    grass (sort by the data's feature codes); trail load cost with 1,903 trails is unmeasured; parts 3-7.
+  - [x] **Parts 3 and 6 (2026-11-30):** `tools/city_streets.py` also fetches the planimetric Curbs (5xvt-8cbk,
+    51,827 lines in the band) and Manhattan's living street trees (2015 Street Tree Census, uvpi-gqnh: 62,427),
+    cached in `.local/city/streets`, and writes their placements to `.local/city/streetscape.json`. They stream
+    with the TerrainManager's cells from the shared object archive (`Terrain/world.objects`, 8.6 MiB with the
+    buildings): `build_city_blockout.py` writes all three layers (hooks marked "city_streets"); `city_streets.py`
+    also replaces only its layers in place.
+    - "Streetscape": 185,511 stretched concrete boxes, one per straight run of each curb line (simplified at
+      0.25 m), 0.15 m across, from 0.1 m below the carved roadbed to 0.02 m above the sidewalk; streamed
+      colliders (128 m squares, radius 1); view 400 m. Reuses `BlockoutBox_Concrete` (no curb prefab yet).
+    - "Street trees": woodland prefabs by trunk diameter (under 6 in: upright broadleaf, small oaks; 6-14 in:
+      slender broadleaf; over 14 in: medium oaks), scaled to a crown radius of 1 m + 0.18 m per inch from the
+      measured crowns (0.6-1.6); view 1.5 km. Species are not mapped yet (planes, honeylocusts and pears all
+      read as these).
+    - Checked: top-down overlay at Times Square (curbs on the roadbed edges, trees along the sidewalks), a
+      street-level capture on W 81st St, a blockout rebuild keeping all three archive layers.
+  - [ ] Open from parts 1-3 and 6: paved plazas in the Parks data (Father Duffy Square at Times Square) paint as
+    grass (sort by the data's feature codes); load and frame cost of 1,903 trails, 185k curb boxes and their
+    colliders are unmeasured; dead trees and stumps (1,802 and 1,194 in the census) for the setting; a curb
+    prefab and species-matched trees; parts 4, 5 and 7.
 - [x] **4. Building records and layer (2026-11-30, branch `city-stage4-buildings`; not yet checked in an
   engine run):**
   - Records: `City/Manhattan/buildings.records` (engine binary asset, 10.6 MiB, Git LFS), one per building

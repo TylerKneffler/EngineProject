@@ -29,6 +29,7 @@ Usage: python tools/city_streets.py [--refresh]
 import argparse
 import json
 import math
+import struct
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -77,6 +78,33 @@ TRAIL_SIMPLIFY = 0.5            # m
 MIN_WIDTH = 6.0                 # m: narrower (or unknown) widths
 TERRAIN_NAME = "Manhattan terrain"
 
+# Streetscape placements (stage 3 parts 3 and 6), streamed with the
+# TerrainManager's cells from its object archive (world.objects, shared with
+# the Buildings layer: build_city_blockout.py writes the whole file).
+CURBS = "https://data.cityofnewyork.us/resource/5xvt-8cbk.json"
+TREES = "https://data.cityofnewyork.us/resource/uvpi-gqnh.json"
+ARCHIVE = city_ground.TERRAIN / "world.objects"
+STREETSCAPE = city_ground.CACHE / "streetscape.json"
+CURB_LAYER = "Streetscape"
+TREE_LAYER = "Street trees"
+CURB_PREFAB = "Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab"
+CURB_WIDTH = 0.15               # m across
+CURB_REVEAL = 0.02              # m the curb's top stands above the sidewalk (the terrain)
+CURB_BURY = 0.1                 # m below the carved roadbed (TRAIL_DEPTH below the terrain)
+CURB_SIMPLIFY = 0.25            # m: straight runs of the curb lines
+CURB_MIN = 0.3                  # m: shorter pieces join the next
+# Street trees by trunk diameter (inches at breast height): crown radius
+# 1 m + TREE_CROWN_PER_INCH m, the prefab scaled to it from its measured
+# crown (Prefabs/Woodland/tree_crowns.json), within TREE_SCALE.
+TREE_PREFABS = {   # size class: prefabs (crown table keys), smallest trunk first
+    "small": ["Broadleaf/Broadleaf_upright_01", "Oaks/Small_oak_tree_001", "Oaks/Small_oak_tree_002"],
+    "medium": ["Broadleaf/Broadleaf_slender_01", "Oaks/Small_oak_tree_003", "Broadleaf/Broadleaf_upright_01"],
+    "large": ["Oaks/Medium_oak_tree_001", "Oaks/Medium_oak_tree_002", "Oaks/Medium_oak_tree_003"],
+}
+TREE_CROWN_PER_INCH = 0.18
+TREE_SCALE = (0.6, 1.6)
+CROWNS = ROOT / "Engine" / "Core" / "Assets" / "Prefabs" / "Woodland" / "tree_crowns.json"
+
 
 # --- data ------------------------------------------------------------------------
 
@@ -124,6 +152,15 @@ def fetch(refresh):
                           f"AND to_level_code='{GROUND_LEVEL}'",
                           "the_geom,full_street_name,streetwidth,rw_type", refresh)
     return layers, streets
+
+
+def fetch_streetscape(refresh):
+    """Curb lines in the island band; Manhattan's living street trees."""
+    band = f"within_polygon(the_geom, '{band_polygon()}')"
+    curbs = fetch_pages("curbs", CURBS, band, "the_geom", refresh)
+    trees = fetch_pages("trees", TREES, "boroname='Manhattan' AND status='Alive'",
+                        "tree_id,latitude,longitude,tree_dbh,spc_common", refresh)
+    return curbs, trees
 
 
 def project(geometry):
@@ -272,6 +309,150 @@ def set_layers(manager):
         ET.SubElement(layers, "item", material=material)
 
 
+def hash01(*values):
+    h = 2166136261
+    for v in values:
+        for byte in struct.pack("<d", float(v)):
+            h = ((h ^ byte) * 16777619) & 0xFFFFFFFF
+    return h / 0xFFFFFFFF
+
+
+def curb_placements(curbs, ground):
+    """A stretched box per straight run of each curb line: CURB_WIDTH across,
+    from CURB_BURY below the carved roadbed to CURB_REVEAL above the sidewalk
+    (the terrain), so its face hides the carve's soft ramp and its collider
+    gives the step. (asset, (x, y, z), yaw, scale, stretch) in the city frame."""
+    placements = []
+    for r in curbs:
+        if not r.get("the_geom"):
+            continue
+        geometry = project(shape(r["the_geom"]))
+        for line in getattr(geometry, "geoms", [geometry]):
+            if line.geom_type != "LineString" or line.length < CURB_MIN:
+                continue
+            points = np.asarray(line.simplify(CURB_SIMPLIFY).coords)
+            start = points[0]
+            for k in range(1, len(points)):
+                end = points[k]
+                length = float(np.hypot(*(end - start)))
+                if length < CURB_MIN and k < len(points) - 1:
+                    continue      # a short piece joins the next
+                if length < 1e-3:
+                    continue
+                direction = (end - start) / length
+                mid = (start + end) / 2
+                heights = ground.at(np.array([start[0], mid[0], end[0]]), np.array([start[1], mid[1], end[1]]))
+                top = float(heights.max()) + CURB_REVEAL
+                base = float(heights.min()) - TRAIL_DEPTH - CURB_BURY
+                yaw = math.degrees(math.atan2(-direction[1], direction[0]))   # prefab +x along the run
+                placements.append((CURB_PREFAB, (float(mid[0]), base, float(mid[1])), yaw, 1.0,
+                                   (length + 0.02, top - base, CURB_WIDTH)))
+                start = end
+    return placements
+
+
+def tree_placements(trees, ground):
+    """A woodland tree per living street tree, its size class and scale from
+    the trunk diameter. (asset, (x, y, z), yaw, scale, stretch)."""
+    crowns = json.loads(CROWNS.read_text(encoding="utf-8"))["crowns"]
+    placements = []
+    for r in trees:
+        try:
+            lat, lon = float(r["latitude"]), float(r["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        dbh = float(r.get("tree_dbh") or 0)
+        x, z = (float(v) for v in city_ground.local(lon, lat))
+        seed = float(r.get("tree_id") or (x * 7 + z))
+        size = "small" if dbh < 6 else "medium" if dbh < 14 else "large"
+        choices = TREE_PREFABS[size]
+        key = choices[int(hash01(seed, 1.0) * len(choices)) % len(choices)]
+        radius = 1.0 + TREE_CROWN_PER_INCH * max(dbh, 1.0)
+        scale = min(max(radius / max(crowns[key]["radius"], 0.3), TREE_SCALE[0]), TREE_SCALE[1])
+        asset = f"Assets/Prefabs/Woodland/{key}.prefab"
+        placements.append((asset, (x, float(ground.at(x, z)), z), hash01(seed, 2.0) * 360.0, round(scale, 3),
+                           (1.0, 1.0, 1.0)))
+    return placements
+
+
+def layer_templates():
+    """Each streetscape layer's TerrainObjectLayer settings (the archive's
+    template; the TerrainManager's objectLayerSettings mirror them)."""
+    common = {"type": "TerrainObjectLayer", "farObjects": False, "colliderCellSize": 128.0, "colliderCellRadius": 1}
+    return {
+        CURB_LAYER: common | {"layerName": CURB_LAYER, "viewDistance": 400.0, "lod1Distance": 400.0,
+                              "lod2Distance": 400.0, "shadowDistance": 120.0, "allowStretch": True},
+        TREE_LAYER: common | {"layerName": TREE_LAYER, "viewDistance": 1500.0, "lod1Distance": 60.0,
+                              "lod2Distance": 220.0, "shadowDistance": 400.0, "allowStretch": False},
+    }
+
+
+def archive_layers():
+    """[(layer name, template, placements in the city frame, exact)] from
+    .local/city/streetscape.json (build_city_blockout.py writes them into the
+    object archive with the buildings); empty without it."""
+    if not STREETSCAPE.exists():
+        print(f"no {STREETSCAPE.relative_to(ROOT)}: run tools/city_streets.py for curbs and street trees")
+        return []
+    data = json.loads(STREETSCAPE.read_text(encoding="utf-8"))
+    templates = layer_templates()
+    return [(name, templates[name], [(p[0], tuple(p[1]), p[2], p[3], tuple(p[4])) for p in data[name]],
+             name == CURB_LAYER) for name in (CURB_LAYER, TREE_LAYER) if name in data]
+
+
+def archive_cells(layers):
+    """{(cx, cz): [(layer, cell-local placements, exact)]} for
+    terrain_object_archive.write, each placement in the cell holding it."""
+    span = city_ground.SPAN
+    cells = {}
+    for name, _, placements, exact in layers:
+        per_cell = {}
+        for asset, (x, y, z), yaw, scale, stretch in placements:
+            cx, cz = math.floor(x / span), math.floor(z / span)
+            if max(abs(cx), abs(cz)) > city_ground.EXTENT:
+                continue
+            per_cell.setdefault((cx, cz), []).append((asset, (x - cx * span, y, z - cz * span), yaw, scale, stretch))
+        for cell, items in per_cell.items():
+            cells.setdefault(cell, []).append((name, items, exact))
+    return cells
+
+
+def add_layer_settings(manager):
+    """The TerrainManager's objectLayerSettings for the streetscape layers."""
+    settings = manager.find("TerrainManager.objectLayerSettings")
+    settings.attrib.pop("_arrayEncoding", None)
+    for item in list(settings):
+        if item.get("name") in (CURB_LAYER, TREE_LAYER):
+            settings.remove(item)
+    for name, template in layer_templates().items():
+        entry = ET.SubElement(ET.SubElement(settings, "item", name=name), "settings", {
+            "viewDistance": f"{template['viewDistance']:g}", "lod1Distance": f"{template['lod1Distance']:g}",
+            "lod2Distance": f"{template['lod2Distance']:g}", "lodHysteresis": "0.75", "lodReferenceHeight": "0",
+            "screenLodSelection": "false", "screenLod1Pixels": "300", "screenLod2Pixels": "80",
+            "shadowDistance": f"{template['shadowDistance']:g}", "farShadowDistance": "0",
+            "shadowFadeWidth": "1", "shadowLod": "-1", "farObjects": "false",
+            "snapToGround": "0", "conformToGround": "0",
+            "detailLayer": "Props" if name == CURB_LAYER else "Trees"})
+        ET.SubElement(entry, "components", _arrayEncoding="spaceSeparatedNumbers")
+
+
+def update_archive(layers):
+    """Puts the streetscape layers into the object archive, keeping its other
+    layers (the buildings) as they are."""
+    import terrain_object_archive as toa
+    if not ARCHIVE.exists():
+        print(f"no {ARCHIVE.relative_to(ROOT)}: run tools/build_city_blockout.py (it writes the buildings and these)")
+        return None
+    header, templates, cells = toa.read(ARCHIVE)
+    ours = {name for name, *_ in layers}
+    templates = [(n, t) for n, t in templates if n not in ours] + [(n, t) for n, t, *_ in layers]
+    kept = {cell: [entry for entry in entries if entry[0] not in ours] for cell, entries in cells.items()}
+    for cell, entries in archive_cells(layers).items():
+        kept.setdefault(cell, []).extend(entries)
+    return toa.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
+                     header["cell_depth"], templates, kept)
+
+
 def update_scene():
     """Replaces the scene's Streets group and paint layers in place."""
     ET.register_namespace("components", NS)
@@ -283,6 +464,7 @@ def update_scene():
         manager = item.find(f"components/{{{NS}}}TerrainManager")
         if manager is not None and item.get("name") == TERRAIN_NAME:
             set_layers(manager)
+            add_layer_settings(manager)
     for item in scene_items():
         objects.append(item)
     ET.indent(tree.getroot(), "  ")
@@ -305,10 +487,18 @@ def main():
     trails = street_trails(streets, ground)
     TRAILS.write_text(json.dumps(trails), encoding="utf-8")
     points = sum(len(t["points"]) for t in trails)
+    curbs, trees = fetch_streetscape(args.refresh)
+    streetscape = {CURB_LAYER: curb_placements(curbs, ground), TREE_LAYER: tree_placements(trees, ground)}
+    STREETSCAPE.write_text(json.dumps({name: [[p[0], list(p[1]), p[2], p[3], list(p[4])] for p in items]
+                                       for name, items in streetscape.items()}), encoding="utf-8")
+    archive_size = update_archive(archive_layers())
     if SCENE.exists():
         update_scene()
     print(stats | {"trails": len(trails), "trail_points": points,
-                   "paint_mib": round(city_ground.PAINT.stat().st_size / 2**20, 1)})
+                   "paint_mib": round(city_ground.PAINT.stat().st_size / 2**20, 1),
+                   "curb_lines": len(curbs), "curb_boxes": len(streetscape[CURB_LAYER]),
+                   "street_trees": len(streetscape[TREE_LAYER]),
+                   "object_archive_mib": round((archive_size or 0) / 2**20, 2)})
 
 
 if __name__ == "__main__":
