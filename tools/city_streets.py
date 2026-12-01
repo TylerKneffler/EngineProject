@@ -95,7 +95,7 @@ TRAIL_SIMPLIFY = 0.5            # m
 MIN_WIDTH = 6.0                 # m: narrower (or unknown) widths
 PARK_LANE = 2.4                 # m: a parking lane (Road lanes)
 MIN_LANE = 2.7                  # m: travel lanes keep at least this before parking fits
-ROAD_WEAR = 0.35                # share of the road paint worn away (the setting)
+ROAD_WEAR = 0.1                 # share of the road paint worn away (intact city; the setting raises it later)
 TERRAIN_NAME = "Manhattan terrain"
 
 # Streetscape placements (stage 3 parts 3 and 6), streamed with the
