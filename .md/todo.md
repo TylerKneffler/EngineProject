@@ -285,8 +285,16 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     boxes on one material (blockout quality), 0..bay wide, pivot bottom left of the facade plane, +z out;
     ground modules carry their steps. `assemble()` lays a kit on a rectangular building (bays stretched to the
     frontage, entrance by the kit's rule, floors, cornice, fire escapes, blind sides, windowed back, roof
-    props by seed). The road test scene's "Kit row" (`road_test_scene.py`) has seven sample buildings, an
-    object per module under each building, editable by hand; views "Kit row street" and "Kit row aerial".
+    props by seed). The road test scene's "Kit row" (`road_test_scene.py`) has seven sample buildings; views
+    "Kit row street" and "Kit row aerial".
+  - [x] **Buildings as prefabs (2026-12-01; user: the builder should create prefabs, and they can be
+    edited):** `write_building_prefab` writes each assembled building to `Assets/Buildings/Prefabs/<Kit>/`
+    (an object per module under the building's root); Kit row places prefab instances. Hand edits survive:
+    `Prefabs/generated.json` keeps the hash of what the script last wrote to each prefab, and a prefab whose
+    file differs (edited in the editor) or that the script did not make is kept and reported; unedited ones are
+    rewritten so kit changes reach them (`--force` in building_kit.py, `--force-buildings` in
+    road_test_scene.py, rewrites anyway). Checked: an edit kept on a re-run and restored by the force option;
+    the Kit row capture unchanged.
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other
