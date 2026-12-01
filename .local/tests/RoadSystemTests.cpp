@@ -370,6 +370,24 @@ void TestCurbLines()
                 line.points.back().y);
 }
 
+// Curbs dissolve out over fadeWidth before viewDistance; 0 keeps them at any range.
+void TestCurbFade()
+{
+    RoadCurbs curbs;
+    curbs.viewDistance = 120.f;
+    curbs.fadeWidth = 30.f;
+    Require(curbs.VisibilityAt(0.f) == 1.f);
+    Require(curbs.VisibilityAt(90.f) == 1.f);
+    Require(curbs.VisibilityAt(105.f) > 0.f && curbs.VisibilityAt(105.f) < 1.f);
+    Require(curbs.VisibilityAt(100.f) > curbs.VisibilityAt(110.f));
+    Require(curbs.VisibilityAt(120.f) == 0.f);
+    Require(curbs.VisibilityAt(500.f) == 0.f);
+    curbs.fadeWidth = 0.f;
+    Require(curbs.VisibilityAt(119.f) == 1.f && curbs.VisibilityAt(121.f) == 0.f);
+    curbs.viewDistance = 0.f;
+    Require(curbs.VisibilityAt(1.e5f) == 1.f);
+}
+
 // Build cost of a Manhattan-sized grid: 200 streets crossing 12 avenues.
 void TimeCityGrid()
 {
@@ -407,6 +425,7 @@ int main()
     TestMorph();
     TestRoadScript();
     TestCurbLines();
+    TestCurbFade();
     TimeCityGrid();
     if (g_failures)
     {

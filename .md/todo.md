@@ -540,6 +540,16 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     more than 2.5 m apart make separate nodes, each with part of the arms); a notch where the Y branch's outer
     side joins the avenue's curb (the straight join at a reflex angle); colliders added but not yet walked; dead
     ends stop open (no cap or turn); curb cost unmeasured (captures were at the 60 fps cap).
+  - [x] **Roads flickered at far distance, mostly near eye level** (user, 2026-12-01): the curbs, not the paint.
+    Frame bursts from the test scene's Boulevard view (3.7 m, turning slowly) showed the far roads' curbs as
+    bright dashes that changed every frame: a 15 cm face standing 2 cm over the sidewalk is under a pixel past
+    ~120 m, and the coarser far terrain covers parts of it; with the `RoadCurbs` component removed they were all
+    gone. `RoadCurbs` now builds each cell's curbs in `chunkSize` (32 m) pieces that dissolve out over
+    `fadeWidth` (30 m) before `viewDistance` (120 m; 0 = any distance) with the mesh's runtime visibility, and
+    are disabled past it, colliders included (nothing needs curb colliders that far yet; revisit for distant
+    physics such as traffic). Checked: the same burst, the far dashes gone. `RoadSystemTests` checks the fade.
+    Not flicker but seen on the way: at grazing angles far roads fade into the grass (the trail's share falls
+    with the long axis of the pixel footprint, also for roads running along the view).
 
 Proposal as written 2026-11-30:
 
