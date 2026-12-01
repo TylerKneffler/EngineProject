@@ -1,5 +1,6 @@
 #include "Core/Components/Path/SplinePath.h"
 
+#include "Core/Components/Path/SplineGround.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Inspection/IInspectorUi.h"
@@ -36,6 +37,136 @@ SplinePath::SplinePath()
     RegisterField("tension", tension);
     RegisterField("arcLengthSamplesPerSegment", arcLengthSamplesPerSegment);
     RegisterField("includeDisabledPoints", includeDisabledPoints);
+    RegisterField("groundObjectName", groundObjectName, "Ground");
+    RegisterField("groundOffset", groundOffset, "Ground");
+    RegisterField("followGroundWindow", followGroundWindow, "Ground");
+    RegisterField("followGroundHighest", followGroundHighest, "Ground");
+    RegisterField("followGroundOnTerrainEdit", followGroundOnTerrainEdit, "Ground");
+    RegisterField("resampleSpacing", resampleSpacing, "Resample");
+    RegisterField("resampleTolerance", resampleTolerance, "Resample");
+    RegisterFieldTooltip("groundObjectName", "Object with the Terrain Manager the points sit on. Empty: the scene's first.");
+    RegisterFieldTooltip("groundOffset", "Metres above the ground for points drawn or dragged in the Scene View and for Follow ground (0 trails, 1.7 walks, 30-60 flights).");
+    RegisterFieldTooltip("followGroundWindow", "Follow ground: metres along the path each point's height looks at (0: the ground under the point).");
+    RegisterFieldTooltip("followGroundHighest", "Follow ground: the highest ground within the window (eased), instead of the mean. Flights clear ridges this way.");
+    RegisterFieldTooltip("followGroundOnTerrainEdit", "Run Follow ground again in the editor whenever the ground changes.");
+    RegisterFieldTooltip("resampleSpacing", "Resample points: metres between the new control points.");
+    RegisterFieldTooltip("resampleTolerance", "Resample points: drop points while the shape stays within this many metres (0 keeps every evenly spaced point).");
+}
+
+std::vector<glm::vec3> SplinePath::SampleCurve(size_t samples) const
+{
+    const std::vector<glm::vec3> points = CollectPoints();
+    std::vector<glm::vec3> curve;
+    if (points.empty()) return curve;
+    EnsureArcLengthCache(points, closed);
+    samples = std::max<size_t>(samples, 1);
+    curve.reserve(samples + 1);
+    for (size_t i = 0; i <= samples; ++i)
+        curve.push_back(EvaluateRaw(points,
+            DistanceToParameter(static_cast<float>(i) / static_cast<float>(samples)), closed));
+    return curve;
+}
+
+std::vector<Engine::Core::Object*> SplinePath::GetControlPointObjects() const
+{
+    std::vector<Engine::Core::Object*> points;
+    if (!Owner) return points;
+    for (Engine::Core::Object* child : Owner->Children)
+        if (child && !child->runtimeOnly && (includeDisabledPoints || child->IsEnabledInHierarchy()))
+            points.push_back(child);
+    return points;
+}
+
+void SplinePath::SetPointWorldPosition(Engine::Core::Object& point, const glm::dvec3& worldPosition)
+{
+    const glm::dmat4 parentWorld = point.Parent ? point.Parent->transform.GetWorldMatrixD() : glm::dmat4(1.0);
+    point.transform.position = glm::dvec3(glm::inverse(parentWorld) * glm::dvec4(worldPosition, 1.0));
+}
+
+size_t SplinePath::FollowGround()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene) return 0;
+    const auto ground = Engine::Path::SceneGround(*scene, groundObjectName);
+    return ground ? FollowGround(ground) : 0;
+}
+
+size_t SplinePath::FollowGround(const std::function<std::optional<double>(double, double)>& ground)
+{
+    const auto objects = GetControlPointObjects();
+    std::vector<glm::dvec3> points;
+    points.reserve(objects.size());
+    for (const auto* object : objects) points.push_back(object->transform.GetWorldPositionD());
+    Engine::Path::FollowGroundSettings settings;
+    settings.offset = groundOffset;
+    settings.window = std::max(followGroundWindow, 0.f);
+    settings.highest = followGroundHighest;
+    const auto heights = Engine::Path::FollowGroundHeights(points, closed, settings, ground);
+    size_t moved = 0;
+    for (size_t i = 0; i < objects.size(); ++i)
+    {
+        // Leave points within a millimetre alone, so a re-run on an
+        // unchanged ground changes nothing in the scene.
+        if (!heights[i] || std::abs(*heights[i] - points[i].y) < 1e-3) continue;
+        SetPointWorldPosition(*objects[i], {points[i].x, *heights[i], points[i].z});
+        ++moved;
+    }
+    return moved;
+}
+
+Engine::Core::Object* SplinePath::InsertControlPoint(size_t index, const glm::dvec3& worldPosition)
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene) return nullptr;
+    const auto objects = GetControlPointObjects();
+    Engine::Core::Object* point = scene->AddObject("Point " + std::to_string(objects.size() + 1u));
+    scene->SetParentLocal(point, Owner);
+    if (index < objects.size())
+        scene->MoveObject(point, objects[index], Engine::Scene::Scene::ObjectPlacement::Before);
+    SetPointWorldPosition(*point, worldPosition);
+    return point;
+}
+
+bool SplinePath::ResamplePoints()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    const auto objects = GetControlPointObjects();
+    if (!scene || objects.size() < 2) return false;
+    const float length = GetLength();
+    if (!std::isfinite(length) || length <= 1e-3f) return false;
+    // The current curve, densely: about 8 samples per new spacing, at least
+    // the arc-length samples the path already keeps.
+    const double spacing = std::max(static_cast<double>(resampleSpacing), .25);
+    const size_t steps = std::clamp<size_t>(static_cast<size_t>(std::ceil(length / (spacing / 8.0))),
+        objects.size() * 8u, 1u << 20);
+    std::vector<glm::dvec3> curve;
+    curve.reserve(steps + 1);
+    for (const glm::vec3& sample : SampleCurve(steps)) curve.push_back(glm::dvec3(sample));
+    if (closed) curve.pop_back(); // the loop's end is its start
+    const auto points = Engine::Path::ResamplePolyline(curve, closed, spacing,
+        std::max(static_cast<double>(resampleTolerance), 0.0));
+    if (points.size() < 2) return false;
+
+    // Reuse the point objects in order, add or remove the rest. Points named
+    // "Point N" are renumbered.
+    std::vector<Engine::Core::Object*> kept(objects.begin(),
+        objects.begin() + static_cast<std::ptrdiff_t>(std::min(objects.size(), points.size())));
+    for (size_t i = kept.size(); i < points.size(); ++i)
+    {
+        Engine::Core::Object* point = scene->AddObject("Point");
+        scene->SetParentLocal(point, Owner);
+        if (!kept.empty())
+            scene->MoveObject(point, kept.back(), Engine::Scene::Scene::ObjectPlacement::After);
+        kept.push_back(point);
+    }
+    for (size_t i = points.size(); i < objects.size(); ++i) scene->RemoveObject(objects[i]);
+    for (size_t i = 0; i < kept.size(); ++i)
+    {
+        SetPointWorldPosition(*kept[i], points[i]);
+        if (kept[i]->name == "Point" || kept[i]->name.rfind("Point ", 0) == 0)
+            kept[i]->name = "Point " + std::to_string(i + 1);
+    }
+    return true;
 }
 
 std::vector<glm::vec3> SplinePath::CollectPoints() const
@@ -253,5 +384,38 @@ bool SplinePath::DrawProperties(Engine::Core::IInspectorUi& ui)
         GetControlPointCount(), GetLength());
     ui.ValueLabel("Path", summary);
     ui.DisabledLabel("Direct children define control-point order.");
+
+    if (ui.PropertyGroupHeader("Ground"))
+    {
+        char groundName[128]{};
+        std::snprintf(groundName, sizeof(groundName), "%s", groundObjectName.c_str());
+        if (ui.InputText("Ground Object", groundName, sizeof(groundName)))
+        {
+            groundObjectName = groundName;
+            changed = true;
+        }
+        ui.Tooltip("Object with the Terrain Manager the points sit on. Empty: the scene's first.");
+        changed = ui.DragFloat("Ground Offset", &groundOffset, .05f, -100.f, 1000.f) || changed;
+        ui.Tooltip("Metres above the ground for points drawn or dragged in the Scene View "
+            "(path tool: P) and for Follow ground. 0 trails, 1.7 walks, 30-60 flights.");
+        changed = ui.DragFloat("Follow Window (m)", &followGroundWindow, 1.f, 0.f, 5000.f) || changed;
+        ui.Tooltip("Metres along the path each point's height looks at (0: the ground under the point).");
+        changed = ui.Checkbox("Highest Ground In Window", &followGroundHighest) || changed;
+        ui.Tooltip("The highest ground within the window, eased, instead of the mean ground. "
+            "Flights clear ridges this way.");
+        changed = ui.Checkbox("Follow On Terrain Edit", &followGroundOnTerrainEdit) || changed;
+        ui.Tooltip("Run Follow ground again in the editor whenever the ground changes.");
+        if (ui.Button("Follow Ground"))
+            changed = FollowGround() > 0 || changed;
+    }
+    if (ui.PropertyGroupHeader("Resample"))
+    {
+        changed = ui.DragFloat("Spacing (m)", &resampleSpacing, .1f, .25f, 1000.f) || changed;
+        ui.Tooltip("Metres between the new control points.");
+        changed = ui.DragFloat("Simplify Tolerance (m)", &resampleTolerance, .01f, 0.f, 100.f) || changed;
+        ui.Tooltip("Drop points while the shape stays within this many metres (0 keeps every evenly spaced point).");
+        if (ui.Button("Resample Points"))
+            changed = ResamplePoints() || changed;
+    }
     return changed;
 }
