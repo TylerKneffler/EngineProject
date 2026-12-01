@@ -88,6 +88,7 @@ struct Arm
     glm::vec2 origin{0.f}, u{0.f};
     float h = 0.f;
     float angle = 0.f;
+    bool pseudo = false;   // another road's edge a corner runs along (not an arm of its own)
 };
 
 // Points by grid cell, for finding the ones near a point (nodes, chain ends).
@@ -284,6 +285,32 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
         if (arm.sign > 0) { entry.after = true; entry.sAfter = s; }
         else { entry.before = true; entry.sBefore = s; }
     };
+    // A road side's curb point at s (clamped to the road), as the edge pieces
+    // place it: the polyline point plus the half-width across, mitred at an
+    // inner vertex. Corners end on it, so they chain with the edge pieces
+    // even where the road bends within a corner's reach of the node.
+    const auto edgeAt = [&](uint32_t trail, int side, float s, glm::vec2& toSidewalk)
+    {
+        const auto& line = *lines[trail];
+        s = std::clamp(s, 0.f, line.length);
+        glm::vec2 p, d;
+        line.At(s, p, d);
+        glm::vec2 right(d.y, -d.x);
+        float scale = 1.f;
+        for (size_t i = 1; i + 1 < line.arcs.size(); ++i)
+            if (std::abs(line.arcs[i] - s) < 1.e-3f)
+            {
+                const glm::vec2 d0 = Unit((*line.points)[i] - (*line.points)[i - 1]);
+                const glm::vec2 d1 = Unit((*line.points)[i + 1] - (*line.points)[i]);
+                const glm::vec2 r0(d0.y, -d0.x), r1(d1.y, -d1.x);
+                right = Unit(r0 + r1, r1);
+                scale = 1.f / std::max(glm::dot(right, r1), .3f);
+                break;
+            }
+        const float sign = side == 0 ? 1.f : -1.f;   // right: +across
+        toSidewalk = right * sign;
+        return p + right * sign * halfWidth(trail, s) * scale;
+    };
     const float radius = std::max(cornerRadius, 0.f);
     // Metres a point lies inside a road's bed (negative outside).
     const auto inside = [&](uint32_t trail, glm::vec2 p)
@@ -338,6 +365,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 const glm::vec2 out = Unit(na - nb, na);
                 const glm::vec2 m = glm::dot(Left(deepest->u), out) >= 0.f ? Left(deepest->u) : -Left(deepest->u);
                 Arm asB = *deepest, asA = *deepest;
+                asB.pseudo = asA.pseudo = true;
                 asB.u = Left(m);    // its right edge: origin + m * h
                 asA.u = -Left(m);   // its left edge: origin + m * h
                 const float alpha1 = ccw(a.u, asB.u), alpha2 = ccw(asA.u, b.u);
@@ -357,6 +385,14 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
         tb = tB + tangent;
         const glm::vec2 pa = edgeA + a.u * ta, pb = edgeB + b.u * tb;
         const glm::vec2 centre = pa + na * radius;
+        // The ends on the roads' real edges (see edgeAt).
+        // Only a near one: a tangent point past a short road's end clamps to
+        // its end, far from the arc, and drew long spikes.
+        glm::vec2 unused;
+        glm::vec2 endA = a.pseudo ? pa : edgeAt(a.trail, edgeSide(a, true), a.s + float(a.sign) * ta, unused);
+        glm::vec2 endB = b.pseudo ? pb : edgeAt(b.trail, edgeSide(b, false), b.s + float(b.sign) * tb, unused);
+        if (glm::length(endA - pa) > 12.f) endA = pa;
+        if (glm::length(endB - pb) > 12.f) endB = pb;
         const float angleA = std::atan2(pa.y - centre.y, pa.x - centre.x);
         float angleB = std::atan2(pb.y - centre.y, pb.x - centre.x);
         // From pa to pb the short way round.
@@ -367,7 +403,7 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
         for (int i = 0; i <= steps; ++i)
         {
             const float angle = angleA + sweep * float(i) / steps;
-            const glm::vec2 p = i == 0 ? pa : i == steps ? pb
+            const glm::vec2 p = i == 0 ? endA : i == steps ? endB
                 : centre + glm::vec2(std::cos(angle), std::sin(angle)) * radius;
             piece.Add(p, Unit(centre - p, na), depth, apron);
         }
@@ -390,7 +426,14 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
             Piece piece;
             const float depth = .5f * (depthOf(a.trail) + depthOf(b.trail));
             const float apron = .5f * (apronOf(a.trail) + apronOf(b.trail));
-            if (alpha < glm::radians(170.f))
+            if (alpha < glm::radians(1.f) || std::abs(Cross(a.u, b.u)) < 1.e-4f && alpha < glm::pi<float>())
+            {
+                // Two arms leaving the same way (overlapping roads): no
+                // sidewalk between them, no corner (its maths divides by zero).
+                stop(a, true, 0.f);
+                stop(b, false, 0.f);
+            }
+            else if (alpha < glm::radians(170.f))
             {
                 float ta = 0.f, tb = 0.f;
                 corner(corner, node, a, b, alpha, 0, depth, apron, piece, ta, tb);
@@ -451,7 +494,6 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 from = std::max(from, high);
             }
             if (from < line.length) keep.push_back({from, line.length});
-            const float sign = side == 0 ? 1.f : -1.f;   // right: +across
             for (const auto& [low, high] : keep)
             {
                 if (high - low < .02f) continue;
@@ -467,23 +509,9 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 Piece piece;
                 for (float s : stations)
                 {
-                    glm::vec2 p, d;
-                    line.At(s, p, d);
-                    // At an inner vertex, the mitred normal of both segments.
-                    glm::vec2 right(d.y, -d.x);
-                    float scale = 1.f;
-                    for (size_t i = 1; i + 1 < line.arcs.size(); ++i)
-                        if (std::abs(line.arcs[i] - s) < 1.e-3f)
-                        {
-                            const glm::vec2 d0 = Unit((*line.points)[i] - (*line.points)[i - 1]);
-                            const glm::vec2 d1 = Unit((*line.points)[i + 1] - (*line.points)[i]);
-                            const glm::vec2 r0(d0.y, -d0.x), r1(d1.y, -d1.x);
-                            right = Unit(r0 + r1, r1);
-                            scale = 1.f / std::max(glm::dot(right, r1), .3f);
-                            break;
-                        }
-                    piece.Add(p + right * sign * halfWidth(trail, s) * scale, right * sign, depthOf(trail),
-                        apronOf(trail));
+                    glm::vec2 toSidewalk;
+                    const glm::vec2 p = edgeAt(trail, side, s, toSidewalk);
+                    piece.Add(p, toSidewalk, depthOf(trail), apronOf(trail));
                 }
                 if (piece.points.size() >= 2) pieces.push_back(std::move(piece));
             }
