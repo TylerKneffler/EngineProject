@@ -233,9 +233,12 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     paths with scripts that paint and bake them, connectable and able to morph. A first try with marking boxes
     (159k) was dropped. The curb boxes also stand as white walls along the sunken Central Park transverses
     (each box spans the lowest to the highest ground). Research and design below ("Road system"), then build.
-  - [ ] Open from parts 1-3 and 6: paved plazas in the Parks data (Father Duffy Square at Times Square) paint as
-    grass (sort by the data's feature codes); load and frame cost of 1,903 trails, 185k curb boxes and their
-    colliders are unmeasured; species-matched trees; part 4 (now the road system).
+  - [ ] Open from parts 1-3 and 6 (updated 2026-12-01): paved plazas in the Parks data (Father Duffy Square at
+    Times Square) paint as grass (sort by the data's feature codes); species-matched street trees. Both need a
+    `city_streets.py` run, and its caches (`.local/city/streets`, `parks`, `ground.npz`) are not on the dev PC.
+    Load and frame cost of the 4,612 Roads, their junction fills and the swept curbs (which replaced the 1,903
+    trails and 185k curb boxes) are unmeasured: the city scene stalls the dev PC, so measure on the target
+    machine. Part 4 is now the road system.
 - [x] **4. Building records and layer (2026-11-30, branch `city-stage4-buildings`; not yet checked in an
   engine run):**
   - Records: `City/Manhattan/buildings.records` (engine binary asset, 10.6 MiB, Git LFS), one per building
