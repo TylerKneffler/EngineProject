@@ -1056,6 +1056,16 @@
                 <components _arrayEncoding="spaceSeparatedNumbers" />
               </settings>
             </item>
+            <item name="Streetscape">
+              <settings viewDistance="400" lod1Distance="400" lod2Distance="400" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="120" farShadowDistance="0" shadowFadeWidth="1" shadowLod="-1" farObjects="false" snapToGround="0" conformToGround="0" detailLayer="Props">
+                <components _arrayEncoding="spaceSeparatedNumbers" />
+              </settings>
+            </item>
+            <item name="Street trees">
+              <settings viewDistance="1500" lod1Distance="60" lod2Distance="220" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="400" farShadowDistance="0" shadowFadeWidth="1" shadowLod="-1" farObjects="false" snapToGround="0" conformToGround="0" detailLayer="Trees">
+                <components _arrayEncoding="spaceSeparatedNumbers" />
+              </settings>
+            </item>
           </TerrainManager.objectLayerSettings>
           <TerrainManager.foliageFiles _arrayEncoding="spaceSeparatedNumbers" />
           <TerrainManager.objectFiles _arrayEncoding="spaceSeparatedNumbers" />
