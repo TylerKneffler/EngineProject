@@ -111,6 +111,8 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("canopyCrownTable", JsonValue(canopyCrownTable))
         .Set("runtimeBakeDirectory", JsonValue(runtimeBakeDirectory));
     out.Set("requireRuntimeBake", JsonValue(requireRuntimeBake));
+    if (generatorSettings)
+        out.Set("generatorSettings", SerializeLandscapeGeneratorSettings(*generatorSettings));
     JsonValue objectLayerNames = JsonValue::MakeArray();
     for (const auto& name : m_objectLayerNames)
         objectLayerNames.Push(JsonValue(name));
@@ -448,6 +450,9 @@ void TerrainManager::Deserialize(const JsonValue& value)
     archiveColorBrightness = value.Has("archiveColorBrightness") ? value["archiveColorBrightness"].AsFloat() : .85f;
     steepMaterial = value.Has("steepMaterial") ? value["steepMaterial"].AsString() : std::string{};
     canopyCrownTable = value.Has("canopyCrownTable") ? value["canopyCrownTable"].AsString() : std::string{};
+    generatorSettings.reset();
+    if (value["generatorSettings"].IsObject())
+        generatorSettings = DeserializeLandscapeGeneratorSettings(value["generatorSettings"]);
     terrainLayers.clear();
     if (value["terrainLayers"].IsArray())
         for (size_t i = 0; i < value["terrainLayers"].ArraySize(); ++i)
@@ -852,6 +857,8 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         };
         pathField("Height archive", heightArchive, "The map's heights (world.heights): procedural cells read them "
             "here, no script needed. Tools > Terrain generator writes it.");
+        ui.ValueLabel("Generator settings", generatorSettings
+            ? "saved with the scene (edit in Tools > Terrain generator)" : "none (the generator's defaults)");
         pathField("Paint archive", paintArchive, "The map's baked paint (world.paint), per vertex weights of the "
             "terrain layers; cells it lacks are all the default layer.");
         pathField("Cell cache", cacheDirectory, "Where built cells are cached (keyed by the archives and layers).");
