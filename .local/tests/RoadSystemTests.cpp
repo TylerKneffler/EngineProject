@@ -390,6 +390,28 @@ void TestCurbLines()
                 line.points.back().y);
 }
 
+// An avenue drawn as a road per block (pieces meeting end to end with a 2
+// degree bend, as the city's are) crossed by a street at the joint: the
+// station's clearance is the street's half-width, not the near-parallel
+// piece's half-width over the clamped sine (~25 m).
+void TestPiecesContinue()
+{
+    std::vector<TrailData> trails;
+    const float bend = std::tan(glm::radians(2.f)) * 80.f;
+    trails.push_back(RoadTrail({{0.f, -80.f}, {0.f, 0.f}}, "P2.4 T3< T3< P2.4"));     // half 5.4
+    trails.push_back(RoadTrail({{0.f, 0.f}, {bend, 80.f}}, "P2.4 T3< T3< P2.4"));
+    trails.push_back(RoadTrail({{-60.f, 0.f}, {60.f, 0.f}}, "P2.4 T3.3> P2.4"));       // half 4.05
+    const auto network = TerrainTrailNetwork::Build(trails);
+    size_t onAvenue = 0;
+    for (const auto& station : network->Stations())
+        if (station.trail < 2)
+        {
+            ++onAvenue;
+            Require(station.clear < 4.05f / std::cos(glm::radians(2.f)) + .05f);
+        }
+    Require(onAvenue == 2);
+}
+
 // ROAD_CURB_DUMP=<folder>: the roads (centre lines, half-widths) and curb
 // lines of a case as text, for tools that draw them.
 void DumpCurbCase(const char* name, const std::vector<TrailData>& trails, const std::vector<RoadCurbLine>& lines)
@@ -554,6 +576,25 @@ void TimeCityRoads()
         std::chrono::duration<double, std::milli>(built - start).count(), curbs.size(), closed, points,
         std::chrono::duration<double, std::milli>(done - built).count());
     DumpCurbCase("city", trails, curbs);
+    // ROAD_PROBE=x,z: the stations of the roads starting within 3 m of a point.
+    if (const char* probe = std::getenv("ROAD_PROBE"))
+    {
+        float px = 0.f, pz = 0.f;
+        if (std::sscanf(probe, "%f,%f", &px, &pz) == 2)
+            for (uint32_t t = 0; t < trails.size(); ++t)
+            {
+                if (glm::length(trails[t].points.front() - glm::vec2(px, pz)) > 3.f) continue;
+                float length = 0.f;
+                for (size_t i = 1; i < trails[t].points.size(); ++i)
+                    length += glm::length(trails[t].points[i] - trails[t].points[i - 1]);
+                std::printf("road %u: %zu points, %.1f m, %zu lines, wear %.2f, half %.2f\n", t,
+                    trails[t].points.size(), length, trails[t].road->lines.size(), trails[t].road->wear,
+                    trails[t].road->halfWidth0);
+                for (const auto& station : network->Stations())
+                    if (station.trail == t)
+                        std::printf("  station s %.1f clear %.1f sides %u\n", station.s, station.clear, station.sides);
+            }
+    }
 }
 
 int main()
@@ -566,6 +607,7 @@ int main()
     TestRoadScript();
     TestCurbLines();
     TestCurbFade();
+    TestPiecesContinue();
     TestCurbJunctionCases();
     TimeCityGrid();
     if (g_failures)

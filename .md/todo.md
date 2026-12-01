@@ -575,10 +575,16 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
     street" and "City aerial". The map grew to cells -4..4 (1,152 m) to hold it; only the cells near the
     camera stream, so it still starts in seconds. Verify city road changes here, not in the city scene.
     Checked: both views (curbs continuous round the real junctions).
+  - [x] **Lines and crosswalks stopped ~30 m short of the city's junctions (2026-12-01):** the avenues are a
+    Road per block, and two pieces meeting end to end with a slight bend counted as a shallow crossing:
+    clearance = half-width over the clamped sine (0.3), ~25 m, so lines stopped and crosswalks lay far from the
+    corners (an 80 m block kept ~18 m of lines). Road ends meeting within 30 degrees of in line now continue
+    each other with no clearance (`FindStations`); the 7th Avenue stations' clearances went from 21-30 m to
+    4.6-7.6 m (the cross streets). `RoadSystemTests` `TestPiecesContinue`; `ROAD_PROBE=x,z` with
+    `ROAD_CITY_ROADS` prints the stations of a city road. Checked: City street and City aerial views.
   - Open: the paint at a merged junction still treats its stations apart (crosswalks overlap); the ground inside
     curb corners and in a Y's gore is not roadbed (phase 4); colliders added but not yet walked; curb cost
-    unmeasured (captures were at the 60 fps cap); no lane lines show on the excerpt's 7th Avenue at street
-    level (wear 0.35 or the lane spec: to check). In the city data Broadway has no road south of 47th Street
+    unmeasured (captures were at the 60 fps cap). In the city data Broadway has no road south of 47th Street
     (Times Square plazas), so the gap reported there was not a shallow crossing.
   - [x] **Roads flickered at far distance, mostly near eye level** (user, 2026-12-01): the curbs, not the paint.
     Frame bursts from the test scene's Boulevard view (3.7 m, turning slowly) showed the far roads' curbs as

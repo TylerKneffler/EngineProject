@@ -311,10 +311,19 @@ void TerrainTrailNetwork::FindStations()
                 const bool endI = sI < JoinDistance || sI > m_lengths[si.trail] - JoinDistance;
                 const bool endJ = sJ < JoinDistance || sJ > m_lengths[sj.trail] - JoinDistance;
                 if (((t < 0.f || t > 1.f) && !endI) || ((v < 0.f || v > 1.f) && !endJ)) continue;
-                const float sine = std::max(std::abs(denominator) / (lengthI * lengthJ), .3f);
+                const float rawSine = std::abs(denominator) / (lengthI * lengthJ);
+                const float sine = std::max(rawSine, .3f);
+                // Two road ends meeting nearly in line (within 30 degrees: one
+                // street drawn in pieces, e.g. a road per block) continue each
+                // other: no clearance. Counted as a shallow crossing, the
+                // lines stopped and the crosswalks lay ~25 m short of every
+                // junction on the city's avenues.
+                const bool continuation = endI && endJ && rawSine < .5f;
                 Node& node = nodeAt(si.a + r * t);
-                node.contacts.push_back({si.trail, sj.trail, sI, endI, halfWidthAt(sj.trail, sJ) / sine});
-                node.contacts.push_back({sj.trail, si.trail, sJ, endJ, halfWidthAt(si.trail, sI) / sine});
+                node.contacts.push_back({si.trail, sj.trail, sI, endI,
+                    continuation ? 0.f : halfWidthAt(sj.trail, sJ) / sine});
+                node.contacts.push_back({sj.trail, si.trail, sJ, endJ,
+                    continuation ? 0.f : halfWidthAt(si.trail, sI) / sine});
             }
         }
 
