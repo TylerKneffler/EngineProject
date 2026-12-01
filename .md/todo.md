@@ -517,8 +517,22 @@ Superseded by "Road system" below (2026-11-30): markings and curbs are not place
   - Checked: captures of every test view; Times Square from 30 m and at street level.
   - Open: a grey patch in the test scene's north-west (all grass in the paint; not the cache); the city's
     crosswalks look broken at wear 0.35 (tune); far tiles draw no markings.
-- [ ] **Phase 3 next (user, 2026-12-01: "can the road side blocks be tubes and fully connected?"):** swept curb
-  meshes, continuous along each road edge and around junction corners, replacing the curb boxes.
+- [x] **Phase 3 in the test scene (2026-12-01; user: "can the road side blocks be tubes and fully connected?"):**
+  `RoadCurbs.h`: `BuildRoadCurbLines` turns the trail network into connected curb lines: each road side along its
+  roadbed edge (a point every 4 m), stopping at junctions, where neighbouring arms join with a 3 m arc tangent to
+  both edges; arms 170 degrees or more apart (the far side of a T, the outside of a bend or Y) join straight; road
+  ends meeting end to end are nodes too (bends). Pieces chain into one line each. The `RoadCurbs` component (on
+  the terrain object) sweeps a profile along them (face from 0.12 m below the roadbed to 2 cm over the sidewalk, a
+  top apron over the carve's soft edge, a buried back), concrete, with a mesh collider, built per terrain cell as
+  cells load (8 a frame), mitred at every point so cells join without seams. Its height is the higher of the
+  ground just behind it and 3 m out: the 4 m height grid and the 2 m volume mesh smear the 15 cm carve outward,
+  and the first build sat 5-9 cm under the grass.
+  - Test scene: every road has curbs (`RoadCurbs` on "Road test terrain"); the roads moved onto the map (cells
+    -2..2 cover -256..384 m; ends off it had held whole cells back). `RoadSystemTests` checks the lines (no curb
+    inside a roadbed, the corner arc, straight through the T's far side, the bend joined).
+  - Open: a notch where the Y branch's outer side joins the avenue's curb (the straight join at a reflex angle);
+    colliders added but not yet walked; the city still has its curb boxes (next: RoadCurbs there, then remove the
+    Streetscape curb layer); dead ends stop open (no cap or turn).
 
 Proposal as written 2026-11-30:
 

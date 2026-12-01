@@ -10,6 +10,7 @@
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainBatchAppearance.h"
 #include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Terrain/RoadCurbs.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
@@ -259,6 +260,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
     const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
     for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
+    // Road curbs (RoadCurbs): swept per loaded terrain cell.
+    for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
     m_scene.CommitPendingObjectChanges();

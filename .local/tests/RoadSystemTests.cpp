@@ -3,6 +3,7 @@
 // road space (the CPU twin of Object.hlsl TerrainTrailRoadPaint), the GPU
 // packing, and the Road script publishing through a TerrainManager.
 #include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/RoadCurbs.h"
 #include "Core/Components/Terrain/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
@@ -290,6 +291,85 @@ void TestRoadScript()
     Require(copy->lanes == "P2.4 T3> T3> P2.4" && Near(copy->wear, .3));
 }
 
+// Curbs (phase 3): lines along the road edges that stop at junctions, arcs
+// round the corners, straight through the far side of a T, joined at bends.
+void TestCurbLines()
+{
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.f, -100.f}, {0.f, 100.f}}, "P2.4 T3.3< T3.3> P2.4"));       // A, half 5.7
+    trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "P2.4 T3> T3> T3> P2.4"));     // B, half 6.9
+    trails.push_back(RoadTrail({{50.f, -100.f}, {50.f, 0.f}}, "P2.4 T3.3< T3.3> P2.4"));     // C ends on B
+    trails.push_back(RoadTrail({{-60.f, 40.f}, {-60.f, 70.f}}, "T3.3< T3.3>"));              // D
+    trails.push_back(RoadTrail({{-60.f, 70.f}, {-40.f, 95.f}}, "T3.3< T3.3>"));              // E: a bend
+    const auto network = TerrainTrailNetwork::Build(trails);
+    const auto lines = BuildRoadCurbLines(*network, 3.f, .25f);
+    Require(!lines.empty());
+    size_t points = 0;
+    // No curb inside any roadbed.
+    for (const auto& line : lines)
+    {
+        Require(line.points.size() == line.toSidewalk.size() && line.points.size() == line.depth.size());
+        for (const auto& p : line.points)
+        {
+            ++points;
+            for (const auto& trail : trails)
+            {
+                float best = 1e9f;
+                for (size_t i = 1; i < trail.points.size(); ++i)
+                {
+                    const glm::vec2 a = trail.points[i - 1], b = trail.points[i], ab = b - a;
+                    const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.f, 1.f);
+                    best = std::min(best, glm::length(p - (a + ab * t)));
+                }
+                Require(best >= trail.road->halfWidth0 - .05f);
+            }
+        }
+    }
+    const auto curbNear = [&](glm::vec2 q, float tolerance)
+    {
+        for (const auto& line : lines)
+            for (const auto& p : line.points)
+                if (glm::length(p - q) <= tolerance) return true;
+        return false;
+    };
+    // A x B north-east corner: edges x = 5.7 and z = 6.9 meet at (5.7, 6.9);
+    // a 3 m arc centred at (8.7, 9.9), tangent at (5.7, 9.9) and (8.7, 6.9).
+    Require(curbNear({5.7f, 9.9f}, .02f) && curbNear({8.7f, 6.9f}, .02f));
+    Require(curbNear({8.7f - 3.f * .70711f, 9.9f - 3.f * .70711f}, .2f));
+    // B's north curb runs straight past C's mouth (the far side of the T):
+    // one line spans x = 45..55 along z = 6.9.
+    bool through = false;
+    for (const auto& line : lines)
+    {
+        float low = 1e9f, high = -1e9f;
+        for (const auto& p : line.points)
+            if (std::abs(p.y - 6.9f) < .02f) { low = std::min(low, p.x); high = std::max(high, p.x); }
+        through = through || (low < 45.f && high > 55.f);
+    }
+    Require(through);
+    // ...and stops on its south side at C's corners.
+    Require(curbNear({50.f - 5.7f - 3.f, -6.9f}, .02f) && curbNear({50.f + 5.7f + 3.f, -6.9f}, .02f));
+    // The bend joins D and E's curbs into continuous lines (no gap at the knee).
+    size_t bendLines = 0;
+    for (const auto& line : lines)
+    {
+        bool d = false, e = false;
+        for (const auto& p : line.points)
+        {
+            if (p.y >= 39.f && p.y < 50.f && p.x < -55.f && p.x > -65.f) d = true;   // D's start
+            if (p.y > 85.f) e = true;                                  // E's end
+        }
+        bendLines += d && e;
+    }
+    Require(bendLines == 2);
+    std::printf("Curbs: %zu lines, %zu points\n", lines.size(), points);
+    if (g_failures)
+        for (const auto& line : lines)
+            std::printf("  line %zu points, closed %d: (%.2f, %.2f) -> (%.2f, %.2f)\n", line.points.size(),
+                int(line.closed), line.points.front().x, line.points.front().y, line.points.back().x,
+                line.points.back().y);
+}
+
 // Build cost of a Manhattan-sized grid: 200 streets crossing 12 avenues.
 void TimeCityGrid()
 {
@@ -315,6 +395,7 @@ int main()
     TestJunctionsAndPaint();
     TestMorph();
     TestRoadScript();
+    TestCurbLines();
     TimeCityGrid();
     if (g_failures)
     {
