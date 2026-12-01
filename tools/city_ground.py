@@ -53,8 +53,9 @@ KX = 111320.0 * math.cos(math.radians(ORIGIN[0]))
 KY = 110574.0
 
 # Terrain layout: 128 m cells of 32 x 4 m, cells -EXTENT..EXTENT on both axes
-# (22.9 km square; the island runs about -9.5..+10.5 km along z).
-EXTENT = 89
+# (25.2 km square; the borough's land runs -12.2..+11.8 km along z, Governors
+# and Liberty Islands to Inwood: cells -95..91).
+EXTENT = 98
 CELLS = 32
 SPACING = 4.0
 SPAN = CELLS * SPACING
@@ -191,14 +192,14 @@ def dem_grid(refresh):
     for a in range(steps):
         for b in range(steps):
             x0, z0 = low + a * coarse_tile, low + b * coarse_tile
-            fill(grid, x0, z0, x0 + coarse_tile, z0 + coarse_tile, COARSE_RES, f"coarse_{a}_{b}", refresh)
+            fill(grid, x0, z0, x0 + coarse_tile, z0 + coarse_tile, COARSE_RES, f"coarse_e{EXTENT}_{a}_{b}", refresh)
             print(f"  coarse tile {a},{b}", flush=True)
     across = int(math.ceil(2 * FINE_HALF_WIDTH / TILE))
     along = int(math.ceil((high - low) / TILE))
     for a in range(across):
         for b in range(along):
             x0, z0 = -FINE_HALF_WIDTH + a * TILE, low + b * TILE
-            fill(grid, x0, z0, min(x0 + TILE, FINE_HALF_WIDTH), z0 + TILE, FINE_RES, f"fine_{a}_{b}", refresh)
+            fill(grid, x0, z0, min(x0 + TILE, FINE_HALF_WIDTH), z0 + TILE, FINE_RES, f"fine_e{EXTENT}_{a}_{b}", refresh)
         print(f"  fine column {a + 1}/{across}", flush=True)
     return grid
 
