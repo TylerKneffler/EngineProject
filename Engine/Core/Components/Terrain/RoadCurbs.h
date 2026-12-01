@@ -2,6 +2,7 @@
 
 #include "Core/Components/Component.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
+#include <array>
 #include <glm/glm.hpp>
 #include <map>
 #include <memory>
@@ -42,7 +43,11 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
 // colliders. Built per terrain cell as cells load (heights from the loaded
 // ground beside the curb), so the pieces stream with the terrain; the
 // pieces of neighbouring cells share their cross-sections and join without
-// seams. Rebuilt when the roads change.
+// seams. Rebuilt when the roads change. Each cell's curbs are split into
+// chunks that dissolve out past viewDistance (a 15 cm curb is under a pixel
+// there; from eye level its far pieces broke into flickering dashes where
+// the coarser far terrain covered parts of it) and are disabled beyond it,
+// colliders included.
 class RoadCurbs final : public Engine::Core::Component
 {
 public:
@@ -57,6 +62,9 @@ public:
     float reveal = .02f;      // top above the sidewalk
     float bury = .12f;        // face below the roadbed
     bool colliders = true;
+    float viewDistance = 120.f;   // metres; 0 draws curbs at any distance
+    float fadeWidth = 30.f;       // metres of dissolve before viewDistance
+    float chunkSize = 32.f;       // metres: the pieces that fade as one
 
     // Called each frame before drawing (SceneFramePreparation).
     void PrepareGeometry(IGraphicsProvider* provider);
@@ -66,19 +74,37 @@ public:
     // the sidewalk ground) for a curb with this carve depth and apron.
     std::vector<glm::vec2> Profile(float depth, float apron) const;
     size_t GetLineCount() const { return m_lines.size(); }
-    size_t GetBuiltCellCount() const { return m_built.size(); }
+    size_t GetBuiltCellCount() const;
+    size_t GetBuiltChunkCount() const { return m_built.size(); }
+    // Chunks drawn (enabled) after the last PrepareGeometry, and of those
+    // the ones dissolving.
+    size_t GetVisibleChunkCount() const { return m_visibleChunks; }
+    size_t GetFadingChunkCount() const { return m_fadingChunks; }
+    // Visibility of a piece at this distance from the camera (1 inside the
+    // range, 0 past viewDistance).
+    float VisibilityAt(float distance) const;
 
 private:
     using Cell = std::pair<int, int>;
+    // Terrain cell x, z, then the chunk's x, z within it.
+    using ChunkKey = std::array<int, 4>;
+    struct Chunk
+    {
+        uint64_t id = 0;
+        glm::dvec3 centre{0.0};
+        double radius = 0.0;
+    };
     TerrainManager* ResolveManager() const;
     void Clear();
-    bool BuildCell(TerrainManager& manager, Cell cell, IGraphicsProvider* provider);
+    bool BuildChunk(TerrainManager& manager, const ChunkKey& key, IGraphicsProvider* provider);
+    void UpdateVisibility();
 
     uint64_t m_networkSignature = 0;
     uint64_t m_settingsSignature = 0;
     std::vector<RoadCurbLine> m_lines;
-    // Per cell: (line, segment) pairs whose middle lies in it.
-    std::map<Cell, std::vector<std::pair<uint32_t, uint32_t>>> m_segmentsByCell;
-    std::map<Cell, uint64_t> m_built; // cell: generated object id
+    // Per chunk: (line, segment) pairs whose middle lies in it.
+    std::map<ChunkKey, std::vector<std::pair<uint32_t, uint32_t>>> m_segmentsByChunk;
+    std::map<ChunkKey, Chunk> m_built;
+    size_t m_visibleChunks = 0, m_fadingChunks = 0;
 };
 }

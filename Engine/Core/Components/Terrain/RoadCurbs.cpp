@@ -1,5 +1,6 @@
 #include "Core/Components/Terrain/RoadCurbs.h"
 
+#include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
@@ -274,7 +275,6 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     {
         if (!lines[trail]) continue;
         const auto& line = *lines[trail];
-        const auto& road = *trails[trail].road;
         for (int side = 0; side < 2; ++side)
         {
             auto ranges = cuts[trail][side];
@@ -392,9 +392,38 @@ RoadCurbs::RoadCurbs()
     RegisterField("reveal", reveal, "Curbs");
     RegisterField("bury", bury, "Curbs");
     RegisterField("colliders", colliders, "Curbs");
+    RegisterField("viewDistance", viewDistance, "Curbs");
+    RegisterField("fadeWidth", fadeWidth, "Curbs");
+    RegisterField("chunkSize", chunkSize, "Curbs");
     RegisterFieldTooltip("cornerRadius", "Metres: the curb's arc round junction corners.");
     RegisterFieldTooltip("reveal", "Metres the curb's top stands above the sidewalk.");
     RegisterFieldTooltip("bury", "Metres the curb's face reaches below the roadbed.");
+    RegisterFieldTooltip("viewDistance", "Metres from the camera past which curbs are not drawn (0: any distance). "
+        "Far curbs are thinner than a pixel and flicker against the coarser far terrain.");
+    RegisterFieldTooltip("fadeWidth", "Metres over which curbs dissolve out before the view distance.");
+    RegisterFieldTooltip("chunkSize", "Metres: curbs are built and faded in square pieces of this size.");
+}
+
+size_t RoadCurbs::GetBuiltCellCount() const
+{
+    size_t count = 0;
+    const ChunkKey* previous = nullptr;
+    for (const auto& [key, chunk] : m_built)
+    {
+        if (!previous || (*previous)[0] != key[0] || (*previous)[1] != key[1]) ++count;
+        previous = &key;
+    }
+    return count;
+}
+
+float RoadCurbs::VisibilityAt(float distance) const
+{
+    if (!(viewDistance > 0.f)) return 1.f;
+    const float width = std::clamp(fadeWidth, 0.f, viewDistance);
+    if (distance >= viewDistance) return 0.f;
+    if (width <= 0.f || distance <= viewDistance - width) return 1.f;
+    const float t = (viewDistance - distance) / width;
+    return t * t * (3.f - 2.f * t);
 }
 
 std::vector<glm::vec2> RoadCurbs::Profile(float depth, float apron) const
@@ -424,8 +453,8 @@ TerrainManager* RoadCurbs::ResolveManager() const
 void RoadCurbs::Clear()
 {
     if (Owner && Owner->GetScene())
-        for (const auto& [cell, id] : m_built)
-            if (id) Owner->GetScene()->QueueRemoveObject(id);
+        for (const auto& [key, chunk] : m_built)
+            if (chunk.id) Owner->GetScene()->QueueRemoveObject(chunk.id);
     m_built.clear();
 }
 
@@ -440,7 +469,7 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
     if (!manager || !Owner || !Owner->GetScene()) return;
     const auto network = manager->GetTrails();
     uint64_t settings = 1469598103934665603ull;
-    const float fields[] = {cornerRadius, curbWidth, reveal, bury, colliders ? 1.f : 0.f};
+    const float fields[] = {cornerRadius, curbWidth, reveal, bury, colliders ? 1.f : 0.f, chunkSize};
     for (size_t i = 0; i < sizeof(fields); ++i)
         settings = (settings ^ reinterpret_cast<const uint8_t*>(fields)[i]) * 1099511628211ull;
     for (char c : material) settings = (settings ^ uint8_t(c)) * 1099511628211ull;
@@ -451,9 +480,10 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
         m_networkSignature = signature;
         m_settingsSignature = settings;
         m_lines = network ? BuildRoadCurbLines(*network, cornerRadius) : std::vector<RoadCurbLine>{};
-        m_segmentsByCell.clear();
+        m_segmentsByChunk.clear();
         const float spanX = float(manager->cellsX) * manager->cellWidth;
         const float spanZ = float(manager->cellsY) * manager->cellDepth;
+        const float chunk = std::max(chunkSize, 4.f);
         for (uint32_t l = 0; l < m_lines.size(); ++l)
         {
             const auto& line = m_lines[l];
@@ -462,8 +492,10 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
             for (uint32_t i = 0; i < segments; ++i)
             {
                 const glm::vec2 middle = .5f * (line.points[i] + line.points[(i + 1) % count]);
-                const Cell cell{int(std::floor(middle.x / spanX)), int(std::floor(middle.y / spanZ))};
-                m_segmentsByCell[cell].push_back({l, i});
+                const int cx = int(std::floor(middle.x / spanX)), cz = int(std::floor(middle.y / spanZ));
+                const ChunkKey key{cx, cz, int(std::floor((middle.x - float(cx) * spanX) / chunk)),
+                    int(std::floor((middle.y - float(cz) * spanZ) / chunk))};
+                m_segmentsByChunk[key].push_back({l, i});
             }
         }
     }
@@ -471,26 +503,53 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
     auto* scene = Owner->GetScene();
     for (auto it = m_built.begin(); it != m_built.end();)
     {
-        if (!manager->GetLoadedCell(it->first.first, it->first.second))
+        if (!manager->GetLoadedCell(it->first[0], it->first[1]))
         {
-            if (it->second) scene->QueueRemoveObject(it->second);
+            if (it->second.id) scene->QueueRemoveObject(it->second.id);
             it = m_built.erase(it);
         }
         else ++it;
     }
-    int budget = 8; // cells built per frame
-    for (const auto& [cell, segments] : m_segmentsByCell)
+    int budget = 32; // chunks built per frame
+    for (const auto& [key, segments] : m_segmentsByChunk)
     {
         if (budget <= 0) break;
-        if (m_built.count(cell) || !manager->GetLoadedCell(cell.first, cell.second)) continue;
-        if (BuildCell(*manager, cell, provider)) --budget;
+        if (m_built.count(key) || !manager->GetLoadedCell(key[0], key[1])) continue;
+        if (BuildChunk(*manager, key, provider)) --budget;
+    }
+    UpdateVisibility();
+}
+
+void RoadCurbs::UpdateVisibility()
+{
+    m_visibleChunks = m_fadingChunks = 0;
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene) return;
+    // The camera the frame is drawn from: the game camera once the scene
+    // runs, else the editor's.
+    glm::dvec3 eye = glm::dvec3(scene->editorCamera.transform.GetWorldPosition());
+    if (scene->HasStarted())
+        if (auto* camera = scene->FindGameCamera(); camera && camera->Owner)
+            eye = camera->Owner->transform.GetWorldPositionD();
+    for (auto& [key, chunk] : m_built)
+    {
+        if (!chunk.id) continue;
+        auto* object = scene->FindObjectById(chunk.id);
+        if (!object) continue;
+        const float distance = float(std::max(0.0, glm::length(chunk.centre - eye) - chunk.radius));
+        const float visibility = VisibilityAt(distance);
+        object->enabled = visibility > 0.f;
+        if (visibility <= 0.f) continue;
+        ++m_visibleChunks;
+        if (visibility < 1.f) ++m_fadingChunks;
+        if (auto* mesh = object->GetComponent<Mesh>()) mesh->SetRuntimeVisibility(visibility);
     }
 }
 
-bool RoadCurbs::BuildCell(TerrainManager& manager, Cell cell, IGraphicsProvider* provider)
+bool RoadCurbs::BuildChunk(TerrainManager& manager, const ChunkKey& key, IGraphicsProvider* provider)
 {
     using Vertex = Mesh::Vertex;
-    const auto& segments = m_segmentsByCell[cell];
+    const auto& segments = m_segmentsByChunk[key];
     const glm::dmat4 world = manager.Owner ? manager.Owner->transform.GetWorldMatrixD() : glm::dmat4(1.0);
     const glm::dmat4 toLocal = glm::inverse(world);
     // Ground beside the curb (past its apron), in manager space; false when
@@ -602,17 +661,27 @@ bool RoadCurbs::BuildCell(TerrainManager& manager, Cell cell, IGraphicsProvider*
         }
     }
     auto* scene = Owner->GetScene();
-    uint64_t id = 0;
+    Chunk chunk;
     if (!vertices.empty())
     {
-        auto* object = scene->AddObject("Curbs " + std::to_string(cell.first) + "," + std::to_string(cell.second));
+        // Bounds for the distance fade, in world space.
+        glm::vec3 low(vertices.front().pos[0], vertices.front().pos[1], vertices.front().pos[2]), high = low;
+        for (const auto& v : vertices)
+        {
+            const glm::vec3 p(v.pos[0], v.pos[1], v.pos[2]);
+            low = glm::min(low, p); high = glm::max(high, p);
+        }
+        chunk.centre = glm::dvec3(world * glm::dvec4(glm::dvec3(.5f * (low + high)), 1.0));
+        chunk.radius = glm::length(glm::dvec3(world * glm::dvec4(glm::dvec3(.5f * (high - low)), 0.0)));
+        auto* object = scene->AddObject("Curbs " + std::to_string(key[0]) + "," + std::to_string(key[1]) + " " +
+            std::to_string(key[2]) + "," + std::to_string(key[3]));
         object->runtimeOnly = true;
         if (manager.Owner) scene->SetParentLocal(object, manager.Owner);
         auto* mesh = object->AddComponent<Mesh>();
         if (!mesh->SetAuthoredVertices(std::move(vertices)))
         {
             scene->QueueRemoveObject(scene->GetObjectId(object));
-            m_built[cell] = 0;
+            m_built[key] = Chunk{};
             return true;
         }
         if (provider) mesh->CreateBuffer(provider->GetBufferFactory());
@@ -629,9 +698,9 @@ bool RoadCurbs::BuildCell(TerrainManager& manager, Cell cell, IGraphicsProvider*
             body->bodyType = "Static";
             body->useGravity = false;
         }
-        id = scene->GetObjectId(object);
+        chunk.id = scene->GetObjectId(object);
     }
-    m_built[cell] = id;
+    m_built[key] = chunk;
     return true;
 }
 }
