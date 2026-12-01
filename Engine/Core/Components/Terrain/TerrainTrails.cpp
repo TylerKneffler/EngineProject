@@ -1,5 +1,7 @@
 #include "Core/Components/Terrain/TerrainTrails.h"
 
+#include "Core/Components/Terrain/RoadCurbs.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -28,6 +30,31 @@ float SegmentParameter(glm::vec2 p, glm::vec2 a, glm::vec2 b)
 float SegmentDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b)
 {
     return glm::length(p - (a + (b - a) * SegmentParameter(p, a, b)));
+}
+
+// Metres from p to the triangle a, b, c (0 inside). Object.hlsl
+// TerrainTrailTriangleDistance is its twin.
+float TriangleDistance(glm::vec2 p, glm::vec2 a, glm::vec2 b, glm::vec2 c)
+{
+    const auto cross = [](glm::vec2 u, glm::vec2 v) { return u.x * v.y - u.y * v.x; };
+    const float area = cross(b - a, c - a);
+    const float s0 = cross(b - a, p - a), s1 = cross(c - b, p - b), s2 = cross(a - c, p - c);
+    const bool inside = area >= 0.f ? (s0 >= 0.f && s1 >= 0.f && s2 >= 0.f) : (s0 <= 0.f && s1 <= 0.f && s2 <= 0.f);
+    if (inside) return 0.f;
+    return std::min({SegmentDistance(p, a, b), SegmentDistance(p, b, c), SegmentDistance(p, c, a)});
+}
+
+// A junction fill: the triangle less the arc's circle (b lies on it).
+// Object.hlsl TerrainTrailFillDistance is its twin.
+float FillDistance(glm::vec2 p, const TerrainTrailNetwork::Segment& segment)
+{
+    const float radius = glm::length(segment.b - segment.centre);
+    return std::max(TriangleDistance(p, segment.a, segment.b, segment.c), radius - glm::length(p - segment.centre));
+}
+
+float SegmentReachDistance(glm::vec2 p, const TerrainTrailNetwork::Segment& segment)
+{
+    return segment.fill ? TriangleDistance(p, segment.a, segment.b, segment.c) : SegmentDistance(p, segment.a, segment.b);
 }
 
 // + to the right of a, b's direction (seen from above: x east, z north).
@@ -118,14 +145,15 @@ float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float acros
     return 0.f;
 }
 
-std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vector<TerrainTrail> trails)
+std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vector<TerrainTrail> trails,
+    float junctionRadius)
 {
     auto network = std::make_shared<TerrainTrailNetwork>();
     network->m_trails = std::move(trails);
+    network->m_junctionRadius = std::max(junctionRadius, 0.f);
     // Order-independent: publishers register in any order (keyed by
     // address), and the signature is part of the cell cache key.
     uint64_t signature = 0;
-    glm::vec2 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
     network->m_lengths.assign(network->m_trails.size(), 0.f);
     for (uint32_t index = 0; index < network->m_trails.size(); ++index)
     {
@@ -188,16 +216,59 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                     segment.core = trail.core;
                     segment.edge = EdgeOf(trail);
                 }
-                const float reach = segment.edge + BinMargin;
-                low = glm::min(low, glm::min(segment.a, segment.b) - reach);
-                high = glm::max(high, glm::max(segment.a, segment.b) + reach);
                 network->m_segments.push_back(segment);
             }
             arc += pieceLength;
         }
     }
+    if (network->m_junctionRadius > 0.f)
+    {
+        uint64_t hash = 0x9e3779b97f4a7c15ull;
+        Mix(hash, &network->m_junctionRadius, sizeof(float));
+        signature += hash;
+    }
     network->m_signature = signature | 1ull;
     if (network->m_segments.empty()) return network;
+    network->BuildBins();
+    network->FindStations();
+    // Junction fills: the roadbed inside each junction corner's curb arc.
+    if (network->m_junctionRadius > 0.f)
+    {
+        const auto fills = BuildRoadJunctionFills(*network, network->m_junctionRadius);
+        for (const auto& fill : fills)
+        {
+            Segment segment;
+            segment.fill = true;
+            segment.a = fill.triangle[0]; segment.b = fill.triangle[1]; segment.c = fill.triangle[2];
+            segment.centre = fill.centre;
+            segment.trail = fill.trail;
+            segment.core = 0.f;
+            segment.edge = FillEdge;
+            network->m_segments.push_back(segment);
+        }
+        if (!fills.empty()) network->BuildBins();
+    }
+    return network;
+}
+
+void TerrainTrailNetwork::BuildBins()
+{
+    auto* network = this;
+    glm::vec2 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
+    const auto bounds = [](const Segment& segment, glm::vec2& lo, glm::vec2& hi)
+    {
+        lo = glm::min(segment.a, segment.b);
+        hi = glm::max(segment.a, segment.b);
+        if (segment.fill) { lo = glm::min(lo, segment.c); hi = glm::max(hi, segment.c); }
+    };
+    for (const auto& segment : m_segments)
+    {
+        glm::vec2 lo, hi;
+        bounds(segment, lo, hi);
+        const float reach = segment.edge + BinMargin;
+        low = glm::min(low, lo - reach);
+        high = glm::max(high, hi + reach);
+    }
 
     // Bins: grow the side until the grid fits MaxBins.
     float binSize = BinSize;
@@ -211,8 +282,10 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
     const auto visit = [&](const Segment& segment, auto&& add)
     {
         const float reach = segment.edge + BinMargin;
-        const glm::vec2 a = (glm::min(segment.a, segment.b) - reach - low) / binSize;
-        const glm::vec2 b = (glm::max(segment.a, segment.b) + reach - low) / binSize;
+        glm::vec2 lo, hi;
+        bounds(segment, lo, hi);
+        const glm::vec2 a = (lo - reach - low) / binSize;
+        const glm::vec2 b = (hi + reach - low) / binSize;
         const int x0 = std::clamp(static_cast<int>(std::floor(a.x)), 0, network->m_binsX - 1);
         const int x1 = std::clamp(static_cast<int>(std::floor(b.x)), 0, network->m_binsX - 1);
         const int z0 = std::clamp(static_cast<int>(std::floor(a.y)), 0, network->m_binsZ - 1);
@@ -223,7 +296,7 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                 // Only bins the segment's reach touches (long diagonal
                 // segments cross few of their bounding box's bins).
                 const glm::vec2 centre = low + (glm::vec2(x, z) + .5f) * binSize;
-                if (SegmentDistance(centre, segment.a, segment.b) <= reach + binSize * .7072f)
+                if (SegmentReachDistance(centre, segment) <= reach + binSize * .7072f)
                     add(static_cast<size_t>(z) * network->m_binsX + x);
             }
     };
@@ -236,8 +309,6 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
     std::vector<uint32_t> fill(network->m_binStart.begin(), network->m_binStart.end() - 1);
     for (uint32_t index = 0; index < network->m_segments.size(); ++index)
         visit(network->m_segments[index], [&](size_t bin) { network->m_binList[fill[bin]++] = index; });
-    network->FindStations();
-    return network;
 }
 
 // Junctions between roads: where a road crosses another, ends on it, or
@@ -467,9 +538,12 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
     {
         const auto& segment = m_segments[m_binList[entry]];
         const auto& trail = m_trails[segment.trail];
-        const float metres = SegmentDistance(p, segment.a, segment.b);
-        result.metres = std::min(result.metres, metres);
-        const float track = 1.f - SmoothStep(segment.core, segment.edge, metres);
+        // A junction fill: its distance (0 inside); it loses ties to the
+        // roads, whose road space and markings the point keeps.
+        const float metres = segment.fill ? 1.e3f + std::max(FillDistance(p, segment), 0.f)
+                                          : SegmentDistance(p, segment.a, segment.b);
+        if (!segment.fill) result.metres = std::min(result.metres, metres);
+        const float track = 1.f - SmoothStep(segment.core, segment.edge, segment.fill ? metres - 1.e3f : metres);
         const float share = track * std::clamp(trail.strength, 0.f, 1.f);
         // Ties (inside the cores of neighbouring segments) go to the nearest
         // segment, whose road space is the point's.
@@ -483,7 +557,7 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
             bestSegment = static_cast<int>(m_binList[entry]);
         }
     }
-    if (bestSegment >= 0)
+    if (bestSegment >= 0 && !m_segments[bestSegment].fill)
         if (const auto* road = m_trails[result.trail].road.get())
         {
             const auto& segment = m_segments[bestSegment];
@@ -505,10 +579,9 @@ bool TerrainTrailNetwork::CarvesArea(glm::vec2 low, glm::vec2 high) const
         const auto& trail = m_trails[segment.trail];
         if (trail.depth == 0.f) continue;
         const float reach = segment.edge;
-        if (std::max(segment.a.x, segment.b.x) + reach >= low.x &&
-            std::min(segment.a.x, segment.b.x) - reach <= high.x &&
-            std::max(segment.a.y, segment.b.y) + reach >= low.y &&
-            std::min(segment.a.y, segment.b.y) - reach <= high.y)
+        glm::vec2 lo = glm::min(segment.a, segment.b), hi = glm::max(segment.a, segment.b);
+        if (segment.fill) { lo = glm::min(lo, segment.c); hi = glm::max(hi, segment.c); }
+        if (hi.x + reach >= low.x && lo.x - reach <= high.x && hi.y + reach >= low.y && lo.y - reach <= high.y)
             return true;
     }
     return false;
@@ -599,6 +672,12 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
         out[13] = static_cast<float>(recordTexel[segment.trail]);
         out[14] = segment.stations[0] >= 0 ? static_cast<float>(stationTexel + segment.stations[0]) : 0.f;
         out[15] = segment.stations[1] >= 0 ? static_cast<float>(stationTexel + segment.stations[1]) : 0.f;
+        if (segment.fill)
+        {
+            out[4] = -1.f;
+            out[11] = segment.c.x; out[12] = segment.c.y; out[13] = 0.f;
+            out[14] = segment.centre.x; out[15] = segment.centre.y;
+        }
     }
     for (size_t trail = 0; trail < m_trails.size(); ++trail)
     {

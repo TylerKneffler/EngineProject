@@ -39,6 +39,20 @@ struct RoadCurbLine
 std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network, float cornerRadius = 3.f,
     float arcStep = .5f, bool capEnds = true);
 
+// The roadbed inside each junction corner (road system phase 4): the
+// triangle from where the two road edges meet to the curb arc's two tangent
+// points, less the arc's circle (centre, radius), as BuildRoadCurbLines
+// places the corner; with the road it belongs to.
+struct RoadJunctionFill
+{
+    std::array<glm::vec2, 3> triangle;
+    glm::vec2 centre{0.f};
+    float radius = 0.f;
+    uint32_t trail = 0;
+};
+std::vector<RoadJunctionFill> BuildRoadJunctionFills(const TerrainTrailNetwork& network, float cornerRadius = 3.f,
+    float arcStep = .5f);
+
 // Draws curbs along a TerrainManager's roads: the curb lines swept with a
 // curb profile (face from below the roadbed to just above the sidewalk, a
 // top apron over the soft edge's ramp, a buried back), concrete, with mesh
