@@ -135,10 +135,20 @@ child objects moved one at a time with the gizmo.
 ### 9. Stop the Python builder from overwriting the scene
 `write_scene` in build_landscape_demo.py rebuilds the scene and drops hand-added objects (path cameras,
 Performance overlay, anything new) and every TerrainManager setting not in its list.
-- [ ] Remove `write_scene`, `add_landscape_viewpoints` and `add_flight_route` from the builder's default run
+- [x] Remove `write_scene`, `add_landscape_viewpoints` and `add_flight_route` from the builder's default run
       (heights come from the editor generator now). Keep viewpoint and route finders only as opt-in helpers that
       edit named objects in place and never remove others.
-- [ ] Python heights path: retire it in favour of `LandscapeGenerate` (CLI), or document it as reference only.
+      (2026-11-30: `write_scene` (and its atmosphere/water/manager writing) is deleted; with no option the
+      builder prints its help. `--viewpoints` and `--flight-route [--clearance m]` run the finders.
+      `add_landscape_viewpoints.update_scene_items` edits the scene text in place: a found object gets only its
+      position, camera target or route points; its other settings stay; missing ones are added after Vista
+      (routes after FieldWalk); no other object is touched, re-marked static or removed (the walk camera is no
+      longer deleted). Checked on the scene text in memory: only the named objects' lines change.)
+- [x] Python heights path: retire it in favour of `LandscapeGenerate` (CLI), or document it as reference only.
+      (2026-11-30: retired the write: the script no longer writes world.heights or deletes sculpt edits
+      (`write_archive`, `remove_stale_edits` removed). The pipeline stays as the reference for
+      LandscapeGenerator.cpp, runnable with `--preview <png>` (in memory, PNGs only). The docstring and help
+      point to LandscapeGenerate / Tools > Terrain generator.)
 
 ## City scene: post-apocalyptic Manhattan (branch `city-scene`)
 
