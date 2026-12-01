@@ -1,0 +1,133 @@
+# Buildings: facade kits
+
+Research and design for city stage 6 ("Facade kits", `.md/todo.md`): how Manhattan's buildings are put together,
+the palettes the kits come from, how kit pieces are cut and named, how a building is assembled from them by the
+generator and by hand, and what the editor needs. Started 2026-12-01. Open work is in `todo.md`.
+
+## How Manhattan's buildings are built (research)
+
+Every pre-1940 facade in the city follows the same three-part order (base, shaft, capital), and most post-war ones
+keep a base and a top. That order is what the kits cut along:
+
+- **Base:** the ground floor (and in row houses the basement or "garden" level below it). It meets the street,
+  so it holds everything that differs from building to building: shopfronts, entrances, stoops and steps up to a
+  raised first floor, areaways (sunken light wells behind railings), loading platforms, garage doors, signs.
+- **Shaft:** the repeated middle floors: the same window bay over and over, the part that repeats most.
+- **Top:** the last floor and the crown: a projecting cornice (pressed metal or wood with brackets on walk-ups and
+  row houses, stone on larger buildings), a parapet, or on towers setbacks and an ornamented crown. Flat roofs
+  carry water tanks on steel legs, stair and elevator bulkheads, chimneys and later AC units.
+
+Horizontally a facade is a row of **bays** (one window wide), ended by corners or pilasters, set on a lot
+frontage: 25 ft (7.6 m) standard lots, 16-20 ft (4.9-6.1 m) row-house lots, wider assembled lots for later
+buildings. Party walls (shared with the neighbour) are blind brick.
+
+### Building types (the kits) and where they stand
+
+| Kit | Era, height | Where (most of) | Base | Shaft | Top | Materials |
+|---|---|---|---|---|---|---|
+| Brick tenement walk-up | 1865-1930; 4-6 floors; 25 ft lot, 4-5 bays | Lower East Side, East Village, Hell's Kitchen, Harlem, Yorkville, Little Italy | shops with a central residential entrance 2-4 steps up; or raised first floor | punched windows, stone lintels and sills, iron fire escape on the front | pressed-metal bracketed cornice | red, brown or buff brick; brownstone or limestone trim |
+| Brownstone / row house | 1840-1900; 3-5 floors; 16-25 ft, 3 bays | Upper West Side side streets, Harlem, Chelsea, Greenwich Village, Murray Hill | garden level half below the street behind an areaway, high stoop (8-12 steps) to a parlour floor 1.5-1.8 m up | tall parlour windows, then shorter upper windows with hoods | wood or metal cornice | brownstone (brown sandstone), some brick with stone trim |
+| Pre-war elevator apartment | 1905-1940; 7-16 floors | Upper West and East Sides, Washington Heights, Inwood, Riverside Drive | 1-3 floor rusticated limestone base, central entrance with canopy | brick shaft, paired windows | stone cornice or parapet, sometimes a penthouse | tan or red brick over limestone |
+| Cast-iron / loft | 1850-1910; 5-12 floors, tall floors (4-4.5 m) | SoHo, Tribeca, NoHo, Flatiron, Ladies' Mile | storefronts between iron columns, raised loading platforms with steps and vault lights | large windows between columns or pilasters, entablature bands | heavy cornice | painted cast iron (cream, grey, white), stone, dark brick |
+| Shopfront ground floors | any | everywhere on avenues | (a base palette, not a whole kit) | - | - | glass, painted wood, metal roll-down gates, sign bands, awnings |
+| Art deco tower | 1920-1940; 15-80 floors | Midtown, Downtown, Garment District | 2-4 floor stone base | vertical piers with recessed spandrels | setbacks and an ornamented crown | buff brick, limestone, terracotta |
+| Post-war brick | 1945-1980; 6-35 floors | Upper East Side avenues, Lower East Side (projects), Kips Bay, Stuyvesant Town | recessed glass lobby, plain base | punched or ribbon windows, balconies | flat parapet | white, tan or red brick |
+| Glass curtain wall | 1960+, mostly 1980+; 8-100 floors | Midtown, Financial District, Hudson Yards, avenues | glass lobby podium | mullion grid, spandrel glass | flat or mechanical screen | glass, aluminium, steel |
+| Institutional / religious | any | spread | entrances with steps | tall arched windows | towers, gables | stone, brick |
+| Industrial / garage | 1900-1970 | West Side, Chelsea, Hudson Square, Harlem River edge | roll-up doors, loading docks | concrete frame with ribbon or factory sash windows | parapet | concrete, brick |
+
+Counts from the records (stage 4): walk-ups of 1900-1939 with 4-6 floors are a quarter of the island (9,735
+buildings), so the tenement kit comes first; with the row houses and lofts the first three kits cover more than
+half of the low-rise city.
+
+### Area palettes
+
+A kit's look shifts with the neighbourhood: the kit is the same set of pieces, the palette chooses among their
+variants and colours.
+
+| Area | Kits, most common first | Colours and details |
+|---|---|---|
+| Lower East Side, East Village | tenement, post-war brick (projects) | red and brown brick, fire escapes on every front, shops on most ground floors |
+| Harlem | brownstone, tenement, pre-war apartment | brownstone and red brick; stoops; brick tenements on the avenues |
+| Upper West Side | brownstone (side streets), pre-war apartment (avenues, Riverside Drive, West End Avenue) | brownstone and limestone; buff brick |
+| Upper East Side | row houses, pre-war apartment, post-war brick (avenues) | limestone, white brick, awnings |
+| SoHo, Tribeca | cast-iron / loft | cream and grey cast iron, dark brick, loading platforms |
+| Midtown | glass, art deco, shopfronts | glass and limestone |
+| Hell's Kitchen, Chelsea | tenement, row houses, industrial | red brick, fire escapes, garages |
+
+The generator picks kit and variants from the record (class, year, floors, historic district) and the area,
+seeded by the building's BIN so a building always comes out the same; the editor can override both.
+
+## Kit pieces (modules)
+
+A module is a mesh on the kit's grid, made so neighbours meet without seams:
+
+- **Frame:** x across the facade from 0 to the bay width, y up from the floor line, z out of the wall (the
+  facade plane is z = 0; the wall body runs to z = -0.35). Pivot at the bottom left of the facade plane.
+  Placed with a yaw that turns +z to the street and +x along the footprint edge; scaled along x to fit the edge
+  exactly (bays stretch up to about 15 %, else the bay count changes).
+- **Grid per kit:** bay width and floor heights (ground floor, typical floor, top floor, crown) in `kit.json`.
+- **Roles** (what the assembler asks for):
+
+| Role | What | Examples |
+|---|---|---|
+| `ground.entrance` | the building's way in, with the steps up to its first floor | tenement door 3 steps up, brownstone stoop, loft platform steps |
+| `ground.shop` | a shopfront bay | glass, bulkhead, sign band |
+| `ground.window` | a residential ground-floor window (raised, or over an areaway) | |
+| `ground.garage` | a vehicle door | (industrial) |
+| `basement.*` | the garden level below a raised first floor | brownstone areaway window |
+| `floor.window` | the repeated window bay | |
+| `floor.blind` | wall without openings | party walls, filler |
+| `top.window` | the last floor's window, where it differs | attic or arched windows |
+| `crown.cornice`, `crown.parapet` | the crown along the top of a facade | bracketed cornice |
+| `roof.*` | props on the roof | water tank, bulkhead, chimney |
+| `overlay.*` | pieces laid over a bay | fire escape, awning, sign, AC unit |
+
+- **Why the ground floor is its own set:** its height differs (shops 3.6-4.5 m, typical floors 3.0-3.5 m), its
+  floor may sit above the street (tenements 0.5-0.8 m, row houses 1.5-1.8 m, loft platforms 0.9 m), and the steps
+  up to it stand out on the sidewalk, so entrance pieces carry their own stairs, cheek walls and railings sized to
+  the raise. The kit says how high its first floor sits; the assembler raises everything above the base by it.
+
+Materials: the first kits are vertex-coloured on one material (blockout quality, like the boxes); textures,
+material slots per part (glass, frames, trim, brick) and a lean static vertex (stage 5) come after the grammar is
+settled. Hand-made modules replace generated ones by name in the kit's folder.
+
+## Assets
+
+```
+Engine/Core/Assets/Buildings/
+  Materials/              shared materials (kit_vertex.material now; brick, stone, glass, iron later)
+  Kits/<Kit>/kit.json     the kit: grid, roles -> modules with weights, colour variants, first-floor raise
+  Kits/<Kit>/Modules/     the kit's module meshes (<role>_<variant>.mesh)
+  Props/Roof/             water tanks, bulkheads, chimneys shared by kits
+```
+
+`tools/building_kit.py` writes the generated kits; it also holds the assembler (footprint, floors, kit, seed ->
+module placements), the reference for the engine-side one.
+
+## Putting a building together
+
+1. **Generated (the city):** for each record: kit and palette from the record and area; each footprint edge
+   becomes a facade (street fronts get the full kit, party walls blind, rear walls plain windows); bays fitted to
+   the edge; the ground floor gets one entrance bay (kit rule: centre for tenements, one side for row houses),
+   shops on commercial lots, windows otherwise; middle floors repeat, the top floor and crown close it; roof props
+   by seed. The result is a list of module placements.
+2. **By hand (now):** in the road test scene a sample building is an object per module under a building object:
+   select a module and move it, swap its mesh for another of the kit's, delete or duplicate it. Workable for a
+   few hero buildings, not for a city.
+3. **By hand (tooling to build):**
+   - A `BuildingAssembly` component (like `Road`): kit, footprint (drawn, or the record's), floors, seed and
+     per-bay overrides, assembled live and drawn instanced; saved as those settings, so undo, save and reload
+     round-trip and a rebuild keeps the overrides.
+   - Scene View building tool: draw or pick a footprint, set floors; hover a bay to highlight it, click to choose
+     its module from the kit's palette (with a column or row option); drag the entrance; place overlays (fire
+     escape, awning, sign) on bays.
+   - Kit authoring: a kit browser (pieces by role with thumbnails), and snapping hand-placed pieces to a
+     building's bay grid (stage 9).
+   - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
+     buildings.
+
+## Status
+
+- 2026-12-01: research above; `tools/building_kit.py` generates the brick tenement, brownstone and cast-iron loft
+  kits (vertex colours) and assembles sample buildings on the road test scene's "Kit row".

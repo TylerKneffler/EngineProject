@@ -1,0 +1,513 @@
+"""Facade kits for the city's buildings (.md/buildings_notes.md, todo.md city stage 6).
+
+Writes the generated kits under Engine/Core/Assets/Buildings:
+  Materials/kit_vertex.material          one vertex-coloured material (blockout quality)
+  Kits/<Kit>/kit.json                    the kit: grid, roles -> modules, entrance rule
+  Kits/<Kit>/Modules/<role>.mesh         its modules
+  Props/Roof/<prop>.mesh                 roof props shared by the kits
+
+Module frame: x across the facade from 0 to the kit's bay width, y up from the
+floor line, z out of the wall (facade plane z = 0, wall body to -WALL). Pivot at
+the bottom left of the facade plane. Ground-floor modules carry the steps up to
+a raised first floor (they stand out on the sidewalk, z > 0).
+
+assemble() lays a kit onto a rectangular building (the reference for the engine's
+assembler): placements of module meshes in the building's frame (x along the
+front, y up, z out of the front; the building runs back to z = -depth).
+
+Usage: python tools/building_kit.py   (also called by road_test_scene.py)
+"""
+
+import json
+import math
+import random
+from pathlib import Path
+
+import numpy as np
+
+import woodland_assets as wa
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "Engine" / "Core" / "Assets"
+BUILDINGS = ASSETS / "Buildings"
+MATERIAL = BUILDINGS / "Materials" / "kit_vertex.material"
+WALL = 0.35        # m: wall body behind the facade plane
+
+# Colours (vertex colours on a white material).
+BRICK_RED = (0.46, 0.21, 0.15)
+BRICK_BROWN = (0.40, 0.24, 0.17)
+BROWNSTONE = (0.24, 0.15, 0.11)
+BROWNSTONE_DARK = (0.18, 0.11, 0.08)
+STONE = (0.70, 0.66, 0.58)
+STEP_STONE = (0.56, 0.54, 0.50)
+IRON_CREAM = (0.78, 0.74, 0.64)
+IRON_DARK = (0.10, 0.11, 0.11)
+METAL_CORNICE = (0.52, 0.50, 0.46)
+WOOD_DARK = (0.20, 0.12, 0.08)
+FRAME_GREEN = (0.08, 0.16, 0.11)
+FRAME_WHITE = (0.82, 0.82, 0.78)
+GLASS = (0.05, 0.07, 0.09)
+SIGN_GREEN = (0.10, 0.26, 0.18)
+ROOF_TAR = (0.16, 0.16, 0.17)
+TANK_WOOD = (0.36, 0.27, 0.19)
+
+
+# --- geometry ------------------------------------------------------------------------
+
+FACES = {
+    "+z": (((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)), (0, 0, 1)),
+    "-z": (((1, 0, 0), (0, 0, 0), (0, 1, 0), (1, 1, 0)), (0, 0, -1)),
+    "+x": (((1, 0, 1), (1, 0, 0), (1, 1, 0), (1, 1, 1)), (1, 0, 0)),
+    "-x": (((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)), (-1, 0, 0)),
+    "+y": (((0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0)), (0, 1, 0)),
+    "-y": (((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)), (0, -1, 0)),
+}
+
+
+def box(mb, x0, x1, y0, y1, z0, z1, color, skip=()):
+    """An axis-aligned box; `skip` names faces left out (hidden against neighbours)."""
+    if x1 - x0 <= 1e-6 or y1 - y0 <= 1e-6 or z1 - z0 <= 1e-6:
+        return
+    lo, hi = np.array([x0, y0, z0]), np.array([x1, y1, z1])
+    for name, (corners, normal) in FACES.items():
+        if name in skip:
+            continue
+        points = [lo + (hi - lo) * np.array(c) for c in corners]
+        n = np.array(normal, dtype=float)
+        # UVs: world metres on the face's plane.
+        axis_u = np.array([1, 0, 0]) if abs(n[0]) < .5 else np.array([0, 0, 1])
+        ids = [mb.vertex(p, n, (float(np.dot(p, axis_u)), float(p[1] if abs(n[1]) < .5 else p[2])), color)
+               for p in points]
+        mb.quad(*ids)
+
+
+def beam(mb, p0, p1, width, height, color, up=(0, 1, 0)):
+    """A box along p0 -> p1, `width` across and `height` along `up` (stair stringers, rails)."""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    d = p1 - p0
+    length = np.linalg.norm(d)
+    if length < 1e-6:
+        return
+    f = d / length
+    side = np.cross(f, np.asarray(up, float))
+    if np.linalg.norm(side) < 1e-6:
+        side = np.cross(f, [1, 0, 0])
+    side /= np.linalg.norm(side)
+    u = np.cross(side, f)
+    corners = {}
+    for i, a in enumerate((0, length)):
+        for j, s in enumerate((-width / 2, width / 2)):
+            for k, h in enumerate((-height / 2, height / 2)):
+                corners[(i, j, k)] = p0 + f * a + side * s + u * h
+    faces = [((0, 0, 0), (0, 1, 0), (0, 1, 1), (0, 0, 1), -f), ((1, 1, 0), (1, 0, 0), (1, 0, 1), (1, 1, 1), f),
+             ((1, 0, 0), (0, 0, 0), (0, 0, 1), (1, 0, 1), -side), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1), side),
+             ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), -u), ((0, 0, 1), (0, 1, 1), (1, 1, 1), (1, 0, 1), u)]
+    for a, b, c, e, n in faces:
+        pts = [corners[a], corners[b], corners[c], corners[e]]
+        # Wind toward n.
+        if np.dot(np.cross(pts[1] - pts[0], pts[3] - pts[0]), n) < 0:
+            pts = [pts[1], pts[0], pts[3], pts[2]]
+        ids = [mb.vertex(p, n, (float(p[0] + p[2]), float(p[1])), color) for p in pts]
+        mb.quad(*ids)
+
+
+def prism(mb, cx, cz, radius, y0, y1, sides, color, cap=True):
+    """A vertical prism (water tanks)."""
+    for i in range(sides):
+        a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
+        p0 = np.array([cx + radius * math.cos(a0), 0, cz + radius * math.sin(a0)])
+        p1 = np.array([cx + radius * math.cos(a1), 0, cz + radius * math.sin(a1)])
+        n = np.array([math.cos((a0 + a1) / 2), 0, math.sin((a0 + a1) / 2)])
+        pts = [p1 + [0, y0, 0], p0 + [0, y0, 0], p0 + [0, y1, 0], p1 + [0, y1, 0]]
+        if np.dot(np.cross(pts[1] - pts[0], pts[3] - pts[0]), n) < 0:
+            pts = [pts[1], pts[0], pts[3], pts[2]]
+        ids = [mb.vertex(p, n, (radius * a0, p[1]), color) for p in pts]
+        mb.quad(*ids)
+    if cap:
+        centre = mb.vertex((cx, y1, cz), (0, 1, 0), (0, 0), color)
+        ring = [mb.vertex((cx + radius * math.cos(2 * math.pi * i / sides), y1,
+                           cz + radius * math.sin(2 * math.pi * i / sides)), (0, 1, 0), (0, 0), color)
+                for i in range(sides)]
+        for i in range(sides):
+            mb.tri(centre, ring[(i + 1) % sides], ring[i])
+
+
+def wall_with_openings(mb, width, height, openings, color, skip_sides=True):
+    """The wall body (facade plane z = 0, back at -WALL) with rectangular openings
+    (x0, x1, y0, y1); reveals take the wall's colour. Back, top, bottom and the
+    module's own sides are left out (neighbours, floors and the interior hide them)."""
+    xs = sorted({0.0, width} | {o[0] for o in openings} | {o[1] for o in openings})
+    ys = sorted({0.0, height} | {o[2] for o in openings} | {o[3] for o in openings})
+    for i in range(len(xs) - 1):
+        for j in range(len(ys) - 1):
+            x0, x1, y0, y1 = xs[i], xs[i + 1], ys[j], ys[j + 1]
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            if any(o[0] <= cx <= o[1] and o[2] <= cy <= o[3] for o in openings):
+                continue
+            skip = {"-z"}
+            # Faces against neighbouring wall cells or outside the module are hidden.
+            if x0 <= 1e-6 and skip_sides: skip.add("-x")
+            if x1 >= width - 1e-6 and skip_sides: skip.add("+x")
+            if y0 <= 1e-6: skip.add("-y")
+            if y1 >= height - 1e-6: skip.add("+y")
+            def solid(px, py):
+                return 0 <= px <= width and 0 <= py <= height and not any(
+                    o[0] <= px <= o[1] and o[2] <= py <= o[3] for o in openings)
+            if x0 > 1e-6 and solid(x0 - 1e-3, cy): skip.add("-x")
+            if x1 < width - 1e-6 and solid(x1 + 1e-3, cy): skip.add("+x")
+            if y0 > 1e-6 and solid(cx, y0 - 1e-3): skip.add("-y")
+            if y1 < height - 1e-6 and solid(cx, y1 + 1e-3): skip.add("+y")
+            box(mb, x0, x1, y0, y1, -WALL, 0.0, color, skip)
+
+
+def window(mb, x0, x1, y0, y1, frame=FRAME_GREEN, panes=(1, 2), depth=0.12):
+    """Glass and a frame recessed in an opening, with muntins (columns, rows)."""
+    z = -depth
+    t = 0.06
+    box(mb, x0, x1, y0, y1, z - 0.02, z - 0.01, GLASS, skip={"-z", "+x", "-x", "+y", "-y"})
+    box(mb, x0, x1, y0, y0 + t, z - 0.02, z + 0.03, frame, skip={"-z"})
+    box(mb, x0, x1, y1 - t, y1, z - 0.02, z + 0.03, frame, skip={"-z"})
+    box(mb, x0, x0 + t, y0 + t, y1 - t, z - 0.02, z + 0.03, frame, skip={"-z"})
+    box(mb, x1 - t, x1, y0 + t, y1 - t, z - 0.02, z + 0.03, frame, skip={"-z"})
+    columns, rows = panes
+    for c in range(1, columns):
+        x = x0 + (x1 - x0) * c / columns
+        box(mb, x - .025, x + .025, y0 + t, y1 - t, z - .015, z + .02, frame, skip={"-z"})
+    for r in range(1, rows):
+        y = y0 + (y1 - y0) * r / rows
+        box(mb, x0 + t, x1 - t, y - .03, y + .03, z - .015, z + .025, frame, skip={"-z"})
+
+
+def steps(mb, x0, x1, rise_total, risers, run, color, z_front=None, cheeks=None):
+    """Steps up to a raised floor: from the sidewalk at z = risers * run out to
+    the facade, each a box down to the ground; optional cheek walls."""
+    rise = rise_total / risers
+    for k in range(risers):
+        z1 = (risers - k) * run
+        box(mb, x0, x1, 0.0, rise * (k + 1), z1 - run, z1, color, skip={"-y", "-z"} if k else {"-y"})
+    if cheeks:
+        width, color2 = cheeks
+        for side in ((x0 - width, x0), (x1, x1 + width)):
+            for k in range(risers):
+                z1 = (risers - k) * run
+                box(mb, side[0], side[1], 0.0, rise * (k + 1) + 0.35, z1 - run, z1, color2, skip={"-y"})
+
+
+def railing(mb, x0, x1, z, height, color, spacing=0.12):
+    box(mb, x0, x1, height - 0.04, height, z - 0.02, z + 0.02, color)
+    box(mb, x0, x1, 0.08, 0.12, z - 0.015, z + 0.015, color)
+    n = max(1, int((x1 - x0) / spacing))
+    for i in range(n + 1):
+        x = x0 + (x1 - x0) * i / n
+        box(mb, x - 0.012, x + 0.012, 0.0, height, z - 0.012, z + 0.012, color, skip={"-y"})
+
+
+def cornice(mb, width, height, depth, color, bracket_spacing, band=BRICK_RED):
+    """Frieze, bracketed projecting cap."""
+    box(mb, 0, width, 0, height * .3, 0, 0.12, color, skip={"-x", "+x", "-y"})
+    box(mb, 0, width, height * .3, height * .6, -WALL, 0.02, band, skip={"-x", "+x", "-z"})
+    box(mb, 0, width, height * .6, height, -WALL, depth, color, skip={"-x", "+x"})
+    n = max(1, round(width / bracket_spacing))
+    for i in range(n):
+        x = (i + .5) * width / n
+        box(mb, x - 0.06, x + 0.06, height * .25, height * .6, 0.0, depth * .8, color, skip={"-z"})
+
+
+# --- kits ----------------------------------------------------------------------------
+
+def tenement():
+    W, G, F, C = 1.9, 3.6, 3.0, 0.9
+    raise_ = 0.54
+    m = {}
+
+    mb = wa.MeshBuilder()
+    wall_with_openings(mb, W, F, [(0.45, 1.45, 0.85, 2.55)], BRICK_RED)
+    window(mb, 0.45, 1.45, 0.85, 2.55, FRAME_GREEN, (1, 2))
+    box(mb, 0.38, 1.52, 0.77, 0.85, -0.05, 0.07, STONE)              # sill
+    box(mb, 0.38, 1.52, 2.55, 2.78, 0.0, 0.05, STONE, skip={"-z"})   # lintel
+    m["floor.window"] = mb
+
+    mb = wa.MeshBuilder()
+    wall_with_openings(mb, W, F, [], BRICK_RED)
+    m["floor.blind"] = mb
+
+    mb = wa.MeshBuilder()   # shopfront between iron pilasters
+    wall_with_openings(mb, W, G, [(0.12, 1.78, 0.0, 3.3)], BRICK_RED)
+    box(mb, 0.0, 0.12, 0.0, 3.3, 0.0, 0.08, IRON_DARK, skip={"-y"})
+    box(mb, 1.78, 1.9, 0.0, 3.3, 0.0, 0.08, IRON_DARK, skip={"-y"})
+    box(mb, 0.12, 1.78, 0.0, 0.5, -0.25, -0.2, WOOD_DARK, skip={"-z", "-y"})            # bulkhead
+    window(mb, 0.12, 1.78, 0.5, 2.7, IRON_DARK, (2, 1), depth=0.22)
+    box(mb, 0.12, 1.78, 2.7, 2.78, -0.25, -0.15, IRON_DARK, skip={"-z"})
+    box(mb, 0.12, 1.78, 2.78, 3.25, -0.25, -0.2, GLASS, skip={"-z", "-y", "+y"})       # transom
+    box(mb, 0.0, 1.9, 3.25, 3.3, -0.1, 0.18, METAL_CORNICE)                            # sign cap
+    box(mb, 0.0, 1.9, 2.82, 3.25, 0.0, 0.08, SIGN_GREEN, skip={"-z", "-y"})            # sign band
+    m["ground.shop"] = mb
+
+    mb = wa.MeshBuilder()   # residential door, 3 steps up
+    wall_with_openings(mb, W, G, [(0.45, 1.45, 0.0, 3.0)], BRICK_RED)
+    box(mb, 0.45, 1.45, 0.0, raise_, -WALL, 0.0, STEP_STONE, skip={"-z", "-x", "+x"})   # threshold
+    box(mb, 0.45, 1.45, raise_, 2.6, -0.3, -0.25, WOOD_DARK, skip={"-z"})                # door
+    window(mb, 0.45, 1.45, 2.6, 3.0, FRAME_GREEN, (1, 1), depth=0.27)                   # transom
+    box(mb, 0.33, 0.45, 0.0, 3.05, 0.0, 0.08, STONE, skip={"-y", "-z"})
+    box(mb, 1.45, 1.57, 0.0, 3.05, 0.0, 0.08, STONE, skip={"-y", "-z"})
+    box(mb, 0.33, 1.57, 3.0, 3.22, 0.0, 0.12, STONE)
+    steps(mb, 0.45, 1.45, raise_, 3, 0.3, STEP_STONE)
+    m["ground.entrance"] = mb
+
+    mb = wa.MeshBuilder()   # residential ground floor: a window over a stone base (raised first floor)
+    wall_with_openings(mb, W, G, [(0.45, 1.45, 1.1, 2.95)], BRICK_RED)
+    box(mb, 0.0, W, 0.0, 0.9, 0.0, 0.04, STONE, skip={"-y", "-z", "-x", "+x"})
+    window(mb, 0.45, 1.45, 1.1, 2.95, FRAME_GREEN, (1, 2))
+    box(mb, 0.38, 1.52, 1.02, 1.1, -0.05, 0.07, STONE)
+    box(mb, 0.38, 1.52, 2.95, 3.18, 0.0, 0.05, STONE, skip={"-z"})
+    m["ground.window"] = mb
+
+    mb = wa.MeshBuilder()
+    cornice(mb, W, C, 0.55, METAL_CORNICE, 0.95)
+    m["crown.cornice"] = mb
+
+    mb = wa.MeshBuilder()   # fire escape over two bays, one floor (platform at the floor line)
+    w = 2 * W
+    box(mb, 0.25, w - 0.25, -0.03, 0.02, 0.0, 1.0, IRON_DARK)
+    railing(mb, 0.25, w - 0.25, 0.98, 0.95, IRON_DARK, spacing=0.15)
+    for x in (0.25, w - 0.25):
+        box(mb, x - .015, x + .015, 0.0, 0.95, 0.0, 1.0, IRON_DARK)
+    # Stair down to the platform below (from its far end).
+    beam(mb, (w - 0.6, 0.0, 0.55), (0.9, -F + 0.05, 0.55), 0.5, 0.06, IRON_DARK)
+    for side in (0.3, 0.8):
+        beam(mb, (w - 0.6, 0.9, side), (0.9, -F + 0.95, side), 0.03, 0.03, IRON_DARK)
+    m["overlay.fire_escape"] = mb
+
+    kit = {"name": "Brick tenement walk-up", "bay": W, "ground": G, "floor": F, "crown": C,
+           "firstFloorRaise": raise_, "entrance": "centre", "groundDefault": "ground.shop",
+           "floors": [4, 6], "roof": ["water_tank", "bulkhead"], "overlays": {"overlay.fire_escape": 2}}
+    return kit, m
+
+
+def brownstone():
+    W, G, F, C = 2.1, 5.4, 3.2, 0.9      # base: garden level (1.6 above the street) and parlour floor
+    raise_ = 1.6
+    m = {}
+
+    mb = wa.MeshBuilder()
+    wall_with_openings(mb, W, F, [(0.5, 1.6, 0.7, 2.75)], BROWNSTONE)
+    window(mb, 0.5, 1.6, 0.7, 2.75, WOOD_DARK, (1, 2))
+    box(mb, 0.42, 1.68, 0.62, 0.7, -0.05, 0.08, BROWNSTONE_DARK)
+    box(mb, 0.38, 1.72, 2.75, 3.0, 0.0, 0.16, BROWNSTONE_DARK)        # hood
+    m["floor.window"] = mb
+
+    mb = wa.MeshBuilder()
+    wall_with_openings(mb, W, F, [], BROWNSTONE)
+    m["floor.blind"] = mb
+
+    mb = wa.MeshBuilder()   # garden window behind an areaway railing, tall parlour window above
+    wall_with_openings(mb, W, G, [(0.55, 1.55, 0.3, 1.35), (0.5, 1.6, 2.0, 4.75)], BROWNSTONE)
+    box(mb, 0.0, W, 0.0, 1.55, 0.0, 0.03, BROWNSTONE_DARK, skip={"-y", "-z", "-x", "+x"})   # rusticated base
+    window(mb, 0.55, 1.55, 0.3, 1.35, WOOD_DARK, (2, 1))
+    window(mb, 0.5, 1.6, 2.0, 4.75, WOOD_DARK, (1, 2))
+    box(mb, 0.42, 1.68, 1.92, 2.0, -0.05, 0.08, BROWNSTONE_DARK)
+    box(mb, 0.35, 1.75, 4.75, 5.05, 0.0, 0.2, BROWNSTONE_DARK)
+    railing(mb, 0.05, W - 0.05, 1.5, 1.0, IRON_DARK)
+    m["ground.window"] = mb
+
+    mb = wa.MeshBuilder()   # high stoop to the parlour floor, door with a hood
+    wall_with_openings(mb, W, G, [(0.5, 1.6, raise_, raise_ + 2.7)], BROWNSTONE)
+    box(mb, 0.0, W, 0.0, 1.55, 0.0, 0.03, BROWNSTONE_DARK, skip={"-y", "-z", "-x", "+x"})
+    box(mb, 0.5, 1.6, raise_, raise_ + 2.7, -0.3, -0.25, WOOD_DARK, skip={"-z"})
+    box(mb, 0.4, 1.7, raise_ + 2.7, raise_ + 2.95, 0.0, 0.28, BROWNSTONE_DARK)
+    for x in (0.42, 1.68):
+        box(mb, x - .06, x + .06, raise_ + 2.3, raise_ + 2.7, 0.0, 0.22, BROWNSTONE_DARK)
+    box(mb, 0.35, 1.75, raise_ - 0.05, raise_, 0.0, 0.5, BROWNSTONE_DARK)                 # landing
+    box(mb, 0.35, 1.75, 0.0, raise_ - 0.05, 0.0, 0.5, BROWNSTONE, skip={"-y", "-z"})
+    steps(mb, 0.45, 1.65, raise_, 9, 0.3, BROWNSTONE_DARK, cheeks=(0.12, BROWNSTONE))
+    m["ground.entrance"] = mb
+
+    mb = wa.MeshBuilder()
+    cornice(mb, W, C, 0.6, WOOD_DARK, 0.7, band=BROWNSTONE)
+    m["crown.cornice"] = mb
+
+    kit = {"name": "Brownstone / row house", "bay": W, "ground": G, "floor": F, "crown": C,
+           "firstFloorRaise": raise_, "entrance": "left", "groundDefault": "ground.window",
+           "floors": [3, 5], "roof": ["bulkhead"], "overlays": {}}
+    return kit, m
+
+
+def cast_iron_loft():
+    W, G, F, C = 3.0, 4.6, 4.2, 1.3
+    raise_ = 0.9
+    m = {}
+
+    def pilasters(mb, height):
+        box(mb, 0.0, 0.2, 0.0, height, 0.0, 0.14, IRON_CREAM, skip={"-y", "+y", "-x"})
+        box(mb, W - 0.2, W, 0.0, height, 0.0, 0.14, IRON_CREAM, skip={"-y", "+y", "+x"})
+
+    mb = wa.MeshBuilder()
+    wall_with_openings(mb, W, F, [(0.35, 2.65, 0.6, 3.6)], IRON_CREAM)
+    window(mb, 0.35, 2.65, 0.6, 3.6, IRON_DARK, (2, 2), depth=0.15)
+    pilasters(mb, F)
+    box(mb, 0.0, W, 3.8, 4.2, 0.0, 0.18, IRON_CREAM, skip={"-x", "+x"})                  # entablature
+    box(mb, 0.25, 2.75, 0.5, 0.6, 0.0, 0.1, IRON_CREAM)
+    m["floor.window"] = mb
+
+    mb = wa.MeshBuilder()
+    wall_with_openings(mb, W, F, [], BRICK_BROWN)
+    m["floor.blind"] = mb
+
+    mb = wa.MeshBuilder()   # storefront over a loading platform, columns at the edges
+    wall_with_openings(mb, W, G, [(0.3, 2.7, raise_, 4.1)], IRON_CREAM)
+    box(mb, 0.0, W, 0.0, raise_, 0.0, 1.2, STEP_STONE, skip={"-z", "-x", "+x"})          # platform
+    box(mb, 0.3, 2.7, raise_, raise_ + 0.4, -0.2, -0.15, IRON_DARK, skip={"-z"})
+    window(mb, 0.3, 2.7, raise_ + 0.4, 4.1, IRON_DARK, (3, 1), depth=0.2)
+    for x in (0.15, W - 0.15):
+        prism(mb, x, 0.25, 0.14, raise_, 4.2, 10, IRON_CREAM)
+    box(mb, 0.0, W, 4.1, 4.6, 0.0, 0.3, IRON_CREAM, skip={"-x", "+x"})
+    m["ground.shop"] = mb
+
+    mb = wa.MeshBuilder()   # door over the platform, steps up at its side
+    wall_with_openings(mb, W, G, [(0.7, 2.3, raise_, 3.6)], IRON_CREAM)
+    box(mb, 0.0, 0.6, 0.0, raise_, 0.0, 1.2, STEP_STONE, skip={"-z", "-x"})
+    box(mb, 0.7, 2.3, raise_, 3.4, -0.3, -0.25, WOOD_DARK, skip={"-z"})
+    window(mb, 0.7, 2.3, 3.4, 3.6, IRON_DARK, (2, 1), depth=0.27)
+    box(mb, 0.6, W, 0.0, raise_, 0.0, 0.2, STEP_STONE, skip={"-z", "+x"})
+    steps(mb, 0.6, W, raise_, 5, 0.25, STEP_STONE)
+    box(mb, 0.0, W, 3.6, 4.6, 0.0, 0.3, IRON_CREAM, skip={"-x", "+x"})
+    for x in (0.15, W - 0.15):
+        prism(mb, x, 0.25, 0.14, raise_, 3.6, 10, IRON_CREAM)
+    m["ground.entrance"] = mb
+
+    mb = wa.MeshBuilder()
+    cornice(mb, W, C, 0.85, IRON_CREAM, 0.75, band=IRON_CREAM)
+    m["crown.cornice"] = mb
+
+    kit = {"name": "Cast-iron / loft", "bay": W, "ground": G, "floor": F, "crown": C,
+           "firstFloorRaise": raise_, "entrance": "right", "groundDefault": "ground.shop",
+           "floors": [5, 8], "roof": ["water_tank"], "overlays": {}}
+    return kit, m
+
+
+def roof_props():
+    props = {}
+    mb = wa.MeshBuilder()   # water tank on a steel stand
+    for x, z in ((-1.1, -1.1), (1.1, -1.1), (1.1, 1.1), (-1.1, 1.1)):
+        box(mb, x - .08, x + .08, 0.0, 2.2, z - .08, z + .08, IRON_DARK, skip={"-y"})
+    box(mb, -1.5, 1.5, 2.2, 2.35, -1.5, 1.5, IRON_DARK)
+    prism(mb, 0, 0, 1.45, 2.35, 5.4, 12, TANK_WOOD, cap=False)
+    for i in range(12):   # conical top
+        a0, a1 = 2 * math.pi * i / 12, 2 * math.pi * (i + 1) / 12
+        p0 = (1.45 * math.cos(a0), 5.4, 1.45 * math.sin(a0))
+        p1 = (1.45 * math.cos(a1), 5.4, 1.45 * math.sin(a1))
+        apex = (0, 6.2, 0)
+        n = wa.normalize(np.cross(np.subtract(p0, apex), np.subtract(p1, apex)))
+        if n[1] < 0:
+            n = -n
+            ids = [mb.vertex(p, n, (0, 0), METAL_CORNICE) for p in (apex, p0, p1)]
+        else:
+            ids = [mb.vertex(p, n, (0, 0), METAL_CORNICE) for p in (apex, p1, p0)]
+        mb.tri(*ids)
+    props["water_tank"] = mb
+    mb = wa.MeshBuilder()   # stair bulkhead with a door
+    box(mb, -1.3, 1.3, 0.0, 2.6, -1.6, 1.6, BRICK_BROWN, skip={"-y"})
+    box(mb, -0.45, 0.45, 0.0, 2.1, 1.6, 1.64, WOOD_DARK, skip={"-y", "-z"})
+    box(mb, -1.4, 1.4, 2.6, 2.75, -1.7, 1.7, ROOF_TAR)
+    props["bulkhead"] = mb
+    mb = wa.MeshBuilder()   # roof slab (unit, scaled to the footprint) and its parapet cap
+    box(mb, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, ROOF_TAR, skip={"-y"})
+    props["roof_slab"] = mb
+    return props
+
+
+KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cast_iron_loft}
+
+
+def asset(path):
+    return wa.asset_path(path)
+
+
+def write_kits():
+    wa.write_material(MATERIAL, baseColor=[1.0, 1.0, 1.0], metallic=0, roughness=0.85,
+                      useVertexColors=True, doubleSided=False)
+    written = {}
+    for folder, make in KITS.items():
+        kit, modules = make()
+        out = BUILDINGS / "Kits" / folder
+        for old in (out / "Modules").glob("*.mesh") if (out / "Modules").exists() else []:
+            old.unlink()
+        files = {}
+        for role, mb in modules.items():
+            path = out / "Modules" / f"{role.replace('.', '_')}.mesh"
+            mb.write_native(path)
+            files[role] = asset(path)
+        kit["modules"] = files
+        kit["material"] = wa.engine_path(MATERIAL)
+        (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
+        written[folder] = kit
+    props = {}
+    for name, mb in roof_props().items():
+        path = BUILDINGS / "Props" / "Roof" / f"{name}.mesh"
+        mb.write_native(path)
+        props[name] = asset(path)
+    return written, props
+
+
+# --- assembly ------------------------------------------------------------------------
+
+def assemble(kit, props, width, depth, floors, seed, ground=None):
+    """Module placements for a rectangular building: (mesh, (x, y, z), yaw, (sx, sy, sz)) in
+    the building's frame (x along the front from its left end, y up, z out of the front;
+    the building runs back to z = -depth). floors counts the ground floor (a row
+    house's base, garden level and parlour, is one). ground: role for the non-entrance
+    ground bays (default: the kit's)."""
+    rng = random.Random(seed)
+    W, G, F, C = kit["bay"], kit["ground"], kit["floor"], kit["crown"]
+    mods = kit["modules"]
+    bays = max(1, round(width / W))
+    sx = width / (bays * W)
+    entrance = {"centre": bays // 2, "left": 0, "right": bays - 1}[kit["entrance"]]
+    ground = ground or kit["groundDefault"]
+    out = []
+    # Front.
+    for b in range(bays):
+        x = b * W * sx
+        role = "ground.entrance" if b == entrance else ground
+        out.append((mods[role], (x, 0.0, 0.0), 0.0, (sx, 1.0, 1.0)))
+        for f in range(1, floors):
+            out.append((mods["floor.window"], (x, G + (f - 1) * F, 0.0), 0.0, (sx, 1.0, 1.0)))
+        out.append((mods["crown.cornice"], (x, G + (floors - 1) * F, 0.0), 0.0, (sx, 1.0, 1.0)))
+    top = G + (floors - 1) * F
+    # Fire escapes: over two bays beside the entrance, on every floor above the ground.
+    for role, span in kit.get("overlays", {}).items():
+        if bays >= span + 1:
+            start = 0 if entrance >= span else bays - span
+            for f in range(1, floors):
+                y = G + (f - 1) * F
+                out.append((mods[role], (start * W * sx, y, 0.0), 0.0, (sx, 1.0, 1.0)))
+    # Sides (party walls, blind) and back (windows), each one module stretched or repeated.
+    blind, win = mods["floor.blind"], mods["floor.window"]
+    height = top + C * 0.6
+    side_scale = (depth / W, height / F, 1.0)
+    out.append((blind, (0.0, 0.0, -depth), -math.pi / 2, side_scale))          # left side, facing -x
+    out.append((blind, (width, 0.0, 0.0), math.pi / 2, side_scale))           # right side, facing +x
+    for b in range(bays):
+        for f in range(floors):
+            y = 0.0 if f == 0 else G + (f - 1) * F
+            sy = G / F if f == 0 else 1.0
+            out.append((win, (width - b * W * sx, y, -depth), math.pi, (sx, sy, 1.0)))
+    # Roof: slab, props by seed.
+    out.append((props["roof_slab"], (0.0, height - 0.3, 0.0), 0.0, (width, 0.3, depth)))
+    for i, name in enumerate(kit.get("roof", [])):
+        if rng.random() < (0.85 if name == "water_tank" else 1.0):
+            px = width * (0.3 + 0.4 * rng.random())
+            pz = -depth * (0.25 + 0.5 * (i + rng.random()) / max(1, len(kit["roof"])))
+            out.append((props[name], (px, height, pz), rng.choice((0.0, math.pi / 2)), (1.0, 1.0, 1.0)))
+    return out
+
+
+def main():
+    kits, props = write_kits()
+    for name, kit in kits.items():
+        print(f"{name}: {len(kit['modules'])} modules, bay {kit['bay']} m")
+    print(f"props: {', '.join(props)}")
+
+
+if __name__ == "__main__":
+    main()
