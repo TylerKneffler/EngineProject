@@ -624,11 +624,13 @@ def update_scene():
     ET.indent(tree.getroot(), "  ")
     text = '<?xml version="1.0"?>\n' + ET.tostring(tree.getroot(), encoding="unicode") + "\n"
     SCENE.write_text(text, encoding="utf-8", newline="\n")
-    # The roads' sidewalks (W lanes, measured to the building line), if the
-    # buildings' archive is there to measure against.
+    # Pieces of one street joined into continuous roads, then their sidewalks
+    # (W lanes, measured to the building line), if the buildings' archive is
+    # there to measure against (city_join_roads.py runs city_sidewalks.py).
+    import city_join_roads
     import city_sidewalks
     if city_sidewalks.ARCHIVE.exists():
-        print("sidewalks", city_sidewalks.apply(SCENE))
+        print("joined roads", city_join_roads.apply())
 
 
 def main():

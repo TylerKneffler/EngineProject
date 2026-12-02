@@ -1016,6 +1016,22 @@ void TestJoinRoads()
     for (const auto& station : network->Stations())
         if (station.trail == uint32_t(index)) crossings += station.sides == 3u && Near(station.s, 50.0, .5);
     Require(crossings == 1);
+    // Direction: a one-way road drawn the other way carries the same traffic
+    // as the reversed spec; the join compares (and keeps) it so.
+    Require(ReverseRoadSpec("P2.4 T3> T3> W4") == "W4 T3< T3< P2.4");
+    Require(ReverseRoadSpec(ReverseRoadSpec("P2.4 T3.3< | T3.3> P2.4")) == "P2.4 T3.3< | T3.3> P2.4");
+    {
+        auto* a = make({{200.0, 0.0, 0.0}, {200.0, 0.0, 40.0}});     // northbound, drawn north
+        auto* b = make({{200.0, 0.0, 80.0}, {200.0, 0.0, 40.0}});    // drawn south from the far end
+        a->GetComponent<Road>()->lanes = "T3> T3>";
+        b->GetComponent<Road>()->lanes = "T3< T3<";                  // northbound too, as drawn south
+        auto* aPath = a->GetComponent<SplinePath>();
+        const auto same = RoadTool::FindEndJoin(scene, *aPath, *aPath->GetControlPointObjects().back(), &reason);
+        Require(same.other == b);
+        b->GetComponent<Road>()->lanes = "T3> T3>";                  // southbound as drawn: opposite traffic
+        const auto opposite = RoadTool::FindEndJoin(scene, *aPath, *aPath->GetControlPointObjects().back(), &reason);
+        Require(opposite.other == nullptr);
+    }
     // Lanes that differ: no join, and the reason.
     auto* other = make({{0.0, 0.0, 120.0}, {0.0, 0.0, 50.0}});
     other->GetComponent<Road>()->lanes = "T3 T3";
