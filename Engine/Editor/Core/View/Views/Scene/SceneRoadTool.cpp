@@ -19,6 +19,14 @@ double DistanceXZ(const glm::dvec3& a, const glm::dvec3& b)
     return glm::length(glm::dvec2(a.x - b.x, a.z - b.z));
 }
 
+// A lanes spec as FormatRoadProfile writes it (so equal roads compare equal).
+std::string Normalized(const std::string& spec)
+{
+    Engine::Components::RoadProfile profile;
+    return spec.empty() || !Engine::Components::ParseRoadProfile(spec, profile)
+        ? spec : Engine::Components::FormatRoadProfile(profile);
+}
+
 // The nearest point on a b to p (x and z; height interpolated).
 glm::dvec3 NearestOnSegment(const glm::dvec3& p, const glm::dvec3& a, const glm::dvec3& b)
 {
@@ -173,9 +181,18 @@ EndJoin FindEndJoin(Engine::Scene::Scene& scene, const SplinePath& path, const E
         {
             const auto* end = otherStart ? otherPoints.front() : otherPoints.back();
             if (DistanceXZ(end->transform.GetWorldPositionD(), at) >= OnPoint) continue;
-            // Roads that differ stay two (a junction node joins them).
+            // Roads that differ stay two (a junction node joins them). Lanes
+            // are along each road's own direction: one drawn the other way
+            // (end to end, or start to start) is compared reversed.
             std::string why;
-            if (candidate->lanes != road->lanes || candidate->endLanes != road->endLanes)
+            const bool reversed = ownStart == otherStart;
+            const std::string otherLanes = reversed
+                ? Engine::Components::ReverseRoadSpec(candidate->endLanes.empty() ? candidate->lanes : candidate->endLanes)
+                : candidate->lanes;
+            const std::string otherEnd = reversed
+                ? (candidate->endLanes.empty() ? std::string{} : Engine::Components::ReverseRoadSpec(candidate->lanes))
+                : candidate->endLanes;
+            if (Normalized(otherLanes) != Normalized(road->lanes) || Normalized(otherEnd) != Normalized(road->endLanes))
                 why = "their lanes differ";
             else if (other->interpolation != path.interpolation) why = "their curves differ";
             else if (candidate->Owner->GetComponent<Engine::Components::RoadKit>()) why = "it has a road kit";
