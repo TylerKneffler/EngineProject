@@ -93,6 +93,7 @@ public:
     std::function<void(Engine::Core::Object*)>           OnFocusObject;       // HierarchyView double-click
     std::function<void(Engine::Core::Object*)>           OnPropertiesRequested;
     std::function<void()>                  OnHierarchyChanged;
+    std::function<void()>                  OnCombineRequested;
     std::function<void(const std::string&)> OnHierarchyInteraction;
     std::function<void(const std::string&)> OnSceneRequested;   // AssetsExplorerView
     std::function<void(const std::string&)> OnPrefabRequested;  // AssetsExplorerView

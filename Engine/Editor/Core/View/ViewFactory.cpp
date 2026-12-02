@@ -190,6 +190,8 @@ std::unique_ptr<IEditorPanel> ViewFactory::Create(const std::string& typeName)
             view->OnPropertiesRequested = OnPropertiesRequested;
         if (OnHierarchyChanged)
             view->OnHierarchyChanged = OnHierarchyChanged;
+        if (OnCombineRequested)
+            view->OnCombineRequested = OnCombineRequested;
         if (OnHierarchyInteraction)
             view->OnInteractionLog = OnHierarchyInteraction;
         if (OnPrefabRequested)

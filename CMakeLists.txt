@@ -1537,6 +1537,31 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshCombineTests.cpp")
+    enable_testing()
+    add_executable(MeshCombineTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MeshCombineTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp")
+    target_link_libraries(MeshCombineTests PRIVATE Engine)
+    target_include_directories(MeshCombineTests PRIVATE "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}")
+    add_test(NAME MeshCombine COMMAND MeshCombineTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ObjectCombineTests.cpp")
+    enable_testing()
+    add_executable(ObjectCombineTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/ObjectCombineTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp")
+    target_link_libraries(ObjectCombineTests PRIVATE Engine)
+    target_include_directories(ObjectCombineTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
+    target_compile_definitions(ObjectCombineTests PRIVATE NOMINMAX)
+    add_test(NAME ObjectCombine COMMAND ObjectCombineTests)
+    set_tests_properties(ObjectCombine PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshPackAssetTests.cpp")
     enable_testing()
     add_executable(MeshPackAssetTests EXCLUDE_FROM_ALL
