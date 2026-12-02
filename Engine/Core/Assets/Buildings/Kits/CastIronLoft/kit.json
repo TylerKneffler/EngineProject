@@ -35,6 +35,28 @@
     ]
   },
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "lods": {
+    "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh": [
+      "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window_lod1.mesh",
+      "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights.mesh": [
+      "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights_lod1.mesh",
+      "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh": [
+      "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh",
+      "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh"
+    ],
+    "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance.mesh": [
+      "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_lod1.mesh",
+      "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_lod1.mesh"
+    ]
+  },
+  "lodDistances": [
+    35.0,
+    120.0
+  ],
   "glassParts": {
     "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window_glass.mesh",
     "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window__three_lights_glass.mesh",

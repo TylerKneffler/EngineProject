@@ -357,6 +357,15 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     (shared geometry per mesh file, parts grouped per draw). Times Square: 24.7 ms with kits, ready in ~40 s.
     Layer prototypes are now compact part lists (whole-building prefabs: 6.3 GB, ready ~33 s, exit 5 s; module
     placements 3.3 GB). Left: styles without a kit borrow the tenement or loft.
+  - [x] **Far kit buildings flickered (user, 2026-12-01: stripes on facades, shaking):** kit modules get
+    distance LODs (`building_kit.py`: lod1 drops detail under 6.5 cm, lod2 under 12 cm, at 35 / 120 m; an
+    empty level hides a part), the interior shader widens edges to 1.5 px and fades blind slats under 4 px,
+    and the directional shadow's normal offset follows sin(angle to the light) rather than 1 - cos, so
+    facades half turned to a low sun no longer shade themselves in bands. Flicker map (8 frames, pixels
+    changing > 24): Times Square street 0.21 -> 0.064 %, aerial 0.08 -> 0.036 %. The shadow change alone
+    lights the sun-side brick facades (aerial); landscape views showed no shadow difference.
+    - [ ] Left: a far tenement's narrow side and a glass tower's crown still flicker at Times Square; flat
+      roofs show diagonal shadow stripes under a low sun (with either offset).
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other

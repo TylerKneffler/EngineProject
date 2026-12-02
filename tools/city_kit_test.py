@@ -182,7 +182,7 @@ def pick(seq, *key):
     return seq[h % len(seq)]
 
 
-def module_prefab_text(mesh, material):
+def module_prefab_text(mesh, material, lods=None):
     """A module (or its glass) as a prefab: one object, the mesh on the material. The glass
     is its own placement, not a child: a terrain layer drew no prefab children's glass."""
     ET = building_kit.ET
@@ -191,7 +191,7 @@ def module_prefab_text(mesh, material):
     item = ET.SubElement(root, "object", name=Path(mesh).stem, enabled="true")
     building_kit._transform(item)
     comps = ET.SubElement(item, "components")
-    ET.SubElement(comps, f"{{{building_kit.NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
+    building_kit.mesh_element(comps, mesh, lods)   # with its distance levels (kit.json "lods")
     ET.SubElement(comps, f"{{{building_kit.NS}}}Material", {"Material.materialAsset": material})
     ET.SubElement(item, "children")
     ET.indent(root, "  ")
@@ -213,7 +213,7 @@ def building_prefab_text(name, kit, mods, plain_glass):
         glass_material = wa.engine_path(TEMPLATES / f"{Path(glass_material).stem}_plain.material")
     for k, (mesh, position, yaw, scale) in enumerate(mods):
         item = building_kit._module_item(children, f"{Path(mesh).stem} {k + 1}", mesh, kit["material"],
-                                         position, yaw, scale)
+                                         position, yaw, scale, kit.get("lods", {}).get(mesh))
         if mesh in glass_parts:
             building_kit._module_item(item.find("children"), "glass", glass_parts[mesh], glass_material)
     ET.indent(root, "  ")
@@ -355,6 +355,7 @@ def main():
     streets = load_streets(pad)
     records = ebin_loads(RECORDS.read_bytes())["buildings"]
     kits, props = load_kits()
+    all_lods = {mesh: chain for kit in kits.values() for mesh, chain in kit.get("lods", {}).items()}
 
     stats, kit_counts = {}, {}
     module_kits, placements, buildings, removed, whole = {}, [], [], set(), []   # removed: box centres (cm) of replaced buildings
@@ -497,7 +498,7 @@ def main():
             module_kits[mesh] = wa.engine_path(plain)
     for mesh, material in module_kits.items():
         path = TEMPLATES / f"{module_prefab_name(mesh)}.prefab"
-        path.write_text(module_prefab_text(mesh, material), encoding="utf-8", newline="\n")
+        path.write_text(module_prefab_text(mesh, material, all_lods.get(mesh)), encoding="utf-8", newline="\n")
         prefab_of[mesh] = wa.asset_path(path)
     placements = [(prefab_of[mesh], *rest) for mesh, *rest in placements]
     if args.whole_prefabs:
@@ -531,6 +532,12 @@ def main():
     kit_template = dict(next(t for n, t in layer_templates if n == BUILDINGS_LAYER))
     kit_template["layerName"] = LAYER
     kit_template["shadowDistance"] = 1000.0
+    # The modules' distance levels (building_kit.LOD_DISTANCES): thin trims go first.
+    kit_template["lod1Distance"], kit_template["lod2Distance"] = building_kit.LOD_DISTANCES
+    # Not in the far blocks: they drew the modules' last level beyond the loaded
+    # cells as see-through brick and floating railings. Far kit buildings belong
+    # to city stage 5 (merged shells per block).
+    kit_template["farObjects"] = False
     layer_templates.append((LAYER, kit_template))
     for asset, (x, y, z), yaw, stretch in placements:
         gx, gz = math.floor(x / span), math.floor(z / span)
