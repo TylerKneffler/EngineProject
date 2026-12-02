@@ -194,10 +194,7 @@ def write_archives():
     plaza = (gx > 150) & (gz > 180)
     # Kit row's sidewalks and lots: concrete (the road paints over it).
     plaza |= (gx > 393) & (gx < 637) & (gz > -394) & (gz < -340)
-    # The City excerpt: Times Square's blocks are paved (sidewalks and plazas
-    # in the city's paint; the roads paint over it).
-    city_w, city_d = CITY_BOX[2] - CITY_BOX[0], CITY_BOX[3] - CITY_BOX[1]
-    plaza |= (gx > CITY_AT[0]) & (gx < CITY_AT[0] + city_w) & (gz > CITY_AT[1]) & (gz < CITY_AT[1] + city_d)
+    # (The City excerpt's sidewalks come from its roads: Road.sidewalkLayer.)
     planes[GRASS][plaza] = 0.0
     planes[CONCRETE][plaza] = 1.0
     quantized = np.clip(np.rint(planes * 255.0), 0, 255).astype(np.uint8)
@@ -276,7 +273,7 @@ def city_roads():
             if child.get("name", "").startswith("Point") and position is not None:
                 x, _, z = map(float, position.text.split())
                 points.append((x, z))
-        extra = {k: road.get(f"Road.{k}") for k in ("wear", "curbs") if road.get(f"Road.{k}")}
+        extra = {k: road.get(f"Road.{k}") for k in ("wear", "curbs", "sidewalkLayer") if road.get(f"Road.{k}")}
         for k, piece in enumerate(clip_polyline(points, CITY_BOX)):
             moved = [(round(x - CITY_BOX[0] + CITY_AT[0], 3), round(z - CITY_BOX[1] + CITY_AT[1], 3))
                      for x, z in piece]

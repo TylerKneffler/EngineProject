@@ -280,6 +280,22 @@ void TestRoadScript()
         Require(surface.lines.size() == 2 && surface.lines[0].yellow && Near(surface.wear, .3));
         Require(Near(network->Trails()[0].core, 6.0) && Near(network->Trails()[0].edge, 6.5));
     }
+    // Sidewalks from the W lanes at either edge, painted only with a layer.
+    road->lanes = "W4.5 P2.4 T3.3< T3.3> P2.4 W3";
+    road->endLanes.clear();
+    road->Publish();
+    network = manager->GetTrails();
+    Require(network->Trails().size() == 1 && network->Trails()[0].sidewalkLayer == -1);
+    road->sidewalkLayer = 0;
+    road->Publish();
+    network = manager->GetTrails();
+    if (network->Trails().size() == 1)
+    {
+        const auto& trail = network->Trails()[0];
+        Require(trail.sidewalkLayer == 0 && Near(trail.sidewalkLeft, 4.5) && Near(trail.sidewalkRight, 3.0));
+        Require(Near(trail.core, 5.7));   // sidewalks are not roadbed
+    }
+    road->sidewalkLayer = -1;
     // A bad spec reports and falls back to a plain trail.
     road->lanes = "T3.3 X";
     road->Publish();
@@ -816,6 +832,55 @@ void TimeCityRoads()
     }
 }
 
+// Sidewalks (TerrainTrail::sidewalkLeft/Right, a Road's W lanes): a band past
+// the roadbed's edge on each side, its own width per side; it wraps a
+// junction's corner (two roads' bands meet) and stops where another road's
+// roadbed or a junction fill begins; grass keeps off it (Share). GPU packing:
+// the widths in centimetres and the layer above the crossable bits.
+void TestSidewalks()
+{
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.f, -100.f}, {0.f, 100.f}}, "P2.4 T3.3< T3.3> P2.4"));   // half 5.7, north
+    trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "P2.4 T3> T3> T3> P2.4"));   // half 6.9, east
+    trails[0].sidewalkLeft = 4.5f; trails[0].sidewalkRight = 3.f; trails[0].sidewalkLayer = 0;
+    trails[1].sidewalkLeft = trails[1].sidewalkRight = 6.f; trails[1].sidewalkLayer = 0;
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    // Looking north along road 0, right is +x (TerrainTrails.cpp Across): 3 m there, 4.5 m at -x.
+    const auto at = [&](float x, float z) { return network->Evaluate(x, z); };
+    Require(at(5.7f + 1.f, 50.f).sidewalk == 1.f && at(5.7f + 1.f, 50.f).sidewalkLayer == 0);
+    Require(at(5.7f + 2.9f, 50.f).sidewalk == 1.f && at(5.7f + 3.2f, 50.f).sidewalk == 0.f);
+    Require(at(-5.7f - 4.4f, 50.f).sidewalk == 1.f && at(-5.7f - 4.7f, 50.f).sidewalk == 0.f);
+    // Inside the roadbed: none; grass keeps off both.
+    Require(at(2.f, 50.f).sidewalk == 0.f);
+    Require(network->Share(5.7f + 1.5f, 50.f) >= 1.f && network->Share(30.f, 50.f) < .01f);
+    // Across the crossing road: road 0's band stops at road 1's roadbed.
+    Require(at(7.f, 0.f).sidewalk == 0.f && at(7.f, 3.f).sidewalk == 0.f);
+    // The junction's corner (outside both roadbeds and the corner fill): sidewalk, wrapping round.
+    Require(at(5.7f + 2.f, 6.9f + 2.f).sidewalk == 1.f);
+    Require(at(-5.7f - 3.f, 6.9f + 4.f).sidewalk == 1.f);
+    // The fill inside the curb arc is roadbed, not sidewalk.
+    Require(at(6.f, 7.2f).sidewalk == 0.f);
+    // Trails without sidewalks have none.
+    std::vector<TrailData> plain{RoadTrail({{0.f, -50.f}, {0.f, 50.f}}, "T3.3< T3.3>")};
+    Require(TerrainTrailNetwork::Build(plain)->Evaluate(5.f, 0.f).sidewalk == 0.f);
+    // The GPU packing: widths and layer of road 0's first segment.
+    const auto layout = network->PackGpu(nullptr, 0);
+    bool found = false;
+    for (size_t texel = 0; texel + 3 < layout.texels.size() / 4 && !found; ++texel)
+    {
+        const float* t = layout.texels.data() + texel * 4;
+        if (t[0] == 0.f && t[1] == -100.f && t[4] > 0.f)
+        {
+            found = true;
+            const uint32_t packed = static_cast<uint32_t>(t[7]);
+            const uint32_t widths = static_cast<uint32_t>(t[11]);
+            Require((packed >> 12u) == 1u && ((packed >> 6u) & 63u) == uint32_t(trails[0].layer));
+            Require((widths >> 12u) == 450u && (widths & 4095u) == 300u);
+        }
+    }
+    Require(found);
+}
+
 int main()
 {
     TimeCityRoads();
@@ -830,6 +895,7 @@ int main()
     TestPiecesContinue();
     TestJunctionFills();
     TestCurbJunctionCases();
+    TestSidewalks();
     TimeCityGrid();
     if (g_failures)
     {
