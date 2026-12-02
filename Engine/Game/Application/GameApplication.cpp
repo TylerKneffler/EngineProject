@@ -114,6 +114,7 @@ struct BenchmarkRoute
     static constexpr float Step = .5f;
     std::vector<glm::dvec3> points;
     float lookAhead = 12.f;
+    bool closed = false;   // a closed path: distances wrap, so a run may go round it again
 
     float Length() const { return points.size() > 1 ? Step * float(points.size() - 1) : 0.f; }
     // Past the end the last segment carries on, so the gaze never collapses
@@ -121,6 +122,7 @@ struct BenchmarkRoute
     glm::dvec3 At(float distance) const
     {
         if (points.size() < 2) return points.empty() ? glm::dvec3(0.0) : points.front();
+        if (closed && Length() > 0.f) distance = std::fmod(std::max(distance, 0.f), Length());
         const float clamped = std::max(distance, 0.f);
         const size_t last = points.size() - 1;
         const size_t index = std::min(static_cast<size_t>(clamped / Step), last - 1);
@@ -133,7 +135,7 @@ struct BenchmarkRoute
     ::Engine::Components::Camera::Pose PoseAt(float distance) const
     {
         ::Engine::Components::Camera::Pose pose;
-        distance = std::min(distance, Length());
+        if (!closed) distance = std::min(distance, Length());
         pose.eye = At(distance);
         pose.target = At(distance + lookAhead) - glm::dvec3(0.0, .05 * lookAhead, 0.0);
         return pose;
@@ -151,6 +153,7 @@ std::optional<BenchmarkRoute> LoadBenchmarkRoute(const ::Engine::Scene::Scene& s
             options.route);
     BenchmarkRoute route;
     route.lookAhead = std::max(options.routeLookAhead, 1.f);
+    route.closed = path->closed;
     const float length = path->GetLength();
     const size_t count = std::max<size_t>(2, static_cast<size_t>(std::ceil(length / BenchmarkRoute::Step)) + 1);
     route.points.reserve(count);

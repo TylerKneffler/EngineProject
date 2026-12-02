@@ -505,6 +505,8 @@ float ReviewLodDistance(float position, float first, float second)
 }
 
 
+float3 TerrainSkyAmbient(ObjectData objectData, float3 normal);   // below (environment SH)
+
 void VSMain(
     float3 pos : POSITION,
     float3 normal : NORMAL,
@@ -875,7 +877,7 @@ void VSMain(
             objectData.bakedLightDirection.xyz));
         const float3 sunLight = objectData.bakedDirectional.rgb *
             (sunFacing * 0.31830988618);
-        const float3 light = objectData.ambientUnlit.rgb + sunLight;
+        const float3 light = TerrainSkyAmbient(objectData, oNormal) + sunLight;
         oColor.rgb *= light;
         // Alpha carries the sun's share of the light (distant tiles are
         // opaque), so the pixel shader can remove it where shadowed.
@@ -1142,6 +1144,20 @@ float3 EvaluateEnvironmentIrradiance(ObjectData objectData, float3 normal)
         irradiance += objectData.environmentSH[coefficient].rgb *
             basis[coefficient] * bandScale[coefficient];
     return max(irradiance, 0.0);
+}
+
+// Terrain's ambient per unit albedo: the scene's flat ambient plus the sky's
+// irradiance, scaled as objects' environment diffuse is (ambient + diffuse
+// environment in the object path). Terrain had the flat ambient alone, so
+// ground in shadow got a fraction of the light objects beside it did and
+// shaded city streets came out nearly black (2026-12-02).
+float3 TerrainSkyAmbient(ObjectData objectData, float3 normal)
+{
+    float3 light = objectData.ambientUnlit.rgb;
+    [branch] if (objectData.environmentParams.x > 0.0 && objectData.environmentParams.z > 0.0)
+        light += EvaluateEnvironmentIrradiance(objectData, normal) *
+            (objectData.environmentParams.z * objectData.environmentParams.x / PI);
+    return light;
 }
 
 float3 EvaluatePbrBrdf(
@@ -1956,8 +1972,12 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
         [branch] if (stationTexel == 0u) continue;
         const float4 station = TerrainTrailTexel(stationTexel, width);
         const float d = along - station.x;
-        if ((uint(station.z) & (d < 0.0 ? 1u : 2u)) == 0u) continue;
         const float distance = abs(d);
+        // Inside the junction no lane lines, on either side: a side without
+        // a crosswalk or stop line used to keep its lines, which ran on
+        // through the junction (city, 2026-12-01).
+        if (distance < station.y) { clearOfLines = 1.0; continue; }
+        if ((uint(station.z) & (d < 0.0 ? 1u : 2u)) == 0u) continue;
         const float crosswalk0 = station.y + r1.z, crosswalk1 = crosswalk0 + r1.w;
         const float stop0 = crosswalk1 + r2.z, stop1 = stop0 + r2.w;
         if (distance >= stop1 + alongFootprint) continue;
@@ -2248,23 +2268,87 @@ float FogShaftSunVisibility(ObjectData objectData, float3 position,
 // reuses the cascades. The estimate sits a little downwind of the crowns
 // (shadows fall away from the sun) and fades out toward the shadow range's
 // end, where the cascades stop.
-float CanopySkyVisibility(ObjectData objectData, float3 worldPos)
+// One canopy tap: sun visibility at `position`, counting only casters nearer
+// the light than `margin` (clip depth) beyond it.
+float CanopyTap(ObjectData objectData, uint cascade, float3 position, float margin)
 {
-    [branch] if (objectData.shadowCascadeData.x < 0.5 || objectData.shadowParams.z <= 0.0)
+    float4 lightClip = mul(objectData.shadowViewProjections[cascade], float4(position, 1.0));
+    if (lightClip.w <= 0.0)
+        return 1.0;
+    const uint tiles = (uint)objectData.shadowAtlasTiles.x;
+    return SampleDirectionalShadowTile(objectData, (tiles >> (3u * cascade)) & 7u,
+        lightClip.xyz / lightClip.w + float3(0.0, 0.0, margin), 0);
+}
+
+// The canopy taps' margin: how far the receiving surface itself comes toward
+// the light across a texel of the cascade (its depth slope, from its normal
+// carried into the cascade's orthographic clip space; reverse-Z, so the
+// margin is added). Without it a flat roof or open ground under a low sun,
+// steep to the light, hid its own taps 2.5 m above it in the coarse far
+// cascades, and its sky light came out in bands. Limited at 84 degrees to
+// the light.
+float CanopySelfMargin(ObjectData objectData, uint cascade, float3 surfaceNormal)
+{
+    const float4x4 m = objectData.shadowViewProjections[cascade];
+    const float3 r0 = m[0].xyz, r1 = m[1].xyz, r2 = m[2].xyz;
+    const float3 clipNormal = float3(dot(surfaceNormal, cross(r1, r2)),
+        dot(surfaceNormal, cross(r2, r0)), dot(surfaceNormal, cross(r0, r1)));
+    const float3 lightAxis = normalize(cross(r0, r1));   // clip depth's world direction
+    const float facing = abs(dot(surfaceNormal, lightAxis));
+    const float tangent = sqrt(saturate(1.0 - facing * facing)) / max(facing, 1.0e-4);
+    const float2 slope = abs(clipNormal.xy) / max(abs(clipNormal.z), 1.0e-20) *
+        min(1.0, 9.5 / max(tangent, 1.0e-4));   // clip depth per clip x, y
+    uint width = 0, height = 0;
+    shadowMap.GetDimensions(width, height);
+    const uint cascadeCount = clamp((uint)objectData.shadowCascadeData.x, 1u, 4u);
+    const float tile = cascadeCount > 1u ? width / 2u : width;
+    return (slope.x + slope.y) * 2.0 / tile;   // one texel each way
+}
+
+// Sky visibility under a canopy (.md/todo.md Foliage Phase 3). The sun's shadow
+// map already records where tree crowns are: five taps on a 3 m disk, 2.5 m
+// above the surface (so the surface itself and low plants do not count),
+// average to how open the canopy is, and ambient (sky) light scales with it.
+// Under a dense forest that is ~35 % of the open-sky ambient, which is most
+// of why forest interiors read darker than meadows. No new textures: it
+// reuses the cascades. The estimate sits a little downwind of the crowns
+// (shadows fall away from the sun) and fades out toward the shadow range's
+// end, where the cascades stop.
+// surfaceNormal (geometric): the taps ignore the surface's own depth across a
+// texel (CanopySelfMargin).
+float CanopySkyVisibility(ObjectData objectData, float3 worldPos, float3 surfaceNormal)
+{
+    [branch] if (objectData.shadowCascadeData.x < 0.5 || objectData.shadowParams.z <= 0.0 ||
+        objectData.shadowCascadeData.y <= 0.0)
         return 1.0;
     const uint cascadeCount = clamp((uint)objectData.shadowCascadeData.x, 1u, 4u);
     const float range = objectData.shadowCascadeSplits[cascadeCount - 1u];
     const float viewDistance = distance(worldPos, objectData.viewPositionAlphaCutoff.xyz);
     [branch] if (viewDistance >= range)
         return 1.0;
+    uint cascade = 0u;
+    if (cascadeCount > 1u && viewDistance > objectData.shadowCascadeSplits.x)
+        cascade = 1u;
+    if (cascadeCount > 2u && viewDistance > objectData.shadowCascadeSplits.y)
+        cascade = 2u;
+    if (cascadeCount > 3u && viewDistance > objectData.shadowCascadeSplits.z)
+        cascade = 3u;
     const float3 center = worldPos + float3(0.0, 2.5, 0.0);
-    float lit = FogShaftSunVisibility(objectData, center, viewDistance, cascadeCount);
-    lit += FogShaftSunVisibility(objectData, center + float3(3.0, 0.0, 0.0), viewDistance, cascadeCount);
-    lit += FogShaftSunVisibility(objectData, center - float3(3.0, 0.0, 0.0), viewDistance, cascadeCount);
-    lit += FogShaftSunVisibility(objectData, center + float3(0.0, 0.0, 3.0), viewDistance, cascadeCount);
-    lit += FogShaftSunVisibility(objectData, center - float3(0.0, 0.0, 3.0), viewDistance, cascadeCount);
+    const float margin = CanopySelfMargin(objectData, cascade, surfaceNormal);
+    float lit = CanopyTap(objectData, cascade, center, margin);
+    lit += CanopyTap(objectData, cascade, center + float3(3.0, 0.0, 0.0), margin);
+    lit += CanopyTap(objectData, cascade, center - float3(3.0, 0.0, 0.0), margin);
+    lit += CanopyTap(objectData, cascade, center + float3(0.0, 0.0, 3.0), margin);
+    lit += CanopyTap(objectData, cascade, center - float3(0.0, 0.0, 3.0), margin);
     const float visibility = lerp(0.35, 1.0, smoothstep(0.0, 0.65, lit * 0.2));
-    return lerp(visibility, 1.0, saturate((viewDistance - 0.7 * range) / (0.3 * range)));
+    // shadowCascadeData.y: the scene's strength (SceneSettings::canopySkyShade).
+    return lerp(1.0, lerp(visibility, 1.0, saturate((viewDistance - 0.7 * range) / (0.3 * range))),
+        saturate(objectData.shadowCascadeData.y));
+}
+
+float CanopySkyVisibility(ObjectData objectData, float3 worldPos)
+{
+    return CanopySkyVisibility(objectData, worldPos, float3(0.0, 1.0, 0.0));
 }
 
 // Opacity-weighted sun visibility along the fogged view ray, for
@@ -4010,7 +4094,7 @@ float4 ObjectSurfacePS(
             // terrain's own shadow, so large dark patches came and went
             // (user, 2026-11-28). The boundary colour it narrowed is left to
             // the unified shading (todo.md "Unified terrain LOD", Phase 1).
-            base.rgb *= objectData.ambientUnlit.rgb * ScreenAmbientOcclusion(worldPos) * distantOcclusion +
+            base.rgb *= TerrainSkyAmbient(objectData, surfaceNormal) * ScreenAmbientOcclusion(worldPos) * distantOcclusion +
                 objectData.bakedDirectional.rgb * (sunFacing * shadow * 0.31830988618);
             return float4(base.rgb + objectData.emissiveOcclusion.rgb, base.a);
         }
@@ -4454,10 +4538,12 @@ float4 ObjectSurfacePS(
         }
         // Lush valley floors (Terrain::lushness, uvChannels1.w): each layer's
         // lush tint by its weight (TerrainLushTint), as the macro colour map
-        // gives the same ground far away.
+        // gives the same ground far away. Not on a trail's or road's share:
+        // the default tint is green, and roads beside a lush park came out
+        // olive (city, 2026-12-01).
         if (!terrainVtUsed && uvChannels1.w > 0.0)
             base.rgb *= lerp(float3(1.0, 1.0, 1.0), TerrainLushTint(objectData, weights),
-                saturate(uvChannels1.w));
+                saturate(uvChannels1.w) * (1.0 - saturate(pathShare)));
         // Road markings over the road surface (after the weeds: paint stays paint).
         if (roadPaint > 0.0) base.rgb = lerp(base.rgb, roadPaintColour, saturate(roadPaint));
         if (g_terrainVtDebugMiss) base.rgb = lerp(base.rgb, float3(0.0, 0.3, 1.0), 0.6);
@@ -4613,8 +4699,8 @@ float4 ObjectSurfacePS(
         // Canopy shade only on ground trees can stand on: on steep slopes the
         // estimate's taps land inside the hillside (and a mountain's own
         // shadow is not a canopy), which turned rock faces nearly black.
-        float3 diffuseLight = objectData.ambientUnlit.rgb * terrainOcclusion *
-            ScreenAmbientOcclusion(worldPos) * lerp(1.0, CanopySkyVisibility(objectData, worldPos),
+        float3 diffuseLight = TerrainSkyAmbient(objectData, terrainNormal) * terrainOcclusion *
+            ScreenAmbientOcclusion(worldPos) * lerp(1.0, CanopySkyVisibility(objectData, worldPos, terrainNormal),
                 smoothstep(0.72, 0.9, terrainNormal.y));
         float3 specularLight = 0.0;
         float3 sunDirection = objectData.bakedLightDirection.xyz;
@@ -4819,7 +4905,8 @@ float4 ObjectSurfacePS(
     // occlusion instead).
     // Not on steep terrain (taps would land inside the hillside).
     if (!leaf.cooked)
-        occlusion *= lerp(1.0, CanopySkyVisibility(objectData, worldPos),
+        occlusion *= lerp(1.0, CanopySkyVisibility(objectData, worldPos,
+                (flags & 2048u) ? terrainNormalForLighting : geometryNormal),
             (flags & 2048u) ? smoothstep(0.72, 0.9, terrainNormalForLighting.y) : 1.0);
     const float leafDirect = lerp(0.45, 1.0, leaf.occlusion);
     normal = (flags & 2048u) ? terrainNormalForLighting : geometryNormal;

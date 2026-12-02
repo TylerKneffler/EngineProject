@@ -56,7 +56,8 @@ struct ObjectGPUData
     glm::vec4 shadowParams;
     // View-distance end for each directional cascade.
     glm::vec4 shadowCascadeSplits;
-    // cascade count, atlas tile scale, boundary blend fraction, max distance
+    // cascade count, canopy sky shade (SceneSettings::canopySkyShade),
+    // boundary blend fraction, max distance
     glm::vec4 shadowCascadeData;
     // Camera forward direction and near distance used for cascade selection.
     glm::vec4 shadowCameraData;

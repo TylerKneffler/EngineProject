@@ -992,6 +992,9 @@ def build_scene(placements, specials, routes):
     # Dust haze for the setting. Play waits for the terrain around the start.
     settings.set("waitForWorldBeforePlay", "true")
     settings.set("gradingSaturation", "0.8")
+    # No canopy sky shade: it reads building shadows as tree cover
+    # (SceneSettings::canopySkyShade), which left shaded streets nearly black.
+    settings.set("canopySkyShade", "0")
     fog = settings.find("atmosphereFog")
     fog.set("density", "0.00035")
     fog.find("inscatterColor").text = "0.62 0.6 0.55"

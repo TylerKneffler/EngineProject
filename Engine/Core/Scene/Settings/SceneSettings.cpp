@@ -203,6 +203,8 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.cpuOcclusionCulling));
     value.Set("gpuOcclusionCulling",
         Engine::Serialization::JsonValue(settings.gpuOcclusionCulling));
+    value.Set("canopySkyShade",
+        Engine::Serialization::JsonValue(settings.canopySkyShade));
     value.Set("gpuOcclusionMaxCameraMove",
         Engine::Serialization::JsonValue(settings.gpuOcclusionMaxCameraMove));
     value.Set("gpuOcclusionMaxTurnDegrees",
@@ -511,6 +513,8 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.cpuOcclusionCulling = cpuOcclusion->AsBool();
     if (const auto* gpuOcclusion = FindField(value, "gpuOcclusionCulling"))
         settings.gpuOcclusionCulling = gpuOcclusion->AsBool();
+    if (const auto* canopy = FindField(value, "canopySkyShade"))
+        settings.canopySkyShade = std::clamp(canopy->AsFloat(), 0.f, 1.f);
     if (const auto* parallelShadow = FindField(value, "parallelShadowRecording"))
         settings.parallelShadowRecording = parallelShadow->AsBool();
     if (const auto* prepassVisibility = FindField(value, "prepassVisibilityCulling"))
