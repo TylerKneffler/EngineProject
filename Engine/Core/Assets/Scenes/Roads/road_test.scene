@@ -687,7 +687,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -742,7 +742,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -788,7 +788,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -834,7 +834,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -898,7 +898,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -935,7 +935,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -990,7 +990,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -1036,7 +1036,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -1073,7 +1073,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -1119,7 +1119,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -1165,7 +1165,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>
@@ -1220,7 +1220,7 @@
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
                   </RoadKit.rows>
                 </components:RoadKit>
               </components>

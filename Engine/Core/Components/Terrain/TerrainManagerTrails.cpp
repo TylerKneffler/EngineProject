@@ -29,7 +29,12 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::TrailState::Live()
     {
         std::vector<TerrainTrail> trails;
         trails.reserve(sources.size());
-        for (const auto& [key, source] : sources) trails.push_back(source);
+        indexOf.clear();
+        for (const auto& [key, source] : sources)
+        {
+            indexOf[key] = static_cast<int>(trails.size());
+            trails.push_back(source);
+        }
         live = TerrainTrailNetwork::Build(std::move(trails), junctionRadius);
         dirty = false;
     }
@@ -47,13 +52,9 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::GetTrails() const
 int TerrainManager::GetTrailIndex(uint64_t key) const
 {
     std::lock_guard lock(m_trailState->mutex);
-    int index = 0;
-    for (const auto& [source, trail] : m_trailState->sources)
-    {
-        if (source == key) return index;
-        ++index;
-    }
-    return -1;
+    m_trailState->Live();   // the index is built with the network
+    const auto found = m_trailState->indexOf.find(key);
+    return found == m_trailState->indexOf.end() ? -1 : found->second;
 }
 
 void TerrainManager::SetTrail(uint64_t key, TerrainTrail trail)

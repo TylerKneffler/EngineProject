@@ -88,6 +88,11 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
         const uint32_t elements = source->GetIndexCount() ? source->GetIndexCount() : source->GetVertexCount();
         const auto configure = [&, part](Engine::Core::Object& object, Mesh& mesh) {
             mesh.useBoundsForShadowCulling = true;
+            if (part.cullDistance > 0.f)
+            {
+                mesh.cullAfterLastLod = true;
+                mesh.finalLodCullDistance = part.cullDistance;
+            }
             if (part.band >= 0)
             {
                 mesh.instanceLodBand = part.band;
@@ -105,8 +110,8 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
         if (shared)
         {
             char key[96];
-            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|layer %d", part.band, part.bands,
-                part.distances.x, part.distances.y, owner.layer);
+            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d", part.band, part.bands,
+                part.distances.x, part.distances.y, part.cullDistance, owner.layer);
             SharedPrefabParts::Part sharedPart;
             sharedPart.key = keyPrefix + "|" + part.mesh + "|" + part.material + key;
             sharedPart.name = name;

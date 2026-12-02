@@ -26,6 +26,7 @@
 #include <thread>
 #include <atomic>
 #include <optional>
+#include <unordered_map>
 #include <memory>
 #include <filesystem>
 #include <chrono>
@@ -977,6 +978,8 @@ private:
         bool dirty = false;
         // Under mutex: the live network, built from sources if dirty.
         std::shared_ptr<const TerrainTrailNetwork> Live();
+        // Each source key's trail index in `live` (built with it).
+        std::unordered_map<uint64_t, int> indexOf;
     };
     std::shared_ptr<TrailState> m_trailState = std::make_shared<TrailState>();
     float m_roadJunctionRadius = 3.f;

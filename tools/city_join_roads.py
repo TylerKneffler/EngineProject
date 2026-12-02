@@ -17,7 +17,8 @@ A chain is split where the roadbed's width changes by more than WIDTH_CHANGE of
 the run so far (an avenue narrowing, a plaza: real changes stay joints); each
 run becomes one Road with the lane layout covering most of its length. The
 sidewalks are measured again for the joined roads (city_sidewalks.py), and
-their no-sidewalk kits written again to the new lengths.
+their no-sidewalk kits written again to the new lengths, then their street
+furniture (city_road_kits.py).
 
 Usage: python tools/city_join_roads.py [--dry-run]
 """
@@ -229,6 +230,8 @@ def apply(dry_run=False):
     text = '<?xml version="1.0"?>\n' + ET.tostring(tree.getroot(), encoding="unicode") + "\n"
     SCENE.write_text(text, encoding="utf-8", newline="\n")
     summary["sidewalks"] = city_sidewalks.apply(SCENE)
+    import city_road_kits   # street furniture on the joined roads
+    summary["road_kits"] = city_road_kits.apply(SCENE)
     return summary
 
 

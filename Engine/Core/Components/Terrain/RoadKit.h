@@ -30,6 +30,7 @@ struct RoadKitDefinition
         float offset = .6f;          // metres from the anchor (the curb's face, or the sidewalk's edge)
         float yaw = 0.f;             // degrees about the foot
         float spacing = 30.f;        // a row's default spacing
+        float viewDistance = 0.f;    // metres from the camera it is drawn to (0: any)
     };
     struct JunctionItem
     {
@@ -138,9 +139,17 @@ public:
     const std::string& GetError() const { return m_error; }
     size_t GetPlacementCount() const { return m_placementCount; }
 
-    // Each frame before drawing (SceneFramePreparation): rebuilds the draws
-    // when the kit, the road, its junctions or this object's place changed.
+    // Each frame before drawing (SceneFramePreparation), cheaply: whether the
+    // draws may need building again (the kit, the network, the ground or a
+    // transform changed). A network change waits until no trail has changed
+    // for SettleSeconds (roads publish one by one while a scene loads or a
+    // point is dragged), so thousands of kits do not lay out on every publish.
+    bool Pending(IGraphicsProvider* provider);
+    // Rebuilds when its own road, junctions or settings changed (a content
+    // signature: other roads' changes leave it alone). The caller spreads
+    // these over frames (a time budget).
     void PrepareGeometry(IGraphicsProvider* provider);
+    static constexpr double SettleSeconds = .4;
     void OnDestroy() override;
     void Disabled() override;
     JsonValue Serialize() const override;
@@ -151,8 +160,14 @@ public:
 private:
     TerrainTrailSource* Source() const;
 
+    uint64_t QuickSignature(IGraphicsProvider* provider) const;
+    uint64_t ContentSignature(const Frame& frame) const;
+
     InstancedPartDraws m_draws;
-    uint64_t m_built = 0;
+    uint64_t m_built = 0;          // content signature of the draws
+    uint64_t m_checked = 0;        // quick signature last prepared at
+    uint64_t m_seenNetwork = 0;    // network signature last seen, and when it changed
+    double m_networkChangedAt = 0.0;
     uint64_t m_revision = 1;
     size_t m_placementCount = 0;
     std::string m_error;

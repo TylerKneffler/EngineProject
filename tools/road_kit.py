@@ -130,15 +130,16 @@ PROPS = {"street_light": street_light, "traffic_signal": traffic_signal, "stop_s
          "street_name_sign": street_name_sign, "hydrant": hydrant, "litter_basket": litter_basket,
          "bus_stop_sign": bus_stop_sign}
 
-# name -> mesh, anchor, offset (m), yaw (degrees), spacing for rows (m)
+# name -> mesh, anchor, offset (m), yaw (degrees), spacing for rows (m), view distance (m: not
+# drawn past it; a city's worth of street furniture is tens of thousands of placements)
 ITEMS = {
-    "Street light": ("street_light", "curb", 0.6, 0.0, 30.0),
-    "Traffic signal": ("traffic_signal", "curb", 0.7, 0.0, 0.0),
-    "Stop sign": ("stop_sign", "curb", 0.5, 0.0, 0.0),
-    "Street name sign": ("street_name_sign", "curb", 0.6, 0.0, 0.0),
-    "Hydrant": ("hydrant", "curb", 0.5, 0.0, 0.0),
-    "Litter basket": ("litter_basket", "curb", 0.7, 0.0, 0.0),
-    "Bus stop sign": ("bus_stop_sign", "curb", 0.5, 0.0, 0.0),
+    "Street light": ("street_light", "curb", 0.6, 0.0, 30.0, 600.0),
+    "Traffic signal": ("traffic_signal", "curb", 0.7, 0.0, 0.0, 400.0),
+    "Stop sign": ("stop_sign", "curb", 0.5, 0.0, 0.0, 250.0),
+    "Street name sign": ("street_name_sign", "curb", 0.6, 0.0, 0.0, 250.0),
+    "Hydrant": ("hydrant", "curb", 0.5, 0.0, 0.0, 150.0),
+    "Litter basket": ("litter_basket", "curb", 0.7, 0.0, 0.0, 150.0),
+    "Bus stop sign": ("bus_stop_sign", "curb", 0.5, 0.0, 0.0, 250.0),
 }
 
 # Junction rule sets: what a road places where it meets a junction.
@@ -160,8 +161,9 @@ def write():
     kit = {
         "name": "NYC street furniture (blockout)",
         "material": MATERIAL,
-        "items": {name: {"mesh": props[mesh], "anchor": anchor, "offset": offset, "yaw": yaw, "spacing": spacing}
-                  for name, (mesh, anchor, offset, yaw, spacing) in ITEMS.items()},
+        "items": {name: {"mesh": props[mesh], "anchor": anchor, "offset": offset, "yaw": yaw, "spacing": spacing,
+                         "viewDistance": view}
+                  for name, (mesh, anchor, offset, yaw, spacing, view) in ITEMS.items()},
         "junctions": JUNCTIONS,
     }
     (KIT / "road_kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")

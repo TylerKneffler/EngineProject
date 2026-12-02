@@ -34,6 +34,9 @@ public:
         // The owner's frame. Parts with the same list and level count share
         // placement records (the GPU picks a level per placement).
         const std::vector<glm::mat4>* transforms = nullptr;
+        // Placements past this distance from the camera are not drawn (per
+        // instance, on the GPU); 0: any distance.
+        float cullDistance = 0.f;
     };
 
     // Replaces the draws. `keyPrefix` names the owner kind in shared part keys

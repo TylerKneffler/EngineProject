@@ -28,6 +28,8 @@
 #include "Core/Rendering/SceneRenderer/SceneRendererLighting.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 
+#include <chrono>
+
 namespace Engine::Rendering
 {
 using Scene = Engine::Scene::Scene;
@@ -266,8 +268,20 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
-    // Road kits (street furniture along roads): rebuilt when their road or its junctions change.
-    for (auto* kit:m_scene.GetComponents<Engine::Components::RoadKit>()) kit->PrepareGeometry(m_graphicsProvider);
+    // Road kits (street furniture along roads): rebuilt when their road or its
+    // junctions change, within ~2 ms a frame (a city has thousands; the rest
+    // wait for the next frame).
+    {
+        const auto kitStart = std::chrono::steady_clock::now();
+        bool rebuilt = false;
+        for (auto* kit:m_scene.GetComponents<Engine::Components::RoadKit>())
+        {
+            if (!kit->Pending(m_graphicsProvider)) continue;
+            if (rebuilt && std::chrono::steady_clock::now() - kitStart > std::chrono::milliseconds(2)) break;
+            kit->PrepareGeometry(m_graphicsProvider);
+            rebuilt = true;
+        }
+    }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
     m_scene.CommitPendingObjectChanges();
