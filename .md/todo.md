@@ -355,8 +355,8 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     building). It found: the quadratic trail rebuild that hung the city at Play, kit glass invisible in
     terrain layers (custom shader vs shared parts) and whole-building prefabs never finishing; all fixed
     (shared geometry per mesh file, parts grouped per draw). Times Square: 24.7 ms with kits, ready in ~40 s.
-    Left: whole-building prefabs hold ~15 GB (module placements 3.3 GB): prototypes keep an object per module;
-    styles without a kit borrow the tenement or loft.
+    Layer prototypes are now compact part lists (whole-building prefabs: 6.3 GB, ready ~33 s, exit 5 s; module
+    placements 3.3 GB). Left: styles without a kit borrow the tenement or loft.
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other
