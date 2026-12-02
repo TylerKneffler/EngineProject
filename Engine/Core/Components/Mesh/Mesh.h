@@ -392,10 +392,6 @@ public:
     uint64_t GetRuntimeLodGpuMemoryBytes() const;
     // Releases cached alternatives, retaining the currently displayed geometry.
     void ClearRuntimeLods();
-    // Drops the CPU vertices and indices, keeping the bounds and file path: for
-    // a definition whose geometry is uploaded elsewhere (shared prefab
-    // geometry, TerrainPrefabInstances). It no longer draws or exports.
-    void ReleaseCpuGeometry();
     // While one is alive on a thread, meshes deserialized there from native
     // (.mesh) files, without wind or morphs, record their file and load no
     // geometry (HasDeferredFileGeometry): prefab definitions whose parts draw
