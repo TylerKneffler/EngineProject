@@ -19,7 +19,9 @@ no mesh needs an unwrap:
   (Material::vertexAlphaMasksTextures): wall bodies 1, trims and frames 0.
 
 Both add weathering (Material::weathering): world-space rain streaks and
-blotches.
+blotches. Materials use block-compressed KTX2 cooked beside the sources
+(cook(): BC7 colour, BC5 normal, BC7 occlusion/roughness; 1K for wall sets,
+2K facade colour) at about a sixth of the RGBA8 GPU memory.
 
 Usage: python tools/building_materials.py   (writes the textures it lacks; the
 materials themselves are written by building_kit.py and build_city_blockout.py
@@ -28,6 +30,7 @@ through material_fields()).
 
 import io
 import json
+import subprocess
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -54,6 +57,11 @@ SETS = {
 # The terrain's gravel (already in the repository) for flat roofs.
 GRAVEL = ASSETS / "Textures" / "Terrain" / "PBR" / "Gravel022"
 MAPS = ("Color", "NormalGL", "Roughness", "AmbientOcclusion", "Metalness")
+COOKED = TEXTURES / "Gravel022"   # the gravel's cooked maps (its sources stay with the terrain)
+TEXTURE_COOK = [ROOT / "build" / config / "TextureCook.exe" for config in ("Release", "RelWithDebInfo")]
+# Largest cooked size: wall sets are seen close but repeat every 1.5-4 m (1K
+# is ~500-700 texels a metre); the facades' colour keeps 2K for the windows.
+WALL_SIZE, FACADE_COLOR_SIZE = 1024, 2048
 
 
 def ensure_set(name):
@@ -76,6 +84,41 @@ def ensure_set(name):
     return folder
 
 
+def cook(name, folder, out):
+    """Block-compressed KTX2 beside the sources (TextureCook): colour BC7 sRGB,
+    normal BC5, and one ORM mask (BC7: R occlusion, G roughness widened by the
+    normal map's lost variance per mip, B metal 0), read by both the occlusion
+    and the metal/roughness slots. Skipped when newer than its sources."""
+    tool = next((path for path in TEXTURE_COOK if path.exists()), None)
+    prefix, target = folder / name, out / name
+    out.mkdir(parents=True, exist_ok=True)
+    facade = name.startswith("Facade")
+    ao = Path(f"{prefix}_AmbientOcclusion.jpg")
+    jobs = [
+        ([f"{prefix}_Color.jpg"], f"{target}_Color.ktx2",
+         ["--usage", "color", "--max-size", str(FACADE_COLOR_SIZE if facade else WALL_SIZE)]),
+        ([f"{prefix}_NormalGL.jpg"], f"{target}_Normal.ktx2",
+         ["--usage", "normal", "--max-size", str(WALL_SIZE)]),
+        ([str(ao) if ao.exists() else None, f"{prefix}_Roughness.jpg", f"{prefix}_NormalGL.jpg"],
+         f"{target}_ORM.ktx2", None),
+    ]
+    for sources, output, options in jobs:
+        sources_present = [source for source in sources if source]
+        if Path(output).exists() and all(Path(output).stat().st_mtime >= Path(source).stat().st_mtime
+                                         for source in sources_present):
+            continue
+        if tool is None:
+            raise SystemExit("TextureCook is not built (cmake --build build --config Release --target TextureCook)")
+        if options is None:   # ORM
+            command = [str(tool), "--max-size", str(WALL_SIZE), "--orm", sources[0] or "-", sources[1], "-",
+                       "--toksvig", sources[2], output]
+        else:
+            command = [str(tool), *options, sources[0], output]
+        subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    return {"color": f"{target}_Color.ktx2", "normal": f"{target}_Normal.ktx2", "orm": f"{target}_ORM.ktx2",
+            "occlusion": ao.exists()}
+
+
 def mean_linear_color(path):
     """Mean linear colour of an sRGB image (what the shader multiplies)."""
     image = np.asarray(Image.open(path).convert("RGB").resize((256, 256)), dtype=np.float64) / 255.0
@@ -91,21 +134,23 @@ def material_fields(name, detail, weathering=0.5, scale=None):
     """Material file fields for a set. detail: the texture divided by its mean
     colour (the vertex colour keeps the tone) and masked by vertex alpha."""
     if name == "Gravel022":
-        folder, metres = GRAVEL, scale or 3.0
+        folder, metres, out = GRAVEL, scale or 3.0, COOKED
     else:
         folder, metres = ensure_set(name), scale or SETS[name]
+        out = folder
     prefix = folder / name
+    cooked = cook(name, folder, out)
     fields = {
-        "baseColorTexture": asset(f"{prefix}_Color.jpg"),
-        "normalTexture": asset(f"{prefix}_NormalGL.jpg"),
+        "baseColorTexture": asset(cooked["color"]),
+        "normalTexture": asset(cooked["normal"]),
+        "metallicRoughnessTexture": asset(cooked["orm"]),
         "triplanarScale": metres,
         "weathering": weathering,
         "metallic": 0,
         "roughness": 1.0,
     }
-    fields["metallicRoughnessTexture"] = asset(f"{prefix}_Roughness.jpg")
-    if Path(f"{prefix}_AmbientOcclusion.jpg").exists():
-        fields["occlusionTexture"] = asset(f"{prefix}_AmbientOcclusion.jpg")
+    if cooked["occlusion"]:
+        fields["occlusionTexture"] = asset(cooked["orm"])
     if detail:
         mean = mean_linear_color(f"{prefix}_Color.jpg")
         fields["baseColorTextureTint"] = [round(float(1.0 / max(c, 0.02)), 4) for c in mean]
@@ -114,10 +159,9 @@ def material_fields(name, detail, weathering=0.5, scale=None):
 
 
 def main():
-    for name in SETS:
-        folder = ensure_set(name)
-        print(name, sorted(p.name for p in folder.iterdir()))
-    print(json.dumps(material_fields("Bricks005", detail=True), indent=2))
+    for name in [*SETS, "Gravel022"]:
+        fields = material_fields(name, detail=not name.startswith("Facade"))
+        print(name, fields["baseColorTexture"])
 
 
 if __name__ == "__main__":
