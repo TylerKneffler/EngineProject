@@ -541,6 +541,14 @@ public:
         }
         for (ISceneObserver* observer : m_observers) observer->OnStructureChanged(owner);
     }
+    // Re-asks an object's components RequiresUpdate on the next update pass (a
+    // component whose answer changed, e.g. a static trail once published).
+    // Owner thread, outside the update pass.
+    void RequestUpdateRegistryRefresh(Object* owner)
+    {
+        AssertOwnerThread();
+        if (owner) m_updateRegistryDirty.insert(owner);
+    }
     void NotifyComponentRemoved(Engine::Core::Component* component)
     {
         AssertOwnerThread();
