@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <memory>
 
+using Engine::Components::RoadLane;
 using Engine::Components::RoadLineSpec;
 using Engine::Components::RoadProfile;
 using Engine::Components::TerrainRoadSurface;
@@ -103,6 +104,7 @@ Road::Road()
     RegisterField("lanes", lanes, "Road");
     RegisterField("endLanes", endLanes, "Road");
     RegisterField("softEdge", softEdge, "Road");
+    RegisterField("sidewalkLayer", sidewalkLayer, "Road");
     RegisterField("curbs", curbs, "Road");
     RegisterField("crosswalks", crosswalks, "Markings");
     RegisterField("stopLines", stopLines, "Markings");
@@ -116,6 +118,8 @@ Road::Road()
         "e.g. P2.4 T3.3< T3.3> P2.4");
     RegisterFieldTooltip("endLanes", "Lanes at the path's end (same syntax); the road morphs toward them. Empty: the same as Lanes.");
     RegisterFieldTooltip("softEdge", "Metres past the curb over which the road fades into the ground.");
+    RegisterFieldTooltip("sidewalkLayer", "Terrain paint layer of the sidewalks (the W lanes at either edge of Lanes), "
+        "painted past the curb; they wrap junction corners and stop at crossing roads. -1: not painted.");
     RegisterFieldTooltip("curbs", "Curbs along its sides (RoadCurbs on the terrain). Off for highways and ramps.");
     RegisterFieldTooltip("crosswalks", "Crosswalks where other roads cross or meet this one, past their curb.");
     RegisterFieldTooltip("stopLines", "Stop lines before crosswalks, across the lanes approaching the junction.");
@@ -129,7 +133,7 @@ void Road::MixSettings(uint64_t& hash) const
     Mix(hash, &separator, 1);
     Mix(hash, endLanes.data(), endLanes.size());
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
-        gapLength, wear, curbs ? 1.f : 0.f};
+        gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer)};
     Mix(hash, fields, sizeof(fields));
 }
 
@@ -187,4 +191,18 @@ void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
     trail.core = std::max(road->halfWidth0, road->halfWidth1);
     trail.edge = trail.core + std::max(softEdge, .01f);
     trail.road = std::move(road);
+    // Sidewalks: the W lanes before the first paved lane (left) and after
+    // the last (right), at the road's start.
+    if (sidewalkLayer >= 0)
+    {
+        float left = 0.f, right = 0.f;
+        const auto& lanes = start.lanes;
+        size_t first = 0;
+        while (first < lanes.size() && lanes[first].type == RoadLane::Type::Sidewalk) left += lanes[first++].width;
+        for (size_t i = lanes.size(); i > first && lanes[i - 1].type == RoadLane::Type::Sidewalk; --i)
+            right += lanes[i - 1].width;
+        trail.sidewalkLeft = left;
+        trail.sidewalkRight = right;
+        trail.sidewalkLayer = left > 0.f || right > 0.f ? sidewalkLayer : -1;
+    }
 }

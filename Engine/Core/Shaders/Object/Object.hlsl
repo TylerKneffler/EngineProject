@@ -1797,6 +1797,10 @@ struct TerrainTrailHit
     uint segmentTexel; // the winning segment's first texel (TerrainTrailRoadPaint)
     float2 position;   // the sample point in the network's space
     float2 spread;     // pixel footprint across and along the winning segment, metres
+    // Sidewalks (TerrainTrail::sidewalkLeft/Right): 0..1 past every roadbed,
+    // and the layer they show.
+    float sidewalk;
+    uint sidewalkLayer;
 };
 
 float4 TerrainTrailTexel(uint index, uint width)
@@ -1831,6 +1835,9 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
     TerrainTrailHit hit;
     hit.share = 0.0; hit.layer = 0u; hit.crossable = 0u; hit.farColor = 0.0;
     hit.segmentTexel = 0u; hit.position = 0.0; hit.spread = 0.0;
+    hit.sidewalk = 0.0; hit.sidewalkLayer = 0u;
+    // Any roadbed's coverage (cores, junction fills): sidewalks end there.
+    float bed = 0.0;
     const uint4 keys = objectData.terrainTrailKeys;
     [branch] if (keys.w == 0u) return hit;
     const float4 grid = objectData.terrainTrailGrid;
@@ -1865,6 +1872,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
                 length(ends.zw - last.zw) - length(position - last.zw)), 0.0);
             spread = min(max(length(dx), length(dy)), 16.0);
             [branch] if (d >= shape.y + 0.5 * spread) continue;
+            bed = max(bed, 1.0 - smoothstep(-0.5 * spread, 0.5 * spread, d));
             track = 1.0 - smoothstep(-0.5 * spread, shape.y + 0.5 * spread, d);
             metres = 1e3 + d;
         }
@@ -1874,7 +1882,32 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
             metres = length(position - (ends.xy + ab * t));
             spread = min(max(abs(dot(dx, across)), abs(dot(dy, across))), 16.0);
             const float core = shape.x, edge = shape.y;
-            [branch] if (metres >= edge + 0.5 * spread) continue;
+            // Sidewalks past the core on either side (widths in centimetres,
+            // left * 4096 + right; the layer + 1 above bit 12 of shape.w).
+            const uint sidewalkPlus = uint(shape.w) >> 12u;
+            float reach = edge;
+            [branch] if (sidewalkPlus != 0u)
+            {
+                const uint widths = uint(TerrainTrailTexel(texel + 2u, keys.w).w);
+                // + right of the segment's direction (TerrainTrails.cpp Across).
+                const float2 v = position - ends.xy;
+                const bool right = along.y * v.x - along.x * v.y >= 0.0;
+                const float width = float(right ? (widths & 4095u) : (widths >> 12u)) * 0.01;
+                const float outer = core + width;
+                reach = max(edge, outer);
+                [branch] if (width > 0.0 && metres < outer + 0.5 * spread)
+                {
+                    const float s = smoothstep(core - 0.5 * spread, core + 0.5 * spread, metres) *
+                        (1.0 - smoothstep(outer - 0.5 * spread, outer + 0.5 * spread, metres));
+                    [branch] if (s > hit.sidewalk)
+                    {
+                        hit.sidewalk = s;
+                        hit.sidewalkLayer = sidewalkPlus - 1u;
+                    }
+                }
+            }
+            [branch] if (metres >= reach + 0.5 * spread) continue;
+            bed = max(bed, 1.0 - smoothstep(core - 0.5 * spread, core + 0.5 * spread, metres));
             track = (1.0 - smoothstep(core - 0.5 * spread, edge + 0.5 * spread, metres)) *
                 (core + edge) / (core + edge + spread);
         }
@@ -1886,7 +1919,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
             bestMetres = metres;
             hit.share = share;
             const uint packed = uint(shape.w);
-            hit.layer = packed >> 6u;
+            hit.layer = (packed >> 6u) & 63u;
             hit.crossable = packed & 63u;
             hit.farColor = TerrainTrailTexel(texel + 2u, keys.w).rgb;
             hit.segmentTexel = texel;
@@ -1894,6 +1927,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
         }
     }
     hit.position = position;
+    hit.sidewalk *= 1.0 - bed;
     return hit;
 }
 
@@ -4100,6 +4134,12 @@ float4 ObjectSurfacePS(
             const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos, trailDx.xz, trailDy.xz);
             const float share = trail.share * smoothstep(0.62, 0.78, surfaceNormal.y);
             base.rgb = lerp(base.rgb, trail.farColor * objectData.baseColor.rgb, share);
+            // Sidewalks: their layer's measured colour.
+            // (Tiles without the layers' colours leave the ground as it is.)
+            [branch] if (trail.sidewalk > 0.0 && trail.sidewalkLayer < 6u &&
+                dot(objectData.terrainMacroColors[trail.sidewalkLayer].rgb, 1.0) > 0.0)
+                base.rgb = lerp(base.rgb, objectData.terrainMacroColors[trail.sidewalkLayer].rgb *
+                    objectData.baseColor.rgb, trail.sidewalk * smoothstep(0.62, 0.78, surfaceNormal.y));
         }
         // Lit per pixel whenever a map is bound (VSMain leaves the light out).
         [branch] if (sunMap || macroMap)
@@ -4281,6 +4321,16 @@ float4 ObjectSurfacePS(
                 [unroll] for (uint layer = 0u; layer < 6u; ++layer)
                     weights[layer] = weights[layer] * (1.0 - pathShare) +
                         (layer == trail.layer ? pathShare * total : 0.0);
+            }
+            // Sidewalks past the curb (a road's W lanes) over the crossable
+            // ground, after the roadbed: its soft edge stops at the curb on
+            // a side with a sidewalk.
+            const float sidewalkShare = total > 0.00001 ? trail.sidewalk * (crossable / total) : 0.0;
+            [branch] if (sidewalkShare > 0.0)
+            {
+                [unroll] for (uint layer = 0u; layer < 6u; ++layer)
+                    weights[layer] = weights[layer] * (1.0 - sidewalkShare) +
+                        (layer == trail.sidewalkLayer ? sidewalkShare * total : 0.0);
             }
         }
         float originalWeightSum = 0.0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -70,6 +71,12 @@ struct TerrainTrail
     glm::vec3 farColor{-1.f};
     // Set for roads: markings, crosswalks and stop lines (null: a plain trail).
     std::shared_ptr<const TerrainRoadSurface> road;
+    // Sidewalks (a road's W lanes): metres past the roadbed's edge (core) on
+    // each side (left, right looking along the trail), painted with
+    // sidewalkLayer (-1: none). Not carved; they end where any roadbed
+    // begins, so they wrap junction corners and stop at crossings.
+    float sidewalkLeft = 0.f, sidewalkRight = 0.f;
+    int sidewalkLayer = -1;
 };
 
 // An immutable set of trails with a bin grid over their segments, shared by
@@ -145,12 +152,21 @@ public:
         // (0 white, 1 yellow).
         float paint = 0.f;
         int paintColour = 0;
+        // Sidewalk (TerrainTrail::sidewalkLeft/Right): 0..1 past every
+        // roadbed, and its paint layer (-1: none).
+        float sidewalk = 0.f;
+        int sidewalkLayer = -1;
     };
     // The track at a position (manager space), as the shader shades it at
     // full resolution (no paint rules, no pixel footprint, no wear).
     Sample Evaluate(float x, float z) const;
     float Distance(float x, float z) const { return Evaluate(x, z).metres; }
-    float Share(float x, float z) const { return Evaluate(x, z).share; }
+    // The ground a track or sidewalk takes (grass keeps off both).
+    float Share(float x, float z) const
+    {
+        const Sample sample = Evaluate(x, z);
+        return std::max(sample.share, sample.sidewalk);
+    }
 
     // Sinks a cell's heights (vertex grid at origin, spacing cellWidth x
     // cellDepth) by each trail's depth times its share and the crossable

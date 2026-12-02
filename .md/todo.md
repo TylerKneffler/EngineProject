@@ -402,6 +402,22 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       curb) and City aerial (a regular grid along the streets). Not yet seen in the city itself; the joints
       do not line up with curb lines or building faces (the grid starts at the world origin); weeds (the
       lushness plane) still tint the flags mossy near parks and curbs.
+    - [x] **Sidewalks part of the road (2026-12-02; user: "why do sidewalks cover so much area instead of being
+      part of the road path?"):** the concrete paint covered every block's whole interior (all ground that is
+      not roadbed, park, water or soil), and the road test's excerpt painted its whole box. Now a road's W
+      lanes at either edge of its lanes are its sidewalks: `Road::sidewalkLayer` (-1 off) paints them past
+      the curb, per pixel like the roadbed (`TerrainTrail::sidewalkLeft/Right/Layer`; GPU: widths in
+      centimetres in the segment's third texel's w, the layer + 1 above bit 12 of the packed layer word;
+      Object.hlsl TerrainTrailSample, CPU twin Evaluate, grass keeps off them through Share). They end
+      where any roadbed or junction fill begins, so they wrap junction corners and stop at crossings; on a
+      side with a sidewalk the roadbed's soft edge stops at the curb. `tools/city_sidewalks.py` measures each
+      city road's sides (curb to the nearest building box, median every 8 m; 15 ft / 20 ft where no
+      building is near; none for highways, ramps, tunnel and bridge approaches and Central Park's drives,
+      by name until `--roads-only` turns their curbs off) and writes them into the scene (4,226 of 4,612
+      roads; median 4.6 m, 10-90 % 3.9-6.6 m); `city_streets.py` runs it after writing the roads. Road
+      test: the excerpt's roads carry their sidewalks, its painted box is gone. Test: RoadSystemTests
+      `TestSidewalks`. Not yet: the city's paint still paves block interiors (lots and plazas; buildings
+      cover most of it); editor presets have no W lanes; endLanes' sidewalks are the start's (no morph).
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
     - [ ] Stepped shadow cascades still re-snap their texel grid every 1/8 of their range (finer since the
