@@ -373,7 +373,12 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     Layer prototypes are now compact part lists (whole-building prefabs: 6.3 GB, ready ~33 s, exit 5 s; module
     placements 3.3 GB). Left: styles without a kit borrow the tenement or loft.
   - Open from the city look and performance pass (2026-12-01/02; done items in todo_history.md):
-    - [ ] Far flicker: a far tenement's narrow side and a glass tower's crown at Times Square.
+    - [ ] Far flicker (2026-12-02: textures had raised it; aerial 0.131 -> 0.059 %, Times Square street 0.097
+      -> 0.069 % of pixels): building materials take a distance mip bias (0 at 40 m to 1.5 at 200 m,
+      Material | Texture LOD, building_materials.py); the last kit level has flush opaque window panes and
+      solid crown screens (building_kit.py). Left: a far tenement's narrow side seen at a grazing angle, where
+      the window columns themselves (1.9 m) go under a pixel: needs a farther level with the windows as
+      texture on a flat wall.
     - [ ] Lane lines inside junctions are cleared on every side now, but the crowded Times Square junction
       still shows dashes in the box and broken crosswalk bars (overlapping roads drawing at once).
     - [x] Street trees stood in the outer lanes (user, 2026-12-02): not the road widths (sidewalks measured

@@ -17,6 +17,11 @@
     "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Gravel022/Gravel022_ORM.ktx2",
     "triplanarScale": 3.0,
     "weathering": 0.3,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
     "occlusionTexture": "Assets/Textures/Buildings/PBR/Gravel022/Gravel022_ORM.ktx2",
     "baseColorTextureTint": [
         4.4865,
