@@ -10,7 +10,7 @@ bool Engine::Core::Component::DeferGraphicsPreparation(
     Engine::Graphics::IGraphicsProvider* provider)
 {
     if (!provider || !Owner || !Owner->GetScene()) return false;
-    Owner->GetScene()->QueueGraphicsPreparation();
+    Owner->GetScene()->QueueObjectGraphicsPreparation(Owner);
     return true;
 }
 

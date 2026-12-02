@@ -246,7 +246,7 @@ bool DeserializeExpandedObjectShallow(
             }
             component->OnAfterDeserialize(nullptr);
         }
-        if (graphicsProvider) scene.QueueGraphicsPreparation();
+        if (graphicsProvider) scene.QueueObjectGraphicsPreparation(&object);
         object.AssertSceneOwner();
         object.Components.push_back(component);
     }
@@ -424,7 +424,7 @@ void SceneObjectBehavior::ApplyBakedMaterialOverrides(Engine::Core::Object& root
         material->Deserialize(entry["material"]);
         material->OnAfterDeserialize(nullptr);
         if (graphicsProvider && object->GetScene())
-            object->GetScene()->QueueGraphicsPreparation();
+            object->GetScene()->QueueObjectGraphicsPreparation(object);
 
         Engine::Rendering::BakedLightingData* baked = object->GetComponent<Engine::Rendering::BakedLightingData>();
         if (!baked)
@@ -736,7 +736,7 @@ bool SceneObjectBehavior::ApplyObjectState(Engine::Core::Object& object, const J
         else (*component)->Deserialize(source);
         (*component)->OnAfterDeserialize(nullptr);
         if (graphicsProvider && object.GetScene())
-            object.GetScene()->QueueGraphicsPreparation();
+            object.GetScene()->QueueObjectGraphicsPreparation(&object);
     }
     const JsonValue& children = node["children"];
     if (children.ArraySize() != object.Children.size()) return false;
