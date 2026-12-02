@@ -159,6 +159,19 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     }
     for (size_t i = 0; i < json["lodDistances"].ArraySize(); ++i)
         kit->lodDistances.push_back(json["lodDistances"].ArrayAt(i).AsFloat());
+    const auto& overlayChoices = json["overlayChoices"];
+    for (size_t i = 0; i < overlayChoices.ObjectSize(); ++i)
+    {
+        const auto& entry = overlayChoices.ObjectValue(i);
+        BuildingKitDefinition::OverlayChoice choice;
+        choice.mesh = Text(entry, "mesh");
+        if (entry["size"].ArraySize() >= 2)
+            choice.size = {entry["size"].ArrayAt(0).AsFloat(), entry["size"].ArrayAt(1).AsFloat()};
+        choice.fromTop = Text(entry, "anchor") == "top";
+        if (entry["offset"].ArraySize() >= 2)
+            choice.offset = {entry["offset"].ArrayAt(0).AsFloat(), entry["offset"].ArrayAt(1).AsFloat()};
+        if (!choice.mesh.empty()) kit->overlayChoices[overlayChoices.ObjectKey(i)] = choice;
+    }
     kit->material = Text(json, "material");
     kit->glassMaterial = Text(json, "glassMaterial");
     if (kit->modules.empty())
@@ -391,6 +404,11 @@ std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinitio
         for (auto& placement : out)
             if (placement.mesh == base) placement.mesh = asset;
     }
+    // The bays as laid out (overlays go on a bay even when an override removes its module).
+    std::vector<BuildingModulePlacement> bays;
+    if (!spec.bayOverlays.empty())
+        for (const auto& placement : out)
+            if (!placement.overlay && placement.face >= 0 && placement.size.x > 0.f) bays.push_back(placement);
     // Bay overrides: the bay's own module (not its overlays); an empty one removes it.
     for (const auto& bay : spec.overrides)
     {
@@ -405,6 +423,25 @@ std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinitio
             found->mesh = bay.module;
             found->overridden = true;
         }
+    }
+    // Bay overlays: the kit's overlay choice fitted to the bay.
+    for (const auto& item : spec.bayOverlays)
+    {
+        const auto choice = kit.overlayChoices.find(item.name);
+        if (choice == kit.overlayChoices.end()) continue;
+        const auto bay = std::find_if(bays.begin(), bays.end(), [&](const BuildingModulePlacement& placement) {
+            return placement.face == item.face && placement.column == item.column && placement.floor == item.floor;
+        });
+        if (bay == bays.end()) continue;
+        const auto& fit = choice->second;
+        const glm::vec3 scale(fit.size.x > 0.f ? bay->size.x / fit.size.x : 1.f,
+            fit.size.y > 0.f ? bay->size.y / fit.size.y : 1.f, 1.f);
+        const glm::vec2 local(fit.offset.x * bay->size.x, (fit.fromTop ? bay->size.y : 0.f) + fit.offset.y);
+        const float c = std::cos(bay->yaw), s = std::sin(bay->yaw);
+        // The bay's x axis turned by its yaw (rotateY: x -> (cos, 0, -sin)).
+        const glm::vec3 position = bay->position + glm::vec3(local.x * c, local.y, -local.x * s);
+        Put(out, fit.mesh, "overlay." + item.name, position, bay->yaw, scale, bay->face, bay->column, bay->floor,
+            true);
     }
     return out;
 }
