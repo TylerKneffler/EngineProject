@@ -131,6 +131,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.entranceColumn = entranceColumn;
     spec.choices = choices;
     spec.overrides = overrides;
+    spec.bayOverlays = bayOverlays;
     return spec;
 }
 
@@ -165,6 +166,25 @@ bool BuildingAssembly::ClearBayOverride(int face, int column, int floor)
         return entry.face == face && entry.column == column && entry.floor == floor;
     }), overrides.end());
     if (overrides.size() == before) return false;
+    Rebuild();
+    return true;
+}
+
+bool BuildingAssembly::HasBayOverlay(int face, int column, int floor, const std::string& name) const
+{
+    return std::any_of(bayOverlays.begin(), bayOverlays.end(), [&](const auto& entry) {
+        return entry.face == face && entry.column == column && entry.floor == floor && entry.name == name;
+    });
+}
+
+bool BuildingAssembly::SetBayOverlay(int face, int column, int floor, const std::string& name, bool on)
+{
+    if (HasBayOverlay(face, column, floor, name) == on) return false;
+    if (on) bayOverlays.push_back({face, column, floor, name});
+    else
+        bayOverlays.erase(std::remove_if(bayOverlays.begin(), bayOverlays.end(), [&](const auto& entry) {
+            return entry.face == face && entry.column == column && entry.floor == floor && entry.name == name;
+        }), bayOverlays.end());
     Rebuild();
     return true;
 }
@@ -204,6 +224,13 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
         MixValue(hash, entry.column);
         MixValue(hash, entry.floor);
         MixText(hash, entry.module);
+    }
+    for (const auto& entry : bayOverlays)
+    {
+        MixValue(hash, entry.face);
+        MixValue(hash, entry.column);
+        MixValue(hash, entry.floor);
+        MixText(hash, entry.name);
     }
     if (shared && Owner)
     {
@@ -415,6 +442,15 @@ JsonValue BuildingAssembly::Serialize() const
                 .Set("module", JsonValue(entry.module)));
         out.Set("overrides", std::move(list));
     }
+    if (!bayOverlays.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(bayOverlays.size());
+        for (const auto& entry : bayOverlays)
+            list.Push(JsonValue::MakeObject().Set("face", JsonValue(entry.face))
+                .Set("column", JsonValue(entry.column)).Set("floor", JsonValue(entry.floor))
+                .Set("name", JsonValue(entry.name)));
+        out.Set("bayOverlays", std::move(list));
+    }
     return out;
 }
 
@@ -440,6 +476,16 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
         overrides.push_back({entry["face"].IsNumber() ? entry["face"].AsInt() : 0,
             entry["column"].IsNumber() ? entry["column"].AsInt() : 0,
             entry["floor"].IsNumber() ? entry["floor"].AsInt() : 0, Text(entry, "module")});
+    }
+    bayOverlays.clear();
+    const auto& laid = value["bayOverlays"];
+    for (size_t i = 0; i < laid.ArraySize(); ++i)
+    {
+        const auto& entry = laid.ArrayAt(i);
+        if (const std::string name = Text(entry, "name"); !name.empty())
+            bayOverlays.push_back({entry["face"].IsNumber() ? entry["face"].AsInt() : 0,
+                entry["column"].IsNumber() ? entry["column"].AsInt() : 0,
+                entry["floor"].IsNumber() ? entry["floor"].AsInt() : 0, name});
     }
     m_built = 0;
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
@@ -588,6 +634,28 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
             overrides.push_back({FaceFront, 0, 1, kit->Module("floor.window")});
             changed = true;
         }
+    }
+    if (!bayOverlays.empty() && ui.CollapsingHeader("Bay overlays", false))
+    {
+        int remove = -1;
+        for (size_t i = 0; i < bayOverlays.size(); ++i)
+        {
+            const auto& entry = bayOverlays[i];
+            ui.PushId(static_cast<const void*>(&entry));
+            const std::string label = entry.name + ": " + FaceName(entry.face) + " " + std::to_string(entry.column) +
+                ", floor " + std::to_string(entry.floor) +
+                (kit->overlayChoices.count(entry.name) ? "" : " (not in this kit)");
+            ui.Label(label.c_str());
+            ui.SameLine();
+            if (ui.Button("x")) remove = static_cast<int>(i);
+            ui.PopId();
+        }
+        if (remove >= 0)
+        {
+            bayOverlays.erase(bayOverlays.begin() + remove);
+            changed = true;
+        }
+        ui.DisabledLabel("Lay overlays on bays with the Scene View building tool (B).");
     }
     char status[160];
     std::snprintf(status, sizeof(status), "%zu modules, %zu draws%s", m_statistics.placements,

@@ -1567,7 +1567,14 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="6" BuildingAssembly.seed="12" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.groundRole="ground.window" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="6" BuildingAssembly.seed="12" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0">
+              <BuildingAssembly.bayOverlays>
+                <item face="0" column="0" floor="0" name="Sign board" />
+                <item face="0" column="1" floor="0" name="Awning" />
+                <item face="0" column="3" floor="0" name="Awning" />
+                <item face="0" column="4" floor="0" name="Awning" />
+              </BuildingAssembly.bayOverlays>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>

@@ -62,6 +62,7 @@ WOOD_DARK = (0.20, 0.12, 0.08)
 FRAME_GREEN = (0.08, 0.16, 0.11)
 FRAME_WHITE = (0.82, 0.82, 0.78)
 SIGN_GREEN = (0.10, 0.26, 0.18)
+AWNING = (0.12, 0.30, 0.20)
 ROOF_TAR = (0.16, 0.16, 0.17)
 TANK_WOOD = (0.36, 0.27, 0.19)
 
@@ -499,6 +500,17 @@ def roof_props():
     box(mb, -0.1, 0.1, -0.32, -0.02, 0.35, 0.55, (0.95, 0.85, 0.55))
     box(mb, -0.12, 0.12, -0.02, 0.03, 0.33, 0.57, IRON_DARK)
     props["wall_lamp"] = mb
+    mb = wa.MeshBuilder()   # shop awning: 1 m wide (stretched to the bay), hanging from its top edge, out 1 m
+    beam(mb, (0.5, 0.0, 0.04), (0.5, -0.75, 1.0), 1.0, 0.03, AWNING)
+    box(mb, 0.0, 1.0, -0.98, -0.74, 0.98, 1.02, AWNING)                                   # valance
+    for x in (0.02, 0.98):
+        beam(mb, (x, -0.02, 0.02), (x, -0.74, 0.98), 0.025, 0.025, IRON_DARK)             # arms
+    props["awning"] = mb
+    mb = wa.MeshBuilder()   # sign board: 1 m wide (stretched to the bay), hanging from its top edge
+    box(mb, 0.0, 1.0, -0.7, 0.0, 0.0, 0.08, IRON_DARK, skip={"-z"})
+    box(mb, 0.06, 0.94, -0.62, -0.08, 0.08, 0.1, SIGN_GREEN, skip={"-z"})
+    box(mb, 0.15, 0.85, -0.42, -0.28, 0.1, 0.11, IRON_CREAM, skip={"-z"})               # lettering band
+    props["sign_board"] = mb
     mb = wa.MeshBuilder()   # rooftop plant: a louvered box (centred)
     box(mb, -4.0, 4.0, 0.0, 4.5, -3.0, 3.0, ALUMINIUM_DARK, skip={"-y"})
     y = 0.4
@@ -749,7 +761,7 @@ def write_kits():
     # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.
     props = {}
     for name, mb in roof_props().items():
-        folder = "Street" if name in ("scaffold_bay", "wall_lamp") else "Roof"
+        folder = "Street" if name in ("scaffold_bay", "wall_lamp", "awning", "sign_board") else "Roof"
         path = BUILDINGS / "Props" / folder / f"{name}.mesh"
         mb.write_native(path)
         props[name] = asset(path)
@@ -817,6 +829,7 @@ def write_kits():
         kit["lods"] = lods
         kit["lodDistances"] = list(LOD_DISTANCES)
         kit["props"] = props
+        kit["overlayChoices"] = overlay_choices(kit, props)
         kit["slots"] = {role: SLOT_NAMES.get(role, role) for role in kit["options"]}
         if glass_parts:
             kit["glassParts"] = glass_parts
@@ -827,6 +840,26 @@ def write_kits():
 
 
 # --- assembly ------------------------------------------------------------------------
+
+def overlay_choices(kit, props):
+    """What the building tool can lay over a bay (BuildingAssembly bay overlays): name ->
+    mesh, the size it is authored at (a bay's width and height scale it; 0 keeps that
+    axis), where it hangs (from the bay's bottom or top) and an offset (x as a share of
+    the bay's width, y in metres)."""
+    choices = {}
+    for role in kit.get("overlays", {}):
+        name = role.split(".", 1)[1].replace("_", " ").capitalize()
+        choices[name] = {"mesh": kit["modules"][role], "size": [kit["bay"], 0.0], "anchor": "bottom",
+                         "offset": [0.0, 0.0]}
+    if not kit.get("blockBays"):
+        choices["Awning"] = {"mesh": props["awning"], "size": [1.0, 0.0], "anchor": "top", "offset": [0.0, -0.2]}
+        choices["Sign board"] = {"mesh": props["sign_board"], "size": [1.0, 0.0], "anchor": "top",
+                                 "offset": [0.0, -0.05]}
+        choices["Scaffolding"] = {"mesh": props["scaffold_bay"], "size": [2.0, 3.0], "anchor": "bottom",
+                                  "offset": [0.0, 0.0]}
+    choices["Wall lamp"] = {"mesh": props["wall_lamp"], "size": [0.0, 0.0], "anchor": "top", "offset": [0.5, -0.9]}
+    return choices
+
 
 def assemble(kit, props, width, depth, floors, seed, ground=None):
     """Module placements for a rectangular building: (mesh, (x, y, z), yaw, (sx, sy, sz)) in
