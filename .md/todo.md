@@ -401,10 +401,33 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       (3.5 %): skipped while playing (runtime edits are marked). scene_prepare 5.9 -> 0.7 ms, transforms
       1.8 -> 0.01, commit 2.8 -> 0.1, update 2.9 -> 0.9. Note: --route moves by time, so runs at different
       frame rates cover different distances; compare by position.
-    - [ ] Remaining frame: render recording (camera ~2.5, command ~2.6 ms) and streaming hitches (far
-      object cells, prefab layer rebuilds). CPU occlusion is off in the city (terrain-only occluders;
-      mesh occluders behind ENGINE_VISIBILITY_OCCLUSION_MESHES): buildings as occluders.
-    - [ ] Next (user order 2026-12-02): building materials (textures, normal maps, real uv scale).
+    - [x] Buildings as occluders (2026-12-02): already in effect through GPU instance occlusion (last
+      frame's depth): off, the opaque pass rose 1.68 -> 2.10 ms. The CPU buffer never sees the instance
+      blocks the buildings draw through; at a 1.7 ms opaque pass a CPU occluder was not worth building.
+    - [x] Streaming hitches (2026-12-02), Midtown loop 3.3 km: > 50 ms 20 -> 12, > 33 ms 57 -> 42, > 25 ms
+      99 -> 84, p95 13.3 -> 12.8 ms. Profiled bursts: Scene commit started every object on each structure
+      change (now only added/changed ones, disabled ones deferred; ENGINE_INCREMENTAL_START=0 for A/B);
+      graphics preparation re-listed every component of every object for each new one
+      (QueueObjectGraphicsPreparation); archive cell layers decoded on the main thread when a cell was
+      queued (now on the prepare worker); curb chunks 32 a frame (now ~1.5 ms a frame); static
+      transforms settled once.
+    - [ ] Remaining > 33 ms frames (~40 per 3.3 km) show no stage spike; several come in pairs 10 frames
+      apart (a periodic task, or driver work outside the timed stages: PSO compiles, uploads).
+    - [x] Building materials (2026-12-02; user: CC0 sets, tint + grime): tools/building_materials.py keeps
+      ambientCG 2K sets under Textures/Buildings/PBR (104 MB: Bricks005, Bricks113A, Concrete048,
+      Concrete031, Facade020A/019A/006/001) and writes material fields, all world-space triplanar at their
+      real repeat (brick courses 7.5 cm, facade storeys ~3.5 m). Box buildings: walls and roof split
+      (box_roof.mesh), a facade with windows per tone, gravel roofs; the 90 landmark towers the glass
+      facade on walls only. Kits: one textured material per kit (brick, ashlar, concrete) as detail over the
+      vertex colour (texture / its mean), vertex alpha 1 on wall bodies, 0 on trims and frames. Engine:
+      Material::vertexAlphaMasksTextures (flag 1024) and Material::weathering (WeatheringGrime: rain
+      streaks and blotches; textureUvSets1.w negative). Facade glass is dielectric: metal windows went
+      black past 250 m, where the lighting bands drop reflections. Midtown loop 5.8 -> 6.0 ms, VRAM +315 MB.
+      - [ ] Textures load uncompressed (32 maps at 2K): cook to BC7/BC5 (TextureCook) for ~1/4 the VRAM.
+      - [ ] Box facades are one texture per tone and do not line up with box edges or floors; a per-building
+        tint or texture offset would vary them.
+      - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt now,
+        so weeds on roads need their own patches.
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other

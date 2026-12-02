@@ -306,6 +306,9 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         if (allowParallaxMapping) prepareTexture(5, mat->heightTexture, 64u);
         if (alphaMode == Engine::Components::MaterialAlphaMode::Mask)
             textureFlags |= 32u;
+        // Vertex alpha as the texture mask (Material::vertexAlphaMasksTextures).
+        if (mat->vertexAlphaMasksTextures && alphaMode == Engine::Components::MaterialAlphaMode::Opaque)
+            textureFlags |= 1024u;
 
         data.baseColor = glm::vec4(mat->diffuseColor, mat->baseColorAlpha);
         data.pmxTextureTint = glm::vec4(mat->baseColorTextureTint,
@@ -384,12 +387,14 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         data.textureUvSets0 = { float(mat->baseColorUvSet),
             float(mat->metallicRoughnessUvSet), float(mat->normalUvSet),
             float(mat->occlusionUvSet) };
-        // z: triplanar metres per repeat, w: foliage colour variation
-        // (Object.hlsl); terrain draws reuse these lanes for their tiling
-        // and runtime lighting after the material record is applied.
+        // z: triplanar metres per repeat, w: foliage colour variation, or
+        // minus the weathering (opaque materials; Object.hlsl); terrain draws
+        // reuse these lanes for their tiling and runtime lighting after the
+        // material record is applied.
+        const float foliageVariation = std::clamp(mat->foliageColorVariation, 0.f, 1.f);
         data.textureUvSets1 = { float(mat->emissiveUvSet),
             float(mat->heightUvSet), std::max(0.f, mat->triplanarScale),
-            std::clamp(mat->foliageColorVariation, 0.f, 1.f) };
+            foliageVariation > 0.f ? foliageVariation : -std::clamp(mat->weathering, 0.f, 1.f) };
         cached.data.resize(sizeof(data));
         std::memcpy(cached.data.data(), &data, sizeof(data));
         cached.textures = textures;

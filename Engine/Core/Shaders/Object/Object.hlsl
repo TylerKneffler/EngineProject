@@ -2024,6 +2024,22 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
     return paint * inside * hit.share;
 }
 
+// Facade grime (Material::weathering): vertical rain streaks (narrow across
+// the wall, long down it) and blotches at two scales, in world space so any
+// wall of any building shares them. Walls only for the streaks; 0..1.
+float WeatheringGrime(float3 worldPos, float3 normal, float amount)
+{
+    const float along = abs(normal.x) > abs(normal.z) ? worldPos.z : worldPos.x;
+    const float wall = 1.0 - smoothstep(0.5, 0.8, abs(normal.y));
+    float streak = CanopyValueNoise(float2(along * 1.7, worldPos.y * 0.06)) * 0.7 +
+        CanopyValueNoise(float2(along * 4.3 + 3.1, worldPos.y * 0.12)) * 0.3;
+    streak = smoothstep(0.55, 0.9, streak) * wall;
+    float blotch = CanopyValueNoise(float2(along, worldPos.y) * 0.09 + worldPos.xz * 0.02) * 0.6 +
+        CanopyValueNoise(float2(along, worldPos.y) * 0.37 + 7.1) * 0.4;
+    blotch = smoothstep(0.4, 0.85, blotch);
+    return saturate(amount * (0.6 * streak + 0.4 * blotch));
+}
+
 // Foliage colour variation (Material::foliageColorVariation, carried in
 // textureUvSets1.w): world-space noise at crown (~9 m) and stand (~70 m)
 // scales trades red against blue around the green (yellow-green to
@@ -3798,7 +3814,12 @@ float4 ObjectSurfacePS(
     if (dot(objectData.portalClipPlane.xyz, objectData.portalClipPlane.xyz) > 0.0 &&
         dot(float4(worldPos, 1.0), objectData.portalClipPlane) < 0.0)
         clip(-1.0);
-    float4 base = objectData.baseColor * ((flags & 4096u) ? float4(1, 1, 1, 1) : vertexColor);
+    // Material::vertexAlphaMasksTextures (flag 1024): vertex alpha is how much
+    // of the textures a surface shows (kit wall bodies 1, trims 0), not opacity.
+    const bool alphaMasksTextures = (flags & 1024u) != 0u;
+    const float textureMask = alphaMasksTextures ? saturate(vertexColor.a) : 1.0;
+    float4 base = objectData.baseColor * ((flags & 4096u) ? float4(1, 1, 1, 1) :
+        (alphaMasksTextures ? float4(vertexColor.rgb, 1.0) : vertexColor));
     const float edgeFade = CardEdgeFade(objectData, worldPos, facet);
     base.a *= edgeFade;
     // Alpha-tested surfaces fall through to keep their cutout silhouettes.
@@ -4847,13 +4868,21 @@ float4 ObjectSurfacePS(
     }
 
     [branch] if ((flags & 1u) && triplanar)
-        base *= SampleTriplanar(baseColorMap, triplanarPos, triplanarDx, triplanarDy,
+    {
+        float4 texel = SampleTriplanar(baseColorMap, triplanarPos, triplanarDx, triplanarDy,
             triplanarWeights) * objectData.pmxTextureTint;
+        if (alphaMasksTextures) texel = float4(lerp(1.0, texel.rgb, textureMask), 1.0);
+        base *= texel;
+    }
     else if (flags & 1u)
-        base *= SampleObjectBaseColor(objectData, baseUv, textureBias,
+    {
+        float4 texel = SampleObjectBaseColor(objectData, baseUv, textureBias,
             base.a * objectData.pmxTextureTint.a,
             AlphaLodBias(objectData, worldPos)) *
             objectData.pmxTextureTint;
+        if (alphaMasksTextures) texel = float4(lerp(1.0, texel.rgb, textureMask), 1.0);
+        base *= texel;
+    }
     // Reject empty leaf-card pixels before fetching normal, roughness or occlusion.
     if (flags & 32u)
     {
@@ -4864,6 +4893,14 @@ float4 ObjectSurfacePS(
     }
     [branch] if ((flags & 32u) && (flags & 2048u) == 0u && objectData.textureUvSets1.w > 0.0)
         base.rgb = ApplyFoliageVariation(base.rgb, worldPos, objectData.textureUvSets1.w);
+    // Weathering (Material::weathering, minus textureUvSets1.w on opaque
+    // materials): grime darkens the base colour here and roughens below.
+    float grime = 0.0;
+    [branch] if ((flags & (32u | 2048u | 32768u)) == 0u && objectData.textureUvSets1.w < 0.0)
+    {
+        grime = WeatheringGrime(worldPos, geometryNormal, -objectData.textureUvSets1.w);
+        base.rgb *= lerp(float3(1.0, 1.0, 1.0), float3(0.6, 0.58, 0.54), grime);
+    }
     float subsurfaceThickness = objectData.subsurfaceRadiusThickness.w;
     if ((flags & 128u) && objectData.subsurfaceColorWeight.w > 0.0)
         subsurfaceThickness *= subsurfaceThicknessMap.SampleBias(
@@ -4876,9 +4913,10 @@ float4 ObjectSurfacePS(
                 triplanarWeights);
         else
             mr = metallicRoughnessMap.SampleBias(materialSampler, metallicRoughnessUv, textureBias);
-        roughness *= lerp(1.0, mr.g, materialDetail);
-        metallic *= lerp(1.0, mr.b, materialDetail);
+        roughness *= lerp(1.0, mr.g, materialDetail * textureMask);
+        metallic *= lerp(1.0, mr.b, materialDetail * textureMask);
     }
+    roughness = lerp(roughness, 1.0, grime * 0.35);
     roughness = clamp(roughness, 0.045, 1.0);
     metallic = saturate(metallic);
     const bool blinnPhongSpecular = objectData.blinnPhongSpecularShininess.w > 0.0;
@@ -4893,7 +4931,7 @@ float4 ObjectSurfacePS(
                 triplanarDy, triplanarWeights).r;
         else
             sampledOcclusion = occlusionMap.SampleBias(materialSampler, occlusionUv, textureBias).r;
-        occlusion = lerp(1.0, sampledOcclusion, objectData.emissiveOcclusion.w * materialDetail);
+        occlusion = lerp(1.0, sampledOcclusion, objectData.emissiveOcclusion.w * materialDetail * textureMask);
     }
     if (flags & 16u)
         emissive *= emissiveMap.SampleBias(materialSampler, emissiveUv, textureBias).rgb;
@@ -4912,11 +4950,11 @@ float4 ObjectSurfacePS(
     normal = (flags & 2048u) ? terrainNormalForLighting : geometryNormal;
     [branch] if ((flags & 4u) && triplanar && materialDetail > 0.0)
         normal = SampleTriplanarNormal(triplanarPos, triplanarDx, triplanarDy, triplanarWeights,
-            geometryNormal, objectData.materialParams.z * materialDetail);
+            geometryNormal, objectData.materialParams.z * materialDetail * textureMask);
     else if ((flags & 4u) && hasTangents && materialDetail > 0.0)
     {
         float3 sampledNormal = UnpackNormal(normalMap.SampleBias(materialSampler, normalUv, textureBias).xyz);
-        sampledNormal.xy *= objectData.materialParams.z * materialDetail;
+        sampledNormal.xy *= objectData.materialParams.z * materialDetail * textureMask;
         normal = normalize(
             sampledNormal.x * tangentDirection +
             sampledNormal.y * bitangentDirection +
