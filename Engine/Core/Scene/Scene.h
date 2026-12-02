@@ -212,7 +212,7 @@ public:
     void BindGame(Engine::Runtime::Game* game) { m_game = game; }
     // True once Game::Start ran; objects added afterwards start on commit.
     bool HasStarted() const { return m_hasStarted; }
-    void MarkStarted() { m_hasStarted = true; m_worldReadyLatched = false; m_worldWaitFrames = 0; }
+    void MarkStarted() { m_hasStarted = true; m_worldReadyLatched = false; m_worldWaitFrames = 0; m_lifecycleFull = true; }
     // SceneSettings::waitForWorldBeforePlay: decided once a frame before the
     // updates (UpdateWorldReadyGate); scripts skip their Update while held.
     void UpdateWorldReadyGate();
@@ -286,6 +286,17 @@ public:
         m_graphicsPreparationPending = true;
         m_graphicsPreparationRestart = true;
         if (budgetMilliseconds > 0) m_graphicsPreparationBudgetMs = budgetMilliseconds;
+    }
+    // One object's components only (a component created or loaded during
+    // play): the full request above re-lists every component of every object,
+    // which made each streamed-in object a scan of the whole city
+    // (~48k objects, 2026-12-02).
+    void QueueObjectGraphicsPreparation(const Object* object)
+    {
+        AssertOwnerThread();
+        if (!object) { QueueGraphicsPreparation(); return; }
+        m_graphicsPreparationPending = true;
+        m_graphicsPreparationTargets.push_back(GetObjectId(object));
     }
     bool HasPendingGraphicsPreparation() const { return m_graphicsPreparationPending; }
     void ProcessGraphicsPreparation(IGraphicsProvider* graphicsProvider);
@@ -540,11 +551,12 @@ public:
     {
         AssertOwnerThread();
         if (++m_structureRevision == 0) ++m_structureRevision;
-        if(!owner) { m_componentRegistry.Reconcile(m_objects); m_updateRegistryFull=true; }
+        if(!owner) { m_componentRegistry.Reconcile(m_objects); m_updateRegistryFull=true; m_lifecycleFull=true; }
         else
         {
             if(removed) m_componentRegistry.Remove(owner); else m_componentRegistry.Changed(owner);
             m_updateRegistryDirty.insert(owner);
+            if(!removed) m_lifecyclePending.push_back(owner);
         }
         for (ISceneObserver* observer : m_observers) observer->OnStructureChanged(owner);
     }
@@ -666,8 +678,16 @@ private:
     bool m_graphicsPreparationRestart = false;
     double m_graphicsPreparationBudgetMs = 0;
     std::vector<std::pair<ObjectId, Engine::Core::Component*>> m_graphicsPreparationItems;
+    std::vector<ObjectId> m_graphicsPreparationTargets;
     size_t m_graphicsPreparationCursor = 0;
     uint64_t m_lifecycleRevision = 0;
+    // Objects whose components may need Start at the next commit (added or
+    // changed), and those skipped because they were disabled then; a full
+    // pass over every object runs only after a whole-scene change
+    // (CommitPendingObjectChanges). Starting every object on each structure
+    // change walked ~48k objects per streaming frame in the city.
+    std::vector<Object*> m_lifecyclePending, m_lifecycleDeferred;
+    bool m_lifecycleFull = true;
     size_t m_particleBudget = 100000;
     Engine::Runtime::Game* m_game = nullptr;
     uint64_t m_structureRevision = 1;

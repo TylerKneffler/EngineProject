@@ -1,4 +1,5 @@
 #include "TerrainManager.h"
+#include "TerrainObjectArchive.h"
 #include "TerrainObjectLayer.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -425,17 +426,28 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
             task.edited = m_editedProcedural.count(cell) != 0;
             task.editPath = GetEditFilePath(cell);
             std::set<std::string> layerNames;
-            if (JsonValue saved; GetSavedObjectLayers(cell, saved))
-                for (size_t i = 0; i < saved.ArraySize(); ++i)
-                {
-                    const auto& savedLayer = saved.ArrayAt(i);
-                    const auto name = savedLayer["layerName"].AsString();
+            // Archive-only cells are read by the worker (as the far blocks' jobs do).
+            const bool archiveOnly = !m_objectLayers.count(cell) &&
+                !(UsesObjectFiles(cell) && ObjectFileCells().count(cell)) && m_proceduralCells.count(cell);
+            if (auto archive = archiveOnly ? GetObjectArchive() : nullptr; archive && archive->Covers(cell))
+            {
+                task.layerArchive = std::move(archive);
+                task.extraLayerNames = m_objectLayerNames;
+            }
+            else
+            {
+                if (JsonValue saved; GetSavedObjectLayers(cell, saved))
+                    for (size_t i = 0; i < saved.ArraySize(); ++i)
+                    {
+                        const auto& savedLayer = saved.ArrayAt(i);
+                        const auto name = savedLayer["layerName"].AsString();
+                        if (!name.empty() && layerNames.insert(name).second)
+                            task.objectLayers.emplace_back(name, savedLayer);
+                    }
+                for (const auto& name : m_objectLayerNames)
                     if (!name.empty() && layerNames.insert(name).second)
-                        task.objectLayers.emplace_back(name, savedLayer);
-                }
-            for (const auto& name : m_objectLayerNames)
-                if (!name.empty() && layerNames.insert(name).second)
-                    task.objectLayers.emplace_back(name, JsonValue{});
+                        task.objectLayers.emplace_back(name, JsonValue{});
+            }
             {
                 std::lock_guard<std::mutex> lock(m_prepareMutex);
                 m_prepareQueue.push_back(std::move(task));

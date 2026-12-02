@@ -135,6 +135,9 @@ public:
 
     uint64_t GetLocalRevision() const;
     uint64_t GetWorldRevision() const;
+    // Whether the world matrix has been computed at least once (static
+    // objects settle it once, then read it lazily: Scene::GatherPreparedTransforms).
+    bool HasWorldCache() const { return m_worldCacheInitialized; }
     void MarkDirty();
     void NotifyEditorTransformChanged(uint8_t channels = EditorAll);
     bool HasEditorOverride(uint8_t channels = EditorAll) const

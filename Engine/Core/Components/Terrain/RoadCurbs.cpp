@@ -13,6 +13,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -752,13 +753,18 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
         // Built from the back: keep the map's order (cell by cell).
         std::reverse(m_pending.begin(), m_pending.end());
     }
-    int budget = 32; // chunks built per frame
-    while (budget > 0 && !m_pending.empty())
+    // About 1.5 ms of chunk building a frame (at least one): 32 chunks at
+    // once, each an object with a mesh buffer and a material, made streaming
+    // frames hitch (2026-12-02).
+    const auto buildStart = std::chrono::steady_clock::now();
+    int built = 0;
+    while (!m_pending.empty() && (built == 0 ||
+        std::chrono::steady_clock::now() - buildStart < std::chrono::microseconds(1500)))
     {
         const ChunkKey key = m_pending.back();
         m_pending.pop_back();
         if (m_built.count(key)) continue;
-        if (BuildChunk(*manager, key, provider)) --budget;
+        if (BuildChunk(*manager, key, provider)) ++built;
     }
     UpdateVisibility();
 }

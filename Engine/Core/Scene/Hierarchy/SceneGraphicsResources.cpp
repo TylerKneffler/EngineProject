@@ -54,6 +54,19 @@ void Scene::ProcessGraphicsPreparation(IGraphicsProvider* graphicsProvider)
                 if (component)
                     m_graphicsPreparationItems.emplace_back(GetObjectId(object.get()), component);
         m_graphicsPreparationRestart = false;
+        m_graphicsPreparationTargets.clear();
+    }
+    else if (m_graphicsPreparationItems.empty() && !m_graphicsPreparationTargets.empty())
+    {
+        auto targets = std::move(m_graphicsPreparationTargets);
+        m_graphicsPreparationTargets.clear();
+        std::sort(targets.begin(), targets.end());
+        targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
+        m_graphicsPreparationCursor = 0;
+        for (const ObjectId id : targets)
+            if (auto* object = FindObjectById(id))
+                for (auto* component : object->Components)
+                    if (component) m_graphicsPreparationItems.emplace_back(id, component);
     }
     const auto started = std::chrono::steady_clock::now();
     while (m_graphicsPreparationCursor < m_graphicsPreparationItems.size())
@@ -78,7 +91,7 @@ void Scene::ProcessGraphicsPreparation(IGraphicsProvider* graphicsProvider)
     m_graphicsPreparationCursor = 0;
     // Finish this queue before rescanning requests added during preparation;
     // otherwise continuous streaming can keep restarting at the first object.
-    if (m_graphicsPreparationRestart) return;
+    if (m_graphicsPreparationRestart || !m_graphicsPreparationTargets.empty()) return;
     m_graphicsPreparationPending = false;
     m_graphicsPreparationBudgetMs = 0;
 }
