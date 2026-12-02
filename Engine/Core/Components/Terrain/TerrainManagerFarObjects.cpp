@@ -726,6 +726,7 @@ TerrainManager::FarObjectStatus TerrainManager::GetFarObjectStatus() const
 
 void TerrainManager::UpdateFarObjects(int centerX, int centerY)
 {
+    FlushTrailCarving();
     if (!Owner || !Owner->GetScene()) return;
     const int radius = std::clamp(farObjectRadius, 0, 64);
     // Placements depend on the cell sources, builder, generator and layers.

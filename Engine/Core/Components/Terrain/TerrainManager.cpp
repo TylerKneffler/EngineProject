@@ -129,6 +129,7 @@ void TerrainManager::SetObjectLayerGenerator(ObjectLayerGenerator generator)
 
 void TerrainManager::SetStaticCache(std::string directory, uint64_t signature)
 {
+    FlushTrailCarving();
     // The carved trails are part of what a cached cell holds.
     m_baseCacheSignature = signature;
     {
@@ -239,6 +240,7 @@ bool TerrainManager::ReadBakedCellHeights(Cell cell,
 
 bool TerrainManager::BakeRuntimeTerrain(bool reuseExistingCells)
 {
+    FlushTrailCarving();
     if (!Owner || !Owner->GetScene() || Owner->GetScene()->HasStarted() ||
         runtimeBakeDirectory.empty() ||
         (m_proceduralCells.empty() && m_cells.empty())) return false;
@@ -709,6 +711,7 @@ std::string TerrainManager::GetCacheFilePath(int x, int y) const
 
 bool TerrainManager::BakeProceduralCell(int x, int y, bool force)
 {
+    FlushTrailCarving();
     if (!Owner || !Owner->GetScene() || !m_proceduralBuilder ||
         m_cacheDirectory.empty()) return false;
     const auto path = GetCacheFilePath(x, y);
@@ -910,6 +913,7 @@ bool TerrainManager::LoadEdit(Cell cell, Terrain& terrain) const
 
 void TerrainManager::LoadCell(Cell cell, int lodStride)
 {
+    FlushTrailCarving();
     if (!Owner || !Owner->GetScene() || !HasCell(cell.first, cell.second) || m_loaded.count(cell)) return;
     const auto saved = m_cells.find(cell);
     if (saved == m_cells.end() && !m_proceduralBuilder &&

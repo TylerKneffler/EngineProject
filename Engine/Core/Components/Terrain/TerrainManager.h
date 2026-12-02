@@ -949,13 +949,19 @@ private:
     // and the one carved into procedural cells, which follows it after a
     // short pause (edits come in bursts while points are dragged). The
     // carved network's signature is part of the cell cache signature.
+    // The live network is built on first read after a change (a city starts
+    // thousands of Road publishers; building per SetTrail was quadratic).
     struct TrailState
     {
         mutable std::mutex mutex;
         std::shared_ptr<const TerrainTrailNetwork> live, carved;
+        std::map<uint64_t, TerrainTrail> sources;
+        float junctionRadius = 3.f;
+        bool dirty = false;
+        // Under mutex: the live network, built from sources if dirty.
+        std::shared_ptr<const TerrainTrailNetwork> Live();
     };
     std::shared_ptr<TrailState> m_trailState = std::make_shared<TrailState>();
-    std::map<uint64_t, TerrainTrail> m_trailSources;
     float m_roadJunctionRadius = 3.f;
     // Foliage: cells read or painted so far, those painted since the last
     // save, and a revision per cell.
@@ -973,8 +979,13 @@ private:
     std::shared_ptr<const TerrainTrailNetwork> m_trailTextureNetwork;
     std::array<glm::vec3, 6> m_trailTexturePalette{};
     TrailGpuData m_trailGpu;
-    // Rebuilds the live network from m_trailSources.
-    void RebuildTrailNetwork();
+    // A trail changed: marks the live network for rebuild and the carve for
+    // update (at once when nothing is loaded: FlushTrailCarving).
+    void TrailsChanged();
+    bool m_trailCarveNow = false;
+    // Applies a carve TrailsChanged asked for while nothing was loaded. Called
+    // where procedural cells are built or keyed (cache signature).
+    void FlushTrailCarving();
     // Applies the live network to carving (see TrailState) and reloads the
     // loaded procedural cells it changes.
     void ApplyTrailCarving();
