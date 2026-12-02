@@ -3415,6 +3415,16 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildingKitTests
     set_tests_properties(BuildingKit PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
+# City stage 6: the engine-side building assembler (BuildingAssembly).
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildingAssemblyTests.cpp")
+    add_executable(BuildingAssemblyTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/BuildingAssemblyTests.cpp")
+    target_link_libraries(BuildingAssemblyTests PRIVATE Engine)
+    target_include_directories(BuildingAssemblyTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(BuildingAssemblyTests PRIVATE NOMINMAX)
+    add_test(NAME BuildingAssembly COMMAND BuildingAssemblyTests)
+    set_tests_properties(BuildingAssembly PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
 # City stage 4: building records, the streamed Buildings layer and its archive.
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp")
     enable_testing()

@@ -1,0 +1,79 @@
+#pragma once
+
+#include "Core/Components/Buildings/BuildingAssembler.h"
+#include "Core/Components/Component.h"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Engine::Components
+{
+// A building assembled from a facade kit (.md/buildings_notes.md "Putting a
+// building together" 4): kit, rectangle, floors, seed, the option per role and
+// per-bay overrides are its settings, saved with the scene; the modules are
+// laid out live (AssembleBuilding) and drawn instanced, not an object per
+// module. The building's frame is its object's: x along the front from its
+// left end, y up, +z out of the front, the building back to z = -depth.
+//
+// Drawing: each distinct module mesh (per distance level, and its glass part)
+// is one instanced draw of every placement of it in this building. In a
+// running scene the draws are shared prefab parts (SharedPrefabParts), so all
+// assembled buildings using a module draw it together; in the editor each
+// building keeps its own runtime objects under it (picking, live edits).
+class BuildingAssembly final : public Engine::Core::Component
+{
+public:
+    BuildingAssembly();
+
+    std::string kitAsset = "Assets/Buildings/Kits/BrickTenement/kit.json";
+    float width = 7.6f;
+    float depth = 22.f;
+    int floors = 5;
+    uint32_t seed = 0;
+    std::string groundRole;
+    int podiumFloors = 0;
+    float setback = 0.f;
+    std::string extra;
+    // Option per role (-1 or missing: by seed).
+    std::map<std::string, int> choices;
+    std::vector<BuildingAssemblySpec::BayOverride> overrides;
+
+    BuildingAssemblySpec Spec() const;
+    std::shared_ptr<const BuildingKitDefinition> Kit() const;
+    // The module placements (building frame), empty when the kit cannot be read.
+    std::vector<BuildingModulePlacement> Assemble() const;
+    // A bay's override (adds or replaces it); an empty module removes the bay.
+    void SetBayOverride(int face, int column, int floor, const std::string& module);
+    bool ClearBayOverride(int face, int column, int floor);
+
+    struct Statistics { size_t placements = 0, parts = 0, objects = 0; bool shared = false; };
+    const Statistics& GetStatistics() const { return m_statistics; }
+    const std::string& GetError() const { return m_error; }
+
+    void OnAfterDeserialize(IGraphicsProvider* provider) override;
+    void PrepareGraphicsResources(IGraphicsProvider* provider) override;
+    void Enabled() override;
+    void Disabled() override;
+    void OnDestroy() override;
+    JsonValue Serialize() const override;
+    void Deserialize(const JsonValue& value) override;
+    bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    bool RequiresUpdate() const override { return false; }
+
+private:
+    uint64_t Signature(IGraphicsProvider* provider, bool shared) const;
+    void Rebuild();
+    void Clear();
+    void Build(IGraphicsProvider* provider, bool shared);
+
+    std::vector<uint64_t> m_objects;
+    std::vector<std::shared_ptr<void>> m_sharedBlocks;
+    uint64_t m_built = 0;
+    Statistics m_statistics;
+    std::string m_error;
+    std::string m_selectedRole;   // inspector: the role whose module a new bay override uses
+};
+}

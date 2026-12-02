@@ -26,7 +26,8 @@ Roads (Road components; lanes as RoadProfile.h writes them):
                 Square); every road end not on another road is a capped dead end
   Park path     a plain trail (soil) crossing the Worn street: no junction
   Kit row       a street with sample buildings from the facade kits (building_kit.py),
-                one per kit and variant, on its north side
+                one per kit and variant, on its north side; on its south side
+                copies of one prefab, then the Assembled row (BuildingAssembly)
   City ...      the city scene's Roads inside CITY_BOX, clipped to it and moved
                 to CITY_AT (their lanes, end lanes and wear as in the city);
                 skipped when the city scene is missing
@@ -113,6 +114,21 @@ KIT_ROW_TOWERS = [
     ("GlassTowerContemporary", 532.0, 42.0, 40.0, 46, 6, 6.0, 0.0),   # podium and setback tower
     ("GlassResidential", 584.0, 24.0, 24.0, 36, 0, 0.0, 0.0),
 ]
+# Assembled row: Kit row's south side east of the prefab copies, buildings made by
+# the engine's assembler (BuildingAssembly: kit, size, floors, seed, options and bay
+# overrides as component settings, drawn instanced). Facing north (the street).
+# Kit folder, x of the west end, frontage, depth, floors, seed, settings.
+ASSEMBLED_ROW = [
+    ("BrickTenement", 472.0, 7.6, 22.0, 5, 11, {"extra": "Scaffolding", "choices": {"floor.window": 1}}),
+    ("BrickTenement", 479.6, 9.5, 22.0, 6, 12, {"groundRole": "ground.window"}),
+    ("Brownstone", 489.1, 6.3, 15.0, 4, 13, {}),
+    ("Brownstone", 495.4, 6.3, 15.0, 5, 14, {"choices": {"crown.cornice": 1}, "extra": "Wall lamps"}),
+    # A loft with two bricked-up windows (bay overrides).
+    ("CastIronLoft", 501.7, 12.0, 30.0, 6, 15, {"overrides": [(0, 1, 2, "floor_blind"), (0, 1, 3, "floor_blind")]}),
+    ("GlassTowerModernist", 518.0, 30.0, 24.0, 32, 16, {"extra": "Antenna"}),
+    ("GlassTowerContemporary", 552.0, 42.0, 40.0, 46, 17, {"podiumFloors": 6, "setback": 6.0}),
+    ("GlassResidential", 600.0, 24.0, 24.0, 36, 18, {}),
+]
 # City excerpt: city scene x0, z0, x1, z1 (Times Square: Broadway and 7th
 # Avenue, 41st to 49th Street), laid with its x0, z0 corner at CITY_AT (flat
 # ground west of the cases above).
@@ -140,6 +156,8 @@ VIEWS = [
     ("Kit row south", (468, 1.7, -372), (448, 7, -389)),
     ("Towers street", (497, 1.7, -388), (530, 50, -355)),
     ("Towers aerial", (430, 110, -500), (545, 70, -350)),
+    ("Assembled row street", (474, 1.7, -372), (500, 9, -392)),
+    ("Assembled row aerial", (500, 70, -300), (560, 20, -420)),
 ]
 
 
@@ -356,6 +374,40 @@ def kit_row_items(force=False):
     return group
 
 
+def assembled_row_items():
+    """Assembled row: an object per building with a BuildingAssembly component (its
+    settings only; the engine lays out and draws the modules)."""
+    group = ET.Element("item", name="Assembled row", enabled="true")
+    group.append(transform((0, 0, 0)))
+    ET.SubElement(group, "components")
+    children = ET.SubElement(group, "children")
+    for folder, west, width, depth, floors, seed, extra in ASSEMBLED_ROW:
+        item = ET.SubElement(children, "item", name=f"Assembled {folder} {seed}", enabled="true")
+        # The front faces north: the building's frame unturned, its left end at the west.
+        item.append(transform((west, float(ground(west, KIT_ROW_SOUTH_FRONT)), KIT_ROW_SOUTH_FRONT)))
+        comps = ET.SubElement(item, "components")
+        attributes = {"BuildingAssembly.kit": f"Assets/Buildings/Kits/{folder}/kit.json",
+                      "BuildingAssembly.width": f"{width:g}", "BuildingAssembly.depth": f"{depth:g}",
+                      "BuildingAssembly.floors": str(floors), "BuildingAssembly.seed": str(seed),
+                      "BuildingAssembly.podiumFloors": str(extra.get("podiumFloors", 0)),
+                      "BuildingAssembly.setback": f"{extra.get('setback', 0.0):g}"}
+        for key in ("groundRole", "extra"):
+            if key in extra:
+                attributes[f"BuildingAssembly.{key}"] = extra[key]
+        component = ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", attributes)
+        if extra.get("choices"):
+            choices = ET.SubElement(component, "BuildingAssembly.choices")
+            for role, option in extra["choices"].items():
+                ET.SubElement(choices, "item", role=role, option=str(option))
+        if extra.get("overrides"):
+            overrides = ET.SubElement(component, "BuildingAssembly.overrides")
+            for face, column, floor, module in extra["overrides"]:
+                ET.SubElement(overrides, "item", face=str(face), column=str(column), floor=str(floor),
+                              module=f"Assets/Buildings/Kits/{folder}/Modules/{module}.mesh")
+        ET.SubElement(item, "children")
+    return group
+
+
 def camera_item(name, eye, target):
     """An inactive camera at eye looking at target (heights above the ground):
     a --viewpoint for captures and a view to switch to in the editor."""
@@ -433,6 +485,7 @@ def main():
             "TerrainTrail.crossableLayers": str(sum(1 << l for l in (CONCRETE, GRASS, SOIL))),
             "TerrainTrail.sampleSpacing": "1", "TerrainTrail.simplifyTolerance": "0.03"}, "1"))
     objects.append(kit_row_items(force="--force-buildings" in sys.argv))
+    objects.append(assembled_row_items())
     views = ET.SubElement(objects, "item", name="Views", enabled="true")
     views.append(transform((0, 0, 0)))
     ET.SubElement(views, "components")
