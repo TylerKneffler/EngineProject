@@ -57,7 +57,20 @@ struct TerrainStampCut
     // range (the stamp's own, grown by the band and a margin), so ground far
     // above or below (a cave under a road) is left whole.
     float yLow = 0.f, yHigh = 0.f;
+    // The terrain fills the border itself (FillTerrainStampInteriors), so the
+    // ground stays closed where the stamp's mesh is not drawn (curbs past
+    // their view distance).
+    bool fill = false;
+    // The border is two rows of equal length, the second running back (a
+    // curb's road side, then its sidewalk side): filled as a strip of quads
+    // pairing point i with point n - 1 - i (a long or curved border), not a fan.
+    bool fillStrip = false;
 };
+
+// A cut from any border loop (3D, either winding; made counter-clockwise),
+// grown by `band` (at least 2 cm), its height range the border's grown by a
+// margin. False with fewer than three points or no area.
+bool MakeTerrainStampCut(std::vector<glm::vec3> border, float band, bool flat, TerrainStampCut& cut);
 
 // The cut for a stitched mesh edit (false: not one, or its shape is unknown).
 bool PlaceTerrainStamp(const TerrainVolumeEdit& edit, TerrainStampCut& cut);
@@ -78,6 +91,17 @@ glm::vec3 TerrainStampEulerRadians(const TerrainVolumeEdit& edit);
 // (the caller keeps them from geomorphing). Returns whether anything changed.
 bool StitchTerrainStamps(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
     const std::vector<TerrainStampCut>& cuts, std::vector<uint32_t>* touched = nullptr);
+
+// After StitchTerrainStamps: closes the border of each cut with `fill` set
+// (a fan over its points, wound as the surface's triangles are), its
+// vertices taking the attributes of the nearest surface vertex and a face
+// normal. Added vertices go to `touched`. With `clipLow`/`clipHigh` (x, z)
+// the fill is clipped to that rectangle (a chunk's or tile's own square, so
+// neighbours sharing a cut each fill their part once). Returns the
+// triangles added.
+size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
+    const std::vector<TerrainStampCut>& cuts, std::vector<uint32_t>* touched = nullptr,
+    const glm::vec2* clipLow = nullptr, const glm::vec2* clipHigh = nullptr);
 
 // The ground stitched stamps cover (todo.md City 10c step 6): each stamp's
 // border seen from above (TerrainStampCut::inner in x, z: the area under its

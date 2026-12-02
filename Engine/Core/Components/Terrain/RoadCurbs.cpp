@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <array>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -622,6 +623,11 @@ RoadCurbs::RoadCurbs()
     RegisterField("viewDistance", viewDistance, "Curbs");
     RegisterField("fadeWidth", fadeWidth, "Curbs");
     RegisterField("chunkSize", chunkSize, "Curbs");
+    RegisterField("stitch", stitch, "Curbs");
+    RegisterField("stitchBand", stitchBand, "Curbs");
+    RegisterFieldTooltip("stitch", "Cut the ground to the curb: it meets the face's foot at the roadbed and the "
+        "top's back edge at the sidewalk exactly (the distant terrain's near tiles).");
+    RegisterFieldTooltip("stitchBand", "Metres over which the ground ramps to meet the curb's edges.");
     RegisterFieldTooltip("cornerRadius", "Metres: the curb's arc round junction corners.");
     RegisterFieldTooltip("reveal", "Metres the curb's top stands above the sidewalk.");
     RegisterFieldTooltip("bury", "Metres the curb's face reaches below the roadbed.");
@@ -657,6 +663,10 @@ float RoadCurbs::VisibilityAt(float distance) const
 std::vector<glm::vec2> RoadCurbs::Profile(float depth, float apron) const
 {
     const float top = std::max(reveal, 0.f);
+    // Stitched: the ground meets the face's foot and the top's back edge.
+    if (stitch)
+        return {{0.f, -depth - std::max(bury, 0.f)}, {0.f, top - .015f}, {.015f, top},
+            {std::max(curbWidth, .02f), top}};
     const float width = std::max(curbWidth, .02f) + std::max(apron, 0.f);
     return {{0.f, -depth - std::max(bury, 0.f)}, {0.f, top - .015f}, {.015f, top}, {width, top},
         {width, -.3f}};
@@ -678,12 +688,29 @@ TerrainManager* RoadCurbs::ResolveManager() const
     return nullptr;
 }
 
-void RoadCurbs::Clear()
+void RoadCurbs::Clear(TerrainManager* manager)
 {
     if (Owner && Owner->GetScene())
         for (const auto& [key, chunk] : m_built)
             if (chunk.id) Owner->GetScene()->QueueRemoveObject(chunk.id);
     m_built.clear();
+    m_cutCellsChanged.clear();
+    if (!manager) manager = ResolveManager();
+    if (manager) manager->ClearNearStitchCuts();
+}
+
+void RoadCurbs::PublishCuts(TerrainManager& manager)
+{
+    for (const Cell& cell : m_cutCellsChanged)
+    {
+        auto cuts = std::make_shared<std::vector<TerrainStampCut>>();
+        const ChunkKey first{cell.first, cell.second, INT_MIN, INT_MIN};
+        for (auto it = m_built.lower_bound(first); it != m_built.end() && it->first[0] == cell.first &&
+             it->first[1] == cell.second; ++it)
+            cuts->insert(cuts->end(), it->second.cuts.begin(), it->second.cuts.end());
+        manager.SetNearStitchCuts(cell, std::move(cuts));
+    }
+    m_cutCellsChanged.clear();
 }
 
 void RoadCurbs::OnDestroy()
@@ -700,14 +727,14 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
     const auto network = manager->GetTrails();
     uint64_t settings = 1469598103934665603ull;
     const float fields[] = {cornerRadius, curbWidth, reveal, bury, colliders ? 1.f : 0.f, chunkSize,
-        capEnds ? 1.f : 0.f};
+        capEnds ? 1.f : 0.f, stitch ? 1.f : 0.f, stitchBand};
     for (size_t i = 0; i < sizeof(fields); ++i)
         settings = (settings ^ reinterpret_cast<const uint8_t*>(fields)[i]) * 1099511628211ull;
     for (char c : material) settings = (settings ^ uint8_t(c)) * 1099511628211ull;
     const uint64_t signature = network ? network->Signature() : 0;
     if (signature != m_networkSignature || settings != m_settingsSignature)
     {
-        Clear();
+        Clear(manager);
         m_networkSignature = signature;
         m_settingsSignature = settings;
         m_lines = network ? BuildRoadCurbLines(*network, cornerRadius, .5f, capEnds) : std::vector<RoadCurbLine>{};
@@ -743,6 +770,7 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
             if (!manager->GetLoadedCell(it->first[0], it->first[1]))
             {
                 if (it->second.id) scene->QueueRemoveObject(it->second.id);
+                if (!it->second.cuts.empty()) m_cutCellsChanged.insert({it->first[0], it->first[1]});
                 it = m_built.erase(it);
             }
             else ++it;
@@ -766,6 +794,7 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
         if (m_built.count(key)) continue;
         if (BuildChunk(*manager, key, provider)) ++built;
     }
+    if (!m_cutCellsChanged.empty()) PublishCuts(*manager);
     UpdateVisibility();
 }
 
@@ -860,6 +889,7 @@ bool RoadCurbs::BuildChunk(TerrainManager& manager, const ChunkKey& key, IGraphi
 
     std::vector<Vertex> vertices;
     vertices.reserve(segments.size() * 4 * 6);
+    std::vector<TerrainStampCut> cuts;
     const auto vertex = [](glm::vec3 p, glm::vec3 n, glm::vec3 t, glm::vec2 uv)
     {
         Vertex v{};
@@ -909,8 +939,58 @@ bool RoadCurbs::BuildChunk(TerrainManager& manager, const ChunkKey& key, IGraphi
             v0 = v1;
         }
     }
+    // The ground's footprints (stitch): each run of consecutive segments of a
+    // line in this chunk is one, from the face's foot at the roadbed to the
+    // top's back edge, filled by the terrain itself. One per run, not per
+    // segment: the stitcher closes the gap where two footprints meet with a
+    // fan that showed as a lit notch every 4 m.
+    if (stitch)
+    {
+        const float top = std::max(reveal, 0.f), width = std::max(curbWidth, .02f);
+        const auto at = [](const Section& s, float x, float y)
+        { return glm::vec3(s.p.x + s.w.x * x, s.y + y, s.p.y + s.w.y * x); };
+        std::vector<glm::vec3> road, side;
+        const auto flush = [&]() {
+            if (road.size() >= 2)
+            {
+                std::vector<glm::vec3> border = road;
+                border.insert(border.end(), side.rbegin(), side.rend());
+                TerrainStampCut cut;
+                if (MakeTerrainStampCut(std::move(border), stitchBand, false, cut))
+                {
+                    cut.fill = cut.fillStrip = true;
+                    cuts.push_back(std::move(cut));
+                }
+            }
+            road.clear();
+            side.clear();
+        };
+        uint32_t lastLine = UINT32_MAX, lastPoint = 0;
+        for (const auto& [l, i] : segments)
+        {
+            const auto& line = m_lines[l];
+            const uint32_t j = static_cast<uint32_t>((i + 1) % line.points.size());
+            Section a, b;
+            if (!sectionOf(l, i, a) || !sectionOf(l, j, b)) return false;
+            if (l != lastLine || i != lastPoint || road.empty())
+            {
+                flush();
+                road.push_back(at(a, 0.f, -line.depth[i]));
+                side.push_back(at(a, width, top));
+            }
+            road.push_back(at(b, 0.f, -line.depth[j]));
+            side.push_back(at(b, width, top));
+            lastLine = l;
+            lastPoint = j;
+            // A closed line's run ends where it started (its loop goes round once).
+            if (line.closed && j == 0) flush();
+        }
+        flush();
+    }
     auto* scene = Owner->GetScene();
     Chunk chunk;
+    chunk.cuts = std::move(cuts);
+    if (!chunk.cuts.empty()) m_cutCellsChanged.insert({key[0], key[1]});
     if (!vertices.empty())
     {
         // Bounds for the distance fade, in world space.
