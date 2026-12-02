@@ -45,6 +45,7 @@ __pycache__/
 !.local/tests/CityBuildingsTests.cpp
 !.local/tests/RoadSystemTests.cpp
 !.local/tests/BuildingKitTests.cpp
+!.local/tests/BuildingAssemblyTests.cpp
 !.local/tests/TerrainVolumeTests.cpp
 
 # tools/city_kit_test.py output (regenerated; the city scene and its archive are untouched)

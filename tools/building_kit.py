@@ -745,6 +745,14 @@ def write_kits():
                               interiorEnabled=True, **fields)
             if k == 0:
                 glass_materials[name] = wa.engine_path(path)
+    # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):
+    # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.
+    props = {}
+    for name, mb in roof_props().items():
+        folder = "Street" if name in ("scaffold_bay", "wall_lamp") else "Roof"
+        path = BUILDINGS / "Props" / folder / f"{name}.mesh"
+        mb.write_native(path)
+        props[name] = asset(path)
     global DETAIL_MIN
     written = {}
     for folder, make in KITS.items():
@@ -808,17 +816,13 @@ def write_kits():
         kit["material"] = kit_materials.get(folder, wa.engine_path(MATERIAL))
         kit["lods"] = lods
         kit["lodDistances"] = list(LOD_DISTANCES)
+        kit["props"] = props
+        kit["slots"] = {role: SLOT_NAMES.get(role, role) for role in kit["options"]}
         if glass_parts:
             kit["glassParts"] = glass_parts
             kit["glassMaterial"] = glass_materials[kit.get("glass", "window")]
         (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         written[folder] = kit
-    props = {}
-    for name, mb in roof_props().items():
-        folder = "Street" if name in ("scaffold_bay", "wall_lamp") else "Roof"
-        path = BUILDINGS / "Props" / folder / f"{name}.mesh"
-        mb.write_native(path)
-        props[name] = asset(path)
     return written, props
 
 

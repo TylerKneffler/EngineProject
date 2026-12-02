@@ -373,13 +373,21 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       tint or texture offset would vary them.
     - [ ] Benchmarks: `--route` moves by time, so runs at different frame rates cover different distances;
       compare by camera position (fly.py prints the end position).
-  - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
-    overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
-    its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other
-    seven kits, colour variants per area palette, a lean static vertex (wall textures are in: CC0 sets in
-    world space, 2026-12-02), corner
-    and party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the
-    excerpt and the city.
+  - [x] **Engine-side assembler (2026-12-02):** `BuildingAssembly` component (kit, frontage, depth, floors,
+    seed, ground bays, podium/setback, extra, option per role or by seed, per-bay overrides), laid out live by
+    `AssembleBuilding` (port of building_kit.py's `assemble` / `assemble_tower`) and drawn instanced: one
+    draw per module mesh and distance level plus glass, shared across buildings (SharedPrefabParts) in a
+    running scene. `kit.json` lists the shared props and slot names. Road test "Assembled row" (Kit row's
+    south side, 8 buildings). Test: `BuildingAssemblyTests`. See `.md/buildings_notes.md` 4.
+  - [ ] BuildingAssembly follow-ups: try the inspector by hand (kit, options, bay overrides, undo, save and
+    reload, moving a building, picking it in the Scene View: its draws are runtime objects under it); footprints
+    are rectangles (the real footprint's edges as faces next); colliders (none yet); a running
+    building that moves keeps its shared draws where they were until its settings change.
+  - [ ] Next: the Scene View building tool (pick a bay, swap its module from the kit palette, move the
+    entrance, overlays), per `.md/buildings_notes.md`; then the other seven kits, colour variants per area
+    palette, a lean static vertex (wall textures are in: CC0 sets in world space, 2026-12-02), corner and
+    party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the excerpt
+    and the city (`city_kit_test.py` writing BuildingAssembly components instead of module placements).
 - [x] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
   parallax, no geometry) with lit and dark variants (gutted and burned ones later, with the setting), for every
   building that cannot be entered. Done 2026-12-01: `Assets/Shaders/BuildingInterior.hlsl` and Material |

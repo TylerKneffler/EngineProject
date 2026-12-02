@@ -12,6 +12,7 @@
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Buildings/BuildingKit.h"
 #include "Core/Components/Terrain/VolumeTerrain.h"
 #include "Core/Components/Materials/Material.h"
@@ -198,6 +199,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::TerrainObjectLayer>();
     RegisterComponentType<Engine::Components::TerrainManager>();
     RegisterComponentType<Engine::Components::BuildingKit>();
+    RegisterComponentType<Engine::Components::BuildingAssembly>();
     RegisterComponentType<Engine::Components::VolumeTerrain>();
     RegisterComponentType<Engine::Components::Material>();
     RegisterComponentType<Engine::Components::Camera>();

@@ -1537,6 +1537,117 @@
         </item>
       </children>
     </item>
+    <item name="Assembled row" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Assembled BrickTenement 11" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">472 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="7.6" BuildingAssembly.depth="22" BuildingAssembly.floors="5" BuildingAssembly.seed="11" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.extra="Scaffolding">
+              <BuildingAssembly.choices>
+                <item role="floor.window" option="1" />
+              </BuildingAssembly.choices>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled BrickTenement 12" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">479.6 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="6" BuildingAssembly.seed="12" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.groundRole="ground.window" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled Brownstone 13" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">489.1 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/Brownstone/kit.json" BuildingAssembly.width="6.3" BuildingAssembly.depth="15" BuildingAssembly.floors="4" BuildingAssembly.seed="13" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled Brownstone 14" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">495.4 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/Brownstone/kit.json" BuildingAssembly.width="6.3" BuildingAssembly.depth="15" BuildingAssembly.floors="5" BuildingAssembly.seed="14" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.extra="Wall lamps">
+              <BuildingAssembly.choices>
+                <item role="crown.cornice" option="1" />
+              </BuildingAssembly.choices>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled CastIronLoft 15" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">501.7 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.width="12" BuildingAssembly.depth="30" BuildingAssembly.floors="6" BuildingAssembly.seed="15" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0">
+              <BuildingAssembly.overrides>
+                <item face="0" column="1" floor="2" module="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" />
+                <item face="0" column="1" floor="3" module="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" />
+              </BuildingAssembly.overrides>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled GlassTowerModernist 16" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">518 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="30" BuildingAssembly.depth="24" BuildingAssembly.floors="32" BuildingAssembly.seed="16" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.extra="Antenna" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled GlassTowerContemporary 17" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">552 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="42" BuildingAssembly.depth="40" BuildingAssembly.floors="46" BuildingAssembly.seed="17" BuildingAssembly.podiumFloors="6" BuildingAssembly.setback="6" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled GlassResidential 18" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">600 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassResidential/kit.json" BuildingAssembly.width="24" BuildingAssembly.depth="24" BuildingAssembly.floors="36" BuildingAssembly.seed="18" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
     <item name="Views" enabled="true">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
@@ -1792,6 +1903,34 @@
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
               <Camera.target _arrayEncoding="spaceSeparatedNumbers">545 72 -350</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled row street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">474 3.7 -372</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">500 11 -392</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled row aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">500 72 -300</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">560 22 -420</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>

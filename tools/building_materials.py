@@ -58,7 +58,9 @@ SETS = {
 GRAVEL = ASSETS / "Textures" / "Terrain" / "PBR" / "Gravel022"
 MAPS = ("Color", "NormalGL", "Roughness", "AmbientOcclusion", "Metalness")
 COOKED = TEXTURES / "Gravel022"   # the gravel's cooked maps (its sources stay with the terrain)
-TEXTURE_COOK = [ROOT / "build" / config / "TextureCook.exe" for config in ("Release", "RelWithDebInfo")]
+# build/<config> (one build tree per config) or build/Debug/<config> (the debug preset's tree).
+TEXTURE_COOK = [ROOT / "build" / tree / "TextureCook.exe"
+                for tree in ("Release", "RelWithDebInfo", "Debug/Release", "Debug/RelWithDebInfo")]
 # Largest cooked size: wall sets are seen close but repeat every 1.5-4 m (1K
 # is ~500-700 texels a metre); the facades' colour keeps 2K for the windows.
 WALL_SIZE, FACADE_COLOR_SIZE = 1024, 2048

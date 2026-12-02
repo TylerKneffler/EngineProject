@@ -1,0 +1,108 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Engine::Components
+{
+// A facade kit as tools/building_kit.py writes it (Assets/Buildings/Kits/<Kit>/kit.json,
+// .md/buildings_notes.md "Kit pieces"): the grid, the module per role, the options
+// a role can swap to, distance levels, glass parts and the shared props.
+struct BuildingKitDefinition
+{
+    struct Option { std::string name, asset; };
+
+    std::string path;            // the kit.json it was read from
+    std::string name;
+    float bay = 3.f, ground = 3.6f, floor = 3.f, crown = 1.f, firstFloorRaise = 0.f;
+    std::string entrance = "centre";      // centre | left | right
+    std::string groundDefault;            // role of the ground bays that are not the entrance
+    std::vector<std::string> roof;        // roof props placed by seed (names in props)
+    std::vector<std::pair<std::string, int>> overlays;   // role, bays it spans
+    int blockBays = 0;                    // > 0: a curtain-wall tower (assembled in blocks)
+    std::map<std::string, std::string> modules;                // role -> mesh
+    std::map<std::string, std::vector<Option>> options;        // role -> its options (base first)
+    std::map<std::string, std::string> slotNames;              // role -> "Windows", ...
+    std::map<std::string, std::string> props;                  // name -> mesh
+    std::map<std::string, std::vector<std::string>> lods;      // mesh -> LOD 1, 2 ("" hidden)
+    std::vector<float> lodDistances;
+    std::map<std::string, std::string> glassParts;             // mesh -> its glass mesh
+    std::string material, glassMaterial;
+
+    bool IsTower() const { return blockBays > 0; }
+    // The role's module, "" when the kit has none.
+    const std::string& Module(const std::string& role) const;
+    const std::string& Prop(const std::string& name) const;
+    // Every mesh the kit can place for a role (its module and options).
+    std::vector<Option> Choices(const std::string& role) const;
+};
+
+// Kit files are read once per path and change only when written again (the
+// editor's Reload re-reads them). Returns null (and the reason) when the file
+// cannot be read.
+std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& path,
+    std::string* error = nullptr, bool reload = false);
+
+// What a building is made of, besides its kit.
+struct BuildingAssemblySpec
+{
+    float width = 7.6f;       // along the front (m)
+    float depth = 22.f;       // back from the front (m)
+    int floors = 5;           // counting the ground floor
+    uint32_t seed = 0;
+    std::string groundRole;   // ground bays that are not the entrance ("": the kit's)
+    int podiumFloors = 0;     // towers: a podium this many floors high...
+    float setback = 0.f;      // ...and the tower set back this far above it
+    std::string extra;        // "", "Scaffolding", "Wall lamps", "Antenna"
+    // Option per role (index into the kit's options; -1: picked by seed).
+    std::map<std::string, int> choices;
+
+    // A bay's own module: the bay is a face, a column along it and the floor its
+    // module starts on (BuildingModulePlacement). An empty module removes the bay.
+    struct BayOverride
+    {
+        int face = 0, column = 0, floor = 0;
+        std::string module;
+    };
+    std::vector<BayOverride> overrides;
+};
+
+// Faces of a building. A setback tower's upper block numbers its faces 4-7
+// (each block 4 more), so its bays never share a key with the podium's.
+enum BuildingFace : int { FaceFront = 0, FaceRight = 1, FaceBack = 2, FaceLeft = 3, FaceNone = -1 };
+
+// A module placed in the building's frame: x along the front from its left end,
+// y up from the base, z out of the front (the building runs back to z = -depth).
+// The module's matrix is translate(position) * rotateY(yaw) * scale(scale).
+struct BuildingModulePlacement
+{
+    std::string mesh;
+    std::string role;          // the kit role or "prop.<name>"
+    glm::vec3 position{0.f};
+    float yaw = 0.f;
+    glm::vec3 scale{1.f};
+    int face = FaceNone;       // FaceNone: not a bay (roof, corners, props)
+    int column = 0, floor = 0;
+    bool overlay = false;      // laid over a bay (fire escape, scaffolding)
+    bool overridden = false;   // its mesh comes from a BayOverride
+
+    glm::mat4 Matrix() const;
+};
+
+// Lays the kit onto a rectangular building (building_kit.assemble /
+// assemble_tower, the Python reference): bays fitted to each face, the entrance
+// by the kit's rule, floors, crown, overlays, blind sides and windowed back (or
+// curtain wall on all four sides), roof slab and props, the chosen options and
+// extra, then the bay overrides.
+std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec);
+
+// The option a role shows (spec choice, else picked by seed); -1 when the role has none.
+int ChosenBuildingOption(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec,
+    const std::string& role);
+}
