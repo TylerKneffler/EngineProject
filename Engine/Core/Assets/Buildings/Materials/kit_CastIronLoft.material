@@ -17,6 +17,11 @@
     "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Bricks005/Bricks005_ORM.ktx2",
     "triplanarScale": 1.5,
     "weathering": 0.5,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
     "baseColorTextureTint": [
         3.4551,
         5.4988,

@@ -90,6 +90,7 @@ FACES = {
 DETAIL_MIN = 0.0
 LOD_THRESHOLDS = (0.065, 0.12)   # LOD1, LOD2: thinner than this face-on
 LOD_DISTANCES = (35.0, 120.0)    # m: where the levels take over
+FAR_GLASS = (0.16, 0.18, 0.2)    # windows at the last level: the fake interiors' far tone
 
 
 def box(mb, x0, x1, y0, y1, z0, z1, color, skip=()):
@@ -268,7 +269,15 @@ def rooms_uv(glass, room_width, room_height):
 
 
 def window(mb, x0, x1, y0, y1, frame=FRAME_GREEN, panes=(1, 2), depth=0.12):
-    """Glass and a frame recessed in an opening, with muntins (columns, rows)."""
+    """Glass and a frame recessed in an opening, with muntins (columns, rows). At
+    the last distance level an opaque pane flush with the wall instead: seen at
+    a grazing angle far away, the opening's reveals in front of a recessed pane
+    aliased to vertical stripes on a facade (Times Square)."""
+    if DETAIL_MIN >= LOD_THRESHOLDS[1]:
+        # The glass part has no distance levels: an opaque pane in the frame's
+        # mesh, flush with the wall, covers the recess (and the glass behind).
+        box(mb, x0, x1, y0, y1, -0.02, -0.01, FAR_GLASS, skip={"-z", "+x", "-x", "+y", "-y"})
+        return
     z = -depth
     t = 0.06
     glass_pane(mb, x0, x1, y0, y1, z - 0.01)
@@ -712,6 +721,11 @@ def lobby_block(W, G, frame, fin, entrance):
 def louvered_screen(W, H, frame):
     fm = wa.MeshBuilder()
     width = W * BLOCK_BAYS
+    if DETAIL_MIN >= LOD_THRESHOLDS[1]:
+        # Far away a solid screen: its 12 cm fins every bay aliased to a
+        # flickering comb on the crowns (the slats are gone already).
+        box(fm, 0.0, width, 0.0, H, -0.6, 0.12, frame, skip={"-z", "-x", "+x", "-y"})
+        return fm
     box(fm, 0.0, width, 0.0, H, -0.6, -0.55, ALUMINIUM_DARK, skip={"-z", "-x", "+x", "-y"})
     y = 0.15
     while y < H - 0.2:

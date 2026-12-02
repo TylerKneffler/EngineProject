@@ -17,5 +17,10 @@
     "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Facade006/Facade006_ORM.ktx2",
     "triplanarScale": 28.8,
     "weathering": 0.5,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
     "vertexAlphaMasksTextures": true
 }

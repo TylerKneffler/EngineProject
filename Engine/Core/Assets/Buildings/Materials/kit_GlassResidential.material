@@ -17,6 +17,11 @@
     "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Concrete048/Concrete048_ORM.ktx2",
     "triplanarScale": 2.0,
     "weathering": 0.5,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
     "occlusionTexture": "Assets/Textures/Buildings/PBR/Concrete048/Concrete048_ORM.ktx2",
     "baseColorTextureTint": [
         2.761,

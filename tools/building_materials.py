@@ -149,6 +149,14 @@ def material_fields(name, detail, weathering=0.5, scale=None):
         "metallicRoughnessTexture": asset(cooked["orm"]),
         "triplanarScale": metres,
         "weathering": weathering,
+        # Distance mip bias (Material | Texture LOD): from 0 at 40 m to 1.5 at
+        # 200 m. Window grids and mortar lines near the pixel size shimmered
+        # under the TAA jitter (aerial flicker 0.13 -> 0.07 % with a flat +1).
+        "overrideTextureLod": True,
+        "textureLodEnabled": True,
+        "textureLodNearDistance": 40.0,
+        "textureLodFarDistance": 200.0,
+        "textureLodMipBias": 1.5,
         "metallic": 0,
         "roughness": 1.0,
     }
