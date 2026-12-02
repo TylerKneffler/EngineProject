@@ -37,6 +37,7 @@ public:
     int podiumFloors = 0;
     float setback = 0.f;
     std::string extra;
+    int entranceColumn = -1;   // -1: the kit's rule
     // Option per role (-1 or missing: by seed).
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;
@@ -48,6 +49,8 @@ public:
     // A bay's override (adds or replaces it); an empty module removes the bay.
     void SetBayOverride(int face, int column, int floor, const std::string& module);
     bool ClearBayOverride(int face, int column, int floor);
+    // The front's entrance bay (-1: the kit's rule).
+    void SetEntranceColumn(int column);
 
     struct Statistics { size_t placements = 0, parts = 0, objects = 0; bool shared = false; };
     const Statistics& GetStatistics() const { return m_statistics; }

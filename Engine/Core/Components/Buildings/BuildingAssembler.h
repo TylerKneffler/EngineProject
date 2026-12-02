@@ -59,6 +59,7 @@ struct BuildingAssemblySpec
     int podiumFloors = 0;     // towers: a podium this many floors high...
     float setback = 0.f;      // ...and the tower set back this far above it
     std::string extra;        // "", "Scaffolding", "Wall lamps", "Antenna"
+    int entranceColumn = -1;  // the front's entrance bay (-1: the kit's rule: centre, left or right)
     // Option per role (index into the kit's options; -1: picked by seed).
     std::map<std::string, int> choices;
 
@@ -88,6 +89,8 @@ struct BuildingModulePlacement
     glm::vec3 scale{1.f};
     int face = FaceNone;       // FaceNone: not a bay (roof, corners, props)
     int column = 0, floor = 0;
+    // A bay's extent on its face from position: along the face's x and up (0 0 for non-bays).
+    glm::vec2 size{0.f};
     bool overlay = false;      // laid over a bay (fire escape, scaffolding)
     bool overridden = false;   // its mesh comes from a BayOverride
 

@@ -179,10 +179,13 @@ module placements), the reference for the engine-side one.
    gives the bay any module of the kit, or removes it (overlays over the bay stay). `kit.json` now lists the
    shared `props` and the option `slots` names. Sample: road test scene, "Assembled row" (Kit row's south
    side), views "Assembled row street" / "aerial". Test: `.local/tests/BuildingAssemblyTests.cpp`.
-5. **By hand (tooling to build):**
-   - Scene View building tool: draw or pick a footprint, set floors; hover a bay to highlight it, click to choose
-     its module from the kit's palette (with a column or row option); drag the entrance; place overlays (fire
-     escape, awning, sign) on bays.
+5. **Scene View building tool (2026-12-02):** select an assembled building, press B (or "Edit building"):
+   bays are outlined on the facades; click one (Shift: its column, Ctrl: its floor) and pick its module from
+   the kit palette at the right, Remove or reset it, or put the entrance there; Delete removes the selected
+   bays. Changes are bay overrides and the entrance column on the component (undo, save, reload).
+6. **By hand (tooling to build):**
+   - Building tool, rest: draw or pick a footprint, set floors in the view; drag the entrance; place overlays
+     (fire escape, awning, sign) on bays.
    - Kit authoring: a kit browser (pieces by role with thumbnails), and snapping hand-placed pieces to a
      building's bay grid (stage 9).
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
