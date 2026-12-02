@@ -166,10 +166,20 @@ module placements), the reference for the engine-side one.
    parent brings its children; lock the inspector to drag a multi-selection). Hidden objects do not draw
    and shown ones share meshes, so variations still draw instanced; a placed copy's choices are prefab
    overrides.
-4. **By hand (tooling to build):**
-   - A `BuildingAssembly` component (like `Road`): kit, footprint (drawn, or the record's), floors, seed and
-     per-bay overrides, assembled live and drawn instanced; saved as those settings, so undo, save and reload
-     round-trip and a rebuild keeps the overrides.
+4. **Assembled by the engine (2026-12-02):** a `BuildingAssembly` component
+   (`Engine/Core/Components/Buildings`) holds a building's settings only: kit (`kit.json`), frontage, depth,
+   floors, seed, ground bays, podium and setback (towers), extra (scaffolding, wall lamps, antenna), the option
+   per role (or by seed) and per-bay overrides. `AssembleBuilding` (BuildingAssembler.h, a port of
+   `assemble` / `assemble_tower`; roof props use the engine's own random sequence, not Python's) lays the
+   modules out live; each distinct module mesh is one instanced draw per distance level (the kit's `lods`,
+   GPU-selected bands; "" hides a level) plus its glass part. In a running scene the draws are shared prefab
+   parts, so every assembled building using a module draws it together; in the editor each building keeps
+   runtime objects under it. A bay is (face, column, floor): faces 0 front, 1 right, 2 back, 3 left (a setback
+   tower's upper block 4-7), floor 0 the ground floor, the crown on the floor above the top one; an override
+   gives the bay any module of the kit, or removes it (overlays over the bay stay). `kit.json` now lists the
+   shared `props` and the option `slots` names. Sample: road test scene, "Assembled row" (Kit row's south
+   side), views "Assembled row street" / "aerial". Test: `.local/tests/BuildingAssemblyTests.cpp`.
+5. **By hand (tooling to build):**
    - Scene View building tool: draw or pick a footprint, set floors; hover a bay to highlight it, click to choose
      its module from the kit's palette (with a column or row option); drag the entrance; place overlays (fire
      escape, awning, sign) on bays.

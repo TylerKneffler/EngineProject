@@ -118,6 +118,20 @@
     35.0,
     120.0
   ],
+  "props": {
+    "water_tank": "Assets/Buildings/Props/Roof/water_tank.mesh",
+    "bulkhead": "Assets/Buildings/Props/Roof/bulkhead.mesh",
+    "scaffold_bay": "Assets/Buildings/Props/Street/scaffold_bay.mesh",
+    "wall_lamp": "Assets/Buildings/Props/Street/wall_lamp.mesh",
+    "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
+    "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
+    "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh"
+  },
+  "slots": {
+    "floor.window": "Windows",
+    "ground.shop": "Shopfronts",
+    "crown.cornice": "Cornice"
+  },
   "glassParts": {
     "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh",
     "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh",
