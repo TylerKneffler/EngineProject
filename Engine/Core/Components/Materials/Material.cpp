@@ -92,6 +92,7 @@ Material::Material()
         "Terrain", false);
     RegisterField("terrainMacroColor", terrainMacroColor, "Terrain", false);
     RegisterField("terrainUvScale", terrainUvScale, "Terrain", false);
+    RegisterField("terrainRegularTiling", terrainRegularTiling, "Terrain", false);
     RegisterField("lushTint", lushTint, "Terrain", false);
     RegisterField("lushStrength", lushStrength, "Terrain", false);
     RegisterField("heightMinSteps", heightMinSteps, "Height and Normal", false);
@@ -362,6 +363,7 @@ bool Material::LoadFromFile(const std::string& path)
             terrainHeightBlendStrength = root["terrainHeightBlendStrength"].AsFloat();
         terrainMacroColor = from3(root["terrainMacroColor"], terrainMacroColor);
         if (root.Has("terrainUvScale")) terrainUvScale = root["terrainUvScale"].AsFloat();
+        if (root.Has("terrainRegularTiling")) terrainRegularTiling = root["terrainRegularTiling"].AsBool();
         lushTint = from3(root["lushTint"], lushTint);
         if (root.Has("lushStrength")) lushStrength = root["lushStrength"].AsFloat();
         if (root.Has("heightMinSteps")) heightMinSteps = root["heightMinSteps"].AsFloat();
@@ -490,6 +492,7 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("terrainHeightBlendStrength", JsonValue(terrainHeightBlendStrength));
     root.Set("terrainMacroColor", J3(terrainMacroColor));
     if (terrainUvScale != 1.f) root.Set("terrainUvScale", JsonValue(terrainUvScale));
+    if (terrainRegularTiling) root.Set("terrainRegularTiling", JsonValue(true));
     // Written when changed, so other materials save as before.
     if (lushTint != glm::vec3(.72f, .92f, .55f)) root.Set("lushTint", J3(lushTint));
     if (lushStrength != 1.f) root.Set("lushStrength", JsonValue(lushStrength));

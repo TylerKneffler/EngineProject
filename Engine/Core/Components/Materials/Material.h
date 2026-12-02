@@ -272,6 +272,12 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain", Range = "0.05, 16.0")
     float     terrainUvScale { 1.f };
 
+    // The layer tiles regularly on the world's axes (paving flags, tiles):
+    // none of the hex tiling, per-position offset or turned second sample
+    // other layers use to hide their repeats, so joints run straight.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Terrain")
+    bool      terrainRegularTiling { false };
+
     // Lush ground (Terrain::lushness, painted per vertex): where it is
     // painted, this layer turns toward lushTint, by lushStrength (0: the
     // layer ignores lushness, e.g. sand and rock). A pixel takes its layers'

@@ -1,9 +1,9 @@
 {
     "version": 1,
     "baseColor": [
-        0.34,
-        0.33,
-        0.31
+        1.0,
+        1.0,
+        1.0
     ],
     "specularModel": "MetallicRoughness",
     "metallic": 0,
@@ -12,14 +12,22 @@
     "doubleSided": false,
     "normalScale": 1,
     "terrainMacroColor": [
-        0.34,
-        0.33,
-        0.31
+        0.2104,
+        0.2138,
+        0.1944
     ],
     "lushTint": [
-        0.647,
-        0.818,
-        0.484
+        1.046,
+        1.263,
+        0.772
     ],
-    "lushStrength": 1.0
+    "lushStrength": 1.0,
+    "baseColorTexture": "Assets/Textures/Terrain/PBR/PavingStones112/PavingStones112_Color.jpg",
+    "normalTexture": "Assets/Textures/Terrain/PBR/PavingStones112/PavingStones112_NormalGL.jpg",
+    "occlusionTexture": "Assets/Textures/Terrain/PBR/PavingStones112/PavingStones112_AmbientOcclusion.jpg",
+    "heightTexture": "Assets/Textures/Terrain/PBR/PavingStones112/PavingStones112_Displacement.jpg",
+    "terrainHeightBlendStrength": 0.3,
+    "heightScale": 0.004,
+    "terrainUvScale": 0.2632,
+    "terrainRegularTiling": true
 }
