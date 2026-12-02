@@ -126,6 +126,15 @@ public:
     bool ConsumeMeshCombineRequest() { const bool requested = m_meshCombineRequested; m_meshCombineRequested = false; return requested; }
     // Returns the result's root (null on failure); report: what it did or why not.
     Engine::Core::Object* CombineSelectionIntoMesh(const MeshCombineSettings& settings, std::string& report);
+
+    // ---- Mesh boolean (Tools > Mesh boolean, Tools/MeshBooleanWindow.h) ----
+    // The Hierarchy selection: the first object is the target, the others the
+    // cutters (Core/Mesh/ObjectCombine.h BooleanObjects). Written next to the
+    // scene in Combined/ like a combine; undo restores the scene.
+    using MeshBooleanSettings = ObjectBooleanSettings;
+    using MeshBooleanPreview = ObjectBooleanPreview;
+    MeshBooleanPreview PreviewMeshBoolean() const;
+    Engine::Core::Object* BooleanSelection(const MeshBooleanSettings& settings, std::string& report);
     const std::vector<std::unique_ptr<IEditorPanel>>& GetPanels() const { return m_panels; }
 
     // ---- Save/Load State ----

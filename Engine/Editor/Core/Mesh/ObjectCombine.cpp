@@ -432,4 +432,142 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
     }
     return root;
 }
+
+ObjectBooleanPreview PreviewObjectBoolean(const std::vector<Engine::Core::Object*>& selection)
+{
+    ObjectBooleanPreview preview;
+    const auto roots = Roots(selection);
+    preview.objects = roots.size();
+    if (!roots.empty()) preview.target = roots.front()->name;
+    size_t withMeshes = 0;
+    for (auto* root : roots)
+    {
+        std::vector<Part> parts;
+        Collect(root, parts, preview.skipped);
+        if (!parts.empty()) ++withMeshes;
+        preview.parts += parts.size();
+        for (const Part& part : parts) preview.triangles += Triangles(*part.mesh);
+    }
+    if (roots.size() < 2) preview.problem = "Select the target, then the cutters, in the Hierarchy.";
+    else if (withMeshes < roots.size()) preview.problem = "Every selected object needs a mesh (its own or its children's).";
+    return preview;
+}
+
+Engine::Core::Object* BooleanObjects(Engine::Scene::Scene& scene,
+    const std::vector<Engine::Core::Object*>& selection, const ObjectBooleanSettings& settings,
+    const std::filesystem::path& folderPath, const std::filesystem::path& assetsRoot, std::string& report)
+{
+    const ObjectBooleanPreview preview = PreviewObjectBoolean(selection);
+    if (!preview.problem.empty()) { report = preview.problem; return nullptr; }
+    const auto roots = Roots(selection);
+    std::vector<Part> parts;
+    std::vector<size_t> operandOf;
+    std::vector<std::string> names;
+    size_t skipped = 0;
+    bool hadLods = false;
+    for (size_t operand = 0; operand < roots.size(); ++operand)
+    {
+        Collect(roots[operand], parts, skipped);
+        operandOf.resize(parts.size(), operand);
+        names.push_back(roots[operand]->name);
+    }
+    for (const Part& part : parts) hadLods = hadLods || !part.lods.empty();
+
+    // The result's frame: the target's, without its scale.
+    glm::mat4 pivot = roots.front()->transform.GetWorldMatrix();
+    for (int axis = 0; axis < 3; ++axis) pivot[axis] = glm::normalize(pivot[axis]);
+    const glm::mat4 toPivot = glm::inverse(pivot);
+
+    std::vector<size_t> materialKeys;   // output material index -> part material key
+    std::vector<MeshBooleanPart> inputs;
+    for (size_t index = 0; index < parts.size(); ++index)
+    {
+        const Part& part = parts[index];
+        auto found = std::find(materialKeys.begin(), materialKeys.end(), part.materialKey);
+        if (found == materialKeys.end()) found = materialKeys.insert(materialKeys.end(), part.materialKey);
+        MeshBooleanPart input;
+        input.vertices = &part.mesh->GetVertices();
+        input.indices = &part.mesh->GetIndices();
+        input.transform = toPivot * part.world;
+        input.operand = operandOf[index];
+        input.material = static_cast<uint32_t>(found - materialKeys.begin());
+        inputs.push_back(input);
+    }
+    const MeshBooleanResult result = BooleanMeshParts(inputs, settings.operation, names, settings.geometry);
+    if (!result.ok) { report = result.error; return nullptr; }
+
+    std::error_code error;
+    const fs::path assets = fs::weakly_canonical(assetsRoot, error);
+    fs::create_directories(folderPath, error);
+    const fs::path folder = fs::weakly_canonical(folderPath, error);
+    const fs::path relativeFolder = folder.lexically_relative(assets);
+    if (error || relativeFolder.empty() || *relativeFolder.begin() == "..")
+    { report = "The meshes' folder is not inside the assets folder: " + folder.string(); return nullptr; }
+    const std::string name = Sanitized(settings.name.empty() ? roots.front()->name : settings.name);
+    const auto portable = [&](const fs::path& path) {
+        return "Assets/" + fs::weakly_canonical(path, error).lexically_relative(assets).generic_string();
+    };
+    const auto materialOf = [&](uint32_t material) -> const Material* {
+        for (const Part& part : parts)
+            if (part.materialKey == materialKeys[material]) return part.material;
+        return nullptr;
+    };
+
+    auto* provider = scene.GetGraphicsProvider();
+    std::vector<std::pair<std::string, uint32_t>> files;   // file, material
+    for (size_t index = 0; index < result.outputs.size(); ++index)
+    {
+        const auto& output = result.outputs[index];
+        const Material* material = materialOf(output.material);
+        std::string stem = name;
+        if (result.outputs.size() > 1)
+            stem += "_" + Sanitized(material && !material->GetFilePath().empty()
+                ? fs::path(material->GetFilePath()).stem().string() : "material" + std::to_string(index + 1));
+        fs::path file = folder / (stem + ".mesh");
+        for (int copy = 2; fs::exists(file); ++copy) file = folder / (stem + "_" + std::to_string(copy) + ".mesh");
+        if (!Mesh::SaveNativeFile(file.string(), output.vertices, output.indices))
+        { report = "Cannot write " + file.string(); return nullptr; }
+        files.emplace_back(portable(file), output.material);
+    }
+
+    Engine::Core::Object* root = scene.AddObject("Boolean " + name);
+    SetTransform(*root, pivot);
+    for (const auto& [file, materialIndex] : files)
+    {
+        const Material* source = materialOf(materialIndex);
+        Engine::Core::Object* holder = root;
+        if (files.size() > 1)
+        {
+            holder = scene.AddObject(source && !source->GetFilePath().empty()
+                ? fs::path(source->GetFilePath()).stem().string() : std::string("Material"));
+            scene.SetParentLocal(holder, root);
+        }
+        auto* mesh = holder->AddComponent<Mesh>();
+        mesh->LoadFromFile(file);
+        mesh->OnAfterDeserialize(provider);
+        auto* material = holder->AddComponent<Material>();
+        if (source) { material->CopyResolvedStateFrom(*source); material->OnAfterDeserialize(provider); }
+    }
+
+    size_t deleted = 0;
+    for (auto* original : roots)
+    {
+        auto* prefabRoot = original->GetPrefabInstanceRoot();
+        if (settings.originals == ObjectCombineSettings::Originals::Delete && (!prefabRoot || prefabRoot == original))
+        { scene.RemoveObject(original); ++deleted; }
+        else if (original->enabled) { original->Disabled(); original->InvalidatePrefabOverrideCache(); }
+    }
+
+    static const char* operations[]{ "Union of", "Difference of", "Intersection of" };
+    char buffer[512];
+    std::snprintf(buffer, sizeof(buffer),
+        "%s %zu objects (%zu meshes): triangles %zu -> %zu, %zu vertices; %zu file%s in %s; originals %s.",
+        operations[static_cast<int>(settings.operation)], roots.size(), parts.size(), result.sourceTriangles,
+        result.triangles, result.vertices, files.size(), files.size() == 1 ? "" : "s",
+        relativeFolder.generic_string().c_str(), deleted ? "deleted" : "disabled");
+    report = buffer;
+    if (skipped) report += " " + std::to_string(skipped) + " unsupported meshes were left out.";
+    if (hadLods) report += " LOD levels were not carried over.";
+    return root;
+}
 }

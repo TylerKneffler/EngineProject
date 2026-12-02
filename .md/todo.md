@@ -872,5 +872,17 @@ time; an object has one Mesh and one Material, no slots). Order agreed: 1, 3, 2,
   - [ ] Check by hand in the editor (each tool, undo, save); the knife only cuts along a whole plane
     through the selected faces (not just between the two clicks); normals are not recomputed after
     smooth, soft or symmetric moves (as with Transform).
-- [ ] **4. Booleans:** union, difference, intersect through the Manifold library (Apache-2.0); closed
-  meshes only (an open one is reported).
+- [x] **4. Booleans (2026-12-01):** Tools > Mesh boolean (`Tools/MeshBooleanWindow`,
+  `EditorState::BooleanSelection`, `ObjectCombine` `BooleanObjects`, `Core/Mesh/MeshBoolean`) through the
+  Manifold library (v3.5.5, Apache-2.0, FetchContent; 3D only: no Clipper2, TBB or bindings). The first
+  selected object is the target, the others cutters (union and intersect take them all); each object's
+  meshes, hierarchy included, make one solid: a part closed by itself is its own piece, the rest are welded
+  and must close up together, else the object is named as not closed. Normals, uvs, uv1, colours and
+  tangents are carried (interpolated on cuts); faces keep their part's material, cut faces optionally the
+  target's; normals turn with faces that come out inside-out. The result is written to Combined/ like a
+  combine (one mesh per material), placed at the target without its scale; originals disabled or deleted.
+  `MeshBooleanTests` (24 checks: difference, a through hole, union, intersect volumes; closed results with
+  outward normals; materials; an open target named; two open halves as one solid; a mirrored part; the
+  object-level result and placement).
+  - [ ] Check by hand in the editor; LOD levels are dropped (the report says so); no Hierarchy context
+    entry yet; booleans inside mesh edit mode (selected faces as the cutter) not done.

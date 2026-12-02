@@ -17,6 +17,7 @@ build/
 !.local/tests/ObjectCombineTests.cpp
 !.local/tests/MeshEditToolsTests.cpp
 !.local/tests/MaterialMergeTests.cpp
+!.local/tests/MeshBooleanTests.cpp
 !.local/tests/InstanceTilePreparationTests.cpp
 !.local/tests/IndexedInstanceGeometryTests.cpp
 !.local/tests/EditorLodPreviewTests.cpp
