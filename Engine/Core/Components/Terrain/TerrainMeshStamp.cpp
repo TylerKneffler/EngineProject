@@ -259,17 +259,37 @@ bool PlaceTerrainStamp(const TerrainVolumeEdit& edit, TerrainStampCut& cut)
         const glm::vec3 scaled = local * scale;
         return edit.a + glm::vec3(c * scaled.x + s * scaled.z, scaled.y, -s * scaled.x + c * scaled.z);
     };
+    std::vector<glm::vec3> border;
+    for (const auto& point : shape.border) border.push_back(place(point));
+    if (!MakeTerrainStampCut(std::move(border), edit.band, !shape.open, cut)) return false;
+    float yLow = 1e30f, yHigh = -1e30f;
+    for (int corner = 0; corner < 8; ++corner)
+    {
+        const glm::vec3 local((corner & 1) ? shape.maximum.x : shape.minimum.x,
+            (corner & 2) ? shape.maximum.y : shape.minimum.y, (corner & 4) ? shape.maximum.z : shape.minimum.z);
+        const float y = place(local).y;
+        yLow = std::min(yLow, y); yHigh = std::max(yHigh, y);
+    }
+    const float margin = std::max(std::max(edit.band, .02f), 2.f) + 2.f;
+    cut.yLow = yLow - margin;
+    cut.yHigh = yHigh + margin;
+    return true;
+}
+
+bool MakeTerrainStampCut(std::vector<glm::vec3> border, float band, bool flat, TerrainStampCut& cut)
+{
     cut = {};
-    cut.flat = !shape.open;
-    for (const auto& point : shape.border) cut.inner.push_back(place(point));
-    // A mirroring scale turns the loop round.
+    if (border.size() < 3 || std::abs(SignedArea(Flat(border))) < 1e-8f) return false;
+    cut.flat = flat;
+    cut.inner = std::move(border);
+    // A mirroring scale (or a border given clockwise) turns the loop round.
     if (SignedArea(Flat(cut.inner)) < 0.f) std::reverse(cut.inner.begin(), cut.inner.end());
     // Grown by the band: each point along the mitre of its two edges'
     // outward normals (counter-clockwise: (dz, -dx)).
     // At least 2 cm: where the border runs straight down (a curb's face at a
     // piece's end) the strip closes it with a triangle from a terrain vertex
     // beside it, which needs the footprint a little outside the border.
-    const float band = std::max(edit.band, .02f);
+    band = std::max(band, .02f);
     const size_t n = cut.inner.size();
     cut.outer.resize(n);
     for (size_t i = 0; i < n; ++i)
@@ -296,17 +316,179 @@ bool PlaceTerrainStamp(const TerrainVolumeEdit& edit, TerrainStampCut& cut)
     cut.high = glm::vec2(-1e30f);
     for (const auto& p : cut.outer) { cut.low = glm::min(cut.low, p); cut.high = glm::max(cut.high, p); }
     float yLow = 1e30f, yHigh = -1e30f;
-    for (int corner = 0; corner < 8; ++corner)
-    {
-        const glm::vec3 local((corner & 1) ? shape.maximum.x : shape.minimum.x,
-            (corner & 2) ? shape.maximum.y : shape.minimum.y, (corner & 4) ? shape.maximum.z : shape.minimum.z);
-        const float y = place(local).y;
-        yLow = std::min(yLow, y); yHigh = std::max(yHigh, y);
-    }
+    for (const auto& p : cut.inner) { yLow = std::min(yLow, p.y); yHigh = std::max(yHigh, p.y); }
     const float margin = std::max(band, 2.f) + 2.f;
     cut.yLow = yLow - margin;
     cut.yHigh = yHigh + margin;
     return true;
+}
+
+size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
+    const std::vector<TerrainStampCut>& cuts, std::vector<uint32_t>* touched, const glm::vec2* clipLow,
+    const glm::vec2* clipHigh)
+{
+    if (vertices.empty() || indices.size() < 3) return 0;
+    // The surface's winding: whether its upward triangles (by their vertex
+    // normal) list their corners so that (b - a) x (c - a) points up.
+    bool upPositive = true;
+    for (size_t t = 0; t + 2 < indices.size(); t += 3)
+    {
+        const glm::vec3 a = Position(vertices[indices[t]]), b = Position(vertices[indices[t + 1]]),
+            c = Position(vertices[indices[t + 2]]);
+        const glm::vec3 face = glm::cross(b - a, c - a);
+        if (vertices[indices[t]].normal[1] < .7f || std::abs(face.y) < 1e-6f) continue;
+        upPositive = face.y > 0.f;
+        break;
+    }
+    const size_t surfaceCount = vertices.size();
+    // A surface vertex lending its attributes to a fill point (paint is
+    // applied by position afterwards where the caller paints).
+    const auto nearestTo = [&](const glm::vec3& point) {
+        size_t nearest = 0;
+        float best = 1e30f;
+        const glm::vec2 flat(point.x, point.z);
+        for (size_t v = 0; v < surfaceCount; ++v)
+        {
+            const float d = glm::length(Flat(vertices[v]) - flat);
+            if (d < best) { best = d; nearest = v; }
+        }
+        return nearest;
+    };
+    // Candidates for points the stitch put along a border's edges (its strip
+    // vertices): the fill takes them in, so no T-junction is left where
+    // fill and strip meet.
+    std::vector<uint32_t> candidates;
+    if (touched)
+        for (const uint32_t v : *touched)
+            if (v < surfaceCount) candidates.push_back(v);
+    size_t added = 0;
+    for (const auto& cut : cuts)
+    {
+        if (!cut.fill || cut.inner.size() < 3) continue;
+        if (clipLow && clipHigh && (cut.high.x < clipLow->x || cut.low.x > clipHigh->x ||
+            cut.high.y < clipLow->y || cut.low.y > clipHigh->y)) continue;
+        const auto count = static_cast<uint32_t>(cut.inner.size());
+        // Strip points on each border edge k (inner[k] to inner[k + 1]), by
+        // their share along it.
+        std::vector<std::vector<std::pair<float, glm::vec3>>> onEdge(count);
+        for (const uint32_t v : candidates)
+        {
+            const glm::vec3 x = Position(vertices[v]);
+            if (x.x < cut.low.x || x.x > cut.high.x || x.z < cut.low.y || x.z > cut.high.y) continue;
+            for (uint32_t k = 0; k < count; ++k)
+            {
+                const glm::vec3& a = cut.inner[k], & b = cut.inner[(k + 1) % count];
+                const glm::vec3 d = b - a;
+                const float lengthSquared = glm::dot(d, d);
+                if (lengthSquared < 1e-12f) continue;
+                const float t = glm::dot(x - a, d) / lengthSquared;
+                if (t <= 1e-4f || t >= 1.f - 1e-4f) continue;
+                if (glm::length(x - (a + d * t)) > 2e-4f) continue;
+                onEdge[k].push_back({t, x});
+                break;
+            }
+        }
+        for (auto& points : onEdge)
+        {
+            std::sort(points.begin(), points.end(), [](const auto& l, const auto& r) { return l.first < r.first; });
+            points.erase(std::unique(points.begin(), points.end(),
+                [](const auto& l, const auto& r) { return std::abs(l.first - r.first) < 1e-6f; }), points.end());
+        }
+        // The border's pieces, each counter-clockwise in (x, z): a strip's
+        // quads (i, i + 1, n - 2 - i, n - 1 - i), else the whole border.
+        // A piece's edges that are border edges carry their strip points.
+        std::vector<std::vector<glm::vec3>> pieces;
+        const auto walk = [&](std::vector<glm::vec3>& piece, uint32_t from, uint32_t to) {
+            piece.push_back(cut.inner[from]);
+            if ((from + 1) % count == to)
+                for (const auto& [t, x] : onEdge[from]) piece.push_back(x);
+        };
+        if (cut.fillStrip && count % 2 == 0)
+            for (uint32_t i = 0; i + 1 < count / 2; ++i)
+            {
+                const uint32_t j = count - 1 - i;
+                std::vector<glm::vec3> piece;
+                walk(piece, i, i + 1);
+                walk(piece, i + 1, j - 1);
+                walk(piece, j - 1, j);
+                walk(piece, j, i);
+                pieces.push_back(std::move(piece));
+            }
+        else
+        {
+            std::vector<glm::vec3> piece;
+            for (uint32_t k = 0; k < count; ++k) walk(piece, k, (k + 1) % count);
+            pieces.push_back(std::move(piece));
+        }
+        // One normal for the cut (Newell), facing up.
+        glm::vec3 normal(0.f);
+        for (size_t i = 0; i < cut.inner.size(); ++i)
+        {
+            const glm::vec3& p = cut.inner[i], & q = cut.inner[(i + 1) % cut.inner.size()];
+            normal += glm::vec3((p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y));
+        }
+        if (normal.y < 0.f) normal = -normal;
+        normal = glm::length(normal) > 1e-9f ? glm::normalize(normal) : glm::vec3(0.f, 1.f, 0.f);
+        for (auto& polygon : pieces)
+        {
+            if (clipLow && clipHigh)
+            {
+                // Sutherland-Hodgman against the rectangle (x, z); heights
+                // interpolated along the edges. Neighbours clip the same
+                // piece in the same order, so they make the same points.
+                const auto clip = [&](int axis, float bound, bool keepAbove) {
+                    std::vector<glm::vec3> out;
+                    for (size_t i = 0; i < polygon.size(); ++i)
+                    {
+                        const glm::vec3& p = polygon[i], & q = polygon[(i + 1) % polygon.size()];
+                        const float pv = axis == 0 ? p.x : p.z, qv = axis == 0 ? q.x : q.z;
+                        const bool pIn = keepAbove ? pv >= bound : pv <= bound;
+                        const bool qIn = keepAbove ? qv >= bound : qv <= bound;
+                        if (pIn) out.push_back(p);
+                        if (pIn != qIn) out.push_back(p + (q - p) * ((bound - pv) / (qv - pv)));
+                    }
+                    polygon = std::move(out);
+                };
+                clip(0, clipLow->x, true);
+                if (polygon.size() >= 3) clip(0, clipHigh->x, false);
+                if (polygon.size() >= 3) clip(1, clipLow->y, true);
+                if (polygon.size() >= 3) clip(1, clipHigh->y, false);
+            }
+            // Points repeated by the clip (a corner on the rectangle's edge).
+            for (size_t i = 0; i < polygon.size() && polygon.size() >= 3;)
+            {
+                if (glm::length(polygon[i] - polygon[(i + 1) % polygon.size()]) < 1e-6f)
+                    polygon.erase(polygon.begin() + std::ptrdiff_t(i));
+                else ++i;
+            }
+            if (polygon.size() < 3) continue;
+            const auto addVertex = [&](const glm::vec3& point) {
+                Vertex vertex = vertices[nearestTo(point)];
+                vertex.pos[0] = point.x; vertex.pos[1] = point.y; vertex.pos[2] = point.z;
+                vertex.normal[0] = normal.x; vertex.normal[1] = normal.y; vertex.normal[2] = normal.z;
+                vertices.push_back(vertex);
+                if (touched) touched->push_back(static_cast<uint32_t>(vertices.size() - 1));
+                return static_cast<uint32_t>(vertices.size() - 1);
+            };
+            // A fan from the piece's centre: points along its edges (strip
+            // points, clip points) make no slivers.
+            glm::vec3 centre(0.f);
+            for (const auto& point : polygon) centre += point;
+            const uint32_t middle = addVertex(centre / float(polygon.size()));
+            const uint32_t first = static_cast<uint32_t>(vertices.size());
+            for (const auto& point : polygon) addVertex(point);
+            // Counter-clockwise in (x, z): (c, k, k + 1) has (b - a) x (c - a) pointing down.
+            const auto size = static_cast<uint32_t>(polygon.size());
+            for (uint32_t k = 0; k < size; ++k)
+            {
+                const uint32_t a = first + k, b = first + (k + 1) % size;
+                if (upPositive) indices.insert(indices.end(), {middle, b, a});
+                else indices.insert(indices.end(), {middle, a, b});
+                ++added;
+            }
+        }
+    }
+    return added;
 }
 
 bool StitchTerrainStamps(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,

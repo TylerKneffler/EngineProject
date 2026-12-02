@@ -452,7 +452,7 @@ def main():
             ET.SubElement(item.find("components"), f"{{{NS}}}RoadCurbs", {
                 "RoadCurbs.terrainObjectName": "", "RoadCurbs.cornerRadius": "3", "RoadCurbs.curbWidth": "0.15",
                 "RoadCurbs.reveal": "0.02", "RoadCurbs.bury": "0.12", "RoadCurbs.colliders": "true",
-                "RoadCurbs.material": "Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material"})
+                "RoadCurbs.material": "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material"})
             city_streets.set_layers(manager)
             for tag in ("objectLayerNames", "objectLayerSettings", "foliageFiles", "objectFiles",
                         "objectLayerCells", "volumeEdits", "cells", "proceduralRuns", "editedCells"):

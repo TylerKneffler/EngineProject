@@ -160,10 +160,24 @@ def material_fields(name, detail, weathering=0.5, scale=None):
     return fields
 
 
+# Curb stones (RoadCurbs.material): grey concrete at about a stone's length a
+# repeat. Their own material: the blockout's concrete is a curtain-wall facade
+# texture at 28.8 m, which put window frames on the curbs (2026-12-02).
+CURB_MATERIAL = ASSETS / "City" / "Manhattan" / "Materials" / "curb_concrete.material"
+
+
+def write_curb_material():
+    import woodland_assets as wa
+    return wa.write_material(CURB_MATERIAL, baseColor=[0.85, 0.85, 0.82], useVertexColors=False,
+                             doubleSided=False, **material_fields("Concrete031", detail=False, weathering=0.3,
+                                                                  scale=1.2))
+
+
 def main():
     for name in [*SETS, "Gravel022"]:
         fields = material_fields(name, detail=not name.startswith("Facade"))
         print(name, fields["baseColorTexture"])
+    print("curbs", write_curb_material())
 
 
 if __name__ == "__main__":

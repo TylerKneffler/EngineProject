@@ -369,12 +369,27 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       (the city caches are not on the dev PC). Trees still inside a roadbed (11%, mostly < 0.5 m) are on
       streets whose surveyed width is off: Broadway through the Times Square plazas, Riverside Drive's service
       roads.
-    - [ ] Curbs and sidewalks are not joined to the terrain: the roadbed is a 0.15 m carve of the 4 m height
-      samples (a ramp up to 4 m wide), the sidewalk is plain terrain and the curb a swept mesh laid on top at
-      a guessed height (the higher of the ground behind it and 3 m out), its back buried. Where the ground
-      behind rises over that guess (slopes, the smeared ramp) it covers the curb's top and the sidewalk edge
-      (user, 2026-12-02). Fix: roads as stitched stamps (10c: cut the terrain along the road's outer edge and
-      zip the curb mesh's back to it), or a sidewalk slab mesh from curb to building line on the same edge.
+    - [x] **Curbs stitched to the ground (2026-12-02; user: sidewalks covered by the outer terrain):** the
+      curb was a mesh laid on the ground at a guessed height (the higher of the ground behind it and 3 m out)
+      with an apron over the carve's 4 m ramp and a buried back, the ground free to rise over it. Now
+      (`RoadCurbs::stitch`, on; `stitchBand` 0.5 m) each chunk's runs of curb segments are footprints cut
+      from the ground: from the face's foot at the roadbed to the top's back edge, the ground ramping over
+      the band to meet both exactly (TerrainMeshStamp's stitcher; `MakeTerrainStampCut` builds a cut from any
+      border). The ground fills the footprint itself (`FillTerrainStampInteriors`: a slope inside the curb,
+      clipped to each tile's square, taking in the strip's points so no T-junction is left), so it stays
+      closed where curbs are not drawn (past 120 m). Done in the distant quadtree's near leaves (the ground
+      loaded cells show while distant terrain is on): RoadCurbs gives each cell's cuts to the manager
+      (`TerrainManager::SetNearStitchCuts`), a leaf stitches those of its cell and the eight around it, and
+      a cell whose cuts change builds its leaves again. The stitched curb has no apron and no buried back.
+      `ENGINE_NEAR_STITCH=0|nofill` for A/B. Fixed on the way: curbs used `blockout_concrete.material`, a
+      curtain-wall facade texture since the building materials (window frames on the curbs); they have
+      `curb_concrete.material` now (Concrete031 at 1.2 m, `building_materials.py`). Checked: road test
+      Crossroads and City street views against stitch off (the face stands up from the roadbed, the top
+      meets the grass), Crossroads and City aerials (no slits past the curbs' view distance).
+      `MeshStampTests` "stitched curb strip across two tiles": one closed sheet, no doubled fill.
+      Not yet: in the city (`manhattan_blockout`, on the target machine); with distant terrain off (the
+      cells' own chunks are not stitched); a leaf at the edge of the loaded cells beside a coarser,
+      unstitched tile may leave a T-junction along their seam; leaf build cost not measured.
     - [ ] Sidewalk strips (curb to building) are unpaved terrain (green-grey): a paved sidewalk layer.
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
