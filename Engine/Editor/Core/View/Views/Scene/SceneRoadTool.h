@@ -2,6 +2,7 @@
 
 #include "Core/Scene/Scene.h"
 #include <glm/glm.hpp>
+#include <string>
 #include <vector>
 
 class SplinePath;
@@ -47,4 +48,26 @@ std::vector<Attachment> FindAttachments(Engine::Scene::Scene& scene, const Splin
 // After the dragged point moved to `position` (world): moves the attached ends.
 void MoveAttachments(Engine::Scene::Scene& scene, const SplinePath& path,
     const std::vector<Attachment>& attachments, const glm::dvec3& position);
+
+// Combining roads (user, 2026-12-02: "path intersections seamless, combining
+// two paths to create a 4-way intersection"): a road whose end lies on
+// another road's end (within 5 cm) continues it. When their lanes, end lanes
+// and interpolation match and the other has no road kit of its own, the two
+// become one road: one path, no seam where they met (paint, curbs and
+// sidewalks run through), and two T roads meeting a street from opposite
+// sides become one road crossing it, a single 4-way junction.
+struct EndJoin
+{
+    Engine::Core::Object* other = nullptr;
+    bool ownStart = false;     // this road's first point (else its last)
+    bool otherStart = false;   // the other road's first point (else its last)
+};
+// The road the given end point of `path` would join (other null: none, or
+// the roads differ; `reason` says why when an end lies there but cannot join).
+EndJoin FindEndJoin(Engine::Scene::Scene& scene, const SplinePath& path, const Engine::Core::Object& endPoint,
+    std::string* reason = nullptr);
+// Joins them: the other road's points continue this road's path from the
+// shared end (in order, the shared point once), and the other road is
+// removed. True when joined.
+bool JoinRoads(Engine::Scene::Scene& scene, SplinePath& path, const EndJoin& join);
 }

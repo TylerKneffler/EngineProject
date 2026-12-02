@@ -439,6 +439,17 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       junctions. Tests: RoadSystemTests `TestRoadKit` (spans, rows, items, junction rules, facing, round
       trip). Not yet: the tool tried by hand; kits on the city's other roads (cost unmeasured); props are
       blockout geometry; junction items do not yet know the junction's other roads (names, one-way rules).
+    - [x] **Combining roads into one (2026-12-02; user: "path intersections seamless, combining two paths to
+      create a 4 way intersection"):** roads that cross already make one junction; roads that only met
+      stayed two (two T roads across a street, a street drawn in pieces with a seam at each joint). Now
+      dropping a road's end on another road's end in the path tool joins them (`RoadTool::FindEndJoin`,
+      `JoinRoads`): the other road's points continue this path (the shared point once) and the other road
+      goes, so paint, curbs and sidewalks run through, and two T roads across a street become one road
+      crossing it, a single 4-way junction. Only roads with the same lanes, end lanes and curve type and no
+      road kit of their own join (else a note says why); an end that was already there when the drag began
+      (moving with a junction node) is not joined. One undo step. Test: RoadSystemTests `TestJoinRoads`. Not
+      yet: tried by hand; joining the city's per-block avenue pieces in bulk (a script: roads meeting end to
+      end with the same lanes); merging two roads' kits (offsetting the second's distances).
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
     - [ ] Stepped shadow cascades still re-snap their texel grid every 1/8 of their range (finer since the
