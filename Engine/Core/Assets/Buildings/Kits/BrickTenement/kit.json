@@ -68,6 +68,56 @@
     ]
   },
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "lods": {
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_window_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/ground_window.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_window_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice__painted_green_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh"
+    ]
+  },
+  "lodDistances": [
+    35.0,
+    120.0
+  ],
   "glassParts": {
     "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window_glass.mesh",
     "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh",

@@ -77,9 +77,20 @@ FACES = {
 }
 
 
+# Distance LODs (write_kits): while set, trims thinner than this face-on (m) are
+# left out: muntins, frame rails, pickets, transoms and sills alias to a flicker
+# under the TAA jitter once they are under a pixel. Wall bodies (WALL deep:
+# wall_with_openings) always stay, however narrow a pier between openings.
+DETAIL_MIN = 0.0
+LOD_THRESHOLDS = (0.065, 0.12)   # LOD1, LOD2: thinner than this face-on
+LOD_DISTANCES = (35.0, 120.0)    # m: where the levels take over
+
+
 def box(mb, x0, x1, y0, y1, z0, z1, color, skip=()):
     """An axis-aligned box; `skip` names faces left out (hidden against neighbours)."""
     if x1 - x0 <= 1e-6 or y1 - y0 <= 1e-6 or z1 - z0 <= 1e-6:
+        return
+    if DETAIL_MIN and min(x1 - x0, y1 - y0) < DETAIL_MIN and abs((z1 - z0) - WALL) > 1e-6:
         return
     lo, hi = np.array([x0, y0, z0]), np.array([x1, y1, z1])
     for name, (corners, normal) in FACES.items():
@@ -96,6 +107,8 @@ def box(mb, x0, x1, y0, y1, z0, z1, color, skip=()):
 
 def beam(mb, p0, p1, width, height, color, up=(0, 1, 0)):
     """A box along p0 -> p1, `width` across and `height` along `up` (stair stringers, rails)."""
+    if DETAIL_MIN and max(width, height) < DETAIL_MIN:
+        return
     p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
     d = p1 - p0
     length = np.linalg.norm(d)
@@ -691,14 +704,23 @@ def write_kits():
                               interiorEnabled=True, **fields)
             if k == 0:
                 glass_materials[name] = wa.engine_path(path)
+    global DETAIL_MIN
     written = {}
     for folder, make in KITS.items():
         kit, modules = make()
+        # Distance levels: the same modules without the trims under each threshold.
+        levels = []
+        for threshold in LOD_THRESHOLDS:
+            DETAIL_MIN = threshold
+            try:
+                levels.append(make()[1])
+            finally:
+                DETAIL_MIN = 0.0
         glass_parts = {}
         out = BUILDINGS / "Kits" / folder
         for old in (out / "Modules").glob("*.mesh") if (out / "Modules").exists() else []:
             old.unlink()
-        files, options = {}, {}
+        files, options, lods = {}, {}, {}
         for key, mb in modules.items():
             role, _, variant = key.partition("#")
             stem = role.replace(".", "_") + ("__" + variant.lower().replace(" ", "_") if variant else "")
@@ -713,6 +735,25 @@ def write_kits():
                 glass.write_native(glass_path)
                 glass_parts[asset(path)] = asset(glass_path)
             mb.write_native(path)
+            # Its levels: written when they differ from the one before (else reused).
+            chain, previous = [], mb
+            for level, level_modules in enumerate(levels, 1):
+                lod = level_modules[key]
+                lod = lod[0] if isinstance(lod, tuple) else lod
+                if not lod.p:
+                    chain.append("")   # nothing left at this distance: the part is hidden
+                    previous = lod
+                elif len(lod.p) != len(previous.p):
+                    lod_path = out / "Modules" / f"{stem}_lod{level}.mesh"
+                    lod.write_native(lod_path)
+                    chain.append(asset(lod_path))
+                    previous = lod
+                elif chain:
+                    chain.append(chain[-1])
+                else:
+                    chain.append(asset(path))
+            if any(entry != asset(path) for entry in chain):
+                lods[asset(path)] = chain
             if not variant:
                 files[role] = asset(path)
             options.setdefault(role, []).append({"name": variant or OPTION_NAMES.get(role, "Original"),
@@ -723,6 +764,8 @@ def write_kits():
         kit["modules"] = files
         kit["options"] = {role: entries for role, entries in options.items() if len(entries) > 1}
         kit["material"] = wa.engine_path(MATERIAL)
+        kit["lods"] = lods
+        kit["lodDistances"] = list(LOD_DISTANCES)
         if glass_parts:
             kit["glassParts"] = glass_parts
             kit["glassMaterial"] = glass_materials[kit.get("glass", "window")]
@@ -880,11 +923,25 @@ def tower_extras(kit, props, width, depth, floors, podium_floors=0, setback=0.0)
                                                         -inset - (depth - 2 * inset) * 0.3), 0.0, (1.0, 1.0, 1.0))]}
 
 
-def _module_item(parent, name, mesh, material, position=(0, 0, 0), yaw=0.0, scale=(1, 1, 1)):
+def mesh_element(comps, mesh, lods=None, distances=LOD_DISTANCES):
+    """A Mesh component for a module file, with its distance levels (Mesh.lodMeshes)."""
+    attributes = {"Mesh.file": mesh, "Mesh.useLightProbes": "false"}
+    if lods:
+        attributes |= {"Mesh.gpuLodSelection": "true", "Mesh.gpuLod1Distance": f"{distances[0]:g}",
+                       "Mesh.gpuLod2Distance": f"{distances[1]:g}"}
+    element = ET.SubElement(comps, f"{{{NS}}}Mesh", attributes)
+    if lods:
+        items = ET.SubElement(element, "Mesh.lodMeshes")
+        for path in lods:
+            ET.SubElement(items, "item").text = path
+    return element
+
+
+def _module_item(parent, name, mesh, material, position=(0, 0, 0), yaw=0.0, scale=(1, 1, 1), lods=None):
     item = ET.SubElement(parent, "item", name=name, enabled="true")
     _transform(item, position, (0, yaw, 0), scale)
     comps = ET.SubElement(item, "components")
-    ET.SubElement(comps, f"{{{NS}}}Mesh", {"Mesh.file": mesh, "Mesh.useLightProbes": "false"})
+    mesh_element(comps, mesh, lods)
     ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": material})
     ET.SubElement(item, "children")
     return item
@@ -915,7 +972,7 @@ def building_prefab_text(name, kit, placements, extra_layers=None):
     base_role = {kit["modules"][role]: role for role in kit.get("options", {})}
 
     def module(parent, name, mesh, position, yaw, scale):
-        item = _module_item(parent, name, mesh, material, position, yaw, scale)
+        item = _module_item(parent, name, mesh, material, position, yaw, scale, kit.get("lods", {}).get(mesh))
         if mesh in glass_parts:   # its glass, on the reflective material
             _module_item(item.find("children"), "glass", glass_parts[mesh], glass_material)
         return item
