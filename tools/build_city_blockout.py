@@ -1009,7 +1009,12 @@ def build_scene(placements, specials, routes):
     for name, eye, target in VIEWS:
         objs.append(camera_item(objects["Vista"], name, world(*eye), world(*target), False))
     objs.append(objects["Performance overlay"])
-    objs.append(objects["Late afternoon sun"])
+    sun = objects["Late afternoon sun"]
+    # Twice the project's shadow resolution: building shadows reach 2 km, and
+    # the far cascade's texels were ~4 m (blocky, shifting as it stepped).
+    for light in sun.iter(f"{{{NS}}}Light"):
+        light.set("Light.shadowResolutionScale", "2")
+    objs.append(sun)
     for name, points in routes.items():
         path, camera = route_items(objects["Path camera ForestTrailWalk"], name, points)
         objs.append(camera)

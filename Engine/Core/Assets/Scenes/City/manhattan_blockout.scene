@@ -119,7 +119,7 @@
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Light Light.lightType="1" Light.intensity="3.2000000476837158" Light.range="8" Light.falloff="2" Light.intensityMode="0" Light.innerConeAngle="25" Light.outerConeAngle="35" Light.lightingChannels="-1" Light.cookieTexture="Assets/Textures/Atmosphere/Cloud_Shadow.png" Light.iesProfileTexture="" Light.cookieScale="2400" Light.cookieScrollX="6" Light.cookieScrollY="2" Light.baked="false" Light.castsShadows="true" Light.shadowStrength="1" Light.shadowDepthBias="0.00050000002374872565" Light.shadowNormalBias="0.059999998658895493" Light.shadowResolutionScale="1" Light.shadowFilterScale="1">
+        <components:Light Light.lightType="1" Light.intensity="3.2000000476837158" Light.range="8" Light.falloff="2" Light.intensityMode="0" Light.innerConeAngle="25" Light.outerConeAngle="35" Light.lightingChannels="-1" Light.cookieTexture="Assets/Textures/Atmosphere/Cloud_Shadow.png" Light.iesProfileTexture="" Light.cookieScale="2400" Light.cookieScrollX="6" Light.cookieScrollY="2" Light.baked="false" Light.castsShadows="true" Light.shadowStrength="1" Light.shadowDepthBias="0.00050000002374872565" Light.shadowNormalBias="0.059999998658895493" Light.shadowResolutionScale="2" Light.shadowFilterScale="1">
           <Light.color _arrayEncoding="spaceSeparatedNumbers">1 0.95999997854232788 0.89999997615814209</Light.color>
         </components:Light>
       </components>

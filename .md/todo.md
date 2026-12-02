@@ -383,8 +383,15 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       crowded Times Square junction still shows dashes in the box and broken crosswalk bars (overlapping
       roads drawing at once).
     - [ ] Sidewalk strips (curb to building) are unpaved terrain (green-grey): a paved sidewalk layer.
-    - [ ] Next (user order 2026-12-02): far/moving building shadows (2048 atlas, 250 m-2 km far cascade at
-      ~3-4 m texels, stepped refresh), then CPU frame cost (prepare_handoff_wait ~8 ms) and hitches, then
+    - [x] Far and moving building shadows (2026-12-02): the Low lighting band (600 m+) dropped sky light
+      and the shadow filter, so each building's shadow side lost about half its light and its shadow edges
+      went hard as it crossed 600 m; Low keeps both now (LightingData.h defaults, Project.proj.in). The
+      sun's Shadow Resolution Scale may go to 2 (was at most 1); the city's sun uses 2 (4096 atlas: ~2 m far
+      texels instead of ~4, 25 cm at 250 m), set by `build_city_blockout.py`. Shadow GPU 0.63 -> 0.71 ms,
+      frame median unchanged. Landscape: Vista differs 0.28 % (streaming).
+      - [ ] Stepped cascades still re-snap their texel grid every 1/8 of their range (finer now); check by
+        eye while walking. Far cascade 250 m-2 km at ~2 m texels.
+    - [ ] Next (user order 2026-12-02): CPU frame cost (prepare_handoff_wait ~8 ms) and hitches, then
       building materials (textures, normal maps, real uv scale).
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
