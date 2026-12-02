@@ -834,9 +834,22 @@ outside), and the distance rings (stage 5) drop to outside faces, then merged sh
   lobby"). Not checked: climbing the 0.18 m steps in play (no character step height in the engine);
   light wedges on the tower lobby's ceiling at the core's top look like shadow-map artifacts (the slab
   is exact).
-- [ ] 4. city_assembly.py passes the simplified real outlines (no 80 % rule: only tiny or degenerate lots
-  stay boxes), street edges from the road network; the excerpt and a test street of shapes (L, U, wedge,
-  courtyard, setback tower).
+- [x] 4. Real outlines in city_assembly.py (2026-12-02): each footprint part, tallest buildings first, less
+  what taller ones cover (a part over 30 % under them is dropped; a cut keeping under 70 % stays whole),
+  simplified (`simplify_ring`: jogs under 1 m merged by the point whose removal changes the area least,
+  points turning under 4 degrees dropped; light wells under 15 m2 or 2 m wide roofed over, the rest
+  courts; a simplification that breaks the polygon falls back to a coarser one without courts). Edge
+  kinds: party where another building covers over 35 % of a 1.5 m strip out from the edge, street where
+  a street centreline lies within 45 m out in front with nothing built between, else rear; the front
+  (edge 0, the entrance) is the longest street edge, else the rear edge nearest a street. The building
+  frame starts at the front edge (origin, yaw), tiers written by road_test_scene.write_tiers. No fill
+  rule: only institutional, industrial and special buildings, under 7 m, and parts under 50 m2 or 4 m
+  wide stay boxes. City excerpt (Times Square): 57 assembled (was 47 rectangles), 6 boxes (was 25), 26
+  not rectangles; 154 street, 76 rear, 135 party edges; outlines within 0.3 % of the footprints'
+  area (symmetric difference), no edge under 1 m, one corner under 60 degrees. Checked: "City buildings
+  aerial", "City street". Test street of shapes: the road test's "Outline street" (step 2). Left: the
+  records have one roof height a building, so no tiers yet (setbacks need the 3D model or LiDAR roofs);
+  the "City aerial" camera now stands inside a tower (buildings fill their lots).
 - [ ] 5. Interiors near the player only: built and removed by distance with their colliders.
 - [ ] 6. "Modular" interiors: interior pieces and a room grid, room types by land use, the building tool's
   palette for interior pieces (stage 9).

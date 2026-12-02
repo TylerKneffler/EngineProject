@@ -1539,518 +1539,1027 @@
       <children>
         <item name="Building 1024727" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-374.562301 1.7 -307.899829</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14045344 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-383.19 1.7 -307.89</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14042147 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="128.464" BuildingAssembly.depth="59.247" BuildingAssembly.floors="41" BuildingAssembly.seed="1024727" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="41" BuildingAssembly.seed="1024727" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 102.46 0 102.462 -1.25 107.162 -1.254 107.136 -13.905 119.836 -13.9 119.795 -30.18 97.145 -30.186 97.114 -46.176 90.114 -46.174 90.079 -59.245 2.299 -59.247 -0.725 -47.031 7.495 -47.031 7.508 -40.941 2.568 -41.007 -2.535 -38.383 -5.33 -34.316 -5.966 -28.617 -4.581 -24.735 -1.195 -21.141 2.623 -19.527 7.553 -19.601 7.566 -14.031 -5.834 -14.027 -8.628 -2.02 0.002 -2.02</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 1 0 1 2 2 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 1 0 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1076844" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-267.822178 1.7 -307.522081</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.12901997 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-278.87 1.7 -307.66</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.12900243 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="67.443" BuildingAssembly.depth="60.277" BuildingAssembly.floors="44" BuildingAssembly.seed="1076844" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="44" BuildingAssembly.seed="1076844" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 56.394 -0 56.29 -54.333 24.758 -54.336 24.743 -60.276 -11.05 -60.276 -10.984 -29.664 -0.054 -29.672</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2 0 1 0 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1084667" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-333.739432 1.7 69.2000089</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000839395438 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-262.21 1.7 10.37</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14075326 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="74.135" BuildingAssembly.depth="58.890" BuildingAssembly.floors="38" BuildingAssembly.seed="1084667" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="38" BuildingAssembly.seed="1084667" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 71.48 -0 71.351 -58.89 0.011 -58.89 0.015 -53.83 -2.655 -53.828 -2.604 -28.938 -0.874 -28.939 -0.814 -4.779</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0 1 0 1 0 1 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1024742" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-448.92 1.7 -168.45</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00328406044 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="37" BuildingAssembly.seed="1024742" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 42.63 -0 45.822 -12.81 27.422 -12.81 27.388 -29.89 -0.062 -29.89</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 2 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024795" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-364.897325 1.7 8.84059006</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.13635585 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-365.15 1.7 57.09</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.56789478 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="43.354" BuildingAssembly.depth="48.256" BuildingAssembly.floors="34" BuildingAssembly.seed="1024795" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="34" BuildingAssembly.seed="1024795" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 48.25 0 48.348 -42.01 2.584 -43.348 2.549 -27.828 0.059 -27.83</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1085493" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-335.283344 1.7 -166.872621</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.000798296797 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-322.15 1.7 -167.54</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00343086444 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="62.684" BuildingAssembly.depth="31.077" BuildingAssembly.floors="36" BuildingAssembly.seed="1085493" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="36" BuildingAssembly.seed="1085493" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 49.55 -0 49.563 -26.88 24.563 -26.946 24.564 -30.356 -13.016 -30.455 -13.114 -7.715 -11.349 -3.339 -7.719 -0.306 -3.892 0.647</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 1 1 2 0 0 0 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1076195" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-429.829476 1.7 -70.6814751</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13999233 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-436.01 1.7 -70.67</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14002341 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="57.161" BuildingAssembly.depth="60.750" BuildingAssembly.floors="35" BuildingAssembly.seed="1076195" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="35" BuildingAssembly.seed="1076195" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 50.98 0 50.845 -60.75 0.855 -60.749 -2.306 -34.614 -0.998 -33.222 3.502 -33.225 3.532 -20.544 -0.978 -20.552 -4.801 -18.658 -6.181 -5.92 -4.736 -2.757 -2.629 -0.924</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 0 0 0 0 0 1 0 0 0 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1090733" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-255.76283 1.7 -70.9141166</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13757289 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-255.76 1.7 -70.21</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.12836786 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="40.827" BuildingAssembly.depth="32.340" BuildingAssembly.floors="33" BuildingAssembly.seed="1090733" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="33" BuildingAssembly.seed="1090733" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 40.834 0 40.276 -32.335 -0.338 -25.548</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024706" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-424.433501 1.7 -405.317076</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000638875491 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-429.01 1.7 -405.32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000638875492 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.width="53.328" BuildingAssembly.depth="42.644" BuildingAssembly.floors="30" BuildingAssembly.seed="1024706" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="30" BuildingAssembly.seed="1024706" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 62.61 0 62.481 -60.92 -0.129 -60.92 -0.102 -50.6 3.078 -50.592 3.122 -28.252 4.356 -22.583 4.782 -11.853 -0.028 -11.86</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0 2 2 2 2 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1091592" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-298.59 1.7 -89</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-251.21 1.7 -119.19</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="47.380" BuildingAssembly.depth="30.190" BuildingAssembly.floors="31" BuildingAssembly.seed="1091592" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="31" BuildingAssembly.seed="1091592" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 47.38 0 47.33 -30.02 37.44 -30.17 37.41 -25.96 5.69 -26 5.65 -30.15 0.03 -30.19</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 1 0 1 0 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1022610" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-311.66 1.7 -448.61</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.73357096 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="42" BuildingAssembly.seed="1022610" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 43.627 -0 37.336 -39.107 0.947 -33.233 -0.36 -41.439 -24.438 -37.546 -19.052 -3.762 -1.059 -6.697</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2 1 0 1 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1088760" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-429.11 1.7 -466.24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14086455 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="23" BuildingAssembly.seed="1088760" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 96.14 -0 96.068 -30.46 53.388 -30.459 53.327 -59.079 37.887 -59.088 37.886 -60.918 19.426 -60.924 19.167 -59.084 -0.123 -59.08 -0.106 -49.06 -4.906 -49.056 -4.488 -38.337 -3.254 -32.668 -3.208 -10.328 -0.018 -10.32</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 2 2 0 1 0 1 0 2 2 2 2 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1087187" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-365.436443 1.7 -68.7460874</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14077006 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.15 1.7 -68.72</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.71687127 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassResidential/kit.json" BuildingAssembly.width="36.470" BuildingAssembly.depth="32.146" BuildingAssembly.floors="27" BuildingAssembly.seed="1087187" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassResidential/kit.json" BuildingAssembly.floors="27" BuildingAssembly.seed="1087187" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 32.496 -0 27.158 -36.077 -4.627 -31.31</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1024757" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-365.42 1.7 -89.07</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57696909 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="19" BuildingAssembly.seed="1024757" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 40.501 0 40.509 -1.37 60.42 -1.367 60.451 -12.907 40.701 -17.899 9.002 -21.375 9.02 -27.455 0.059 -27.45</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0 0 0 0 1 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024805" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-509.289938 1.7 64.2987379</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00159744273 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-509.29 1.7 64.26</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000555864312 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="17.990" BuildingAssembly.depth="18.819" BuildingAssembly.floors="16" BuildingAssembly.seed="1024805" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="16" BuildingAssembly.seed="1024805" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 17.99 -0 17.95 -18.78 -0.04 -18.78</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 1 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022699" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.960039 1.7 -9.68988258</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.9 1.7 -9.69</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00195566895 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="30.740" BuildingAssembly.depth="30.660" BuildingAssembly.floors="23" BuildingAssembly.seed="1022699" BuildingAssembly.groundRole="ground.window" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="23" BuildingAssembly.seed="1022699" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 30.68 -0 30.617 -30.66 -0.06 -30.66</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1076192" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-525.11 1.7 -168.2</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00335058143 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="15" BuildingAssembly.seed="1076192" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 65.66 0 65.601 -29.89 61.301 -29.895 61.233 -60.465 46.133 -60.466 46.2 -29.895 7.62 -29.895 7.553 -60.475 -0.117 -60.481</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2 0 1 0 1 0 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022661" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-274.419875 1.7 -228.51376</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14094151 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-274.48 1.7 -228.51</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14104366 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.width="61.468" BuildingAssembly.depth="30.524" BuildingAssembly.floors="13" BuildingAssembly.seed="1022661" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="3" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="13" BuildingAssembly.seed="1022661" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 36.43 -0 36.407 -11.97 61.407 -11.976 61.367 -30.526 -0.063 -30.52</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 0 2 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022688" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-314.850286 1.7 -70.7100784</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-314.89 1.7 -70.71</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13961832 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="20.300" BuildingAssembly.depth="15.340" BuildingAssembly.floors="18" BuildingAssembly.seed="1022688" BuildingAssembly.groundRole="ground.window" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="18" BuildingAssembly.seed="1022688" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20.26 -0 20.22 -15.34 -0.04 -15.34</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024793" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-437.22 1.7 9</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14129897 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-438.93 1.7 46.81</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.52560099 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="34.050" BuildingAssembly.depth="30.248" BuildingAssembly.floors="14" BuildingAssembly.seed="1024793" BuildingAssembly.groundRole="ground.window" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="14" BuildingAssembly.seed="1024793" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 37.849 0 36.32 -34.016 6.103 -32.599 6.452 -24.887 -1.1 -24.535</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024707" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-502.499952 1.7 -405.33371</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00131319688 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-502.5 1.7 -405.37</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000499500458 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="20.020" BuildingAssembly.depth="30.496" BuildingAssembly.floors="14" BuildingAssembly.seed="1024707" BuildingAssembly.groundRole="ground.window" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="14" BuildingAssembly.seed="1024707" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20.02 -0 19.965 -30.46 -0.055 -30.46</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024743" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-459.449859 1.7 -168.393634</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00535290973 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-459.45 1.7 -168.42</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00284899514 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="10.530" BuildingAssembly.depth="29.917" BuildingAssembly.floors="13" BuildingAssembly.seed="1024743" BuildingAssembly.groundRole="ground.window" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="13" BuildingAssembly.seed="1024743" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 10.53 0 10.455 -29.89 -0.075 -29.89</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1083718" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-286.058466 1.7 -151.090595</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14038609 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-333.76 1.7 -119.16</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00104733937 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="50.222" BuildingAssembly.depth="31.881" BuildingAssembly.floors="12" BuildingAssembly.seed="1083718" BuildingAssembly.groundRole="ground.window" BuildingAssembly.sideWindows="3" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="12" BuildingAssembly.seed="1083718" BuildingAssembly.groundRole="ground.window">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 47.74 -0 47.672 -30.26 41.212 -30.257 41.225 -24.167 40.447 -25.678 37.557 -25.671 37.55 -28.671 38.96 -28.669 38.953 -31.879 -2.487 -31.873 -2.417 -2.493 -0.007 -2.49</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 1 0 0 1 1 1 0 0 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1087882" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-512.419587 1.7 -484.268483</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00576916676 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-512.42 1.7 -484.34</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.0033635931 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="29.730" BuildingAssembly.depth="31.272" BuildingAssembly.floors="9" BuildingAssembly.seed="1087882" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="3" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="9" BuildingAssembly.seed="1087882" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 29.73 -0 29.655 -31.2 -0.075 -31.2</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 1 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024739" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-421.730848 1.7 -229.010228</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-421.8 1.7 -229.01</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13829485 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="42.339" BuildingAssembly.depth="30.580" BuildingAssembly.floors="8" BuildingAssembly.seed="1024739" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="8" BuildingAssembly.seed="1024739" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 39.42 -0 39.4 -5.9 42.267 -5.901 42.211 -30.571 -0.069 -30.58</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1024779" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-401.88 1.7 -36.57</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.71671404 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1024779" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 24.622 -0 26.804 -2.686 24.381 -19.108 7.082 -16.525 3.993 -37.479 -5.332 -36.078</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0 2 2 0 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1024728" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-514.1 1.7 -247.23</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00117994046 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1024728" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 33.9 0 33.836 -30.32 -0.054 -30.32</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022690" enabled="true">
           <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-335.05 1.7 -47.47</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56884066 0</Transform.rotation>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56658287 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="7.120" BuildingAssembly.depth="30.696" BuildingAssembly.floors="7" BuildingAssembly.seed="1022690" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1022690" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.12 0 7.189 -30.677 0.069 -30.677</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1080842" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-469.64586 1.7 -387.032717</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-472.16 1.7 -387.03</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14051196 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="34.367" BuildingAssembly.depth="33.183" BuildingAssembly.floors="7" BuildingAssembly.seed="1080842" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1080842" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.76 0 27.753 -2.68 31.853 -2.676 31.796 -33.176 -2.514 -33.183 -2.458 -2.143 -1.879 -0.882</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 1 2 1 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1080841" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-503.895912 1.7 -326.271892</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.000874380424 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-499.74 1.7 -326.28</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.000714540786 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="34.367" BuildingAssembly.depth="27.548" BuildingAssembly.floors="7" BuildingAssembly.seed="1080841" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1080841" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.99 -0 30.211 -1.628 30.15 -27.548 -4.16 -27.543 -4.107 -3.953 -0.007 -3.95</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 1 2 1 0 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024792" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-471.229959 1.7 8.98001851</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-471.28 1.7 8.98</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14122269 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="30.636" BuildingAssembly.depth="29.954" BuildingAssembly.floors="6" BuildingAssembly.seed="1024792" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024792" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.03 -0 27.006 -11.97 30.586 -11.971 30.56 -26.371 26.639 -29.95 11.279 -29.954 11.28 -27.144 -0.05 -27.14</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 1 1 2 1 1 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024772" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-486.990175 1.7 -70.6379265</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13795029 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-486.99 1.7 -70.59</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13993565 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="24.140" BuildingAssembly.depth="30.248" BuildingAssembly.floors="6" BuildingAssembly.seed="1024772" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024772" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 24.14 -0 24.07 -30.2 -0.06 -30.2</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 1 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022624" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-255.231968 1.7 -387.051977</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14024075 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-329.12 1.7 -326.32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.0013518986 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="76.376" BuildingAssembly.depth="60.632" BuildingAssembly.floors="6" BuildingAssembly.seed="1022624" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="3" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1022624" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 73.97 0 73.901 -30.56 63.191 -30.555 63.132 -60.625 13.332 -60.632 5.339 -50.883 -2.406 -3.143</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 0 1 0 0 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022696" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-304.219872 1.7 -9.71830697</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00403223621 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-304.22 1.7 -9.75</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.0019607818 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="15.300" BuildingAssembly.depth="28.272" BuildingAssembly.floors="6" BuildingAssembly.seed="1022696" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1022696" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 15.3 -0 15.238 -29.76 4.055 -28.092 4.065 -23.062 -0.045 -23.06</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 1 1 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1083727" enabled="true">
           <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-391.43 1.7 -229.11</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13653124 0</Transform.rotation>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.1254544 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="30.362" BuildingAssembly.depth="14.212" BuildingAssembly.floors="6" BuildingAssembly.seed="1083727" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1083727" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 30.364 -0 30.517 -13.829 3.709 -14.172</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024803" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-484.990707 1.7 69.6317864</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00191938344 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-484.99 1.7 69.62</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="6.150" BuildingAssembly.depth="25.682" BuildingAssembly.floors="6" BuildingAssembly.seed="1024803" BuildingAssembly.groundRole="" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024803" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.14 0 6.11 -16.33 5.09 -17.43 5.09 -19.69 6.11 -20.45 6.1 -25.66 -0.05 -25.67 0.7 -14.98 1.71 -14.98 1.72 -10.95 0.7 -10.95 0.71 -6.73 -0.01 -6.03</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 1 2 2 1 2 0 1 1 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1088568" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-394.9 1.7 -214.87</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13823571 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-396.69 1.7 -207.56</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.33065166 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="26.810" BuildingAssembly.depth="7.304" BuildingAssembly.floors="6" BuildingAssembly.seed="1088568" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1088568" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.526 -0 1.062 -26.019 -6.019 -24.244</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">1 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022623" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-279.120027 1.7 -405.41994</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.00271296133 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-279.12 1.7 -405.43</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.00408160999 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="7.350" BuildingAssembly.depth="36.870" BuildingAssembly.floors="6" BuildingAssembly.seed="1022623" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1022623" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.35 -0 7.29 -36.85 -0.05 -36.86</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022689" enabled="true">
           <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-335.08 1.7 -55.33</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56884066 0</Transform.rotation>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56697955 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="7.860" BuildingAssembly.depth="30.695" BuildingAssembly.floors="5" BuildingAssembly.seed="1022689" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022689" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.86 0 7.917 -30.677 0.057 -30.674</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1089850" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.570619 1.7 -88.8799866</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.56 1.7 -88.88</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00126422183 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="23.741" BuildingAssembly.depth="7.420" BuildingAssembly.floors="5" BuildingAssembly.seed="1089850" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1089850" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 23.73 -0 23.719 -7.42 -0.011 -7.42</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 2 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1022660" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-310.93 1.7 -228.49</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14072497 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022660" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 23.05 0 26.295 -5.817 24.241 -11.968 -0.03 -11.97</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1022653" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-335.91 1.7 -246.58</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.0123724651 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022653" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 31.522 -0 31.51 -7.45 -0.022 -7.46</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Building 1024802" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-478.85 1.7 69.62</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000514535586 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1024802" BuildingAssembly.groundRole="">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 38.87 -0 39.542 -14.99 15.352 -14.988 15.324 -30.388 -0.066 -30.39</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022697" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-309.380006 1.7 -70.7315374</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13768388 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-309.38 1.7 -70.73</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13796291 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="5.510" BuildingAssembly.depth="15.352" BuildingAssembly.floors="5" BuildingAssembly.seed="1022697" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022697" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 5.51 0 5.496 -15.34 -0.004 -15.35</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024778" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-381.036441 1.7 -9.67998951</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.000637755014 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-381.02 1.7 -9.68</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.000637755016 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="15.696" BuildingAssembly.depth="5.580" BuildingAssembly.floors="5" BuildingAssembly.seed="1024778" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1024778" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 15.68 0 15.674 -5.58 -0.016 -5.58</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1080825" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-304.460036 1.7 -70.7492311</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.13768388 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-304.47 1.7 -70.74</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.139556 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="4.920" BuildingAssembly.depth="15.359" BuildingAssembly.floors="5" BuildingAssembly.seed="1080825" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1080825" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 4.91 0 4.881 -15.35 -0.033 -15.35</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024749" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-421.560319 1.7 -181.349939</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.002991018 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-403.14 1.7 -181.41</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.32939675 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="20.060" BuildingAssembly.depth="6.580" BuildingAssembly.floors="4" BuildingAssembly.seed="1024749" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024749" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.776 -0 1.924 -19.459 -4.457 -17.852</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">1 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022686" enabled="true">
           <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.61 1.7 -104.37</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.5695321 0</Transform.rotation>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56707887 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="8.070" BuildingAssembly.depth="23.750" BuildingAssembly.floors="4" BuildingAssembly.seed="1022686" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022686" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 8.07 0 8.128 -23.73 0.058 -23.73</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 1 1</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024741" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-421.609519 1.7 -187.91762</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00360286672 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-401.52 1.7 -187.99</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.32942602 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="24.980" BuildingAssembly.depth="19.563" BuildingAssembly.floors="4" BuildingAssembly.seed="1024741" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024741" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20.154 -0 14.106 -24.234 -4.852 -19.459</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">1 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024804" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-491.289983 1.7 69.6303618</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00164473536 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-491.29 1.7 69.62</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="6.300" BuildingAssembly.depth="30.410" BuildingAssembly.floors="4" BuildingAssembly.seed="1024804" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024804" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.3 0 6.25 -30.39 -0.05 -30.4</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024798" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-393.042479 1.7 69.3698869</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-393.02 1.7 69.37</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.00503050015 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="27.853" BuildingAssembly.depth="12.420" BuildingAssembly.floors="4" BuildingAssembly.seed="1024798" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024798" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.83 0 27.808 -12.42 -0.022 -12.42</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022695" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-288.923819 1.7 -10.8141807</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00404446732 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-288.92 1.7 -10.82</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00313478597 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="6.384" BuildingAssembly.depth="26.703" BuildingAssembly.floors="4" BuildingAssembly.seed="1022695" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022695" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.38 -0 6.353 -29.67 -0.03 -28.72</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024786" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-386.519994 1.7 -9.6674214</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00228701716 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-386.52 1.7 -9.67</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00181817981 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="5.500" BuildingAssembly.depth="17.493" BuildingAssembly.floors="4" BuildingAssembly.seed="1024786" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024786" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 5.5 0 5.482 -17.48 -0.008 -17.49</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1022698" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-282.539927 1.7 -10.8227525</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00424417955 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-282.54 1.7 -10.84</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00155763114 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="6.420" BuildingAssembly.depth="27.567" BuildingAssembly.floors="4" BuildingAssembly.seed="1022698" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022698" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.42 -0 6.338 -30.63 -0.074 -29.67</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 1 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024799" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-408.566855 1.7 69.2898616</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-408.54 1.7 69.29</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.00515459352 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="15.547" BuildingAssembly.depth="11.928" BuildingAssembly.floors="4" BuildingAssembly.seed="1024799" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="1" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024799" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 15.52 -0 15.493 -14.91 -0.027 -14.91</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024777" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-381.062416 1.7 -15.2599857</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.000637348541 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-365.35 1.7 -15.27</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57331733 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="15.712" BuildingAssembly.depth="11.900" BuildingAssembly.floors="3" BuildingAssembly.seed="1024777" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="2" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="3" BuildingAssembly.seed="1024777" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 11.9 -0 11.93 -15.69 0.03 -15.686</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 2 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
         <item name="Building 1024801" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-438.943473 1.7 54.6599896</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57035385 0</Transform.rotation>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-439.3 1.7 54.65</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.52491019 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="7.850" BuildingAssembly.depth="22.600" BuildingAssembly.floors="3" BuildingAssembly.seed="1024801" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.sideWindows="0" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.entranceColumn="-1" />
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="3" BuildingAssembly.seed="1024801" BuildingAssembly.groundRole="ground.shop">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.848 -0 6.821 -22.577 -1.01 -22.197</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 1 2</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
@@ -2082,13 +2591,6 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">17.2836285 4.73945522 14.5234995</Transform.scale>
           </transform>
         </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-394.188789 1.7 -23.1240692</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14102114 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">15.8655386 23.8570766 27.5559368</Transform.scale>
-          </transform>
-        </item>
         <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Stone.prefab" enabled="true">
           <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-492.958888 1.7 -23.5400009</Transform.position>
@@ -2098,135 +2600,9 @@
         </item>
         <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-375.823178 1.7 -31.902359</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -3.14102114 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">20.8757095 23.8570766 10.02034</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
-          <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-300.465797 1.7 -53.9972725</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56667455 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">33.5084381 5.96488142 7.86429167</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-471.063671 1.7 47.0013313</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000406755399 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">15.6781101 15.4798861 15.6781101</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-459.517593 1.7 62.2715569</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -0.000406755399 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">38.782692 15.4798861 14.8529463</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-293.354828 1.7 -436.59668</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.73356421 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">58.1392517 126.772911 26.9425812</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-312.099518 1.7 -427.460205</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.73356421 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">42.5409164 126.772911 7.09015274</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-281.534698 1.7 -416.692871</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.73356421 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">22.688488 126.772911 2.836061</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-303.892487 1.7 -407.431152</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.73356421 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">2.836061 126.772911 15.5983362</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Stone.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-492.387711 1.7 -182.784912</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00323054912 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">65.787056 64.8115997 30.1524029</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Stone.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-471.243698 1.7 -213.690918</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00323054912 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">15.0762014 64.8115997 31.5229664</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-373.646515 1.7 -116.09668</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57697899 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">54.1491241 78.7429886 13.8521013</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-382.414597 1.7 -108.486572</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57697899 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">39.0377426 78.7429886 3.77784586</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-388.617462 1.7 -93.3366699</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57697899 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">8.81497383 78.7429886 8.81497383</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-372.574097 1.7 -146.32666</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57697899 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">6.29641008 78.7429886 11.3335381</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-366.048126 1.7 -109.217529</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57697899 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">40.2970238 78.7429886 1.25928199</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Glass.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-435.171341 1.7 -183.442383</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00324036537 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">27.7254734 161.473267 30.593626</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Glass.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-413.632431 1.7 -174.907715</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0.00324036537 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">15.296813 161.473267 13.3847113</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-455.799347 1.7 -436.853027</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14092953 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">54.731472 96.8233871 58.9415817</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-504.206558 1.7 -450.567871</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14092953 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">42.1011314 96.8233871 31.5758476</Transform.scale>
           </transform>
         </item>
         <item name="Tower 1024714 (214 m)" enabled="true" static="true">
