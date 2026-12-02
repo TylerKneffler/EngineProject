@@ -63,10 +63,15 @@ bool Inside(const glm::vec2 (&quad)[4], const glm::vec2& point)
     return true;
 }
 
-const char* FaceName(int face)
+// An outline building's faces are its edges (tier x 100 + edge); a rectangle's front, right, back, left.
+std::string FaceName(int face, bool outline)
 {
     static const char* names[4] = {"Front", "Right", "Back", "Left"};
-    return face < 0 ? "-" : names[face % 4];
+    if (face < 0) return "-";
+    if (!outline) return names[face % 4];
+    const int tier = face / Engine::Components::BuildingTierFaces, edge = face % Engine::Components::BuildingTierFaces;
+    return (edge == 0 && tier == 0 ? std::string("Front edge") : "Edge " + std::to_string(edge)) +
+        (tier > 0 ? " (tier " + std::to_string(tier) + ")" : "");
 }
 
 std::string Stem(const std::string& path)
@@ -257,7 +262,8 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(.08f, .09f, .11f, .92f));
         if (ImGui::BeginChild("##BuildingBayPalette", {width, height}, true))
         {
-            ImGui::Text("%s, column %d, floor %d", FaceName(m_selected.face), m_selected.column, m_selected.floor);
+            ImGui::Text("%s, column %d, floor %d", FaceName(m_selected.face, !building->tiers.empty()).c_str(), m_selected.column,
+                m_selected.floor);
             if (selectedQuad)
                 ImGui::TextDisabled("%s: %s", selectedQuad->role.c_str(),
                     selectedQuad->removed ? "removed" : Stem(selectedQuad->mesh).c_str());
@@ -390,7 +396,7 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
     if (hovered >= 0)
     {
         const auto& quad = quads[size_t(hovered)];
-        const std::string text = std::string(FaceName(quad.face)) + " " + std::to_string(quad.column) + ", floor " +
+        const std::string text = FaceName(quad.face, building && !building->tiers.empty()) + " " + std::to_string(quad.column) + ", floor " +
             std::to_string(quad.floor) + ": " + (quad.removed ? "removed" : Stem(quad.mesh));
         draw->AddText({mouse.x + 14.f, mouse.y + 10.f}, IM_COL32(255, 255, 255, 230), text.c_str());
     }

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <set>
 #include <string>
@@ -346,6 +347,273 @@ void TestComponentRoundTrip()
     const auto json = building->Serialize();
     Require(!json.Has("choices") && !json.Has("overrides") && !json.Has("extra") && !json.Has("bayOverlays"));
 }
+
+// --- outline buildings (todo.md "Buildings: pieces, outlines and hollow shells" step 2) ---
+
+using Ring = std::vector<glm::vec2>;
+
+float Cross2(glm::vec2 a, glm::vec2 b) { return a.x * b.y - a.y * b.x; }
+
+float Area(const Ring& ring)
+{
+    float area = 0.f;
+    for (size_t i = 0; i < ring.size(); ++i) area += Cross2(ring[i], ring[(i + 1) % ring.size()]);
+    return area * .5f;
+}
+
+glm::vec2 Ground(const glm::vec4& v) { return {v.x, v.z}; }
+
+// A sheared piece's unit coordinates (x, z) of a ground point.
+glm::vec2 Local(const BuildingModulePlacement& placement, glm::vec2 point)
+{
+    const glm::mat4 m = placement.Matrix();
+    const glm::vec2 x = Ground(m[0]), z = Ground(m[2]), origin = Ground(m[3]);
+    const float det = Cross2(x, z);
+    const glm::vec2 p = point - origin;
+    return {Cross2(p, z) / det, Cross2(x, p) / det};
+}
+
+bool InUnit(glm::vec2 local, float zLow, float zHigh)
+{
+    const float e = 1e-3f;
+    return local.x >= -e && local.x <= 1.f + e && local.y >= zLow - e && local.y <= zHigh + e;
+}
+
+struct Shape { const char* name; Ring outline; std::vector<int> edges; std::vector<Ring> courts; };
+
+// Every edge's wall covers it exactly on the ground floor (bays and plain wall, no gaps or
+// overlaps); a pier on every outward corner and a crown cap where a street edge meets it; a
+// filler on every inward corner holding both walls' inside ends; the roof's area the outline's.
+void CheckOutline(const BuildingKitDefinition& kit, const Shape& shape)
+{
+    BuildingAssemblySpec spec;
+    spec.floors = 4;
+    spec.seed = 3;
+    spec.tiers.push_back({0, shape.outline, shape.edges, shape.courts});
+    const auto placements = AssembleBuilding(kit, spec);
+    Require(!placements.empty());
+    std::vector<int> kinds = shape.edges;
+    std::vector<Ring> rings{CleanBuildingOutline(shape.outline, &kinds)};
+    std::vector<std::vector<int>> ringKinds{kinds};
+    for (const auto& court : shape.courts)
+    {
+        std::vector<int> courtKinds;
+        rings.push_back(CleanBuildingOutline(court, &courtKinds, true));
+        ringKinds.push_back(std::vector<int>(courtKinds.size(), EdgeRear));
+    }
+    const float W = kit.bay, t = kit.pieces.wall, d = kit.pieces.crownDepth;
+    int face = 0, convex = 0, concave = 0, streetCaps = 0;
+    for (size_t r = 0; r < rings.size(); ++r)
+    {
+        const Ring& ring = rings[r];
+        const size_t n = ring.size();
+        Require(r == 0 ? Area(ring) < 0.f : Area(ring) > 0.f);
+        for (size_t i = 0; i < n; ++i, ++face)
+        {
+            const glm::vec2 a = ring[i], b = ring[(i + 1) % n];
+            const float length = glm::length(b - a);
+            const glm::vec2 dir = (b - a) / length;
+            std::vector<std::pair<float, float>> spans;
+            for (const auto& placement : placements)
+            {
+                if (placement.overlay || placement.face != face || placement.hasMatrix || placement.position.y > 1e-3f)
+                    continue;
+                const float along = glm::dot(glm::vec2(placement.position.x, placement.position.z) - a, dir);
+                spans.emplace_back(along, along + (placement.size.x > 0.f ? placement.size.x : placement.scale.x * W));
+                Require(Near(std::cos(placement.yaw), dir.x, 1e-3f) && Near(-std::sin(placement.yaw), dir.y, 1e-3f));
+            }
+            std::sort(spans.begin(), spans.end());
+            float reached = 0.f;
+            for (const auto& [from, to] : spans)
+            {
+                if (!Near(from, reached, 2e-3f))
+                    std::cerr << "  " << shape.name << " edge " << face << ": " << from << " after " << reached << '\n';
+                Require(Near(from, reached, 2e-3f));
+                reached = to;
+            }
+            if (!Near(reached, length, 2e-3f))
+                std::cerr << "  " << shape.name << " edge " << face << ": covered to " << reached << " of " << length << '\n';
+            Require(Near(reached, length, 2e-3f));
+            const int kind = ringKinds[r][i];
+            const bool windows = std::any_of(placements.begin(), placements.end(), [&](const auto& placement) {
+                return placement.face == face && placement.size.x > 0.f;
+            });
+            Require(windows == (kit.IsTower() || (kind != EdgeParty && length >= .85f * W)));
+        }
+        for (size_t i = 0; i < n; ++i)
+        {
+            const glm::vec2 v = ring[i];
+            const glm::vec2 d1 = glm::normalize(v - ring[(i + n - 1) % n]), d2 = glm::normalize(ring[(i + 1) % n] - v);
+            const glm::vec2 n1(-d1.y, d1.x), n2(-d2.y, d2.x);
+            const float s = glm::dot(d1, n2);
+            const auto at = [&](const std::string& role) {
+                return std::find_if(placements.begin(), placements.end(), [&](const auto& placement) {
+                    const glm::vec2 origin = placement.hasMatrix ? Ground(placement.Matrix()[3])
+                        : glm::vec2(placement.position.x, placement.position.z);
+                    return placement.role == role && glm::length(origin - v) < 1e-3f;
+                });
+            };
+            if (s > .17f)
+            {
+                ++convex;
+                Require(at("corner.outer") != placements.end());
+                const bool street = r == 0 && (ringKinds[r][i] == EdgeStreet || ringKinds[r][(i + n - 1) % n] == EdgeStreet);
+                const auto cap = std::find_if(placements.begin(), placements.end(), [&](const auto& placement) {
+                    // The cap's far corner (unit 1, 1) is where the two cornices' fronts meet, off the corner.
+                    if (placement.role != "crown.corner") return false;
+                    const glm::mat4 m = placement.Matrix();
+                    const glm::vec2 meet = Ground(m[3]) + Ground(m[0]) + Ground(m[2]);
+                    return glm::length(meet - v) < 3.f * d / std::max(.2f, s) + 1e-3f &&
+                        glm::length(Ground(m[3]) - v) < 3.f * d / std::max(.2f, s) + 1e-3f &&
+                        Near(glm::dot(meet - v, n1), d, 1e-3f) && Near(glm::dot(meet - v, n2), d, 1e-3f);
+                });
+                Require((cap != placements.end()) == ((kit.IsTower() || street) && s > .2f));
+                if (cap != placements.end())
+                {
+                    ++streetCaps;
+                    Require(glm::determinant(cap->Matrix()) > 0.f);
+                    // The wedge between the cornices (the corner, both cornices' outer ends, where
+                    // their fronts meet) lies on the cap, which ends at the fronts' meeting point.
+                    const glm::vec2 tip = v + d * glm::vec2(n2.y - n1.y, n1.x - n2.x) / Cross2(n1, n2);
+                    Require(Near(glm::dot(tip - v, n1), d, 1e-3f) && Near(glm::dot(tip - v, n2), d, 1e-3f));
+                    for (const glm::vec2 point : {v, v + d * n1, v + d * n2})
+                        Require(InUnit(Local(*cap, point), 0.f, 1.f));
+                    const glm::vec2 end = Local(*cap, tip);
+                    Require(Near(end.x, 1.f, 1e-3f) && Near(end.y, 1.f, 1e-3f));
+                }
+            }
+            else if (s < -.17f)
+            {
+                ++concave;
+                const auto filler = at("corner.inner");
+                Require(filler != placements.end());
+                if (filler == placements.end()) continue;
+                Require(glm::determinant(filler->Matrix()) > 0.f);
+                // The two walls' inside ends at the corner lie on the filler (no gap behind the corner).
+                Require(InUnit(Local(*filler, v - t * n1), -1.f, 0.f));
+                Require(InUnit(Local(*filler, v - t * n2), -1.f, 0.f));
+                Require(InUnit(Local(*filler, v), -1.f, 0.f));
+            }
+        }
+    }
+    Require(Count(placements, "corner.outer") == size_t(convex));
+    Require(Count(placements, "corner.inner") == size_t(concave));
+    Require(Count(placements, "crown.corner") == size_t(streetCaps));
+    // The roof: triangles turned one way, covering the outline less its courts.
+    float roof = 0.f;
+    for (const auto& placement : placements)
+        if (placement.role == "prop.roof_tri")
+        {
+            Require(glm::determinant(placement.Matrix()) > 0.f);
+            roof += std::abs(Cross2(Ground(placement.Matrix()[0]), Ground(placement.Matrix()[2]))) * .5f;
+        }
+    float expected = -Area(rings[0]);
+    for (size_t r = 1; r < rings.size(); ++r) expected -= Area(rings[r]);
+    if (!Near(roof, expected, 1e-2f)) std::cerr << "  " << shape.name << " roof " << roof << " of " << expected << '\n';
+    Require(Near(roof, expected, 1e-2f));
+}
+
+void TestOutlines()
+{
+    const auto tenement = LoadBuildingKit("Assets/Buildings/Kits/BrickTenement/kit.json");
+    const auto tower = LoadBuildingKit("Assets/Buildings/Kits/GlassTowerModernist/kit.json");
+    Require(tenement && tower);
+    if (!tenement || !tower) return;
+    Require(Near(tenement->pieces.wall, .35f) && Near(tenement->pieces.crownDepth, .55f));
+    Require(!tenement->Prop("roof_tri").empty());
+    const std::vector<Shape> shapes{
+        {"rectangle", {{0, 0}, {7.6f, 0}, {7.6f, -22}, {0, -22}}, {EdgeStreet, EdgeParty, EdgeRear, EdgeParty}, {}},
+        {"L", {{0, 0}, {12, 0}, {12, -6}, {6, -6}, {6, -14}, {0, -14}}, {EdgeStreet, EdgeStreet}, {}},
+        {"U", {{0, 0}, {18, 0}, {18, -16}, {12, -16}, {12, -6}, {6, -6}, {6, -16}, {0, -16}}, {}, {}},
+        {"wedge", {{0, 0}, {20, 0}, {0, -30}}, {EdgeStreet, EdgeStreet, EdgeStreet}, {}},
+        {"angled", {{0, 0}, {14, 0}, {20, -6}, {20, -15}, {8, -9}, {0, -15}}, {EdgeStreet, EdgeStreet, EdgeRear}, {}},
+        {"courtyard", {{0, 0}, {24, 0}, {24, -24}, {0, -24}}, {EdgeStreet, EdgeStreet, EdgeParty, EdgeStreet},
+            {{{8, -8}, {16, -8}, {16, -16}, {8, -16}}}},
+        // Given the other way round (and with a repeated and a straight-through point): turned, edge 0 kept.
+        {"turned", {{0, 0}, {0, -14}, {6, -14}, {6, -6}, {6, -6}, {9, -6}, {12, -6}, {12, 0}},
+            {EdgeStreet, EdgeRear, EdgeRear, EdgeRear, EdgeRear, EdgeRear, EdgeRear, EdgeRear}, {}},
+    };
+    for (const auto& shape : shapes)
+    {
+        CheckOutline(*tenement, shape);
+        CheckOutline(*tower, shape);
+    }
+    // Cleaning: the turned L walks edge 0 the other way, the repeated and straight points gone.
+    {
+        std::vector<int> kinds{EdgeStreet, EdgeRear, EdgeRear, EdgeRear, EdgeRear, EdgeRear, EdgeRear, EdgeRear};
+        const auto ring = CleanBuildingOutline(shapes.back().outline, &kinds);
+        Require(ring.size() == 6 && kinds.size() == 6);
+        Require(Near(glm::length(ring[0] - glm::vec2(0, -14)), 0.f) && Near(glm::length(ring[1] - glm::vec2(0, 0)), 0.f));
+        Require(kinds[0] == EdgeStreet && std::count(kinds.begin(), kinds.end(), EdgeStreet) == 1);
+        Require(Area(ring) < 0.f);
+    }
+    // The front: the entrance on edge 0, shops or windows on the other street edges; faces by edge.
+    {
+        BuildingAssemblySpec spec;
+        spec.floors = 5;
+        spec.tiers.push_back({0, {{0, 0}, {12, 0}, {12, -6}, {6, -6}, {6, -14}, {0, -14}}, {EdgeStreet, EdgeStreet}, {}});
+        const auto placements = AssembleBuilding(*tenement, spec);
+        Require(Count(placements, "ground.entrance") == 1);
+        for (const auto& placement : placements)
+            if (placement.role == "ground.entrance") Require(placement.face == 0 && placement.floor == 0);
+        Require(Bay(placements, 1, 0, 0) && Bay(placements, 1, 0, 0)->role == tenement->groundDefault);
+        Require(Bay(placements, 2, 0, 0) && Bay(placements, 2, 0, 0)->role == "floor.window");
+        Require(Bay(placements, 0, 0, 5) && Bay(placements, 0, 0, 5)->role == "crown.cornice");
+        Require(!Bay(placements, 2, 0, 5));   // rear: a plain parapet, no cornice
+        // Bay overrides and overlays address outline bays as rectangle ones.
+        spec.overrides.push_back({1, 0, 2, ""});
+        spec.bayOverlays.push_back({1, 1, 0, "Awning"});
+        const auto edited = AssembleBuilding(*tenement, spec);
+        Require(Bay(placements, 1, 0, 2) && !Bay(edited, 1, 0, 2));
+        Require(Count(edited, "overlay.Awning") == (tenement->overlayChoices.count("Awning") ? 1u : 0u));
+    }
+    // Tiers: a tower set back above a podium; the upper tier's faces are numbered from 100,
+    // its walls start at its first floor.
+    {
+        BuildingAssemblySpec spec;
+        spec.floors = 30;
+        spec.tiers.push_back({0, {{0, 0}, {40, 0}, {40, -30}, {0, -30}}, {}, {}});
+        spec.tiers.push_back({8, {{5, -5}, {35, -5}, {35, -25}, {20, -25}, {20, -15}, {5, -15}}, {}, {}});
+        const auto placements = AssembleBuilding(*tower, spec);
+        const float level8 = tower->ground + 7 * tower->floor;
+        Require(Bay(placements, 0, 0, 0) && Bay(placements, 0, 0, 8) && Bay(placements, 0, 0, 8)->role == "crown.parapet");
+        Require(Bay(placements, 100, 0, 8) && Near(Bay(placements, 100, 0, 8)->position.y, level8));
+        Require(Bay(placements, 100, 0, 30) && Bay(placements, 100, 0, 30)->role == "crown.screen");
+        Require(!Bay(placements, 0, 0, 9) && !Bay(placements, 100, 0, 7));
+        bool parapet = false;
+        for (const auto& placement : placements) parapet |= placement.role == "crown.parapet" && placement.face < 100;
+        Require(parapet);
+        Require(Count(placements, "corner.inner") == 1);   // the upper tier's L
+        Require(Count(placements, "prop.rooftop_plant") == 1);
+    }
+}
+
+void TestOutlineRoundTrip()
+{
+    Engine::Scene::Scene scene;
+    auto* object = scene.AddObject("Outline building");
+    auto* building = object->AddComponent<BuildingAssembly>();
+    building->floors = 6;
+    building->tiers.push_back({0, {{0, 0}, {24, 0}, {24, -24}, {0, -24}}, {EdgeStreet, EdgeParty, EdgeRear, EdgeStreet},
+        {{{8, -8}, {16, -8}, {16, -16}, {8, -16}}}});
+    building->tiers.push_back({4, {{2, -2}, {22, -2}, {22, -6}, {2, -6}}, {}, {}});
+    const auto before = building->Assemble();
+    Require(!before.empty());
+    const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
+    if (std::getenv("PRINT_OUTLINE_XML")) std::cout << saved << std::endl;
+    Engine::Scene::Scene loaded;
+    Require(Engine::Serialization::SceneSerializer::LoadFromString(loaded, saved));
+    BuildingAssembly* copy = nullptr;
+    for (auto* candidate : loaded.GetComponents<BuildingAssembly>()) copy = candidate;
+    Require(copy && copy->tiers.size() == 2);
+    if (!copy || copy->tiers.size() != 2) return;
+    Require(copy->tiers[0].outline.size() == 4 && copy->tiers[0].courts.size() == 1 &&
+        copy->tiers[0].edges == building->tiers[0].edges && copy->tiers[1].fromFloor == 4);
+    const auto after = copy->Assemble();
+    Require(after.size() == before.size());
+    for (size_t i = 0; i < std::min(after.size(), before.size()); ++i)
+        Require(after[i].mesh == before[i].mesh && after[i].Matrix() == before[i].Matrix());
+}
 }
 
 int main()
@@ -354,6 +622,8 @@ int main()
     TestTenement();
     TestTower();
     TestComponentRoundTrip();
+    TestOutlines();
+    TestOutlineRoundTrip();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

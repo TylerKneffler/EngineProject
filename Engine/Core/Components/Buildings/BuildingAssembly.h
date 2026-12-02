@@ -44,6 +44,9 @@ public:
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;
     std::vector<BuildingAssemblySpec::BayOverlay> bayOverlays;
+    // An outline building's tiers (BuildingTier; building frame). Empty: the
+    // rectangle (width, depth).
+    std::vector<BuildingTier> tiers;
 
     BuildingAssemblySpec Spec() const;
     std::shared_ptr<const BuildingKitDefinition> Kit() const;

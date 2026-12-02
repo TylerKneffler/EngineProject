@@ -788,10 +788,30 @@ outside), and the distance rings (stage 5) drop to outside faces, then merged sh
   window openings inside, the inward corner closed). Left for later: the acute nose (wedges under ~60
   degrees), plaster on the inside half of reveals, the towers' curtain walls have no inside face (their
   glass is the wall: double-sided clear glass with the interior option, step 3).
-- [ ] 2. Outline assembler in C++: BuildingAssembly takes an outline (points, building frame) instead of
-  width and depth (a rectangle is converted on load: old scenes keep working); edges, corners, bays and
-  plain wall per the rules; generated roof slab and parapet; tiers. Tests: every edge covered, corners
-  closed inside and out, no gaps or overlaps at any angle (L, U, wedge, courtyard).
+- [x] 2. Outline assembler in C++ (2026-12-02): `BuildingAssemblySpec::tiers` / `BuildingAssembly::tiers`
+  (`BuildingTier`: from floor, outline in the building frame, edge kinds street/rear/party, courts as
+  holes; saved as "tiers"). With tiers the assembler walks every edge (`AssembleOutline`): whole bays
+  stretched (masonry 0.85-1.15, the rest plain wall at both ends; towers' curtain blocks stretched), street
+  edges the full kit (the entrance on tier 0's edge 0, the kit's ground bays, cornice), rear edges windows
+  and a plain parapet, party walls blind; outward corners a pier and (street or tower) a crown cap,
+  inward corners the filler, both sheared onto the corner's angle (`BuildingModulePlacement::hasMatrix`);
+  the crown cap is the parallelogram from where the two crowns' fronts meet, holding the open kite at any
+  angle; roofs are a unit triangle piece (`roof_tri`, roof on top, the top floor's ceiling under it)
+  mapped onto the outline's triangles (`TriangulateBuildingOutline`: ear clipping, courts bridged in);
+  roof props at random points of the roof; tiers stack (a tier's walls start at its first floor; lower
+  tiers' crowns: cornice or the towers' parapet). `CleanBuildingOutline` drops repeated and straight-
+  through points and turns an outline given the other way (edge 0 kept). Faces are tier x 100 + edge
+  (`BuildingTierFaces`), so bay overrides, overlays and the building tool (B: "Edge n") work on outlines.
+  Without tiers a building is the rectangle as before (not converted: the rectangle path keeps its
+  tested Python-matching layout; unifying waits for step 7). Tests (BuildingAssemblyTests, tenement and
+  tower kit): rectangle, L, U, wedge, angled, courtyard, a reversed outline with repeated and straight
+  points: every edge covered exactly on the ground floor, piers and caps on outward corners with the caps
+  holding the cornice gap, fillers on inward corners holding both walls' inside ends, matrices not
+  mirrored, roof area = outline less courts; front, overrides and overlays by edge; a setback tower with
+  an L upper tier; tiers through save and load. Road test "Outline street" (L, U, wedge, courtyard,
+  setback tower; views "Outline street", "... south", "... L inside", "... courtyard", "... wedge tip",
+  "... U", "... tower") replaces step 1's hand-placed L. Left: the acute nose (a wedge tip's ground
+  plinth pokes past the corner), jog simplification (step 4, Python side).
 - [ ] 3. Interior options "Floors" and "Floors + core": slabs and ceilings from the inset outline, the core
   module, clear glass swapped in, colliders.
 - [ ] 4. city_assembly.py passes the simplified real outlines (no 80 % rule: only tiny or degenerate lots

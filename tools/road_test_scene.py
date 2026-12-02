@@ -155,8 +155,13 @@ VIEWS = [
     ("City street", (-347, 1.7, -420), (-342, 0.5, -200)),
     ("City aerial", (-300, 30, -250), (-370, 0, -165)),
     ("City buildings aerial", (-200, 220, -560), (-390, 20, -230)),
-    ("Piece test outside", (586, 12, -466), (564, 6, -446)),
-    ("Piece test inside", (561.5, 2.2, -452.5), (567, 2.5, -445)),
+    ("Outline street", (630, 28, -428), (585, 5, -455)),
+    ("Outline street south", (636, 22, -500), (585, 8, -455)),
+    ("Outline L inside", (543, 2.2, -451), (548, 2.5, -443)),
+    ("Outline courtyard", (616, 30, -446), (616, 4, -456)),
+    ("Outline wedge tip", (566, 4, -475), (579, 8, -463)),
+    ("Outline U", (565, 30, -470), (565, 6, -446)),
+    ("Outline tower", (636, 45, -512), (576, 40, -493)),
     ("Kit row street", (447, 1.7, -389), (458, 7, -371)),
     ("Kit row aerial", (470, 30, -430), (472, 6, -365)),
     ("Kit row south", (468, 1.7, -372), (448, 7, -389)),
@@ -341,70 +346,56 @@ def mesh_item(name, mesh, material, position, yaw, scale):
     return item
 
 
-# Piece test (todo.md "Buildings: pieces, outlines and hollow shells", step 1): an
-# L-shaped tenement placed by hand from the kit's pieces as step 2's assembler will
-# place them, to check the corners close (outward: walls meet, a quoin pier and a
-# cornice cap dress them; inward: the filler closes the gap behind the walls) and
-# the shell is hollow. Outline in metres from PIECE_AT (x east, z north), walked
-# so that each edge's outward normal is (-dz, dx); one inward corner at (6, -6).
-PIECE_AT = (560.0, -440.0)
-PIECE_OUTLINE = [(0, 0), (12, 0), (12, -6), (6, -6), (6, -14), (0, -14)]
-PIECE_FLOORS = 4
+# Outline buildings (todo.md "Buildings: pieces, outlines and hollow shells", step 2):
+# BuildingAssembly objects given outlines (tiers) instead of width and depth, the
+# engine assembling walls, corners, crowns and roofs on any flat-faced outline.
+# South of the Assembled row, fronts facing north. Outlines in the building frame
+# (x along the front, the building toward -z), walked so each edge's outward
+# normal is (-dz, dx); edge kinds: S street, R rear, P party.
+S, R, P = 0, 1, 2
+OUTLINE_STREET = [
+    # name, kit folder, front's west end (x, z), floors, seed, tiers: (from floor, outline, edges, courts)
+    ("L tenement", "BrickTenement", (540.0, -440.0), 4, 21,
+     [(0, [(0, 0), (12, 0), (12, -6), (6, -6), (6, -14), (0, -14)], [S, S, R, R, R, S], [])]),
+    ("U brownstone", "Brownstone", (556.0, -440.0), 4, 22,
+     [(0, [(0, 0), (18, 0), (18, -16), (12, -16), (12, -6), (6, -6), (6, -16), (0, -16)], [S], [])]),
+    ("Wedge loft", "CastIronLoft", (578.0, -440.0), 6, 23,
+     [(0, [(0, 0), (20, 0), (0, -30)], [S, S, S], [])]),
+    ("Courtyard tenement", "BrickTenement", (604.0, -440.0), 6, 24,
+     [(0, [(0, 0), (24, 0), (24, -24), (0, -24)], [S, P, R, S], [[(8, -8), (16, -8), (16, -16), (8, -16)]])]),
+    ("Setback tower", "GlassTowerModernist", (556.0, -478.0), 30, 25,
+     [(0, [(0, 0), (40, 0), (40, -30), (0, -30)], [S], []),
+      (8, [(5, -5), (35, -5), (35, -25), (20, -25), (20, -15), (5, -15)], [], [])]),
+]
 
 
-def piece_test_items():
-    kit = json.loads((ASSETS / "Buildings" / "Kits" / "BrickTenement" / "kit.json").read_text(encoding="utf-8"))
-    W, G, F, C = kit["bay"], kit["ground"], kit["floor"], kit["crown"]
-    mods, pieces = kit["modules"], kit["pieces"]
-    material, glass_material = kit["material"], kit.get("glassMaterial", "")
-    group = ET.Element("item", name="Piece test (L tenement)", enabled="true")
-    ox, oz = PIECE_AT
-    y0 = float(ground(ox, oz))
-    group.append(transform((ox, y0, oz)))
+def outline_street_items():
+    group = ET.Element("item", name="Outline street", enabled="true")
+    group.append(transform((0, 0, 0)))
     ET.SubElement(group, "components")
     children = ET.SubElement(group, "children")
-    count = [0]
 
-    def place(mesh, position, yaw, scale):
-        count[0] += 1
-        item = mesh_item(f"piece {count[0]}", mesh, material, position, yaw, scale)
-        if mesh in kit.get("glassParts", {}):
-            item.find("children").append(mesh_item("glass", kit["glassParts"][mesh], glass_material, (0, 0, 0), 0.0,
-                                                   (1, 1, 1)))
-        children.append(item)
-    height = G + (PIECE_FLOORS - 1) * F
-    n = len(PIECE_OUTLINE)
-    normals = []
-    for i in range(n):
-        (px, pz), (qx, qz) = PIECE_OUTLINE[i], PIECE_OUTLINE[(i + 1) % n]
-        length = math.hypot(qx - px, qz - pz)
-        dx, dz = (qx - px) / length, (qz - pz) / length
-        normals.append((-dz, dx))
-        yaw = math.atan2(-dz, dx)
-        bays = max(1, round(length / W))
-        sx = length / (bays * W)
-        for b in range(bays):
-            x, z = px + dx * b * W * sx, pz + dz * b * W * sx
-            place(mods["ground.window"], (x, 0.0, z), yaw, (sx, 1, 1))
-            for f in range(1, PIECE_FLOORS):
-                place(mods["floor.window"], (x, G + (f - 1) * F, z), yaw, (sx, 1, 1))
-            place(mods["crown.cornice"], (x, height, z), yaw, (sx, 1, 1))
-    for i in range(n):
-        vx, vz = PIECE_OUTLINE[i]
-        n1, n2 = normals[i - 1], normals[i]          # the incoming and outgoing edges' outward normals
-        convex = n1[0] * n2[1] - n1[1] * n2[0] < 0    # turning right (clockwise in x, z): an outward corner
-        if convex:
-            place(mods["corner.outer"], (vx, 0.0, vz), 0.0, (1, height + C, 1))
-            # The cap: x out along the outgoing edge's normal, z along the incoming one's.
-            yaw = math.atan2(-n2[1], n2[0])
-            place(mods["crown.corner"], (vx, height, vz), yaw, (pieces["crownDepth"], 1, pieces["crownDepth"]))
-        else:
-            # The filler: x along the outgoing edge's inward normal, z (-1..0) along the incoming one's outward.
-            yaw = math.atan2(n2[1], -n2[0])
-            place(mods["corner.inner"], (vx, 0.0, vz), yaw, (pieces["wall"], height, pieces["wall"]))
-    # Roof: a slab over each arm of the L.
-    for (x0, z0), (w, d) in (((0, 0), (12, 6)), ((0, -6), (6, 8))):
-        place(kit["props"]["roof_slab"], (x0, height + C * 0.6 - 0.3, z0), 0.0, (w, 0.3, d))
+    def numbers(parent, tag, values):
+        element = ET.SubElement(parent, tag, _arrayEncoding="spaceSeparatedNumbers")
+        element.text = " ".join(f"{v:g}" for v in values)
+    for name, folder, (x, z), floors, seed, tiers in OUTLINE_STREET:
+        item = ET.SubElement(children, "item", name=name, enabled="true")
+        item.append(transform((x, float(ground(x, z)), z)))
+        comps = ET.SubElement(item, "components")
+        component = ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
+            "BuildingAssembly.kit": f"Assets/Buildings/Kits/{folder}/kit.json",
+            "BuildingAssembly.floors": str(floors), "BuildingAssembly.seed": str(seed)})
+        laid = ET.SubElement(component, "BuildingAssembly.tiers")
+        for start, outline, edges, courts in tiers:
+            tier = ET.SubElement(laid, "item", {"from": str(start)})
+            numbers(tier, "outline", [c for point in outline for c in point])
+            if edges:
+                numbers(tier, "edges", edges)
+            if courts:
+                holder = ET.SubElement(tier, "courts")
+                for court in courts:
+                    numbers(ET.SubElement(holder, "item"), "outline", [c for point in court for c in point])
+        ET.SubElement(item, "children")
     return group
 
 
@@ -637,7 +628,7 @@ def main():
     objects.append(kit_row_items(force="--force-buildings" in sys.argv))
     objects.append(assembled_row_items())
     objects.append(city_building_items())
-    objects.append(piece_test_items())
+    objects.append(outline_street_items())
     views = ET.SubElement(objects, "item", name="Views", enabled="true")
     views.append(transform((0, 0, 0)))
     ET.SubElement(views, "components")

@@ -118,6 +118,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.choices = choices;
     spec.overrides = overrides;
     spec.bayOverlays = bayOverlays;
+    spec.tiers = tiers;
     return spec;
 }
 
@@ -218,6 +219,20 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
         MixValue(hash, entry.column);
         MixValue(hash, entry.floor);
         MixText(hash, entry.name);
+    }
+    for (const auto& tier : tiers)
+    {
+        MixValue(hash, tier.fromFloor);
+        MixValue(hash, tier.outline.size());
+        for (const auto& point : tier.outline) MixValue(hash, point);
+        MixValue(hash, tier.edges.size());
+        for (int kind : tier.edges) MixValue(hash, kind);
+        MixValue(hash, tier.courts.size());
+        for (const auto& court : tier.courts)
+        {
+            MixValue(hash, court.size());
+            for (const auto& point : court) MixValue(hash, point);
+        }
     }
     if (shared && Owner)
     {
@@ -369,6 +384,35 @@ JsonValue BuildingAssembly::Serialize() const
                 .Set("name", JsonValue(entry.name)));
         out.Set("bayOverlays", std::move(list));
     }
+    if (!tiers.empty())
+    {
+        // Points as flat x, z lists (cm-exact numbers as written).
+        const auto points = [](const std::vector<glm::vec2>& ring) {
+            JsonValue list = JsonValue::MakeArray(ring.size() * 2);
+            for (const auto& point : ring) list.Push(JsonValue(point.x)).Push(JsonValue(point.y));
+            return list;
+        };
+        JsonValue list = JsonValue::MakeArray(tiers.size());
+        for (const auto& tier : tiers)
+        {
+            JsonValue entry = JsonValue::MakeObject();
+            entry.Set("from", JsonValue(tier.fromFloor)).Set("outline", points(tier.outline));
+            if (!tier.edges.empty())
+            {
+                JsonValue kinds = JsonValue::MakeArray(tier.edges.size());
+                for (int kind : tier.edges) kinds.Push(JsonValue(kind));
+                entry.Set("edges", std::move(kinds));
+            }
+            if (!tier.courts.empty())
+            {
+                JsonValue courts = JsonValue::MakeArray(tier.courts.size());
+                for (const auto& court : tier.courts) courts.Push(JsonValue::MakeObject().Set("outline", points(court)));
+                entry.Set("courts", std::move(courts));
+            }
+            list.Push(std::move(entry));
+        }
+        out.Set("tiers", std::move(list));
+    }
     return out;
 }
 
@@ -405,6 +449,26 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
                 entry["column"].IsNumber() ? entry["column"].AsInt() : 0,
                 entry["floor"].IsNumber() ? entry["floor"].AsInt() : 0, name});
     }
+    tiers.clear();
+    const auto points = [](const JsonValue& list) {
+        std::vector<glm::vec2> ring;
+        for (size_t k = 0; k + 1 < list.ArraySize(); k += 2)
+            ring.emplace_back(list.ArrayAt(k).AsFloat(), list.ArrayAt(k + 1).AsFloat());
+        return ring;
+    };
+    const auto& tierList = value["tiers"];
+    for (size_t i = 0; i < tierList.ArraySize(); ++i)
+    {
+        const auto& entry = tierList.ArrayAt(i);
+        BuildingTier tier;
+        tier.fromFloor = entry["from"].IsNumber() ? entry["from"].AsInt() : 0;
+        tier.outline = points(entry["outline"]);
+        for (size_t k = 0; k < entry["edges"].ArraySize(); ++k)
+            tier.edges.push_back(entry["edges"].ArrayAt(k).IsNumber() ? entry["edges"].ArrayAt(k).AsInt() : EdgeRear);
+        for (size_t k = 0; k < entry["courts"].ArraySize(); ++k)
+            tier.courts.push_back(points(entry["courts"].ArrayAt(k)["outline"]));
+        if (tier.outline.size() >= 3) tiers.push_back(std::move(tier));
+    }
     m_built = 0;
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
 }
@@ -435,6 +499,23 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.Tooltip(kitAsset.c_str());
     }
     changed |= Component::DrawProperties(ui);
+    if (!tiers.empty())
+    {
+        // An outline building: width and depth are not used.
+        std::string text;
+        for (size_t i = 0; i < tiers.size(); ++i)
+            text += (i ? ", " : "") + std::to_string(tiers[i].outline.size()) + " points from floor " +
+                std::to_string(tiers[i].fromFloor) +
+                (tiers[i].courts.empty() ? "" : " (" + std::to_string(tiers[i].courts.size()) + " courts)");
+        ui.ValueLabel("Outline", text.c_str());
+        ui.Tooltip("Tiers of an outline building (faces: tier x 100 + edge). Width and depth are not used.");
+        if (ui.Button("Use width and depth"))
+        {
+            tiers.clear();
+            changed = true;
+        }
+        ui.Tooltip("Drop the outline: the building becomes the rectangle of width and depth.");
+    }
     const auto kit = Kit();
     if (!kit)
     {

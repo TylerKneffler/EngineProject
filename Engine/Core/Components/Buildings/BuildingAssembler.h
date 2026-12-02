@@ -45,6 +45,10 @@ struct BuildingKitDefinition
     std::vector<float> lodDistances;
     std::map<std::string, std::string> glassParts;             // mesh -> its glass mesh
     std::string material, glassMaterial;
+    // Corner and crown piece sizes (kit.json "pieces"): the wall's thickness (its
+    // inside face behind the facade), how far the cornice projects, the corner
+    // pier's half-width.
+    struct Pieces { float wall = .3f, crownDepth = .5f, pierHalf = .25f; } pieces;
 
     bool IsTower() const { return blockBays > 0; }
     // The role's module, "" when the kit has none.
@@ -59,6 +63,31 @@ struct BuildingKitDefinition
 // cannot be read.
 std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& path,
     std::string* error = nullptr, bool reload = false);
+
+// What an outline's edge is: a street facade (the kit's full facade: ground
+// pieces, the entrance on edge 0, cornice), a rear or courtyard wall (windows,
+// a plain parapet) or a party wall (blind, built against a neighbour).
+enum BuildingEdgeKind : int { EdgeStreet = 0, EdgeRear = 1, EdgeParty = 2 };
+
+// One tier of an outline building: an outline in the building frame (x, z),
+// from a floor up to the next tier's (the last to the building's floors).
+// Edge i runs outline[i] -> outline[i + 1]; the outline goes round so the
+// building is on the right of each edge walked from above with +z toward you
+// (the front edge (0, 0) -> (width, 0), the building back toward -z): its
+// outward normal is (-dz, dx). Turned round when given the other way (edge 0
+// stays the front). Courts are holes (light wells, courtyards): their walls
+// face into them, rear walls.
+struct BuildingTier
+{
+    int fromFloor = 0;
+    std::vector<glm::vec2> outline;
+    std::vector<int> edges;   // BuildingEdgeKind per edge (missing: edge 0 street, the rest rear)
+    std::vector<std::vector<glm::vec2>> courts;
+};
+
+// Faces of an outline building: tier * BuildingTierFaces + edge (the outline's
+// edges, then its courts' edges in order).
+constexpr int BuildingTierFaces = 100;
 
 // What a building is made of, besides its kit.
 struct BuildingAssemblySpec
@@ -77,6 +106,10 @@ struct BuildingAssemblySpec
     int sideWindows = 0;
     // Option per role (index into the kit's options; -1: picked by seed).
     std::map<std::string, int> choices;
+    // An outline building (todo.md "Buildings: pieces, outlines and hollow
+    // shells"): tiers from the ground up, each its own walls, corners and roof.
+    // Empty: the rectangle (width, depth, podium and setback above).
+    std::vector<BuildingTier> tiers;
 
     // A bay's own module: the bay is a face, a column along it and the floor its
     // module starts on (BuildingModulePlacement). An empty module removes the bay.
@@ -116,6 +149,10 @@ struct BuildingModulePlacement
     glm::vec2 size{0.f};
     bool overlay = false;      // laid over a bay (fire escape, scaffolding)
     bool overridden = false;   // its mesh comes from a BayOverride
+    // Sheared pieces (corner fillers, crown caps, roof triangles) carry their
+    // whole matrix: an affine map onto a parallelogram or triangle at any angle.
+    bool hasMatrix = false;
+    glm::mat4 matrix{1.f};
 
     glm::mat4 Matrix() const;
 };
@@ -127,6 +164,16 @@ struct BuildingModulePlacement
 // extra, then the bay overrides.
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& spec);
+
+// The outline as the assembler walks it: closing and repeated points dropped,
+// straight-through points merged (their edges' kinds: the street's wins), turned
+// to the building's direction (hole: the other way). `edges` follows the points.
+std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& outline, std::vector<int>* edges,
+    bool hole = false);
+// Triangles (three points each, turned as the outline) covering an outline
+// less its courts: roofs and floor slabs.
+std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& outline,
+    const std::vector<std::vector<glm::vec2>>& courts = {});
 
 // The option a role shows (spec choice, else picked by seed); -1 when the role has none.
 int ChosenBuildingOption(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec,
