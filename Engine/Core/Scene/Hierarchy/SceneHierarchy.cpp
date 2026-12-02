@@ -212,7 +212,8 @@ const std::vector<Engine::Components::Transform*>& Scene::GatherPreparedTransfor
         if (!PreparesTransform(*object)) continue;
         if (started && skipStatic && object->IsStaticInHierarchy())
         {
-            object->transform.GetWorldMatrixD();   // settle its cache on the owner thread
+            // Settle its cache on the owner thread, once (static: it stays valid).
+            if (!object->transform.HasWorldCache()) object->transform.GetWorldMatrixD();
             continue;
         }
         values.push_back(&object->transform);
@@ -1053,20 +1054,42 @@ void Scene::CommitPendingObjectChanges()
     const size_t objectsBefore = m_objects.size();
     FlushPendingObjectAdditions();
     const auto c2 = CommitClock::now();
+    // Before play every commit is followed by a full pass at start.
+    if (!m_hasStarted) m_lifecyclePending.clear();
     if (m_hasStarted && m_lifecycleRevision != m_structureRevision)
     {
         m_lifecycleRevision = m_structureRevision;
         // Newly attached components begin at the next owner commit. The
         // per-component state makes this stable across repeated commits.
-        const auto objects = [&]
+        // Only objects added or changed since the last pass are visited (and
+        // those still disabled then), unless the whole scene changed.
+        // ENGINE_INCREMENTAL_START=0 visits every object (A/B runs).
+        static const bool incremental = [] { const char* v = std::getenv("ENGINE_INCREMENTAL_START"); return !(v && v[0] == '0'); }();
+        std::vector<Object*> objects;
+        if (m_lifecycleFull || !incremental)
         {
-            std::vector<Object*> result;
-            result.reserve(m_objects.size());
-            for (const auto& object : m_objects) result.push_back(object.get());
-            return result;
-        }();
+            objects.reserve(m_objects.size());
+            for (const auto& object : m_objects) objects.push_back(object.get());
+            m_lifecycleDeferred.clear();
+            m_lifecycleFull = false;
+        }
+        else
+        {
+            objects.swap(m_lifecyclePending);
+            objects.insert(objects.end(), m_lifecycleDeferred.begin(), m_lifecycleDeferred.end());
+            m_lifecycleDeferred.clear();
+            std::sort(objects.begin(), objects.end());
+            objects.erase(std::unique(objects.begin(), objects.end()), objects.end());
+        }
+        m_lifecyclePending.clear();
+        // Contains before any dereference: a queued pointer may belong to an
+        // object removed since.
         for (Object* object : objects)
-            if (m_componentRegistry.Contains(object)) object->Start();
+            if (m_componentRegistry.Contains(object))
+            {
+                if (object->IsEnabledInHierarchy()) object->Start();
+                else m_lifecycleDeferred.push_back(object);
+            }
     }
     const auto c3 = CommitClock::now();
     const size_t objectsBeforeRemoval = m_objects.size();

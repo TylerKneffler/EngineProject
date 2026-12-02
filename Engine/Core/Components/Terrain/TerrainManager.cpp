@@ -1,5 +1,6 @@
 #include "Core/Rendering/DetailBudget.h"
 #include "TerrainManager.h"
+#include "TerrainObjectArchive.h"
 #include "TerrainObjectLayer.h"
 #include "Core/Serialization/PrefabLod.h"
 #include "TerrainSurfaceSample.h"
@@ -551,6 +552,21 @@ void TerrainManager::PrepareLoop()
             if (cancelled()) continue;
             result.terrain = terrain->TakePrepared();
             result.objectLayers = std::move(task.preparedLayers);
+            if (task.layerArchive)
+            {
+                std::set<std::string> layerNames;
+                if (JsonValue saved; task.layerArchive->ReadCellLayers(task.cell, saved))
+                    for (size_t i = 0; i < saved.ArraySize(); ++i)
+                    {
+                        const auto& savedLayer = saved.ArrayAt(i);
+                        const auto name = savedLayer["layerName"].AsString();
+                        if (!name.empty() && layerNames.insert(name).second)
+                            task.objectLayers.emplace_back(name, savedLayer);
+                    }
+                for (const auto& name : task.extraLayerNames)
+                    if (!name.empty() && layerNames.insert(name).second)
+                        task.objectLayers.emplace_back(name, JsonValue{});
+            }
             for (auto& [name, saved] : task.objectLayers)
             {
                 if (cancelled()) break;

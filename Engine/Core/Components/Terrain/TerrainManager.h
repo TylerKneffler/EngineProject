@@ -1407,6 +1407,11 @@ private:
         std::optional<Terrain::Prepared> prepared;
         bool preparedCacheHit = false;
         std::vector<std::pair<std::string, JsonValue>> objectLayers;
+        // Archive-only cells: the worker reads their layers (decoding them on
+        // the main thread when the cell was queued made streaming frames
+        // hitch), then adds the layers named here that the archive lacks.
+        std::shared_ptr<const class TerrainObjectArchive> layerArchive;
+        std::vector<std::string> extraLayerNames;
         std::vector<std::unique_ptr<TerrainObjectLayer>> preparedLayers;
     };
     struct PreparedCell
