@@ -9,6 +9,7 @@
 #include "Core/Components/Terrain/TerrainField.h"
 #include "Core/Components/Terrain/TerrainVolumeBuild.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
+#include "Core/Components/Terrain/TerrainMeshStamp.h"
 #include "Core/Components/Terrain/TerrainFoliage.h"
 #include "Core/Components/Terrain/LandscapeGenerator.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
@@ -155,6 +156,16 @@ public:
     std::shared_ptr<const TerrainStampFootprints> GetStampFootprints(Cell cell) const;
     // The same for the cell holding a point of the manager's space.
     std::shared_ptr<const TerrainStampFootprints> StampFootprintsAt(double x, double z) const;
+    // Cuts stitched into the ground the distant quadtree draws in loaded
+    // cells (its near leaves), in the manager's space, kept per cell (the
+    // cell holding each cut's middle): RoadCurbs gives each curb segment's
+    // footprint, so the ground meets the curb's face foot and its top's back
+    // edge exactly (TerrainMeshStamp.h). A leaf stitches the cuts of its cell
+    // and the eight around it that reach it; a cell whose cuts change builds
+    // the leaves near it again. Null or empty clears the cell.
+    void SetNearStitchCuts(Cell cell, std::shared_ptr<const std::vector<TerrainStampCut>> cuts);
+    void ClearNearStitchCuts();
+    size_t GetNearStitchCutCount() const;
     // Cells that own a .volumeedit file (cellDataDirectory, scanned once;
     // AddVolumeEdit adds to it).
     const std::set<Cell>& VolumeEditOwners() const;
@@ -1295,6 +1306,7 @@ private:
     // Near leaves: each loaded cell's paint as the leaves
     // read it, by the cell's surface revision (an edit builds them again).
     std::map<Cell, std::pair<uint64_t, std::shared_ptr<const VolumeTerrain::Paint>>> m_nearPaint;
+    std::map<Cell, std::shared_ptr<const std::vector<TerrainStampCut>>> m_nearStitchCuts;
     // Replaced near leaf meshes, released once the frames in flight are done.
     std::vector<std::pair<uint64_t, std::unique_ptr<Mesh>>> m_retiredNearMeshes;
 public:

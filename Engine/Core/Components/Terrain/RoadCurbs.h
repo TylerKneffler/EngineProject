@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Core/Components/Component.h"
+#include "Core/Components/Terrain/TerrainMeshStamp.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
+#include <set>
 #include <array>
 #include <glm/glm.hpp>
 #include <map>
@@ -64,6 +66,16 @@ std::vector<RoadJunctionFill> BuildRoadJunctionFills(const TerrainTrailNetwork& 
 // there; from eye level its far pieces broke into flickering dashes where
 // the coarser far terrain covered parts of it) and are disabled beyond it,
 // colliders included.
+//
+// Stitched (stitch, on by default): the ground is cut along each curb
+// segment's footprint, from the face's foot at the roadbed to the top's back
+// edge, and ramps over stitchBand to those two edges, so road, curb and
+// sidewalk meet exactly whatever the height grid does; the terrain fills
+// the footprint itself (a slope inside the curb), so the ground stays closed
+// where the curb is not drawn. Done in the distant quadtree's near leaves
+// (TerrainManager::SetNearStitchCuts), the ground loaded cells show while
+// distant terrain is on. The curb then needs no apron over the carve's ramp
+// and no buried back.
 class RoadCurbs final : public Engine::Core::Component
 {
 public:
@@ -72,7 +84,7 @@ public:
 
     // Object holding the TerrainManager; empty: this object's, else the scene's first.
     std::string terrainObjectName;
-    std::string material = "Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material";
+    std::string material = "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material";
     float cornerRadius = 3.f;
     float curbWidth = .15f;   // top of the curb stone
     float reveal = .02f;      // top above the sidewalk
@@ -82,6 +94,8 @@ public:
     float viewDistance = 120.f;   // metres; 0 draws curbs at any distance
     float fadeWidth = 30.f;       // metres of dissolve before viewDistance
     float chunkSize = 32.f;       // metres: the pieces that fade as one
+    bool stitch = true;           // the ground is cut to the curb (above)
+    float stitchBand = .5f;       // metres the ground ramps over to meet it
 
     // Called each frame before drawing (SceneFramePreparation).
     void PrepareGeometry(IGraphicsProvider* provider);
@@ -110,9 +124,13 @@ private:
         uint64_t id = 0;
         glm::dvec3 centre{0.0};
         double radius = 0.0;
+        // Its segments' footprints, manager space (stitch).
+        std::vector<TerrainStampCut> cuts;
     };
     TerrainManager* ResolveManager() const;
-    void Clear();
+    void Clear(TerrainManager* manager = nullptr);
+    // Gives the manager the cuts of the cells whose chunks changed.
+    void PublishCuts(TerrainManager& manager);
     bool BuildChunk(TerrainManager& manager, const ChunkKey& key, IGraphicsProvider* provider);
     void UpdateVisibility();
 
@@ -131,5 +149,6 @@ private:
     std::vector<ChunkKey> m_pending;
     uint64_t m_pendingRevision = 0;
     size_t m_visibleChunks = 0, m_fadingChunks = 0;
+    std::set<Cell> m_cutCellsChanged;
 };
 }

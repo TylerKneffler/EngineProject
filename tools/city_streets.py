@@ -112,7 +112,7 @@ STREETSCAPE_LAYERS = (TREE_LAYER, PARK_TREE_LAYER)
 # Retired layers the archive and scene drop: the curb boxes (curbs are
 # swept along the roads by RoadCurbs now, .md/todo.md "Road system" phase 3).
 RETIRED_LAYERS = (CURB_LAYER,)
-CURB_MATERIAL = "Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material"
+CURB_MATERIAL = "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material"
 PARK_PATHS_GROUP = "Park paths"
 # Street trees by trunk diameter (inches at breast height): crown radius
 # 1 m + TREE_CROWN_PER_INCH m, the prefab scaled to it from its measured

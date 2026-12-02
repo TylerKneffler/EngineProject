@@ -90,6 +90,8 @@ struct TerrainManager::FarVolumeJobInput
     int steepLayer = 4;
     float steepStart = .25f, steepEnd = .45f;
     glm::vec3 cellOffset{0.f};   // the node's origin in its cell's space
+    // Near leaves: cuts to stitch (SetNearStitchCuts), in the node's space.
+    std::vector<TerrainStampCut> stitch;
 };
 
 std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNode(
@@ -292,6 +294,28 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
                 morph[v] = surfaceAt(parentHeight, 2.0 * spacing, x, z) - surfaceAt(ownHeight, spacing, x, z);
             }
         }
+    }
+
+    // Stitched cuts (curbs: SetNearStitchCuts): the leaf's ground is cut
+    // along each footprint and ramps to its border; filled borders close it
+    // where the stamp's own mesh is not drawn. Cut and new vertices keep
+    // still (no morph), as the chunks' stitched vertices do.
+    // ENGINE_NEAR_STITCH=0: leaves not cut; =nofill: cut, borders left open (A/B).
+    static const int stitchMode = [] {
+        const char* value = std::getenv("ENGINE_NEAR_STITCH");
+        if (!value || !value[0]) return 2;
+        return value[0] == '0' ? 0 : (value[0] == 'n' ? 1 : 2); }();
+    if (in.nearShaded && !in.stitch.empty() && !indices.empty() && stitchMode > 0)
+    {
+        std::vector<uint32_t> touched;
+        StitchTerrainStamps(surface, indices, in.stitch, &touched);
+        // Each leaf fills its own square of a cut (neighbours share long ones).
+        const glm::vec2 clipLow(0.f), clipHigh(nodeMetres);
+        if (stitchMode > 1) FillTerrainStampInteriors(surface, indices, in.stitch, &touched, &clipLow, &clipHigh);
+        if (!morph.empty()) morph.resize(surface.size(), 0.f);
+        morphRange.resize(surface.size(), 0.f);
+        for (const uint32_t v : touched)
+            if (v < morphRange.size()) morphRange[v] = 0.f;
     }
 
     // A near leaf: the cell chunks' vertex format and paint (in the cell's
@@ -1088,6 +1112,30 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                     input->cellOffset = glm::vec3(
                         float(key.x - cell.first * FarUnitsPerCell) * spanX / FarUnitsPerCell, 0.f,
                         float(key.z - cell.second * FarUnitsPerCell) * spanZ / FarUnitsPerCell);
+                    // Stitched cuts reaching the leaf (with a margin), from
+                    // its cell and the eight around it, in the node's space.
+                    const glm::vec2 origin(float(double(key.x) * spanX / FarUnitsPerCell),
+                        float(double(key.z) * spanZ / FarUnitsPerCell));
+                    const glm::vec2 low = origin - glm::vec2(1.f),
+                        high = origin + glm::vec2(key.size * spanX / FarUnitsPerCell + 1.f);
+                    for (int dz = -1; dz <= 1; ++dz)
+                        for (int dx = -1; dx <= 1; ++dx)
+                        {
+                            const auto cellCuts = m_nearStitchCuts.find({cell.first + dx, cell.second + dz});
+                            if (cellCuts == m_nearStitchCuts.end() || !cellCuts->second) continue;
+                            for (const auto& cut : *cellCuts->second)
+                            {
+                                if (cut.high.x < low.x || cut.low.x > high.x || cut.high.y < low.y ||
+                                    cut.low.y > high.y) continue;
+                                TerrainStampCut shifted = cut;
+                                const glm::vec3 shift(origin.x, 0.f, origin.y);
+                                for (auto& p : shifted.inner) p -= shift;
+                                for (auto& p : shifted.outer) p -= origin;
+                                shifted.low -= origin;
+                                shifted.high -= origin;
+                                input->stitch.push_back(std::move(shifted));
+                            }
+                        }
                 }
         }
         // Edits of the cells within a cell of the node, in the node's space.
@@ -1312,6 +1360,31 @@ void TerrainManager::FenceFarVolumeJobs()
 {
     for (auto& [key, node] : m_farNodes)
         if (node.job.valid()) node.job.wait();
+}
+
+void TerrainManager::SetNearStitchCuts(Cell cell, std::shared_ptr<const std::vector<TerrainStampCut>> cuts)
+{
+    if (cuts && cuts->empty()) cuts.reset();
+    const auto found = m_nearStitchCuts.find(cell);
+    if (found == m_nearStitchCuts.end() && !cuts) return;
+    if (found != m_nearStitchCuts.end() && found->second == cuts) return;
+    if (cuts) m_nearStitchCuts[cell] = std::move(cuts);
+    else m_nearStitchCuts.erase(found);
+    // Its leaves and its neighbours' (a cut reaches over the cell's faces).
+    MarkFarVolumeDirty(cell);
+}
+
+void TerrainManager::ClearNearStitchCuts()
+{
+    for (const auto& [cell, cuts] : m_nearStitchCuts) MarkFarVolumeDirty(cell);
+    m_nearStitchCuts.clear();
+}
+
+size_t TerrainManager::GetNearStitchCutCount() const
+{
+    size_t count = 0;
+    for (const auto& [cell, cuts] : m_nearStitchCuts) count += cuts ? cuts->size() : 0;
+    return count;
 }
 
 void TerrainManager::MarkFarVolumeDirty(Cell cell)

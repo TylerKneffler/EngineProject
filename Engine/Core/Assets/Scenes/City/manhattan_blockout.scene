@@ -1280,7 +1280,7 @@
           </TerrainManager.proceduralRuns>
           <TerrainManager.editedCells _arrayEncoding="spaceSeparatedNumbers" />
         </components:TerrainManager>
-        <components:RoadCurbs RoadCurbs.terrainObjectName="" RoadCurbs.material="Engine/Core/Assets/City/Manhattan/Materials/blockout_concrete.material" RoadCurbs.cornerRadius="3" RoadCurbs.curbWidth="0.15" RoadCurbs.reveal="0.02" RoadCurbs.bury="0.12" RoadCurbs.colliders="true" />
+        <components:RoadCurbs RoadCurbs.terrainObjectName="" RoadCurbs.material="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" RoadCurbs.cornerRadius="3" RoadCurbs.curbWidth="0.15" RoadCurbs.reveal="0.02" RoadCurbs.bury="0.12" RoadCurbs.colliders="true" />
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers" />
     </item>

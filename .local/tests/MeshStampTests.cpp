@@ -244,6 +244,113 @@ TerrainVolumeEdit StitchCase(const char* name, const std::shared_ptr<TerrainStam
     return edit;
 }
 
+// A stitched curb (RoadCurbs, distant terrain's near leaves): a curved run's
+// footprint, a long thin border (road side at the roadbed, then the sidewalk
+// side back at the curb's top) cut from two tiles meeting under it, each
+// filling its own part of the border (FillTerrainStampInteriors clipped to
+// its square). The ground must stay one closed sheet: no hole under the curb
+// where its mesh is not drawn, no doubled fill where the tiles meet.
+void CurbStripCase()
+{
+    std::printf("-- stitched curb strip across two tiles\n");
+    std::vector<glm::vec3> roadSide, sideSide;
+    for (int k = 0; k <= 24; ++k)
+    {
+        const float t = float(k) / 24.f;
+        const glm::vec2 p(2.f + 12.f * t, 6.f + 3.f * std::sin(3.14159265f * t));
+        const glm::vec2 d = glm::normalize(glm::vec2(12.f, 3.f * 3.14159265f * std::cos(3.14159265f * t)));
+        const glm::vec2 w(-d.y, d.x);   // toward the sidewalk (+z side)
+        roadSide.emplace_back(p.x, Ground(p.x, p.y) - .15f, p.y);
+        const glm::vec2 q = p + w * .15f;
+        sideSide.emplace_back(q.x, Ground(p.x, p.y) + .02f, q.y);
+    }
+    std::vector<glm::vec3> border = roadSide;
+    border.insert(border.end(), sideSide.rbegin(), sideSide.rend());
+    TerrainStampCut cut;
+    Check(MakeTerrainStampCut(border, .5f, false, cut), "curb strip cut made");
+    cut.fill = cut.fillStrip = true;
+    std::vector<Vertex> va, vb;
+    std::vector<uint32_t> ia, ib;
+    Sheet(0.f, 8.f, va, ia);
+    Sheet(8.f, 16.f, vb, ib);
+    const std::vector<TerrainStampCut> cuts{cut};
+    std::vector<uint32_t> touched;
+    Check(StitchTerrainStamps(va, ia, cuts, &touched) && StitchTerrainStamps(vb, ib, cuts, &touched),
+        "both tiles cut");
+    const glm::vec2 lowA(0.f, 0.f), highA(8.f, 16.f), lowB(8.f, 0.f), highB(16.f, 16.f);
+    const size_t filledA = FillTerrainStampInteriors(va, ia, cuts, &touched, &lowA, &highA);
+    const size_t filledB = FillTerrainStampInteriors(vb, ib, cuts, &touched, &lowB, &highB);
+    std::printf("  fill triangles %zu + %zu\n", filledA, filledB);
+    Check(filledA > 0 && filledB > 0, "each tile fills its part");
+
+    std::vector<std::array<glm::vec3, 3>> triangles;
+    for (const auto& pair : {std::make_pair(&va, &ia), std::make_pair(&vb, &ib)})
+        for (size_t t = 0; t + 2 < pair.second->size(); t += 3)
+        {
+            std::array<glm::vec3, 3> tri;
+            for (int k = 0; k < 3; ++k)
+            {
+                const Vertex& v = (*pair.first)[(*pair.second)[t + k]];
+                tri[k] = {v.pos[0], v.pos[1], v.pos[2]};
+            }
+            triangles.push_back(tri);
+        }
+    std::map<std::pair<Key, Key>, int> directed;
+    size_t facingDown = 0;
+    for (const auto& tri : triangles)
+    {
+        const glm::vec3 n = glm::cross(tri[1] - tri[0], tri[2] - tri[0]);
+        facingDown += n.y < -1e-7f;
+        for (int k = 0; k < 3; ++k) ++directed[{KeyOf(tri[k]), KeyOf(tri[(k + 1) % 3])}];
+    }
+    Check(facingDown == 0, "cut, strips and fill all face up");
+    size_t doubled = 0, open = 0;
+    for (const auto& [edge, count] : directed)
+    {
+        if (count > 1) ++doubled;
+        if (directed.count({edge.second, edge.first})) continue;
+        const glm::vec3 a(std::get<0>(edge.first) * 1e-4f, 0.f, std::get<2>(edge.first) * 1e-4f);
+        const glm::vec3 b(std::get<0>(edge.second) * 1e-4f, 0.f, std::get<2>(edge.second) * 1e-4f);
+        const auto onBorder = [](const glm::vec3& p) {
+            return p.x < 1e-3f || p.x > 16.f - 1e-3f || p.z < 1e-3f || p.z > 16.f - 1e-3f; };
+        if (onBorder(a) && onBorder(b)) continue;
+        if (open < 5) std::printf("  open edge (%.4f %.4f) - (%.4f %.4f)\n", a.x, a.z, b.x, b.z);
+        ++open;
+    }
+    std::printf("  doubled %zu open %zu\n", doubled, open);
+    for (const auto& [edge, count] : directed)
+        if (count > 1)
+        {
+            std::printf("  doubled (%.4f %.4f) - (%.4f %.4f) x%d\n", std::get<0>(edge.first) * 1e-4f,
+                std::get<2>(edge.first) * 1e-4f, std::get<0>(edge.second) * 1e-4f, std::get<2>(edge.second) * 1e-4f,
+                count);
+            break;
+        }
+    Check(doubled == 0, "no doubled edges (the tiles fill the border once)");
+    Check(open == 0, "closed: the fill meets the strips and the tiles meet each other");
+    // Every vertical line crosses the ground once, inside the curb too.
+    size_t wrong = 0;
+    // (Offsets keep the samples off the sheet's 1 m grid lines and the tiles' seam.)
+    for (float x = .3713f; x < 16.f; x += .2311f)
+        for (float z = .4127f; z < 16.f; z += .2297f)
+        {
+            int crossings = 0;
+            for (const auto& tri : triangles)
+            {
+                const glm::vec2 a(tri[0].x, tri[0].z), b(tri[1].x, tri[1].z), c(tri[2].x, tri[2].z), p(x, z);
+                const float d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+                if (std::abs(d) < 1e-12f) continue;
+                const float wa = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / d;
+                const float wb = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / d;
+                if (wa >= 0.f && wb >= 0.f && wa + wb <= 1.f) ++crossings;
+            }
+            if (crossings != 1 && wrong < 12) std::printf("  line (%.2f %.2f): %d crossings\n", x, z, crossings);
+            wrong += crossings != 1;
+        }
+    std::printf("  vertical lines not crossing once: %zu\n", wrong);
+    Check(wrong == 0, "one layer everywhere (no hole under the curb, no overlap)");
+}
+
 int main(int argc, char** argv)
 {
     if (argc == 3 && std::string(argv[1]) == "--write-road")
@@ -406,6 +513,7 @@ int main(int argc, char** argv)
                 loaded[0].materialPath.c_str());
         std::remove(path);
     }
+    CurbStripCase();
     std::printf(g_failures ? "%d FAILED\n" : "all passed\n", g_failures);
     return g_failures ? 1 : 0;
 }
