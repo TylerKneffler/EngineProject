@@ -77,6 +77,28 @@ struct TerrainTrail
     // begins, so they wrap junction corners and stop at crossings.
     float sidewalkLeft = 0.f, sidewalkRight = 0.f;
     int sidewalkLayer = -1;
+    // Stretches with other sidewalks (RoadKit sections: "no sidewalk" along a
+    // highway's stretch, a wider one by a plaza): metres along the trail from
+    // its first point, each side's width there (negative: the trail's own).
+    // Later spans win where they overlap; segments are split at their ends.
+    struct SidewalkSpan
+    {
+        float from = 0.f, to = 0.f;
+        float left = -1.f, right = -1.f;
+    };
+    std::vector<SidewalkSpan> sidewalkSpans;
+    // The sidewalks at a distance along the trail (spans applied).
+    void SidewalksAt(float along, float& left, float& right) const
+    {
+        left = sidewalkLeft;
+        right = sidewalkRight;
+        for (const auto& span : sidewalkSpans)
+            if (along >= span.from && along <= span.to)
+            {
+                if (span.left >= 0.f) left = span.left;
+                if (span.right >= 0.f) right = span.right;
+            }
+    }
 };
 
 // An immutable set of trails with a bin grid over their segments, shared by
@@ -91,6 +113,8 @@ public:
         float core = 0.f, edge = 0.f; // the trail's, or a road's at this segment
         float arcStart = 0.f;         // metres along the trail at a
         int stations[2] = {-1, -1};   // a road's nearest junction stations (Stations())
+        // Its sidewalks (the trail's, with its spans; TerrainTrail::SidewalksAt).
+        float sidewalkLeft = 0.f, sidewalkRight = 0.f;
         // A junction fill (road system phase 4): the roadbed inside a
         // junction corner, the triangle a (where the road edges meet), b, c
         // (the curb arc's tangent points) less the arc's circle (`centre`,
