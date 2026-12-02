@@ -124,6 +124,14 @@ TREE_PREFABS = {   # size class: prefabs (crown table keys), smallest trunk firs
 }
 TREE_CROWN_PER_INCH = 0.18
 TREE_SCALE = (0.6, 1.6)
+# The Street Tree Census's latitude/longitude are NAD83 (they equal its State Plane
+# x_sp/y_sp exactly), while the footprints' and centrelines' geometry (and so the
+# buildings and roads) sit 1.8 m north of them: measured 2026-12-02 from the trees'
+# distances to both curbs of the streets they line (Upper West Side and Midtown,
+# 3,800 trees; sidewalks against the buildings are even on both sides, the trees
+# were 0.8 m inside one roadbed edge and 2.2 m behind the other). Metres east, north
+# added to every tree.
+TREE_DATUM_SHIFT = (-0.23, 1.82)
 CROWNS = ROOT / "Engine" / "Core" / "Assets" / "Prefabs" / "Woodland" / "tree_crowns.json"
 
 
@@ -473,6 +481,8 @@ def tree_placements(trees, ground):
             continue
         dbh = float(r.get("tree_dbh") or 0)
         x, z = (float(v) for v in city_ground.local(lon, lat))
+        shift_x, shift_z = city_ground.rotate(*TREE_DATUM_SHIFT)
+        x, z = x + float(shift_x), z + float(shift_z)
         seed = float(r.get("tree_id") or (x * 7 + z))
         size = "small" if dbh < 6 else "medium" if dbh < 14 else "large"
         choices = TREE_PREFABS[size]
