@@ -35,9 +35,10 @@ per building record, road wear, a spare paint layer) but does not build it.
      `ENGINE_FAR_SEAMS=0` (nodes on their own, the old open faces), 5 px seamed. Loaded cells are
      collision only while the distant set is shown, so they need no join. Test: TerrainVolumeTests
      CoarseSeam.
-3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below: kit pieces with
-   thickness, any flat-faced outline, hollow shells, optional interiors), then streaming assembled buildings
-   with the cells (5), the other kits (6), landmarks (11). Stage 4 still to check in the engine.
+3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below; steps 1-4 done
+   2026-12-02: kit pieces with thickness, any flat-faced outline, hollow shells, floors and stair core,
+   the city's real outlines; next step 5, interiors near the player only), then streaming assembled
+   buildings with the cells (5), the other kits (6), landmarks (11). Stage 4 still to check in the engine.
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
@@ -533,9 +534,10 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     removed bay, round trip). Editor builds; not yet tried by hand.
   - [ ] Building tool follow-ups: outlines are still drawn on hidden bays (only hover and click respect
     what is in front); a kit's own overlay rule (the generated fire escapes) cannot be switched off per bay.
-  - [ ] Next: the piece plan ("Buildings: pieces, outlines and hollow shells" below); then the other seven
-    kits, colour variants per area palette, a lean static vertex (wall textures are in: CC0 sets in world
-    space, 2026-12-02). (Assembling the records' buildings: first step done, city_assembly.py, above.)
+  - [ ] Next: the piece plan's steps 5-7 ("Buildings: pieces, outlines and hollow shells" below; 1-4 done
+    2026-12-02: outline buildings, interiors, the records' buildings on their real outlines); then the
+    other seven kits, colour variants per area palette, a lean static vertex (wall textures are in: CC0
+    sets in world space, 2026-12-02).
 - [x] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
   parallax, no geometry) with lit and dark variants (gutted and burned ones later, with the setting), for every
   building that cannot be entered. Done 2026-12-01: `Assets/Shaders/BuildingInterior.hlsl` and Material |
@@ -543,9 +545,10 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
   kits (the city's), lit preset beside it (.md/buildings_notes.md "Fake interiors"). Left: blockout
   (non-kit) buildings have no glass parts yet; a night switch (lit share by time of day).
 - [ ] **8. Enterable buildings:** now part of the piece plan ("Buildings: pieces, outlines and hollow
-  shells" below): every assembled building is a hollow shell with real openings; its interior option
-  (floors, a stair/elevator core, modular interior pieces) is built near the player only (~100-150 m),
-  upper floors elsewhere keep stage 7's fake rooms. "Extract building to prefab" (stage 9) remains for
+  shells" below): every assembled building is a hollow shell with real openings (done); its interior
+  option (floors and a stair core done 2026-12-02, with clear glass and colliders; modular interior pieces
+  to come) is to be built near the player only (~100-150 m, step 5), upper floors elsewhere keep stage 7's
+  fake rooms. "Extract building to prefab" (stage 9) remains for
   hand-made hero interiors. First trial: one building on the Midtown loop.
 - [ ] **9. Editor tools for buildings:** select one building in the scene (needs stage 4); "Extract
   building to prefab"; snapping kit pieces (walls, floors, stairs) to a building grid, then drawing rooms and
@@ -850,11 +853,18 @@ outside), and the distance rings (stage 5) drop to outside faces, then merged sh
   aerial", "City street". Test street of shapes: the road test's "Outline street" (step 2). Left: the
   records have one roof height a building, so no tiers yet (setbacks need the 3D model or LiDAR roofs);
   the "City aerial" camera now stands inside a tower (buildings fill their lots).
-- [ ] 5. Interiors near the player only: built and removed by distance with their colliders.
+- [ ] 5. Interiors near the player only: built and removed by distance with their colliders (today an
+  interior is a per-building setting, built wherever it is on). Also: walk the stairs in play (0.18 m
+  steps; the engine has no character step height), check the tower lobby's ceiling wedges at the core's
+  top (shadow artifacts?).
 - [ ] 6. "Modular" interiors: interior pieces and a room grid, room types by land use, the building tool's
   palette for interior pieces (stage 9).
 - [ ] 7. The building tool on outlines: edges in the bay outlines, draw or edit an outline in the Scene View,
-  set floors and tiers there.
+  set floors and tiers there; the rectangle (width, depth) as a four-edge outline (one assembler path).
+- [ ] Later in the plan: the acute nose piece (a wedge tip's ground plinth pokes past the corner); plaster
+  on the inside half of reveals; tiers for the city's setback buildings (the records have one roof height:
+  needs the 3D building model or LiDAR roofs); move the road test's "City aerial" camera (now inside a
+  tower).
 
 ### Ground paint from map data (2026-11-30)
 
