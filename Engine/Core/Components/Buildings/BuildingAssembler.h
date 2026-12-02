@@ -72,6 +72,9 @@ struct BuildingAssemblySpec
     float setback = 0.f;      // ...and the tower set back this far above it
     std::string extra;        // "", "Scaffolding", "Wall lamps", "Antenna"
     int entranceColumn = -1;  // the front's entrance bay (-1: the kit's rule: centre, left or right)
+    // Sides with windows instead of a blind party wall (a corner lot, open
+    // ground beside it): bit 1 the left side, bit 2 the right.
+    int sideWindows = 0;
     // Option per role (index into the kit's options; -1: picked by seed).
     std::map<std::string, int> choices;
 

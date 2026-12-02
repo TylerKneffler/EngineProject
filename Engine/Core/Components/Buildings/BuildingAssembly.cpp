@@ -94,6 +94,8 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("seed", "Picks the options left to chance and places the roof props.");
     RegisterField("entranceColumn", entranceColumn, "Building");
     RegisterFieldTooltip("entranceColumn", "The front's entrance bay, counted from the left end (-1: the kit's rule).");
+    RegisterField("sideWindows", sideWindows, "Building");
+    RegisterFieldTooltip("sideWindows", "Sides with windows instead of a blind party wall (a corner lot): 1 left, 2 right, 3 both.");
     RegisterField("podiumFloors", podiumFloors, "Tower");
     RegisterFieldTooltip("podiumFloors", "Towers: floors of a podium on the whole lot (0: none).");
     RegisterField("setback", setback, "Tower");
@@ -112,6 +114,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.setback = setback;
     spec.extra = extra;
     spec.entranceColumn = entranceColumn;
+    spec.sideWindows = sideWindows;
     spec.choices = choices;
     spec.overrides = overrides;
     spec.bayOverlays = bayOverlays;
@@ -196,6 +199,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixValue(hash, setback);
     MixText(hash, extra);
     MixValue(hash, entranceColumn);
+    MixValue(hash, sideWindows);
     for (const auto& [role, option] : choices)
     {
         MixText(hash, role);

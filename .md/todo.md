@@ -340,6 +340,19 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     screen or glass parapet), podium and setback tower, rooftop plant; Extras slot: none or an antenna. Kit
     row's east end: a slab on a 10 m plaza (32 floors), a podium tower (46), a residential tower (36); views
     "Towers street" and "Towers aerial".
+  - [x] **Real buildings on real footprints, first step (2026-12-02):** `tools/city_assembly.py` turns the
+    building records in a box into BuildingAssembly settings: the kit by style, the lot (minimum rotated
+    rectangle, front on the nearest street, now the city scene's Road centrelines instead of the
+    `.local/city/streets.json` cache), overlaps trimmed tallest first, floors from the height, corner lots'
+    open sides windowed (new `BuildingAssembly::sideWindows`, 1 left, 2 right: window bays over the side
+    instead of the blind party wall); buildings that stay boxes keep the archive's and the skyline layer's
+    boxes, and towers with their own mesh stay as them (city_kit_test.py's rules, which it reuses). Road
+    test: "City excerpt buildings" (Times Square: 47 assembled, 25 boxes, 2 special towers; 24 corner lots),
+    view "City buildings aerial". Test: BuildingAssemblyTests (windowed side). Not yet: the whole city
+    (45,000 components each drawing for itself is too many: assembled buildings must stream with the
+    terrain's cells and share draws, stage 5); large lots read as one long tenement (a lot this wide is
+    several buildings in reality, or a pre-war elevator block: kits for those, stage 6); tower setbacks and
+    podiums from the record's height and lot; per-building colour variants.
   - [ ] BuildingKit follow-ups: try the inspector by hand (drag one and several objects into layers, undo,
     save and reload, a placed copy's override); every variation group is objects in the prefab (a building
     with three window variations has three sets of bays: fine for objects, heavy for 45,000 buildings, where

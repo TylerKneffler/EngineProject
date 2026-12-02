@@ -153,6 +153,7 @@ VIEWS = [
     ("Dead end", (265, 12, -10), (260, 0, -35)),
     ("City street", (-347, 1.7, -420), (-342, 0.5, -200)),
     ("City aerial", (-300, 30, -250), (-370, 0, -165)),
+    ("City buildings aerial", (-200, 220, -560), (-390, 20, -230)),
     ("Kit row street", (447, 1.7, -389), (458, 7, -371)),
     ("Kit row aerial", (470, 30, -430), (472, 6, -365)),
     ("Kit row south", (468, 1.7, -372), (448, 7, -389)),
@@ -383,6 +384,60 @@ def kit_row_items(force=False):
     return group
 
 
+def city_building_items():
+    """The City excerpt's buildings (city_assembly.py): the records' buildings in
+    CITY_BOX as BuildingAssembly objects on their real footprints, facing their
+    streets; the ones that stay boxes as the city's blockout boxes; the special
+    towers as their own meshes. Moved as the excerpt's roads are, standing on
+    this scene's ground."""
+    import shapely
+    import city_assembly
+    group = ET.Element("item", name="City excerpt buildings", enabled="true")
+    group.append(transform((0, 0, 0)))
+    ET.SubElement(group, "components")
+    children = ET.SubElement(group, "children")
+    if not CITY_SCENE.exists():
+        return group
+    built, boxes, specials = city_assembly.buildings(shapely.box(*CITY_BOX))
+
+    def moved(x, z):
+        return x - CITY_BOX[0] + CITY_AT[0], z - CITY_BOX[1] + CITY_AT[1]
+
+    def base(x, z):
+        return float(ground(x, z)) - 0.3   # the boxes' sink: no gap where the ground slopes
+    for b in built:
+        x, z = moved(*b["origin"])
+        item = ET.SubElement(children, "item", name=f"Building {b['bin']}", enabled="true")
+        item.append(transform((x, base(x, z), z), (0, b["yaw"], 0)))
+        comps = ET.SubElement(item, "components")
+        ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
+            "BuildingAssembly.kit": b["kit"], "BuildingAssembly.width": f"{b['width']:.3f}",
+            "BuildingAssembly.depth": f"{b['depth']:.3f}", "BuildingAssembly.floors": str(b["floors"]),
+            "BuildingAssembly.seed": str(b["seed"]), "BuildingAssembly.groundRole": b["groundRole"],
+            "BuildingAssembly.sideWindows": str(b["sideWindows"]), "BuildingAssembly.podiumFloors": "0",
+            "BuildingAssembly.setback": "0", "BuildingAssembly.entranceColumn": "-1"})
+        ET.SubElement(item, "children")
+    for prefab, (x, _, z), yaw, scale in boxes:
+        x, z = moved(x, z)
+        item = ET.SubElement(children, "item", prefab=prefab, enabled="true")
+        item.append(transform((x, base(x, z), z), (0, math.radians(yaw), 0)))
+        item.find("transform/Transform.scale").text = vec(scale)
+    # The special towers (their own meshes), copied from the city scene.
+    import copy
+    names = set(specials)
+    for item in ET.parse(CITY_SCENE).getroot().iter("item"):
+        if item.get("name") not in names:
+            continue
+        tower = copy.deepcopy(item)
+        position = tower.find("transform/Transform.position")
+        x, _, z = map(float, position.text.split())
+        x, z = moved(x, z)
+        position.text = vec((x, base(x, z), z))
+        children.append(tower)
+    print(f"City excerpt buildings: {len(built)} assembled, {len(boxes)} boxes, {len(specials)} special towers")
+    return group
+
+
 def assembled_row_items():
     """Assembled row: an object per building with a BuildingAssembly component (its
     settings only; the engine lays out and draws the modules)."""
@@ -511,6 +566,7 @@ def main():
             "TerrainTrail.sampleSpacing": "1", "TerrainTrail.simplifyTolerance": "0.03"}, "1"))
     objects.append(kit_row_items(force="--force-buildings" in sys.argv))
     objects.append(assembled_row_items())
+    objects.append(city_building_items())
     views = ET.SubElement(objects, "item", name="Views", enabled="true")
     views.append(transform((0, 0, 0)))
     ET.SubElement(views, "components")
