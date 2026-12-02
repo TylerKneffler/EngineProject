@@ -28,6 +28,24 @@
 
 namespace Engine::Components
 {
+namespace
+{
+thread_local int g_deferFileGeometry = 0;
+}
+
+Mesh::DeferFileGeometry::DeferFileGeometry() { ++g_deferFileGeometry; }
+Mesh::DeferFileGeometry::~DeferFileGeometry() { --g_deferFileGeometry; }
+
+bool Mesh::FileGeometryDeferredOnThread() { return g_deferFileGeometry > 0; }
+
+void Mesh::ReleaseCpuGeometry()
+{
+    m_cpuGeometryRevision = NextCpuGeometryRevision();
+    std::vector<Vertex>().swap(m_vertices);
+    std::vector<TerrainVertex>().swap(m_terrainVertices);
+    std::vector<uint32_t>().swap(m_indices);
+}
+
 bool Mesh::SetDeformedVertices(const std::vector<Vertex>& vertices)
 {
     m_cpuGeometryRevision = NextCpuGeometryRevision();
