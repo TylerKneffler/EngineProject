@@ -105,6 +105,7 @@ struct EditorUiContextMenuResult
     bool addRoadRequested = false;   // a Road on the scene's terrain (SceneRoadTool.h)
     std::string primitive3D;
     bool unpackRequested = false;
+    bool combineRequested = false;   // Combine Into Mesh (EditorState::CombineSelectionIntoMesh)
     bool deleteRequested = false;
 };
 
@@ -119,6 +120,7 @@ struct EditorUiPrefabMenuResult
     bool applyAllRequested = false;
     bool revertRequested = false;
     bool unpackRequested = false;
+    bool combineRequested = false;
     bool deleteRequested = false;
 };
 

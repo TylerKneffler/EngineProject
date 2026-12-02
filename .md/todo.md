@@ -822,3 +822,30 @@ leaves room for them.
   the census (1,802 and 1,194).
 - [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
 - [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).
+
+## Editor modeling tools (planned 2026-12-01)
+
+The mesh edit mode already has extrude, inset, bevel, loop cut, split edge, delete, duplicate faces,
+weld selected, fill, bridge, transform with snapping, UV unwrap/pack and a UV map editor (one mesh at a
+time; an object has one Mesh and one Material, no slots). Order agreed: 1, 3, 2, 4.
+
+- [x] **1. Combine objects (2026-12-01):** Tools > Combine into mesh, or the Hierarchy's Combine Into Mesh
+  (`Tools/MeshCombineWindow`, `EditorState::CombineSelectionIntoMesh`, `Core/Mesh/ObjectCombine` and
+  `MeshCombine`). The selection's meshes (hierarchies included; instanced, skinned and morphing meshes left
+  out) become one mesh per material and LOD level (Mesh.lodMeshes, "" hides a part), written to Combined/
+  next to the scene as new files, placed as "Combined <name>" with copies of the materials and colliders;
+  originals disabled (or deleted outside prefab instances). Options: origin (bounds bottom, first selected,
+  world), weld matching vertices by distance, remove faces hidden back to back between parts (triangles and
+  quads split either way), LOD levels, colliders. Undo restores the scene (files stay). Tests:
+  `MeshCombineTests` (transforms, mirroring, welding, hidden faces), `ObjectCombineTests` (a kit tenement:
+  275 meshes -> 2, 17,316 -> 16,756 triangles, same bounds; a level chain; a road test scene copy with it
+  beside the original for a capture). Merging pays off for unique clusters and far shells; repeated kit
+  modules already draw instanced (merging them costs memory).
+  - [ ] Check by hand in the editor (menu, window, undo, save and reload); weld modes for selected
+    vertices (at centre, at last); a combined object's prefab output.
+- [ ] **2. Combine materials:** vertex-colour materials fold into vertex colours; textured ones into an
+  atlas (base colour, normal, metal/roughness) with uvs remapped, tiling parts re-unwrapped and baked.
+- [ ] **3. Missing edit tools:** knife / multi-cut, bisect / slice plane (fill, delete a side), subdivide,
+  dissolve, proportional editing (soft selection), mirror / symmetry, smooth / relax.
+- [ ] **4. Booleans:** union, difference, intersect through the Manifold library (Apache-2.0); closed
+  meshes only (an open one is reported).

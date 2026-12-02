@@ -1192,6 +1192,12 @@ EditorUiContextMenuResult ImGuiEditorUi::ContextMenu(const void* id,const char* 
             }else result.addRequested=ImGui::MenuItem(addLabel);
         }
         if(hasUnpack)result.unpackRequested=ImGui::MenuItem(unpackLabel);
+        if(hasDelete)
+        {
+            result.combineRequested=ImGui::MenuItem("Combine Into Mesh...");
+            if(ImGui::IsItemHovered())
+                ImGui::SetTooltip("The selected objects' meshes as one mesh per material (fewer draws).");
+        }
         if(hasDelete)result.deleteRequested=ImGui::MenuItem(deleteLabel);
         ImGui::EndPopup();
     }
@@ -1282,6 +1288,7 @@ EditorUiPrefabMenuResult ImGuiEditorUi::PrefabOverrideMenu(const void* id,bool h
         ImGui::EndDisabled();
         ImGui::Separator();
         result.unpackRequested=ImGui::MenuItem("Unpack Prefab");
+        result.combineRequested=ImGui::MenuItem("Combine Into Mesh...");
         result.deleteRequested=ImGui::MenuItem("Delete From Scene");
         ImGui::EndPopup();
     }

@@ -25,6 +25,12 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
 {
     PollAssetGenerators(state);
     if (m_terrainGenerator) m_terrainGenerator->Draw(state);
+    if (state.ConsumeMeshCombineRequest())
+    {
+        if (!m_meshCombine) m_meshCombine = std::make_unique<MeshCombineWindow>();
+        m_meshCombine->Open();
+    }
+    if (m_meshCombine) m_meshCombine->Draw(state);
     if (!ImGui::BeginMainMenuBar()) return;
     DrawFileMenu(state, playState, buildManager);
     if (ImGui::BeginMenu("Import"))
@@ -85,6 +91,13 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Regenerate the open terrain's map-scale base heights (size, relief, seed, erosion)");
+    if (ImGui::MenuItem("Combine into mesh..."))
+    {
+        if (!m_meshCombine) m_meshCombine = std::make_unique<MeshCombineWindow>();
+        m_meshCombine->Open();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The Hierarchy selection's meshes as one mesh per material (fewer draws)");
     ImGui::Separator();
     if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
     auto* console = state.GetConsole();

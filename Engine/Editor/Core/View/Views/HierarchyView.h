@@ -72,6 +72,8 @@ public:
     std::function<void(Engine::Core::Object*)> OnPropertiesRequested;
     std::function<void(const std::string&)> OnPrefabRequested;
     std::function<void()> OnHierarchyChanged;
+    // Combine Into Mesh on an object's context menu (the selection, which then holds it).
+    std::function<void()> OnCombineRequested;
     std::function<void(const std::string&)> OnInteractionLog;
 
 private:

@@ -754,6 +754,7 @@ void HierarchyView::DrawObjectNode(
             m_pendingPrefabAction = PendingPrefabAction::Unpack;
         if (prefabMenu.deleteRequested)
             QueueDeleteObject(obj);
+        menu.combineRequested = prefabMenu.combineRequested;
         if (m_pendingPrefabAction != PendingPrefabAction::None)
             m_pendingPrefabRoot = prefabRoot;
     }
@@ -809,6 +810,12 @@ void HierarchyView::DrawObjectNode(
     }
     if (menu.deleteRequested)
         QueueDeleteObject(obj);
+    if (menu.combineRequested)
+    {
+        if (std::find(m_selectedObjects.begin(), m_selectedObjects.end(), obj) == m_selectedObjects.end())
+            SetSelectedObject(obj);
+        if (OnCombineRequested) OnCombineRequested();
+    }
     if (row.nameChanged)
     {
         obj->name = name;

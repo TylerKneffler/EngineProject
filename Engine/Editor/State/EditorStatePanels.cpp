@@ -706,6 +706,7 @@ void EditorState::WireupCallbacks()
         if (Engine::Scene::Scene* scene = GetActiveDocumentScene())
             Engine::Editor::EditorViewState::For(*scene).FocusCamera(obj);
     };
+    m_viewFactory->OnCombineRequested = [this]() { m_meshCombineRequested = true; };
     m_viewFactory->OnHierarchyChanged = [this]() {
         if (m_activeAnimationDocument)
         {

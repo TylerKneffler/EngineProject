@@ -14,6 +14,7 @@
 #include "Core/Gizmos/EditorGizmoSystem.h"
 #include "Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
 #include "Core/Paint/BrushPreset.h"
+#include "Core/Mesh/ObjectCombine.h"
 #include "Core/Importers/AssetJobControl.h"
 #include <memory>
 #include <vector>
@@ -111,6 +112,19 @@ public:
     // The primary Hierarchy's selection (null without one), for inspectors
     // that take a dragged multi-selection.
     const std::vector<Engine::Core::Object*>* GetHierarchySelection() const;
+
+    // ---- Combine into mesh (Tools > Combine into mesh, Tools/MeshCombineWindow.h) ----
+    // The Hierarchy selection's meshes become one mesh per material (and per
+    // LOD level), written next to the scene in Combined/, placed as a new
+    // object; the originals are disabled or deleted. Undo restores the scene
+    // (the written .mesh files stay).
+    using MeshCombineSettings = ObjectCombineSettings;
+    using MeshCombinePreview = ObjectCombinePreview;
+    MeshCombinePreview PreviewMeshCombine() const;
+    // Set by the Hierarchy's Combine Into Mesh; the main menu opens the window.
+    bool ConsumeMeshCombineRequest() { const bool requested = m_meshCombineRequested; m_meshCombineRequested = false; return requested; }
+    // Returns the result's root (null on failure); report: what it did or why not.
+    Engine::Core::Object* CombineSelectionIntoMesh(const MeshCombineSettings& settings, std::string& report);
     const std::vector<std::unique_ptr<IEditorPanel>>& GetPanels() const { return m_panels; }
 
     // ---- Save/Load State ----
@@ -942,6 +956,7 @@ private:
     Engine::Model::ProjectSettings m_projectSettings;
     std::string m_projectFilePath;
     std::string m_currentScenePath;
+    bool m_meshCombineRequested = false;
     std::string m_activePrefabPath;
     std::string m_pendingPrefabPath;
     std::string m_prefabReadPath;
