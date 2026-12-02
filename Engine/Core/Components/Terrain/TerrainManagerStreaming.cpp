@@ -239,6 +239,7 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
         if (!terrain || !terrain->Owner || !terrain->Owner->GetScene())
         {
             it = m_loaded.erase(it);
+            ++m_loadedRevision;
             continue;
         }
         ++it;

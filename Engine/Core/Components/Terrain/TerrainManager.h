@@ -202,6 +202,9 @@ public:
     std::shared_ptr<const TerrainField> GetTerrainField();
     // Changes whenever the field (or any of its cells) changes.
     uint64_t GetTerrainFieldRevision() const { return m_terrainFieldRevision; }
+    // Changes whenever a cell loads or unloads (per-cell builders such as
+    // RoadCurbs re-check their cells only then).
+    uint64_t GetLoadedCellsRevision() const { return m_loadedRevision; }
     // The field when volume edits reach the cell a loaded Terrain draws,
     // with that cell's origin in the field's space; null where the cell is
     // exactly its heights (no edits), so callers keep the height grid.
@@ -1152,6 +1155,7 @@ private:
     size_t m_cacheHits = 0;
     std::atomic<uint64_t> m_cacheReservedBytes{0};
     std::map<Cell, Terrain*> m_loaded;
+    uint64_t m_loadedRevision = 1;
 public:
     // Grass to the horizon (G1, .md/todo.md): the ground cover the grass
     // fields publish on loaded cells (Terrain::groundCover), carried onto the

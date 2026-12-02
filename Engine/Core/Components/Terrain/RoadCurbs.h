@@ -122,6 +122,14 @@ private:
     // Per chunk: (line, segment) pairs whose middle lies in it.
     std::map<ChunkKey, std::vector<std::pair<uint32_t, uint32_t>>> m_segmentsByChunk;
     std::map<ChunkKey, Chunk> m_built;
+    // Chunks to build: those in loaded cells not built yet, gathered when the
+    // network or the loaded cells change (TerrainManager::
+    // GetLoadedCellsRevision), not every frame: walking every chunk of the
+    // city each frame was a quarter of the simulation thread (2026-12-02).
+    // A chunk whose neighbouring ground is not loaded yet waits for the next
+    // change.
+    std::vector<ChunkKey> m_pending;
+    uint64_t m_pendingRevision = 0;
     size_t m_visibleChunks = 0, m_fadingChunks = 0;
 };
 }

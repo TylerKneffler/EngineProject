@@ -711,6 +711,7 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
         m_settingsSignature = settings;
         m_lines = network ? BuildRoadCurbLines(*network, cornerRadius, .5f, capEnds) : std::vector<RoadCurbLine>{};
         m_segmentsByChunk.clear();
+        m_pendingRevision = 0;
         const float spanX = float(manager->cellsX) * manager->cellWidth;
         const float spanZ = float(manager->cellsY) * manager->cellDepth;
         const float chunk = std::max(chunkSize, 4.f);
@@ -729,22 +730,34 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
             }
         }
     }
-    // Cells that unloaded drop their curbs; loaded ones build theirs.
+    // Cells that unloaded drop their curbs; loaded ones build theirs. Both
+    // only when the loaded cells (or the network) changed.
     auto* scene = Owner->GetScene();
-    for (auto it = m_built.begin(); it != m_built.end();)
+    const uint64_t loadedRevision = manager->GetLoadedCellsRevision();
+    if (loadedRevision != m_pendingRevision)
     {
-        if (!manager->GetLoadedCell(it->first[0], it->first[1]))
+        m_pendingRevision = loadedRevision;
+        for (auto it = m_built.begin(); it != m_built.end();)
         {
-            if (it->second.id) scene->QueueRemoveObject(it->second.id);
-            it = m_built.erase(it);
+            if (!manager->GetLoadedCell(it->first[0], it->first[1]))
+            {
+                if (it->second.id) scene->QueueRemoveObject(it->second.id);
+                it = m_built.erase(it);
+            }
+            else ++it;
         }
-        else ++it;
+        m_pending.clear();
+        for (const auto& [key, segments] : m_segmentsByChunk)
+            if (!m_built.count(key) && manager->GetLoadedCell(key[0], key[1])) m_pending.push_back(key);
+        // Built from the back: keep the map's order (cell by cell).
+        std::reverse(m_pending.begin(), m_pending.end());
     }
     int budget = 32; // chunks built per frame
-    for (const auto& [key, segments] : m_segmentsByChunk)
+    while (budget > 0 && !m_pending.empty())
     {
-        if (budget <= 0) break;
-        if (m_built.count(key) || !manager->GetLoadedCell(key[0], key[1])) continue;
+        const ChunkKey key = m_pending.back();
+        m_pending.pop_back();
+        if (m_built.count(key)) continue;
         if (BuildChunk(*manager, key, provider)) --budget;
     }
     UpdateVisibility();

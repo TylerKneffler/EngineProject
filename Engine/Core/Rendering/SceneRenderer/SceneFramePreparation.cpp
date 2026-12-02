@@ -299,15 +299,14 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     double transformGatherMs=0;
     if(preparedTransforms)
     {
-        m_scene.m_transformPreparationScratch.clear(); m_scene.m_transformPreparationScratch.reserve(m_scene.m_objects.size());
-        // Static leaves without components (spline points) stay out of the
-        // per-frame snapshot: nothing here reads them, and their world matrix
-        // is computed lazily when a spline does (Scene::PreparesTransform).
-        for(const auto& object:m_scene.m_objects)
-            if(m_scene.PreparesTransform(*object)) m_scene.m_transformPreparationScratch.push_back(&object->transform);
+        // Static leaves without components (spline points), and static
+        // objects while playing, stay out of the per-frame snapshot
+        // (Scene::GatherPreparedTransforms); their world matrices are read
+        // lazily from their own caches.
+        const auto& prepared=m_scene.GatherPreparedTransforms();
         const auto transformCaptured=PrepareClock::now();
         transformGatherMs=std::chrono::duration<double,std::milli>(transformCaptured-transformBegin).count();
-        transforms=m_scene.m_transformHierarchy.Prepare(m_scene.m_transformPreparationScratch);
+        transforms=m_scene.m_transformHierarchy.Prepare(prepared);
         if(!transforms.valid) throw std::runtime_error("Cannot prepare a cyclic or duplicate transform hierarchy");
     }
     // Streaming/object commit frames retain lazy owner validation. This avoids
