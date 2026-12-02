@@ -546,6 +546,12 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     // check (LOD profiles, generated objects, per-source probe) still runs
     // every 10-15 s. ENGINE_PREFAB_SETTLED_FAST_PATH=0 restores the 1 s full
     // check for A/B.
+    // While the scene runs, placements change only through marked paths
+    // (TerrainPlacementHandle, streaming replacement, MarkConfigurationDirty);
+    // the periodic re-hash that catches the editor's in-place edits is not
+    // needed (it was ~3.5 % of the scene thread over a city's cell layers).
+    const bool placementsMarked=placementsChangeOnlyWhenMarked ||
+        (Owner && Owner->GetScene() && Owner->GetScene()->HasStarted());
     static const bool settledFastPath=[] {
         const char* value=std::getenv("ENGINE_PREFAB_SETTLED_FAST_PATH");
         return !value || std::string(value)!="0";
@@ -568,7 +574,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
             ++index;
         }
         same=same && index==m_prefabProfileComponents.size();
-        if (same && !placementsChangeOnlyWhenMarked)
+        if (same && !placementsMarked)
         {
             const auto signatureStarted=std::chrono::steady_clock::now();
             same=GetPlacementSignature()==m_prefabInstances->signature;
@@ -602,7 +608,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     // burst; an in-place placement edit may therefore take a few extra frames
     // to detect while a source scan is in progress.
     const bool reuseBuildingSignature=!changed && m_prefabInstances &&
-        m_prefabInstances->provider==provider && (placementsChangeOnlyWhenMarked ||
+        m_prefabInstances->provider==provider && (placementsMarked ||
         (m_prefabInstances->building &&
         now<m_prefabInstances->nextPlacementSignatureCheck));
     uint64_t signature=m_prefabInstances && (sourceProbeActive || reuseBuildingSignature)

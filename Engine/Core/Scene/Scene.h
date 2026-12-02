@@ -231,6 +231,13 @@ public:
     // leaves with no components (spline control points: 4.4k on the
     // landscape's trails) are left to the lazy transform path.
     static bool PreparesTransform(const Object& object);
+    // The transforms TransformHierarchy::Prepare takes each frame, gathered
+    // when the structure changes or play starts/stops rather than every call
+    // (gathering ~48k city objects twice a frame was ~10 % of the scene
+    // thread). While the scene runs, static objects stay out: nothing moves
+    // them (Object::isStatic); their world matrices are settled once here and
+    // read lazily from their own caches.
+    const std::vector<Engine::Components::Transform*>& GatherPreparedTransforms();
     void ClearPreparedNativeUiLayout() { m_preparedNativeUiLayout.clear(); }
 
     bool UpdateSpatialScripts(bool editor=false) { return m_spatialUpdates.Tick(*this,editor); }
@@ -610,6 +617,8 @@ private:
     Engine::Components::TransformHierarchy m_transformHierarchy;
     uint64_t m_transformPreparationRevision=UINT64_MAX;
     std::vector<Engine::Components::Transform*> m_transformPreparationScratch;
+    uint64_t m_preparedTransformsRevision = 0;
+    bool m_preparedTransformsStarted = false;
     bool m_updateRegistryFull=true;
     std::unordered_set<Object*> m_updateRegistryDirty;
 
