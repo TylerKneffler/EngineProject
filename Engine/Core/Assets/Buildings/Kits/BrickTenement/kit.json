@@ -18,6 +18,11 @@
   "overlays": {
     "overlay.fire_escape": 2
   },
+  "pieces": {
+    "wall": 0.35,
+    "crownDepth": 0.55,
+    "pierHalf": 0.22
+  },
   "modules": {
     "floor.window": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh",
     "floor.blind": "Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh",
@@ -25,7 +30,10 @@
     "ground.entrance": "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh",
     "ground.window": "Assets/Buildings/Kits/BrickTenement/Modules/ground_window.mesh",
     "crown.cornice": "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh",
-    "overlay.fire_escape": "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh"
+    "overlay.fire_escape": "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
+    "corner.outer": "Assets/Buildings/Kits/BrickTenement/Modules/corner_outer.mesh",
+    "corner.inner": "Assets/Buildings/Kits/BrickTenement/Modules/corner_inner.mesh",
+    "crown.corner": "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner.mesh"
   },
   "options": {
     "floor.window": [
@@ -81,6 +89,10 @@
       "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_lod1.mesh",
       "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six_lod2.mesh"
     ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/floor_blind_lod2.mesh"
+    ],
     "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh": [
       "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_lod1.mesh",
       "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop_lod2.mesh"
@@ -95,7 +107,7 @@
     ],
     "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh": [
       "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh",
-      "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh"
+      "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod2.mesh"
     ],
     "Assets/Buildings/Kits/BrickTenement/Modules/ground_window.mesh": [
       "Assets/Buildings/Kits/BrickTenement/Modules/ground_window_lod1.mesh",
@@ -112,6 +124,10 @@
     "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh": [
       "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh",
       "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh"
+    ],
+    "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner.mesh": [
+      "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner_lod1.mesh",
+      "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner_lod1.mesh"
     ]
   },
   "lodDistances": [
