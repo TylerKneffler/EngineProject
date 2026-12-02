@@ -1,0 +1,26 @@
+{
+    "version": 1,
+    "baseColor": [
+        1.0,
+        1.0,
+        1.0
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": true,
+    "baseColorTexture": "Assets/Textures/Buildings/PBR/Bricks005/Bricks005_Color.jpg",
+    "normalTexture": "Assets/Textures/Buildings/PBR/Bricks005/Bricks005_NormalGL.jpg",
+    "triplanarScale": 1.5,
+    "weathering": 0.5,
+    "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Bricks005/Bricks005_Roughness.jpg",
+    "baseColorTextureTint": [
+        3.4551,
+        5.4988,
+        7.8032
+    ],
+    "vertexAlphaMasksTextures": true
+}

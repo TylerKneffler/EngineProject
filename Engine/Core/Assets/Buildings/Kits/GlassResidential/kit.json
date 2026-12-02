@@ -37,7 +37,7 @@
       }
     ]
   },
-  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_GlassResidential.material",
   "lods": {
     "Assets/Buildings/Kits/GlassResidential/Modules/floor_block4.mesh": [
       "Assets/Buildings/Kits/GlassResidential/Modules/floor_block4_lod1.mesh",

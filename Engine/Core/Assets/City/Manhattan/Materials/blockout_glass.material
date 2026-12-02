@@ -1,15 +1,20 @@
 {
     "version": 1,
     "baseColor": [
-        0.43,
-        0.48,
-        0.53
+        1.0,
+        1.0,
+        1.0
     ],
     "specularModel": "MetallicRoughness",
     "metallic": 0,
-    "roughness": 0.92,
+    "roughness": 1.0,
     "castsShadows": true,
     "doubleSided": false,
     "normalScale": 1,
-    "useVertexColors": true
+    "useVertexColors": true,
+    "baseColorTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_Color.jpg",
+    "normalTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_NormalGL.jpg",
+    "triplanarScale": 28.8,
+    "weathering": 0.5,
+    "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_Roughness.jpg"
 }

@@ -106,6 +106,20 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 64.0")
     float triplanarScale { 0.f };
 
+    // Vertex alpha masks the textures instead of setting opacity: 1 shows
+    // the base colour, metal/roughness, occlusion and normal maps, 0 leaves
+    // the plain colour (factors and vertex colour). Building kit modules mark
+    // their wall bodies 1 (brick, stone) and trims, frames and ironwork 0, so
+    // one mesh carries both. Opaque materials.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR")
+    bool vertexAlphaMasksTextures { false };
+
+    // Weathering: world-space grime on facades, vertical rain streaks and
+    // large blotches (Object.hlsl ApplyWeathering), darker and rougher. 0
+    // disables; 1 is heavy. Opaque materials.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 1.0")
+    float weathering { 0.f };
+
     // Masked foliage: varies hue (yellow-green to blue-green) and value with
     // world-space noise at crown (~9 m) and stand (~70 m) scales, so forests
     // are not one flat green. Near leaf cards and card crowns
