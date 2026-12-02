@@ -59,4 +59,8 @@ struct RoadProfile
 // Parses a spec (above). False with a message on an unknown token or width.
 bool ParseRoadProfile(const std::string& spec, RoadProfile& profile, std::string* error = nullptr);
 std::string FormatRoadProfile(const RoadProfile& profile);
+// The same road seen from its other end (a path drawn the other way): lanes
+// and separators in reverse order, traffic directions flipped. An empty or
+// unreadable spec comes back as it is.
+std::string ReverseRoadSpec(const std::string& spec);
 }

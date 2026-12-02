@@ -87,6 +87,16 @@ std::string FormatRoadProfile(const RoadProfile& profile)
     return out.str();
 }
 
+std::string ReverseRoadSpec(const std::string& spec)
+{
+    RoadProfile profile;
+    if (spec.empty() || !ParseRoadProfile(spec, profile)) return spec;
+    std::reverse(profile.lanes.begin(), profile.lanes.end());
+    std::reverse(profile.separators.begin(), profile.separators.end());
+    for (auto& lane : profile.lanes) lane.direction = -lane.direction;
+    return FormatRoadProfile(profile);
+}
+
 float RoadProfile::RoadbedWidth() const
 {
     float width = 0.f;

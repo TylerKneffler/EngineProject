@@ -710,35 +710,7 @@
                   <components />
                   <children />
                 </item>
-              </children>
-            </item>
-            <item name="City 7 AVE 246" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.6 T2.56&lt; T2.56&lt; T2.56&lt; T2.56&lt; T2.56&lt; W4.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-350.79 2 -315.65</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
+                <item name="Point 3" enabled="true">
                   <transform>
                     <Transform.position _arrayEncoding="spaceSeparatedNumbers">-346.9 2 -237.68</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -747,74 +719,9 @@
                   <components />
                   <children />
                 </item>
-              </children>
-            </item>
-            <item name="City 7 AVE 247" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.1 P2.40 T5.20&lt; T5.20&lt; P2.40 W3.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-346.9 2 -237.68</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
+                <item name="Point 4" enabled="true">
                   <transform>
                     <Transform.position _arrayEncoding="spaceSeparatedNumbers">-348.57 2 -159.56</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-              </children>
-            </item>
-            <item name="City 7 AVE 248" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.1 T3.80&lt; T3.80&lt; T3.80&lt; T3.80&lt; W6.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-351.25 2 -475.45</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -831,7 +738,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.1 P2.40 T4.50&lt; T4.50&lt; T4.50&lt; P2.40 W3.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W5.6 P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40 W6.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -858,9 +765,18 @@
                   <components />
                   <children />
                 </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-349.568 2 100</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
               </children>
             </item>
-            <item name="City 7 AVE 256" enabled="true">
+            <item name="City 7 AVE 257" enabled="true">
               <transform>
                 <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -868,7 +784,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.1 T4.58&lt; T4.58&lt; T4.58&lt; T4.58&lt; W6.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W5.8 P2.40 T4.50&lt; T4.50&lt; T4.50&lt; P2.40 W6.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -895,9 +811,18 @@
                   <components />
                   <children />
                 </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
               </children>
             </item>
-            <item name="City 7 AVE 259" enabled="true">
+            <item name="City BROADWAY 758" enabled="true">
               <transform>
                 <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -905,7 +830,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W5.6 P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40 W6.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.4 P2.40 T6.75&gt; T6.75&gt; P2.40 W5.9" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -916,7 +841,7 @@
               <children>
                 <item name="Point 1" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-350.01 2 -79.25</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-426.312 2 100</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -925,44 +850,7 @@
                 </item>
                 <item name="Point 2" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-349.568 2 100</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-              </children>
-            </item>
-            <item name="City BROADWAY 760" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W5.7 P2.40 T6.75&lt; T6.75&lt; P2.40 W6.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.28 2 -159.46</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-413.54 2 -79.71</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.38 2 78.89</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -980,7 +868,7 @@
                 </item>
                 <item name="Point 4" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.38 2 78.89</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-413.54 2 -79.71</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -989,7 +877,7 @@
                 </item>
                 <item name="Point 5" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-426.312 2 100</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.28 2 -159.46</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -998,7 +886,7 @@
                 </item>
               </children>
             </item>
-            <item name="City W  43 ST 4147" enabled="true">
+            <item name="City W  43 ST 4146" enabled="true">
               <transform>
                 <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -1006,7 +894,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.0 P2.40 T5.90&gt; P2.40 W3.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.7 P2.40 T5.90&lt; P2.40 W4.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -1016,15 +904,6 @@
               </components>
               <children>
                 <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -475.454</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
                   <transform>
                     <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -475.279</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -1033,37 +912,9 @@
                   <components />
                   <children />
                 </item>
-              </children>
-            </item>
-            <item name="City W  44 ST 4151" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.4 P2.40 T4.30&lt; P2.40 W4.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
                 <item name="Point 2" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -396.37</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -475.454</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -1080,7 +931,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.4 P2.40 T4.30&lt; P2.40 W4.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.5 P2.40 T4.30&lt; P2.40 W4.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -1107,37 +958,18 @@
                   <components />
                   <children />
                 </item>
-              </children>
-            </item>
-            <item name="City W  44 ST 4153" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.6 T4.55&lt; T4.55&lt; W4.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
+                <item name="Point 3" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-333.47 2 -396.5</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
                   <components />
                   <children />
                 </item>
-                <item name="Point 2" enabled="true">
+                <item name="Point 4" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -396.37</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -1192,7 +1024,7 @@
                 </item>
               </children>
             </item>
-            <item name="City W  46 ST 4169" enabled="true">
+            <item name="City W  46 ST 4164" enabled="true">
               <transform>
                 <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -1200,7 +1032,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.1 P2.40 T5.60&lt; P2.40 W4.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.5 P2.40 T5.60&gt; P2.40 W4.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -1211,7 +1043,7 @@
               <children>
                 <item name="Point 1" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -238.105</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -237.437</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -1220,7 +1052,7 @@
                 </item>
                 <item name="Point 2" enabled="true">
                   <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -237.437</Transform.position>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -238.105</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -1237,7 +1069,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.9 P2.40 T4.30&gt; P2.40 W4.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.3 P2.40 T4.30&gt; P2.40 W4.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -1264,35 +1096,7 @@
                   <components />
                   <children />
                 </item>
-              </children>
-            </item>
-            <item name="City W  47 ST 4173" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.6 P2.40 T5.60&gt; P2.40 W4.9" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.28 2 -159.46</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
+                <item name="Point 3" enabled="true">
                   <transform>
                     <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -159.345</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -1303,7 +1107,7 @@
                 </item>
               </children>
             </item>
-            <item name="City W  48 ST 4175" enabled="true">
+            <item name="City W  48 ST 4174" enabled="true">
               <transform>
                 <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
                 <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -1311,7 +1115,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.4 T3.70&lt; T3.70&lt; P2.40 W4.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.1 P2.40 T5.60&lt; P2.40 W3.9" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -1338,74 +1142,9 @@
                   <components />
                   <children />
                 </item>
-              </children>
-            </item>
-            <item name="City W  48 ST 4179" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.0 P2.40 T2.80&lt; T2.80&lt; P2.40 W4.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-413.54 2 -79.71</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
+                <item name="Point 3" enabled="true">
                   <transform>
                     <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -79.625</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-              </children>
-            </item>
-            <item name="City W  49 ST 4181" enabled="true">
-              <transform>
-                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-              </transform>
-              <components>
-                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.0 P2.40 T4.30&gt; P2.40 W5.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
-                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
-                  <RoadKit.rows>
-                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
-                    <item item="Hydrant" side="1" spacing="60" to="-1" offset="-1" />
-                  </RoadKit.rows>
-                </components:RoadKit>
-              </components>
-              <children>
-                <item name="Point 1" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.79 2 -0.87</Transform.position>
-                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-                  </transform>
-                  <components />
-                  <children />
-                </item>
-                <item name="Point 2" enabled="true">
-                  <transform>
-                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -0.735</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
@@ -1422,7 +1161,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.8 T3.70&gt; T3.70&gt; P2.40 W4.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.6 T3.70&gt; T3.70&gt; P2.40 W4.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -1452,6 +1191,15 @@
                 <item name="Point 3" enabled="true">
                   <transform>
                     <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.79 2 -0.87</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 4" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -0.735</Transform.position>
                     <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
                     <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                   </transform>
