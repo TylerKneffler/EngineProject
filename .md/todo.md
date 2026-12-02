@@ -843,8 +843,19 @@ time; an object has one Mesh and one Material, no slots). Order agreed: 1, 3, 2,
   modules already draw instanced (merging them costs memory).
   - [ ] Check by hand in the editor (menu, window, undo, save and reload); weld modes for selected
     vertices (at centre, at last); a combined object's prefab output.
-- [ ] **2. Combine materials:** vertex-colour materials fold into vertex colours; textured ones into an
-  atlas (base colour, normal, metal/roughness) with uvs remapped, tiling parts re-unwrapped and baked.
+- [x] **2. Combine materials (2026-12-01):** the Combine window's "Merge materials" (atlas size at most,
+  cell size at most, cell padding), `Core/Mesh/MaterialMerge`. Materials that differ only in colour factors
+  and the base colour, metal/roughness, normal, occlusion and emissive textures (`MaterialMergeKey`: the
+  material with those reset) become one. Without textures and with equal metal/roughness/emissive, base
+  colour and alpha fold into vertex colours (parts with vertex colours off get the colour as theirs).
+  Otherwise each material gets a shelf-packed cell per slot covering its uv range (a tiling texture unrolled
+  across it, so no unwrap and normal maps stay valid), factors and tint baked into the texels, padding
+  bled for mips; uvs move into the cell; atlases written as <name>_<slot>.png next to the meshes. Custom
+  shaders, interiors, height/sphere/toon maps, triplanar and uv sets other than 0 keep their own material.
+  `MaterialMergeTests` (12 checks: the fold, a two-texture atlas with tint and tiling against the source
+  colours, metal/roughness cells, a custom shader left alone).
+  - [ ] Check by hand in the editor on a textured kit building (atlas size vs. cell clamp, mip bleed at
+    a distance); cells clamp at the cell size, so a uv range spanning many tiles loses resolution.
 - [x] **3. Missing edit tools (2026-12-01):** Mesh Tools (toolbar chooser and the Mesh tools panel),
   `MeshEditGeometry`: Subdivide (faces in four; neighbours across a split edge split too), Bisect (a plane
   on an axis through the selection's centre or the origin, offset; keep both sides or one, fill the cut with
