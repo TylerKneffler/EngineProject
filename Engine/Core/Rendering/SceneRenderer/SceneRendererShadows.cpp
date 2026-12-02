@@ -232,7 +232,9 @@ SceneRendererShadows::ShadowCascadeSet SceneRendererShadows::BuildCascades(
         }
         out.data = {
             static_cast<float>(out.count),
-            out.count > 1u ? 0.5f : 1.f,
+            // y: the scene's canopy sky shade (Object.hlsl CanopySkyVisibility;
+            // ObjectData::shadowCascadeData, its old atlas tile scale was unread).
+            std::clamp(renderer.GetScene().settings.canopySkyShade, 0.f, 1.f),
             std::clamp(renderer.m_realtimeShadowSettings.cascadeTransitionFraction,
                 0.f, 0.3f),
             out.splits[out.count - 1u] };

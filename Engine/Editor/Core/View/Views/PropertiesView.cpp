@@ -517,6 +517,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                 if (OnComponentsChanged)
                     OnComponentsChanged();
             }
+            if (ui.DragFloat("Canopy Sky Shade", &m_scene->settings.canopySkyShade, .01f, 0.f, 1.f) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Sky light under what shadows a point from above (down to 35 %), read from the sun's shadow map: forest floors darker than meadows. It cannot tell trees from buildings, so turn it off for cities (streets in a building's shadow came out nearly black).");
 
             ui.Separator();
             ui.Label("Graphics Quality");

@@ -100,8 +100,10 @@ float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float acros
     {
         if (!station) continue;
         const float d = along - station->s;
-        if (!(station->sides & (d < 0.f ? 1u : 2u))) continue;
         const float distance = std::abs(d);
+        // No lane lines inside the junction, whichever sides are marked.
+        if (distance < station->clear) { clearOfLines = true; continue; }
+        if (!(station->sides & (d < 0.f ? 1u : 2u))) continue;
         const float crosswalk0 = station->clear + road.crosswalkOffset;
         const float crosswalk1 = crosswalk0 + road.crosswalkDepth;
         const float stop0 = crosswalk1 + road.stopGap, stop1 = stop0 + road.stopWidth;
