@@ -220,9 +220,41 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
     const bool click = input.rawLeftClicked && !navigating && !buttonHovered;
     if (!input.leftDown)
     {
+        // A road's end dropped on another road's end: the two become one
+        // (RoadTool::JoinRoads), unless that road's end was already there
+        // when the drag began (it moved along with a junction node).
+        if (road && allowEdit && m_dragPoint)
+            if (auto* dragged = scene.FindObjectById(m_dragPoint); dragged && dragged->Parent == path->Owner)
+            {
+                std::string reason;
+                const auto join = RoadTool::FindEndJoin(scene, *path, *dragged, &reason);
+                const bool attached = join.other && std::find(m_attachedRoads.begin(), m_attachedRoads.end(),
+                    join.other) != m_attachedRoads.end();
+                if (join.other && !attached)
+                {
+                    const std::string name = join.other->name;
+                    if (RoadTool::JoinRoads(scene, *path, join))
+                    {
+                        result.editActive = true;
+                        result.select = path->Owner;
+                        m_message = "Joined with " + name + ": one road now";
+                        m_messageFrames = 240;
+                    }
+                }
+                else if (!reason.empty() && !attached)
+                {
+                    m_message = reason;
+                    m_messageFrames = 240;
+                }
+            }
         m_dragPoint = 0;
         m_attachments.clear();
         m_attachedRoads.clear();
+    }
+    if (m_messageFrames > 0)
+    {
+        --m_messageFrames;
+        ui.DrawViewportText({14.f, input.available.y - 80.f}, m_message.c_str(), {.6f, 1.f, .7f, 1.f});
     }
     // The tool owns the left button inside the viewport while it is on.
     result.consumedClick = input.hovered && (input.leftDown || input.rawLeftClicked || input.leftClicked);
