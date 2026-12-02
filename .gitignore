@@ -41,3 +41,8 @@ __pycache__/
 !.local/tests/RoadSystemTests.cpp
 !.local/tests/BuildingKitTests.cpp
 !.local/tests/TerrainVolumeTests.cpp
+
+# tools/city_kit_test.py output (regenerated; the city scene and its archive are untouched)
+Engine/Core/Assets/Scenes/City/manhattan_kits.scene
+Engine/Core/Assets/City/Manhattan/Terrain/world_kits.objects
+Engine/Core/Assets/Buildings/CityKitTest/
