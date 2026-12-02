@@ -35,8 +35,9 @@ per building record, road wear, a spare paint layer) but does not build it.
      `ENGINE_FAR_SEAMS=0` (nodes on their own, the old open faces), 5 px seamed. Loaded cells are
      collision only while the distant set is shown, so they need no join. Test: TerrainVolumeTests
      CoarseSeam.
-3. **Buildings:** stage 4 checked in the engine, then LOD and streaming (5), facade kits (6), lit/dark fake
-   interiors (7), landmarks (11).
+3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below: kit pieces with
+   thickness, any flat-faced outline, hollow shells, optional interiors), then streaming assembled buildings
+   with the cells (5), the other kits (6), landmarks (11). Stage 4 still to check in the engine.
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
@@ -532,24 +533,23 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     removed bay, round trip). Editor builds; not yet tried by hand.
   - [ ] Building tool follow-ups: outlines are still drawn on hidden bays (only hover and click respect
     what is in front); a kit's own overlay rule (the generated fire escapes) cannot be switched off per bay.
-  - [ ] Next: the other seven kits, colour variants per area
-    palette, a lean static vertex (wall textures are in: CC0 sets in world space, 2026-12-02), corner and
-    party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the excerpt
-    and the city (`city_kit_test.py` writing BuildingAssembly components instead of module placements).
+  - [ ] Next: the piece plan ("Buildings: pieces, outlines and hollow shells" below); then the other seven
+    kits, colour variants per area palette, a lean static vertex (wall textures are in: CC0 sets in world
+    space, 2026-12-02). (Assembling the records' buildings: first step done, city_assembly.py, above.)
 - [x] **7. Fake interiors:** an interior-mapping material (a room drawn behind each window pane with
   parallax, no geometry) with lit and dark variants (gutted and burned ones later, with the setting), for every
   building that cannot be entered. Done 2026-12-01: `Assets/Shaders/BuildingInterior.hlsl` and Material |
   Interior properties; every kit's vision glass is its own part with room uvs; dark/blurry preset on the
   kits (the city's), lit preset beside it (.md/buildings_notes.md "Fake interiors"). Left: blockout
   (non-kit) buildings have no glass parts yet; a night switch (lit share by time of day).
-- [ ] **8. Enterable buildings:** "Extract building to prefab" (stage 9) removes a building from its tile and
-  generates a shell with door and window openings, floor slabs and a stair/elevator core from its footprint
-  and floor count, as editable prefab data. Loads within ~100-150 m in place of the tile copy. Mostly ground
-  floors (shops, lobbies, subway entrances) plus a few hero buildings; upper floors use stage 7. First trial:
-  one building on the Midtown loop.
+- [ ] **8. Enterable buildings:** now part of the piece plan ("Buildings: pieces, outlines and hollow
+  shells" below): every assembled building is a hollow shell with real openings; its interior option
+  (floors, a stair/elevator core, modular interior pieces) is built near the player only (~100-150 m),
+  upper floors elsewhere keep stage 7's fake rooms. "Extract building to prefab" (stage 9) remains for
+  hand-made hero interiors. First trial: one building on the Midtown loop.
 - [ ] **9. Editor tools for buildings:** select one building in the scene (needs stage 4); "Extract
   building to prefab"; snapping kit pieces (walls, floors, stairs) to a building grid, then drawing rooms and
-  walls; rename `tools/build_city_blockout.py` to `generate_city_blockout.py` so the editor's asset generator
+  walls (the building tool's palette extended to interior pieces, piece plan step 6); rename `tools/build_city_blockout.py` to `generate_city_blockout.py` so the editor's asset generator
   runner lists it. Today the editor has general mesh editing (extrude, inset, bevel, loop cut, snapping),
   prefabs with overrides and object placement, but nothing building-specific and no boolean cuts.
 - **10. Ruin and decay:** later, after the base city; moved to "Later: the setting" at the end.
@@ -723,6 +723,74 @@ floors:
 About 400-500 prefabs in all, each placed thousands of times. Rough estimate, not measured: Manhattan's
 walls come to about 4 million facade bays, about 300,000 of them within the loaded rings; a GPU instancing
 load rather than a per-object CPU cost. To check with a one-block kit test before building all kits.
+
+### Buildings: pieces, outlines and hollow shells (plan, 2026-12-02)
+
+User direction (2026-12-02): kits as wall, corner, roof, ground-floor... pieces that flex to different
+lengths, so any building with flat faces assembles in most configurations; buildings built as walls with
+hollow interiors, with the option to add modular interior floors and pieces.
+
+**Why:** BuildingAssembly takes a rectangle (width, depth). Measured on the records: 51 % of buildings are
+rectangles (fill >= 95 % of their minimum rectangle; 35 % of the footprint area), 34 % near-rectangles
+squared off (0.8-0.95; 35 %), and 15 % irregular (< 0.8: L, U, T, courtyards, Broadway's wedges), which are
+the big buildings, 30 % of the built area, and stay boxes today.
+
+**Pieces per kit (roles; generated by building_kit.py, hand-made ones replace them by name):**
+
+| Piece | Flexes | Used for |
+|---|---|---|
+| Wall bay per floor band (ground, typical, top), with a real window opening, frame and glass, inside and outside faces (~0.3 m apart) | along its length, ~+-15 %, so whole bays fill an edge | facades |
+| Plain wall (both faces) | any length and height | party walls, short edges, the rest of an edge |
+| Ground pieces: entrance (door opening), shopfront (glass opening), ground window, garage | as a bay | the street floor |
+| Crown: cornice or parapet | along its length | the top of each edge |
+| Outer corner (pier, column, quoin) | in height | covers the joint of two edges meeting outward at any angle (as wide as the wall is thick at least, so walls never bend or mitre) |
+| Inner corner | in height | the inside of an L or a courtyard |
+| Crown corner (cap) | none | covers the crown's joint (no mitred cornices) |
+| Acute nose | in height | wedge tips under ~60 degrees |
+| Roof: slab, parapet, ceiling face | generated from the outline | any polygon; roof props placed inside it |
+| Interior: floor slab and ceiling | generated from the outline inset by the wall | the interior options below |
+| Interior: stair/elevator core, partition wall, door, corridor, room props by room type | as walls; the core by footprint and floors | the interior options below |
+
+**Assembly rules (any flat-faced outline, simplified: jogs under ~1 m merged):** every edge is a facade:
+corner pieces at its ends, whole bays stretched between them, the rest plain wall; floors line up around
+corners (the same floor heights on every edge); street-facing edges get the full kit (the entrance on the
+longest, shopfronts, cornice), party walls plain, rear and courtyard edges plain windows; setbacks and
+podiums are stacked tiers (each a smaller outline with its own walls, corners and roof). Bays are addressed
+(edge, column, floor), so the building tool, overrides and overlays carry over; a rectangle is a four-edge
+outline. Not covered: sloped walls (mansards), overhangs (bay windows, oriels): their own pieces later;
+curves as short straight edges.
+
+**Interior option (BuildingAssembly setting, per building):**
+
+| Option | Built | For |
+|---|---|---|
+| None | the shell; windows keep the fake-interior glass (stage 7) | most of the city |
+| Floors | slabs and ceilings at every floor line | buildings seen into or entered |
+| Floors + core | and a stair/elevator core with a doorway per floor | enterable buildings |
+| Modular | and interior pieces on a room grid: partitions, doors, corridors, room props by room type (shop and lobby on the ground floor, apartments or offices above, by land use) | hero buildings, play spaces |
+
+With an interior the glass turns clear (the real floors show); interiors and their colliders are built near
+the player only (~100-150 m), the shell's inside faces cost little elsewhere (back faces culled from
+outside), and the distance rings (stage 5) drop to outside faces, then merged shells.
+
+**Steps:**
+- [ ] 1. Kit pieces with thickness in building_kit.py for the six kits: wall bays with openings (inside and
+  outside faces, reveals), plain wall, outer and inner corners, crown corners, acute nose, ground openings;
+  roof and ceiling generated (engine side, step 2).
+- [ ] 2. Outline assembler in C++: BuildingAssembly takes an outline (points, building frame) instead of
+  width and depth (a rectangle is converted on load: old scenes keep working); edges, corners, bays and
+  plain wall per the rules; generated roof slab and parapet; tiers. Tests: every edge covered, corners
+  closed inside and out, no gaps or overlaps at any angle (L, U, wedge, courtyard).
+- [ ] 3. Interior options "Floors" and "Floors + core": slabs and ceilings from the inset outline, the core
+  module, clear glass swapped in, colliders.
+- [ ] 4. city_assembly.py passes the simplified real outlines (no 80 % rule: only tiny or degenerate lots
+  stay boxes), street edges from the road network; the excerpt and a test street of shapes (L, U, wedge,
+  courtyard, setback tower).
+- [ ] 5. Interiors near the player only: built and removed by distance with their colliders.
+- [ ] 6. "Modular" interiors: interior pieces and a room grid, room types by land use, the building tool's
+  palette for interior pieces (stage 9).
+- [ ] 7. The building tool on outlines: edges in the bay outlines, draw or edit an outline in the Scene View,
+  set floors and tiers there.
 
 ### Ground paint from map data (2026-11-30)
 

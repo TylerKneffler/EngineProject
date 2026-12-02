@@ -185,7 +185,11 @@ module placements), the reference for the engine-side one.
    bays. Changes are bay overrides and the entrance column on the component (undo, save, reload).
    Overlays (each kit's `overlayChoices`: fire escape, awning, sign board, scaffolding, wall lamp) are laid on
    the selected bays from the palette; the entrance can be dragged along the ground floor.
-6. **By hand (tooling to build):**
+6. **Next: pieces, outlines and hollow shells (plan, 2026-12-02):** kits become wall, corner, crown,
+   ground and roof pieces that flex in length, assembled on any flat-faced outline as hollow shells with
+   optional interiors (floors, a stair/elevator core, modular interior pieces). The plan and steps are in
+   todo.md "Buildings: pieces, outlines and hollow shells".
+7. **By hand (tooling to build):**
    - Building tool, rest: draw or pick a footprint, set floors in the view.
    - Kit authoring: a kit browser (pieces by role with thumbnails), and snapping hand-placed pieces to a
      building's bay grid (stage 9).
