@@ -41,9 +41,15 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     for (uint32_t index=0;index<preparedDraws.size();++index)
     {
         auto& draw=preparedDraws[index];
+        // Custom surface shaders draw on the ordinary path, unless already in
+        // the draw's pipeline (ResolveObjectPipeline). Shared prefab parts
+        // (instance blocks) batch regardless: the ordinary path has no
+        // placements for them, so they would not draw at all (shadows, or a
+        // shader still compiling, use the base pipeline).
         const bool custom = draw.material &&
             !IsFastFoliageSurface(draw.material) &&
-            !draw.material->shader.empty();
+            !draw.material->shader.empty() && !draw.surfaceShaderResolved &&
+            !(draw.mesh && draw.mesh->UsesInstanceBlocks());
         const auto* instanceData = draw.mesh && draw.mesh->IsInstanced()
             ? draw.mesh->GetInstanceData().get() : nullptr;
         const auto* drawLayer = includeEditorVisuals && renderer.GetViewOverlays().selectedPlacementId != 0 &&
