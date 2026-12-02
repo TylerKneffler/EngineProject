@@ -972,6 +972,58 @@ void TestRoadKit()
         copy->junctions == "Signalized" && copy->items[0].item == "Hydrant" && Near(copy->sections[0].from, 60.0));
 }
 
+// Combining roads (RoadTool::FindEndJoin, JoinRoads): two roads meeting a
+// street from opposite sides at one point become one road crossing it (a
+// single 4-way junction, the street's crossing station with both sides); the
+// joined path keeps every point in order; roads whose lanes differ stay two
+// and say why.
+void TestJoinRoads()
+{
+    namespace RoadTool = Engine::Editor::RoadTool;
+    Engine::Scene::Scene scene;
+    auto* manager = scene.AddObject("City ground")->AddComponent<TerrainManager>();
+    const auto make = [&](std::vector<glm::dvec3> points) {
+        auto* object = RoadTool::CreateRoad(scene);
+        auto* path = object->GetComponent<SplinePath>();
+        path->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+        for (size_t i = 0; i < points.size(); ++i) path->InsertControlPoint(i, points[i]);
+        object->GetComponent<Road>()->Publish();
+        return object;
+    };
+    auto* street = make({{-60.0, 0.0, 0.0}, {60.0, 0.0, 0.0}});
+    auto* south = make({{0.0, 0.0, -50.0}, {0.0, 0.0, 0.0}});   // ends on the street from the south
+    auto* north = make({{0.0, 0.0, 50.0}, {0.0, 0.0, 0.0}});    // ...and from the north (drawn toward it)
+    Require(manager->GetTrails()->Trails().size() == 3);
+    auto* southPath = south->GetComponent<SplinePath>();
+    const auto southPoints = southPath->GetControlPointObjects();
+    std::string reason;
+    const auto join = RoadTool::FindEndJoin(scene, *southPath, *southPoints.back(), &reason);
+    Require(join.other == north && !join.ownStart && !join.otherStart && reason.empty());
+    Require(RoadTool::JoinRoads(scene, *southPath, join));
+    Require(scene.GetComponents<Road>().size() == 2);
+    const auto joined = southPath->GetControlPointObjects();
+    Require(joined.size() == 3);
+    if (joined.size() == 3)
+    {
+        Require(Near(joined[0]->transform.GetWorldPositionD().z, -50.0) &&
+            Near(joined[1]->transform.GetWorldPositionD().z, 0.0) && Near(joined[2]->transform.GetWorldPositionD().z, 50.0));
+    }
+    // One crossing: the joined road's station at the street has both sides (a 4-way).
+    const auto network = manager->GetTrails();
+    Require(network->Trails().size() == 2);
+    const int index = manager->GetTrailIndex(south->GetComponent<Road>()->GetTrailKey());
+    size_t crossings = 0;
+    for (const auto& station : network->Stations())
+        if (station.trail == uint32_t(index)) crossings += station.sides == 3u && Near(station.s, 50.0, .5);
+    Require(crossings == 1);
+    // Lanes that differ: no join, and the reason.
+    auto* other = make({{0.0, 0.0, 120.0}, {0.0, 0.0, 50.0}});
+    other->GetComponent<Road>()->lanes = "T3 T3";
+    other->GetComponent<Road>()->Publish();
+    const auto refused = RoadTool::FindEndJoin(scene, *southPath, *southPath->GetControlPointObjects().back(), &reason);
+    Require(refused.other == nullptr && reason.find("lanes differ") != std::string::npos);
+}
+
 int main()
 {
     TimeCityRoads();
@@ -988,6 +1040,7 @@ int main()
     TestCurbJunctionCases();
     TestSidewalks();
     TestRoadKit();
+    TestJoinRoads();
     TimeCityGrid();
     if (g_failures)
     {

@@ -2,6 +2,7 @@
 
 #include "Core/Assets/Scripts/Landscape/Road.h"
 #include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/RoadKit.h"
 #include "Core/Components/Terrain/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
@@ -149,6 +150,76 @@ std::vector<Attachment> FindAttachments(Engine::Scene::Scene& scene, const Splin
         }
     }
     return attachments;
+}
+
+EndJoin FindEndJoin(Engine::Scene::Scene& scene, const SplinePath& path, const Engine::Core::Object& endPoint,
+    std::string* reason)
+{
+    constexpr double OnPoint = .05;
+    EndJoin join;
+    const auto points = path.GetControlPointObjects();
+    const auto* road = path.Owner ? path.Owner->GetComponent<Road>() : nullptr;
+    if (!road || points.size() < 2 || (&endPoint != points.front() && &endPoint != points.back())) return join;
+    const bool ownStart = &endPoint == points.front();
+    const glm::dvec3 at = endPoint.transform.GetWorldPositionD();
+    for (Road* candidate : scene.GetComponents<Road>())
+    {
+        if (!candidate || !candidate->Owner || candidate->Owner == path.Owner) continue;
+        const auto* other = candidate->Owner->GetComponent<SplinePath>();
+        if (!other) continue;
+        const auto otherPoints = other->GetControlPointObjects();
+        if (otherPoints.size() < 2) continue;
+        for (const bool otherStart : {true, false})
+        {
+            const auto* end = otherStart ? otherPoints.front() : otherPoints.back();
+            if (DistanceXZ(end->transform.GetWorldPositionD(), at) >= OnPoint) continue;
+            // Roads that differ stay two (a junction node joins them).
+            std::string why;
+            if (candidate->lanes != road->lanes || candidate->endLanes != road->endLanes)
+                why = "their lanes differ";
+            else if (other->interpolation != path.interpolation) why = "their curves differ";
+            else if (candidate->Owner->GetComponent<Engine::Components::RoadKit>()) why = "it has a road kit";
+            if (!why.empty())
+            {
+                if (reason) *reason = "Not joined with " + candidate->Owner->name + ": " + why;
+                continue;
+            }
+            join.other = candidate->Owner;
+            join.ownStart = ownStart;
+            join.otherStart = otherStart;
+            if (reason) reason->clear();
+            return join;
+        }
+    }
+    return join;
+}
+
+bool JoinRoads(Engine::Scene::Scene& scene, SplinePath& path, const EndJoin& join)
+{
+    if (!join.other || join.other == path.Owner) return false;
+    const auto* other = join.other->GetComponent<SplinePath>();
+    if (!other) return false;
+    // The other road's points from the shared end outward (the shared one skipped).
+    std::vector<glm::dvec3> positions;
+    for (const auto* point : other->GetControlPointObjects())
+        positions.push_back(point->transform.GetWorldPositionD());
+    if (positions.size() < 2) return false;
+    if (!join.otherStart) std::reverse(positions.begin(), positions.end());
+    positions.erase(positions.begin());
+    if (join.ownStart)
+    {
+        // Before the first point: insert each further one at the front.
+        for (const auto& position : positions)
+            if (!path.InsertControlPoint(0, position)) return false;
+    }
+    else
+        for (const auto& position : positions)
+            if (!path.InsertControlPoint(path.GetControlPointCount(), position)) return false;
+    // Its trail leaves the network now (removal may only finish later).
+    if (auto* otherRoad = join.other->GetComponent<Road>()) otherRoad->Disabled();
+    scene.RemoveObject(join.other);
+    if (auto* road = path.Owner->GetComponent<Road>()) road->Publish();
+    return true;
 }
 
 void MoveAttachments(Engine::Scene::Scene& scene, const SplinePath& path,
