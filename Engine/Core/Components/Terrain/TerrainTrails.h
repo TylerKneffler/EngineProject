@@ -160,6 +160,11 @@ public:
     const std::vector<TerrainTrail>& Trails() const { return m_trails; }
     const std::vector<Segment>& Segments() const { return m_segments; }
     const std::vector<Station>& Stations() const { return m_stations; }
+    // A trail's stations: [first, last) in Stations() (they are grouped by trail).
+    std::pair<size_t, size_t> StationRange(uint32_t trail) const
+    {
+        return trail < m_stationRanges.size() ? m_stationRanges[trail] : std::pair<size_t, size_t>{0, 0};
+    }
     // Length of each trail's polyline, metres.
     const std::vector<float>& TrailLengths() const { return m_lengths; }
 
@@ -231,6 +236,7 @@ private:
     std::vector<float> m_lengths;
     std::vector<Segment> m_segments;
     std::vector<Station> m_stations;
+    std::vector<std::pair<size_t, size_t>> m_stationRanges;   // per trail (StationRange)
     glm::vec2 m_origin{0.f};
     float m_binSize = BinSize;
     int m_binsX = 0, m_binsZ = 0;

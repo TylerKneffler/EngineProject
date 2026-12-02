@@ -527,6 +527,9 @@ void TerrainTrailNetwork::FindStations()
         auto [it, added] = ranges.try_emplace(m_stations[k].trail, k, k + 1);
         if (!added) it->second.second = k + 1;
     }
+    m_stationRanges.assign(m_trails.size(), {0, 0});
+    for (const auto& [trail, range] : ranges)
+        if (trail < m_stationRanges.size()) m_stationRanges[trail] = range;
     for (auto& segment : m_segments)
     {
         const auto it = ranges.find(segment.trail);

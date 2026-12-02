@@ -274,6 +274,12 @@ def city_roads():
                 x, _, z = map(float, position.text.split())
                 points.append((x, z))
         extra = {k: road.get(f"Road.{k}") for k in ("wear", "curbs", "sidewalkLayer") if road.get(f"Road.{k}")}
+        # Its street furniture as the city gives it (city_road_kits.py): rows and junction rules
+        # (distances along it do not survive the clip, so no sections or single items).
+        kit = item.find(f"components/{{{NS}}}RoadKit")
+        if kit is not None:
+            extra["kit"] = (kit.get("RoadKit.junctions", ""),
+                            [dict(row.attrib) for row in kit.findall("RoadKit.rows/item")])
         for k, piece in enumerate(clip_polyline(points, CITY_BOX)):
             moved = [(round(x - CITY_BOX[0] + CITY_AT[0], 3), round(z - CITY_BOX[1] + CITY_AT[1], 3))
                      for x, z in piece]
@@ -483,15 +489,18 @@ def main():
         ET.SubElement(city_group, "components")
         city_children = ET.SubElement(city_group, "children")
         for name, lanes, end_lanes, points, extra in city:
+            kit_settings = extra.pop("kit", None)
             item = road_item(name, lanes, end_lanes, points, extra)
-            # Its street furniture (RoadKit, tools/road_kit.py): street lights
-            # along both sides, signals and name signs at its junctions.
-            if extra.get("sidewalkLayer"):
-                kit = ET.SubElement(item.find("components"), f"{{{NS}}}RoadKit",
-                                    {"RoadKit.kit": "Assets/Roads/Kit/road_kit.json", "RoadKit.junctions": "Signalized"})
+            # Its street furniture as in the city (RoadKit rows and junction rules).
+            if kit_settings:
+                junctions, row_list = kit_settings
+                attributes = {"RoadKit.kit": "Assets/Roads/Kit/road_kit.json"}
+                if junctions:
+                    attributes["RoadKit.junctions"] = junctions
+                kit = ET.SubElement(item.find("components"), f"{{{NS}}}RoadKit", attributes)
                 rows = ET.SubElement(kit, "RoadKit.rows")
-                ET.SubElement(rows, "item", item="Street light", side="0", spacing="30", to="-1", offset="-1")
-                ET.SubElement(rows, "item", item="Hydrant", side="1", spacing="60", to="-1", offset="-1")
+                for row in row_list:
+                    ET.SubElement(rows, "item", row)
             city_children.append(item)
     for name, points, half, layer in PATHS:
         children.append(path_item(name, points, "TerrainTrail", {

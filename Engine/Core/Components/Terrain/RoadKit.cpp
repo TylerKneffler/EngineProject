@@ -13,6 +13,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -84,6 +85,7 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
         item.offset = Number(entry, "offset", item.offset);
         item.yaw = Number(entry, "yaw", 0.f);
         item.spacing = Number(entry, "spacing", item.spacing);
+        item.viewDistance = Number(entry, "viewDistance", 0.f);
         if (!item.mesh.empty()) kit->items[items.ObjectKey(i)] = item;
     }
     const auto& junctions = json["junctions"];
@@ -262,9 +264,12 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
     if (trail && frame.network)
     {
         const float crosswalk = trail->road ? trail->road->crosswalkOffset + trail->road->crosswalkDepth : 0.f;
-        for (const auto& station : frame.network->Stations())
-            if (station.trail == uint32_t(frame.trailIndex))
-                junctionList.push_back({station.s, station.clear + crosswalk, station.sides});
+        const auto [first, last] = frame.network->StationRange(uint32_t(frame.trailIndex));
+        for (size_t k = first; k < last; ++k)
+        {
+            const auto& station = frame.network->Stations()[k];
+            junctionList.push_back({station.s, station.clear + crosswalk, station.sides});
+        }
     }
     for (size_t i = 0; i < items.size(); ++i)
         place(items[i].item, items[i].along, items[i].side, items[i].offset, items[i].yaw, 0, int(i));
@@ -309,38 +314,110 @@ void RoadKit::Changed()
     if (auto* source = Source()) source->RepublishTrail();
 }
 
-void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
+namespace
 {
-    if (!Owner || !Owner->GetScene() || !provider) return;
+double Seconds()
+{
+    using Clock = std::chrono::steady_clock;
+    static const auto start = Clock::now();
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+}
+
+uint64_t RoadKit::QuickSignature(IGraphicsProvider* provider) const
+{
     auto* source = Source();
     auto* manager = source ? source->GetTrailManager() : nullptr;
-    if (!Owner->IsEnabledInHierarchy() || !manager)
-    {
-        if (m_draws.Count()) m_draws.Clear(Owner);
-        m_built = 0;
-        return;
-    }
-    // Cheap each frame: the road's polyline only changes when its trail is
-    // published again, which makes a new network (its signature).
-    auto* scene = Owner->GetScene();
-    const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
     uint64_t signature = 1469598103934665603ull;
     MixValue(signature, m_revision);
     MixValue(signature, Kit().get());
-    MixValue(signature, manager->GetTrails()->Signature());
-    MixValue(signature, manager->GetTerrainFieldRevision());
-    MixValue(signature, Owner->transform.GetWorldMatrix());
-    MixValue(signature, manager->Owner ? manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
-    MixValue(signature, shared);
+    MixValue(signature, manager);
+    if (manager)
+    {
+        MixValue(signature, manager->GetTrails()->Signature());
+        MixValue(signature, manager->GetTerrainFieldRevision());
+        MixValue(signature, manager->Owner ? manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
+    }
+    MixValue(signature, Owner ? Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
+    MixValue(signature, Owner && Owner->IsEnabledInHierarchy());
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    MixValue(signature, SharedPrefabParts::Enabled() && scene && scene->HasStarted());
     MixValue(signature, provider);
-    if (signature == m_built && !m_draws.Missing(*Owner)) return;
+    return signature;
+}
+
+uint64_t RoadKit::ContentSignature(const Frame& frame) const
+{
+    uint64_t hash = 1469598103934665603ull;
+    MixValue(hash, m_revision);
+    MixValue(hash, Kit().get());
+    MixValue(hash, frame.managerToLocal);
+    if (!frame.polyline.empty()) Mix(hash, frame.polyline.data(), frame.polyline.size() * sizeof(glm::vec2));
+    MixValue(hash, frame.manager ? frame.manager->GetTerrainFieldRevision() : 0ull);
+    if (const auto* trail = frame.trail)
+    {
+        MixValue(hash, trail->core);
+        MixValue(hash, trail->sidewalkLeft);
+        MixValue(hash, trail->sidewalkRight);
+        MixValue(hash, trail->sidewalkLayer);
+        for (const auto& span : trail->sidewalkSpans) MixValue(hash, span);
+        if (const auto* road = trail->road.get())
+        {
+            MixValue(hash, road->halfWidth0);
+            MixValue(hash, road->halfWidth1);
+            MixValue(hash, road->crosswalkOffset);
+            MixValue(hash, road->crosswalkDepth);
+        }
+        // Its own junctions only: other roads' changes elsewhere leave it.
+        const auto [first, last] = frame.network->StationRange(uint32_t(frame.trailIndex));
+        for (size_t k = first; k < last; ++k)
+        {
+            const auto& station = frame.network->Stations()[k];
+            MixValue(hash, station.s);
+            MixValue(hash, station.clear);
+            MixValue(hash, station.sides);
+        }
+    }
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    MixValue(hash, SharedPrefabParts::Enabled() && scene && scene->HasStarted());
+    return hash;
+}
+
+bool RoadKit::Pending(IGraphicsProvider* provider)
+{
+    if (!Owner || !Owner->GetScene() || !provider) return false;
+    const uint64_t quick = QuickSignature(provider);
+    if (quick == m_checked && !m_draws.Missing(*Owner)) return false;
+    // Wait for the network to settle after a change.
+    auto* source = Source();
+    auto* manager = source ? source->GetTrailManager() : nullptr;
+    const uint64_t network = manager ? manager->GetTrails()->Signature() : 0;
+    const double now = Seconds();
+    if (network != m_seenNetwork)
+    {
+        m_seenNetwork = network;
+        m_networkChangedAt = now;
+    }
+    return now - m_networkChangedAt >= SettleSeconds;
+}
+
+void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
+{
+    if (!Owner || !Owner->GetScene() || !provider) return;
+    m_checked = QuickSignature(provider);
+    auto* source = Source();
+    auto* manager = source ? source->GetTrailManager() : nullptr;
     Frame frame;
-    if (!GetFrame(frame))
+    if (!Owner->IsEnabledInHierarchy() || !manager || !GetFrame(frame))
     {
         if (m_draws.Count()) m_draws.Clear(Owner);
         m_built = 0;
         return;
     }
+    auto* scene = Owner->GetScene();
+    const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
+    const uint64_t signature = ContentSignature(frame);
+    if (signature == m_built && !m_draws.Missing(*Owner)) return;
     m_built = signature;
     try
     {
@@ -357,10 +434,16 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
         const auto placements = Layout();
         m_placementCount = placements.size();
         std::map<std::string, std::vector<glm::mat4>> byMesh;
-        for (const auto& placement : placements) byMesh[placement.mesh].push_back(placement.local);
+        std::map<std::string, float> viewDistance;
+        for (const auto& placement : placements)
+        {
+            byMesh[placement.mesh].push_back(placement.local);
+            if (const auto item = kit->items.find(placement.item); item != kit->items.end())
+                viewDistance[placement.mesh] = item->second.viewDistance;
+        }
         std::vector<InstancedPartDraws::Part> parts;
         for (const auto& [mesh, transforms] : byMesh)
-            parts.push_back({mesh, kit->material, -1, 1, glm::vec2(0.f), &transforms});
+            parts.push_back({mesh, kit->material, -1, 1, glm::vec2(0.f), &transforms, viewDistance[mesh]});
         m_draws.Build(*Owner, provider, parts, shared, "RoadKit");
     }
     catch (const std::exception& failure)
