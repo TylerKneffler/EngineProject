@@ -4573,3 +4573,120 @@ builds and unit tests only: no editor or game runs. Open items and the questions
       evenly): a brush setting? A second brush for the Woodland prefab bushes, which Meadow bushes no longer
       places.
 - [ ] (9) .md/landscape_notes.md and the terrain_stamp_morph.py docstring still describe the old builder.
+
+## 2026-12-01/02: city look and performance pass, editor modeling tools
+
+### City (Manhattan kit test and Midtown loop)
+
+  - [x] **Far kit buildings flickered (user, 2026-12-01: stripes on facades, shaking):** kit modules get
+    distance LODs (`building_kit.py`: lod1 drops detail under 6.5 cm, lod2 under 12 cm, at 35 / 120 m; an
+    empty level hides a part), the interior shader widens edges to 1.5 px and fades blind slats under 4 px,
+    and the directional shadow's normal offset follows sin(angle to the light) rather than 1 - cos, so
+    facades half turned to a low sun no longer shade themselves in bands. Flicker map (8 frames, pixels
+    changing > 24): Times Square street 0.21 -> 0.064 %, aerial 0.08 -> 0.036 %. The shadow change alone
+    lights the sun-side brick facades (aerial); landscape views showed no shadow difference.
+    - [x] Flat roofs' diagonal stripes under a low sun (2026-12-01): not the sun's shadow but the canopy
+      sky-light estimate (`CanopySkyVisibility`), whose taps 2.5 m above a roof sat inside the roof's own
+      depth across a texel of the far cascades. The taps now ignore the receiving surface's depth across a
+      texel (`CanopySelfMargin`, its plane carried into the cascade). Raising the normal bias had no effect;
+      a depth bias of 0.003 hid it but would detach every shadow. Forest views unchanged.
+    - [x] Building facades got canopy shade (taps inside the building, its own shadow read as canopy) and
+      streets in building shadow were nearly black (2026-12-02): scene setting Canopy Sky Shade
+      (`SceneSettings::canopySkyShade`, Scene settings > HDRI Environment; 0 in the city scenes and
+      `build_city_blockout.py`). Facing-up only had turned forest trunks pale. Terrain also lacked the sky's
+      irradiance objects get (flat `ambientColor` only): `TerrainSkyAmbient` in all three terrain paths.
+      Shaded road 5 -> ~21 (sRGB), shadow-side facades 54 -> 112; landscape ground unchanged, forest floor
+      13.5 -> 14.7. Park trees in the city no longer darken the ground under them (SSAO still does).
+    - [x] Roads beside the park were olive: lushness tinted the asphalt (default lush tint, green);
+      trails' share is exempt now.
+    - [x] Far and moving building shadows (2026-12-02): the Low lighting band (600 m+) dropped sky light
+      and the shadow filter, so each building's shadow side lost about half its light and its shadow edges
+      went hard as it crossed 600 m; Low keeps both now (LightingData.h defaults, Project.proj.in). The
+      sun's Shadow Resolution Scale may go to 2 (was at most 1); the city's sun uses 2 (4096 atlas: ~2 m far
+      texels instead of ~4, 25 cm at 250 m), set by `build_city_blockout.py`. Shadow GPU 0.63 -> 0.71 ms,
+      frame median unchanged. Landscape: Vista differs 0.28 % (streaming).
+    - [x] CPU frame cost (2026-12-02): Midtown loop 11.9 -> 5.7 ms median over the same stretch (p99 37.9 ->
+      21.1, frames > 33 ms 12.5 -> 4.3 per 1000). Profile (profile_sim.py, Midtown loop): RoadCurbs walked
+      every curb chunk of the city each frame (23.8 % of the scene thread): now a pending list rebuilt when
+      the loaded cells change (TerrainManager::GetLoadedCellsRevision). The transform list was gathered
+      from ~48k objects twice a frame and every member compared (15.9 %): Scene::GatherPreparedTransforms
+      caches it by structure revision and leaves static objects out while playing (settled once; render
+      preparation already trusts static non-members). Prefab layers re-hashed placements every second
+      (3.5 %): skipped while playing (runtime edits are marked). scene_prepare 5.9 -> 0.7 ms, transforms
+      1.8 -> 0.01, commit 2.8 -> 0.1, update 2.9 -> 0.9. Note: --route moves by time, so runs at different
+      frame rates cover different distances; compare by position.
+    - [x] Buildings as occluders (2026-12-02): already in effect through GPU instance occlusion (last
+      frame's depth): off, the opaque pass rose 1.68 -> 2.10 ms. The CPU buffer never sees the instance
+      blocks the buildings draw through; at a 1.7 ms opaque pass a CPU occluder was not worth building.
+    - [x] Streaming hitches (2026-12-02), Midtown loop 3.3 km: > 50 ms 20 -> 12, > 33 ms 57 -> 42, > 25 ms
+      99 -> 84, p95 13.3 -> 12.8 ms. Profiled bursts: Scene commit started every object on each structure
+      change (now only added/changed ones, disabled ones deferred; ENGINE_INCREMENTAL_START=0 for A/B);
+      graphics preparation re-listed every component of every object for each new one
+      (QueueObjectGraphicsPreparation); archive cell layers decoded on the main thread when a cell was
+      queued (now on the prepare worker); curb chunks 32 a frame (now ~1.5 ms a frame); static
+      transforms settled once.
+    - [x] Building materials (2026-12-02; user: CC0 sets, tint + grime): tools/building_materials.py keeps
+      ambientCG 2K sets under Textures/Buildings/PBR (104 MB: Bricks005, Bricks113A, Concrete048,
+      Concrete031, Facade020A/019A/006/001) and writes material fields, all world-space triplanar at their
+      real repeat (brick courses 7.5 cm, facade storeys ~3.5 m). Box buildings: walls and roof split
+      (box_roof.mesh), a facade with windows per tone, gravel roofs; the 90 landmark towers the glass
+      facade on walls only. Kits: one textured material per kit (brick, ashlar, concrete) as detail over the
+      vertex colour (texture / its mean), vertex alpha 1 on wall bodies, 0 on trims and frames. Engine:
+      Material::vertexAlphaMasksTextures (flag 1024) and Material::weathering (WeatheringGrime: rain
+      streaks and blotches; textureUvSets1.w negative). Facade glass is dielectric: metal windows went
+      black past 250 m, where the lighting bands drop reflections. Midtown loop 5.8 -> 6.0 ms, VRAM +315 MB.
+      - [x] Compressed (2026-12-02): building_materials.py cooks KTX2 beside the sources with TextureCook
+        (BC7 colour, BC5 normal, one BC7 ORM for occlusion and roughness with Toksvig; wall sets 1K, facade
+        colour 2K; 27 MB on disk). Resident textures 579 -> 145 MB, VRAM 2392 -> 2014 MB; same image
+        (street view 0.3 % different, cloud shadows).
+
+### Editor modeling tools (order agreed: 1, 3, 2, 4)
+
+- [x] **1. Combine objects (2026-12-01):** Tools > Combine into mesh, or the Hierarchy's Combine Into Mesh
+  (`Tools/MeshCombineWindow`, `EditorState::CombineSelectionIntoMesh`, `Core/Mesh/ObjectCombine` and
+  `MeshCombine`). The selection's meshes (hierarchies included; instanced, skinned and morphing meshes left
+  out) become one mesh per material and LOD level (Mesh.lodMeshes, "" hides a part), written to Combined/
+  next to the scene as new files, placed as "Combined <name>" with copies of the materials and colliders;
+  originals disabled (or deleted outside prefab instances). Options: origin (bounds bottom, first selected,
+  world), weld matching vertices by distance, remove faces hidden back to back between parts (triangles and
+  quads split either way), LOD levels, colliders. Undo restores the scene (files stay). Tests:
+  `MeshCombineTests` (transforms, mirroring, welding, hidden faces), `ObjectCombineTests` (a kit tenement:
+  275 meshes -> 2, 17,316 -> 16,756 triangles, same bounds; a level chain; a road test scene copy with it
+  beside the original for a capture). Merging pays off for unique clusters and far shells; repeated kit
+  modules already draw instanced (merging them costs memory).
+- [x] **2. Combine materials (2026-12-01):** the Combine window's "Merge materials" (atlas size at most,
+  cell size at most, cell padding), `Core/Mesh/MaterialMerge`. Materials that differ only in colour factors
+  and the base colour, metal/roughness, normal, occlusion and emissive textures (`MaterialMergeKey`: the
+  material with those reset) become one. Without textures and with equal metal/roughness/emissive, base
+  colour and alpha fold into vertex colours (parts with vertex colours off get the colour as theirs).
+  Otherwise each material gets a shelf-packed cell per slot covering its uv range (a tiling texture unrolled
+  across it, so no unwrap and normal maps stay valid), factors and tint baked into the texels, padding
+  bled for mips; uvs move into the cell; atlases written as <name>_<slot>.png next to the meshes. Custom
+  shaders, interiors, height/sphere/toon maps, triplanar and uv sets other than 0 keep their own material.
+  `MaterialMergeTests` (12 checks: the fold, a two-texture atlas with tint and tiling against the source
+  colours, metal/roughness cells, a custom shader left alone).
+- [x] **3. Missing edit tools (2026-12-01):** Mesh Tools (toolbar chooser and the Mesh tools panel),
+  `MeshEditGeometry`: Subdivide (faces in four; neighbours across a split edge split too), Bisect (a plane
+  on an axis through the selection's centre or the origin, offset; keep both sides or one, fill the cut with
+  ear-clipped caps facing the removed side, planar uvs), Knife (two clicks in the viewport: the plane through
+  the line and the camera cuts the selected faces, or the whole mesh; neighbours split at the same points;
+  right button cancels), Dissolve vertices (ring re-triangulated) and edges (faces merged across the edge
+  and quads' implicit diagonals, vertices left in a straight line dropped), Mirror (faces across X/Y/Z
+  through the origin or the selection's centre, seam welded), Smooth / relax (Laplacian; relax keeps only
+  the part along the surface; open edges kept or not), Soft selection (radius, smooth / sphere / linear /
+  sharp falloff) and symmetry (X/Y/Z through the origin) for Transform and the gizmo. Vertices split at
+  seams count as one point: they move together and cuts place identical points on both sides.
+  `MeshEditToolsTests` (36 checks: a cube stays closed through subdivide, bisect and a knife cut; capped
+  halves have the right volume; dissolve keeps the area; mirror, smooth, relax, soft selection, symmetry).
+- [x] **4. Booleans (2026-12-01):** Tools > Mesh boolean (`Tools/MeshBooleanWindow`,
+  `EditorState::BooleanSelection`, `ObjectCombine` `BooleanObjects`, `Core/Mesh/MeshBoolean`) through the
+  Manifold library (v3.5.5, Apache-2.0, FetchContent; 3D only: no Clipper2, TBB or bindings). The first
+  selected object is the target, the others cutters (union and intersect take them all); each object's
+  meshes, hierarchy included, make one solid: a part closed by itself is its own piece, the rest are welded
+  and must close up together, else the object is named as not closed. Normals, uvs, uv1, colours and
+  tangents are carried (interpolated on cuts); faces keep their part's material, cut faces optionally the
+  target's; normals turn with faces that come out inside-out. The result is written to Combined/ like a
+  combine (one mesh per material), placed at the target without its scale; originals disabled or deleted.
+  `MeshBooleanTests` (24 checks: difference, a through hole, union, intersect volumes; closed results with
+  outward normals; materials; an open target named; two open halves as one solid; a mirrored part; the
+  object-level result and placement).
