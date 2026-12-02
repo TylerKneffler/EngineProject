@@ -462,6 +462,21 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       would have joined with its traffic reversed; it now compares against `ReverseRoadSpec` (RoadProfile.h).
       Road test excerpt: 21 roads to 12. Not yet: real lane changes inside a joined run are evened out (a
       road whose lanes change along it, with a taper, would keep them); not yet seen in the city itself.
+    - [x] **Road kits on the city's streets (2026-12-02):** `tools/city_road_kits.py` (city_join_roads.py runs it
+      after the sidewalks) puts a RoadKit on every road: streets with sidewalks get street lights both sides
+      every 30 m, a hydrant every 120 m on the right and the "Signalized" rule (2,132 roads; "Names only" on
+      roadbeds under 7 m: 510); highways, ramps, approaches and park drives keep their no-sidewalk section
+      and get lights every 45 m only (345). It owns the rows and rule set (rewritten every run) and keeps
+      sections and hand-placed items. About 59,000 lights, 6,000 hydrants and 13,000 junction items over
+      955 km of road, instanced, each item kind drawn to its `viewDistance` (road_kit.json: lights 600 m,
+      signals 400 m, signs 250 m, small items 150 m; per instance on the GPU, `InstancedPartDraws::Part::
+      cullDistance`). To keep thousands of kits cheap: a kit waits for the trail network to settle (0.4 s
+      without a change) before laying out again and rebuilds only when its own road, sidewalks or junctions
+      changed (content signature; `TerrainTrailNetwork::StationRange`, `GetTrailIndex` from a map built with
+      the network); SceneFramePreparation spends at most ~2 ms a frame on rebuilds. Road test: the excerpt
+      copies the city's kit rows and rules. Not yet: seen in the city (load time of 2,987 kits' layouts and
+      the frame cost: measure on the target machine); rule sets by the crossing road (stop signs on minor
+      streets, names on the signs); a join (city_join_roads.py) drops hand-placed items on joined pieces.
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
     - [ ] Stepped shadow cascades still re-snap their texel grid every 1/8 of their range (finer since the
