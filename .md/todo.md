@@ -391,8 +391,20 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       frame median unchanged. Landscape: Vista differs 0.28 % (streaming).
       - [ ] Stepped cascades still re-snap their texel grid every 1/8 of their range (finer now); check by
         eye while walking. Far cascade 250 m-2 km at ~2 m texels.
-    - [ ] Next (user order 2026-12-02): CPU frame cost (prepare_handoff_wait ~8 ms) and hitches, then
-      building materials (textures, normal maps, real uv scale).
+    - [x] CPU frame cost (2026-12-02): Midtown loop 11.9 -> 5.7 ms median over the same stretch (p99 37.9 ->
+      21.1, frames > 33 ms 12.5 -> 4.3 per 1000). Profile (profile_sim.py, Midtown loop): RoadCurbs walked
+      every curb chunk of the city each frame (23.8 % of the scene thread): now a pending list rebuilt when
+      the loaded cells change (TerrainManager::GetLoadedCellsRevision). The transform list was gathered
+      from ~48k objects twice a frame and every member compared (15.9 %): Scene::GatherPreparedTransforms
+      caches it by structure revision and leaves static objects out while playing (settled once; render
+      preparation already trusts static non-members). Prefab layers re-hashed placements every second
+      (3.5 %): skipped while playing (runtime edits are marked). scene_prepare 5.9 -> 0.7 ms, transforms
+      1.8 -> 0.01, commit 2.8 -> 0.1, update 2.9 -> 0.9. Note: --route moves by time, so runs at different
+      frame rates cover different distances; compare by position.
+    - [ ] Remaining frame: render recording (camera ~2.5, command ~2.6 ms) and streaming hitches (far
+      object cells, prefab layer rebuilds). CPU occlusion is off in the city (terrain-only occluders;
+      mesh occluders behind ENGINE_VISIBILITY_OCCLUSION_MESHES): buildings as occluders.
+    - [ ] Next (user order 2026-12-02): building materials (textures, normal maps, real uv scale).
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other

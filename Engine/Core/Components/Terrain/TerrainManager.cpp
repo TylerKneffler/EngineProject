@@ -655,6 +655,7 @@ int TerrainManager::CommitPrepared(int centerX, int centerY, int radius,
         }
         if (prepared.cacheHit) ++m_cacheHits;
         m_loaded[cell] = terrain;
+        ++m_loadedRevision;
         const auto terrainInstalled = std::chrono::steady_clock::now();
         for (auto& preparedLayer : prepared.objectLayers)
         {
@@ -964,6 +965,7 @@ void TerrainManager::LoadCell(Cell cell, int lodStride)
     }
     if (!baked && m_editedProcedural.count(cell)) LoadEdit(cell, *terrain);
     m_loaded[cell] = terrain;
+    ++m_loadedRevision;
     RestoreObjectLayers(cell, *object);
     SetObjectBaseline(cell, *object);
     Stitch(cell);
@@ -1037,6 +1039,7 @@ void TerrainManager::UnloadCell(Cell cell)
     }
     else if (object) CaptureObjectLayers(cell, *object);
     m_loaded.erase(found);
+    ++m_loadedRevision;
     if (object && object->GetScene()) object->GetScene()->RemoveObject(object);
 }
 

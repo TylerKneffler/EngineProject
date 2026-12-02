@@ -194,15 +194,36 @@ bool Scene::PreparesTransform(const Object& object)
     return !(object.Components.empty() && object.Children.empty() && object.IsStaticInHierarchy());
 }
 
-void Scene::PrepareTransformHierarchy()
+const std::vector<Engine::Components::Transform*>& Scene::GatherPreparedTransforms()
 {
-    // Reuses the render preparation's list storage; both run on the owner thread.
+    // ENGINE_SKIP_STATIC_TRANSFORMS=0 keeps static objects in the list while
+    // playing (A/B runs).
+    static const bool skipStatic = [] { const char* v = std::getenv("ENGINE_SKIP_STATIC_TRANSFORMS"); return !(v && v[0] == '0'); }();
+    const bool started = m_hasStarted;
     auto& values = m_transformPreparationScratch;
+    if (m_preparedTransformsRevision == m_structureRevision && m_preparedTransformsStarted == started)
+        return values;
+    m_preparedTransformsRevision = m_structureRevision;
+    m_preparedTransformsStarted = started;
     values.clear();
     values.reserve(m_objects.size());
     for (const auto& object : m_objects)
-        if (PreparesTransform(*object)) values.push_back(&object->transform);
-    m_transformHierarchy.Prepare(values);
+    {
+        if (!PreparesTransform(*object)) continue;
+        if (started && skipStatic && object->IsStaticInHierarchy())
+        {
+            object->transform.GetWorldMatrixD();   // settle its cache on the owner thread
+            continue;
+        }
+        values.push_back(&object->transform);
+    }
+    return values;
+}
+
+void Scene::PrepareTransformHierarchy()
+{
+    // Shares the render preparation's list; both run on the owner thread.
+    m_transformHierarchy.Prepare(GatherPreparedTransforms());
 }
 
 float Scene::GetDeltaTime() const
