@@ -12,9 +12,9 @@
     "doubleSided": false,
     "normalScale": 1,
     "useVertexColors": true,
-    "baseColorTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_Color.jpg",
-    "normalTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_NormalGL.jpg",
+    "baseColorTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_Color.ktx2",
+    "normalTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_ORM.ktx2",
     "triplanarScale": 28.8,
-    "weathering": 0.5,
-    "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Facade001/Facade001_Roughness.jpg"
+    "weathering": 0.5
 }
