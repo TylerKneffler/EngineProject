@@ -1,19 +1,22 @@
-"""Real buildings on real footprints (.md/todo.md city stage 6): the city's
-building records (City/Manhattan/buildings.records) as BuildingAssembly
-settings, each building assembled by the engine from its kit, facing its street.
+"""Real buildings on real footprints (.md/todo.md city stage 6 and "Buildings:
+pieces, outlines and hollow shells" step 4): the city's building records
+(City/Manhattan/buildings.records) as BuildingAssembly settings, each building
+assembled by the engine from its kit on its own outline.
 
 For the buildings whose footprint centre lies in a box of the city frame:
   - the kit from the record's style (city_kit_test.KIT_FOR_STYLE; glass towers:
     residential for residential lots, else modernist or contemporary by BIN);
-    institutional, industrial, special (their own mesh), irregular (footprint
-    under MIN_FILL of its rectangle, several parts) and small lots stay boxes;
-  - the lot: the footprint's minimum rotated rectangle, its front the side whose
-    middle is nearest a street centreline (the city scene's Roads, no cache
-    needed), tallest first, trimmed (depth, then width) or dropped where it
-    overlaps a taller one (city_kit_test's rules);
-  - floors from the record's height (so the silhouette matches the box);
-  - corner lots: a side with nothing built against it and a street beside it
-    gets windows (BuildingAssembly::sideWindows).
+    institutional, industrial, special (their own mesh) and tiny or degenerate
+    parts (under MIN_AREA, thinner than MIN_SIDE) stay boxes;
+  - the outline: each part of the footprint, tallest buildings first, less what
+    taller ones already cover (a building mostly under a taller one is dropped),
+    simplified (jogs under JOG merged, straight-through points dropped, light
+    wells under MIN_COURT dropped; the rest are courts);
+  - edge kinds: party where another building stands against the edge (PARTY_GAP
+    out, over PARTY_SHARE of it), street where a street centreline lies out in
+    front of it (STREET_REACH), else rear; edge 0 (the front, the entrance) the
+    longest street edge, else the one nearest a street;
+  - floors from the record's height (so the silhouette matches the box).
 Buildings that stay boxes keep the object archive's blockout boxes.
 
 Used by road_test_scene.py for the City excerpt (Times Square). The whole city
@@ -63,12 +66,145 @@ def floors_for(kit, height, tower):
     return max(2, int(round((height - G - (C if tower else C * 0.6)) / F)) + 1)
 
 
+JOG = 1.0            # m: shorter edges are merged into their neighbours
+STRAIGHT = 4.0       # degrees: points turning less are dropped
+MIN_COURT = 15.0     # m2: smaller light wells are left out (roofed over)
+MIN_AREA = legacy.MIN_AREA
+MIN_SIDE = legacy.MIN_SIDE
+COVERED = 0.3        # a part more than this share under taller buildings is dropped
+KEEP = 0.7           # a part cut by taller ones keeps its largest piece if that is this share of it
+PARTY_GAP = 1.5      # m: the strip out from an edge checked for a neighbour
+PARTY_SHARE = 0.35   # of the strip covered by another building: a party wall
+STREET_REACH = 45.0  # m: a street centreline this far out in front of an edge: a street edge
+
+
+def ring_area(points):
+    return 0.5 * sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))
+
+
+def simplify_ring(points):
+    """Jogs under JOG merged (the point whose removal changes the area least goes),
+    straight-through points dropped."""
+    pts = [tuple(map(float, p)) for p in points]
+    if len(pts) > 1 and math.dist(pts[0], pts[-1]) < 1e-6:
+        pts = pts[:-1]
+
+    def corner_area(i):
+        a, b, c = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+        return abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) * 0.5
+
+    changed = True
+    while changed and len(pts) > 3:
+        changed = False
+        n = len(pts)
+        for i in range(n):
+            a, b, c = pts[i - 1], pts[i], pts[(i + 1) % n]
+            u, v = (b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1])
+            lu, lv = math.hypot(*u), math.hypot(*v)
+            if lu < 1e-6 or lv < 1e-6:
+                del pts[i]
+                changed = True
+                break
+            turn = math.degrees(math.asin(max(-1.0, min(1.0, (u[0] * v[1] - u[1] * v[0]) / (lu * lv)))))
+            if abs(turn) < STRAIGHT and u[0] * v[0] + u[1] * v[1] > 0:
+                del pts[i]
+                changed = True
+                break
+        if changed:
+            continue
+        lengths = [math.dist(pts[i], pts[(i + 1) % n]) for i in range(n)]
+        i = min(range(n), key=lengths.__getitem__)
+        if lengths[i] < JOG:
+            j = (i + 1) % n
+            del pts[i if corner_area(i) <= corner_area(j) else j]
+            changed = True
+    return pts
+
+
+def simplify_outline(poly):
+    """(exterior, courts) of a polygon simplified, or None when it degenerates."""
+    from shapely.geometry import Polygon
+    from shapely.geometry.polygon import orient
+    poly = orient(poly.simplify(0.25, preserve_topology=True), sign=-1.0)
+    outer = simplify_ring(list(poly.exterior.coords))
+    courts = []
+    for hole in poly.interiors:
+        ring = Polygon(hole)
+        if ring.area < MIN_COURT or min_side(ring) < 2.0:
+            continue
+        courts.append(simplify_ring(list(hole.coords)))
+    if len(outer) < 3:
+        return None
+    result = Polygon(outer, [c for c in courts if len(c) >= 3])
+    if not result.is_valid or abs(result.area - poly.area) > 0.12 * poly.area:
+        # Simplifying broke it (a thin spur, a court touching the wall): fall back to the
+        # plain simplified polygon without courts.
+        result = Polygon(simplify_ring(list(poly.simplify(0.6).exterior.coords)))
+        if not result.is_valid or abs(result.area - poly.area) > 0.2 * poly.area:
+            return None
+        courts = []
+        outer = list(result.exterior.coords)[:-1]
+    # The building on the right of every edge (negative area in x, z); courts the other way.
+    if ring_area(outer) > 0:
+        outer.reverse()
+    courts = [c if ring_area(c) > 0 else c[::-1] for c in courts if len(c) >= 3]
+    return outer, courts
+
+
+def min_side(poly):
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon":
+        return 0.0
+    pts = np.array(rect.exterior.coords)[:3]
+    return float(min(np.linalg.norm(pts[1] - pts[0]), np.linalg.norm(pts[2] - pts[1])))
+
+
+def faces_street(mid, n, own, streets, placed, tree):
+    """Whether a street centreline lies out in front of an edge (within STREET_REACH)
+    with nothing built between them."""
+    from shapely.geometry import LineString
+    ray = LineString([mid + n * 0.5, mid + n * STREET_REACH])
+    hit = ray.intersection(streets)
+    if hit.is_empty:
+        return False
+    reach = min(shapely.Point(mid).distance(g) for g in getattr(hit, "geoms", [hit]))
+    way = LineString([mid + n * 0.5, mid + n * max(reach - 3.0, 0.6)])
+    return not any(placed[k] is not own and placed[k].intersects(way) for k in tree.query(way))
+
+
+def edge_kinds(outer, own, streets, placed, tree):
+    """Each edge's kind (0 street, 1 rear, 2 party) and the front edge's index."""
+    from shapely.geometry import Polygon, LineString
+    kinds, scores = [], []
+    for i, a in enumerate(outer):
+        b = outer[(i + 1) % len(outer)]
+        a, b = np.array(a), np.array(b)
+        length = float(np.linalg.norm(b - a))
+        d = (b - a) / length
+        n = np.array([-d[1], d[0]])                 # outward
+        inset = d * min(0.1 * length, 0.5)
+        strip = Polygon([a + inset, b - inset, b - inset + n * PARTY_GAP, a + inset + n * PARTY_GAP])
+        covered = sum(strip.intersection(placed[k]).area for k in tree.query(strip) if placed[k] is not own)
+        mid = (a + b) / 2
+        if covered > PARTY_SHARE * strip.area:
+            kinds.append(2)
+            scores.append(-1e9)   # never the front while another edge will do
+        elif faces_street(mid, n, own, streets, placed, tree):
+            kinds.append(0)
+            scores.append(length)
+        else:
+            kinds.append(1)
+            scores.append(-1.0 - streets.distance(shapely.Point(mid)) / 1000.0)
+    front = max(range(len(outer)), key=lambda i: (kinds[i] == 0, scores[i]))
+    return kinds, front
+
+
 def buildings(box, pad=200.0):
     """(assembled, boxes, specials) for the buildings in `box` (shapely, city frame):
-    assembled: dicts (bin, kit, origin (x, z), yaw radians, width, depth, floors,
-    base, groundRole, sideWindows, seed); boxes: (prefab, (x, y, z), yaw degrees,
-    scale (x, y, z)) of the boxes for buildings that stay boxes (the archive's
-    and the scene's skyline layer's); specials: the scene object names of the
+    assembled: dicts (bin, kit, folder, origin (x, z), yaw radians, floors, base, groundRole,
+    seed, tiers [(from floor, outline, edges, courts)] in the building frame); boxes: (prefab,
+    (x, y, z), yaw degrees, scale (x, y, z)) of the boxes for buildings that stay boxes (the
+    archive's and the scene's skyline layer's); specials: the scene object names of the
     towers that stay their own meshes."""
     import json
     low_x, low_z, high_x, high_z = box.bounds
@@ -76,7 +212,7 @@ def buildings(box, pad=200.0):
     records = legacy.ebin_loads(legacy.RECORDS.read_bytes())["buildings"]
     kits = {folder: json.loads((legacy.ASSETS / "Buildings" / "Kits" / folder / "kit.json").read_text(encoding="utf-8"))
             for folder in ("BrickTenement", "Brownstone", "CastIronLoft", *TOWER_KITS)}
-    candidates, kept, replaced, specials = [], [], set(), []
+    candidates, kept, specials = [], [], []
     for record in records:
         polys = legacy.outline_polygons(record)
         if not polys:
@@ -88,72 +224,84 @@ def buildings(box, pad=200.0):
         height = float(record["roof"]) - float(record["base"]) - legacy.BASE_SINK
         if "object" in record:
             specials.append(record["object"])
-        if ("object" in record or "boxes" not in record or mapping is None or height < legacy.MIN_HEIGHT
-                or footprint.area < legacy.MIN_AREA):
+        if "object" in record or "boxes" not in record or mapping is None or height < legacy.MIN_HEIGHT:
             kept.append(footprint)
             continue
-        lot = legacy.fit_lot(record, streets)
-        if isinstance(lot, str):
-            kept.append(footprint)
-            continue
-        candidates.append((record, lot, height, mapping))
-    # Overlaps: tallest first; trim the depth, then the width; drop one mostly under a taller one.
+        candidates.append((record, footprint, height, mapping))
+    # Tallest first: each part less what taller buildings (and the kept boxes) already cover.
     candidates.sort(key=lambda c: -c[2])
-    placed, resolved = list(kept), []
-    for record, (origin, e, width, depth), height, mapping in candidates:
-        rect = legacy.lot_rect(origin, e, width, depth)
-        others = [placed[i] for i in np.nonzero(shapely.intersects(np.array(placed, dtype=object), rect))[0]] \
-            if placed else []
-
-        def overlap(r):
-            return sum(r.intersection(o).area for o in others)
-        tolerance = min(legacy.OVERLAP_CAP, max(legacy.OVERLAP_TOLERANCE, legacy.OVERLAP_SHARE * rect.area))
-        if overlap(rect) > legacy.MAX_COVERED * rect.area:
-            replaced.add(record["bin"])   # stale footprint under a taller building: neither box nor kit
+    placed, resolved, replaced = list(kept), [], set()
+    stays = set()
+    for record, footprint, height, mapping in candidates:
+        parts = list(footprint.geoms) if footprint.geom_type != "Polygon" else [footprint]
+        parts = [part for part in parts if part.geom_type == "Polygon"]
+        outlines = []
+        for part in parts:
+            if part.area < MIN_AREA:
+                continue
+            others = [placed[i] for i in np.nonzero(shapely.intersects(np.array(placed, dtype=object), part))[0]] \
+                if placed else []
+            piece = part
+            if others:
+                cover = shapely.unary_union(others)
+                if part.intersection(cover).area > COVERED * part.area:
+                    continue   # under a taller building: neither box nor kit
+                piece = part.difference(cover)
+                if piece.geom_type != "Polygon":
+                    piece = max(getattr(piece, "geoms", [piece]), key=lambda g: g.area)
+                if piece.geom_type != "Polygon" or piece.area < KEEP * part.area:
+                    piece = part   # a sliver cut: keep the part whole
+            if piece.area < MIN_AREA or min_side(piece) < MIN_SIDE:
+                stays.add(record["bin"])
+                continue
+            simple = simplify_outline(piece)
+            if simple is None:
+                stays.add(record["bin"])
+                continue
+            outlines.append(simple)
+        if record["bin"] in stays or not outlines:
+            if record["bin"] in stays:
+                placed.append(footprint)
+            else:
+                replaced.add(record["bin"])   # all of it under taller buildings
             continue
-        fitted = None
-        for k in np.arange(1.0, legacy.MIN_TRIM - 1e-6, -0.05):
-            if overlap(legacy.lot_rect(origin, e, width, depth * k)) <= tolerance:
-                fitted = (origin, width, depth * k)
-                break
-        if fitted is None:
-            d = depth * legacy.MIN_TRIM
-            for k in np.arange(0.95, legacy.MIN_TRIM - 1e-6, -0.05):
-                o = origin + e * width * (1 - k) / 2
-                if overlap(legacy.lot_rect(o, e, width * k, d)) <= tolerance:
-                    fitted = (o, width * k, d)
-                    break
-        if fitted is None:
-            placed.append(rect)   # stays a box
-            continue
-        o, w, d = fitted
-        placed.append(legacy.lot_rect(o, e, w, d))
-        resolved.append((record, o, e, w, d, height, mapping))
-    footprints = shapely.STRtree(placed)
+        from shapely.geometry import Polygon
+        for outer, courts in outlines:
+            shape = Polygon(outer, courts)
+            placed.append(shape)
+            resolved.append((record, outer, courts, shape, height, mapping, len(outlines)))
+    tree = shapely.STRtree(placed)
     assembled = []
-    for record, origin, e, width, depth, height, mapping in resolved:
+    for record, outer, courts, shape, height, mapping, count in resolved:
         folder = kit_folder(record, mapping)
         tower = folder in TOWER_KITS
         kit = kits[folder]
-        sides = 0
-        if not tower:
-            for bit, side in ((1, "left"), (2, "right")):
-                if legacy.open_side(origin, e, width, depth, side, streets, footprints, placed):
-                    sides |= bit
+        kinds, front = edge_kinds(outer, shape, streets, placed, tree)
+        outer = outer[front:] + outer[:front]
+        kinds = kinds[front:] + kinds[:front]
+        origin = np.array(outer[0])
+        e = (np.array(outer[1]) - origin) / np.linalg.norm(np.array(outer[1]) - origin)
+        n = np.array([-e[1], e[0]])
+
+        def local(p):
+            q = np.array(p) - origin
+            return (round(float(q @ e), 3), round(float(q @ n), 3))
+        part = sum(1 for a in assembled if a["bin"] == record["bin"])
         assembled.append({
-            "bin": record["bin"], "kit": KITS.format(folder), "folder": folder,
+            "bin": record["bin"] + (f"-{part + 1}" if count > 1 else ""), "kit": KITS.format(folder), "folder": folder,
             "origin": (float(origin[0]), float(origin[1])),
             # Building frame -> city frame: +x to e, +z (out of the front) to (-e.z, e.x).
             "yaw": math.atan2(-e[1], e[0]),
-            "width": float(width), "depth": float(depth), "floors": floors_for(kit, height, tower),
+            "floors": floors_for(kit, height, tower),
             "base": float(record["base"]) + legacy.BASE_SINK,
-            "groundRole": "" if tower else (mapping[1] or ""), "sideWindows": sides,
-            "seed": int(record["bin"]) % 2147483647})
+            "groundRole": "" if tower else (mapping[1] or ""),
+            "seed": int(record["bin"]) % 2147483647,
+            "tiers": [(0, [local(p) for p in outer], kinds, [[local(p) for p in court] for court in courts])]})
         replaced.add(record["bin"])
     # The archive's boxes of the buildings that stay boxes (box centres in cm, as the records keep them).
     replaced_centres = set()
     for record in records:
-        if record["bin"] in replaced and "boxes" in record:
+        if record["bin"] in replaced and record["bin"] not in stays and "boxes" in record:
             b = record["boxes"]
             replaced_centres.update((b[i], b[i + 1]) for i in range(0, len(b), 2))
     header, _, cells = toa.read(legacy.ARCHIVE)
@@ -191,5 +339,8 @@ if __name__ == "__main__":
     from road_test_scene import CITY_BOX
     built, kept, specials = buildings(shapely.box(*CITY_BOX))
     from collections import Counter
+    edges = Counter(k for b in built for k in b["tiers"][0][2])
     print(len(built), "assembled", Counter(b["folder"] for b in built), len(kept), "boxes kept",
-          len(specials), "special towers", sum(1 for b in built if b["sideWindows"]), "corner lots")
+          len(specials), "special towers;", "edges street/rear/party", edges[0], edges[1], edges[2],
+          "points", sum(len(b["tiers"][0][1]) for b in built), "courts", sum(len(b["tiers"][0][3]) for b in built),
+          "non-rectangles", sum(1 for b in built if len(b["tiers"][0][1]) != 4))
