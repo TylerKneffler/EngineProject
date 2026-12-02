@@ -458,6 +458,26 @@ if(MSVC AND ENGINE_OPTIMIZE_BULLET_IN_DEBUG)
     unset(_engine_debug_c_flags)
 endif()
 
+# Mesh booleans for the editor (Tools > Mesh boolean, Core/Mesh/MeshBoolean):
+# the 3D library alone, no 2D cross sections (Clipper2), parallel backend
+# (TBB), bindings or tests.
+set(MANIFOLD_TEST OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_CROSS_SECTION OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_CBIND OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_PYBIND OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_JSBIND OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_PAR OFF CACHE BOOL "" FORCE)
+set(MANIFOLD_DOWNLOADS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    manifold
+    GIT_REPOSITORY https://github.com/elalish/manifold.git
+    GIT_TAG        v3.5.5
+)
+FetchContent_MakeAvailable(manifold)
+if(TARGET manifold AND MSVC)
+    target_compile_options(manifold PRIVATE /w)
+endif()
+
 # Bullet's unoptimized Debug solver can take longer than a 60 Hz step for a
 # single animated character. Keep symbols and the Debug CRT, but optimize the
 # third-party simulation libraries so Editor Play does not enter a catch-up
@@ -966,7 +986,7 @@ if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
         ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES} ${PROJECT_ROOT_FILES})
 endif()
-target_link_libraries(Editor PRIVATE Engine ImGui fastgltf::fastgltf assimp::assimp ufbx shell32.lib ole32.lib comdlg32.lib)
+target_link_libraries(Editor PRIVATE Engine ImGui fastgltf::fastgltf assimp::assimp ufbx manifold shell32.lib ole32.lib comdlg32.lib)
 target_precompile_headers(Editor REUSE_FROM Engine)
 target_include_directories(Editor PRIVATE
     ${ENGINE_ROOT}/Engine
@@ -1555,8 +1575,9 @@ if(NOT ENGINE_PROJECT_DIR AND
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MaterialMerge.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshBoolean.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp")
-    target_link_libraries(ObjectCombineTests PRIVATE Engine)
+    target_link_libraries(ObjectCombineTests PRIVATE Engine manifold)
     target_include_directories(ObjectCombineTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
     target_compile_definitions(ObjectCombineTests PRIVATE NOMINMAX)
     add_test(NAME ObjectCombine COMMAND ObjectCombineTests)
@@ -1582,12 +1603,30 @@ if(NOT ENGINE_PROJECT_DIR AND
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MaterialMerge.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp")
-    target_link_libraries(MaterialMergeTests PRIVATE Engine)
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshBoolean.cpp")
+    target_link_libraries(MaterialMergeTests PRIVATE Engine manifold)
     target_include_directories(MaterialMergeTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
     target_compile_definitions(MaterialMergeTests PRIVATE NOMINMAX)
     add_test(NAME MaterialMerge COMMAND MaterialMergeTests)
     set_tests_properties(MaterialMerge PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshBooleanTests.cpp")
+    enable_testing()
+    add_executable(MeshBooleanTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MeshBooleanTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshBoolean.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MaterialMerge.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp")
+    target_link_libraries(MeshBooleanTests PRIVATE Engine manifold)
+    target_include_directories(MeshBooleanTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
+    target_compile_definitions(MeshBooleanTests PRIVATE NOMINMAX)
+    add_test(NAME MeshBoolean COMMAND MeshBooleanTests)
+    set_tests_properties(MeshBoolean PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
