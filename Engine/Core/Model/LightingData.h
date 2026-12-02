@@ -174,8 +174,12 @@ namespace Engine::Model
                 true, true, 1.f, 4u, 0.f },
             { "Medium", 600.f, 8u, true, false, false, true, false,
                 true, 0.65f, 1u, 1.f },
-            { "Low", 3000.f, 2u, false, false, false, false, false,
-                true, 1.f, 0u, 2.f }
+            // Low keeps sky light and a one-texel shadow filter: without them
+            // a building's shadow side lost the sky (about half its light)
+            // and its shadow edges went hard as it crossed 600 m, so far
+            // buildings changed as the camera moved (city, 2026-12-02).
+            { "Low", 3000.f, 2u, false, false, false, true, false,
+                true, 1.f, 1u, 2.f }
         };
     };
 

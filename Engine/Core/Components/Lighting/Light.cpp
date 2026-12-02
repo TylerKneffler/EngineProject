@@ -128,13 +128,16 @@ bool Light::DrawProperties(Engine::Core::IInspectorUi& ui)
             changed = ui.DragFloat("Shadow Normal Bias", &shadowNormalBias,
                 0.0001f, 0.f, 0.1f) || changed;
             changed = ui.DragFloat("Shadow Resolution Scale", &shadowResolutionScale,
-                0.05f, 0.25f, 1.f) || changed;
+                0.05f, 0.25f, 2.f) || changed;
+            ui.Tooltip("Times the project's shadow resolution (Project > Realtime Shadows). Above 1 for scenes "
+                "whose distant shadows need finer texels (a city's buildings): 2 doubles each cascade's "
+                "resolution at four times the shadow map memory.");
             changed = ui.DragFloat("Shadow Filter Scale", &shadowFilterScale,
                 0.05f, 0.f, 1.f) || changed;
             shadowStrength = std::clamp(shadowStrength, 0.f, 1.f);
             shadowDepthBias = std::clamp(shadowDepthBias, 0.f, 0.05f);
             shadowNormalBias = std::clamp(shadowNormalBias, 0.f, 0.1f);
-            shadowResolutionScale = std::clamp(shadowResolutionScale, 0.25f, 1.f);
+            shadowResolutionScale = std::clamp(shadowResolutionScale, 0.25f, 2.f);
             shadowFilterScale = std::clamp(shadowFilterScale, 0.f, 1.f);
             ui.DisabledLabel("Directional realtime shadow maps render on DirectX 11, DirectX 12, and Vulkan.");
         }
