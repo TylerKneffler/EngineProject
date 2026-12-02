@@ -845,7 +845,21 @@ time; an object has one Mesh and one Material, no slots). Order agreed: 1, 3, 2,
     vertices (at centre, at last); a combined object's prefab output.
 - [ ] **2. Combine materials:** vertex-colour materials fold into vertex colours; textured ones into an
   atlas (base colour, normal, metal/roughness) with uvs remapped, tiling parts re-unwrapped and baked.
-- [ ] **3. Missing edit tools:** knife / multi-cut, bisect / slice plane (fill, delete a side), subdivide,
-  dissolve, proportional editing (soft selection), mirror / symmetry, smooth / relax.
+- [x] **3. Missing edit tools (2026-12-01):** Mesh Tools (toolbar chooser and the Mesh tools panel),
+  `MeshEditGeometry`: Subdivide (faces in four; neighbours across a split edge split too), Bisect (a plane
+  on an axis through the selection's centre or the origin, offset; keep both sides or one, fill the cut with
+  ear-clipped caps facing the removed side, planar uvs), Knife (two clicks in the viewport: the plane through
+  the line and the camera cuts the selected faces, or the whole mesh; neighbours split at the same points;
+  right button cancels), Dissolve vertices (ring re-triangulated) and edges (faces merged across the edge
+  and quads' implicit diagonals, vertices left in a straight line dropped), Mirror (faces across X/Y/Z
+  through the origin or the selection's centre, seam welded), Smooth / relax (Laplacian; relax keeps only
+  the part along the surface; open edges kept or not), Soft selection (radius, smooth / sphere / linear /
+  sharp falloff) and symmetry (X/Y/Z through the origin) for Transform and the gizmo. Vertices split at
+  seams count as one point: they move together and cuts place identical points on both sides.
+  `MeshEditToolsTests` (36 checks: a cube stays closed through subdivide, bisect and a knife cut; capped
+  halves have the right volume; dissolve keeps the area; mirror, smooth, relax, soft selection, symmetry).
+  - [ ] Check by hand in the editor (each tool, undo, save); the knife only cuts along a whole plane
+    through the selected faces (not just between the two clicks); normals are not recomputed after
+    smooth, soft or symmetric moves (as with Transform).
 - [ ] **4. Booleans:** union, difference, intersect through the Manifold library (Apache-2.0); closed
   meshes only (an open one is reported).

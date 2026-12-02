@@ -1562,6 +1562,17 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshEditToolsTests.cpp")
+    enable_testing()
+    add_executable(MeshEditToolsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MeshEditToolsTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshEditGeometry.cpp")
+    target_link_libraries(MeshEditToolsTests PRIVATE Engine)
+    target_include_directories(MeshEditToolsTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    add_test(NAME MeshEditTools COMMAND MeshEditToolsTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshPackAssetTests.cpp")
     enable_testing()
     add_executable(MeshPackAssetTests EXCLUDE_FROM_ALL

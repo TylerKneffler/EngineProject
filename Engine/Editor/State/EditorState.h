@@ -15,6 +15,7 @@
 #include "Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
 #include "Core/Paint/BrushPreset.h"
 #include "Core/Mesh/ObjectCombine.h"
+#include "Core/Mesh/MeshEditGeometry.h"
 #include "Core/Importers/AssetJobControl.h"
 #include <memory>
 #include <vector>
@@ -397,6 +398,27 @@ private:
         float move[3]{};
         float extrudeDistance = 0.25f;
         float insetAmount = 0.2f;
+        // Modeling tools, phase 3 (MeshEditGeometry: subdivide, bisect, knife,
+        // dissolve, mirror, smooth; soft selection and symmetry for transforms).
+        int bisectAxis = 1;            // the plane's normal: x, y, z
+        int bisectThrough = 0;         // the selection's centre, the mesh origin
+        float bisectOffset = 0.f;      // along the normal
+        int bisectKeep = 0;            // both sides, the normal's side, the other
+        bool bisectFill = true;
+        bool knifeActive = false;      // the viewport takes two clicks: a cut line
+        bool knifeHasFirst = false;
+        EditorUiVec2 knifeFirst{};
+        int mirrorAxis = 0;
+        int mirrorPivot = 0;           // the mesh origin, the selection's centre
+        bool mirrorWeld = true;
+        float smoothStrength = .5f;
+        int smoothIterations = 3;
+        bool smoothRelax = false;
+        bool smoothKeepBoundary = true;
+        float softRadius = 0.f;        // soft selection (0: off)
+        int softFalloff = 0;           // smooth, sphere, linear, sharp
+        int symmetryAxis = -1;         // -1 off, else x, y, z through the origin
+        MeshEditGeometry::SoftSelection Soft() const { return { softRadius, softFalloff, symmetryAxis }; }
     };
     MeshEditSession* ActiveMeshEditSession();
     Engine::Components::Mesh* ResolveMeshForSelection(
@@ -406,6 +428,7 @@ private:
     void SetMeshEditMode(Engine::Scene::Scene* scene,
         MeshEditSession& session, bool enabled);
     void DrawMeshEditTools(IEditorUi& ui);
+    bool ApplyMeshEditGeometry(MeshEditSession& session, MeshEditGeometry&& edit);
     const std::vector<std::pair<uint32_t, uint32_t>>& CachedMeshEdges(
         MeshEditSession& session, const Engine::Components::Mesh& mesh);
     bool HandleMeshViewport(IEditorUi& ui,
