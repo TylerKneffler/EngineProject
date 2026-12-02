@@ -23,18 +23,34 @@ uint64_t CarveKey(const std::shared_ptr<const TerrainTrailNetwork>& network)
 }
 }
 
+std::shared_ptr<const TerrainTrailNetwork> TerrainManager::TrailState::Live()
+{
+    if (dirty)
+    {
+        std::vector<TerrainTrail> trails;
+        trails.reserve(sources.size());
+        for (const auto& [key, source] : sources) trails.push_back(source);
+        live = TerrainTrailNetwork::Build(std::move(trails), junctionRadius);
+        dirty = false;
+    }
+    return live;
+}
+
 std::shared_ptr<const TerrainTrailNetwork> TerrainManager::GetTrails() const
 {
     std::lock_guard lock(m_trailState->mutex);
-    if (m_trailState->live) return m_trailState->live;
+    if (auto live = m_trailState->Live()) return live;
     static const auto empty = TerrainTrailNetwork::Build({});
     return empty;
 }
 
 void TerrainManager::SetTrail(uint64_t key, TerrainTrail trail)
 {
-    m_trailSources[key] = std::move(trail);
-    RebuildTrailNetwork();
+    {
+        std::lock_guard lock(m_trailState->mutex);
+        m_trailState->sources[key] = std::move(trail);
+    }
+    TrailsChanged();
 }
 
 void TerrainManager::SetTrailWatcher(uint64_t key, std::function<void()> watcher)
@@ -48,25 +64,46 @@ void TerrainManager::SetRoadJunctionRadius(float radius)
     radius = std::max(radius, 0.f);
     if (radius == m_roadJunctionRadius) return;
     m_roadJunctionRadius = radius;
-    if (!m_trailSources.empty()) RebuildTrailNetwork();
+    bool any;
+    {
+        std::lock_guard lock(m_trailState->mutex);
+        m_trailState->junctionRadius = radius;
+        any = !m_trailState->sources.empty();
+    }
+    if (any) TrailsChanged();
 }
 
 void TerrainManager::RemoveTrail(uint64_t key)
 {
-    if (m_trailSources.erase(key)) RebuildTrailNetwork();
-}
-
-void TerrainManager::RebuildTrailNetwork()
-{
-    std::vector<TerrainTrail> trails;
-    trails.reserve(m_trailSources.size());
-    for (const auto& [key, source] : m_trailSources) trails.push_back(source);
-    auto network = TerrainTrailNetwork::Build(std::move(trails), m_roadJunctionRadius);
+    bool erased;
     {
         std::lock_guard lock(m_trailState->mutex);
-        m_trailState->live = std::move(network);
+        erased = m_trailState->sources.erase(key) > 0;
     }
-    // Nothing built yet: carve from the start, no reload needed.
+    if (erased) TrailsChanged();
+}
+
+void TerrainManager::TrailsChanged()
+{
+    {
+        std::lock_guard lock(m_trailState->mutex);
+        m_trailState->dirty = true;
+    }
+    // Nothing built yet: carve from the start, no reload needed (applied by
+    // FlushTrailCarving before any cell is built, so a burst of publishers
+    // builds the network once).
+    if (m_loaded.empty()) m_trailCarveNow = true;
+    else
+    {
+        m_trailCarvePending = true;
+        m_trailChangedAt = std::chrono::steady_clock::now();
+    }
+}
+
+void TerrainManager::FlushTrailCarving()
+{
+    if (!m_trailCarveNow) return;
+    m_trailCarveNow = false;
     if (m_loaded.empty()) ApplyTrailCarving();
     else
     {
@@ -78,11 +115,12 @@ void TerrainManager::RebuildTrailNetwork()
 void TerrainManager::ApplyTrailCarving()
 {
     m_trailCarvePending = false;
+    m_trailCarveNow = false;
     std::shared_ptr<const TerrainTrailNetwork> previous, next;
     {
         std::lock_guard lock(m_trailState->mutex);
         previous = m_trailState->carved;
-        next = m_trailState->live;
+        next = m_trailState->Live();
     }
     if (CarveKey(previous) == CarveKey(next)) return;
     // Cells the old or new carve reaches reload. Unloaded before the switch,
@@ -109,6 +147,7 @@ void TerrainManager::ApplyTrailCarving()
 
 void TerrainManager::UpdateTrailCarving()
 {
+    FlushTrailCarving();
     if (m_trailCarvePending && std::chrono::steady_clock::now() - m_trailChangedAt >= CarveSettle)
         ApplyTrailCarving();
 }

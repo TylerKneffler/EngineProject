@@ -108,6 +108,7 @@ bool TerrainManager::ObjectLayerContext::SampleSurface(float x, float z,
 
 std::shared_ptr<const TerrainField> TerrainManager::GetTerrainField()
 {
+    FlushTrailCarving();
     uint64_t key = 1469598103934665603ull;
     const auto mix = [&key](const void* data, size_t size) {
         for (size_t i = 0; i < size; ++i)
