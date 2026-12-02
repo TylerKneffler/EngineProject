@@ -57,7 +57,7 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
                 <Mesh.lodMeshes>
                   <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh</item>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod2.mesh</item>
                 </Mesh.lodMeshes>
               </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_CastIronLoft.material" />
@@ -99,7 +99,7 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
                 <Mesh.lodMeshes>
                   <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh</item>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod2.mesh</item>
                 </Mesh.lodMeshes>
               </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_CastIronLoft.material" />
@@ -141,7 +141,7 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
                 <Mesh.lodMeshes>
                   <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh</item>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_lod2.mesh</item>
                 </Mesh.lodMeshes>
               </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_CastIronLoft.material" />
@@ -183,7 +183,7 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
                 <Mesh.lodMeshes>
                   <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_lod1.mesh</item>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_lod2.mesh</item>
                 </Mesh.lodMeshes>
               </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_CastIronLoft.material" />
@@ -222,7 +222,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">10 6.28095238 1</Transform.scale>
             </transform>
             <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+              <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+                <Mesh.lodMeshes>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh</item>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind_lod2.mesh</item>
+                </Mesh.lodMeshes>
+              </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_CastIronLoft.material" />
             </components>
             <children />
@@ -234,7 +239,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">10 6.28095238 1</Transform.scale>
             </transform>
             <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+              <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+                <Mesh.lodMeshes>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh</item>
+                  <item>Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind_lod2.mesh</item>
+                </Mesh.lodMeshes>
+              </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_CastIronLoft.material" />
             </components>
             <children />

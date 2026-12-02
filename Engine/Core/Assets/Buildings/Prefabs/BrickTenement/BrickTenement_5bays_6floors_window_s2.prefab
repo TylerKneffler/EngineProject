@@ -136,7 +136,7 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
                 <Mesh.lodMeshes>
                   <item>Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh</item>
+                  <item>Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_lod2.mesh</item>
                 </Mesh.lodMeshes>
               </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
@@ -308,7 +308,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">11.5789474 6.38 1</Transform.scale>
             </transform>
             <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+                <Mesh.lodMeshes>
+                  <item>Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh</item>
+                  <item>Assets/Buildings/Kits/BrickTenement/Modules/floor_blind_lod2.mesh</item>
+                </Mesh.lodMeshes>
+              </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
             </components>
             <children />
@@ -320,7 +325,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">11.5789474 6.38 1</Transform.scale>
             </transform>
             <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+                <Mesh.lodMeshes>
+                  <item>Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh</item>
+                  <item>Assets/Buildings/Kits/BrickTenement/Modules/floor_blind_lod2.mesh</item>
+                </Mesh.lodMeshes>
+              </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
             </components>
             <children />

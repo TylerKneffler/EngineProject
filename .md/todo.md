@@ -774,9 +774,20 @@ the player only (~100-150 m), the shell's inside faces cost little elsewhere (ba
 outside), and the distance rings (stage 5) drop to outside faces, then merged shells.
 
 **Steps:**
-- [ ] 1. Kit pieces with thickness in building_kit.py for the six kits: wall bays with openings (inside and
-  outside faces, reveals), plain wall, outer and inner corners, crown corners, acute nose, ground openings;
-  roof and ceiling generated (engine side, step 2).
+- [x] 1. Kit pieces with thickness (2026-12-02): every wall cell (wall_with_openings: bays, plain walls,
+  ground pieces) has an inside face (plaster, `PLASTER`; kept at LOD1, left out at LOD2), so the shells
+  are hollow with real openings (reveals through the wall). New roles in all six kits (kit.json
+  "modules", sizes in "pieces": wall thickness, crown depth, pier half-width): `corner.outer` (a pier
+  centred on the corner: stone quoins, a brownstone pier, a cast-iron pilaster, the towers' corner
+  column), `corner.inner` (a unit plaster block the assembler shears onto the gap two walls leave behind
+  an inward corner), `crown.corner` (a unit cornice cap sheared onto the wedge two cornices leave open at
+  an outward corner). Found while drawing them: two walls ending at an outward corner close by themselves
+  at any angle (their outside faces meet along the edge), so outward corners need only dressing; inward
+  ones need the filler. Checked: road test "Piece test (L tenement)", placed by hand as step 2 will
+  (views "Piece test outside", "Piece test inside": corners closed outside, a hollow plaster shell with
+  window openings inside, the inward corner closed). Left for later: the acute nose (wedges under ~60
+  degrees), plaster on the inside half of reveals, the towers' curtain walls have no inside face (their
+  glass is the wall: double-sided clear glass with the interior option, step 3).
 - [ ] 2. Outline assembler in C++: BuildingAssembly takes an outline (points, building frame) instead of
   width and depth (a rectangle is converted on load: old scenes keep working); edges, corners, bays and
   plain wall per the rules; generated roof slab and parapet; tiers. Tests: every edge covered, corners

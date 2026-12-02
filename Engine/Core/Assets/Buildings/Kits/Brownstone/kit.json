@@ -15,12 +15,20 @@
     "bulkhead"
   ],
   "overlays": {},
+  "pieces": {
+    "wall": 0.35,
+    "crownDepth": 0.6,
+    "pierHalf": 0.2
+  },
   "modules": {
     "floor.window": "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh",
     "floor.blind": "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh",
     "ground.window": "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh",
     "ground.entrance": "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh",
-    "crown.cornice": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh"
+    "crown.cornice": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh",
+    "corner.outer": "Assets/Buildings/Kits/Brownstone/Modules/corner_outer.mesh",
+    "corner.inner": "Assets/Buildings/Kits/Brownstone/Modules/corner_inner.mesh",
+    "crown.corner": "Assets/Buildings/Kits/Brownstone/Modules/crown_corner.mesh"
   },
   "options": {
     "floor.window": [
@@ -54,13 +62,21 @@
       "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_lod1.mesh",
       "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_lod2.mesh"
     ],
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_blind_lod2.mesh"
+    ],
     "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh": [
       "Assets/Buildings/Kits/Brownstone/Modules/ground_window_lod1.mesh",
       "Assets/Buildings/Kits/Brownstone/Modules/ground_window_lod2.mesh"
     ],
     "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh": [
       "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh",
-      "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh"
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/crown_corner.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/crown_corner_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/crown_corner_lod1.mesh"
     ]
   },
   "lodDistances": [

@@ -16,6 +16,11 @@
   "blockBays": 4,
   "glass": "grey",
   "roomBays": 2,
+  "pieces": {
+    "wall": 0.07,
+    "crownDepth": 0.12,
+    "pierHalf": 0.3
+  },
   "modules": {
     "floor.block4": "Assets/Buildings/Kits/GlassResidential/Modules/floor_block4.mesh",
     "floor.block1": "Assets/Buildings/Kits/GlassResidential/Modules/floor_block1.mesh",
@@ -23,7 +28,10 @@
     "ground.entrance": "Assets/Buildings/Kits/GlassResidential/Modules/ground_entrance.mesh",
     "crown.screen": "Assets/Buildings/Kits/GlassResidential/Modules/crown_screen.mesh",
     "crown.parapet": "Assets/Buildings/Kits/GlassResidential/Modules/crown_parapet.mesh",
-    "corner": "Assets/Buildings/Kits/GlassResidential/Modules/corner.mesh"
+    "corner": "Assets/Buildings/Kits/GlassResidential/Modules/corner.mesh",
+    "corner.outer": "Assets/Buildings/Kits/GlassResidential/Modules/corner_outer.mesh",
+    "corner.inner": "Assets/Buildings/Kits/GlassResidential/Modules/corner_inner.mesh",
+    "crown.corner": "Assets/Buildings/Kits/GlassResidential/Modules/crown_corner.mesh"
   },
   "options": {
     "crown.screen": [

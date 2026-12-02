@@ -71,7 +71,7 @@
               <components:Mesh Mesh.file="Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
                 <Mesh.lodMeshes>
                   <item>Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh</item>
+                  <item>Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod2.mesh</item>
                 </Mesh.lodMeshes>
               </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_Brownstone.material" />
@@ -145,7 +145,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">7.14285714 4.85625 1</Transform.scale>
             </transform>
             <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+              <components:Mesh Mesh.file="Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+                <Mesh.lodMeshes>
+                  <item>Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh</item>
+                  <item>Assets/Buildings/Kits/Brownstone/Modules/floor_blind_lod2.mesh</item>
+                </Mesh.lodMeshes>
+              </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_Brownstone.material" />
             </components>
             <children />
@@ -157,7 +162,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">7.14285714 4.85625 1</Transform.scale>
             </transform>
             <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh" Mesh.useLightProbes="false" />
+              <components:Mesh Mesh.file="Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+                <Mesh.lodMeshes>
+                  <item>Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh</item>
+                  <item>Assets/Buildings/Kits/Brownstone/Modules/floor_blind_lod2.mesh</item>
+                </Mesh.lodMeshes>
+              </components:Mesh>
               <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_Brownstone.material" />
             </components>
             <children />
