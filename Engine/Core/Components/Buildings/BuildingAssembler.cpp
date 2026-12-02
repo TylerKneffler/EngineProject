@@ -275,9 +275,28 @@ void AssembleRow(const BuildingKitDefinition& kit, const BuildingAssemblySpec& s
     const float height = top + C * .6f;
     const glm::vec3 sideScale(depth / W, height / F, 1.f);
     const std::string& blind = kit.Module("floor.blind");
-    Put(out, blind, "floor.blind", {0.f, 0.f, -depth}, -Pi / 2.f, sideScale, FaceLeft, 0, 0, false,
+    // A side with windows (a corner lot): window bays over its depth, floor by
+    // floor (building_kit window_side); else one blind wall stretched over it.
+    const auto windowedSide = [&](bool left) {
+        const int sideBays = std::max(1, RoundHalfEven(depth / W));
+        const float sideScaleX = depth / (sideBays * W);
+        for (int b = 0; b < sideBays; ++b)
+            for (int f = 0; f < floors; ++f)
+            {
+                // Left: the module's +x runs to +z (from the back); right: to -z (from the front).
+                const glm::vec3 at = left ? glm::vec3(0.f, level(f), -depth + b * W * sideScaleX)
+                                          : glm::vec3(width, level(f), -b * W * sideScaleX);
+                Put(out, kit.Module("floor.window"), "floor.window", at, left ? -Pi / 2.f : Pi / 2.f,
+                    {sideScaleX, f == 0 ? G / F : 1.f, 1.f}, left ? FaceLeft : FaceRight, b, f, false,
+                    {W * sideScaleX, f == 0 ? G : F});
+            }
+    };
+    if (spec.sideWindows & 1) windowedSide(true);
+    else Put(out, blind, "floor.blind", {0.f, 0.f, -depth}, -Pi / 2.f, sideScale, FaceLeft, 0, 0, false,
         {depth, height});
-    Put(out, blind, "floor.blind", {width, 0.f, 0.f}, Pi / 2.f, sideScale, FaceRight, 0, 0, false, {depth, height});
+    if (spec.sideWindows & 2) windowedSide(false);
+    else Put(out, blind, "floor.blind", {width, 0.f, 0.f}, Pi / 2.f, sideScale, FaceRight, 0, 0, false,
+        {depth, height});
     for (int b = 0; b < bays; ++b)
         for (int f = 0; f < floors; ++f)
             Put(out, kit.Module("floor.window"), "floor.window", {width - b * W * sx, level(f), -depth}, Pi,
