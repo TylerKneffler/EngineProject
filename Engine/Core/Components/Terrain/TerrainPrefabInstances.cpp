@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <mutex>
 #include <set>
+#include <tuple>
 #include <optional>
 #include <unordered_set>
 #include "Core/Graphics/IGraphicsProvider.h"
@@ -55,12 +56,133 @@ struct SharedPrefabPrototype
     using GeometryKey = std::pair<const Mesh*, Engine::Graphics::IGraphicsProvider*>;
     MeshInstanceSourceSet sources;
     std::map<GeometryKey, std::future<PreparedGeometry>> pendingGeometry;
+    // Parts whose geometry is the shared, untransformed source (SharedGeometry):
+    // drawn with placement x part transforms. The others carry their part
+    // transform in their vertices.
+    std::set<const Mesh*> localGeometry;
+    // Material identity per part (SharedMaterialIdentity), measured once.
+    std::map<const Material*, size_t> materialIdentity;
+    // Geometry identity per part (SharedGeometryIdentity), measured before the
+    // part's CPU geometry is released ("" when it is not shared).
+    std::map<const Mesh*, std::string> geometryIdentity;
 };
 
 std::string SharedSourcePartKey(const SharedPrefabPrototype::GeometryKey& key)
 {
     return std::to_string(reinterpret_cast<uintptr_t>(key.first)) + ":" +
         std::to_string(reinterpret_cast<uintptr_t>(key.second));
+}
+
+// Shared geometry: a prefab part whose mesh comes from a file is uploaded once,
+// in its own space, for every prototype and layer that uses that file, and is
+// drawn with placement x part transforms. A building prefab of hundreds of kit
+// modules is then a few dozen sources, not a baked copy per module object (a
+// city district of such prefabs took hours to upload at one part a frame).
+// Owner thread only, as the prototype cache. ENGINE_PREFAB_SHARED_GEOMETRY=0
+// bakes every part in place as before (A/B runs).
+struct SharedGeometryEntry
+{
+    std::future<SharedPrefabPrototype::PreparedGeometry> future;
+    std::weak_ptr<Mesh> mesh;
+};
+
+std::map<std::string, SharedGeometryEntry>& SharedGeometry()
+{
+    // Never destroyed: a mesh's graphics buffer must not be released during
+    // static teardown.
+    static auto& cache = *new std::map<std::string, SharedGeometryEntry>;
+    return cache;
+}
+
+bool SharedGeometryEnabled()
+{
+    static const bool enabled = []
+    {
+        const char* setting = std::getenv("ENGINE_PREFAB_SHARED_GEOMETRY");
+        return !(setting && setting[0] == '0');
+    }();
+    return enabled;
+}
+
+// The identity a part's geometry is shared under (its file), or empty (baked in
+// place). Prototypes defer the geometry of such parts (Mesh::DeferFileGeometry),
+// so it is loaded from the file once, by the shared upload.
+std::string GeometryIdentity(const Mesh& mesh)
+{
+    if (!SharedGeometryEnabled() || mesh.GetFilePath().empty()) return {};
+    // Wind sways a vertex by its height in the geometry's space (the prefab's,
+    // when baked): foliage keeps its baked parts.
+    if (mesh.foliageWindStrength > 0.f || mesh.foliageWindTree) return {};
+    if (!mesh.HasDeferredFileGeometry() && mesh.GetVertices().empty()) return {};
+    return Mesh::ResolveFilePath(mesh.GetFilePath());
+}
+
+// A part's geometry, ready to upload: its vertices through `part` (identity for
+// shared, untransformed geometry), indexed. Worker thread.
+SharedPrefabPrototype::PreparedGeometry PrepareGeometry(std::vector<Mesh::Vertex> vertices,
+    std::vector<uint32_t> indices, const glm::mat4& part,
+    Engine::Graphics::IGraphicsBufferFactory* bufferFactory, bool createBufferOnWorker)
+{
+    if (vertices.empty()) return SharedPrefabPrototype::PreparedGeometry{};
+    Engine::Rendering::IndexTriangleList(vertices, indices);
+    const auto tangentMatrix = glm::mat3(part);
+    const auto normalMatrix = glm::transpose(glm::inverse(tangentMatrix));
+    for (auto& vertex : vertices)
+    {
+        const auto position = glm::vec3(part * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1));
+        auto normal = normalMatrix * glm::vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
+        normal = glm::length(normal) > 1.e-6f ? glm::normalize(normal) : glm::vec3(0, 1, 0);
+        auto tangent = tangentMatrix * glm::vec3(vertex.tangent[0], vertex.tangent[1], vertex.tangent[2]);
+        tangent = glm::length(tangent) > 1.e-6f ? glm::normalize(tangent) : glm::vec3(1, 0, 0);
+        for (int axis = 0; axis < 3; ++axis)
+        { vertex.pos[axis] = position[axis]; vertex.normal[axis] = normal[axis]; vertex.tangent[axis] = tangent[axis]; }
+    }
+    auto source = std::make_shared<Mesh>();
+    const bool valid = indices.empty()
+        ? source->SetAuthoredVertices(std::move(vertices))
+        : source->SetIndexedGeometry(std::move(vertices), std::move(indices));
+    if (!valid)
+        throw std::runtime_error("Invalid shared prefab geometry");
+    auto buffer = Engine::Rendering::PrepareMeshBuffer(source->GetVertices().data(),
+        source->GetVertices().size() * sizeof(Mesh::Vertex));
+    Engine::Rendering::PreparedMeshBuffer indexBuffer;
+    if (source->GetIndexCount())
+        indexBuffer = Engine::Rendering::PrepareMeshBuffer(source->GetIndices().data(),
+            source->GetIndices().size() * sizeof(uint32_t));
+    std::shared_ptr<Engine::Graphics::IGraphicsBuffer> graphicsBuffer;
+    if (createBufferOnWorker)
+        graphicsBuffer = Engine::Rendering::AcquireMeshBuffer(bufferFactory,
+            Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer,
+            source->GetVertices().data(),
+            source->GetVertices().size() * sizeof(Mesh::Vertex),
+            sizeof(Mesh::Vertex), &buffer);
+    return SharedPrefabPrototype::PreparedGeometry{
+        std::move(source), std::move(buffer), std::move(graphicsBuffer), std::move(indexBuffer)};
+}
+
+// A prototype part's shared identity for a provider (measured once per part:
+// a shared part's CPU geometry is released once it is linked), or empty.
+std::string SharedGeometryIdentity(SharedPrefabPrototype& prototype, const Mesh& mesh,
+    Engine::Graphics::IGraphicsProvider* provider)
+{
+    auto [entry, inserted] = prototype.geometryIdentity.try_emplace(&mesh);
+    if (inserted) entry->second = GeometryIdentity(mesh);
+    if (entry->second.empty()) return {};
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "|%p", static_cast<const void*>(provider));
+    return entry->second + buffer;
+}
+
+// Parts of one material state share a part object, whichever object (and
+// prefab) they came from.
+size_t SharedMaterialIdentity(SharedPrefabPrototype& prototype, const Material* material)
+{
+    if (!material) return 0;
+    auto [entry, inserted] = prototype.materialIdentity.try_emplace(material, 0);
+    if (inserted)
+        entry->second = std::hash<std::string>{}(
+            material->GetFilePath() + "|" + Engine::Serialization::JsonWriteCompact(material->Serialize()));
+    return entry->second;
 }
 }
 float TerrainObjectLayer::prefabInstanceGroupSpanMeters=256.f;
@@ -785,6 +907,10 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                     auto future=Engine::Rendering::RenderJobs::Get().Submit(
                         [resolved,prepared=std::move(prepared)]() mutable {
                             auto result=std::make_shared<SharedPrefabPrototype>();
+                            // Parts from mesh files draw from shared geometry:
+                            // their definitions load none (SharedGeometry).
+                            std::optional<Mesh::DeferFileGeometry> deferGeometry;
+                            if (SharedGeometryEnabled()) deferGeometry.emplace();
                             if (prepared)
                             {
                                 Engine::Serialization::PreparedPrefab::Publication publication(*prepared);
@@ -861,6 +987,10 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
             {
                 auto canceled = runtime->canceled;
                 auto future = Engine::Rendering::RenderJobs::Get().Submit([resolved, canceled] {
+                    // Components are made here: parts from mesh files load no
+                    // geometry of their own (SharedGeometry).
+                    std::optional<Mesh::DeferFileGeometry> deferGeometry;
+                    if (SharedGeometryEnabled()) deferGeometry.emplace();
                     return Engine::Serialization::PreparedPrefab::Load(resolved, canceled);
                 });
                 runtime->pending.emplace(cacheKey, std::move(future));
@@ -913,6 +1043,50 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
             auto* prototypeRoot = definition(path);
             if (!prototypeRoot) continue;
             const auto& prototype = definitions.at(path);
+            // A part's geometry job: its vertices through `part` (identity for
+            // shared, untransformed geometry), indexed and ready to upload.
+            const auto submitGeometry = [&](const Mesh& sourceMesh, const glm::mat4& part)
+            {
+                const auto* original = &sourceMesh;
+                auto vertices = original->GetVertices();
+                auto indices = original->GetIndices();
+                auto* bufferFactory = provider->GetBufferFactory();
+                const bool createBufferOnWorker = uploadAvailable &&
+                    bufferFactory->SupportsWorkerThreadStaticVertexBufferCreation();
+                return Engine::Rendering::RenderJobs::Get().Submit(
+                    [vertices = std::move(vertices), indices = std::move(indices), part,
+                        bufferFactory, createBufferOnWorker]() mutable {
+                        return PrepareGeometry(std::move(vertices), std::move(indices), part,
+                            bufferFactory, createBufferOnWorker);
+                    });
+            };
+            // Shared geometry: the file, loaded once on a worker, untransformed.
+            const auto submitFileGeometry = [&](const std::string& file)
+            {
+                auto* bufferFactory = provider->GetBufferFactory();
+                const bool createBufferOnWorker = uploadAvailable &&
+                    bufferFactory->SupportsWorkerThreadStaticVertexBufferCreation();
+                return Engine::Rendering::RenderJobs::Get().Submit(
+                    [file, bufferFactory, createBufferOnWorker]() {
+                        Mesh loaded;
+                        loaded.LoadFromFile(file);
+                        return PrepareGeometry(loaded.GetVertices(), loaded.GetIndices(), glm::mat4(1.f),
+                            bufferFactory, createBufferOnWorker);
+                    });
+            };
+            // Installs a finished job's buffers (one upload per call).
+            const auto installGeometry = [&](SharedPrefabPrototype::PreparedGeometry& prepared)
+            {
+                if (!prepared.mesh) return;
+                ScopedMilliseconds bufferTimer{m_lastPrefabPrepareTimings.mainBufferCreateMs};
+                if (uploadAvailable) *uploadAvailable = false;
+                if (prepared.graphicsBuffer)
+                    prepared.mesh->InstallPreparedStaticVertexBuffer(
+                        std::move(prepared.graphicsBuffer), provider->GetBufferFactory(), &prepared.indexBuffer);
+                else
+                    prepared.mesh->CreateBuffer(provider->GetBufferFactory(), &prepared.buffer, &prepared.indexBuffer);
+            };
+            const auto uploadBlocked = [&] { return uploadedGeometry || (uploadAvailable && !*uploadAvailable); };
             for (auto* original : prototypeRoot->GetComponentsInChildren<Mesh>())
             {
                 if (!original->Owner->IsEnabledInHierarchy()) continue;
@@ -920,77 +1094,59 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                 const std::string sourceKey = SharedSourcePartKey(geometryKey);
                 if (const auto* part = prototype->sources.FindPart(sourceKey);
                     part && !part->representations.empty()) continue;
+                // Shared geometry (SharedGeometry): one upload per source for
+                // every prototype and layer.
+                if (const auto identity = SharedGeometryIdentity(*prototype, *original, provider); !identity.empty())
+                {
+                    auto& entry = SharedGeometry()[identity];
+                    auto mesh = entry.mesh.lock();
+                    if (!mesh && !entry.future.valid())
+                    {
+                        const bool workerBuffer = uploadAvailable &&
+                            provider->GetBufferFactory()->SupportsWorkerThreadStaticVertexBufferCreation();
+                        entry.future = submitFileGeometry(original->GetFilePath());
+                        if (workerBuffer) *uploadAvailable = false;
+                        geometryWaiting = true;
+                        continue;
+                    }
+                    if (!mesh)
+                    {
+                        if (uploadBlocked() ||
+                            entry.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                        { geometryWaiting = true; continue; }
+                        auto prepared = entry.future.get();
+                        installGeometry(prepared);
+                        mesh = prepared.mesh;
+                        entry.mesh = mesh;
+                        uploadedGeometry = true;
+                    }
+                    prototype->localGeometry.insert(original);
+                    prototype->sources.SetRepresentations(sourceKey, {std::move(mesh)});
+                    // The definition keeps the part's place, material and
+                    // settings; its vertices live in the shared source (a
+                    // district of kit buildings held ~20 GB of copies, and
+                    // freeing them took minutes at exit).
+                    if (!original->HasDeferredFileGeometry()) original->ReleaseCpuGeometry();
+                    continue;
+                }
                 auto pendingGeometry = prototype->pendingGeometry.find(geometryKey);
                 if (pendingGeometry == prototype->pendingGeometry.end())
                 {
-                    auto vertices = original->GetVertices();
-                    auto indices = original->GetIndices();
-                    const auto part = original->Owner->transform.GetWorldMatrix();
-                    auto* bufferFactory = provider->GetBufferFactory();
-                    const bool createBufferOnWorker = uploadAvailable &&
-                        bufferFactory->SupportsWorkerThreadStaticVertexBufferCreation();
-                    auto future = Engine::Rendering::RenderJobs::Get().Submit(
-                        [vertices = std::move(vertices), indices = std::move(indices), part,
-                            bufferFactory, createBufferOnWorker]() mutable {
-                            if (vertices.empty()) return SharedPrefabPrototype::PreparedGeometry{};
-                            Engine::Rendering::IndexTriangleList(vertices, indices);
-                            const auto tangentMatrix = glm::mat3(part);
-                            const auto normalMatrix = glm::transpose(glm::inverse(tangentMatrix));
-                            for (auto& vertex : vertices)
-                            {
-                                const auto position = glm::vec3(part * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1));
-                                auto normal = normalMatrix * glm::vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
-                                normal = glm::length(normal) > 1.e-6f ? glm::normalize(normal) : glm::vec3(0, 1, 0);
-                                auto tangent = tangentMatrix * glm::vec3(vertex.tangent[0], vertex.tangent[1], vertex.tangent[2]);
-                                tangent = glm::length(tangent) > 1.e-6f ? glm::normalize(tangent) : glm::vec3(1, 0, 0);
-                                for (int axis = 0; axis < 3; ++axis)
-                                { vertex.pos[axis] = position[axis]; vertex.normal[axis] = normal[axis]; vertex.tangent[axis] = tangent[axis]; }
-                            }
-                            auto source = std::make_shared<Mesh>();
-                            const bool valid = indices.empty()
-                                ? source->SetAuthoredVertices(std::move(vertices))
-                                : source->SetIndexedGeometry(std::move(vertices), std::move(indices));
-                            if (!valid)
-                                throw std::runtime_error("Invalid shared prefab geometry");
-                            auto buffer = Engine::Rendering::PrepareMeshBuffer(source->GetVertices().data(),
-                                source->GetVertices().size() * sizeof(Mesh::Vertex));
-                            Engine::Rendering::PreparedMeshBuffer indexBuffer;
-                            if (source->GetIndexCount())
-                                indexBuffer = Engine::Rendering::PrepareMeshBuffer(source->GetIndices().data(),
-                                    source->GetIndices().size() * sizeof(uint32_t));
-                            std::shared_ptr<Engine::Graphics::IGraphicsBuffer> graphicsBuffer;
-                            if (createBufferOnWorker)
-                                graphicsBuffer = Engine::Rendering::AcquireMeshBuffer(bufferFactory,
-                                    Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer,
-                                    source->GetVertices().data(),
-                                    source->GetVertices().size() * sizeof(Mesh::Vertex),
-                                    sizeof(Mesh::Vertex), &buffer);
-                            return SharedPrefabPrototype::PreparedGeometry{
-                                std::move(source), std::move(buffer), std::move(graphicsBuffer), std::move(indexBuffer)};
-                        });
-                    prototype->pendingGeometry.emplace(geometryKey, std::move(future));
-                    if (createBufferOnWorker) *uploadAvailable = false;
+                    const bool workerBuffer = uploadAvailable &&
+                        provider->GetBufferFactory()->SupportsWorkerThreadStaticVertexBufferCreation();
+                    prototype->pendingGeometry.emplace(geometryKey,
+                        submitGeometry(*original, original->Owner->transform.GetWorldMatrix()));
+                    if (workerBuffer) *uploadAvailable = false;
                     geometryWaiting = true;
                 }
-                else if (uploadedGeometry || (uploadAvailable && !*uploadAvailable) ||
+                else if (uploadBlocked() ||
                     pendingGeometry->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                     geometryWaiting = true;
                 else
                 {
                     auto prepared = pendingGeometry->second.get();
                     prototype->pendingGeometry.erase(pendingGeometry);
-                    if (prepared.mesh)
-                    {
-                        ScopedMilliseconds bufferTimer{m_lastPrefabPrepareTimings.mainBufferCreateMs};
-                        if (uploadAvailable) *uploadAvailable = false;
-                        if (prepared.graphicsBuffer)
-                            prepared.mesh->InstallPreparedStaticVertexBuffer(
-                                std::move(prepared.graphicsBuffer), provider->GetBufferFactory(), &prepared.indexBuffer);
-                        else
-                        {
-                            prepared.mesh->CreateBuffer(provider->GetBufferFactory(), &prepared.buffer, &prepared.indexBuffer);
-                        }
-                    }
+                    installGeometry(prepared);
                     prototype->sources.SetRepresentations(sourceKey,
                         {std::move(prepared.mesh)});
                     uploadedGeometry = true;
@@ -1101,6 +1257,21 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                         for (const auto& vertex:original->GetVertices())
                             assetHeight=std::max(assetHeight,
                                 (part*glm::vec4(vertex.pos[0],vertex.pos[1],vertex.pos[2],1.f)).y);
+                        // A shared part keeps no geometry of its own: its
+                        // source's bounds (untransformed, as its vertices were).
+                        const auto* sharedPart=original->GetVertices().empty()
+                            ? definitions.at(chain.front())->sources.FindPart(SharedSourcePartKey(
+                                SharedPrefabPrototype::GeometryKey{original,provider})) : nullptr;
+                        const auto sharedSource=sharedPart && !sharedPart->representations.empty()
+                            ? sharedPart->representations.front() : nullptr;
+                        if (sharedSource && sharedSource->HasBounds())
+                            for (int corner=0;corner<8;++corner)
+                            {
+                                const auto low=sharedSource->GetBoundsMin(), high=sharedSource->GetBoundsMax();
+                                assetHeight=std::max(assetHeight,(part*glm::vec4(
+                                    corner&1 ? high.x:low.x, corner&2 ? high.y:low.y,
+                                    corner&4 ? high.z:low.z,1.f)).y);
+                            }
                     }
                     if (assetHeight>0.f)
                     {
@@ -1128,9 +1299,45 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
             {
                 auto* lodRoot=definition(meshes[lod]);
                 if (!lodRoot) continue;
-                for (auto* original:lodRoot->GetComponentsInChildren<Mesh>())
+                auto& prototype = definitions.at(meshes[lod]);
+                // Parts of one shared geometry, material and mesh settings draw
+                // as one (SharedGeometry): each placement times each part's
+                // transform. Baked parts stay one each. The order is fixed for
+                // a prototype, so nextPart resumes across budgeted calls.
+                struct PartGroup
                 {
-                    if (!original->Owner->IsEnabledInHierarchy()) continue;
+                    Mesh* original = nullptr;
+                    std::shared_ptr<Mesh> source;
+                    std::vector<glm::mat4> parts;
+                    bool local = false;
+                };
+                std::vector<PartGroup> partGroups;
+                {
+                    BuildProfile::Stage groupStage("batch_part_groups");
+                    std::map<std::tuple<const Mesh*, size_t, float, bool>, size_t> groupIndex;
+                    for (auto* candidate:lodRoot->GetComponentsInChildren<Mesh>())
+                    {
+                        if (!candidate->Owner->IsEnabledInHierarchy()) continue;
+                        const auto* candidatePart = prototype->sources.FindPart(
+                            SharedSourcePartKey(SharedPrefabPrototype::GeometryKey{candidate, provider}));
+                        auto candidateSource = candidatePart && !candidatePart->representations.empty()
+                            ? candidatePart->representations.front() : nullptr;
+                        if (!candidateSource || !prototype->localGeometry.count(candidate))
+                        {
+                            partGroups.push_back({candidate, std::move(candidateSource), {}, false});
+                            continue;
+                        }
+                        const auto groupKey = std::make_tuple(static_cast<const Mesh*>(candidateSource.get()),
+                            SharedMaterialIdentity(*prototype, candidate->Owner->GetComponent<Material>()),
+                            candidate->foliageWindStrength, bool(candidate->foliageWindTree));
+                        const auto [entry, inserted] = groupIndex.try_emplace(groupKey, partGroups.size());
+                        if (inserted) partGroups.push_back({candidate, std::move(candidateSource), {}, true});
+                        partGroups[entry->second].parts.push_back(candidate->Owner->transform.GetWorldMatrix());
+                    }
+                }
+                for (auto& group:partGroups)
+                {
+                    auto* original = group.original;
                     if (partIndex++ < runtime->nextPart) continue;
                     // Complete at least one part for forward progress, then
                     // use the remaining shared frame budget for other parts.
@@ -1139,26 +1346,48 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                     processedPart = true;
                     runtime->nextPart = partIndex;
                     // Share indexed geometry across placements, tiles and streamed cells.
-                    auto& prototype = definitions.at(meshes[lod]);
                     const auto geometryKey = SharedPrefabPrototype::GeometryKey{
                         original, provider};
                     const std::string sourceKey = SharedSourcePartKey(geometryKey);
                     auto* sourcePart = prototype->sources.FindPart(sourceKey);
-                    if (!sourcePart || sourcePart->representations.empty()) continue;
-                    auto source = sourcePart->representations.front();
-                    if (!source) continue;
+                    auto source = group.source;
+                    if (!sourcePart || !source) continue;
+                    // Untransformed shared geometry placed off the prefab's origin
+                    // (a kit module in a building): its own instance transforms.
+                    const bool partTransforms = group.local &&
+                        !(group.parts.size() == 1 && group.parts.front() == glm::mat4(1.f));
                     BuildProfile::Stage instanceStage("batch_instances");
                     std::string sharedKey;
                     for (auto& [tile,layerData]:tileInstances)
                     {
                         const glm::vec3 windPadding(1.5f*std::max(0.f,source->GetBoundsMax().y)*
                             std::clamp(original->foliageWindStrength,0.f,1.f));
+                        MeshInstanceLayerData partData;
+                        auto* data = &layerData;
+                        if (partTransforms)
+                        {
+                            BuildProfile::Stage partStage("batch_part_transforms");
+                            const auto& placed = layerData.GetTransforms();
+                            const auto& placedIds = layerData.GetPlacementIds();
+                            std::vector<glm::mat4> transforms;
+                            std::vector<uint64_t> ids;
+                            transforms.reserve(placed.size() * group.parts.size());
+                            ids.reserve(transforms.capacity());
+                            for (size_t placement = 0; placement < placed.size(); ++placement)
+                                for (const auto& part : group.parts)
+                                {
+                                    transforms.push_back(placed[placement] * part);
+                                    ids.push_back(placedIds[placement]);
+                                }
+                            partData.SetPlacements(std::move(transforms), std::move(ids));
+                            data = &partData;
+                        }
                         MeshInstanceLayerData::Batch batch;
                         {
                             BuildProfile::Stage boundsStage("batch_instance_transforms_bounds");
-                            batch=layerData.BuildBatch(*source,windPadding);
+                            batch=data->BuildBatch(*source,windPadding);
                         }
-                        const auto& instances=layerData.GetInstanceData();
+                        const auto& instances=data->GetInstanceData();
                         BuildProfile::Stage objectStage("batch_instance_objects");
                         instances->maximumLod=std::max(instances->maximumLod,int(meshes.size())-1);
                         // The part's mesh settings, for a per-layer object or a
@@ -1261,8 +1490,9 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                 const auto* material=original->Owner->GetComponent<Material>();
                                 char buffer[640];
                                 std::snprintf(buffer,sizeof(buffer),
-                                    "%p|%p|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d",
-                                    static_cast<const void*>(source.get()),static_cast<const void*>(material),
+                                    "%p|%llx|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d",
+                                    static_cast<const void*>(source.get()),
+                                    static_cast<unsigned long long>(SharedMaterialIdentity(*prototype,material)),
                                     lod,int(shadowProxyOnly),Owner->layer,int(probe.screenLodSelection),
                                     int(probe.distanceLodOverride),int(probe.useBoundsForShadowCulling),
                                     probe.screenLod1Pixels,probe.screenLod2Pixels,probe.screenLodHysteresis,
@@ -1275,7 +1505,9 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                     sharedMaximumLod,probe.handoverRole);
                                 sharedKey=buffer;
                             }
-                            auto& world=runtime->worldBlocks[tile];
+                            // Parts with their own transforms have their own block.
+                            std::shared_ptr<Mesh::InstanceData> partWorld;
+                            auto& world=partTransforms ? partWorld : runtime->worldBlocks[tile];
                             if (!world)
                             {
                                 // World-space copy of this block, shared by the
@@ -1334,7 +1566,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                         auto* mesh=object->AddComponent<Mesh>();
                         configureMesh(mesh);
                         mesh->SetInstancedGeometry(source,instances,{{0,elementCount,0,
-                            static_cast<uint32_t>(layerData.Size())}},batch.minimum,batch.maximum);
+                            static_cast<uint32_t>(data->Size())}},batch.minimum,batch.maximum);
                         addMaterial(object,mesh);
                     }
                 }

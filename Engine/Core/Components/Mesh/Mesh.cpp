@@ -416,6 +416,7 @@ void Mesh::LoadFromFile(const std::string& path)
     m_indices.clear();
     ReplaceIndexBuffer({});
     m_filePath = path;  // store for serialization
+    m_fileGeometryDeferred = false;
     const std::filesystem::path resolvedPath = ResolveFilePath(path);
     if (resolvedPath.filename() == "sphere.obj")
     {
