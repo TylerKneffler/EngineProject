@@ -47,7 +47,10 @@ PREFABS = BUILDINGS / "Prefabs"
 MANIFEST = PREFABS / "generated.json"
 NS = "urn:engine-components"
 WALL = 0.35        # m: wall body behind the facade plane
-PLASTER = (0.80, 0.78, 0.73)   # the walls' inside faces (hollow shells; never wall-textured)
+PLASTER = (0.80, 0.78, 0.73)
+FLOOR_FINISH = (0.50, 0.44, 0.36)   # interior floors (the Floors interior option)
+CORE_WALL = (0.74, 0.73, 0.70)      # the stair core's walls
+STAIR = (0.52, 0.52, 0.50)          # its flights and landings   # the walls' inside faces (hollow shells; never wall-textured)
 
 # Colours (vertex colours on a white material).
 BRICK_RED = (0.46, 0.21, 0.15)
@@ -596,18 +599,21 @@ def roof_props():
     mb = wa.MeshBuilder()   # roof slab (unit, scaled to the footprint) and its parapet cap
     box(mb, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, ROOF_TAR, skip={"-y"})
     props["roof_slab"] = mb
-    props["roof_tri"] = roof_triangle()
+    # Not wall-textured (the kits' materials texture faces by vertex alpha).
+    props["roof_tri"] = mask_textured(roof_triangle(), ())
+    props["floor_tri"] = mask_textured(roof_triangle(FLOOR_FINISH), ())
     return props
 
 
-def roof_triangle():
+def roof_triangle(top=ROOF_TAR):
     """roof_tri: a unit triangle (x, z) (0, 0), (1, 0), (0, 1), its roof on top (y = 1)
     and the top floor's ceiling under it (y = 0, plaster). Any polygon's roof is
     these mapped onto its triangles (BuildingAssembler's outline assembler: an
-    affine map takes the unit triangle onto any triangle)."""
+    affine map takes the unit triangle onto any triangle). floor_tri: the same
+    with a floor on top (interior floor slabs)."""
     mb = wa.MeshBuilder()
     corners = [np.array(c, float) for c in ((0, 0), (1, 0), (0, 1))]
-    for y, normal, colour in ((1.0, (0.0, 1.0, 0.0), ROOF_TAR), (0.0, (0.0, -1.0, 0.0), PLASTER)):
+    for y, normal, colour in ((1.0, (0.0, 1.0, 0.0), top), (0.0, (0.0, -1.0, 0.0), PLASTER)):
         pts = [np.array([c[0], y, c[1]]) for c in corners]
         if np.dot(np.cross(pts[1] - pts[0], pts[2] - pts[0]), normal) < 0:
             pts = [pts[0], pts[2], pts[1]]
@@ -776,6 +782,48 @@ def glass_residential():
                        floors=(15, 90))
 
 
+def core_module(w, d, F, top=False):
+    """core.stair / core.top: a stair core w wide and d deep (x 0..w, z -d..0, the
+    front at z = 0 with a doorway), one floor high (F, scaled to the ground
+    floor's height). Switchback stairs: the front landing at the floor, the left
+    flight up to the back landing at half height, the right flight on up to the
+    next floor's front landing. core.top (the top floor): the walls and a floor,
+    no stairs (the roof is over it)."""
+    mb = wa.MeshBuilder()
+    T, L, door = 0.15, 1.2, 0.55
+    box(mb, 0.0, w / 2 - door, 0.0, F, -T, 0.0, CORE_WALL)
+    box(mb, w / 2 + door, w, 0.0, F, -T, 0.0, CORE_WALL)
+    box(mb, w / 2 - door, w / 2 + door, 2.1, F, -T, 0.0, CORE_WALL)
+    box(mb, 0.0, w, 0.0, F, -d, -d + T, CORE_WALL)
+    box(mb, 0.0, T, 0.0, F, -d + T, -T, CORE_WALL)
+    box(mb, w - T, w, 0.0, F, -d + T, -T, CORE_WALL)
+    if top:
+        box(mb, T, w - T, -0.2, 0.0, -d + T, -T, STAIR)
+        return mb
+    box(mb, T, w - T, -0.2, 0.0, -T - L, -T, STAIR)                 # front landing
+    box(mb, T, w - T, F / 2 - 0.2, F / 2, -d + T, -d + T + L, STAIR)  # back landing
+    front, back = -T - L, -d + T + L
+    steps = max(4, round(F / 2 / 0.18))
+    rise, run = F / 2 / steps, (front - back) / steps
+    for k in range(steps):
+        # Left flight: front to back, 0 -> F/2; right flight: back to front, F/2 -> F.
+        box(mb, T, w / 2, k * rise, (k + 1) * rise, front - (k + 1) * run, front - k * run, STAIR, skip={"-y"})
+        box(mb, w / 2, w - T, F / 2 + k * rise, F / 2 + (k + 1) * rise, back + k * run, back + (k + 1) * run, STAIR,
+            skip={"-y"})
+    return mb
+
+
+def with_interior(result):
+    """A kit's interior pieces (todo.md "Buildings: pieces, outlines and hollow
+    shells" step 3): the stair core, its size in "pieces"."""
+    kit, m = result
+    w, d = (7.0, 9.0) if kit.get("blockBays") else (2.6, 5.6)
+    kit["pieces"]["core"] = [w, d]
+    m["core.stair"] = core_module(w, d, kit["floor"])
+    m["core.top"] = core_module(w, d, kit["floor"], top=True)
+    return kit, m
+
+
 KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cast_iron_loft,
         "GlassTowerModernist": glass_tower_modernist, "GlassTowerContemporary": glass_tower_contemporary,
         "GlassResidential": glass_residential}
@@ -836,7 +884,7 @@ def write_kits():
         kit_materials[folder] = wa.engine_path(path)
     for old in ("kit_vertex_warm", "kit_vertex_faded", "kit_vertex_dark"):   # the dropped colour tints
         (MATERIAL.parent / f"{old}.material").unlink(missing_ok=True)
-    glass_materials = {}
+    glass_materials, clear_materials = {}, {}
     for name, (tint, metallic) in GLASS_MATERIALS.items():
         for k, (interior, fields) in enumerate(INTERIORS.items()):
             path = MATERIAL.parent / (f"glass_{name}.material" if k == 0 else f"glass_{name}_{interior}.material")
@@ -845,6 +893,12 @@ def write_kits():
                               interiorEnabled=True, **fields)
             if k == 0:
                 glass_materials[name] = wa.engine_path(path)
+        # Clear glass for buildings with an interior (the real floors show through).
+        path = MATERIAL.parent / f"glass_{name}_clear.material"
+        wa.write_material(path, baseColor=list(tint), baseColorAlpha=0.22, metallic=metallic * 0.5, roughness=0.04,
+                          useVertexColors=False, doubleSided=True, reflectionStrength=0.6, alphaMode="Blend",
+                          castsShadows=False)
+        clear_materials[name] = wa.engine_path(path)
     # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):
     # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.
     props = {}
@@ -856,13 +910,13 @@ def write_kits():
     global DETAIL_MIN
     written = {}
     for folder, make in KITS.items():
-        kit, modules = make()
+        kit, modules = with_interior(make())
         # Distance levels: the same modules without the trims under each threshold.
         levels = []
         for threshold in LOD_THRESHOLDS:
             DETAIL_MIN = threshold
             try:
-                levels.append(make()[1])
+                levels.append(with_interior(make())[1])
             finally:
                 DETAIL_MIN = 0.0
         glass_parts = {}
@@ -922,6 +976,7 @@ def write_kits():
         if glass_parts:
             kit["glassParts"] = glass_parts
             kit["glassMaterial"] = glass_materials[kit.get("glass", "window")]
+            kit["clearGlassMaterial"] = clear_materials[kit.get("glass", "window")]
         (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         written[folder] = kit
     return written, props

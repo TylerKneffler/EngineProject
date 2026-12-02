@@ -6,6 +6,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <limits>
@@ -179,6 +180,9 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     kit->pieces.wall = std::max(.01f, Number(pieces, "wall", kit->pieces.wall));
     kit->pieces.crownDepth = std::max(0.f, Number(pieces, "crownDepth", kit->pieces.crownDepth));
     kit->pieces.pierHalf = std::max(0.f, Number(pieces, "pierHalf", kit->pieces.pierHalf));
+    if (pieces["core"].ArraySize() >= 2)
+        kit->pieces.core = {std::max(1.f, pieces["core"].ArrayAt(0).AsFloat()), std::max(1.f, pieces["core"].ArrayAt(1).AsFloat())};
+    kit->clearGlassMaterial = Text(json, "clearGlassMaterial");
     if (kit->modules.empty())
     {
         if (error) *error = "kit has no modules: " + path;
@@ -437,6 +441,49 @@ void PutSheared(Placements& out, const std::string& mesh, const std::string& rol
     out.push_back(std::move(placement));
 }
 
+bool Crosses(glm::vec2 a, glm::vec2 b, glm::vec2 c, glm::vec2 d)
+{
+    const float o1 = Cross(b - a, c - a), o2 = Cross(b - a, d - a);
+    const float o3 = Cross(d - c, a - c), o4 = Cross(d - c, b - c);
+    return ((o1 > 0.f) != (o2 > 0.f)) && ((o3 > 0.f) != (o4 > 0.f));
+}
+
+bool InRing(glm::vec2 p, const std::vector<glm::vec2>& ring)
+{
+    bool inside = false;
+    for (size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+        if ((ring[i].y > p.y) != (ring[j].y > p.y) &&
+            p.x < ring[j].x + (ring[i].x - ring[j].x) * (p.y - ring[j].y) / (ring[i].y - ring[j].y))
+            inside = !inside;
+    return inside;
+}
+
+// Whether the quadrilateral `quad` lies inside `outer` and clear of every court.
+bool QuadFits(const std::array<glm::vec2, 4>& quad, const std::vector<glm::vec2>& outer,
+    const std::vector<std::vector<glm::vec2>>& courts)
+{
+    for (const auto& corner : quad)
+    {
+        if (!InRing(corner, outer)) return false;
+        for (const auto& court : courts) if (InRing(corner, court)) return false;
+    }
+    const auto clear = [&](const std::vector<glm::vec2>& ring) {
+        for (size_t i = 0; i < ring.size(); ++i)
+        {
+            const glm::vec2 a = ring[i], b = ring[(i + 1) % ring.size()];
+            for (size_t k = 0; k < 4; ++k) if (Crosses(a, b, quad[k], quad[(k + 1) % 4])) return false;
+        }
+        return true;
+    };
+    if (!clear(outer)) return false;
+    for (const auto& court : courts)
+    {
+        if (!clear(court)) return false;
+        if (InRing(court[0], std::vector<glm::vec2>(quad.begin(), quad.end()))) return false;
+    }
+    return true;
+}
+
 struct OutlineEdge
 {
     glm::vec2 a{0.f}, d{1.f, 0.f}, n{0.f, 1.f};   // start, direction, outward normal
@@ -470,6 +517,16 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
         starts.push_back(from);
     }
     Random random(spec.seed);
+    // The stair core (Floors + core): a rectangle along tier 0's front edge, placed where it
+    // fits nearest the middle of the plan, up through every tier it fits in.
+    struct Core { bool active = false, ended = false; glm::vec2 origin{0.f}, u{1.f, 0.f}, n{0.f, 1.f}; } core;
+    size_t lastCore = size_t(-1);
+    const float coreWidth = kit.pieces.core.x, coreDepth = kit.pieces.core.y;
+    const auto coreQuad = [&](float margin) {
+        const glm::vec2 o = core.origin - core.u * margin + core.n * margin;
+        const glm::vec2 x = core.u * (coreWidth + 2.f * margin), z = core.n * (coreDepth + 2.f * margin);
+        return std::array<glm::vec2, 4>{o, o + x, o + x - z, o - z};
+    };
     for (size_t t = 0; t < tiers.size(); ++t)
     {
         const BuildingTier& tier = *tiers[t];
@@ -481,7 +538,9 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
         // the top tier, a parapet on the ones below) on every edge, the roof at `top`.
         const float crownHeight = tower ? (topTier ? C : 1.1f) : C;
         const float parapet = tower ? crownHeight : C * .6f;
-        const float roof = tower ? top : top + parapet;
+        // A masonry tier under another has its roof at its top floor line (the tier above
+        // stands on it; its parapet stands round it).
+        const float roof = tower || !topTier ? top : top + parapet;
 
         std::vector<int> kinds = tier.edges;
         const auto outer = CleanBuildingOutline(tier.outline, &kinds);
@@ -680,6 +739,85 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             areas.push_back(area);
             if (area > largest) { largest = area; middle = (a + b + c) / 3.f; }
         }
+        // Interior: floor slabs (the outline moved in to the walls' inside faces, less its
+        // courts and the core's shaft) at every floor line of the tier, the core per floor.
+        if (spec.interior != InteriorNone)
+        {
+            const float wall = kit.pieces.wall;
+            const auto inside = InsetBuildingOutline(outer, wall);
+            std::vector<std::vector<glm::vec2>> holes;
+            for (const auto& court : courts) holes.push_back(InsetBuildingOutline(court, wall));
+            if (spec.interior == InteriorFloorsCore && !core.ended)
+            {
+                if (t == 0)
+                {
+                    // Candidates on a half-metre grid in the front edge's frame; the nearest the middle wins.
+                    core.u = glm::normalize(outer[1] - outer[0]);
+                    core.n = {-core.u.y, core.u.x};
+                    glm::vec2 low(1e9f), high(-1e9f), middle(0.f);
+                    float area = 0.f;
+                    for (const auto& p : inside)
+                    {
+                        const glm::vec2 q(glm::dot(p, core.u), glm::dot(p, core.n));
+                        low = glm::min(low, q);
+                        high = glm::max(high, q);
+                    }
+                    const auto pieces = TriangulateBuildingOutline(inside, holes);
+                    for (size_t k = 0; k + 2 < pieces.size(); k += 3)
+                    {
+                        const float a = std::abs(Cross(pieces[k + 1] - pieces[k], pieces[k + 2] - pieces[k])) * .5f;
+                        middle += a * (pieces[k] + pieces[k + 1] + pieces[k + 2]) / 3.f;
+                        area += a;
+                    }
+                    if (area > 0.f) middle /= area;
+                    float best = std::numeric_limits<float>::max();
+                    glm::vec2 chosen(0.f);
+                    for (float a = low.x; a + coreWidth <= high.x + 1e-3f; a += .5f)
+                        for (float b = high.y; b - coreDepth >= low.y - 1e-3f; b -= .5f)
+                        {
+                            core.origin = core.u * a + core.n * b;
+                            const glm::vec2 centre = core.origin + core.u * (coreWidth * .5f) - core.n * (coreDepth * .5f);
+                            const float score = glm::length(centre - middle);
+                            if (score < best && QuadFits(coreQuad(.3f), inside, holes))
+                            {
+                                best = score;
+                                chosen = core.origin;
+                            }
+                        }
+                    core.active = best < std::numeric_limits<float>::max();
+                    core.ended = !core.active;
+                    core.origin = chosen;
+                }
+                else if (core.active && !QuadFits(coreQuad(.3f), inside, holes)) core.ended = true;
+            }
+            const bool withCore = spec.interior == InteriorFloorsCore && core.active && !core.ended;
+            if (withCore)
+            {
+                const auto shaft = coreQuad(0.f);
+                holes.emplace_back(shaft.begin(), shaft.end());
+                const float yaw = std::atan2(-core.u.y, core.u.x);
+                for (int f = f0; f < f1; ++f)
+                {
+                    lastCore = out.size();
+                    Put(out, kit.Module("core.stair"), "core.stair", {core.origin.x, level(f), core.origin.y}, yaw,
+                        {1.f, f == 0 ? G / F : 1.f, 1.f});
+                    if (lastCore == out.size()) lastCore = size_t(-1);   // the kit has no core
+                }
+            }
+            const auto floorTriangles = TriangulateBuildingOutline(inside, holes);
+            const std::string& floorTriangle = kit.Prop("floor_tri");
+            // Floor 0 just over the ground; a tier's first floor a thin finish on the roof under it.
+            for (int f = f0; f < f1; ++f)
+            {
+                const float y = f == 0 ? .02f : level(f) + (f == f0 ? .01f : 0.f);
+                const float thickness = f == f0 && f > 0 ? .05f : .25f;
+                for (size_t k = 0; k + 2 < floorTriangles.size(); k += 3)
+                {
+                    const glm::vec2 a = floorTriangles[k], b = floorTriangles[k + 1], c = floorTriangles[k + 2];
+                    PutSheared(out, floorTriangle, "interior.floor", {a.x, y - thickness, a.y}, c - a, b - a, thickness);
+                }
+            }
+        }
         if (!topTier || areas.empty()) continue;
         // Roof props: by seed, at random points of the roof (a triangle by its area).
         float total = 0.f;
@@ -710,6 +848,12 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             const float yaw = random.Next() < .5 ? 0.f : Pi / 2.f;
             Put(out, kit.Prop(prop), "prop." + prop, {p.x, roof, p.y}, yaw, glm::vec3(1.f));
         }
+    }
+    // The core's last floor: walls and a floor, no stairs (the roof or the tier above over it).
+    if (lastCore < out.size() && !kit.Module("core.top").empty())
+    {
+        out[lastCore].mesh = kit.Module("core.top");
+        out[lastCore].role = "core.top";
     }
 }
 }
@@ -834,6 +978,26 @@ std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& input,
     }
     if (edges) *edges = kinds;
     return points;
+}
+
+std::vector<glm::vec2> InsetBuildingOutline(const std::vector<glm::vec2>& ring, float distance)
+{
+    const size_t n = ring.size();
+    std::vector<glm::vec2> out;
+    out.reserve(n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const glm::vec2 v = ring[i];
+        const glm::vec2 d1 = glm::normalize(v - ring[(i + n - 1) % n]), d2 = glm::normalize(ring[(i + 1) % n] - v);
+        const glm::vec2 n1(-d1.y, d1.x), n2(-d2.y, d2.x);
+        const float det = Cross(n1, n2);
+        // The point `distance` in from both edges' lines (q . n1 = q . n2 = -distance).
+        glm::vec2 q = std::abs(det) < 1e-3f ? -distance * n1
+            : glm::vec2(-distance * (n2.y - n1.y), -distance * (n1.x - n2.x)) / det;
+        if (glm::length(q) > 4.f * distance) q *= 4.f * distance / glm::length(q);
+        out.push_back(v + q);
+    }
+    return out;
 }
 
 namespace
