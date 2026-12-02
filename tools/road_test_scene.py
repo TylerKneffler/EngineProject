@@ -483,7 +483,16 @@ def main():
         ET.SubElement(city_group, "components")
         city_children = ET.SubElement(city_group, "children")
         for name, lanes, end_lanes, points, extra in city:
-            city_children.append(road_item(name, lanes, end_lanes, points, extra))
+            item = road_item(name, lanes, end_lanes, points, extra)
+            # Its street furniture (RoadKit, tools/road_kit.py): street lights
+            # along both sides, signals and name signs at its junctions.
+            if extra.get("sidewalkLayer"):
+                kit = ET.SubElement(item.find("components"), f"{{{NS}}}RoadKit",
+                                    {"RoadKit.kit": "Assets/Roads/Kit/road_kit.json", "RoadKit.junctions": "Signalized"})
+                rows = ET.SubElement(kit, "RoadKit.rows")
+                ET.SubElement(rows, "item", item="Street light", side="0", spacing="30", to="-1", offset="-1")
+                ET.SubElement(rows, "item", item="Hydrant", side="1", spacing="60", to="-1", offset="-1")
+            city_children.append(item)
     for name, points, half, layer in PATHS:
         children.append(path_item(name, points, "TerrainTrail", {
             "TerrainTrail.terrainObjectName": "Road test terrain", "TerrainTrail.halfWidth": f"{half:g}",

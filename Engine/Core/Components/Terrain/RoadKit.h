@@ -1,0 +1,160 @@
+#pragma once
+
+#include "Core/Components/Component.h"
+#include "Core/Components/Mesh/InstancedPartDraws.h"
+#include "Core/Components/Terrain/TerrainTrails.h"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+class IGraphicsProvider;
+
+namespace Engine::Components
+{
+class TerrainManager;
+class TerrainTrailSource;
+
+// A road kit (tools/road_kit.py writes Assets/Roads/Kit/road_kit.json): street
+// furniture items, where each stands by default, and junction rule sets.
+struct RoadKitDefinition
+{
+    struct Item
+    {
+        std::string mesh;
+        bool fromBuilding = false;   // anchor "building": offset back from the sidewalk's outer edge
+        float offset = .6f;          // metres from the anchor (the curb's face, or the sidewalk's edge)
+        float yaw = 0.f;             // degrees about the foot
+        float spacing = 30.f;        // a row's default spacing
+    };
+    struct JunctionItem
+    {
+        std::string item;
+        bool corner = false;   // false: on the approach (traffic's right); true: both sides
+        float back = 1.f;      // metres back from the junction's crosswalk
+    };
+    std::string path, name, material;
+    std::map<std::string, Item> items;
+    std::map<std::string, std::vector<JunctionItem>> junctions;
+};
+std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, std::string* error = nullptr,
+    bool reload = false);
+
+// A road's kit (.md/todo.md "Road system"): on a road's object, beside its
+// Road (any TerrainTrailSource), it lays out along the road's path, as
+// settings saved with the scene:
+//   sections  stretches (metres along the path) where the sidewalk differs on
+//             a side: none (a highway's stretch, a park drive), or a width;
+//             the road paints them (Road gives them to its trail as
+//             TerrainTrail::sidewalkSpans);
+//   rows      an item repeated along a stretch (street lights every 30 m),
+//             skipping the junctions;
+//   items     one item at a distance along the path, on a side;
+//   junctions a rule set of the kit applied where the road meets a junction
+//             (traffic signals on the approaches, name signs at the corners).
+// Items stand on the sidewalk by their anchor (the curb or the building
+// line), face the road, and are drawn instanced (InstancedPartDraws). The
+// Scene View road kit tool drags them and the sections' ends along the path.
+class RoadKit final : public Engine::Core::Component
+{
+public:
+    RoadKit();
+
+    struct Section
+    {
+        float from = 0.f, to = 0.f;
+        int side = 0;          // -1 left, 0 both, +1 right (looking along the path)
+        float sidewalk = 0.f;  // metres there (0: none)
+    };
+    struct Row
+    {
+        std::string item;
+        float from = 0.f, to = -1.f;   // to < 0: the road's end
+        int side = 0;
+        float spacing = 0.f;           // 0: the item's
+        float offset = -1.f;           // < 0: the item's
+    };
+    struct Item
+    {
+        std::string item;
+        float along = 0.f;
+        int side = 1;
+        float offset = -1.f;
+        float yaw = 0.f;
+    };
+
+    std::string kitAsset = "Assets/Roads/Kit/road_kit.json";
+    std::vector<Section> sections;
+    std::vector<Row> rows;
+    std::vector<Item> items;
+    std::string junctions;   // a rule set of the kit ("": none)
+
+    std::shared_ptr<const RoadKitDefinition> Kit() const;
+    // The sections as the trail's sidewalk spans (Road::CustomizeTrail).
+    std::vector<TerrainTrail::SidewalkSpan> SidewalkSpans() const;
+    void MixSections(uint64_t& hash) const;
+
+    // A placed item: where the layout put it (the manager's space and the
+    // object's), and what placed it (kind: 0 item, 1 row, 2 junction rule;
+    // index into items or rows).
+    struct Placement
+    {
+        std::string item, mesh;
+        float along = 0.f;
+        int side = 1;
+        glm::mat4 local{1.f};       // the object's frame
+        glm::vec3 manager{0.f};     // its foot in the manager's space
+        int kind = 0, index = -1;
+    };
+    std::vector<Placement> Layout() const;
+    // The road's centre line and length (manager space), the frame from it
+    // to this object's, and the road's half-width and sidewalks at a
+    // distance; false without a published road.
+    struct Frame
+    {
+        std::vector<glm::vec2> polyline;
+        std::vector<float> distances;   // along the polyline at each point
+        float length = 0.f;
+        glm::mat4 managerToLocal{1.f};
+        glm::mat4 managerToWorld{1.f};
+        const TerrainTrail* trail = nullptr;
+        std::shared_ptr<const TerrainTrailNetwork> network;
+        int trailIndex = -1;
+        TerrainManager* manager = nullptr;
+    };
+    bool GetFrame(Frame& frame) const;
+    // Point and direction at a distance along a polyline.
+    static void PointAt(const Frame& frame, float along, glm::vec2& point, glm::vec2& direction);
+    // The distance along the road of the point nearest a manager-space position.
+    static float NearestAlong(const Frame& frame, glm::vec2 position);
+
+    // Editing (one undo step each in the tool): the road and draws follow.
+    void Changed();
+
+    const std::string& GetError() const { return m_error; }
+    size_t GetPlacementCount() const { return m_placementCount; }
+
+    // Each frame before drawing (SceneFramePreparation): rebuilds the draws
+    // when the kit, the road, its junctions or this object's place changed.
+    void PrepareGeometry(IGraphicsProvider* provider);
+    void OnDestroy() override;
+    void Disabled() override;
+    JsonValue Serialize() const override;
+    void Deserialize(const JsonValue& value) override;
+    bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    bool RequiresUpdate() const override { return false; }
+
+private:
+    TerrainTrailSource* Source() const;
+
+    InstancedPartDraws m_draws;
+    uint64_t m_built = 0;
+    uint64_t m_revision = 1;
+    size_t m_placementCount = 0;
+    std::string m_error;
+};
+}

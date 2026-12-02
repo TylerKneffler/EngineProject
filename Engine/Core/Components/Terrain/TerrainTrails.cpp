@@ -169,6 +169,8 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
         Mix(hash, &trail.sidewalkLeft, sizeof(trail.sidewalkLeft));
         Mix(hash, &trail.sidewalkRight, sizeof(trail.sidewalkRight));
         Mix(hash, &trail.sidewalkLayer, sizeof(trail.sidewalkLayer));
+        if (!trail.sidewalkSpans.empty())
+            Mix(hash, trail.sidewalkSpans.data(), trail.sidewalkSpans.size() * sizeof(TerrainTrail::SidewalkSpan));
         if (!trail.points.empty())
             Mix(hash, trail.points.data(), trail.points.size() * sizeof(glm::vec2));
         if (const auto* road = trail.road.get())
@@ -203,16 +205,31 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
             // width from the road's at the segment's middle.
             const int pieces = trail.road && pieceLength > RoadSegmentLength
                 ? static_cast<int>(std::ceil(pieceLength / RoadSegmentLength)) : 1;
-            for (int k = 0; k < pieces; ++k)
+            // Cut points along the piece (0..1): the even pieces, and where
+            // sidewalk spans begin or end.
+            std::vector<float> cuts;
+            for (int k = 0; k <= pieces; ++k) cuts.push_back(float(k) / pieces);
+            if (pieceLength > 1e-6f)
+                for (const auto& span : trail.sidewalkSpans)
+                    for (const float at : {span.from, span.to})
+                    {
+                        const float t = (at - arc) / pieceLength;
+                        if (t > 1e-4f && t < 1.f - 1e-4f) cuts.push_back(t);
+                    }
+            std::sort(cuts.begin(), cuts.end());
+            cuts.erase(std::unique(cuts.begin(), cuts.end(),
+                [](float l, float r) { return r - l < 1e-5f; }), cuts.end());
+            for (size_t k = 0; k + 1 < cuts.size(); ++k)
             {
                 Segment segment;
-                segment.a = glm::mix(a, b, float(k) / pieces);
-                segment.b = glm::mix(a, b, float(k + 1) / pieces);
+                segment.a = glm::mix(a, b, cuts[k]);
+                segment.b = glm::mix(a, b, cuts[k + 1]);
                 segment.trail = index;
-                segment.arcStart = arc + pieceLength * float(k) / pieces;
+                segment.arcStart = arc + pieceLength * cuts[k];
+                const float middle = segment.arcStart + pieceLength * (cuts[k + 1] - cuts[k]) * .5f;
+                trail.SidewalksAt(middle, segment.sidewalkLeft, segment.sidewalkRight);
                 if (trail.road)
                 {
-                    const float middle = segment.arcStart + pieceLength / pieces * .5f;
                     segment.core = RoadHalfWidth(*trail.road, middle, length);
                     segment.edge = segment.core + softEdge;
                 }
@@ -270,7 +287,7 @@ void TerrainTrailNetwork::BuildBins()
     const auto reachOf = [&](const Segment& segment) {
         const auto& trail = m_trails[segment.trail];
         const float sidewalk = trail.sidewalkLayer >= 0 && !segment.fill
-            ? segment.core + std::max(trail.sidewalkLeft, trail.sidewalkRight) : 0.f;
+            ? segment.core + std::max(segment.sidewalkLeft, segment.sidewalkRight) : 0.f;
         return std::max(segment.edge, sidewalk) + BinMargin;
     };
     for (const auto& segment : m_segments)
@@ -563,7 +580,8 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
             bed = std::max(bed, metres <= segment.core ? 1.f : 0.f);
             if (trail.sidewalkLayer >= 0)
             {
-                const float width = Across(p, segment.a, segment.b) >= 0.f ? trail.sidewalkRight : trail.sidewalkLeft;
+                const float width = Across(p, segment.a, segment.b) >= 0.f ? segment.sidewalkRight
+                                                                            : segment.sidewalkLeft;
                 if (width > 0.f && metres > segment.core && metres <= segment.core + width &&
                     result.sidewalk < 1.f)
                 {
@@ -703,8 +721,8 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
         // w: sidewalk widths, centimetres (left * 4096 + right, each up to 40.95 m).
         const auto centimetres = [](float metres) { return std::clamp(int(std::lround(metres * 100.f)), 0, 4095); };
         out[8] = farColor.x; out[9] = farColor.y; out[10] = farColor.z;
-        out[11] = sidewalkLayer ? static_cast<float>(centimetres(trail.sidewalkLeft) * 4096 +
-            centimetres(trail.sidewalkRight)) : 0.f;
+        out[11] = sidewalkLayer ? static_cast<float>(centimetres(segment.sidewalkLeft) * 4096 +
+            centimetres(segment.sidewalkRight)) : 0.f;
         out[12] = segment.arcStart;
         out[13] = static_cast<float>(recordTexel[segment.trail]);
         out[14] = segment.stations[0] >= 0 ? static_cast<float>(stationTexel + segment.stations[0]) : 0.f;
