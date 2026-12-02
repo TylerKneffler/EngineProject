@@ -38,6 +38,36 @@
     ]
   },
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "lods": {
+    "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block4.mesh": [
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block4_lod1.mesh",
+      ""
+    ],
+    "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block1.mesh": [
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block1_lod1.mesh",
+      ""
+    ],
+    "Assets/Buildings/Kits/GlassTowerModernist/Modules/ground_lobby.mesh": [
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/ground_lobby.mesh",
+      ""
+    ],
+    "Assets/Buildings/Kits/GlassTowerModernist/Modules/ground_entrance.mesh": [
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/ground_entrance_lod1.mesh",
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/ground_entrance_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen.mesh": [
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen.mesh",
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet.mesh": [
+      "Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_lod1.mesh",
+      ""
+    ]
+  },
+  "lodDistances": [
+    35.0,
+    120.0
+  ],
   "glassParts": {
     "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block4.mesh": "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block4_glass.mesh",
     "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block1.mesh": "Assets/Buildings/Kits/GlassTowerModernist/Modules/floor_block1_glass.mesh",

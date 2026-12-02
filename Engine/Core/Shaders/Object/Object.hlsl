@@ -2166,8 +2166,12 @@ float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
     // Normal offset in world units, grown with each cascade's extent: far
     // cascades have proportionally larger texels, and a fixed offset that
     // suits the first one leaves grazing-lit ground (terrain at a low sun)
-    // banded with self-shadowing acne farther out.
-    const float normalOffset = objectData.shadowParams.y * (1.0 - normalFacing);
+    // banded with self-shadowing acne farther out. It follows the sine of the
+    // angle to the light: (1 - cos) left facades half turned to a low sun
+    // (N.L 0.5-0.8) almost unbiased, striped in the far cascades and crawling
+    // as the cascades follow the camera (city towers, 2026-12-01).
+    const float normalOffset = objectData.shadowParams.y *
+        sqrt(saturate(1.0 - normalFacing * normalFacing));
     const float firstExtent = max(objectData.shadowCascadeSplits.x, 0.001);
     uint cascadeCount = clamp((uint)objectData.shadowCascadeData.x, 1u, 4u);
     // Radial bands keep a fixed receiver in the same cascade when the player

@@ -45,6 +45,28 @@
     ]
   },
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "lods": {
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_window_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh"
+    ]
+  },
+  "lodDistances": [
+    35.0,
+    120.0
+  ],
   "glassParts": {
     "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh": "Assets/Buildings/Kits/Brownstone/Modules/floor_window_glass.mesh",
     "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh": "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_glass.mesh",

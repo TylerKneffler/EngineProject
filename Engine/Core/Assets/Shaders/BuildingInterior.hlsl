@@ -121,7 +121,13 @@ float4 PSMain(
     const float3 seed = float3(cell, 0.0) * 7.31 + origin * 0.173;
     const InteriorRoom room = MakeRoom(seed, params0.y, params1.y, params1.z);
     const float blur = params1.x;
-    const float soft = 0.01 + blur * 0.12;   // edge width, share of the room
+    // A room's size on screen. Edges are at least 1.5 pixels wide and slats
+    // fade under 4 pixels: sharper detail aliased, and under the TAA jitter
+    // the panes of distant buildings flickered (city kit test, 2026-12-01).
+    const float roomPixelsX = 1.0 / max(fwidth(uv.x), 1e-5);
+    const float roomPixelsY = 1.0 / max(fwidth(uv.y), 1e-5);
+    const float roomPixels = min(roomPixelsX, roomPixelsY);
+    const float soft = max(0.01 + blur * 0.12, 1.5 / roomPixels);   // edge width, share of the room
 
     // Daylight through the window, fading toward the back; ceiling lights.
     // Indoors it has bounced off walls and floors: the sky's brightness, not
@@ -181,7 +187,9 @@ float4 PSMain(
     if (room.blind > 0.0)
     {
         const float cover = smoothstep(1.0 - room.blind - soft, 1.0 - room.blind + soft, local.y);
-        const float slats = lerp(0.85 + 0.15 * sin(local.y * height * 60.0), 1.0, saturate(blur * 1.5));
+        const float slatPixels = 6.2832 / (height * 60.0) * roomPixelsY;
+        const float slats = lerp(0.85 + 0.15 * sin(local.y * height * 60.0), 1.0,
+            saturate(blur * 1.5 + 1.0 - smoothstep(4.0, 8.0, slatPixels)));
         const float3 blind = float3(0.74, 0.71, 0.65) * slats * (daylight * 1.1 + lamp * 0.45);
         color = lerp(color, blind, cover);
     }
@@ -189,8 +197,7 @@ float4 PSMain(
     // Blur: toward the room's average (dirty or tinted glass), and wholly
     // so once a room is a few pixels across (no shimmer far away).
     const float3 average = lerp(room.wall, room.floorColor, 0.3) * (day * 0.6 + lamp * 0.75);
-    const float roomPixels = 1.0 / max(max(length(fwidth(uv.x)), length(fwidth(uv.y))), 1e-5);
-    const float distant = 1.0 - smoothstep(4.0, 16.0, roomPixels);
+    const float distant = 1.0 - smoothstep(6.0, 20.0, roomPixels);
     color = lerp(color, average, saturate(blur * 0.6 + distant));
 
     // Through the glass: its tint (the material colour's hue), less the
