@@ -4,6 +4,7 @@
 #include <cmath>
 #include <set>
 #include <map>
+#include <functional>
 #include <numeric>
 #include <unordered_set>
 #include <glm/gtc/matrix_transform.hpp>
@@ -121,7 +122,7 @@ bool MeshEditGeometry::TransformSelection(int mode,
     const std::array<float, 3>& rotation,
     const std::array<float, 3>& scale, int pivotMode,
     const std::array<float, 3>& customPivot, float snapStep,
-    float rotationSnap, float scaleSnap)
+    float rotationSnap, float scaleSnap, const SoftSelection* soft)
 {
     const auto ids = SelectionVertices(mode, selected);
     if (ids.empty()) return false;
@@ -161,12 +162,54 @@ bool MeshEditGeometry::TransformSelection(int mode,
             sizing[axis] = 1.f + std::round((sizing[axis] - 1.f) /
                 scaleSnap) * scaleSnap;
     if (sizing.x <= 0.f || sizing.y <= 0.f || sizing.z <= 0.f) return false;
-    for (uint32_t id : ids)
+    const auto moved = [&](const glm::vec3& position)
     {
-        glm::vec3 p = Position(vertices[id]) - pivot;
-        p *= sizing;
-        SetPosition(vertices[id], pivot + glm::vec3(turn * glm::vec4(p, 1.f)) + move);
+        const glm::vec3 p = (position - pivot) * sizing;
+        return pivot + glm::vec3(turn * glm::vec4(p, 1.f)) + move;
+    };
+    if (!soft || (soft->radius <= 0.f && soft->symmetryAxis < 0))
+    {
+        for (uint32_t id : ids) SetPosition(vertices[id], moved(Position(vertices[id])));
+        return true;
     }
+    // Soft selection: each vertex moves by its weight; symmetry: each moved
+    // vertex's mirror image moves mirrored (by the same weight, unless it
+    // moves more on its own).
+    std::map<uint32_t, float> weight;
+    std::map<uint32_t, glm::vec3> target;
+    for (const auto& [id, w] : SoftWeights(mode, selected, *soft))
+    {
+        const glm::vec3 p = Position(vertices[id]);
+        weight[id] = w;
+        target[id] = p + (moved(p) - p) * w;
+    }
+    if (soft->symmetryAxis >= 0 && soft->symmetryAxis < 3)
+    {
+        const int axis = soft->symmetryAxis;
+        const auto mirror = [axis](glm::vec3 p) { p[axis] = -p[axis]; return p; };
+        std::map<std::array<int64_t, 3>, std::vector<uint32_t>> byPosition;
+        const auto key = [](const glm::vec3& p) {
+            return std::array<int64_t, 3>{ std::llround(p.x * 1.e4), std::llround(p.y * 1.e4),
+                std::llround(p.z * 1.e4) };
+        };
+        for (uint32_t id = 0; id < vertices.size(); ++id) byPosition[key(Position(vertices[id]))].push_back(id);
+        const auto sources = weight;
+        for (const auto& [id, w] : sources)
+        {
+            const glm::vec3 p = Position(vertices[id]);
+            if (std::abs(p[axis]) < 1.e-5f) continue;   // on the plane: its own image
+            const auto found = byPosition.find(key(mirror(p)));
+            if (found == byPosition.end()) continue;
+            for (uint32_t image : found->second)
+            {
+                if (weight.count(image) && weight[image] >= w) continue;
+                const glm::vec3 q = Position(vertices[image]);
+                weight[image] = w;
+                target[image] = q + (mirror(moved(mirror(q))) - q) * w;
+            }
+        }
+    }
+    for (const auto& [id, position] : target) SetPosition(vertices[id], position);
     return true;
 }
 
@@ -700,5 +743,689 @@ bool MeshEditGeometry::DeleteFace(uint32_t face)
     indices.erase(indices.begin() + static_cast<size_t>(face) * 3,
         indices.begin() + static_cast<size_t>(face) * 3 + 3);
     return true;
+}
+
+// --- Modeling tools, phase 3 ---------------------------------------------------------
+
+namespace
+{
+// One id per distinct position (vertices split at seams share it): the lowest
+// vertex index at that position, to 0.01 mm.
+std::vector<uint32_t> PositionGroups(const std::vector<MeshEditGeometry::Vertex>& vertices)
+{
+    std::map<std::array<int64_t, 3>, uint32_t> first;
+    std::vector<uint32_t> group(vertices.size());
+    for (uint32_t id = 0; id < vertices.size(); ++id)
+    {
+        const auto& p = vertices[id].pos;
+        const std::array<int64_t, 3> key{ std::llround(p[0] * 1.e5), std::llround(p[1] * 1.e5),
+            std::llround(p[2] * 1.e5) };
+        group[id] = first.emplace(key, id).first->second;
+    }
+    return group;
+}
+
+glm::vec3 FaceNormal(const std::vector<MeshEditGeometry::Vertex>& vertices,
+    uint32_t a, uint32_t b, uint32_t c)
+{
+    return glm::cross(Position(vertices[b]) - Position(vertices[a]),
+        Position(vertices[c]) - Position(vertices[a]));
+}
+
+// A vertex on the segment a -> b at `fraction`, its position computed from the
+// endpoints in their groups' order: the same point for every vertex pair that
+// spans those two positions (no crack across a seam).
+MeshEditGeometry::Vertex EdgePoint(const std::vector<MeshEditGeometry::Vertex>& vertices,
+    const std::vector<uint32_t>& group, uint32_t a, uint32_t b, float fraction)
+{
+    MeshEditGeometry::Vertex vertex = Blend(vertices[a], vertices[b], fraction);
+    const bool forward = group[a] < group[b] || (group[a] == group[b] && a <= b);
+    const glm::vec3 from = Position(vertices[forward ? a : b]), to = Position(vertices[forward ? b : a]);
+    SetPosition(vertex, from + (to - from) * (forward ? fraction : 1.f - fraction));
+    return vertex;
+}
+
+// Ear clipping of a simple polygon (counter-clockwise in 2D): triangles as
+// indices into `points`; empty if it fails.
+std::vector<std::array<uint32_t, 3>> Triangulate(const std::vector<glm::vec2>& points)
+{
+    std::vector<std::array<uint32_t, 3>> triangles;
+    std::vector<uint32_t> remaining(points.size());
+    std::iota(remaining.begin(), remaining.end(), 0u);
+    const auto cross = [](glm::vec2 a, glm::vec2 b, glm::vec2 c) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    };
+    size_t guard = 0;
+    while (remaining.size() > 3 && guard++ < points.size() * points.size() + 8)
+    {
+        bool clipped = false;
+        for (size_t i = 0; i < remaining.size(); ++i)
+        {
+            const uint32_t a = remaining[(i + remaining.size() - 1) % remaining.size()];
+            const uint32_t b = remaining[i], c = remaining[(i + 1) % remaining.size()];
+            if (cross(points[a], points[b], points[c]) <= 1.e-12f) continue;   // reflex or flat
+            bool contains = false;
+            for (const uint32_t other : remaining)
+            {
+                if (other == a || other == b || other == c) continue;
+                const glm::vec2 p = points[other];
+                if (cross(points[a], points[b], p) >= 0.f && cross(points[b], points[c], p) >= 0.f &&
+                    cross(points[c], points[a], p) >= 0.f) { contains = true; break; }
+            }
+            if (contains) continue;
+            triangles.push_back({ a, b, c });
+            remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(i));
+            clipped = true;
+            break;
+        }
+        if (!clipped) return {};
+    }
+    if (remaining.size() == 3)
+    {
+        if (cross(points[remaining[0]], points[remaining[1]], points[remaining[2]]) <= 1.e-12f) return {};
+        triangles.push_back({ remaining[0], remaining[1], remaining[2] });
+    }
+    return triangles;
+}
+
+// A plane basis (u, v) for a normal.
+void PlaneBasis(const glm::vec3& normal, glm::vec3& u, glm::vec3& v)
+{
+    u = glm::normalize(glm::cross(std::abs(normal.y) < .9f ? glm::vec3(0.f, 1.f, 0.f) : glm::vec3(1.f, 0.f, 0.f), normal));
+    v = glm::cross(normal, u);
+}
+
+// Triangulates a closed loop of vertex ids lying roughly in a plane facing
+// `normal` (the winding of the result follows the normal); false if it fails.
+bool TriangulateLoop(const std::vector<MeshEditGeometry::Vertex>& vertices,
+    const std::vector<uint32_t>& loop, const glm::vec3& normal, std::vector<uint32_t>& out)
+{
+    if (loop.size() < 3) return false;
+    glm::vec3 u, v;
+    PlaneBasis(glm::normalize(normal), u, v);
+    std::vector<glm::vec2> points;
+    for (const uint32_t id : loop) points.push_back({ glm::dot(Position(vertices[id]), u), glm::dot(Position(vertices[id]), v) });
+    float area = 0.f;
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+        const glm::vec2 a = points[i], b = points[(i + 1) % points.size()];
+        area += a.x * b.y - b.x * a.y;
+    }
+    std::vector<uint32_t> order(loop.size());
+    std::iota(order.begin(), order.end(), 0u);
+    if (area < 0.f)
+    {
+        std::reverse(order.begin(), order.end());
+        std::reverse(points.begin(), points.end());
+    }
+    const auto triangles = Triangulate(points);
+    if (triangles.empty()) return false;
+    for (const auto& t : triangles)
+    {
+        uint32_t a = loop[order[t[0]]], b = loop[order[t[1]]], c = loop[order[t[2]]];
+        // u x v = normal, so counter-clockwise in (u, v) faces the normal.
+        out.insert(out.end(), { a, b, c });
+    }
+    return true;
+}
+}
+
+bool MeshEditGeometry::Subdivide(const std::vector<uint32_t>& faces)
+{
+    const uint32_t count = FaceCount();
+    std::set<uint32_t> chosen;
+    for (const uint32_t face : faces) if (face < count) chosen.insert(face);
+    if (chosen.empty()) return false;
+    const auto group = PositionGroups(vertices);
+    const auto key = [&](uint32_t a, uint32_t b) { return std::minmax(group[a], group[b]); };
+    std::set<std::pair<uint32_t, uint32_t>> split;
+    for (const uint32_t face : chosen)
+        for (int corner = 0; corner < 3; ++corner)
+            split.insert(key(indices[face * 3 + corner], indices[face * 3 + (corner + 1) % 3]));
+    std::map<std::pair<uint32_t, uint32_t>, uint32_t> midpoints;
+    const auto midpoint = [&](uint32_t a, uint32_t b) {
+        const auto pair = std::minmax(a, b);
+        if (const auto found = midpoints.find(pair); found != midpoints.end()) return found->second;
+        const auto id = static_cast<uint32_t>(vertices.size());
+        vertices.push_back(EdgePoint(vertices, group, a, b, .5f));
+        midpoints[pair] = id;
+        return id;
+    };
+    std::vector<uint32_t> output;
+    output.reserve(indices.size() * 2);
+    for (uint32_t face = 0; face < count; ++face)
+    {
+        const std::array<uint32_t, 3> t{ indices[face * 3], indices[face * 3 + 1], indices[face * 3 + 2] };
+        std::array<bool, 3> cut{};
+        int cuts = 0;
+        for (int i = 0; i < 3; ++i) cuts += (cut[i] = split.count(key(t[i], t[(i + 1) % 3])) > 0);
+        if (cuts == 0) { output.insert(output.end(), t.begin(), t.end()); continue; }
+        if (cuts == 3)
+        {
+            const uint32_t m0 = midpoint(t[0], t[1]), m1 = midpoint(t[1], t[2]), m2 = midpoint(t[2], t[0]);
+            output.insert(output.end(), { t[0], m0, m2, m0, t[1], m1, m2, m1, t[2], m0, m1, m2 });
+            continue;
+        }
+        // Rotate so edge 0 (t0 -> t1) is cut, and for two cuts edge 1 (t1 -> t2) too.
+        int start = 0;
+        for (int i = 0; i < 3; ++i)
+            if (cut[i] && (cuts == 1 || cut[(i + 1) % 3])) { start = i; break; }
+        const uint32_t a = t[start], b = t[(start + 1) % 3], c = t[(start + 2) % 3];
+        const uint32_t ab = midpoint(a, b);
+        if (cuts == 1) { output.insert(output.end(), { a, ab, c, ab, b, c }); continue; }
+        const uint32_t bc = midpoint(b, c);
+        output.insert(output.end(), { ab, b, bc, a, ab, bc, a, bc, c });
+    }
+    indices = std::move(output);
+    return true;
+}
+
+bool MeshEditGeometry::Bisect(const std::array<float, 3>& pointValue, const std::array<float, 3>& normalValue,
+    int keep, bool fill, const std::vector<uint32_t>* faces)
+{
+    glm::vec3 normal(normalValue[0], normalValue[1], normalValue[2]);
+    const glm::vec3 point(pointValue[0], pointValue[1], pointValue[2]);
+    if (!std::isfinite(normal.x + normal.y + normal.z + point.x + point.y + point.z) ||
+        glm::length(normal) < 1.e-8f) return false;
+    if (faces) keep = 0;   // a partial cut never removes geometry
+    normal = glm::normalize(normal);
+    const auto group = PositionGroups(vertices);
+    constexpr float Epsilon = 1.e-5f;
+    std::vector<float> distance(vertices.size());
+    for (uint32_t id = 0; id < vertices.size(); ++id)
+    {
+        // By group, so every vertex at a position agrees.
+        const float d = glm::dot(Position(vertices[group[id]]) - point, normal);
+        distance[id] = std::abs(d) < Epsilon ? 0.f : d;
+    }
+    std::set<uint32_t> restricted;
+    if (faces) for (const uint32_t face : *faces) if (face < FaceCount()) restricted.insert(face);
+    if (faces && restricted.empty()) return false;
+    std::map<std::pair<uint32_t, uint32_t>, uint32_t> cuts;
+    const auto cutPoint = [&](uint32_t a, uint32_t b) {
+        const auto pair = std::minmax(a, b);
+        if (const auto found = cuts.find(pair); found != cuts.end()) return found->second;
+        const float fraction = distance[a] / (distance[a] - distance[b]);
+        const auto id = static_cast<uint32_t>(vertices.size());
+        vertices.push_back(EdgePoint(vertices, group, a, b, fraction));
+        distance.push_back(0.f);
+        cuts[pair] = id;
+        return id;
+    };
+    std::vector<uint32_t> output;
+    std::vector<int> side;   // per output triangle: +1, -1, or 0 (left alone)
+    bool changed = false;
+    const uint32_t count = FaceCount();
+    for (uint32_t face = 0; face < count; ++face)
+    {
+        const std::array<uint32_t, 3> t{ indices[face * 3], indices[face * 3 + 1], indices[face * 3 + 2] };
+        const bool active = !faces || restricted.count(face);
+        bool positive = false, negative = false;
+        for (const uint32_t id : t) { positive |= distance[id] > 0.f; negative |= distance[id] < 0.f; }
+        if (!active || !(positive && negative))
+        {
+            output.insert(output.end(), t.begin(), t.end());
+            side.push_back(!active ? 0 : (positive ? 1 : (negative ? -1 : 0)));
+            continue;
+        }
+        // Split the polygon (with cut points inserted) into its two sides.
+        std::vector<uint32_t> front, back;
+        for (int i = 0; i < 3; ++i)
+        {
+            const uint32_t a = t[i], b = t[(i + 1) % 3];
+            if (distance[a] >= 0.f) front.push_back(a);
+            if (distance[a] <= 0.f) back.push_back(a);
+            if ((distance[a] > 0.f && distance[b] < 0.f) || (distance[a] < 0.f && distance[b] > 0.f))
+            {
+                const uint32_t m = cutPoint(a, b);
+                front.push_back(m);
+                back.push_back(m);
+            }
+        }
+        for (const auto* polygon : { &front, &back })
+            for (size_t i = 1; i + 1 < polygon->size(); ++i)
+            {
+                output.insert(output.end(), { (*polygon)[0], (*polygon)[i], (*polygon)[i + 1] });
+                side.push_back(polygon == &front ? 1 : -1);
+            }
+        changed = true;
+    }
+    // A partial cut: faces left alone that share a cut edge are split at the
+    // same point (in two, or three), so no T-junction opens a crack.
+    if (faces && !cuts.empty())
+    {
+        std::set<std::pair<uint32_t, uint32_t>> cutPositions;
+        for (const auto& [pair, unused] : cuts) cutPositions.insert(std::minmax(group[pair.first], group[pair.second]));
+        std::vector<uint32_t> split;
+        std::vector<int> splitSide;
+        for (size_t triangle = 0; triangle < side.size(); ++triangle)
+        {
+            const std::array<uint32_t, 3> t{ output[triangle * 3], output[triangle * 3 + 1], output[triangle * 3 + 2] };
+            std::array<bool, 3> cut{};
+            int count = 0;
+            if (side[triangle] == 0)
+                for (int i = 0; i < 3; ++i)
+                {
+                    const uint32_t a = t[i], b = t[(i + 1) % 3];
+                    if (a < group.size() && b < group.size())
+                        count += cut[i] = cutPositions.count(std::minmax(group[a], group[b])) > 0;
+                }
+            if (count == 0)
+            {
+                split.insert(split.end(), t.begin(), t.end());
+                splitSide.push_back(side[triangle]);
+                continue;
+            }
+            // The polygon with its cut points, as a fan from a corner.
+            std::vector<uint32_t> polygon;
+            for (int i = 0; i < 3; ++i)
+            {
+                polygon.push_back(t[i]);
+                if (cut[i]) polygon.push_back(cutPoint(t[i], t[(i + 1) % 3]));
+            }
+            // Fan from the corner facing a single cut edge, else from a cut
+            // point (a fan from a cut edge's end would be flat).
+            size_t corner = 0;
+            if (count == 1)
+            {
+                int edge = 0;
+                while (!cut[edge]) ++edge;
+                corner = static_cast<size_t>(std::find(polygon.begin(), polygon.end(), t[(edge + 2) % 3]) - polygon.begin());
+            }
+            else
+                while (polygon[corner] < group.size()) ++corner;
+            for (size_t i = 1; i + 1 < polygon.size(); ++i)
+            {
+                split.insert(split.end(), { polygon[corner], polygon[(corner + i) % polygon.size()],
+                    polygon[(corner + i + 1) % polygon.size()] });
+                splitSide.push_back(0);
+            }
+        }
+        output = std::move(split);
+        side = std::move(splitSide);
+    }
+    // Delete a side.
+    if (keep == 1 || keep == 2)
+    {
+        const int removed = keep == 1 ? -1 : 1;
+        std::vector<uint32_t> kept;
+        for (size_t triangle = 0; triangle < side.size(); ++triangle)
+            if (side[triangle] != removed)
+                kept.insert(kept.end(), output.begin() + triangle * 3, output.begin() + triangle * 3 + 3);
+            else changed = true;
+        if (kept.empty()) return false;
+        output = std::move(kept);
+        // Fill: the open loops left on the plane, capped facing the removed side.
+        if (fill)
+        {
+            const auto groups = PositionGroups(vertices);
+            std::map<std::pair<uint32_t, uint32_t>, int> incidence;
+            for (size_t i = 0; i + 2 < output.size(); i += 3)
+                for (int j = 0; j < 3; ++j)
+                    ++incidence[std::minmax(groups[output[i + j]], groups[output[i + (j + 1) % 3]])];
+            // Boundary edges on the plane, as the faces wind them; the cap
+            // runs each the other way.
+            std::map<uint32_t, uint32_t> next;   // group -> group, reversed
+            std::map<uint32_t, uint32_t> vertexOf;
+            for (size_t i = 0; i + 2 < output.size(); i += 3)
+                for (int j = 0; j < 3; ++j)
+                {
+                    const uint32_t a = output[i + j], b = output[i + (j + 1) % 3];
+                    if (incidence[std::minmax(groups[a], groups[b])] != 1) continue;
+                    if (std::abs(glm::dot(Position(vertices[a]) - point, normal)) > 1.e-4f ||
+                        std::abs(glm::dot(Position(vertices[b]) - point, normal)) > 1.e-4f) continue;
+                    next[groups[b]] = groups[a];
+                    vertexOf[groups[a]] = a;
+                    vertexOf[groups[b]] = b;
+                }
+            const glm::vec3 capNormal = keep == 1 ? -normal : normal;
+            glm::vec3 u, v;
+            PlaneBasis(capNormal, u, v);
+            std::set<uint32_t> visited;
+            for (const auto& [start, unused] : next)
+            {
+                if (visited.count(start)) continue;
+                std::vector<uint32_t> loop;
+                uint32_t current = start;
+                while (!visited.count(current) && next.count(current))
+                {
+                    visited.insert(current);
+                    loop.push_back(current);
+                    current = next[current];
+                }
+                if (current != start || loop.size() < 3) continue;   // not a closed loop
+                std::vector<uint32_t> capVertices;
+                for (const uint32_t g : loop)
+                {
+                    Vertex vertex = vertices[vertexOf[g]];
+                    const glm::vec3 p = Position(vertex);
+                    vertex.normal[0] = capNormal.x; vertex.normal[1] = capNormal.y; vertex.normal[2] = capNormal.z;
+                    vertex.uv[0] = glm::dot(p, u); vertex.uv[1] = glm::dot(p, v);
+                    vertex.tangent[0] = u.x; vertex.tangent[1] = u.y; vertex.tangent[2] = u.z; vertex.tangent[3] = 1.f;
+                    capVertices.push_back(static_cast<uint32_t>(vertices.size()));
+                    vertices.push_back(vertex);
+                }
+                TriangulateLoop(vertices, capVertices, capNormal, output);
+            }
+        }
+    }
+    if (!changed) return false;
+    indices = std::move(output);
+    return true;
+}
+
+bool MeshEditGeometry::DissolveVertices(const std::vector<uint32_t>& selected)
+{
+    std::set<uint32_t> targets;
+    {
+        const auto group = PositionGroups(vertices);
+        for (const uint32_t id : selected) if (id < vertices.size()) targets.insert(group[id]);
+    }
+    bool changed = false;
+    for (const uint32_t target : targets)
+    {
+        const auto group = PositionGroups(vertices);
+        // The fan around the vertex and its ring (the opposite edges, wound
+        // as the faces wind them).
+        std::vector<uint32_t> fan;
+        std::map<uint32_t, std::pair<uint32_t, uint32_t>> ring;   // group -> (next group, vertex)
+        glm::vec3 normal{};
+        bool open = false;
+        for (uint32_t face = 0; face < FaceCount(); ++face)
+        {
+            const uint32_t* t = indices.data() + face * 3;
+            int corner = -1;
+            for (int j = 0; j < 3; ++j) if (group[t[j]] == target) corner = j;
+            if (corner < 0) continue;
+            fan.push_back(face);
+            const uint32_t b = t[(corner + 1) % 3], c = t[(corner + 2) % 3];
+            if (ring.count(group[b])) open = true;
+            ring[group[b]] = { group[c], b };
+            normal += FaceNormal(vertices, t[0], t[1], t[2]);
+        }
+        if (open || fan.size() < 3) continue;
+        std::vector<uint32_t> loop;
+        uint32_t current = ring.begin()->first;
+        for (size_t step = 0; step < ring.size(); ++step)
+        {
+            const auto found = ring.find(current);
+            if (found == ring.end()) { loop.clear(); break; }
+            loop.push_back(found->second.second);
+            current = found->second.first;
+        }
+        if (loop.size() != ring.size() || current != ring.begin()->first) continue;   // a boundary vertex
+        std::vector<uint32_t> filled;
+        if (glm::length(normal) < 1.e-8f || !TriangulateLoop(vertices, loop, normal, filled)) continue;
+        std::vector<uint32_t> output;
+        std::set<uint32_t> removed(fan.begin(), fan.end());
+        for (uint32_t face = 0; face < FaceCount(); ++face)
+            if (!removed.count(face)) output.insert(output.end(), indices.begin() + face * 3, indices.begin() + face * 3 + 3);
+        output.insert(output.end(), filled.begin(), filled.end());
+        indices = std::move(output);
+        changed = true;
+    }
+    return changed;
+}
+
+bool MeshEditGeometry::DissolveEdges(const std::vector<uint32_t>& selectedEdges)
+{
+    const auto edges = Edges(indices);
+    const auto group = PositionGroups(vertices);
+    std::set<std::pair<uint32_t, uint32_t>> dissolved;
+    for (const uint32_t id : selectedEdges)
+        if (id < edges.size()) dissolved.insert(std::minmax(group[edges[id].first], group[edges[id].second]));
+    if (dissolved.empty()) return false;
+    // Faces joined across a dissolved edge form one region.
+    const uint32_t count = FaceCount();
+    std::vector<uint32_t> parent(count);
+    std::iota(parent.begin(), parent.end(), 0u);
+    const std::function<uint32_t(uint32_t)> root = [&](uint32_t x) { return parent[x] == x ? x : parent[x] = root(parent[x]); };
+    std::map<std::pair<uint32_t, uint32_t>, std::vector<uint32_t>> edgeFaces;
+    for (uint32_t face = 0; face < count; ++face)
+        for (int j = 0; j < 3; ++j)
+            edgeFaces[std::minmax(group[indices[face * 3 + j]], group[indices[face * 3 + (j + 1) % 3]])].push_back(face);
+    for (const auto& key : dissolved)
+    {
+        const auto found = edgeFaces.find(key);
+        if (found == edgeFaces.end() || found->second.size() != 2) continue;
+        parent[root(found->second[0])] = root(found->second[1]);
+    }
+    // A quad is two triangles across an implicit diagonal (coplanar, the
+    // longest edge of both): dissolving an edge merges whole quads.
+    const auto longest = [&](uint32_t face) {
+        float best = -1.f;
+        std::pair<uint32_t, uint32_t> edge{};
+        for (int j = 0; j < 3; ++j)
+        {
+            const uint32_t a = indices[face * 3 + j], b = indices[face * 3 + (j + 1) % 3];
+            const float length = glm::length(Position(vertices[a]) - Position(vertices[b]));
+            if (length > best) { best = length; edge = std::minmax(group[a], group[b]); }
+        }
+        return edge;
+    };
+    for (const auto& [key, faces] : edgeFaces)
+    {
+        if (faces.size() != 2 || dissolved.count(key)) continue;
+        const uint32_t* a = indices.data() + faces[0] * 3;
+        const uint32_t* b = indices.data() + faces[1] * 3;
+        const glm::vec3 na = FaceNormal(vertices, a[0], a[1], a[2]), nb = FaceNormal(vertices, b[0], b[1], b[2]);
+        if (glm::length(na) < 1.e-12f || glm::length(nb) < 1.e-12f ||
+            glm::dot(glm::normalize(na), glm::normalize(nb)) < .9999f) continue;
+        if (longest(faces[0]) == key && longest(faces[1]) == key) parent[root(faces[0])] = root(faces[1]);
+    }
+    std::map<uint32_t, std::vector<uint32_t>> regions;
+    for (uint32_t face = 0; face < count; ++face) regions[root(face)].push_back(face);
+    // Only regions holding a dissolved edge change.
+    std::set<uint32_t> touched;
+    for (const auto& key : dissolved)
+        if (const auto found = edgeFaces.find(key); found != edgeFaces.end() && found->second.size() == 2)
+            touched.insert(root(found->second[0]));
+    std::vector<uint32_t> output;
+    std::set<uint32_t> replaced;
+    bool changed = false;
+    for (const auto& [regionRoot, region] : regions)
+    {
+        if (region.size() < 2 || !touched.count(regionRoot)) continue;
+        std::set<uint32_t> inside(region.begin(), region.end());
+        // The region's outline, wound as its faces are.
+        std::map<uint32_t, std::pair<uint32_t, uint32_t>> next;   // group -> (next group, vertex)
+        glm::vec3 normal{};
+        bool valid = true;
+        for (const uint32_t face : region)
+        {
+            const uint32_t* t = indices.data() + face * 3;
+            normal += FaceNormal(vertices, t[0], t[1], t[2]);
+            for (int j = 0; j < 3; ++j)
+            {
+                const uint32_t a = t[j], b = t[(j + 1) % 3];
+                const auto& shared = edgeFaces[std::minmax(group[a], group[b])];
+                const bool interior = std::count_if(shared.begin(), shared.end(),
+                    [&](uint32_t f) { return inside.count(f) > 0; }) > 1;
+                if (interior) continue;
+                if (next.count(group[a])) valid = false;
+                next[group[a]] = { group[b], a };
+            }
+        }
+        if (!valid || next.size() < 3 || glm::length(normal) < 1.e-8f) continue;
+        std::vector<uint32_t> loop;
+        uint32_t current = next.begin()->first;
+        for (size_t step = 0; step < next.size(); ++step)
+        {
+            const auto found = next.find(current);
+            if (found == next.end()) { loop.clear(); break; }
+            loop.push_back(found->second.second);
+            current = found->second.first;
+        }
+        if (loop.size() != next.size() || current != next.begin()->first) continue;   // holes, several loops
+        normal = glm::normalize(normal);
+        // Roughly flat only.
+        const glm::vec3 origin = Position(vertices[loop[0]]);
+        float extent = 0.f, deviation = 0.f;
+        for (const uint32_t id : loop)
+        {
+            extent = std::max(extent, glm::length(Position(vertices[id]) - origin));
+            deviation = std::max(deviation, std::abs(glm::dot(Position(vertices[id]) - origin, normal)));
+        }
+        if (deviation > .02f * std::max(extent, 1.e-6f)) continue;
+        // Drop outline vertices left in a straight line that no face outside
+        // the region uses (a loop cut's points along a dissolved loop).
+        std::set<uint32_t> usedOutside;
+        for (uint32_t face = 0; face < count; ++face)
+            if (!inside.count(face)) for (int j = 0; j < 3; ++j) usedOutside.insert(group[indices[face * 3 + j]]);
+        std::vector<uint32_t> outline;
+        for (size_t i = 0; i < loop.size(); ++i)
+        {
+            const uint32_t previous = loop[(i + loop.size() - 1) % loop.size()], here = loop[i],
+                after = loop[(i + 1) % loop.size()];
+            const glm::vec3 a = Position(vertices[here]) - Position(vertices[previous]);
+            const glm::vec3 b = Position(vertices[after]) - Position(vertices[here]);
+            const bool straight = glm::length(glm::cross(a, b)) <= 1.e-4f * glm::length(a) * glm::length(b) &&
+                glm::dot(a, b) > 0.f;
+            if (straight && !usedOutside.count(group[here])) continue;
+            outline.push_back(here);
+        }
+        std::vector<uint32_t> filled;
+        if (outline.size() < 3 || !TriangulateLoop(vertices, outline, normal, filled)) continue;
+        replaced.insert(region.begin(), region.end());
+        output.insert(output.end(), filled.begin(), filled.end());
+        changed = true;
+    }
+    if (!changed) return false;
+    for (uint32_t face = 0; face < count; ++face)
+        if (!replaced.count(face)) output.insert(output.end(), indices.begin() + face * 3, indices.begin() + face * 3 + 3);
+    indices = std::move(output);
+    return true;
+}
+
+bool MeshEditGeometry::MirrorFaces(const std::vector<uint32_t>& faces, int axis,
+    const std::array<float, 3>& pivot, bool weldSeam)
+{
+    if (axis < 0 || axis > 2 || !std::isfinite(pivot[axis])) return false;
+    std::set<uint32_t> chosen;
+    for (const uint32_t face : faces) if (face < FaceCount()) chosen.insert(face);
+    if (chosen.empty()) return false;
+    const float plane = pivot[axis];
+    std::map<uint32_t, uint32_t> copies;
+    const auto copyOf = [&](uint32_t id) {
+        if (const auto found = copies.find(id); found != copies.end()) return found->second;
+        // A vertex on the plane is its own image: welded back to it.
+        if (weldSeam && std::abs(vertices[id].pos[axis] - plane) < 1.e-5f &&
+            std::abs(vertices[id].normal[axis]) < 1.e-4f) return copies[id] = id;
+        Vertex vertex = vertices[id];
+        vertex.pos[axis] = 2.f * plane - vertex.pos[axis];
+        vertex.normal[axis] = -vertex.normal[axis];
+        vertex.tangent[axis] = -vertex.tangent[axis];
+        vertex.tangent[3] = -vertex.tangent[3];   // a mirrored frame flips its handedness
+        const auto copy = static_cast<uint32_t>(vertices.size());
+        vertices.push_back(vertex);
+        return copies[id] = copy;
+    };
+    for (const uint32_t face : chosen)
+    {
+        const uint32_t a = copyOf(indices[face * 3]), b = copyOf(indices[face * 3 + 1]),
+            c = copyOf(indices[face * 3 + 2]);
+        indices.insert(indices.end(), { a, c, b });   // mirrored: reversed winding
+    }
+    return true;
+}
+
+bool MeshEditGeometry::Smooth(int mode, const std::vector<uint32_t>& selected, float strength,
+    int iterations, bool relax, bool keepBoundary)
+{
+    if (!std::isfinite(strength) || strength <= 0.f || iterations < 1) return false;
+    strength = std::min(strength, 1.f);
+    const auto group = PositionGroups(vertices);
+    std::set<uint32_t> chosen;
+    for (const uint32_t id : SelectionVertices(mode, selected)) chosen.insert(group[id]);
+    if (chosen.empty()) return false;
+    std::map<uint32_t, std::set<uint32_t>> neighbours;
+    std::map<std::pair<uint32_t, uint32_t>, int> incidence;
+    std::map<uint32_t, glm::vec3> normals;
+    for (uint32_t face = 0; face < FaceCount(); ++face)
+    {
+        const uint32_t* t = indices.data() + face * 3;
+        const glm::vec3 n = FaceNormal(vertices, t[0], t[1], t[2]);
+        for (int j = 0; j < 3; ++j)
+        {
+            const uint32_t a = group[t[j]], b = group[t[(j + 1) % 3]];
+            if (a == b) continue;
+            neighbours[a].insert(b);
+            neighbours[b].insert(a);
+            ++incidence[std::minmax(a, b)];
+            normals[a] += n;
+        }
+    }
+    std::set<uint32_t> boundary;
+    for (const auto& [edge, faces] : incidence)
+        if (faces == 1) { boundary.insert(edge.first); boundary.insert(edge.second); }
+    std::map<uint32_t, glm::vec3> position;
+    for (uint32_t id = 0; id < vertices.size(); ++id) position.emplace(group[id], Position(vertices[group[id]]));
+    bool changed = false;
+    for (int step = 0; step < iterations; ++step)
+    {
+        auto next = position;
+        for (const uint32_t g : chosen)
+        {
+            if ((keepBoundary && boundary.count(g)) || neighbours[g].empty()) continue;
+            glm::vec3 average{};
+            for (const uint32_t n : neighbours[g]) average += position[n];
+            average /= static_cast<float>(neighbours[g].size());
+            glm::vec3 delta = (average - position[g]) * strength;
+            if (relax && glm::length(normals[g]) > 1.e-12f)
+            {
+                const glm::vec3 n = glm::normalize(normals[g]);
+                delta -= n * glm::dot(delta, n);
+            }
+            if (glm::length(delta) > 1.e-9f) changed = true;
+            next[g] = position[g] + delta;
+        }
+        position = std::move(next);
+    }
+    if (!changed) return false;
+    for (uint32_t id = 0; id < vertices.size(); ++id)
+        if (chosen.count(group[id])) SetPosition(vertices[id], position[group[id]]);
+    return true;
+}
+
+std::vector<std::pair<uint32_t, float>> MeshEditGeometry::SoftWeights(int mode,
+    const std::vector<uint32_t>& selected, const SoftSelection& soft) const
+{
+    std::vector<std::pair<uint32_t, float>> weights;
+    const auto ids = SelectionVertices(mode, selected);
+    if (ids.empty()) return weights;
+    std::set<uint32_t> chosen(ids.begin(), ids.end());
+    if (!(soft.radius > 0.f) || !std::isfinite(soft.radius))
+    {
+        for (const uint32_t id : ids) weights.push_back({ id, 1.f });
+        return weights;
+    }
+    // The selection's points in a grid of the radius, for the nearest distance.
+    const float cell = soft.radius;
+    std::map<std::array<int64_t, 3>, std::vector<glm::vec3>> grid;
+    const auto cellOf = [cell](const glm::vec3& p) {
+        return std::array<int64_t, 3>{ static_cast<int64_t>(std::floor(p.x / cell)),
+            static_cast<int64_t>(std::floor(p.y / cell)), static_cast<int64_t>(std::floor(p.z / cell)) };
+    };
+    for (const uint32_t id : ids) grid[cellOf(Position(vertices[id]))].push_back(Position(vertices[id]));
+    for (uint32_t id = 0; id < vertices.size(); ++id)
+    {
+        if (chosen.count(id)) { weights.push_back({ id, 1.f }); continue; }
+        const glm::vec3 p = Position(vertices[id]);
+        const auto home = cellOf(p);
+        float nearest = soft.radius;
+        for (int64_t dx = -1; dx <= 1; ++dx)
+            for (int64_t dy = -1; dy <= 1; ++dy)
+                for (int64_t dz = -1; dz <= 1; ++dz)
+                    if (const auto found = grid.find({ home[0] + dx, home[1] + dy, home[2] + dz }); found != grid.end())
+                        for (const glm::vec3& q : found->second) nearest = std::min(nearest, glm::length(p - q));
+        if (nearest >= soft.radius) continue;
+        const float t = 1.f - nearest / soft.radius;
+        float w = t * t * (3.f - 2.f * t);                           // smooth
+        if (soft.falloff == 1) w = std::sqrt(std::max(0.f, 1.f - (1.f - t) * (1.f - t)));   // sphere
+        else if (soft.falloff == 2) w = t;                           // linear
+        else if (soft.falloff == 3) w = t * t;                       // sharp
+        if (w > 1.e-4f) weights.push_back({ id, w });
+    }
+    return weights;
 }
 }

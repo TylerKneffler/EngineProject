@@ -329,6 +329,59 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
             (.5f - ndc.y * .5f) * input.available.y }, ndc.z,
             1.f / clip.w, true };
     }
+    // Knife (Mesh Tools > Knife): two clicks make a line; the plane through it
+    // and the camera cuts the selected faces (Face selection; else the whole
+    // mesh). Right click cancels the line.
+    if (session.knifeActive && !session.vertexPaintMode)
+    {
+        if (session.knifeHasFirst)
+        {
+            ui.DrawViewportLine(session.knifeFirst, input.mousePosInViewport, { 0.f, 0.f, 0.f, .9f }, 4.f);
+            ui.DrawViewportLine(session.knifeFirst, input.mousePosInViewport, { 1.f, .82f, .2f, 1.f }, 2.f);
+            ui.DrawViewportCircle(session.knifeFirst, 4.f, { 1.f, .82f, .2f, 1.f }, true);
+        }
+        if (input.rightDown && session.knifeHasFirst)
+        {
+            session.knifeHasFirst = false;
+            return true;
+        }
+        if (input.leftClicked && input.hovered)
+        {
+            if (!session.knifeHasFirst)
+            {
+                session.knifeFirst = input.mousePosInViewport;
+                session.knifeHasFirst = true;
+                return true;
+            }
+            session.knifeHasFirst = false;
+            // The screen points back in the mesh's space, near and far.
+            const glm::mat4 inverse = glm::inverse(transform);
+            const auto unproject = [&](EditorUiVec2 screen, float depth) {
+                const glm::vec4 ndc((screen.x / input.available.x) * 2.f - 1.f,
+                    1.f - (screen.y / input.available.y) * 2.f, depth, 1.f);
+                const glm::vec4 local = inverse * ndc;
+                return glm::vec3(local) / local.w;
+            };
+            const glm::vec3 nearA = unproject(session.knifeFirst, .1f), farA = unproject(session.knifeFirst, .9f);
+            const glm::vec3 nearB = unproject(input.mousePosInViewport, .1f);
+            const glm::vec3 normal = glm::cross(farA - nearA, nearB - nearA);
+            if (glm::length(normal) < 1e-9f) { session.toolError = "Draw a longer knife line."; return true; }
+            std::vector<uint32_t> faces;
+            if (session.selectionMode == 2) faces = session.selectedElements;
+            if (faces.empty())
+            {
+                faces.resize(faceCount);
+                std::iota(faces.begin(), faces.end(), 0u);
+            }
+            MeshEditGeometry cut = MeshEditGeometry::FromMesh(*mesh);
+            if (cut.Bisect({ nearA.x, nearA.y, nearA.z }, { normal.x, normal.y, normal.z }, 0, false, &faces) &&
+                ApplyMeshEditGeometry(session, std::move(cut)))
+                session.toolError.clear();
+            else
+                session.toolError = "The knife line crosses no selected face.";
+            return true;
+        }
+    }
     const auto mirroredPaintCursor = [&](float x, float y)
         -> std::optional<EditorUiVec2>
     {
@@ -1081,7 +1134,7 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
                         return true;
                     session.gizmoLastPixels = pixels;
                     MeshEditGeometry preview{ mesh->GetVertices(), {} };
-                    if (session.gizmoStartPositions.size() == selectedVertices.size())
+                    if (!session.gizmoStartPositions.empty())
                     {
                         for (const auto& [id, position] : session.gizmoStartPositions)
                             if (id < preview.vertices.size())
@@ -1096,12 +1149,13 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
                         else
                             sizing[session.gizmoAxis] = std::max(.01f,
                                 1.f + pixels * .01f);
+                        const MeshEditGeometry::SoftSelection soft = session.Soft();
                         if (preview.TransformSelection(0,
                             selectedVertices, move, rotation, sizing,
                             session.pivotMode,
                             { session.customPivot[0], session.customPivot[1],
                                 session.customPivot[2] }, session.snapStep,
-                            session.rotationSnap, session.scaleSnap) &&
+                            session.rotationSnap, session.scaleSnap, &soft) &&
                             mesh->UpdateAuthoredVertices(
                                 std::move(preview.vertices)))
                         {
@@ -1157,8 +1211,16 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
                     std::max(hoverPixels * localAxisScale, 1.f);
                 session.gizmoBeforeSnapshot = CaptureMeshSnapshot(*mesh);
                 session.gizmoStartPositions.clear();
-                session.gizmoStartPositions.reserve(selectedVertices.size());
-                for (uint32_t id : selectedVertices)
+                // Soft selection and symmetry move other vertices too: keep
+                // every vertex's start.
+                std::vector<uint32_t> startIds = selectedVertices;
+                if (session.softRadius > 0.f || session.symmetryAxis >= 0)
+                {
+                    startIds.resize(vertices.size());
+                    std::iota(startIds.begin(), startIds.end(), 0u);
+                }
+                session.gizmoStartPositions.reserve(startIds.size());
+                for (uint32_t id : startIds)
                 {
                     const auto& vertex = vertices[id];
                     session.gizmoStartPositions.push_back({ id,

@@ -41,6 +41,47 @@ std::string AssetPathIdentity(const std::string& path)
     return identity;
 }
 }
+// Validates and installs an edited geometry on the session's mesh, with
+// its undo step (tool buttons and the viewport's knife).
+bool EditorState::ApplyMeshEditGeometry(MeshEditSession& meshSession, MeshEditGeometry&& edit)
+{
+    MeshEditSession* session = &meshSession;
+    Engine::Components::Mesh* mesh = session->activeMesh;
+    if (!mesh) return false;
+    if (!Engine::Components::Mesh::ValidateAuthoredGeometry(
+            edit.vertices, edit.indices)) return false;
+    const uint32_t nextCount = session->selectionMode == 0
+        ? static_cast<uint32_t>(edit.vertices.size())
+        : (session->selectionMode == 1 ? edit.EdgeCount() : edit.FaceCount());
+    const std::string before = CaptureMeshSnapshot(*mesh);
+    if (!mesh->SetIndexedGeometry(std::move(edit.vertices),
+            std::move(edit.indices))) return false;
+    if (!session->savePath.empty())
+        mesh->SetAuthoredFilePath(session->savePath);
+    session->selectedElements.erase(std::remove_if(
+        session->selectedElements.begin(), session->selectedElements.end(),
+        [nextCount](uint32_t id) { return id >= nextCount; }),
+        session->selectedElements.end());
+    if (nextCount)
+        session->selectedElement = std::min(session->selectedElement,
+            nextCount - 1);
+    if (m_historyLimit > 0 && session->undo.size() >= m_historyLimit)
+        session->undo.pop_front();
+    if (m_historyLimit > 0) session->undo.push_back(before);
+    session->redo.clear();
+    session->baseline = CaptureMeshSnapshot(*mesh);
+    session->dirty = session->baseline != session->savedSnapshot;
+    if (!session->savePath.empty())
+    {
+        MeshEditSession cached = *session;
+        cached.activeMesh = nullptr;
+        m_meshEditCache[AssetPathIdentity(session->savePath)] =
+            std::move(cached);
+    }
+    if (m_renderer) m_renderer->MarkDirty();
+    return true;
+}
+
 void EditorState::DrawMeshEditTools(IEditorUi& ui)
 {
     MeshEditSession* session = ActiveMeshEditSession();
@@ -122,40 +163,7 @@ void EditorState::DrawMeshEditTools(IEditorUi& ui)
         return label.find(filter) != std::string::npos;
     };
     const auto apply = [&](MeshEditGeometry&& edit)
-    {
-        if (!Engine::Components::Mesh::ValidateAuthoredGeometry(
-                edit.vertices, edit.indices)) return false;
-        const uint32_t nextCount = session->selectionMode == 0
-            ? static_cast<uint32_t>(edit.vertices.size())
-            : (session->selectionMode == 1 ? edit.EdgeCount() : edit.FaceCount());
-        const std::string before = CaptureMeshSnapshot(*mesh);
-        if (!mesh->SetIndexedGeometry(std::move(edit.vertices),
-                std::move(edit.indices))) return false;
-        if (!session->savePath.empty())
-            mesh->SetAuthoredFilePath(session->savePath);
-        session->selectedElements.erase(std::remove_if(
-            session->selectedElements.begin(), session->selectedElements.end(),
-            [nextCount](uint32_t id) { return id >= nextCount; }),
-            session->selectedElements.end());
-        if (nextCount)
-            session->selectedElement = std::min(session->selectedElement,
-                nextCount - 1);
-        if (m_historyLimit > 0 && session->undo.size() >= m_historyLimit)
-            session->undo.pop_front();
-        if (m_historyLimit > 0) session->undo.push_back(before);
-        session->redo.clear();
-        session->baseline = CaptureMeshSnapshot(*mesh);
-        session->dirty = session->baseline != session->savedSnapshot;
-        if (!session->savePath.empty())
-        {
-            MeshEditSession cached = *session;
-            cached.activeMesh = nullptr;
-            m_meshEditCache[AssetPathIdentity(session->savePath)] =
-                std::move(cached);
-        }
-        if (m_renderer) m_renderer->MarkDirty();
-        return true;
-    };
+    { return ApplyMeshEditGeometry(*session, std::move(edit)); };
     const auto selected = [&]()
     {
         return session->selectedElements;
@@ -200,8 +208,11 @@ void EditorState::DrawMeshEditTools(IEditorUi& ui)
                     session->unwrapUvSet, session->unwrapSeamAngle, marked));
         }
     }
+    const MeshEditGeometry::SoftSelection soft = session->Soft();
     if (count && matches("Transform"))
     {
+        if (soft.radius > 0.f || soft.symmetryAxis >= 0)
+            ui.DisabledLabel("Soft selection or symmetry is on (Soft selection tool).");
         ui.DragFloat3("Translate", session->move, .01f);
         ui.DragFloat3("Rotate degrees", session->rotate, 1.f);
         ui.DragFloat3("Scale", session->scale, .01f);
@@ -222,7 +233,7 @@ void EditorState::DrawMeshEditTools(IEditorUi& ui)
                     session->pivotMode,
                     { session->customPivot[0], session->customPivot[1],
                         session->customPivot[2] }, session->snapStep,
-                    session->rotationSnap, session->scaleSnap));
+                    session->rotationSnap, session->scaleSnap, &soft));
         }
     }
     if (mesh->HasMorphTargets())
@@ -287,6 +298,92 @@ void EditorState::DrawMeshEditTools(IEditorUi& ui)
         if (matches("Delete selection") && trigger("Delete selection"))
             run("Delete must leave at least one face in the mesh.",
                 draft().DeleteSelection(session->selectionMode, selected()));
+    }
+    // Modeling tools, phase 3.
+    const auto selectionCentre = [&]() -> std::array<float, 3>
+    {
+        const auto& edit = draft();
+        const auto ids = edit.SelectionVertices(session->selectionMode, selected());
+        std::array<float, 3> centre{};
+        for (const uint32_t id : ids)
+            for (int axis = 0; axis < 3; ++axis) centre[axis] += edit.vertices[id].pos[axis];
+        if (!ids.empty()) for (float& value : centre) value /= static_cast<float>(ids.size());
+        return centre;
+    };
+    const char* axes[]{ "X", "Y", "Z" };
+    if (matches("Soft selection"))
+    {
+        ui.DragFloat("Soft radius (0 off)", &session->softRadius, .01f);
+        session->softRadius = std::max(session->softRadius, 0.f);
+        const char* falloffs[]{ "Smooth", "Sphere", "Linear", "Sharp" };
+        ui.Combo("Falloff", &session->softFalloff, falloffs, 4);
+        const char* symmetry[]{ "Off", "X", "Y", "Z" };
+        int symmetryChoice = session->symmetryAxis + 1;
+        if (ui.Combo("Symmetry", &symmetryChoice, symmetry, 4)) session->symmetryAxis = symmetryChoice - 1;
+        ui.DisabledLabel("Applies to Transform and the gizmo: vertices within the radius follow by the falloff; "
+            "symmetry moves each moved vertex's mirror image (through the mesh origin) too.");
+    }
+    if (!mesh->HasMorphTargets() && count)
+    {
+        if (session->selectionMode == 2 && matches("Subdivide") && trigger("Subdivide"))
+            run("Select faces to subdivide.", draft().Subdivide(selected()));
+        if (matches("Bisect"))
+        {
+            ui.Combo("Plane normal", &session->bisectAxis, axes, 3);
+            const char* through[]{ "Selection centre", "Mesh origin" };
+            ui.Combo("Through", &session->bisectThrough, through, 2);
+            ui.DragFloat("Offset", &session->bisectOffset, .01f);
+            const char* keeps[]{ "Both sides", "Positive side", "Negative side" };
+            ui.Combo("Keep", &session->bisectKeep, keeps, 3);
+            if (session->bisectKeep != 0) ui.Checkbox("Fill the cut", &session->bisectFill);
+            if (ui.Button("Bisect"))
+            {
+                std::array<float, 3> point = session->bisectThrough == 0
+                    ? selectionCentre() : std::array<float, 3>{};
+                std::array<float, 3> normal{};
+                normal[session->bisectAxis] = 1.f;
+                point[session->bisectAxis] += session->bisectOffset;
+                run("The plane misses the mesh (or a side would be empty).",
+                    draft().Bisect(point, normal, session->bisectKeep, session->bisectFill));
+            }
+        }
+        if (matches("Knife"))
+        {
+            ui.DisabledLabel("Click two points in the viewport: the line, seen from the camera, cuts the "
+                "selected faces (in Face selection; else the whole mesh). Neighbours are split too.");
+            if (ui.Button(session->knifeActive ? "Stop knife" : "Start knife"))
+            {
+                session->knifeActive = !session->knifeActive;
+                session->knifeHasFirst = false;
+            }
+        }
+        if (session->selectionMode == 0 && matches("Dissolve vertices") && trigger("Dissolve vertices"))
+            run("Dissolve needs interior vertices in a roughly flat neighbourhood.",
+                draft().DissolveVertices(selected()));
+        if (session->selectionMode == 1 && matches("Dissolve edges") && trigger("Dissolve edges"))
+            run("Dissolve needs edges between two faces of a roughly flat area.",
+                draft().DissolveEdges(selected()));
+        if (session->selectionMode == 2 && matches("Mirror"))
+        {
+            ui.Combo("Mirror across", &session->mirrorAxis, axes, 3);
+            const char* pivots[]{ "Mesh origin", "Selection centre" };
+            ui.Combo("Mirror plane through", &session->mirrorPivot, pivots, 2);
+            ui.Checkbox("Weld the seam", &session->mirrorWeld);
+            if (ui.Button("Mirror faces"))
+                run("Select faces to mirror.", draft().MirrorFaces(selected(), session->mirrorAxis,
+                    session->mirrorPivot == 1 ? selectionCentre() : std::array<float, 3>{}, session->mirrorWeld));
+        }
+        if (matches("Smooth"))
+        {
+            ui.SliderFloat("Strength", &session->smoothStrength, .01f, 1.f);
+            ui.SliderInt("Iterations", &session->smoothIterations, 1, 50);
+            ui.Checkbox("Relax (even the spacing, keep the shape)", &session->smoothRelax);
+            ui.Checkbox("Keep open edges", &session->smoothKeepBoundary);
+            if (ui.Button(session->smoothRelax ? "Relax" : "Smooth"))
+                run("Nothing to smooth (select interior vertices).",
+                    draft().Smooth(session->selectionMode, selected(), session->smoothStrength,
+                        session->smoothIterations, session->smoothRelax, session->smoothKeepBoundary));
+        }
     }
     if (!toolPopup)
     {
