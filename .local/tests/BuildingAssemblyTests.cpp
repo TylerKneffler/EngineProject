@@ -155,8 +155,42 @@ void TestTenement()
     spec.overrides = {{FaceFront, 40, 1, kit->Module("floor.blind")}};
     Require(AssembleBuilding(*kit, spec).size() == before);
 
-    // Extras.
+    // Bay extents (the building tool's outlines): the front's bays fill the frontage, each its floor's height.
     spec.overrides.clear();
+    {
+        float front = 0.f;
+        for (const auto& placement : AssembleBuilding(*kit, spec))
+            if (placement.face == FaceFront && placement.floor == 0 && !placement.overlay)
+            {
+                front += placement.size.x;
+                Require(Near(placement.size.y, kit->ground));
+            }
+        Require(Near(front, 7.6f));
+        const auto layout = AssembleBuilding(*kit, spec);
+        const auto* side = Bay(layout, FaceLeft, 0, 0);
+        Require(side && Near(side->size.x, 22.f) && side->size.y > 3.6f + 4 * 3.f);
+        const auto* cornice = Bay(layout, FaceFront, 0, 5);
+        Require(cornice && Near(cornice->size.y, kit->crown));
+    }
+    // The entrance moved to the left bay: the fire escape goes to the other side.
+    spec.entranceColumn = 0;
+    {
+        const auto moved = AssembleBuilding(*kit, spec);
+        const auto* door = Bay(moved, FaceFront, 0, 0);
+        Require(door && door->role == "ground.entrance");
+        Require(Count(moved, "ground.entrance") == 1);
+        for (const auto& placement : moved)
+            if (placement.role == "overlay.fire_escape") Require(placement.column == 2);
+    }
+    spec.entranceColumn = 9;   // past the last bay: the last bay
+    {
+        const auto last = AssembleBuilding(*kit, spec);
+        const auto* door = Bay(last, FaceFront, 3, 0);
+        Require(door && door->role == "ground.entrance");
+    }
+    spec.entranceColumn = -1;
+
+    // Extras.
     spec.extra = "Scaffolding";
     Require(Count(AssembleBuilding(*kit, spec), "prop.scaffold_bay") == 4 * 5);
     spec.extra = "Wall lamps";
@@ -196,6 +230,13 @@ void TestTower()
         Near(towerFront->position.z, -6.f));
     const auto* parapet = Bay(placements, FaceFront, 0, 6);
     Require(parapet && parapet->role == "crown.parapet");
+    // Tower bays: a 4-floor block is 4 floors high; the entrance column can move.
+    if (towerFront) Require(Near(towerFront->size.y, 4.f * kit->floor) && towerFront->size.x > 0.f);
+    spec.entranceColumn = 0;
+    const auto moved = AssembleBuilding(*kit, spec);
+    const auto* door = Bay(moved, FaceFront, 0, 0);
+    Require(door && door->role == "ground.entrance");
+    spec.entranceColumn = -1;
     // Without a podium: one block, faces 0-3 only.
     spec.podiumFloors = 0;
     const auto slab = AssembleBuilding(*kit, spec);
@@ -215,6 +256,7 @@ void TestComponentRoundTrip()
     building->floors = 4;
     building->seed = 7;
     building->extra = "Wall lamps";
+    building->SetEntranceColumn(0);
     building->choices["crown.cornice"] = 1;
     building->SetBayOverride(FaceFront, 1, 2, "");
     building->SetBayOverride(FaceFront, 0, 1, "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh");
@@ -233,6 +275,7 @@ void TestComponentRoundTrip()
     Require(copy->kitAsset == building->kitAsset);
     Require(Near(copy->width, 6.3f) && Near(copy->depth, 15.f) && copy->floors == 4 && copy->seed == 7);
     Require(copy->extra == "Wall lamps");
+    Require(copy->entranceColumn == 0);
     Require(copy->choices == building->choices);
     Require(copy->overrides.size() == 1 && copy->overrides[0].face == FaceFront &&
         copy->overrides[0].column == 1 && copy->overrides[0].floor == 2 &&

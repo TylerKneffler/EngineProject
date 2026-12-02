@@ -383,8 +383,19 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     reload, moving a building, picking it in the Scene View: its draws are runtime objects under it); footprints
     are rectangles (the real footprint's edges as faces next); colliders (none yet); a running
     building that moves keeps its shared draws where they were until its settings change.
-  - [ ] Next: the Scene View building tool (pick a bay, swap its module from the kit palette, move the
-    entrance, overlays), per `.md/buildings_notes.md`; then the other seven kits, colour variants per area
+  - [x] **Scene View building tool (2026-12-02):** `SceneBuildingTool` (Engine/Editor/.../Scene): with a
+    BuildingAssembly selected, B or "Edit building" turns it on. Bays facing the camera are outlined (changed
+    orange, removed red); hover shows face, column, floor and module; click selects a bay (Shift its column,
+    Ctrl its floor; the palette's Apply to: bay, column, floor, face); the palette at the right gives the
+    selection any module of the kit, Kit's module (clears the override), Remove, and on the front's ground
+    floor "Put the entrance here" (`BuildingAssembly::entranceColumn`, which the fire escape and lamps follow);
+    Delete removes the selected bays (not the building). Each change is one undo step. Clicking an assembled
+    building's draw objects selects the building. Bays carry their extent (`BuildingModulePlacement::size`).
+    Tests: BuildingAssemblyTests (bay extents, entrance column). Editor builds; not yet tried by hand.
+  - [ ] Building tool follow-ups: overlays placed on bays (fire escape, awning, sign), dragging the entrance,
+    bay outlines on a setback tower's podium roof edge only (the outlines ignore what hides them: bays behind
+    a nearer building still show and pick when nothing nearer of this building is under the mouse).
+  - [ ] Next: the other seven kits, colour variants per area
     palette, a lean static vertex (wall textures are in: CC0 sets in world space, 2026-12-02), corner and
     party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the excerpt
     and the city (`city_kit_test.py` writing BuildingAssembly components instead of module placements).

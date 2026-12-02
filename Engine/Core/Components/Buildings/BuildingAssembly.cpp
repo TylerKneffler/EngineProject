@@ -109,6 +109,8 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("floors", "Floors, counting the ground floor.");
     RegisterField("seed", seed, "Building");
     RegisterFieldTooltip("seed", "Picks the options left to chance and places the roof props.");
+    RegisterField("entranceColumn", entranceColumn, "Building");
+    RegisterFieldTooltip("entranceColumn", "The front's entrance bay, counted from the left end (-1: the kit's rule).");
     RegisterField("podiumFloors", podiumFloors, "Tower");
     RegisterFieldTooltip("podiumFloors", "Towers: floors of a podium on the whole lot (0: none).");
     RegisterField("setback", setback, "Tower");
@@ -126,6 +128,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.podiumFloors = podiumFloors;
     spec.setback = setback;
     spec.extra = extra;
+    spec.entranceColumn = entranceColumn;
     spec.choices = choices;
     spec.overrides = overrides;
     return spec;
@@ -166,6 +169,14 @@ bool BuildingAssembly::ClearBayOverride(int face, int column, int floor)
     return true;
 }
 
+void BuildingAssembly::SetEntranceColumn(int column)
+{
+    column = std::max(-1, column);
+    if (entranceColumn == column) return;
+    entranceColumn = column;
+    Rebuild();
+}
+
 uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) const
 {
     uint64_t hash = 1469598103934665603ull;
@@ -181,6 +192,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixValue(hash, podiumFloors);
     MixValue(hash, setback);
     MixText(hash, extra);
+    MixValue(hash, entranceColumn);
     for (const auto& [role, option] : choices)
     {
         MixText(hash, role);

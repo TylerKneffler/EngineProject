@@ -198,7 +198,8 @@ namespace
 using Placements = std::vector<BuildingModulePlacement>;
 
 void Put(Placements& out, const std::string& mesh, const std::string& role, glm::vec3 position, float yaw,
-    glm::vec3 scale, int face = FaceNone, int column = 0, int floor = 0, bool overlay = false)
+    glm::vec3 scale, int face = FaceNone, int column = 0, int floor = 0, bool overlay = false,
+    glm::vec2 size = glm::vec2(0.f))
 {
     if (mesh.empty()) return;   // the kit has no module for the role
     BuildingModulePlacement placement;
@@ -211,11 +212,13 @@ void Put(Placements& out, const std::string& mesh, const std::string& role, glm:
     placement.column = column;
     placement.floor = floor;
     placement.overlay = overlay;
+    placement.size = size;
     out.push_back(std::move(placement));
 }
 
-int EntranceBay(const BuildingKitDefinition& kit, int bays)
+int EntranceBay(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, int bays)
 {
+    if (spec.entranceColumn >= 0) return std::min(spec.entranceColumn, bays - 1);
     if (kit.entrance == "left") return 0;
     if (kit.entrance == "right") return bays - 1;
     return bays / 2;
@@ -229,7 +232,8 @@ void AssembleRow(const BuildingKitDefinition& kit, const BuildingAssemblySpec& s
     const int floors = std::max(1, spec.floors);
     const int bays = std::max(1, RoundHalfEven(width / W));
     const float sx = width / (bays * W);
-    const int entrance = EntranceBay(kit, bays);
+    const int entrance = EntranceBay(kit, spec, bays);
+    const float bay = W * sx;
     const std::string ground = spec.groundRole.empty() ? kit.groundDefault : spec.groundRole;
     const auto level = [&](int f) { return f == 0 ? 0.f : G + (f - 1) * F; };
     // Front.
@@ -237,12 +241,12 @@ void AssembleRow(const BuildingKitDefinition& kit, const BuildingAssemblySpec& s
     {
         const float x = b * W * sx;
         const std::string role = b == entrance ? "ground.entrance" : ground;
-        Put(out, kit.Module(role), role, {x, 0.f, 0.f}, 0.f, {sx, 1.f, 1.f}, FaceFront, b, 0);
+        Put(out, kit.Module(role), role, {x, 0.f, 0.f}, 0.f, {sx, 1.f, 1.f}, FaceFront, b, 0, false, {bay, G});
         for (int f = 1; f < floors; ++f)
             Put(out, kit.Module("floor.window"), "floor.window", {x, level(f), 0.f}, 0.f, {sx, 1.f, 1.f},
-                FaceFront, b, f);
+                FaceFront, b, f, false, {bay, F});
         Put(out, kit.Module("crown.cornice"), "crown.cornice", {x, level(floors), 0.f}, 0.f, {sx, 1.f, 1.f},
-            FaceFront, b, floors);
+            FaceFront, b, floors, false, {bay, C});
     }
     const float top = level(floors);
     // Overlays (fire escapes): over `span` bays beside the entrance, every floor above the ground.
@@ -258,12 +262,13 @@ void AssembleRow(const BuildingKitDefinition& kit, const BuildingAssemblySpec& s
     const float height = top + C * .6f;
     const glm::vec3 sideScale(depth / W, height / F, 1.f);
     const std::string& blind = kit.Module("floor.blind");
-    Put(out, blind, "floor.blind", {0.f, 0.f, -depth}, -Pi / 2.f, sideScale, FaceLeft, 0, 0);
-    Put(out, blind, "floor.blind", {width, 0.f, 0.f}, Pi / 2.f, sideScale, FaceRight, 0, 0);
+    Put(out, blind, "floor.blind", {0.f, 0.f, -depth}, -Pi / 2.f, sideScale, FaceLeft, 0, 0, false,
+        {depth, height});
+    Put(out, blind, "floor.blind", {width, 0.f, 0.f}, Pi / 2.f, sideScale, FaceRight, 0, 0, false, {depth, height});
     for (int b = 0; b < bays; ++b)
         for (int f = 0; f < floors; ++f)
             Put(out, kit.Module("floor.window"), "floor.window", {width - b * W * sx, level(f), -depth}, Pi,
-                {sx, f == 0 ? G / F : 1.f, 1.f}, FaceBack, b, f);
+                {sx, f == 0 ? G / F : 1.f, 1.f}, FaceBack, b, f, false, {bay, f == 0 ? G : F});
     // Roof: slab, props by seed.
     Put(out, kit.Prop("roof_slab"), "prop.roof_slab", {0.f, height - .3f, 0.f}, 0.f, {width, .3f, depth});
     Random random(spec.seed);
@@ -325,22 +330,24 @@ void AssembleTower(const BuildingKitDefinition& kit, const BuildingAssemblySpec&
                 const float x = side.x + along * c, z = side.z - along * s;
                 // A setback tower's faces are numbered after its podium's (4 per block).
                 const int face = side.face + 4 * static_cast<int>(index);
-                const auto put = [&](const std::string& role, int floor) {
+                const auto put = [&](const std::string& role, int floor, float height) {
                     Put(out, kit.Module(role), role, {x, level(floor), z}, side.yaw, {sx, 1.f, 1.f}, face,
-                        column, floor);
+                        column, floor, false, {span * sx, height});
                 };
                 int f = block.first;
                 if (f == 0)
                 {
-                    put(side.face == FaceFront && column == columns / 2 ? "ground.entrance" : "ground.lobby", 0);
+                    const int entrance = spec.entranceColumn >= 0 ? std::min(spec.entranceColumn, columns - 1)
+                        : columns / 2;
+                    put(side.face == FaceFront && column == entrance ? "ground.entrance" : "ground.lobby", 0, G);
                     f = 1;
                 }
                 while (f < block.last)
                 {
-                    if (block.last - f >= 4) { put("floor.block4", f); f += 4; }
-                    else { put("floor.block1", f); f += 1; }
+                    if (block.last - f >= 4) { put("floor.block4", f, 4.f * F); f += 4; }
+                    else { put("floor.block1", f, F); f += 1; }
                 }
-                put(top ? "crown.screen" : "crown.parapet", block.last);
+                put(top ? "crown.screen" : "crown.parapet", block.last, top ? C : 1.1f);
             }
         }
         // Corner columns to the block's top (and its crown).

@@ -4,6 +4,7 @@
 
 #include "Core/Inspection/ComponentInspector.h"
 #include "SceneView.h"
+#include "Core/Components/Buildings/BuildingAssembly.h"
 #include <chrono>
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Component.h"
@@ -1349,6 +1350,10 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 Engine::Editor::EditorViewState::For(*m_scene).selectedObject,
                 [this](Engine::Core::Object* next) { if (OnObjectSelected) OnObjectSelected(next); }))
             m_splineEditActive = true;
+        // The building tool removes its selected bays (not the building).
+        else if (m_scene && m_editMode == SceneEditMode::Object &&
+            m_buildingTool.DeleteSelectedBays(Engine::Editor::EditorViewState::For(*m_scene).selectedObject))
+            m_splineEditActive = true;
         else if (OnDeleteSelectionRequested)
             OnDeleteSelectionRequested();
     }
@@ -2075,6 +2080,16 @@ void SceneView::DrawPanel(IEditorUi& ui)
         else if (spline.select && OnObjectSelected) OnObjectSelected(spline.select);
     }
     if (m_scene && m_splineTool.FollowGroundOnTerrainEdits(*m_scene)) m_splineEditActive = true;
+    // Building tool (Scene/SceneBuildingTool.h): a selected BuildingAssembly's bays.
+    bool buildingToolActive = false;
+    if (m_scene && m_editMode == SceneEditMode::Object && !splineToolActive)
+    {
+        const auto building = m_buildingTool.Update(ui, *m_scene, selected, input,
+            AllowObjectTransform && AllowObjectCreation);
+        buildingToolActive = m_buildingTool.IsActive(selected);
+        overlayConsumedClick = building.consumedClick || overlayConsumedClick;
+        m_splineEditActive = building.editActive || m_splineEditActive;
+    }
     const EditorUiContextMenuResult createMenu = AllowObjectCreation
         ? ui.ContextMenu(this, "Create", nullptr, true)
         : EditorUiContextMenuResult{};
@@ -2160,13 +2175,17 @@ void SceneView::DrawPanel(IEditorUi& ui)
     m_gizmos.SetModelPickFilter(CanSelectObject);
     m_gizmos.SetBoneEditing(m_editMode == SceneEditMode::Skeleton &&
         AllowObjectTransform);
-    const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive
+    const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive && !buildingToolActive
         ? m_gizmos.DrawAndHandle(*m_scene, ui, gizmoInput,
             m_modelManipulation ? EditorTransformTool::Hand : transformTool)
         : EditorGizmoResult{};
+    // A click on an assembled building's runtime draw objects selects the building.
+    Engine::Core::Object* picked = gizmoResult.selectedObject;
+    if (picked && picked->runtimeOnly)
+        if (auto* building = SceneBuildingTool::TargetBuilding(picked)) picked = building->Owner;
     if (gizmoResult.selectionRequested && OnObjectSelected &&
-        (!CanSelectObject || CanSelectObject(gizmoResult.selectedObject)))
-        OnObjectSelected(gizmoResult.selectedObject);
+        (!CanSelectObject || CanSelectObject(picked)))
+        OnObjectSelected(picked);
     if (OnGizmoInteraction)
         OnGizmoInteraction(gizmoResult.transformDragging || m_terrainEditActive ||
             m_splineEditActive || m_toolbar.IsTransformDragging() || generatorGizmos.editing);
