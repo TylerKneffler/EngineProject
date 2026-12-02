@@ -190,6 +190,23 @@ void TestTenement()
     }
     spec.entranceColumn = -1;
 
+    // A corner lot: the right side windowed (bays over its depth, floor by floor), the left still blind.
+    spec.sideWindows = 2;
+    {
+        const auto corner = AssembleBuilding(*kit, spec);
+        size_t rightWindows = 0, blinds = 0;
+        for (const auto& placement : corner)
+        {
+            rightWindows += placement.face == FaceRight && placement.role == "floor.window";
+            blinds += placement.role == "floor.blind";
+        }
+        Require(blinds == 1);
+        Require(rightWindows == size_t(std::lround(22.0 / 1.9)) * 5);   // 12 bays x 5 floors
+        const auto* first = Bay(corner, FaceRight, 0, 0);
+        Require(first && Near(first->position, {7.6f, 0.f, 0.f}));
+    }
+    spec.sideWindows = 0;
+
     // Bay overlays: the kit's choices fitted to their bay.
     Require(kit->overlayChoices.count("Awning") && kit->overlayChoices.count("Fire escape"));
     spec.bayOverlays = {{FaceFront, 1, 0, "Awning"}, {FaceRight, 0, 0, "Wall lamp"}, {FaceFront, 3, 1, "Fire escape"},

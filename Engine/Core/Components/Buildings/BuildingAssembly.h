@@ -39,6 +39,7 @@ public:
     float setback = 0.f;
     std::string extra;
     int entranceColumn = -1;   // -1: the kit's rule
+    int sideWindows = 0;       // windowed sides: 1 left, 2 right (a corner lot)
     // Option per role (-1 or missing: by seed).
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;
