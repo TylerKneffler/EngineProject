@@ -44,7 +44,7 @@
       }
     ]
   },
-  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_Brownstone.material",
   "lods": {
     "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh": [
       "Assets/Buildings/Kits/Brownstone/Modules/floor_window_lod1.mesh",

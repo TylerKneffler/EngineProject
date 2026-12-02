@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 import woodland_assets as wa
+import building_materials
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Engine" / "Core" / "Assets"
@@ -690,9 +691,49 @@ SLOT_NAMES = {"floor.window": "Windows", "ground.shop": "Shopfronts", "crown.cor
               "ground.window": "Ground windows", "ground.entrance": "Entrance", "crown.screen": "Crown"}
 
 
+# Textured wall bodies (building_materials.py: CC0 sets in world space, as
+# detail over the vertex colour): the kit's texture set and the colours of the
+# faces that show it. Other faces (trims, frames, ironwork) keep their plain
+# colour (vertex alpha 0). Kits not listed use the plain MATERIAL.
+KIT_SURFACES = {
+    "BrickTenement": ("Bricks005", (BRICK_RED,)),
+    "CastIronLoft": ("Bricks005", (BRICK_BROWN,)),
+    "Brownstone": ("Bricks113A", (BROWNSTONE, BROWNSTONE_DARK)),
+    "GlassResidential": ("Concrete048", (CONCRETE,)),
+}
+
+
+def named_colours():
+    return {name: value for name, value in globals().items()
+            if name.isupper() and isinstance(value, tuple) and len(value) == 3
+            and all(isinstance(v, float) for v in value)}
+
+
+def mask_textured(mb, textured):
+    """Vertex alpha 1 on faces whose colour is nearest one of `textured` (variants
+    shift a tone a little), 0 elsewhere (Material::vertexAlphaMasksTextures)."""
+    names = named_colours()
+    keys = np.array(list(names.values()))
+    wanted = {i for i, value in enumerate(names.values()) if value in textured}
+    colours = []
+    for colour in mb.c:
+        rgb = np.array(colour[:3])
+        nearest = int(np.argmin(np.linalg.norm(keys - rgb, axis=1)))
+        on = nearest in wanted and np.linalg.norm(keys[nearest] - rgb) < 0.08
+        colours.append((colour[0], colour[1], colour[2], 1.0 if on else 0.0))
+    mb.c = colours
+    return mb
+
+
 def write_kits():
     wa.write_material(MATERIAL, baseColor=[1.0, 1.0, 1.0], metallic=0, roughness=0.85,
                       useVertexColors=True, doubleSided=False)
+    kit_materials = {}
+    for folder, (texture, _) in KIT_SURFACES.items():
+        path = MATERIAL.parent / f"kit_{folder}.material"
+        wa.write_material(path, baseColor=[1.0, 1.0, 1.0], useVertexColors=True, doubleSided=False,
+                          **building_materials.material_fields(texture, detail=True))
+        kit_materials[folder] = wa.engine_path(path)
     for old in ("kit_vertex_warm", "kit_vertex_faded", "kit_vertex_dark"):   # the dropped colour tints
         (MATERIAL.parent / f"{old}.material").unlink(missing_ok=True)
     glass_materials = {}
@@ -717,6 +758,7 @@ def write_kits():
             finally:
                 DETAIL_MIN = 0.0
         glass_parts = {}
+        textured = KIT_SURFACES.get(folder, (None, ()))[1]
         out = BUILDINGS / "Kits" / folder
         for old in (out / "Modules").glob("*.mesh") if (out / "Modules").exists() else []:
             old.unlink()
@@ -734,7 +776,7 @@ def write_kits():
                 glass_path = out / "Modules" / f"{stem}_glass.mesh"
                 glass.write_native(glass_path)
                 glass_parts[asset(path)] = asset(glass_path)
-            mb.write_native(path)
+            mask_textured(mb, textured).write_native(path)
             # Its levels: written when they differ from the one before (else reused).
             chain, previous = [], mb
             for level, level_modules in enumerate(levels, 1):
@@ -745,7 +787,7 @@ def write_kits():
                     previous = lod
                 elif len(lod.p) != len(previous.p):
                     lod_path = out / "Modules" / f"{stem}_lod{level}.mesh"
-                    lod.write_native(lod_path)
+                    mask_textured(lod, textured).write_native(lod_path)
                     chain.append(asset(lod_path))
                     previous = lod
                 elif chain:
@@ -763,7 +805,7 @@ def write_kits():
             entries.sort(key=lambda entry: entry["asset"] != files[role])
         kit["modules"] = files
         kit["options"] = {role: entries for role, entries in options.items() if len(entries) > 1}
-        kit["material"] = wa.engine_path(MATERIAL)
+        kit["material"] = kit_materials.get(folder, wa.engine_path(MATERIAL))
         kit["lods"] = lods
         kit["lodDistances"] = list(LOD_DISTANCES)
         if glass_parts:

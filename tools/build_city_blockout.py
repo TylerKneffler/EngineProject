@@ -80,6 +80,7 @@ from shapely.geometry import shape
 
 import scene_static
 import woodland_assets as wa
+import building_materials
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Engine" / "Core" / "Assets"
@@ -321,7 +322,9 @@ class Builder:
         data[:, 8:12] = t
         data[:, 12:14] = uv
         data[:, 14:17] = c
-        data[:, 17] = 1
+        # Alpha: walls 1, roofs 0 (Material::vertexAlphaMasksTextures: the
+        # facade texture on the walls only).
+        data[:, 17] = (np.abs(n[:, 1]) < 0.5).astype(np.float32)
         data[:, 34:36] = uv        # uvChannels[0]
         data[:, 38:40] = uv        # uvChannels[1]
         if not np.all(np.isfinite(data)):
@@ -470,22 +473,45 @@ BOX_COLLIDER = (
     'RigidBody.friction="0.85" RigidBody.restitution="0" />')
 
 
+# Facade texture per tone (building_materials.py: CC0 facades with windows,
+# mapped in world space at their real storey height) and the flat roofs' gravel.
+TONE_FACADES = {"Brick": "Facade020A", "Stone": "Facade019A", "Concrete": "Facade006", "Glass": "Facade001"}
+ROOF_COLOUR = (0.42, 0.41, 0.40)
+
+
+def write_special_material():
+    """The special buildings' material: the white-framed glass facade on their
+    walls (vertex alpha 1; roofs 0, plain), lightened against their tone's
+    vertex colour."""
+    wa.write_material(MATERIAL, baseColor=[1.6, 1.6, 1.6], useVertexColors=True,
+                      **building_materials.material_fields("Facade006", detail=False),
+                      vertexAlphaMasksTextures=True)
+
+
 def write_box_assets():
-    """The unit box (pivot at its base centre, no bottom face) and one prefab
-    and material per tone. Returns {tone: prefab asset path}."""
-    builder = Builder()
+    """The unit box (pivot at its base centre, no bottom face) as walls and a
+    roof cap, and one prefab and facade material per tone (the roof material
+    shared). Returns {tone: prefab asset path}."""
+    walls = Builder()
     square = shapely.orient_polygons(shapely.box(-0.5, -0.5, 0.5, 0.5))
-    add_walls(builder, square.exterior.coords, 0.0, 1.0, np.ones(3))
-    add_cap(builder, square, 1.0, np.full(3, 0.8))
-    mesh = BLOCKOUT / "box.mesh"
-    builder.write(mesh)
+    add_walls(walls, square.exterior.coords, 0.0, 1.0, np.ones(3))
+    walls_mesh = BLOCKOUT / "box.mesh"
+    walls.write(walls_mesh)
+    cap = Builder()
+    add_cap(cap, square, 1.0, np.ones(3))
+    cap_mesh = BLOCKOUT / "box_roof.mesh"
+    cap.write(cap_mesh)
+    roof = wa.write_material(CITY / "Materials" / "blockout_roof.material", baseColor=list(ROOF_COLOUR),
+                             useVertexColors=True, **building_materials.material_fields("Gravel022", detail=True,
+                                                                                       weathering=0.3))
     prefabs = {}
     for tone, colour in TONES.items():
         material = wa.write_material(CITY / "Materials" / f"blockout_{tone.lower()}.material",
-                                     baseColor=list(colour), useVertexColors=True, metallic=0,
-                                     roughness=0.92)
+                                     baseColor=[1.0, 1.0, 1.0], useVertexColors=True,
+                                     **building_materials.material_fields(TONE_FACADES[tone], detail=False))
         path = wa.write_prefab(CITY / "Prefabs" / f"BlockoutBox_{tone}.prefab", f"Blockout box ({tone})",
-                               [dict(mesh=wa.asset_path(mesh), material=wa.engine_path(material))],
+                               [dict(mesh=wa.asset_path(walls_mesh), material=wa.engine_path(material)),
+                                dict(mesh=wa.asset_path(cap_mesh), material=wa.engine_path(roof))],
                                extra_root_components=BOX_COLLIDER)
         prefabs[tone] = wa.asset_path(path)
     return prefabs
@@ -1056,7 +1082,7 @@ def main():
         old.unlink()
     placements, specials, stats = build_buildings(records)
     stats.update(ground_stats(island))
-    wa.write_material(MATERIAL, baseColor=[1, 1, 1], useVertexColors=True, metallic=0, roughness=0.92)
+    write_special_material()
     routes = {}
     for name, names in ROUTES.items():
         routes[name] = route_points(fetch_streets(names, args.refresh), names)
