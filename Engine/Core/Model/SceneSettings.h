@@ -301,6 +301,13 @@ struct SceneSettings
     // thread before camera recording; instanced vegetation has GPU Hi-Z
     // occlusion either way. ENGINE_VISIBILITY_OCCLUSION_BUFFER=0/1 overrides.
     bool cpuOcclusionCulling = true;
+    // Canopy sky shade (Object.hlsl CanopySkyVisibility): sky light under
+    // whatever shadows a point from above, from the sun's shadow map, at most
+    // down to 35 %. Made for forests; the map cannot tell trees from
+    // buildings, so in a city it took a street in a building's shadow, and
+    // the shadow side of the building, for forest floor (nearly black
+    // streets). 0 turns it off (cities), 1 full (landscapes).
+    float canopySkyShade = 1.f;
     // GPU occlusion culling for instanced objects (trees, bushes, grass):
     // placements hidden behind last frame's depth (a max-depth pyramid built
     // from the scene's own depth, trees included) are not drawn. It saves

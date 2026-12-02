@@ -364,8 +364,28 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     facades half turned to a low sun no longer shade themselves in bands. Flicker map (8 frames, pixels
     changing > 24): Times Square street 0.21 -> 0.064 %, aerial 0.08 -> 0.036 %. The shadow change alone
     lights the sun-side brick facades (aerial); landscape views showed no shadow difference.
-    - [ ] Left: a far tenement's narrow side and a glass tower's crown still flicker at Times Square; flat
-      roofs show diagonal shadow stripes under a low sun (with either offset).
+    - [ ] Left: a far tenement's narrow side and a glass tower's crown still flicker at Times Square.
+    - [x] Flat roofs' diagonal stripes under a low sun (2026-12-01): not the sun's shadow but the canopy
+      sky-light estimate (`CanopySkyVisibility`), whose taps 2.5 m above a roof sat inside the roof's own
+      depth across a texel of the far cascades. The taps now ignore the receiving surface's depth across a
+      texel (`CanopySelfMargin`, its plane carried into the cascade). Raising the normal bias had no effect;
+      a depth bias of 0.003 hid it but would detach every shadow. Forest views unchanged.
+    - [x] Building facades got canopy shade (taps inside the building, its own shadow read as canopy) and
+      streets in building shadow were nearly black (2026-12-02): scene setting Canopy Sky Shade
+      (`SceneSettings::canopySkyShade`, Scene settings > HDRI Environment; 0 in the city scenes and
+      `build_city_blockout.py`). Facing-up only had turned forest trunks pale. Terrain also lacked the sky's
+      irradiance objects get (flat `ambientColor` only): `TerrainSkyAmbient` in all three terrain paths.
+      Shaded road 5 -> ~21 (sRGB), shadow-side facades 54 -> 112; landscape ground unchanged, forest floor
+      13.5 -> 14.7. Park trees in the city no longer darken the ground under them (SSAO still does).
+    - [x] Roads beside the park were olive: lushness tinted the asphalt (default lush tint, green);
+      trails' share is exempt now.
+    - [ ] Lane lines inside junctions: cleared now on every side (were only on marked sides), but the
+      crowded Times Square junction still shows dashes in the box and broken crosswalk bars (overlapping
+      roads drawing at once).
+    - [ ] Sidewalk strips (curb to building) are unpaved terrain (green-grey): a paved sidewalk layer.
+    - [ ] Next (user order 2026-12-02): far/moving building shadows (2048 atlas, 250 m-2 km far cascade at
+      ~3-4 m texels, stepped refresh), then CPU frame cost (prepare_handoff_wait ~8 ms) and hitches, then
+      building materials (textures, normal maps, real uv scale).
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other
