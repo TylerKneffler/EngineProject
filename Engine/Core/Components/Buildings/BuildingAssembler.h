@@ -48,7 +48,10 @@ struct BuildingKitDefinition
     // Corner and crown piece sizes (kit.json "pieces"): the wall's thickness (its
     // inside face behind the facade), how far the cornice projects, the corner
     // pier's half-width.
-    struct Pieces { float wall = .3f, crownDepth = .5f, pierHalf = .25f; } pieces;
+    // The stair core's size (x along the front, z back; kit "pieces" "core").
+    struct Pieces { float wall = .3f, crownDepth = .5f, pierHalf = .25f; glm::vec2 core{2.6f, 5.6f}; } pieces;
+    // The glass parts' material with an interior (clear: the real floors show).
+    std::string clearGlassMaterial;
 
     bool IsTower() const { return blockBays > 0; }
     // The role's module, "" when the kit has none.
@@ -85,6 +88,11 @@ struct BuildingTier
     std::vector<std::vector<glm::vec2>> courts;
 };
 
+// What is built inside an outline building's shell (todo.md "Buildings: pieces,
+// outlines and hollow shells", step 3): nothing (the glass keeps its fake
+// rooms), floor slabs at every floor line, or slabs and a stair core.
+enum BuildingInterior : int { InteriorNone = 0, InteriorFloors = 1, InteriorFloorsCore = 2 };
+
 // Faces of an outline building: tier * BuildingTierFaces + edge (the outline's
 // edges, then its courts' edges in order).
 constexpr int BuildingTierFaces = 100;
@@ -110,6 +118,7 @@ struct BuildingAssemblySpec
     // shells"): tiers from the ground up, each its own walls, corners and roof.
     // Empty: the rectangle (width, depth, podium and setback above).
     std::vector<BuildingTier> tiers;
+    int interior = InteriorNone;   // BuildingInterior (outline buildings)
 
     // A bay's own module: the bay is a face, a column along it and the floor its
     // module starts on (BuildingModulePlacement). An empty module removes the bay.
@@ -170,6 +179,9 @@ std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinitio
 // to the building's direction (hole: the other way). `edges` follows the points.
 std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& outline, std::vector<int>* edges,
     bool hole = false);
+// The outline moved in by `distance` (a court's: away from the court), edge by
+// edge, corners mitred (sharp ones clipped at four times the distance).
+std::vector<glm::vec2> InsetBuildingOutline(const std::vector<glm::vec2>& ring, float distance);
 // Triangles (three points each, turned as the outline) covering an outline
 // less its courts: roofs and floor slabs.
 std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& outline,

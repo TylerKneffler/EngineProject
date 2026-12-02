@@ -14,6 +14,7 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -597,6 +598,7 @@ void TestOutlineRoundTrip()
     building->tiers.push_back({0, {{0, 0}, {24, 0}, {24, -24}, {0, -24}}, {EdgeStreet, EdgeParty, EdgeRear, EdgeStreet},
         {{{8, -8}, {16, -8}, {16, -16}, {8, -16}}}});
     building->tiers.push_back({4, {{2, -2}, {22, -2}, {22, -6}, {2, -6}}, {}, {}});
+    building->interior = InteriorFloorsCore;
     const auto before = building->Assemble();
     Require(!before.empty());
     const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
@@ -608,11 +610,144 @@ void TestOutlineRoundTrip()
     Require(copy && copy->tiers.size() == 2);
     if (!copy || copy->tiers.size() != 2) return;
     Require(copy->tiers[0].outline.size() == 4 && copy->tiers[0].courts.size() == 1 &&
-        copy->tiers[0].edges == building->tiers[0].edges && copy->tiers[1].fromFloor == 4);
+        copy->tiers[0].edges == building->tiers[0].edges && copy->tiers[1].fromFloor == 4 &&
+        copy->interior == InteriorFloorsCore);
     const auto after = copy->Assemble();
     Require(after.size() == before.size());
     for (size_t i = 0; i < std::min(after.size(), before.size()); ++i)
         Require(after[i].mesh == before[i].mesh && after[i].Matrix() == before[i].Matrix());
+}
+
+// Interiors (step 3): floor slabs over the outline moved in to the walls' inside faces, less
+// the courts and the core's shaft, at every floor; the core on every floor, its last the top.
+float RoleArea(const std::vector<BuildingModulePlacement>& placements, const std::string& role, float y)
+{
+    float area = 0.f;
+    for (const auto& placement : placements)
+    {
+        if (placement.role != role) continue;
+        const glm::mat4 m = placement.Matrix();
+        if (!Near(m[3].y + m[1].y, y, 1e-3f)) continue;   // the slab's top
+        area += std::abs(Cross2(Ground(m[0]), Ground(m[2]))) * .5f;
+    }
+    return area;
+}
+
+void TestInteriors()
+{
+    const auto tenement = LoadBuildingKit("Assets/Buildings/Kits/BrickTenement/kit.json");
+    const auto tower = LoadBuildingKit("Assets/Buildings/Kits/GlassTowerModernist/kit.json");
+    Require(tenement && tower);
+    if (!tenement || !tower) return;
+    Require(!tenement->Prop("floor_tri").empty() && !tenement->Module("core.stair").empty() &&
+        !tenement->Module("core.top").empty() && !tenement->clearGlassMaterial.empty());
+    Require(Near(tenement->pieces.core.x, 2.6f) && Near(tenement->pieces.core.y, 5.6f));
+    {
+        const auto inset = InsetBuildingOutline({{0, 0}, {10, 0}, {10, -10}, {0, -10}}, 1.f);
+        Require(inset.size() == 4 && Near(-Area(inset), 64.f, 1e-3f) && Near(glm::length(inset[0] - glm::vec2(1, -1)), 0.f));
+        const auto court = InsetBuildingOutline(CleanBuildingOutline({{4, -4}, {6, -4}, {6, -6}, {4, -6}}, nullptr, true), .5f);
+        Require(Near(Area(court), 9.f, 1e-3f));   // a court grows as the building's inside shrinks
+        const auto wedge = InsetBuildingOutline({{0, 0}, {20, 0}, {0, -30}}, .35f);
+        // A triangle moved in by d keeps (1 - d / r)^2 of its area (r its inradius: area / half perimeter).
+        const float r = 300.f / ((20.f + 30.f + std::sqrt(20.f * 20.f + 30.f * 30.f)) * .5f);
+        Require(Near(-Area(wedge), 300.f * (1.f - .35f / r) * (1.f - .35f / r), 1e-2f));
+    }
+    const Ring l{{0, 0}, {12, 0}, {12, -6}, {6, -6}, {6, -14}, {0, -14}};
+    const float G = tenement->ground, F = tenement->floor, wall = tenement->pieces.wall;
+    const float inside = -Area(InsetBuildingOutline(l, wall));
+    BuildingAssemblySpec spec;
+    spec.floors = 4;
+    spec.tiers.push_back({0, l, {EdgeStreet, EdgeStreet}, {}});
+    Require(Count(AssembleBuilding(*tenement, spec), "interior.floor") == 0);
+    spec.interior = InteriorFloors;
+    {
+        const auto placements = AssembleBuilding(*tenement, spec);
+        Require(Near(RoleArea(placements, "interior.floor", .02f), inside, 1e-2f));
+        for (int f = 1; f < 4; ++f) Require(Near(RoleArea(placements, "interior.floor", G + (f - 1) * F), inside, 1e-2f));
+        Require(Count(placements, "core.stair") == 0);
+    }
+    spec.interior = InteriorFloorsCore;
+    {
+        const auto placements = AssembleBuilding(*tenement, spec);
+        Require(Count(placements, "core.stair") == 3 && Count(placements, "core.top") == 1);
+        const float shaft = tenement->pieces.core.x * tenement->pieces.core.y;
+        for (int f = 1; f < 4; ++f)
+            Require(Near(RoleArea(placements, "interior.floor", G + (f - 1) * F), inside - shaft, 1e-2f));
+        // The core inside the walls, facing the front, one per floor up from the ground.
+        const auto insetRing = InsetBuildingOutline(l, wall);
+        for (const auto& placement : placements)
+        {
+            if (placement.role.rfind("core.", 0) != 0) continue;
+            const glm::mat4 m = placement.Matrix();
+            const glm::vec2 o = Ground(m[3]), x = Ground(m[0]) * tenement->pieces.core.x,
+                z = Ground(m[2]) * tenement->pieces.core.y;
+            Require(Near(z.y, tenement->pieces.core.y, 1e-3f));   // the core's front faces the front (+z)
+            for (const glm::vec2 corner : {o, o + x, o + x - z, o - z})
+            {
+                bool in = false;
+                for (size_t i = 0, j = insetRing.size() - 1; i < insetRing.size(); j = i++)
+                    if ((insetRing[i].y > corner.y) != (insetRing[j].y > corner.y) &&
+                        corner.x < insetRing[j].x + (insetRing[i].x - insetRing[j].x) * (corner.y - insetRing[j].y) /
+                            (insetRing[i].y - insetRing[j].y))
+                        in = !in;
+                Require(in);
+            }
+        }
+    }
+    // A tower: the core up through the upper tier where it fits; slabs on every floor.
+    {
+        BuildingAssemblySpec towerSpec;
+        towerSpec.floors = 20;
+        towerSpec.interior = InteriorFloorsCore;
+        towerSpec.tiers.push_back({0, {{0, 0}, {40, 0}, {40, -30}, {0, -30}}, {}, {}});
+        towerSpec.tiers.push_back({8, {{5, -5}, {35, -5}, {35, -25}, {5, -25}}, {}, {}});
+        const auto placements = AssembleBuilding(*tower, towerSpec);
+        Require(Count(placements, "core.stair") + Count(placements, "core.top") == 20);
+        // The slabs: the inside less the shaft, triangles never over the shaft.
+        const float towerInside = -Area(InsetBuildingOutline({{0, 0}, {40, 0}, {40, -30}, {0, -30}}, tower->pieces.wall));
+        const float towerShaft = tower->pieces.core.x * tower->pieces.core.y;
+        const float slab = RoleArea(placements, "interior.floor", tower->ground);
+        if (!Near(slab, towerInside - towerShaft, 1e-2f))
+            std::cerr << "  tower slab " << slab << " of " << towerInside - towerShaft << std::endl;
+        Require(Near(slab, towerInside - towerShaft, 1e-2f));
+        // Every point of the floor covered once, none of the shaft (sampled on a grid).
+        std::vector<std::array<glm::vec2, 3>> triangles;
+        std::array<glm::vec2, 4> shaft{};
+        for (const auto& placement : placements)
+        {
+            const glm::mat4 m = placement.Matrix();
+            if (placement.role == "interior.floor" && Near(m[3].y + m[1].y, tower->ground, 1e-3f))
+                triangles.push_back({Ground(m[3]), Ground(m[3]) + Ground(m[2]), Ground(m[3]) + Ground(m[0])});
+            if (placement.role == "core.stair" && placement.floor == 0 && Near(m[3].y, 0.f))
+            {
+                const glm::vec2 o = Ground(m[3]), x = Ground(m[0]) * tower->pieces.core.x,
+                    z = Ground(m[2]) * tower->pieces.core.y;
+                shaft = {o, o + x, o + x - z, o - z};
+            }
+        }
+        const auto inTriangle = [](glm::vec2 p, const std::array<glm::vec2, 3>& t) {
+            const float a = Cross2(t[1] - t[0], p - t[0]), b = Cross2(t[2] - t[1], p - t[1]), c = Cross2(t[0] - t[2], p - t[2]);
+            return (a <= 0.f && b <= 0.f && c <= 0.f) || (a >= 0.f && b >= 0.f && c >= 0.f);
+        };
+        int wrong = 0;
+        for (float x = .53f; x < 40.f; x += .61f)
+            for (float z = -.47f; z > -30.f; z -= .59f)
+            {
+                const glm::vec2 p(x, z);
+                if (x < tower->pieces.wall || x > 40.f - tower->pieces.wall || z > -tower->pieces.wall ||
+                    z < -30.f + tower->pieces.wall) continue;
+                const bool inShaft = inTriangle(p, {shaft[0], shaft[1], shaft[2]}) || inTriangle(p, {shaft[0], shaft[2], shaft[3]});
+                int covered = 0;
+                for (const auto& t : triangles) covered += inTriangle(p, t) ? 1 : 0;
+                if (covered != (inShaft ? 0 : 1)) ++wrong;
+            }
+        if (wrong) std::cerr << "  tower slab: " << wrong << " sample points covered wrongly" << std::endl;
+        Require(wrong == 0);
+        // Too small for a core: floors only.
+        towerSpec.tiers = {{0, {{0, 0}, {6, 0}, {6, -6}, {0, -6}}, {}, {}}};
+        const auto tiny = AssembleBuilding(*tower, towerSpec);
+        Require(Count(tiny, "core.stair") + Count(tiny, "core.top") == 0 && Count(tiny, "interior.floor") > 0);
+    }
 }
 }
 
@@ -624,6 +759,7 @@ int main()
     TestComponentRoundTrip();
     TestOutlines();
     TestOutlineRoundTrip();
+    TestInteriors();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

@@ -18,7 +18,11 @@
   "pieces": {
     "wall": 0.35,
     "crownDepth": 0.6,
-    "pierHalf": 0.2
+    "pierHalf": 0.2,
+    "core": [
+      2.6,
+      5.6
+    ]
   },
   "modules": {
     "floor.window": "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh",
@@ -28,7 +32,9 @@
     "crown.cornice": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh",
     "corner.outer": "Assets/Buildings/Kits/Brownstone/Modules/corner_outer.mesh",
     "corner.inner": "Assets/Buildings/Kits/Brownstone/Modules/corner_inner.mesh",
-    "crown.corner": "Assets/Buildings/Kits/Brownstone/Modules/crown_corner.mesh"
+    "crown.corner": "Assets/Buildings/Kits/Brownstone/Modules/crown_corner.mesh",
+    "core.stair": "Assets/Buildings/Kits/Brownstone/Modules/core_stair.mesh",
+    "core.top": "Assets/Buildings/Kits/Brownstone/Modules/core_top.mesh"
   },
   "options": {
     "floor.window": [
@@ -93,7 +99,8 @@
     "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
     "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
     "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
-    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh"
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh",
+    "floor_tri": "Assets/Buildings/Props/Roof/floor_tri.mesh"
   },
   "overlayChoices": {
     "Awning": {
@@ -154,5 +161,6 @@
     "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh": "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_glass.mesh",
     "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh": "Assets/Buildings/Kits/Brownstone/Modules/ground_window_glass.mesh"
   },
-  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material"
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material",
+  "clearGlassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window_clear.material"
 }

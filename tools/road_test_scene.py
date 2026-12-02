@@ -158,6 +158,9 @@ VIEWS = [
     ("Outline street", (630, 28, -428), (585, 5, -455)),
     ("Outline street south", (636, 22, -500), (585, 8, -455)),
     ("Outline L inside", (543, 2.2, -451), (548, 2.5, -443)),
+    ("Outline L upstairs", (543, 5.6, -451), (550, 5.2, -441)),
+    ("Outline L through windows", (546, 6, -434), (546, 5.6, -445)),
+    ("Outline tower lobby", (559, 2.2, -480), (575, 2.5, -495)),
     ("Outline courtyard", (616, 30, -446), (616, 4, -456)),
     ("Outline wedge tip", (566, 4, -475), (579, 8, -463)),
     ("Outline U", (565, 30, -470), (565, 6, -446)),
@@ -354,16 +357,17 @@ def mesh_item(name, mesh, material, position, yaw, scale):
 # normal is (-dz, dx); edge kinds: S street, R rear, P party.
 S, R, P = 0, 1, 2
 OUTLINE_STREET = [
-    # name, kit folder, front's west end (x, z), floors, seed, tiers: (from floor, outline, edges, courts)
-    ("L tenement", "BrickTenement", (540.0, -440.0), 4, 21,
+    # name, kit folder, front's west end (x, z), floors, seed, interior (0 shell, 1 floors, 2 floors and
+    # core), tiers: (from floor, outline, edges, courts)
+    ("L tenement", "BrickTenement", (540.0, -440.0), 4, 21, 2,
      [(0, [(0, 0), (12, 0), (12, -6), (6, -6), (6, -14), (0, -14)], [S, S, R, R, R, S], [])]),
-    ("U brownstone", "Brownstone", (556.0, -440.0), 4, 22,
+    ("U brownstone", "Brownstone", (556.0, -440.0), 4, 22, 1,
      [(0, [(0, 0), (18, 0), (18, -16), (12, -16), (12, -6), (6, -6), (6, -16), (0, -16)], [S], [])]),
-    ("Wedge loft", "CastIronLoft", (578.0, -440.0), 6, 23,
+    ("Wedge loft", "CastIronLoft", (578.0, -440.0), 6, 23, 2,
      [(0, [(0, 0), (20, 0), (0, -30)], [S, S, S], [])]),
-    ("Courtyard tenement", "BrickTenement", (604.0, -440.0), 6, 24,
+    ("Courtyard tenement", "BrickTenement", (604.0, -440.0), 6, 24, 0,
      [(0, [(0, 0), (24, 0), (24, -24), (0, -24)], [S, P, R, S], [[(8, -8), (16, -8), (16, -16), (8, -16)]])]),
-    ("Setback tower", "GlassTowerModernist", (556.0, -478.0), 30, 25,
+    ("Setback tower", "GlassTowerModernist", (556.0, -478.0), 30, 25, 2,
      [(0, [(0, 0), (40, 0), (40, -30), (0, -30)], [S], []),
       (8, [(5, -5), (35, -5), (35, -25), (20, -25), (20, -15), (5, -15)], [], [])]),
 ]
@@ -375,28 +379,34 @@ def outline_street_items():
     ET.SubElement(group, "components")
     children = ET.SubElement(group, "children")
 
-    def numbers(parent, tag, values):
-        element = ET.SubElement(parent, tag, _arrayEncoding="spaceSeparatedNumbers")
-        element.text = " ".join(f"{v:g}" for v in values)
-    for name, folder, (x, z), floors, seed, tiers in OUTLINE_STREET:
+    for name, folder, (x, z), floors, seed, interior, tiers in OUTLINE_STREET:
         item = ET.SubElement(children, "item", name=name, enabled="true")
         item.append(transform((x, float(ground(x, z)), z)))
         comps = ET.SubElement(item, "components")
         component = ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
             "BuildingAssembly.kit": f"Assets/Buildings/Kits/{folder}/kit.json",
-            "BuildingAssembly.floors": str(floors), "BuildingAssembly.seed": str(seed)})
-        laid = ET.SubElement(component, "BuildingAssembly.tiers")
-        for start, outline, edges, courts in tiers:
-            tier = ET.SubElement(laid, "item", {"from": str(start)})
-            numbers(tier, "outline", [c for point in outline for c in point])
-            if edges:
-                numbers(tier, "edges", edges)
-            if courts:
-                holder = ET.SubElement(tier, "courts")
-                for court in courts:
-                    numbers(ET.SubElement(holder, "item"), "outline", [c for point in court for c in point])
+            "BuildingAssembly.floors": str(floors), "BuildingAssembly.seed": str(seed),
+            "BuildingAssembly.interior": str(interior)})
+        write_tiers(component, tiers)
         ET.SubElement(item, "children")
     return group
+
+
+def write_tiers(component, tiers):
+    """BuildingAssembly tiers: (from floor, outline, edge kinds, courts), points (x, z) in the building frame."""
+    def numbers(parent, tag, values):
+        element = ET.SubElement(parent, tag, _arrayEncoding="spaceSeparatedNumbers")
+        element.text = " ".join(f"{v:g}" for v in values)
+    laid = ET.SubElement(component, "BuildingAssembly.tiers")
+    for start, outline, edges, courts in tiers:
+        tier = ET.SubElement(laid, "item", {"from": str(start)})
+        numbers(tier, "outline", [c for point in outline for c in point])
+        if edges:
+            numbers(tier, "edges", edges)
+        if courts:
+            holder = ET.SubElement(tier, "courts")
+            for court in courts:
+                numbers(ET.SubElement(holder, "item"), "outline", [c for point in court for c in point])
 
 
 def kit_row_items(force=False):

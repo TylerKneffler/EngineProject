@@ -47,6 +47,11 @@ public:
     // An outline building's tiers (BuildingTier; building frame). Empty: the
     // rectangle (width, depth).
     std::vector<BuildingTier> tiers;
+    // Outline buildings: what is built inside (BuildingInterior: 0 the shell, 1 floors,
+    // 2 floors and a stair core). With an interior the glass is clear and, in a running
+    // scene, the building gets colliders (shell, floors, stairs) when `colliders` is on.
+    int interior = InteriorNone;
+    bool colliders = true;
 
     BuildingAssemblySpec Spec() const;
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
@@ -61,7 +66,7 @@ public:
     // The front's entrance bay (-1: the kit's rule).
     void SetEntranceColumn(int column);
 
-    struct Statistics { size_t placements = 0, parts = 0, objects = 0; bool shared = false; };
+    struct Statistics { size_t placements = 0, parts = 0, objects = 0, colliderTriangles = 0; bool shared = false; };
     const Statistics& GetStatistics() const { return m_statistics; }
     const std::string& GetError() const { return m_error; }
 
@@ -81,7 +86,10 @@ private:
     void Clear();
     void Build(IGraphicsProvider* provider, bool shared);
 
+    void BuildColliders(const BuildingKitDefinition& kit, const std::vector<BuildingModulePlacement>& placements);
+
     InstancedPartDraws m_draws;
+    uint64_t m_collision = 0;   // the runtime collision object (0: none)
     uint64_t m_built = 0;
     Statistics m_statistics;
     std::string m_error;

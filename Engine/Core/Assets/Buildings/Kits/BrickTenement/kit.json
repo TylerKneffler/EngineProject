@@ -21,7 +21,11 @@
   "pieces": {
     "wall": 0.35,
     "crownDepth": 0.55,
-    "pierHalf": 0.22
+    "pierHalf": 0.22,
+    "core": [
+      2.6,
+      5.6
+    ]
   },
   "modules": {
     "floor.window": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh",
@@ -33,7 +37,9 @@
     "overlay.fire_escape": "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
     "corner.outer": "Assets/Buildings/Kits/BrickTenement/Modules/corner_outer.mesh",
     "corner.inner": "Assets/Buildings/Kits/BrickTenement/Modules/corner_inner.mesh",
-    "crown.corner": "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner.mesh"
+    "crown.corner": "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner.mesh",
+    "core.stair": "Assets/Buildings/Kits/BrickTenement/Modules/core_stair.mesh",
+    "core.top": "Assets/Buildings/Kits/BrickTenement/Modules/core_top.mesh"
   },
   "options": {
     "floor.window": [
@@ -144,7 +150,8 @@
     "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
     "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
     "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
-    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh"
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh",
+    "floor_tri": "Assets/Buildings/Props/Roof/floor_tri.mesh"
   },
   "overlayChoices": {
     "Fire escape": {
@@ -223,5 +230,6 @@
     "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance_glass.mesh",
     "Assets/Buildings/Kits/BrickTenement/Modules/ground_window.mesh": "Assets/Buildings/Kits/BrickTenement/Modules/ground_window_glass.mesh"
   },
-  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material"
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material",
+  "clearGlassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window_clear.material"
 }

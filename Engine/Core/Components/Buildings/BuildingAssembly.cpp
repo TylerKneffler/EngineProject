@@ -3,6 +3,8 @@
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/InstancedPartDraws.h"
+#include "Core/Components/Physics/MeshObjectCollider.h"
+#include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/SharedPrefabParts.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
@@ -96,6 +98,12 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("entranceColumn", "The front's entrance bay, counted from the left end (-1: the kit's rule).");
     RegisterField("sideWindows", sideWindows, "Building");
     RegisterFieldTooltip("sideWindows", "Sides with windows instead of a blind party wall (a corner lot): 1 left, 2 right, 3 both.");
+    RegisterField("interior", interior, "Interior");
+    RegisterFieldTooltip("interior", "Outline buildings: 0 the shell only (fake rooms behind the glass), 1 floor "
+        "slabs at every floor, 2 floors and a stair core. With an interior the glass is clear.");
+    RegisterField("colliders", colliders, "Interior");
+    RegisterFieldTooltip("colliders", "With an interior, in a running scene: colliders for the walls, floors and "
+        "stairs (one static triangle mesh).");
     RegisterField("podiumFloors", podiumFloors, "Tower");
     RegisterFieldTooltip("podiumFloors", "Towers: floors of a podium on the whole lot (0: none).");
     RegisterField("setback", setback, "Tower");
@@ -119,6 +127,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.overrides = overrides;
     spec.bayOverlays = bayOverlays;
     spec.tiers = tiers;
+    spec.interior = interior;
     return spec;
 }
 
@@ -201,6 +210,8 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixText(hash, extra);
     MixValue(hash, entranceColumn);
     MixValue(hash, sideWindows);
+    MixValue(hash, interior);
+    MixValue(hash, colliders);
     for (const auto& [role, option] : choices)
     {
         MixText(hash, role);
@@ -253,6 +264,9 @@ void BuildingAssembly::Rebuild()
 
 void BuildingAssembly::Clear()
 {
+    if (m_collision && Owner && Owner->GetScene())
+        if (auto* object = Owner->GetScene()->FindObjectById(m_collision)) Owner->GetScene()->RemoveObject(object);
+    m_collision = 0;
     m_draws.Clear(Owner);
     m_statistics = {};
 }
@@ -340,8 +354,11 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
             if (chain[size_t(band)].empty()) continue;   // hidden at this distance
             parts.push_back({chain[size_t(band)], kit->material, bands > 1 ? band : -1, bands, distances, &transforms});
         }
+        // With an interior the glass is clear (the real floors show), else its fake rooms.
+        const std::string& glassMaterial = interior != InteriorNone && !tiers.empty() &&
+            !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
         if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
-            parts.push_back({glass->second, kit->glassMaterial.empty() ? kit->material : kit->glassMaterial, -1, 1,
+            parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
                 distances, &transforms});
     }
     m_statistics.parts = parts.size();
@@ -351,6 +368,93 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
         draws.push_back({part.mesh, part.material, part.band, part.bands, part.distances, part.transforms});
     m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
     m_statistics.objects = m_draws.Count();
+    if (interior != InteriorNone && !tiers.empty() && colliders && Owner->GetScene()->HasStarted())
+        BuildColliders(*kit, placements);
+}
+
+namespace
+{
+// A mesh file's triangles (positions, three per triangle), read once per path.
+std::shared_ptr<const std::vector<glm::vec3>> CollisionTriangles(const std::string& path)
+{
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const std::vector<glm::vec3>>> cache;
+    std::lock_guard lock(mutex);
+    if (const auto found = cache.find(path); found != cache.end()) return found->second;
+    auto triangles = std::make_shared<std::vector<glm::vec3>>();
+    try
+    {
+        Mesh mesh;
+        mesh.LoadFromFile(path);
+        const auto& vertices = mesh.GetVertices();
+        const auto& indices = mesh.GetIndices();
+        const auto at = [&](size_t i) { return glm::vec3(vertices[i].pos[0], vertices[i].pos[1], vertices[i].pos[2]); };
+        if (!indices.empty())
+        {
+            for (size_t k = 0; k + 2 < indices.size(); k += 3)
+                if (indices[k] < vertices.size() && indices[k + 1] < vertices.size() && indices[k + 2] < vertices.size())
+                    triangles->insert(triangles->end(), {at(indices[k]), at(indices[k + 1]), at(indices[k + 2])});
+        }
+        else
+            for (size_t k = 0; k + 2 < vertices.size(); k += 3) triangles->insert(triangles->end(), {at(k), at(k + 1), at(k + 2)});
+    }
+    catch (const std::exception&) {}
+    cache[path] = triangles;
+    return triangles;
+}
+}
+
+void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
+    const std::vector<BuildingModulePlacement>& placements)
+{
+    // The shell's pieces at their last distance level (the openings stay, the trims go), the
+    // floors and the core in full (its stairs), roof props and overlays left out.
+    std::vector<Mesh::Vertex> vertices;
+    for (const auto& placement : placements)
+    {
+        if (placement.overlay) continue;
+        const bool interiorPiece = placement.role.rfind("core.", 0) == 0 || placement.role == "interior.floor" ||
+            placement.role == "prop.roof_tri";
+        if (!interiorPiece && placement.role.rfind("prop.", 0) == 0) continue;
+        std::string path = placement.mesh;
+        if (!interiorPiece)
+            if (const auto chain = kit.lods.find(path); chain != kit.lods.end())
+                for (auto level = chain->second.rbegin(); level != chain->second.rend(); ++level)
+                    if (!level->empty()) { path = *level; break; }
+        const auto triangles = CollisionTriangles(path);
+        const glm::mat4 matrix = placement.Matrix();
+        for (const auto& point : *triangles)
+        {
+            const glm::vec3 p = glm::vec3(matrix * glm::vec4(point, 1.f));
+            Mesh::Vertex vertex{};
+            vertex.pos[0] = p.x;
+            vertex.pos[1] = p.y;
+            vertex.pos[2] = p.z;
+            vertex.normal[1] = 1.f;
+            vertices.push_back(vertex);
+        }
+    }
+    if (vertices.size() < 3) return;
+    auto* scene = Owner->GetScene();
+    auto* object = scene->AddObject(Owner->name + " colliders");
+    object->runtimeOnly = true;
+    scene->SetParentLocal(object, Owner);
+    std::vector<uint32_t> indices(vertices.size());
+    for (size_t i = 0; i < indices.size(); ++i) indices[i] = static_cast<uint32_t>(i);
+    m_statistics.colliderTriangles = vertices.size() / 3;
+    auto* mesh = object->AddComponent<Mesh>();
+    mesh->SetIndexedGeometry(std::move(vertices), std::move(indices));
+    mesh->SetAnimationVisible(false);   // collision only, never drawn
+    auto* collider = object->AddComponent<MeshObjectCollider>();
+    collider->convex = false;
+    auto* body = object->AddComponent<RigidBody>();
+    body->bodyType = "Static";
+    body->useGravity = false;
+    body->friction = .9f;
+    body->restitution = 0.f;
+    m_collision = scene->GetObjectId(object);
+    std::fprintf(stderr, "[Buildings] %s: colliders, %zu triangles\n", Owner->name.c_str(),
+        m_statistics.colliderTriangles);
 }
 
 JsonValue BuildingAssembly::Serialize() const
@@ -659,6 +763,9 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
     char status[160];
     std::snprintf(status, sizeof(status), "%zu modules, %zu draws%s", m_statistics.placements,
         m_statistics.parts, m_statistics.shared ? " (shared)" : "");
+    if (m_statistics.colliderTriangles)
+        std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu collider triangles",
+            m_statistics.colliderTriangles);
     ui.ValueLabel("Assembled", status);
     if (!m_error.empty()) ui.ColoredLabel(m_error.c_str(), Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
     if (ui.Button("Reload kit"))
