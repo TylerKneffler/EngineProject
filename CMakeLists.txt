@@ -1553,6 +1553,8 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_executable(ObjectCombineTests EXCLUDE_FROM_ALL
         "${ENGINE_LOCAL_TEST_ROOT}/ObjectCombineTests.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MaterialMerge.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp")
     target_link_libraries(ObjectCombineTests PRIVATE Engine)
     target_include_directories(ObjectCombineTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
@@ -1570,6 +1572,22 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_link_libraries(MeshEditToolsTests PRIVATE Engine)
     target_include_directories(MeshEditToolsTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
     add_test(NAME MeshEditTools COMMAND MeshEditToolsTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MaterialMergeTests.cpp")
+    enable_testing()
+    add_executable(MaterialMergeTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MaterialMergeTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MaterialMerge.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp")
+    target_link_libraries(MaterialMergeTests PRIVATE Engine)
+    target_include_directories(MaterialMergeTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
+    target_compile_definitions(MaterialMergeTests PRIVATE NOMINMAX)
+    add_test(NAME MaterialMerge COMMAND MaterialMergeTests)
+    set_tests_properties(MaterialMerge PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
