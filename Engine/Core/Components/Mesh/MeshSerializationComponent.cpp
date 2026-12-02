@@ -225,7 +225,18 @@ void Mesh::Deserialize(const JsonValue& v)
     if(v.Has("gpuLod2Distance")) gpuLod2Distance=std::max(gpuLod1Distance,v["gpuLod2Distance"].AsFloat());
     if(v.Has("lodMeshes")) lodMeshes=Engine::Serialization::PrefabLod::ReadPaths(v["lodMeshes"]);
     if (v.Has("file") && !v["file"].AsString().empty())
-        LoadFromFile(v["file"].AsString());
+    {
+        const std::string file = v["file"].AsString();
+        // A definition drawn from shared geometry (DeferFileGeometry).
+        if (FileGeometryDeferredOnThread() && foliageWindStrength <= 0.f && !foliageWindTree &&
+            !v.Has("morphFile") && !v.Has("morphTargets") &&
+            std::filesystem::path(file).extension() == ".mesh")
+        {
+            m_filePath = file;
+            m_fileGeometryDeferred = true;
+        }
+        else LoadFromFile(file);
+    }
     if (v.Has("morphFile") && !v["morphFile"].AsString().empty())
     {
         std::vector<float> weights;

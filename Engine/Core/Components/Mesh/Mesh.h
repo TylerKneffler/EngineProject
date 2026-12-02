@@ -392,6 +392,23 @@ public:
     uint64_t GetRuntimeLodGpuMemoryBytes() const;
     // Releases cached alternatives, retaining the currently displayed geometry.
     void ClearRuntimeLods();
+    // Drops the CPU vertices and indices, keeping the bounds and file path: for
+    // a definition whose geometry is uploaded elsewhere (shared prefab
+    // geometry, TerrainPrefabInstances). It no longer draws or exports.
+    void ReleaseCpuGeometry();
+    // While one is alive on a thread, meshes deserialized there from native
+    // (.mesh) files, without wind or morphs, record their file and load no
+    // geometry (HasDeferredFileGeometry): prefab definitions whose parts draw
+    // from shared geometry (TerrainPrefabInstances) skip a copy per object.
+    struct DeferFileGeometry
+    {
+        DeferFileGeometry();
+        ~DeferFileGeometry();
+        DeferFileGeometry(const DeferFileGeometry&) = delete;
+        DeferFileGeometry& operator=(const DeferFileGeometry&) = delete;
+    };
+    bool HasDeferredFileGeometry() const { return m_fileGeometryDeferred; }
+    static bool FileGeometryDeferredOnThread();
     // Back to the state before any runtime LOD was stored: the active level's
     // geometry leaves this mesh too (ClearRuntimeLods keeps it), so the
     // component can be reused for other content. The levels move to
@@ -567,6 +584,7 @@ private:
     void UploadMorphWeights();
     void UpdateBounds();
     std::string m_filePath;
+    bool m_fileGeometryDeferred = false;
     std::vector<Vertex> m_vertices;
     std::vector<TerrainVertex> m_terrainVertices;
     std::vector<uint32_t> m_indices;
