@@ -572,7 +572,9 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
         // is full); Object.hlsl TerrainLayerRoughness / NormalScale / LushTint.
         const uint32_t surface = glm::packHalf2x16(glm::vec2(
             material ? material->roughnessFactor : 1.f, material ? material->normalScale : 1.f));
-        const uint32_t lush = Engine::Components::Material::PackTerrainLushTint(material);
+        // Bit 27: regular tiling (Object.hlsl TerrainLayerRegular).
+        const uint32_t lush = Engine::Components::Material::PackTerrainLushTint(material) |
+            (material && material->terrainRegularTiling ? (1u << 27) : 0u);
         float surfaceBits = 0.f, lushBits = 0.f;
         std::memcpy(&surfaceBits, &surface, sizeof(surface));
         std::memcpy(&lushBits, &lush, sizeof(lush));

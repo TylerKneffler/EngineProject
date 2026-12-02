@@ -66,17 +66,18 @@ TEXTURE_COOK = [ROOT / "build" / tree / "TextureCook.exe"
 WALL_SIZE, FACADE_COLOR_SIZE = 1024, 2048
 
 
-def ensure_set(name):
-    """The set's maps on disk (downloaded and unpacked when missing)."""
-    folder = TEXTURES / name
-    if not (folder / f"{name}_Color.jpg").exists():
+def ensure_set(name, textures=None, maps=MAPS):
+    """The set's maps on disk (downloaded and unpacked when missing), under
+    `textures` (default: the buildings' texture folder)."""
+    folder = (textures or TEXTURES) / name
+    if not all((folder / f"{name}_{kind}.jpg").exists() for kind in maps if kind != "Metalness"):
         url = f"https://ambientcg.com/get?file={name}_2K-JPG.zip"
         request = urllib.request.Request(url, headers={"User-Agent": "engine-asset-tool/1.0"})
         data = urllib.request.urlopen(request, timeout=120).read()
         folder.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             for entry in archive.namelist():
-                for kind in MAPS:
+                for kind in maps:
                     if entry.endswith(f"_{kind}.jpg"):
                         (folder / f"{name}_{kind}.jpg").write_bytes(archive.read(entry))
     # Facade glass stays dielectric (metallic 0): reflections are dropped by

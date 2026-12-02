@@ -194,6 +194,10 @@ def write_archives():
     plaza = (gx > 150) & (gz > 180)
     # Kit row's sidewalks and lots: concrete (the road paints over it).
     plaza |= (gx > 393) & (gx < 637) & (gz > -394) & (gz < -340)
+    # The City excerpt: Times Square's blocks are paved (sidewalks and plazas
+    # in the city's paint; the roads paint over it).
+    city_w, city_d = CITY_BOX[2] - CITY_BOX[0], CITY_BOX[3] - CITY_BOX[1]
+    plaza |= (gx > CITY_AT[0]) & (gx < CITY_AT[0] + city_w) & (gz > CITY_AT[1]) & (gz < CITY_AT[1] + city_d)
     planes[GRASS][plaza] = 0.0
     planes[CONCRETE][plaza] = 1.0
     quantized = np.clip(np.rint(planes * 255.0), 0, 255).astype(np.uint8)

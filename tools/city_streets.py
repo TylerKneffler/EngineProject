@@ -48,7 +48,8 @@ import city_parks
 import woodland_assets as wa
 
 ROOT = Path(__file__).resolve().parents[1]
-CITY = ROOT / "Engine" / "Core" / "Assets" / "City" / "Manhattan"
+ASSETS = ROOT / "Engine" / "Core" / "Assets"
+CITY = ASSETS / "City" / "Manhattan"
 MATERIALS = CITY / "Materials"
 SCENE = ROOT / "Engine" / "Core" / "Assets" / "Scenes" / "City" / "manhattan_blockout.scene"
 CACHE = city_ground.CACHE / "streets"
@@ -77,6 +78,11 @@ PAINT_LAYERS = [
     "Assets/Materials/Terrain/PBR/forest_soil.material",
 ]
 PATH_LAYERS = {"asphalt": ASPHALT, "concrete": CONCRETE, "soil": SOIL}
+# Sidewalk paving (the concrete layer, write_materials): NYC sidewalks are 5 ft
+# (1.52 m) concrete flags; the set shows five across, so one repeat is 7.6 m.
+PAVING_SET = "PavingStones112"
+PAVING_REPEAT = 7.6
+PAVING_LAYER_REPEAT = 2.0   # the city's TerrainManager.layerRepeatMetres: what terrainUvScale divides
 SUPERSAMPLE = 2                 # coverage samples per vertex spacing and axis
 
 # Weeds (part 7, the lushness plane; weeds()): colours at full lushness, and where.
@@ -264,15 +270,30 @@ def paint(roadbed, parks, osm, heights):
 
 
 def write_materials():
-    """Untextured concrete and asphalt (a measured mean colour each). Their
-    lush tint is the weeds (part 7): where the lushness plane is painted,
-    asphalt turns toward WEED_COLOR and concrete toward MOSS_COLOR (tints over
-    1 lighten the dark asphalt; Material::lushTint takes up to 4)."""
-    for name, color, roughness, lush in (("concrete", [0.34, 0.33, 0.31], 0.9, MOSS_COLOR),
-                                         ("asphalt", [0.075, 0.075, 0.08], 0.85, WEED_COLOR)):
-        tint = [round(min(t / c, 4.0), 3) for t, c in zip(lush, color)]
-        wa.write_material(MATERIALS / f"terrain_{name}.material", baseColor=color, terrainMacroColor=color,
-                          metallic=0, roughness=roughness, lushTint=tint, lushStrength=1.0)
+    """The paved layers. Concrete is the sidewalks' (and plazas') paving: square
+    concrete flags (PAVING_SET, ambientCG CC0), PAVING_REPEAT metres a repeat,
+    tiled regularly on the city frame's axes (Material::terrainRegularTiling:
+    the frame runs along the street grid, so the joints run with the streets).
+    Asphalt stays untextured (a measured mean colour). Their lush tint is the
+    weeds (part 7): where the lushness plane is painted, asphalt turns toward
+    WEED_COLOR and concrete toward MOSS_COLOR (tints over 1 lighten the dark
+    asphalt; Material::lushTint takes up to 4)."""
+    import building_materials
+    folder = building_materials.ensure_set(PAVING_SET, ASSETS / "Textures" / "Terrain" / "PBR",
+                                           ("Color", "NormalGL", "AmbientOcclusion", "Displacement"))
+    prefix = f"Assets/Textures/Terrain/PBR/{PAVING_SET}/{PAVING_SET}"
+    mean = [round(float(c), 4) for c in building_materials.mean_linear_color(folder / f"{PAVING_SET}_Color.jpg")]
+    tint = [round(min(t / c, 4.0), 3) for t, c in zip(MOSS_COLOR, mean)]
+    wa.write_material(MATERIALS / "terrain_concrete.material", baseColor=[1.0, 1.0, 1.0], terrainMacroColor=mean,
+                      metallic=0, roughness=0.9, lushTint=tint, lushStrength=1.0,
+                      baseColorTexture=f"{prefix}_Color.jpg", normalTexture=f"{prefix}_NormalGL.jpg",
+                      occlusionTexture=f"{prefix}_AmbientOcclusion.jpg", heightTexture=f"{prefix}_Displacement.jpg",
+                      terrainHeightBlendStrength=0.3, heightScale=0.004,
+                      terrainUvScale=round(PAVING_LAYER_REPEAT / PAVING_REPEAT, 4), terrainRegularTiling=True)
+    color, lush = [0.075, 0.075, 0.08], WEED_COLOR
+    tint = [round(min(t / c, 4.0), 3) for t, c in zip(lush, color)]
+    wa.write_material(MATERIALS / "terrain_asphalt.material", baseColor=color, terrainMacroColor=color,
+                      metallic=0, roughness=0.85, lushTint=tint, lushStrength=1.0)
 
 
 def weeds(planes, curbs):

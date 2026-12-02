@@ -390,7 +390,18 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       Not yet: in the city (`manhattan_blockout`, on the target machine); with distant terrain off (the
       cells' own chunks are not stitched); a leaf at the edge of the loaded cells beside a coarser,
       unstitched tile may leave a T-junction along their seam; leaf build cost not measured.
-    - [ ] Sidewalk strips (curb to building) are unpaved terrain (green-grey): a paved sidewalk layer.
+    - [x] **Sidewalks paved (2026-12-02):** the concrete paint layer (sidewalks, plazas, paved lots in the
+      city's paint) was a flat 0.34 grey with a mossy lush tint, which read as green-grey ground. It is now
+      square concrete flags: `terrain_concrete.material` on ambientCG PavingStones112 (CC0;
+      `Textures/Terrain/PBR/PavingStones112`, 2K: colour, normal, AO, displacement for the height blend),
+      7.6 m a repeat (five 5 ft NYC flags), written by `city_streets.write_materials()`. New terrain layer
+      setting `Material::terrainRegularTiling` (bit 27 of the layer's packed tint word): the layer skips the
+      hex tiling, the per-position offset and the turned second sample that hide other layers' repeats, so
+      the joints run straight on the world's axes, which in the city frame are the street grid's. Road test:
+      the City excerpt's blocks are paved (as in the city's paint). Checked: City street (flags along the
+      curb) and City aerial (a regular grid along the streets). Not yet seen in the city itself; the joints
+      do not line up with curb lines or building faces (the grid starts at the world origin); weeds (the
+      lushness plane) still tint the flags mossy near parks and curbs.
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
     - [ ] Stepped shadow cascades still re-snap their texel grid every 1/8 of their range (finer since the
