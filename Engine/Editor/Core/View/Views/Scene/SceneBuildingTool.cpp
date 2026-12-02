@@ -1,5 +1,7 @@
 #include "SceneBuildingTool.h"
 
+#include "ScenePlacementAndPicking.h"
+
 #include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Object.h"
@@ -92,29 +94,46 @@ void SceneBuildingTool::SetEnabled(bool enabled)
     m_hasSelection = false;
 }
 
-bool SceneBuildingTool::Apply(BuildingAssembly& building, const std::string* module)
+std::vector<SceneBuildingTool::Key> SceneBuildingTool::SelectedBays(const BuildingAssembly& building) const
 {
-    // The bays in scope, from the building without overrides (removed bays included).
+    std::vector<Key> keys;
+    const auto kit = building.Kit();
+    if (!kit || !m_hasSelection) return keys;
     auto spec = building.Spec();
     spec.overrides.clear();
-    const auto kit = building.Kit();
-    if (!kit || !m_hasSelection) return false;
-    const auto base = Engine::Components::AssembleBuilding(*kit, spec);
-    bool changed = false;
-    for (const auto& placement : base)
+    spec.bayOverlays.clear();
+    for (const auto& placement : Engine::Components::AssembleBuilding(*kit, spec))
     {
         if (placement.overlay || placement.face < 0 || placement.face != m_selected.face) continue;
         const bool inScope = m_scope == Scope::Face ||
             (m_scope == Scope::Column && placement.column == m_selected.column) ||
             (m_scope == Scope::Floor && placement.floor == m_selected.floor) ||
             (placement.column == m_selected.column && placement.floor == m_selected.floor);
-        if (!inScope) continue;
+        if (inScope) keys.push_back({placement.face, placement.column, placement.floor});
+    }
+    return keys;
+}
+
+bool SceneBuildingTool::Apply(BuildingAssembly& building, const std::string* module)
+{
+    const auto kit = building.Kit();
+    if (!kit) return false;
+    auto spec = building.Spec();
+    spec.overrides.clear();
+    spec.bayOverlays.clear();
+    const auto base = Engine::Components::AssembleBuilding(*kit, spec);
+    bool changed = false;
+    for (const auto& key : SelectedBays(building))
+    {
+        const auto kitModule = std::find_if(base.begin(), base.end(), [&](const BuildingModulePlacement& entry) {
+            return !entry.overlay && entry.face == key.face && entry.column == key.column && entry.floor == key.floor;
+        });
         // The kit's own module (or none given): the override goes.
-        if (!module || *module == placement.mesh)
-            changed |= building.ClearBayOverride(placement.face, placement.column, placement.floor);
+        if (!module || (kitModule != base.end() && *module == kitModule->mesh))
+            changed |= building.ClearBayOverride(key.face, key.column, key.floor);
         else
         {
-            building.SetBayOverride(placement.face, placement.column, placement.floor, *module);
+            building.SetBayOverride(key.face, key.column, key.floor, *module);
             changed = true;
         }
     }
@@ -167,8 +186,8 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
         return result;
     }
     ui.DrawViewportText({14.f, input.available.y - 58.f},
-        "Building: click a bay to select it (Shift: its column, Ctrl: its floor), choose its module on the right, "
-        "Delete removes, B or Esc ends", {.55f, .8f, 1.f, 1.f});
+        "Building: click a bay to select it (Shift: its column, Ctrl: its floor), choose its module or overlays on "
+        "the right, drag the entrance along the ground floor, Delete removes, B or Esc ends", {.55f, .8f, 1.f, 1.f});
 
     const auto kit = building->Kit();
     auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
@@ -275,6 +294,22 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
                         paletteChanged = true;
                     }
                 }
+                // Overlays: on when every bay of the selection has it.
+                if (!kit->overlayChoices.empty())
+                {
+                    ImGui::Separator();
+                    ImGui::TextUnformatted("Overlays");
+                    const auto keys = SelectedBays(*building);
+                    for (const auto& [name, choice] : kit->overlayChoices)
+                    {
+                        bool on = !keys.empty() && std::all_of(keys.begin(), keys.end(), [&](const Key& key) {
+                            return building->HasBayOverlay(key.face, key.column, key.floor, name);
+                        });
+                        if (ImGui::Checkbox((name + "##overlay").c_str(), &on))
+                            for (const auto& key : keys)
+                                paletteChanged |= building->SetBayOverlay(key.face, key.column, key.floor, name, on);
+                    }
+                }
                 ImGui::Separator();
                 // The kit's modules, the bay's own role first.
                 std::vector<std::pair<std::string, std::string>> entries;   // label, mesh
@@ -309,7 +344,11 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
         input.screenMin.y + input.mousePosInViewport.y);
     const bool navigating = input.rightDown || input.middleDown || io.KeyAlt;
     int hovered = -1;
-    if (input.hovered && !overUi && !navigating)
+    // Something else in front of the building (another building, the ground) hides its bays there.
+    Engine::Core::Object* front = input.hovered && !overUi && !navigating
+        ? ScenePlacementAndPicking::PickObjectHoverAsync(scene, input.mousePosInViewport, input.available) : nullptr;
+    const bool hidden = front && TargetBuilding(front) != building;
+    if (input.hovered && !overUi && !navigating && (!hidden || m_draggingEntrance))
     {
         double nearest = std::numeric_limits<double>::infinity();
         for (size_t i = 0; i < quads.size(); ++i)
@@ -358,6 +397,7 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
     draw->PopClipRect();
 
     // Clicks: select the hovered bay (its column with Shift, its floor with Ctrl); empty space clears.
+    // A click on the entrance starts dragging it along the ground floor.
     if (input.rawLeftClicked && !navigating && !overUi && input.hovered)
     {
         if (hovered >= 0)
@@ -366,12 +406,41 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
             m_selected = {quad.face, quad.column, quad.floor};
             m_hasSelection = true;
             m_scope = io.KeyShift ? Scope::Column : (io.KeyCtrl ? Scope::Floor : Scope::Bay);
+            m_draggingEntrance = allowEdit && quad.role == "ground.entrance" && !io.KeyShift && !io.KeyCtrl;
+            m_entranceMoved = false;
         }
         else m_hasSelection = false;
     }
+    if (m_draggingEntrance && input.leftDown && !navigating)
+    {
+        if (hovered >= 0)
+        {
+            const auto& quad = quads[size_t(hovered)];
+            // Along the same face's ground floor (the front: the only face with an entrance).
+            if (quad.floor == 0 && quad.face == m_selected.face && quad.column != m_selected.column &&
+                quad.role.rfind("ground.", 0) == 0)
+            {
+                building->SetEntranceColumn(quad.column);
+                m_selected.column = quad.column;
+                m_entranceMoved = true;
+            }
+        }
+        result.editActive = m_entranceMoved;   // one undo step for the whole drag
+    }
+    else if (m_draggingEntrance)
+    {
+        // Dropped: a module override left on the entrance's new bay would hide the door.
+        m_draggingEntrance = false;
+        if (m_entranceMoved)
+        {
+            building->ClearBayOverride(m_selected.face, m_selected.column, 0);
+            result.editActive = true;
+        }
+        m_entranceMoved = false;
+    }
     // The tool owns the left button inside the viewport while it is on.
     result.consumedClick = overUi || (input.hovered && (input.leftDown || input.rawLeftClicked || input.leftClicked));
-    result.editActive = paletteChanged;
+    result.editActive = result.editActive || paletteChanged;
     return result;
 }
 }

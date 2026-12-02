@@ -16,6 +16,17 @@ namespace Engine::Components
 struct BuildingKitDefinition
 {
     struct Option { std::string name, asset; };
+    // What can be laid over a bay (BuildingAssemblySpec::bayOverlays): the mesh, the
+    // size it is authored at (the bay's width and height scale it; 0 keeps that axis),
+    // whether it hangs from the bay's top or stands on its bottom, and an offset
+    // (x as a share of the bay's width, y in metres).
+    struct OverlayChoice
+    {
+        std::string mesh;
+        glm::vec2 size{0.f};
+        bool fromTop = false;
+        glm::vec2 offset{0.f};
+    };
 
     std::string path;            // the kit.json it was read from
     std::string name;
@@ -29,6 +40,7 @@ struct BuildingKitDefinition
     std::map<std::string, std::vector<Option>> options;        // role -> its options (base first)
     std::map<std::string, std::string> slotNames;              // role -> "Windows", ...
     std::map<std::string, std::string> props;                  // name -> mesh
+    std::map<std::string, OverlayChoice> overlayChoices;       // "Awning", "Fire escape", ...
     std::map<std::string, std::vector<std::string>> lods;      // mesh -> LOD 1, 2 ("" hidden)
     std::vector<float> lodDistances;
     std::map<std::string, std::string> glassParts;             // mesh -> its glass mesh
@@ -71,6 +83,14 @@ struct BuildingAssemblySpec
         std::string module;
     };
     std::vector<BayOverride> overrides;
+
+    // Something laid over a bay (an overlay choice of the kit, by name).
+    struct BayOverlay
+    {
+        int face = 0, column = 0, floor = 0;
+        std::string name;
+    };
+    std::vector<BayOverlay> bayOverlays;
 };
 
 // Faces of a building. A setback tower's upper block numbers its faces 4-7

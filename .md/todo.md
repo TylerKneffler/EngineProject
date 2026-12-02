@@ -392,9 +392,18 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     Delete removes the selected bays (not the building). Each change is one undo step. Clicking an assembled
     building's draw objects selects the building. Bays carry their extent (`BuildingModulePlacement::size`).
     Tests: BuildingAssemblyTests (bay extents, entrance column). Editor builds; not yet tried by hand.
-  - [ ] Building tool follow-ups: overlays placed on bays (fire escape, awning, sign), dragging the entrance,
-    bay outlines on a setback tower's podium roof edge only (the outlines ignore what hides them: bays behind
-    a nearer building still show and pick when nothing nearer of this building is under the mouse).
+  - [x] **Building tool: overlays, entrance drag, hidden bays (2026-12-02):** bay overlays
+    (`BuildingAssembly::bayOverlays`: face, column, floor, name) from each kit's `overlayChoices` in kit.json
+    (fire escape where the kit has one; awning, sign board, scaffolding on masonry kits; wall lamp on all),
+    fitted to the bay (authored size scaled to the bay, hung from its top or standing on its bottom, offset);
+    they stay when the bay's module is removed. Palette "Overlays" checkboxes for the selection's scope;
+    the inspector lists them. New props `Props/Street/awning.mesh`, `sign_board.mesh`. Dragging the entrance
+    bay along the ground floor moves `entranceColumn` (one undo step; the drop clears an override on the new
+    bay). Bays are not hovered where another object is in front (async hover pick). Road test: awnings and a
+    sign board on the Assembled row's second tenement. Tests: BuildingAssemblyTests (overlay fit, kept on a
+    removed bay, round trip). Editor builds; not yet tried by hand.
+  - [ ] Building tool follow-ups: outlines are still drawn on hidden bays (only hover and click respect
+    what is in front); a kit's own overlay rule (the generated fire escapes) cannot be switched off per bay.
   - [ ] Next: the other seven kits, colour variants per area
     palette, a lean static vertex (wall textures are in: CC0 sets in world space, 2026-12-02), corner and
     party-wall detection on real footprints, and assembling the records' buildings (stage 4) in the excerpt

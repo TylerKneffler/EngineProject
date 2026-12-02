@@ -190,6 +190,38 @@ void TestTenement()
     }
     spec.entranceColumn = -1;
 
+    // Bay overlays: the kit's choices fitted to their bay.
+    Require(kit->overlayChoices.count("Awning") && kit->overlayChoices.count("Fire escape"));
+    spec.bayOverlays = {{FaceFront, 1, 0, "Awning"}, {FaceRight, 0, 0, "Wall lamp"}, {FaceFront, 3, 1, "Fire escape"},
+        {FaceFront, 0, 0, "No such overlay"}, {FaceFront, 40, 0, "Awning"}};
+    {
+        const auto laid = AssembleBuilding(*kit, spec);
+        Require(Count(laid, "overlay.Awning") == 1 && Count(laid, "overlay.Wall lamp") == 1 &&
+            Count(laid, "overlay.Fire escape") == 1);
+        for (const auto& placement : laid)
+        {
+            if (placement.role == "overlay.Awning")
+            {
+                // Hangs from the ground floor's top, 0.2 m down, stretched to the 1.9 m bay.
+                Require(placement.overlay && placement.column == 1 && placement.floor == 0);
+                Require(Near(placement.position, {1.9f, 3.6f - .2f, 0.f}) && Near(placement.scale.x, 1.9f));
+            }
+            if (placement.role == "overlay.Wall lamp")
+            {
+                // The right side (yaw 90 degrees): half its 22 m width along it runs to -z.
+                Require(Near(placement.position.x, 7.6f) && Near(placement.position.z, -11.f) &&
+                    Near(placement.scale.x, 1.f));
+            }
+            if (placement.role == "overlay.Fire escape")
+                Require(Near(placement.position, {5.7f, 3.6f, 0.f}) && Near(placement.scale.x, 1.f));
+        }
+        // An overlay stays when an override removes its bay's module.
+        spec.overrides = {{FaceFront, 1, 0, ""}};
+        Require(Count(AssembleBuilding(*kit, spec), "overlay.Awning") == 1);
+        spec.overrides.clear();
+    }
+    spec.bayOverlays.clear();
+
     // Extras.
     spec.extra = "Scaffolding";
     Require(Count(AssembleBuilding(*kit, spec), "prop.scaffold_bay") == 4 * 5);
@@ -257,6 +289,11 @@ void TestComponentRoundTrip()
     building->seed = 7;
     building->extra = "Wall lamps";
     building->SetEntranceColumn(0);
+    Require(building->SetBayOverlay(FaceFront, 0, 0, "Awning", true));
+    Require(!building->SetBayOverlay(FaceFront, 0, 0, "Awning", true));
+    Require(building->SetBayOverlay(FaceFront, 1, 0, "Wall lamp", true));
+    Require(building->SetBayOverlay(FaceFront, 1, 0, "Wall lamp", false));
+    Require(building->HasBayOverlay(FaceFront, 0, 0, "Awning") && building->bayOverlays.size() == 1);
     building->choices["crown.cornice"] = 1;
     building->SetBayOverride(FaceFront, 1, 2, "");
     building->SetBayOverride(FaceFront, 0, 1, "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh");
@@ -276,6 +313,7 @@ void TestComponentRoundTrip()
     Require(Near(copy->width, 6.3f) && Near(copy->depth, 15.f) && copy->floors == 4 && copy->seed == 7);
     Require(copy->extra == "Wall lamps");
     Require(copy->entranceColumn == 0);
+    Require(copy->bayOverlays.size() == 1 && copy->HasBayOverlay(FaceFront, 0, 0, "Awning"));
     Require(copy->choices == building->choices);
     Require(copy->overrides.size() == 1 && copy->overrides[0].face == FaceFront &&
         copy->overrides[0].column == 1 && copy->overrides[0].floor == 2 &&
@@ -287,8 +325,9 @@ void TestComponentRoundTrip()
     building->choices.clear();
     building->overrides.clear();
     building->extra.clear();
+    building->bayOverlays.clear();
     const auto json = building->Serialize();
-    Require(!json.Has("choices") && !json.Has("overrides") && !json.Has("extra"));
+    Require(!json.Has("choices") && !json.Has("overrides") && !json.Has("extra") && !json.Has("bayOverlays"));
 }
 }
 

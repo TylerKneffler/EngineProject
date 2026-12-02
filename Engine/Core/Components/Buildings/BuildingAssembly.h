@@ -41,6 +41,7 @@ public:
     // Option per role (-1 or missing: by seed).
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;
+    std::vector<BuildingAssemblySpec::BayOverlay> bayOverlays;
 
     BuildingAssemblySpec Spec() const;
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
@@ -49,6 +50,9 @@ public:
     // A bay's override (adds or replaces it); an empty module removes the bay.
     void SetBayOverride(int face, int column, int floor, const std::string& module);
     bool ClearBayOverride(int face, int column, int floor);
+    // Lays an overlay choice of the kit over a bay, or takes it off.
+    bool SetBayOverlay(int face, int column, int floor, const std::string& name, bool on);
+    bool HasBayOverlay(int face, int column, int floor, const std::string& name) const;
     // The front's entrance bay (-1: the kit's rule).
     void SetEntranceColumn(int column);
 

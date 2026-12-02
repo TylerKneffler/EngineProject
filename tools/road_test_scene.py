@@ -120,7 +120,9 @@ KIT_ROW_TOWERS = [
 # Kit folder, x of the west end, frontage, depth, floors, seed, settings.
 ASSEMBLED_ROW = [
     ("BrickTenement", 472.0, 7.6, 22.0, 5, 11, {"extra": "Scaffolding", "choices": {"floor.window": 1}}),
-    ("BrickTenement", 479.6, 9.5, 22.0, 6, 12, {"groundRole": "ground.window"}),
+    # Bay overlays: a sign board and awnings over the shopfronts.
+    ("BrickTenement", 479.6, 9.5, 22.0, 6, 12, {"bayOverlays": [(0, 0, 0, "Sign board"), (0, 1, 0, "Awning"),
+                                                               (0, 3, 0, "Awning"), (0, 4, 0, "Awning")]}),
     ("Brownstone", 489.1, 6.3, 15.0, 4, 13, {}),
     ("Brownstone", 495.4, 6.3, 15.0, 5, 14, {"choices": {"crown.cornice": 1}, "extra": "Wall lamps"}),
     # A loft with two bricked-up windows (bay overrides).
@@ -399,6 +401,10 @@ def assembled_row_items():
             choices = ET.SubElement(component, "BuildingAssembly.choices")
             for role, option in extra["choices"].items():
                 ET.SubElement(choices, "item", role=role, option=str(option))
+        if extra.get("bayOverlays"):
+            laid = ET.SubElement(component, "BuildingAssembly.bayOverlays")
+            for face, column, floor, overlay in extra["bayOverlays"]:
+                ET.SubElement(laid, "item", face=str(face), column=str(column), floor=str(floor), name=overlay)
         if extra.get("overrides"):
             overrides = ET.SubElement(component, "BuildingAssembly.overrides")
             for face, column, floor, module in extra["overrides"]:

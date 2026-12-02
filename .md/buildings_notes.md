@@ -183,9 +183,10 @@ module placements), the reference for the engine-side one.
    bays are outlined on the facades; click one (Shift: its column, Ctrl: its floor) and pick its module from
    the kit palette at the right, Remove or reset it, or put the entrance there; Delete removes the selected
    bays. Changes are bay overrides and the entrance column on the component (undo, save, reload).
+   Overlays (each kit's `overlayChoices`: fire escape, awning, sign board, scaffolding, wall lamp) are laid on
+   the selected bays from the palette; the entrance can be dragged along the ground floor.
 6. **By hand (tooling to build):**
-   - Building tool, rest: draw or pick a footprint, set floors in the view; drag the entrance; place overlays
-     (fire escape, awning, sign) on bays.
+   - Building tool, rest: draw or pick a footprint, set floors in the view.
    - Kit authoring: a kit browser (pieces by role with thumbnails), and snapping hand-placed pieces to a
      building's bay grid (stage 9).
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
