@@ -166,6 +166,9 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
         Mix(hash, &trail.layer, sizeof(trail.layer));
         Mix(hash, &trail.crossableLayers, sizeof(trail.crossableLayers));
         Mix(hash, &trail.farColor, sizeof(trail.farColor));
+        Mix(hash, &trail.sidewalkLeft, sizeof(trail.sidewalkLeft));
+        Mix(hash, &trail.sidewalkRight, sizeof(trail.sidewalkRight));
+        Mix(hash, &trail.sidewalkLayer, sizeof(trail.sidewalkLayer));
         if (!trail.points.empty())
             Mix(hash, trail.points.data(), trail.points.size() * sizeof(glm::vec2));
         if (const auto* road = trail.road.get())
@@ -263,11 +266,18 @@ void TerrainTrailNetwork::BuildBins()
         hi = glm::max(segment.a, segment.b);
         if (segment.fill) { lo = glm::min(lo, segment.c); hi = glm::max(hi, segment.c); }
     };
+    // A segment's reach: its soft edge, or its sidewalks past the core.
+    const auto reachOf = [&](const Segment& segment) {
+        const auto& trail = m_trails[segment.trail];
+        const float sidewalk = trail.sidewalkLayer >= 0 && !segment.fill
+            ? segment.core + std::max(trail.sidewalkLeft, trail.sidewalkRight) : 0.f;
+        return std::max(segment.edge, sidewalk) + BinMargin;
+    };
     for (const auto& segment : m_segments)
     {
         glm::vec2 lo, hi;
         bounds(segment, lo, hi);
-        const float reach = segment.edge + BinMargin;
+        const float reach = reachOf(segment);
         low = glm::min(low, lo - reach);
         high = glm::max(high, hi + reach);
     }
@@ -283,7 +293,7 @@ void TerrainTrailNetwork::BuildBins()
     const size_t binCount = static_cast<size_t>(network->m_binsX) * network->m_binsZ;
     const auto visit = [&](const Segment& segment, auto&& add)
     {
-        const float reach = segment.edge + BinMargin;
+        const float reach = reachOf(segment);
         glm::vec2 lo, hi;
         bounds(segment, lo, hi);
         const glm::vec2 a = (lo - reach - low) / binSize;
@@ -536,6 +546,8 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
     const glm::vec2 p(x, z);
     int bestSegment = -1;
     float bestMetres = std::numeric_limits<float>::infinity();
+    // Sidewalks end where any roadbed (a core or a junction fill) begins.
+    float bed = 0.f;
     for (uint32_t entry = m_binStart[bin]; entry < m_binStart[bin + 1]; ++entry)
     {
         const auto& segment = m_segments[m_binList[entry]];
@@ -545,6 +557,21 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
         const float metres = segment.fill ? 1.e3f + std::max(FillDistance(p, segment), 0.f)
                                           : SegmentDistance(p, segment.a, segment.b);
         if (!segment.fill) result.metres = std::min(result.metres, metres);
+        if (segment.fill) bed = std::max(bed, metres <= 1.e3f ? 1.f : 0.f);
+        else
+        {
+            bed = std::max(bed, metres <= segment.core ? 1.f : 0.f);
+            if (trail.sidewalkLayer >= 0)
+            {
+                const float width = Across(p, segment.a, segment.b) >= 0.f ? trail.sidewalkRight : trail.sidewalkLeft;
+                if (width > 0.f && metres > segment.core && metres <= segment.core + width &&
+                    result.sidewalk < 1.f)
+                {
+                    result.sidewalk = 1.f;
+                    result.sidewalkLayer = trail.sidewalkLayer;
+                }
+            }
+        }
         const float track = 1.f - SmoothStep(segment.core, segment.edge, segment.fill ? metres - 1.e3f : metres);
         const float share = track * std::clamp(trail.strength, 0.f, 1.f);
         // Ties (inside the cores of neighbouring segments) go to the nearest
@@ -559,6 +586,8 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
             bestSegment = static_cast<int>(m_binList[entry]);
         }
     }
+    if (bed > 0.f) result.sidewalk = 0.f;
+    if (result.sidewalk <= 0.f) result.sidewalkLayer = -1;
     if (bestSegment >= 0 && !m_segments[bestSegment].fill)
         if (const auto* road = m_trails[result.trail].road.get())
         {
@@ -664,12 +693,18 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
         out[0] = segment.a.x; out[1] = segment.a.y; out[2] = segment.b.x; out[3] = segment.b.y;
         const int layer = std::clamp(trail.layer, 0, 5);
         out[4] = segment.core; out[5] = segment.edge; out[6] = std::clamp(trail.strength, 0.f, 1.f);
-        out[7] = static_cast<float>(layer * 64 + static_cast<int>(trail.crossableLayers & 63u));
+        // w: crossable layers (6 bits), the layer (6 bits), the sidewalk layer + 1.
+        const int sidewalkLayer = trail.sidewalkLayer >= 0 ? std::clamp(trail.sidewalkLayer, 0, 5) + 1 : 0;
+        out[7] = static_cast<float>(sidewalkLayer * 4096 + layer * 64 + static_cast<int>(trail.crossableLayers & 63u));
         glm::vec3 farColor = trail.farColor;
         if (farColor.x < 0.f || farColor.y < 0.f || farColor.z < 0.f)
             farColor = layerFarColors && static_cast<size_t>(layer) < layerColorCount
                 ? layerFarColors[layer] : glm::vec3(.4f);
-        out[8] = farColor.x; out[9] = farColor.y; out[10] = farColor.z; out[11] = 0.f;
+        // w: sidewalk widths, centimetres (left * 4096 + right, each up to 40.95 m).
+        const auto centimetres = [](float metres) { return std::clamp(int(std::lround(metres * 100.f)), 0, 4095); };
+        out[8] = farColor.x; out[9] = farColor.y; out[10] = farColor.z;
+        out[11] = sidewalkLayer ? static_cast<float>(centimetres(trail.sidewalkLeft) * 4096 +
+            centimetres(trail.sidewalkRight)) : 0.f;
         out[12] = segment.arcStart;
         out[13] = static_cast<float>(recordTexel[segment.trail]);
         out[14] = segment.stations[0] >= 0 ? static_cast<float>(stationTexel + segment.stations[0]) : 0.f;
