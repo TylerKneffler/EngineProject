@@ -187,7 +187,11 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
     if (!shadowOnly && !preview && !wireframe && !sprite && mesh &&
         !terrain && !terrainCell && !mesh->HasMorphTargets() &&
         !mesh->HasSurfaceOffsets() && !skinJointCount &&
-        IsFastFoliageSurface(material))
+        (IsFastFoliageSurface(material) ||
+            // Shared prefab parts (terrain layers) draw only batched, with the
+            // draw's pipeline: resolve their surface shader here (fake
+            // interiors on streamed kit buildings).
+            (material && !material->shader.empty() && mesh->UsesInstanceBlocks())))
     {
         auto [entry, inserted] = foliagePipelines.try_emplace(
             std::make_pair(pipeline, material->shader));
