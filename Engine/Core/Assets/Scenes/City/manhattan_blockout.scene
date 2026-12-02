@@ -2568,7 +2568,7 @@
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers" />
     </item>
-    <item name="Streets" enabled="true">
+    <item name="Streets" enabled="true" static="true">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -203807,7 +203807,7 @@
         </item>
       </children>
     </item>
-    <item name="Park paths" enabled="true">
+    <item name="Park paths" enabled="true" static="true">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>

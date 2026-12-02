@@ -79,7 +79,18 @@ void TerrainTrail::OnAfterDeserialize(Engine::Graphics::IGraphicsProvider*)
     Publish();
 }
 
-void TerrainTrail::Start() { Publish(); }
+void TerrainTrail::Start()
+{
+    Publish();
+    if (!RequiresUpdate())
+        if (auto* scene = Owner ? Owner->GetScene() : nullptr)
+            scene->RequestUpdateRegistryRefresh(Owner);
+}
+
+bool TerrainTrail::RequiresUpdate() const
+{
+    return !(m_publishedSignature && Owner && Owner->IsStaticInHierarchy());
+}
 
 void TerrainTrail::Update()
 {

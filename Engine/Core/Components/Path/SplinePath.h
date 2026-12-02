@@ -16,6 +16,8 @@ class SplinePath final : public Engine::Core::Component
 public:
     enum class Interpolation : int { Linear = 0, CatmullRom = 1 };
     SplinePath();
+    // No per-frame work: its users (trails, path cameras) read it when they update.
+    bool RequiresUpdate() const override { return false; }
 
     PROPERTY(Inspector, EditAnywhere, Category = "Spline")
     int interpolation = static_cast<int>(Interpolation::CatmullRom);

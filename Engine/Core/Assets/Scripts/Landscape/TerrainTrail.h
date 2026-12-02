@@ -53,6 +53,10 @@ public:
 
     void Start() override;
     void Update() override;
+    // A static trail, once published, cannot move while playing: it leaves the
+    // update list (Start asks the scene to re-ask; 9,300 city streets and paths
+    // cost ~1.3 ms of update just returning).
+    bool RequiresUpdate() const override;
     void OnAfterDeserialize(Engine::Graphics::IGraphicsProvider* provider) override;
     void Enabled() override;
     void Disabled() override;
