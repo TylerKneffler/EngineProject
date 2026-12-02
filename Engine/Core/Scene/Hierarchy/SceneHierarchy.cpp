@@ -137,7 +137,8 @@ void Scene::FenceBackgroundWork()
 
 void Scene::RefreshUpdateRegistry()
 {
-    if(m_updateRegistryRevision==GetStructureRevision() && !m_updateRegistryFull) return;
+    if(m_updateRegistryRevision==GetStructureRevision() && !m_updateRegistryFull &&
+        m_updateRegistryDirty.empty()) return;
     const auto classify=[](Object* object) {
         bool updates=typeid(*object)!=typeid(Object),pose=false;
         for(auto* component:object->Components) if(component)

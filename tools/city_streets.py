@@ -403,7 +403,10 @@ def scene_items():
 
 
 def trail_group(name, trails, edge, depth):
-    group = ET.Element("item", name=name, enabled="true")
+    # Static: streets and paths never move in play, so their trails publish once
+    # instead of checking every spline every frame (9,300 of them cost ~9 ms of
+    # update). The editor still republishes a trail whose points are edited.
+    group = ET.Element("item", name=name, enabled="true", static="true")
     group.append(transform_xml((0, 0, 0)))
     ET.SubElement(group, "components")
     children = ET.SubElement(group, "children")
