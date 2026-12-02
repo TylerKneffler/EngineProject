@@ -5,6 +5,8 @@
 #include "Core/Scene/Scene.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 // Trails as scene data (TerrainTrails.h): publishers, the shaded and carved
@@ -35,6 +37,36 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::TrailState::Live()
             indexOf[key] = static_cast<int>(trails.size());
             trails.push_back(source);
         }
+        // ENGINE_TRAIL_DUMP=<file>: the trails as published (points, widths,
+        // road surfaces), for RoadSystemTests ROAD_TRAIL_DUMP to rebuild this
+        // exact network on the CPU (TerrainTrailNetwork::Evaluate) and compare
+        // it with the shader.
+        if (const char* dump = std::getenv("ENGINE_TRAIL_DUMP"))
+            if (FILE* file = std::fopen(dump, "w"))
+            {
+                std::fprintf(file, "radius %.9g\n", junctionRadius);
+                for (const auto& t : trails)
+                {
+                    std::fprintf(file, "T %.9g %.9g %.9g %.9g %d %u %.9g %.9g %d %zu", t.core, t.edge, t.strength, t.depth,
+                        t.layer, t.crossableLayers, t.sidewalkLeft, t.sidewalkRight, t.sidewalkLayer, t.points.size());
+                    for (const auto& p : t.points) std::fprintf(file, " %.9g %.9g", p.x, p.y);
+                    std::fprintf(file, " %zu", t.sidewalkSpans.size());
+                    for (const auto& s : t.sidewalkSpans) std::fprintf(file, " %.9g %.9g %.9g %.9g", s.from, s.to, s.left, s.right);
+                    if (const auto* r = t.road.get())
+                    {
+                        std::fprintf(file, " R %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d %zu",
+                            r->halfWidth0, r->halfWidth1, r->forward0.x, r->forward0.y, r->forward1.x, r->forward1.y,
+                            r->backward0.x, r->backward0.y, r->backward1.x, r->backward1.y, r->dash, r->gap,
+                            int(r->crosswalks), int(r->stopLines), r->crosswalkOffset, r->crosswalkDepth, r->barWidth,
+                            r->barSpacing, r->stopGap, r->stopWidth, r->wear, int(r->curbs), r->lines.size());
+                        for (const auto& l : r->lines)
+                            std::fprintf(file, " %.9g %.9g %.9g %d %d", l.offset0, l.offset1, l.width, int(l.dashed), int(l.yellow));
+                    }
+                    else std::fprintf(file, " N");
+                    std::fprintf(file, "\n");
+                }
+                std::fclose(file);
+            }
         live = TerrainTrailNetwork::Build(std::move(trails), junctionRadius);
         dirty = false;
     }
