@@ -2890,6 +2890,9 @@ struct TerrainProjection
     float2 sideZUv, sideZDx, sideZDy;
     float3 weights; // top, x-facing, z-facing
     float hexAmount;
+    // The per-position offset added to topUv (no hex tiling); regular
+    // layers take it back out.
+    float2 variation;
     // Past the hex-tiled range: share of a second, larger and rotated sample
     // of the top projection's albedo (SampleTerrainLayer).
     float dualScale;
@@ -3672,6 +3675,14 @@ void TerrainCoverShare(ObjectData objectData, float weights[6], float weightSum,
 // layer's roughness and normal scale as two halves, y its lush tint (RGB8,
 // bit 24 set, bits 25-26 a scale exponent: x1, x2 or x4 so dark layers can
 // turn lighter; Material::PackTerrainLushTint), z height blend, w uv scale.
+// Bit 27 of y: the layer tiles regularly (Material::terrainRegularTiling:
+// paving flags, tiles), on the world's axes, without the hex tiling, the
+// per-position offset and the turned second sample that hide other layers'
+// repeats, so its joints run straight.
+bool TerrainLayerRegular(ObjectData objectData, uint layer)
+{
+    return (asuint(objectData.terrainLayerParams[layer].y) & (1u << 27)) != 0u;
+}
 float TerrainLayerRoughness(ObjectData objectData, uint layer)
 {
     return f16tof32(asuint(objectData.terrainLayerParams[layer].x) & 0xffffu);
@@ -3947,7 +3958,8 @@ float4 ObjectSurfacePS(
                                 const float3 two = terrainAlbedoHeight.SampleGrad(materialSampler,
                                     float3(mul(turn, uv) * scale2 + float2(0.31, 0.67), (float)layer),
                                     mul(turn, uvDx) * scale2, mul(turn, uvDy) * scale2).rgb;
-                                textured += lerp(one, two, 0.5) * w;
+                                // Regular layers keep their straight joints (no turned sample).
+                                textured += (TerrainLayerRegular(objectData, layer) ? one : lerp(one, two, 0.5)) * w;
                             }
                         }
                         // The other layers' share at their means; the whole
@@ -4334,6 +4346,7 @@ float4 ObjectSurfacePS(
                 ? normalize(tangentAxis) : float3(1.0, 0.0, 0.0);
             projection.bitangent = cross(projection.normal, projection.tangent) * tangent.w;
             projection.topUv = terrainUv;
+            projection.variation = hexTiling ? float2(0.0, 0.0) : terrainVariation * 0.9;
             projection.topDx = terrainDx;
             projection.topDy = terrainDy;
             // Slope-gated biplanar mapping: faces steeper than ~37 degrees
@@ -4440,7 +4453,15 @@ float4 ObjectSurfacePS(
                     const float4 params = objectData.terrainLayerParams[layer];
                     const bool sampleNormal = materialDetail > 0.0 &&
                         ((masks.x | masks.y) & (1u << layer)) != 0u;
-                    samples[k] = SampleTerrainLayer(projection, layer,
+                    // Regular layers (paving): straight joints on the world's axes.
+                    TerrainProjection layerProjection = projection;
+                    [branch] if (TerrainLayerRegular(objectData, layer))
+                    {
+                        layerProjection.topUv -= projection.variation;
+                        layerProjection.hexAmount = 0.0;
+                        layerProjection.dualScale = 0.0;
+                    }
+                    samples[k] = SampleTerrainLayer(layerProjection, layer,
                         params.w > 0.0 ? params.w : 1.0, sampleNormal,
                         TerrainLayerNormalScale(objectData, layer) * materialDetail);
                 }
