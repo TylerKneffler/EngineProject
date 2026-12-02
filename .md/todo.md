@@ -346,6 +346,17 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     the assembler should make only the chosen one); colour variations (dropped with the options: per-part
     material slots or a tint property); a hidden child's enabled flag is also saved as an override of that
     child (redundant with the choice).
+  - [x] **City kit test (2026-12-01):** `tools/city_kit_test.py` writes `Scenes/City/manhattan_kits.scene` (not
+    committed; the city scene is untouched): the 753 buildings in 1 km around Times Square on the six kits by
+    style (574 kit buildings; institutional, industrial, special, irregular and small lots stay boxes), a
+    rectangle fitted to each footprint with its front on the nearest street (`.local/city/streets.json`),
+    tallest first with overlaps trimmed or dropped, windowed sides on corner lots and plazas. Every module is
+    a placement in a "Kit buildings" layer of `world_kits.objects` (or `--whole-prefabs`: a prefab per
+    building). It found: the quadratic trail rebuild that hung the city at Play, kit glass invisible in
+    terrain layers (custom shader vs shared parts) and whole-building prefabs never finishing; all fixed
+    (shared geometry per mesh file, parts grouped per draw). Times Square: 24.7 ms with kits, ready in ~40 s.
+    Left: whole-building prefabs hold ~15 GB (module placements 3.3 GB): prototypes keep an object per module;
+    styles without a kit borrow the tenement or loft.
   - [ ] Next: the engine-side assembler (`BuildingAssembly` component: kit, footprint, floors, seed, per-bay
     overrides; drawn instanced, not an object per module) and the Scene View building tool (pick a bay, swap
     its module from the kit palette, move the entrance, overlays), per `.md/buildings_notes.md`; then the other
