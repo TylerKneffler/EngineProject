@@ -1,4 +1,6 @@
 #include "Scripts/Landscape/Road.h"
+#include "Core/Components/Terrain/RoadKit.h"
+#include "Core/Scene/Object.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/RoadProfile.h"
 #include "Core/Inspection/IInspectorUi.h"
@@ -135,6 +137,9 @@ void Road::MixSettings(uint64_t& hash) const
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
         gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer)};
     Mix(hash, fields, sizeof(fields));
+    // The road kit's sections change the sidewalks along it.
+    if (Owner)
+        if (const auto* kit = Owner->GetComponent<Engine::Components::RoadKit>()) kit->MixSections(hash);
 }
 
 void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
@@ -204,5 +209,12 @@ void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
         trail.sidewalkLeft = left;
         trail.sidewalkRight = right;
         trail.sidewalkLayer = left > 0.f || right > 0.f ? sidewalkLayer : -1;
+        // Stretches the road kit changes (no sidewalk along a highway, a wider one).
+        if (Owner)
+            if (const auto* kit = Owner->GetComponent<Engine::Components::RoadKit>())
+            {
+                trail.sidewalkSpans = kit->SidewalkSpans();
+                if (!trail.sidewalkSpans.empty()) trail.sidewalkLayer = sidewalkLayer;
+            }
     }
 }

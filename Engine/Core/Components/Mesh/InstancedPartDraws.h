@@ -1,0 +1,56 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Engine::Core { class Object; }
+namespace Engine::Graphics { class IGraphicsProvider; }
+
+namespace Engine::Components
+{
+class Mesh;
+
+// Instanced draws of a component's own placements of shared meshes (an
+// assembled building's modules, a road kit's signs and lights): each part is
+// one mesh file at one distance level (or every distance), on one material,
+// drawn at every transform given (the owner's frame). In a running scene the
+// draws are shared prefab parts (SharedPrefabParts, world space), so every
+// owner using a mesh draws it together; in the editor each owner keeps
+// runtime objects under it (picking, live edits). Mesh files are loaded once
+// per graphics provider and shared while drawn.
+class InstancedPartDraws
+{
+public:
+    struct Part
+    {
+        std::string mesh, material;
+        int band = -1;          // -1: every distance; else the level of a `bands`-level chain
+        int bands = 1;
+        glm::vec2 distances{0.f};
+        // The owner's frame. Parts with the same list and level count share
+        // placement records (the GPU picks a level per placement).
+        const std::vector<glm::mat4>* transforms = nullptr;
+    };
+
+    // Replaces the draws. `keyPrefix` names the owner kind in shared part keys
+    // and object names ("BuildingAssembly"). Throws on a mesh or material
+    // that cannot be loaded (the caller clears and reports).
+    void Build(Engine::Core::Object& owner, Engine::Graphics::IGraphicsProvider* provider,
+        const std::vector<Part>& parts, bool shared, const std::string& keyPrefix);
+    void Clear(Engine::Core::Object* owner);
+    // Runtime objects, or shared blocks in a running scene.
+    size_t Count() const { return m_objects.size() + m_sharedBlocks.size(); }
+    // Whether a runtime object of the last build is gone (the scene removed it).
+    bool Missing(const Engine::Core::Object& owner) const;
+
+    static std::shared_ptr<Mesh> LoadSharedMesh(Engine::Graphics::IGraphicsProvider* provider, const std::string& path);
+
+private:
+    std::vector<uint64_t> m_objects;
+    std::vector<std::shared_ptr<void>> m_sharedBlocks;
+};
+}

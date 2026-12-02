@@ -2,7 +2,7 @@
 
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
-#include "Core/Components/Mesh/MeshInstanceLayerData.h"
+#include "Core/Components/Mesh/InstancedPartDraws.h"
 #include "Core/Components/Terrain/SharedPrefabParts.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
@@ -39,23 +39,6 @@ std::string Text(const JsonValue& value, const char* key)
 {
     const auto& entry = value[key];
     return entry.IsString() ? entry.AsString() : std::string{};
-}
-
-// Module meshes shared by every building (and by a building's distance
-// levels): loaded once per graphics provider, kept while anything draws them.
-std::shared_ptr<Mesh> LoadModuleMesh(Engine::Graphics::IGraphicsProvider* provider, const std::string& path)
-{
-    static std::mutex mutex;
-    static std::map<std::pair<Engine::Graphics::IGraphicsProvider*, std::string>, std::weak_ptr<Mesh>> cache;
-    std::lock_guard lock(mutex);
-    auto& slot = cache[{provider, path}];
-    if (auto mesh = slot.lock()) return mesh;
-    auto mesh = std::make_shared<Mesh>();
-    mesh->LoadFromFile(path);
-    mesh->PrepareGraphicsResources(provider);
-    if (!mesh->IsReady()) throw std::runtime_error("module mesh is not graphics-ready: " + path);
-    slot = mesh;
-    return mesh;
 }
 
 // One instanced draw: a module mesh at a distance level (or its glass), on a material.
@@ -251,11 +234,7 @@ void BuildingAssembly::Rebuild()
 
 void BuildingAssembly::Clear()
 {
-    if (Owner && Owner->GetScene())
-        for (const uint64_t id : m_objects)
-            if (auto* object = Owner->GetScene()->FindObjectById(id)) Owner->GetScene()->RemoveObject(object);
-    m_objects.clear();
-    m_sharedBlocks.clear();   // detached on the next flush
+    m_draws.Clear(Owner);
     m_statistics = {};
 }
 
@@ -292,8 +271,7 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
     auto* scene = Owner->GetScene();
     const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
     const uint64_t signature = Signature(provider, shared);
-    const bool missing = std::any_of(m_objects.begin(), m_objects.end(),
-        [&](uint64_t id) { return scene->FindObjectById(id) == nullptr; });
+    const bool missing = m_draws.Missing(*Owner);
     if (signature == m_built && !missing) return;
     Clear();
     try
@@ -311,7 +289,6 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
 
 void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
 {
-    auto* scene = Owner->GetScene();
     std::string error;
     const auto kit = LoadBuildingKit(kitAsset, &error);
     if (!kit)
@@ -350,74 +327,11 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
     }
     m_statistics.parts = parts.size();
 
-    const glm::mat4 world = Owner->transform.GetWorldMatrix();
-    // Placement records are shared by a mesh's levels (the GPU picks one per placement).
-    std::map<std::pair<const std::vector<glm::mat4>*, int>, std::shared_ptr<MeshInstanceLayerData>> records;
+    std::vector<InstancedPartDraws::Part> draws;
     for (const auto& part : parts)
-    {
-        auto source = LoadModuleMesh(provider, part.mesh);
-        auto& data = records[{part.transforms, part.bands}];
-        if (!data)
-        {
-            data = std::make_shared<MeshInstanceLayerData>();
-            std::vector<glm::mat4> transforms = *part.transforms;
-            if (shared)
-                for (auto& transform : transforms) transform = world * transform;
-            std::vector<uint64_t> ids(transforms.size());
-            for (size_t i = 0; i < ids.size(); ++i) ids[i] = i + 1;
-            data->SetPlacements(std::move(transforms), std::move(ids));
-        }
-        const auto batch = data->BuildBatch(*source);
-        const auto& instances = data->GetInstanceData();
-        instances->maximumLod = std::max(instances->maximumLod, part.bands - 1);
-        const uint32_t elements = source->GetIndexCount() ? source->GetIndexCount() : source->GetVertexCount();
-        const auto configure = [&, part](Engine::Core::Object& object, Mesh& mesh) {
-            mesh.useBoundsForShadowCulling = true;
-            if (part.band >= 0)
-            {
-                mesh.instanceLodBand = part.band;
-                mesh.instanceLodDistances = part.distances;
-            }
-            if (!part.material.empty())
-            {
-                auto* material = object.AddComponent<Material>();
-                if (!material->LoadFromFile(part.material))
-                    throw std::runtime_error("material not found: " + part.material);
-                material->OnAfterDeserialize(provider);
-            }
-        };
-        if (shared)
-        {
-            char key[96];
-            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|layer %d", part.band, part.bands,
-                part.distances.x, part.distances.y, Owner->layer);
-            SharedPrefabParts::Part sharedPart;
-            sharedPart.key = "BuildingAssembly|" + part.mesh + "|" + part.material + key;
-            sharedPart.name = Stem(part.mesh) + (part.band >= 0 ? " (lod " + std::to_string(part.band) + ")" : "");
-            sharedPart.projectLayer = Owner->layer;
-            sharedPart.source = source;
-            sharedPart.ranges = {{0, elements, 0, 0}};
-            sharedPart.maximumLod = part.bands - 1;
-            sharedPart.configure = configure;
-            Mesh::InstanceBlock block{instances, batch.minimum, batch.maximum};
-            auto handle = SharedPrefabParts::For(*scene)->Attach(*scene, sharedPart, std::move(block));
-            SharedPrefabParts::Activate(handle);
-            m_sharedBlocks.push_back(std::move(handle));
-            continue;
-        }
-        auto* object = scene->AddObject("Assembled " + Stem(part.mesh) +
-            (part.band >= 0 ? " (lod " + std::to_string(part.band) + ")" : ""));
-        if (!object) throw std::runtime_error("could not create a module object");
-        object->runtimeOnly = true;
-        object->layer = Owner->layer;
-        m_objects.push_back(scene->GetObjectId(object));
-        if (!scene->SetParentLocal(object, Owner)) throw std::runtime_error("could not parent a module object");
-        auto* mesh = object->AddComponent<Mesh>();
-        mesh->SetInstancedGeometry(source, instances,
-            {{0, elements, 0, static_cast<uint32_t>(instances->transforms.size())}}, batch.minimum, batch.maximum);
-        configure(*object, *mesh);
-    }
-    m_statistics.objects = shared ? m_sharedBlocks.size() : m_objects.size();
+        draws.push_back({part.mesh, part.material, part.band, part.bands, part.distances, part.transforms});
+    m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
+    m_statistics.objects = m_draws.Count();
 }
 
 JsonValue BuildingAssembly::Serialize() const

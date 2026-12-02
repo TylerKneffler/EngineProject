@@ -733,6 +733,9 @@ public:
     // The current network (never null); safe to call and keep on any thread.
     // Loops should take it once rather than call TrailShare per sample.
     std::shared_ptr<const TerrainTrailNetwork> GetTrails() const;
+    // The index in GetTrails()'s network of the trail published under a key
+    // (-1: none). The network lists the trails in their keys' order.
+    int GetTrailIndex(uint64_t key) const;
     // The track's share (0..1, times strength) at a position (manager
     // space), as the terrain shades it at full resolution (no paint rules,
     // no pixel footprint). 0 without trails.

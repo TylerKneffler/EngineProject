@@ -12,6 +12,7 @@
 #include "Core/Components/Path/SplineGeometry.h"
 #include "Core/Components/Terrain/RoadCurbs.h"
 #include "Core/Components/Buildings/BuildingKit.h"
+#include "Core/Components/Terrain/RoadKit.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
@@ -265,6 +266,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
+    // Road kits (street furniture along roads): rebuilt when their road or its junctions change.
+    for (auto* kit:m_scene.GetComponents<Engine::Components::RoadKit>()) kit->PrepareGeometry(m_graphicsProvider);
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
     m_scene.CommitPendingObjectChanges();

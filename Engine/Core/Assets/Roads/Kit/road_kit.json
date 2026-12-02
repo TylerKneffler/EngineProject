@@ -1,0 +1,88 @@
+{
+  "name": "NYC street furniture (blockout)",
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "items": {
+    "Street light": {
+      "mesh": "Assets/Roads/Kit/Props/street_light.mesh",
+      "anchor": "curb",
+      "offset": 0.6,
+      "yaw": 0.0,
+      "spacing": 30.0
+    },
+    "Traffic signal": {
+      "mesh": "Assets/Roads/Kit/Props/traffic_signal.mesh",
+      "anchor": "curb",
+      "offset": 0.7,
+      "yaw": 0.0,
+      "spacing": 0.0
+    },
+    "Stop sign": {
+      "mesh": "Assets/Roads/Kit/Props/stop_sign.mesh",
+      "anchor": "curb",
+      "offset": 0.5,
+      "yaw": 0.0,
+      "spacing": 0.0
+    },
+    "Street name sign": {
+      "mesh": "Assets/Roads/Kit/Props/street_name_sign.mesh",
+      "anchor": "curb",
+      "offset": 0.6,
+      "yaw": 0.0,
+      "spacing": 0.0
+    },
+    "Hydrant": {
+      "mesh": "Assets/Roads/Kit/Props/hydrant.mesh",
+      "anchor": "curb",
+      "offset": 0.5,
+      "yaw": 0.0,
+      "spacing": 0.0
+    },
+    "Litter basket": {
+      "mesh": "Assets/Roads/Kit/Props/litter_basket.mesh",
+      "anchor": "curb",
+      "offset": 0.7,
+      "yaw": 0.0,
+      "spacing": 0.0
+    },
+    "Bus stop sign": {
+      "mesh": "Assets/Roads/Kit/Props/bus_stop_sign.mesh",
+      "anchor": "curb",
+      "offset": 0.5,
+      "yaw": 0.0,
+      "spacing": 0.0
+    }
+  },
+  "junctions": {
+    "Signalized": [
+      {
+        "item": "Traffic signal",
+        "at": "approach",
+        "back": 1.0
+      },
+      {
+        "item": "Street name sign",
+        "at": "corner",
+        "back": 0.5
+      }
+    ],
+    "Stop": [
+      {
+        "item": "Stop sign",
+        "at": "approach",
+        "back": 1.5
+      },
+      {
+        "item": "Street name sign",
+        "at": "corner",
+        "back": 0.5
+      }
+    ],
+    "Names only": [
+      {
+        "item": "Street name sign",
+        "at": "corner",
+        "back": 0.5
+      }
+    ]
+  }
+}

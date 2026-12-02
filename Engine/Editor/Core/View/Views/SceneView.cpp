@@ -5,6 +5,7 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include "SceneView.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Terrain/RoadKit.h"
 #include <chrono>
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Component.h"
@@ -1354,6 +1355,10 @@ void SceneView::DrawPanel(IEditorUi& ui)
         else if (m_scene && m_editMode == SceneEditMode::Object &&
             m_buildingTool.DeleteSelectedBays(Engine::Editor::EditorViewState::For(*m_scene).selectedObject))
             m_splineEditActive = true;
+        // The road kit tool removes its selected item or section (not the road).
+        else if (m_scene && m_editMode == SceneEditMode::Object &&
+            m_roadKitTool.DeleteSelected(Engine::Editor::EditorViewState::For(*m_scene).selectedObject))
+            m_splineEditActive = true;
         else if (OnDeleteSelectionRequested)
             OnDeleteSelectionRequested();
     }
@@ -2090,6 +2095,16 @@ void SceneView::DrawPanel(IEditorUi& ui)
         overlayConsumedClick = building.consumedClick || overlayConsumedClick;
         m_splineEditActive = building.editActive || m_splineEditActive;
     }
+    // Road kit tool (Scene/SceneRoadKitTool.h): a selected road's kit items and sections.
+    bool roadKitToolActive = false;
+    if (m_scene && m_editMode == SceneEditMode::Object && !splineToolActive && !buildingToolActive)
+    {
+        const auto roadKit = m_roadKitTool.Update(ui, *m_scene, selected, input,
+            AllowObjectTransform && AllowObjectCreation);
+        roadKitToolActive = m_roadKitTool.IsActive(selected);
+        overlayConsumedClick = roadKit.consumedClick || overlayConsumedClick;
+        m_splineEditActive = roadKit.editActive || m_splineEditActive;
+    }
     const EditorUiContextMenuResult createMenu = AllowObjectCreation
         ? ui.ContextMenu(this, "Create", nullptr, true)
         : EditorUiContextMenuResult{};
@@ -2175,7 +2190,8 @@ void SceneView::DrawPanel(IEditorUi& ui)
     m_gizmos.SetModelPickFilter(CanSelectObject);
     m_gizmos.SetBoneEditing(m_editMode == SceneEditMode::Skeleton &&
         AllowObjectTransform);
-    const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive && !buildingToolActive
+    const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive && !buildingToolActive &&
+        !roadKitToolActive
         ? m_gizmos.DrawAndHandle(*m_scene, ui, gizmoInput,
             m_modelManipulation ? EditorTransformTool::Hand : transformTool)
         : EditorGizmoResult{};
@@ -2183,6 +2199,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     Engine::Core::Object* picked = gizmoResult.selectedObject;
     if (picked && picked->runtimeOnly)
         if (auto* building = SceneBuildingTool::TargetBuilding(picked)) picked = building->Owner;
+        else if (auto* roadKit = SceneRoadKitTool::TargetKit(picked)) picked = roadKit->Owner;
     if (gizmoResult.selectionRequested && OnObjectSelected &&
         (!CanSelectObject || CanSelectObject(picked)))
         OnObjectSelected(picked);

@@ -418,6 +418,27 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       test: the excerpt's roads carry their sidewalks, its painted box is gone. Test: RoadSystemTests
       `TestSidewalks`. Not yet: the city's paint still paves block interiors (lots and plazas; buildings
       cover most of it); editor presets have no W lanes; endLanes' sidewalks are the start's (no morph).
+    - [x] **Road kit (2026-12-02; user: a kit system along road paths, portions replicated and dragged like the
+      building entrance, for intersections and signage; "a no sidewalk kit section"):** `RoadKit` component
+      (Components/Terrain) beside a road's `Road`, its settings saved with the scene: sections (stretches,
+      metres along the path, where a side's sidewalk is none or another width; `TerrainTrail::sidewalkSpans`,
+      segments split at their ends), rows (an item every N m, skipping junctions), single items (distance,
+      side, offset, yaw) and a junction rule set (where the road meets a junction: traffic signals on the
+      approaches, stop signs, name signs at the corners). Items stand on the sidewalk by their anchor (curb
+      or building line), face the road, and draw instanced through `InstancedPartDraws` (now shared with
+      BuildingAssembly: shared prefab parts in a running scene, runtime objects in the editor). It finds its
+      road through `TerrainTrailSource` (TerrainTrail implements it) and the junctions through the network's
+      stations (`TerrainManager::GetTrailIndex`); rebuilt when its settings, the network or the field change
+      (one cheap signature a frame). Kit: `tools/road_kit.py` writes `Assets/Roads/Kit/road_kit.json` and
+      blockout props (street light, traffic signal, stop sign, name sign, hydrant, litter basket, bus stop
+      sign). Scene View road kit tool (K): markers for every placed item and section, drag items (they
+      change side when the mouse crosses the road) and section ends along the road, place kit items and
+      no-sidewalk sections from the palette, Delete removes. City: `city_sidewalks.py` gives highways, ramps,
+      approaches and park drives standard W lanes and a full-length no-sidewalk section (386 roads) instead of
+      leaving the lanes out. Road test: the City excerpt's roads carry street lights, hydrants and signalized
+      junctions. Tests: RoadSystemTests `TestRoadKit` (spans, rows, items, junction rules, facing, round
+      trip). Not yet: the tool tried by hand; kits on the city's other roads (cost unmeasured); props are
+      blockout geometry; junction items do not yet know the junction's other roads (names, one-way rules).
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
     - [ ] Stepped shadow cascades still re-snap their texel grid every 1/8 of their range (finer since the

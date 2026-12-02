@@ -2,6 +2,7 @@
 #include "Core/Components/Script.h"
 #include "Core/Components/PropertyMacros.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
+#include "Core/Components/Terrain/TerrainTrailSource.h"
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <string>
@@ -16,7 +17,7 @@ class SplinePath;
 // the terrain shades the track per pixel on every level, carves it into the
 // procedural cells, and ground cover and placement rules keep off it. Only
 // the spline's x and z matter; the track follows the ground.
-class TerrainTrail : public Engine::Core::Script
+class TerrainTrail : public Engine::Core::Script, public Engine::Components::TerrainTrailSource
 {
 public:
     TerrainTrail();
@@ -66,6 +67,12 @@ public:
     const std::vector<glm::vec2>& GetPolyline() const { return m_polyline; }
     // Samples the path now and publishes it when anything changed.
     void Publish();
+
+    // TerrainTrailSource (RoadKit and other components beside it).
+    uint64_t GetTrailKey() const override { return reinterpret_cast<uintptr_t>(this); }
+    Engine::Components::TerrainManager* GetTrailManager() override { return ResolveManager(); }
+    const std::vector<glm::vec2>& GetTrailPolyline() const override { return m_polyline; }
+    void RepublishTrail() override { Publish(); }
 
 protected:
     // Subclasses (Road) shape the published trail and add their settings to

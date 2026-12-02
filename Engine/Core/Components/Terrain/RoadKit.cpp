@@ -1,0 +1,584 @@
+#include "Core/Components/Terrain/RoadKit.h"
+
+#include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Terrain/SharedPrefabParts.h"
+#include "Core/Components/Terrain/TerrainField.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/TerrainTrailSource.h"
+#include "Core/Inspection/IInspectorUi.h"
+#include "Core/Scene/Object.h"
+#include "Core/Scene/Scene.h"
+#include "Core/Serialization/Json.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <mutex>
+
+namespace Engine::Components
+{
+using Engine::Serialization::JsonValue;
+
+namespace
+{
+void Mix(uint64_t& hash, const void* data, size_t size)
+{
+    for (size_t i = 0; i < size; ++i) hash = (hash ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
+}
+template<class T> void MixValue(uint64_t& hash, const T& value) { Mix(hash, &value, sizeof(value)); }
+void MixText(uint64_t& hash, const std::string& text)
+{
+    MixValue(hash, text.size());
+    Mix(hash, text.data(), text.size());
+}
+
+std::string Text(const JsonValue& value, const char* key, const std::string& fallback = {})
+{
+    const auto& entry = value[key];
+    return entry.IsString() ? entry.AsString() : fallback;
+}
+
+float Number(const JsonValue& value, const char* key, float fallback)
+{
+    const auto& entry = value[key];
+    return entry.IsNumber() ? entry.AsFloat() : fallback;
+}
+
+const char* SideName(int side) { return side < 0 ? "Left" : side > 0 ? "Right" : "Both"; }
+}
+
+std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, std::string* error, bool reload)
+{
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const RoadKitDefinition>> cache;
+    std::lock_guard lock(mutex);
+    if (!reload)
+        if (const auto found = cache.find(path); found != cache.end()) return found->second;
+    JsonValue json;
+    try
+    {
+        const std::string resolved = Mesh::ResolveFilePath(path);
+        if (resolved.empty() || !std::filesystem::exists(resolved)) throw std::runtime_error("road kit not found: " + path);
+        json = Engine::Serialization::JsonParseFile(resolved);
+    }
+    catch (const std::exception& failure)
+    {
+        if (error) *error = failure.what();
+        cache.erase(path);
+        return nullptr;
+    }
+    auto kit = std::make_shared<RoadKitDefinition>();
+    kit->path = path;
+    kit->name = Text(json, "name");
+    kit->material = Text(json, "material");
+    const auto& items = json["items"];
+    for (size_t i = 0; i < items.ObjectSize(); ++i)
+    {
+        const auto& entry = items.ObjectValue(i);
+        RoadKitDefinition::Item item;
+        item.mesh = Text(entry, "mesh");
+        item.fromBuilding = Text(entry, "anchor", "curb") == "building";
+        item.offset = Number(entry, "offset", item.offset);
+        item.yaw = Number(entry, "yaw", 0.f);
+        item.spacing = Number(entry, "spacing", item.spacing);
+        if (!item.mesh.empty()) kit->items[items.ObjectKey(i)] = item;
+    }
+    const auto& junctions = json["junctions"];
+    for (size_t i = 0; i < junctions.ObjectSize(); ++i)
+    {
+        auto& rules = kit->junctions[junctions.ObjectKey(i)];
+        const auto& list = junctions.ObjectValue(i);
+        for (size_t k = 0; k < list.ArraySize(); ++k)
+        {
+            const auto& entry = list.ArrayAt(k);
+            rules.push_back({Text(entry, "item"), Text(entry, "at", "approach") == "corner", Number(entry, "back", 1.f)});
+        }
+    }
+    cache[path] = kit;
+    if (error) error->clear();
+    return kit;
+}
+
+RoadKit::RoadKit()
+{
+    SetTypeName(COMPONENT_TYPE_NAME(RoadKit));
+    singlecomponent = true;
+}
+
+std::shared_ptr<const RoadKitDefinition> RoadKit::Kit() const { return LoadRoadKit(kitAsset); }
+
+TerrainTrailSource* RoadKit::Source() const
+{
+    if (!Owner) return nullptr;
+    for (auto* component : Owner->Components)
+        if (auto* source = dynamic_cast<TerrainTrailSource*>(component)) return source;
+    return nullptr;
+}
+
+std::vector<TerrainTrail::SidewalkSpan> RoadKit::SidewalkSpans() const
+{
+    std::vector<TerrainTrail::SidewalkSpan> spans;
+    for (const auto& section : sections)
+    {
+        if (!(section.to > section.from)) continue;
+        TerrainTrail::SidewalkSpan span;
+        span.from = section.from;
+        span.to = section.to;
+        const float width = std::max(section.sidewalk, 0.f);
+        if (section.side <= 0) span.left = width;
+        if (section.side >= 0) span.right = width;
+        spans.push_back(span);
+    }
+    return spans;
+}
+
+void RoadKit::MixSections(uint64_t& hash) const
+{
+    for (const auto& section : sections)
+    {
+        MixValue(hash, section.from);
+        MixValue(hash, section.to);
+        MixValue(hash, section.side);
+        MixValue(hash, section.sidewalk);
+    }
+    MixValue(hash, sections.size());
+}
+
+bool RoadKit::GetFrame(Frame& frame) const
+{
+    auto* source = Source();
+    if (!source || !Owner) return false;
+    frame.manager = source->GetTrailManager();
+    if (!frame.manager) return false;
+    frame.polyline = source->GetTrailPolyline();
+    if (frame.polyline.size() < 2) return false;
+    frame.distances.assign(frame.polyline.size(), 0.f);
+    for (size_t i = 1; i < frame.polyline.size(); ++i)
+        frame.distances[i] = frame.distances[i - 1] + glm::length(frame.polyline[i] - frame.polyline[i - 1]);
+    frame.length = frame.distances.back();
+    frame.managerToWorld = frame.manager->Owner ? frame.manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f);
+    frame.managerToLocal = glm::inverse(Owner->transform.GetWorldMatrix()) * frame.managerToWorld;
+    frame.network = frame.manager->GetTrails();
+    frame.trailIndex = frame.manager->GetTrailIndex(source->GetTrailKey());
+    frame.trail = frame.network && frame.trailIndex >= 0 &&
+        static_cast<size_t>(frame.trailIndex) < frame.network->Trails().size()
+        ? &frame.network->Trails()[size_t(frame.trailIndex)] : nullptr;
+    return true;
+}
+
+void RoadKit::PointAt(const Frame& frame, float along, glm::vec2& point, glm::vec2& direction)
+{
+    const auto& p = frame.polyline;
+    along = std::clamp(along, 0.f, frame.length);
+    size_t i = 1;
+    while (i + 1 < p.size() && frame.distances[i] < along) ++i;
+    const float span = std::max(frame.distances[i] - frame.distances[i - 1], 1e-6f);
+    const float t = std::clamp((along - frame.distances[i - 1]) / span, 0.f, 1.f);
+    point = glm::mix(p[i - 1], p[i], t);
+    const glm::vec2 d = p[i] - p[i - 1];
+    direction = glm::length(d) > 1e-6f ? glm::normalize(d) : glm::vec2(0.f, 1.f);
+}
+
+float RoadKit::NearestAlong(const Frame& frame, glm::vec2 position)
+{
+    float best = 1e30f, along = 0.f;
+    for (size_t i = 1; i < frame.polyline.size(); ++i)
+    {
+        const glm::vec2 a = frame.polyline[i - 1], b = frame.polyline[i], ab = b - a;
+        const float t = std::clamp(glm::dot(position - a, ab) / std::max(glm::dot(ab, ab), 1e-12f), 0.f, 1.f);
+        const float d = glm::length(position - (a + ab * t));
+        if (d < best) { best = d; along = frame.distances[i - 1] + t * glm::length(ab); }
+    }
+    return along;
+}
+
+std::vector<RoadKit::Placement> RoadKit::Layout() const
+{
+    std::vector<Placement> out;
+    const auto kit = Kit();
+    Frame frame;
+    if (!kit || !GetFrame(frame)) return out;
+    const auto* trail = frame.trail;
+    const auto field = frame.manager->GetTerrainField();
+    const float networkLength = trail && frame.network
+        ? frame.network->TrailLengths()[size_t(frame.trailIndex)] : frame.length;
+    // The roadbed's half-width and a side's sidewalk at a distance along.
+    const auto halfWidthAt = [&](float along) {
+        if (!trail) return 3.f;
+        if (const auto* road = trail->road.get())
+            return glm::mix(road->halfWidth0, road->halfWidth1,
+                networkLength > 0.f ? std::clamp(along / networkLength, 0.f, 1.f) : 0.f);
+        return trail->core;
+    };
+    const auto sidewalkAt = [&](float along, int side) {
+        if (!trail || trail->sidewalkLayer < 0) return 0.f;
+        float left = 0.f, right = 0.f;
+        trail->SidewalksAt(along, left, right);
+        return side > 0 ? right : left;
+    };
+    const auto place = [&](const std::string& name, float along, int side, float offset, float yaw, int kind,
+                           int index) {
+        const auto found = kit->items.find(name);
+        if (found == kit->items.end()) return;
+        const auto& item = found->second;
+        side = side < 0 ? -1 : 1;
+        along = std::clamp(along, 0.f, frame.length);
+        glm::vec2 centre, direction;
+        PointAt(frame, along, centre, direction);
+        const glm::vec2 right(direction.y, -direction.x);   // TerrainTrails.cpp Across
+        const float half = halfWidthAt(along), walk = sidewalkAt(along, side);
+        const float off = offset >= 0.f ? offset : item.offset;
+        const float lateral = item.fromBuilding && walk > 0.f ? half + std::max(walk - off, 0.f) : half + off;
+        const glm::vec2 foot = centre + right * (float(side) * lateral);
+        float height = 0.f;
+        if (field)
+            if (const auto surface = field->SurfaceAt(foot.x, foot.y)) height = surface->height;
+        // +z toward the road, +x along it on the right-hand side (turned half round on the left).
+        const glm::vec3 x3(direction.x * float(side), 0.f, direction.y * float(side));
+        const glm::vec3 z3(-right.x * float(side), 0.f, -right.y * float(side));
+        glm::mat4 manager(1.f);
+        manager[0] = glm::vec4(x3, 0.f);
+        manager[1] = glm::vec4(0.f, 1.f, 0.f, 0.f);
+        manager[2] = glm::vec4(z3, 0.f);
+        manager[3] = glm::vec4(foot.x, height, foot.y, 1.f);
+        manager = glm::rotate(manager, glm::radians(item.yaw + yaw), glm::vec3(0.f, 1.f, 0.f));
+        Placement placement;
+        placement.item = name;
+        placement.mesh = item.mesh;
+        placement.along = along;
+        placement.side = side;
+        placement.local = frame.managerToLocal * manager;
+        placement.manager = glm::vec3(foot.x, height, foot.y);
+        placement.kind = kind;
+        placement.index = index;
+        out.push_back(std::move(placement));
+    };
+    // The road's junctions: stations along it, each kept clear of rows.
+    struct Junction { float s, clear; uint32_t sides; };
+    std::vector<Junction> junctionList;
+    if (trail && frame.network)
+    {
+        const float crosswalk = trail->road ? trail->road->crosswalkOffset + trail->road->crosswalkDepth : 0.f;
+        for (const auto& station : frame.network->Stations())
+            if (station.trail == uint32_t(frame.trailIndex))
+                junctionList.push_back({station.s, station.clear + crosswalk, station.sides});
+    }
+    for (size_t i = 0; i < items.size(); ++i)
+        place(items[i].item, items[i].along, items[i].side, items[i].offset, items[i].yaw, 0, int(i));
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const auto& row = rows[i];
+        const auto found = kit->items.find(row.item);
+        if (found == kit->items.end()) continue;
+        const float spacing = std::max(row.spacing > 0.f ? row.spacing : found->second.spacing, 1.f);
+        const float to = row.to < 0.f ? frame.length : std::min(row.to, frame.length);
+        for (float s = std::max(row.from, 0.f) + spacing * .5f; s <= to; s += spacing)
+        {
+            const bool inJunction = std::any_of(junctionList.begin(), junctionList.end(),
+                [&](const Junction& j) { return std::abs(s - j.s) < j.clear + 2.f; });
+            if (inJunction) continue;
+            for (const int side : {-1, 1})
+                if (row.side == 0 || row.side == side) place(row.item, s, side, row.offset, 0.f, 1, int(i));
+        }
+    }
+    if (const auto rules = kit->junctions.find(junctions); !junctions.empty() && rules != kit->junctions.end())
+        for (const auto& junction : junctionList)
+            for (const auto& rule : rules->second)
+            {
+                const float before = junction.s - junction.clear - rule.back;
+                const float after = junction.s + junction.clear + rule.back;
+                // Before the junction traffic comes in on the right; after it, on the left.
+                if ((junction.sides & 1u) && before > 0.f)
+                    for (const int side : {1, -1})
+                        if (rule.corner || side == 1) place(rule.item, before, side, -1.f, 0.f, 2, -1);
+                if ((junction.sides & 2u) && after < frame.length)
+                    for (const int side : {-1, 1})
+                        if (rule.corner || side == -1) place(rule.item, after, side, -1.f, 0.f, 2, -1);
+            }
+    return out;
+}
+
+void RoadKit::Changed()
+{
+    ++m_revision;
+    MarkConfigurationDirty();
+    // The sections are the road's sidewalks: its trail publishes again.
+    if (auto* source = Source()) source->RepublishTrail();
+}
+
+void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
+{
+    if (!Owner || !Owner->GetScene() || !provider) return;
+    auto* source = Source();
+    auto* manager = source ? source->GetTrailManager() : nullptr;
+    if (!Owner->IsEnabledInHierarchy() || !manager)
+    {
+        if (m_draws.Count()) m_draws.Clear(Owner);
+        m_built = 0;
+        return;
+    }
+    // Cheap each frame: the road's polyline only changes when its trail is
+    // published again, which makes a new network (its signature).
+    auto* scene = Owner->GetScene();
+    const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
+    uint64_t signature = 1469598103934665603ull;
+    MixValue(signature, m_revision);
+    MixValue(signature, Kit().get());
+    MixValue(signature, manager->GetTrails()->Signature());
+    MixValue(signature, manager->GetTerrainFieldRevision());
+    MixValue(signature, Owner->transform.GetWorldMatrix());
+    MixValue(signature, manager->Owner ? manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
+    MixValue(signature, shared);
+    MixValue(signature, provider);
+    if (signature == m_built && !m_draws.Missing(*Owner)) return;
+    Frame frame;
+    if (!GetFrame(frame))
+    {
+        if (m_draws.Count()) m_draws.Clear(Owner);
+        m_built = 0;
+        return;
+    }
+    m_built = signature;
+    try
+    {
+        const auto kit = Kit();
+        if (!kit)
+        {
+            std::string error;
+            LoadRoadKit(kitAsset, &error);
+            m_error = error.empty() ? "no road kit" : error;
+            m_draws.Clear(Owner);
+            return;
+        }
+        m_error.clear();
+        const auto placements = Layout();
+        m_placementCount = placements.size();
+        std::map<std::string, std::vector<glm::mat4>> byMesh;
+        for (const auto& placement : placements) byMesh[placement.mesh].push_back(placement.local);
+        std::vector<InstancedPartDraws::Part> parts;
+        for (const auto& [mesh, transforms] : byMesh)
+            parts.push_back({mesh, kit->material, -1, 1, glm::vec2(0.f), &transforms});
+        m_draws.Build(*Owner, provider, parts, shared, "RoadKit");
+    }
+    catch (const std::exception& failure)
+    {
+        m_draws.Clear(Owner);
+        m_error = failure.what();
+    }
+}
+
+void RoadKit::OnDestroy() { m_draws.Clear(Owner); }
+
+void RoadKit::Disabled()
+{
+    m_draws.Clear(Owner);
+    m_built = 0;
+}
+
+JsonValue RoadKit::Serialize() const
+{
+    JsonValue out = Component::Serialize();
+    out.Set("kit", JsonValue(kitAsset));
+    if (!junctions.empty()) out.Set("junctions", JsonValue(junctions));
+    if (!sections.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(sections.size());
+        for (const auto& section : sections)
+            list.Push(JsonValue::MakeObject().Set("from", JsonValue(section.from)).Set("to", JsonValue(section.to))
+                .Set("side", JsonValue(section.side)).Set("sidewalk", JsonValue(section.sidewalk)));
+        out.Set("sections", std::move(list));
+    }
+    if (!rows.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(rows.size());
+        for (const auto& row : rows)
+            list.Push(JsonValue::MakeObject().Set("item", JsonValue(row.item)).Set("from", JsonValue(row.from))
+                .Set("to", JsonValue(row.to)).Set("side", JsonValue(row.side)).Set("spacing", JsonValue(row.spacing))
+                .Set("offset", JsonValue(row.offset)));
+        out.Set("rows", std::move(list));
+    }
+    if (!items.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(items.size());
+        for (const auto& item : items)
+            list.Push(JsonValue::MakeObject().Set("item", JsonValue(item.item)).Set("along", JsonValue(item.along))
+                .Set("side", JsonValue(item.side)).Set("offset", JsonValue(item.offset)).Set("yaw", JsonValue(item.yaw)));
+        out.Set("items", std::move(list));
+    }
+    return out;
+}
+
+void RoadKit::Deserialize(const JsonValue& value)
+{
+    Component::Deserialize(value);
+    if (value.Has("kit")) kitAsset = Text(value, "kit");
+    junctions = Text(value, "junctions");
+    sections.clear();
+    const auto& sectionList = value["sections"];
+    for (size_t i = 0; i < sectionList.ArraySize(); ++i)
+    {
+        const auto& entry = sectionList.ArrayAt(i);
+        sections.push_back({Number(entry, "from", 0.f), Number(entry, "to", 0.f),
+            entry["side"].IsNumber() ? entry["side"].AsInt() : 0, Number(entry, "sidewalk", 0.f)});
+    }
+    rows.clear();
+    const auto& rowList = value["rows"];
+    for (size_t i = 0; i < rowList.ArraySize(); ++i)
+    {
+        const auto& entry = rowList.ArrayAt(i);
+        rows.push_back({Text(entry, "item"), Number(entry, "from", 0.f), Number(entry, "to", -1.f),
+            entry["side"].IsNumber() ? entry["side"].AsInt() : 0, Number(entry, "spacing", 0.f),
+            Number(entry, "offset", -1.f)});
+    }
+    items.clear();
+    const auto& itemList = value["items"];
+    for (size_t i = 0; i < itemList.ArraySize(); ++i)
+    {
+        const auto& entry = itemList.ArrayAt(i);
+        items.push_back({Text(entry, "item"), Number(entry, "along", 0.f),
+            entry["side"].IsNumber() ? entry["side"].AsInt() : 1, Number(entry, "offset", -1.f),
+            Number(entry, "yaw", 0.f)});
+    }
+    ++m_revision;
+    if (Owner)
+        if (auto* source = Source()) source->RepublishTrail();
+}
+
+bool RoadKit::DrawProperties(Engine::Core::IInspectorUi& ui)
+{
+    bool changed = Component::DrawProperties(ui);
+    const auto kit = Kit();
+    if (!kit)
+    {
+        ui.ColoredLabel(("Road kit: " + (m_error.empty() ? kitAsset : m_error)).c_str(),
+            Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
+        return changed;
+    }
+    std::vector<std::string> itemNames;
+    for (const auto& [name, item] : kit->items) itemNames.push_back(name);
+    std::vector<const char*> itemLabels;
+    for (const auto& name : itemNames) itemLabels.push_back(name.c_str());
+    const auto itemCombo = [&](const char* label, std::string& item) {
+        int current = 0;
+        for (size_t i = 0; i < itemNames.size(); ++i) if (itemNames[i] == item) current = int(i);
+        if (!ui.Combo(label, &current, itemLabels.data(), int(itemLabels.size()))) return false;
+        item = itemNames[size_t(current)];
+        return true;
+    };
+    static const char* sideLabels[] = {"Left", "Both", "Right"};
+    const auto sideCombo = [&](const char* label, int& side, bool allowBoth) {
+        int current = side + 1;
+        if (!allowBoth)
+        {
+            static const char* two[] = {"Left", "Right"};
+            int pick = side < 0 ? 0 : 1;
+            if (!ui.Combo(label, &pick, two, 2)) return false;
+            side = pick == 0 ? -1 : 1;
+            return true;
+        }
+        if (!ui.Combo(label, &current, sideLabels, 3)) return false;
+        side = current - 1;
+        return true;
+    };
+    // Junction rules.
+    {
+        std::vector<std::string> names{""};
+        for (const auto& [name, rules] : kit->junctions) names.push_back(name);
+        std::vector<const char*> labels;
+        for (const auto& name : names) labels.push_back(name.empty() ? "None" : name.c_str());
+        int current = 0;
+        for (size_t i = 0; i < names.size(); ++i) if (names[i] == junctions) current = int(i);
+        if (ui.Combo("Junctions", &current, labels.data(), int(labels.size())))
+        {
+            junctions = names[size_t(current)];
+            changed = true;
+        }
+        ui.Tooltip("Items placed where the road meets a junction (traffic signals on the approaches, name signs at the corners).");
+    }
+    if (ui.CollapsingHeader("Sections (sidewalks)", true))
+    {
+        int remove = -1;
+        for (size_t i = 0; i < sections.size(); ++i)
+        {
+            auto& section = sections[i];
+            ui.PushId(static_cast<const void*>(&section));
+            ui.Separator();
+            changed |= ui.DragFloat("From (m)", &section.from, .5f, 0.f, 100000.f);
+            changed |= ui.DragFloat("To (m)", &section.to, .5f, 0.f, 100000.f);
+            changed |= sideCombo("Side", section.side, true);
+            changed |= ui.DragFloat("Sidewalk (m, 0 none)", &section.sidewalk, .1f, 0.f, 40.f);
+            if (ui.Button("Remove section")) remove = int(i);
+            ui.PopId();
+        }
+        if (remove >= 0) { sections.erase(sections.begin() + remove); changed = true; }
+        if (ui.Button("Add no-sidewalk section"))
+        {
+            Frame frame;
+            const float length = GetFrame(frame) ? frame.length : 50.f;
+            sections.push_back({0.f, length, 0, 0.f});
+            changed = true;
+        }
+    }
+    if (ui.CollapsingHeader("Rows", true))
+    {
+        int remove = -1;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            auto& row = rows[i];
+            ui.PushId(static_cast<const void*>(&row));
+            ui.Separator();
+            changed |= itemCombo("Item", row.item);
+            changed |= sideCombo("Side", row.side, true);
+            changed |= ui.DragFloat("From (m)", &row.from, .5f, 0.f, 100000.f);
+            changed |= ui.DragFloat("To (m, -1 end)", &row.to, .5f, -1.f, 100000.f);
+            changed |= ui.DragFloat("Spacing (m, 0 item's)", &row.spacing, .5f, 0.f, 1000.f);
+            if (ui.Button("Remove row")) remove = int(i);
+            ui.PopId();
+        }
+        if (remove >= 0) { rows.erase(rows.begin() + remove); changed = true; }
+        if (!itemNames.empty() && ui.Button("Add row"))
+        {
+            rows.push_back({kit->items.count("Street light") ? "Street light" : itemNames.front(), 0.f, -1.f, 0, 0.f, -1.f});
+            changed = true;
+        }
+    }
+    if (ui.CollapsingHeader("Items", true))
+    {
+        int remove = -1;
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            auto& item = items[i];
+            ui.PushId(static_cast<const void*>(&item));
+            ui.Separator();
+            changed |= itemCombo("Item", item.item);
+            changed |= sideCombo("Side", item.side, false);
+            changed |= ui.DragFloat("Along (m)", &item.along, .25f, 0.f, 100000.f);
+            changed |= ui.DragFloat("Offset (m, -1 item's)", &item.offset, .05f, -1.f, 40.f);
+            changed |= ui.DragFloat("Yaw", &item.yaw, 1.f, -180.f, 180.f);
+            if (ui.Button("Remove item")) remove = int(i);
+            ui.PopId();
+        }
+        if (remove >= 0) { items.erase(items.begin() + remove); changed = true; }
+        if (!itemNames.empty() && ui.Button("Add item"))
+        {
+            items.push_back({itemNames.front(), 10.f, 1, -1.f, 0.f});
+            changed = true;
+        }
+    }
+    char status[96];
+    std::snprintf(status, sizeof(status), "%zu placed", m_placementCount);
+    ui.ValueLabel("Road kit", status);
+    ui.DisabledLabel("Drag items and section ends along the road with the Scene View road kit tool (K).");
+    if (!m_error.empty()) ui.ColoredLabel(m_error.c_str(), Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
+    if (ui.Button("Reload kit"))
+    {
+        LoadRoadKit(kitAsset, nullptr, true);
+        changed = true;
+    }
+    if (changed) Changed();
+    return changed;
+}
+}

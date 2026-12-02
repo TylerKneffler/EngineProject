@@ -44,6 +44,18 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::GetTrails() const
     return empty;
 }
 
+int TerrainManager::GetTrailIndex(uint64_t key) const
+{
+    std::lock_guard lock(m_trailState->mutex);
+    int index = 0;
+    for (const auto& [source, trail] : m_trailState->sources)
+    {
+        if (source == key) return index;
+        ++index;
+    }
+    return -1;
+}
+
 void TerrainManager::SetTrail(uint64_t key, TerrainTrail trail)
 {
     {

@@ -4,6 +4,7 @@
 // packing, and the Road script publishing through a TerrainManager.
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Terrain/RoadCurbs.h"
+#include "Core/Components/Terrain/RoadKit.h"
 #include "Core/Components/Terrain/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/TerrainTrails.h"
@@ -881,6 +882,96 @@ void TestSidewalks()
     Require(found);
 }
 
+// The road kit (RoadKit.h): sections are sidewalk spans along the trail
+// (segments split at their ends); rows repeat an item, skipping junctions;
+// single items stand at a distance on a side; junction rules place signals on
+// the approaches and name signs at the corners; items face the road from the
+// sidewalk; the kit saves and loads with the scene.
+void TestRoadKit()
+{
+    // Spans in the network: no sidewalk on the right from 20 to 40 m.
+    {
+        std::vector<TrailData> trails{RoadTrail({{0.f, 0.f}, {0.f, 100.f}}, "P2.4 T3.3< T3.3> P2.4")};
+        trails[0].sidewalkLeft = trails[0].sidewalkRight = 4.f;
+        trails[0].sidewalkLayer = 0;
+        trails[0].sidewalkSpans.push_back({20.f, 40.f, -1.f, 0.f});
+        const auto network = TerrainTrailNetwork::Build(trails);
+        Require(network->Evaluate(7.f, 10.f).sidewalk == 1.f);    // right, before the span
+        Require(network->Evaluate(7.f, 30.f).sidewalk == 0.f);    // right, in it
+        Require(network->Evaluate(-7.f, 30.f).sidewalk == 1.f);   // left keeps its own
+        Require(network->Evaluate(7.f, 60.f).sidewalk == 1.f);    // right, after it
+    }
+    Engine::Scene::Scene scene;
+    auto* manager = scene.AddObject("Terrain")->AddComponent<TerrainManager>();
+    (void)manager;
+    const auto makeRoad = [&](const char* name, glm::dvec3 a, glm::dvec3 b, const char* lanes) {
+        auto* object = scene.AddObject(name);
+        auto* path = object->AddComponent<SplinePath>();
+        path->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* point = scene.AddObject("Point " + std::to_string(i + 1));
+            scene.SetParentLocal(point, object);
+            point->transform.position = i ? b : a;
+        }
+        auto* road = object->AddComponent<Road>();
+        road->lanes = lanes;
+        road->sidewalkLayer = 0;
+        return std::make_pair(object, road);
+    };
+    auto [object, road] = makeRoad("Avenue", {0.0, 0.0, 0.0}, {0.0, 0.0, 100.0}, "W4 P2.4 T3.3< T3.3> P2.4 W4");
+    auto [crossObject, cross] = makeRoad("Street", {-60.0, 0.0, 50.0}, {60.0, 0.0, 50.0}, "W4 T3 T3 W4");
+    auto* kit = object->AddComponent<RoadKit>();
+    Require(kit->Kit() != nullptr);
+    if (!kit->Kit()) return;
+    road->Publish();
+    cross->Publish();
+    kit->rows.push_back({"Street light", 0.f, -1.f, 0, 30.f, -1.f});
+    kit->items.push_back({"Hydrant", 20.f, 1, -1.f, 0.f});
+    kit->junctions = "Signalized";
+    kit->sections.push_back({60.f, 100.f, 1, 0.f});   // no sidewalk on the right past 60 m
+    kit->Changed();
+    const auto placements = kit->Layout();
+    size_t lights = 0, signals = 0, names = 0, hydrants = 0;
+    for (const auto& placement : placements)
+    {
+        if (placement.item == "Street light")
+        {
+            ++lights;
+            Require(std::abs(placement.along - 50.f) > 6.f);   // not in the junction
+        }
+        signals += placement.item == "Traffic signal";
+        names += placement.item == "Street name sign";
+        if (placement.item == "Hydrant")
+        {
+            ++hydrants;
+            // Right of the path (+x going north), past the curb (half 5.7) by its 0.5 m offset.
+            Require(Near(placement.manager.x, 6.2, 1e-3) && Near(placement.manager.z, 20.0, 1e-3));
+            // +z of the item faces the road (toward -x).
+            const glm::vec3 facing = glm::vec3(placement.local * glm::vec4(0.f, 0.f, 1.f, 0.f));
+            Require(facing.x < -.99f);
+        }
+    }
+    std::printf("Road kit: %zu placed (%zu lights, %zu signals, %zu name signs)\n", placements.size(), lights,
+        signals, names);
+    Require(hydrants == 1);
+    Require(lights >= 4 && lights % 2 == 0);
+    Require(signals == 2);    // one approach each way
+    Require(names == 4);      // the four corners
+    // The section reached the road's trail: no sidewalk on the right past 60 m.
+    const auto network = manager->GetTrails();
+    const int index = manager->GetTrailIndex(road->GetTrailKey());
+    Require(index >= 0 && !network->Trails()[size_t(index)].sidewalkSpans.empty());
+    Require(network->Evaluate(7.f, 80.f).sidewalk == 0.f && network->Evaluate(7.f, 30.f).sidewalk == 1.f);
+    // Saved and loaded with its settings.
+    const auto json = kit->Serialize();
+    Engine::Scene::Scene other;
+    auto* copy = other.AddObject("Copy")->AddComponent<RoadKit>();
+    copy->Deserialize(json);
+    Require(copy->rows.size() == 1 && copy->items.size() == 1 && copy->sections.size() == 1 &&
+        copy->junctions == "Signalized" && copy->items[0].item == "Hydrant" && Near(copy->sections[0].from, 60.0));
+}
+
 int main()
 {
     TimeCityRoads();
@@ -896,6 +987,7 @@ int main()
     TestJunctionFills();
     TestCurbJunctionCases();
     TestSidewalks();
+    TestRoadKit();
     TimeCityGrid();
     if (g_failures)
     {

@@ -2,6 +2,7 @@
 
 #include "Core/Components/Buildings/BuildingAssembler.h"
 #include "Core/Components/Component.h"
+#include "Core/Components/Mesh/InstancedPartDraws.h"
 
 #include <cstdint>
 #include <map>
@@ -76,8 +77,7 @@ private:
     void Clear();
     void Build(IGraphicsProvider* provider, bool shared);
 
-    std::vector<uint64_t> m_objects;
-    std::vector<std::shared_ptr<void>> m_sharedBlocks;
+    InstancedPartDraws m_draws;
     uint64_t m_built = 0;
     Statistics m_statistics;
     std::string m_error;

@@ -9,7 +9,9 @@ nearest building box (the object archive's "Buildings" layer, as
 build_city_blockout.py placed them); a side's width is the median of its hits.
 Sides with too few hits (parks, plazas, the waterfront) take the NYC standard:
 20 ft (6.1 m) beside wide roadbeds (avenues), 15 ft (4.6 m) beside the rest.
-Highways and ramps (Road.curbs false) get none.
+Highways, ramps, tunnel and bridge approaches and Central Park's drives get no
+sidewalk: their lanes carry the standard widths and a RoadKit section over the
+whole road switches them off (the road kit tool edits it like any section).
 
 Measured 2026-12-02 on Midtown and the Upper West Side: 4.95 m beside side
 streets, 6.35 m beside avenues, the same on both sides of a street.
@@ -41,6 +43,7 @@ SCENE = ASSETS / "Scenes" / "City" / "manhattan_blockout.scene"
 ARCHIVE = ASSETS / "City" / "Manhattan" / "Terrain" / "world.objects"
 NS = "{urn:engine-components}"
 SIDEWALK_LAYER = 0            # city_streets.CONCRETE: the paving flags
+ROAD_KIT = "Assets/Roads/Kit/road_kit.json"
 SAMPLE_STEP = 8.0             # m between measurements along a road
 END_CLEARANCE = 12.0          # m: no measurements this close to a road's ends (junctions)
 REACH = 15.0                  # m past the curb a ray looks for a building
@@ -156,21 +159,35 @@ def measure(roads, polygons):
             widths.setdefault(owners[ray], []).append(distance)
     result = []
     for index, (road, points, item) in enumerate(roads):
-        if not has_sidewalks(item, road, points):
+        default = DEFAULT_WIDE if roadbed_width(road.get("Road.lanes", "")) >= WIDE_ROADBED else DEFAULT_NARROW
+        if len(points) < 2:
             result.append(None)
             continue
-        default = DEFAULT_WIDE if roadbed_width(road.get("Road.lanes", "")) >= WIDE_ROADBED else DEFAULT_NARROW
+        if not has_sidewalks(item, road, points):
+            # No sidewalk: the standard widths in its lanes, switched off by a
+            # road kit section over its whole length (editable by hand).
+            result.append((default, default, LineString(points).length))
+            continue
         sides = []
         for side in ("left", "right"):
             hits = widths.get((index, side), [])
             value = float(np.median(hits)) if len(hits) >= MIN_HITS else default
             sides.append(min(max(value, WIDTH_RANGE[0]), WIDTH_RANGE[1]))
-        result.append(tuple(sides))
+        result.append((sides[0], sides[1], None))
     return result
 
 
 def escape(value):
     return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def no_sidewalk_kit(indent, length):
+    """A RoadKit with one section switching the sidewalks off along the whole road."""
+    return (f'{indent}<components:RoadKit RoadKit.kit="{ROAD_KIT}">\n'
+            f'{indent}  <RoadKit.sections>\n'
+            f'{indent}    <item from="0" to="{length + 1:.1f}" side="0" sidewalk="0" />\n'
+            f'{indent}  </RoadKit.sections>\n'
+            f'{indent}</components:RoadKit>\n')
 
 
 def apply(scene=SCENE, dry_run=False):
@@ -184,13 +201,20 @@ def apply(scene=SCENE, dry_run=False):
     matches = list(pattern.finditer(text))
     if len(matches) != len(roads):
         raise SystemExit(f"{len(matches)} Road elements in the text, {len(roads)} parsed")
-    pieces, at, measured = [], 0, []
-    for match, (road, _, _), sides in zip(matches, roads, widths):
+    pieces, at, measured, without = [], 0, [], 0
+    for match, (road, _, item), sides in zip(matches, roads, widths):
         attributes = match.group("attributes")
         attributes = re.sub(r'\s*Road\.sidewalkLayer="[^"]*"', "", attributes)
+        kit = ""
         if sides is not None:
-            left, right = sides
-            measured.append(sides)
+            left, right, length = sides
+            if length is None:
+                measured.append((left, right))
+            else:
+                without += 1
+                if item.find(f"components/{NS}RoadKit") is None:   # a kit there was edited by hand: kept
+                    line = text.rfind("\n", 0, match.start()) + 1
+                    kit = no_sidewalk_kit(text[line:match.start()], length)
             for key in ("lanes", "endLanes"):
                 value = road.get(f"Road.{key}")
                 if value is None:
@@ -200,13 +224,18 @@ def apply(scene=SCENE, dry_run=False):
                                     attributes, count=1)
             attributes = attributes.rstrip() + f' Road.sidewalkLayer="{SIDEWALK_LAYER}"'
         pieces.append(text[at:match.start()])
-        pieces.append(f"<components:Road {attributes.strip()} {match.group('end')}".replace(" />", " />"))
+        pieces.append(f"<components:Road {attributes.strip()} {match.group('end')}")
         at = match.end()
+        if kit:
+            # After the Road element's line.
+            newline = text.find("\n", at) + 1
+            pieces.append(text[at:newline] + kit)
+            at = newline
     pieces.append(text[at:])
     if not dry_run:
         scene.write_text("".join(pieces), encoding="utf-8", newline="\n")
     values = np.array(measured) if measured else np.zeros((0, 2))
-    return {"roads": len(roads), "with_sidewalks": len(measured),
+    return {"roads": len(roads), "with_sidewalks": len(measured), "no_sidewalk_sections": without,
             "median_m": round(float(np.median(values)), 2) if len(values) else 0.0,
             "p10_m": round(float(np.percentile(values, 10)), 2) if len(values) else 0.0,
             "p90_m": round(float(np.percentile(values, 90)), 2) if len(values) else 0.0}
