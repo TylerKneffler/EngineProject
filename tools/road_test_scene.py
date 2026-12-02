@@ -481,12 +481,10 @@ def city_building_items():
         item = ET.SubElement(children, "item", name=f"Building {b['bin']}", enabled="true")
         item.append(transform((x, base(x, z), z), (0, b["yaw"], 0)))
         comps = ET.SubElement(item, "components")
-        ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
-            "BuildingAssembly.kit": b["kit"], "BuildingAssembly.width": f"{b['width']:.3f}",
-            "BuildingAssembly.depth": f"{b['depth']:.3f}", "BuildingAssembly.floors": str(b["floors"]),
-            "BuildingAssembly.seed": str(b["seed"]), "BuildingAssembly.groundRole": b["groundRole"],
-            "BuildingAssembly.sideWindows": str(b["sideWindows"]), "BuildingAssembly.podiumFloors": "0",
-            "BuildingAssembly.setback": "0", "BuildingAssembly.entranceColumn": "-1"})
+        component = ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
+            "BuildingAssembly.kit": b["kit"], "BuildingAssembly.floors": str(b["floors"]),
+            "BuildingAssembly.seed": str(b["seed"]), "BuildingAssembly.groundRole": b["groundRole"]})
+        write_tiers(component, b["tiers"])
         ET.SubElement(item, "children")
     for prefab, (x, _, z), yaw, scale in boxes:
         x, z = moved(x, z)
