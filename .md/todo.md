@@ -361,6 +361,20 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
     - [ ] Far flicker: a far tenement's narrow side and a glass tower's crown at Times Square.
     - [ ] Lane lines inside junctions are cleared on every side now, but the crowded Times Square junction
       still shows dashes in the box and broken crosswalk bars (overlapping roads drawing at once).
+    - [x] Street trees stood in the outer lanes (user, 2026-12-02): not the road widths (sidewalks measured
+      against the buildings are even on both sides: 4.95 m on side streets, 6.35 m on avenues, like the real
+      15 ft / 20 ft), but the trees: the Tree Census's lat/lon are NAD83, 1.8 m south of the footprints' and
+      centrelines' geometry. Trees were 0.8 m inside one roadbed edge and 2.2 m behind the other; now 0.7-0.8 m
+      behind both (tree pits). `city_streets.TREE_DATUM_SHIFT`; the archive's 62,427 street trees moved by it
+      (the city caches are not on the dev PC). Trees still inside a roadbed (11%, mostly < 0.5 m) are on
+      streets whose surveyed width is off: Broadway through the Times Square plazas, Riverside Drive's service
+      roads.
+    - [ ] Curbs and sidewalks are not joined to the terrain: the roadbed is a 0.15 m carve of the 4 m height
+      samples (a ramp up to 4 m wide), the sidewalk is plain terrain and the curb a swept mesh laid on top at
+      a guessed height (the higher of the ground behind it and 3 m out), its back buried. Where the ground
+      behind rises over that guess (slopes, the smeared ramp) it covers the curb's top and the sidewalk edge
+      (user, 2026-12-02). Fix: roads as stitched stamps (10c: cut the terrain along the road's outer edge and
+      zip the curb mesh's back to it), or a sidewalk slab mesh from curb to building line on the same edge.
     - [ ] Sidewalk strips (curb to building) are unpaved terrain (green-grey): a paved sidewalk layer.
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
