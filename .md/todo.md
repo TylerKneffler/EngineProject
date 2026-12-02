@@ -448,8 +448,20 @@ for DEM rasters, PDAL for LiDAR, QGIS to inspect layers, Blender (blosm add-on) 
       crossing it, a single 4-way junction. Only roads with the same lanes, end lanes and curve type and no
       road kit of their own join (else a note says why); an end that was already there when the drag began
       (moving with a junction node) is not joined. One undo step. Test: RoadSystemTests `TestJoinRoads`. Not
-      yet: tried by hand; joining the city's per-block avenue pieces in bulk (a script: roads meeting end to
-      end with the same lanes); merging two roads' kits (offsetting the second's distances).
+      yet: tried by hand; merging two roads' kits (offsetting the second's distances).
+    - [x] **The city's street pieces joined (2026-12-02):** `tools/city_join_roads.py`. Every one of the
+      2,805 same-street joints was a lane change (city_streets.py splits a street where the centreline
+      data's attributes change), mostly noise (a block of "one 6 m lane" where the lane count was missing).
+      Chains of one street's pieces meeting end to end (the only two ends of that street there, the same
+      one-way sense, curbs and kit state) are walked in one direction (pieces drawn the other way reversed,
+      lanes too), split where the roadbed width leaves the run's median by more than 20 % (real changes stay
+      joints), and each run becomes one Road with the layout covering most of its length: 4,612 roads to
+      2,987 (2,370 pieces in 745 runs), every joint continuous. Sidewalks measured again (median 4.6 m) and
+      no-sidewalk kits rewritten to the new lengths (345). city_streets.py runs it after writing the roads.
+      Fixed on the way: the editor join compared lanes as drawn, so a one-way piece drawn the other way
+      would have joined with its traffic reversed; it now compares against `ReverseRoadSpec` (RoadProfile.h).
+      Road test excerpt: 21 roads to 12. Not yet: real lane changes inside a joined run are evened out (a
+      road whose lanes change along it, with a taper, would keep them); not yet seen in the city itself.
     - [ ] Asphalt's lush tint was the weeds near parks (city_streets.py part 7); road paint is exempt from
       lushness now, so weeds on roads need their own patches.
     - [ ] Stepped shadow cascades still re-snap their texel grid every 1/8 of their range (finer since the
