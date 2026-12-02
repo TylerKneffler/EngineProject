@@ -6,6 +6,7 @@
 #include "Engine/Editor/Tools/AssetGeneratorRunner.h"
 #include "Engine/Editor/Tools/TerrainGeneratorWindow.h"
 #include "Engine/Editor/Tools/MeshCombineWindow.h"
+#include "Engine/Editor/Tools/MeshBooleanWindow.h"
 
 namespace Engine::Editor
 {
@@ -35,6 +36,8 @@ private:
     mutable std::unique_ptr<TerrainGeneratorWindow> m_terrainGenerator;
     // Tools > Combine into mesh (and the Hierarchy's Combine Into Mesh).
     mutable std::unique_ptr<MeshCombineWindow> m_meshCombine;
+    // Tools > Mesh boolean.
+    mutable std::unique_ptr<MeshBooleanWindow> m_meshBoolean;
     mutable std::deque<AssetGeneratorRunner::Generator> m_generatorQueue;
     mutable bool m_openNewAnimationPopup = false;
     mutable char m_newAnimationName[128]{};

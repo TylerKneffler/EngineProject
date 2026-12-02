@@ -1,6 +1,7 @@
 #pragma once
 #include "Engine/Editor/Core/Mesh/MeshCombine.h"
 #include "Engine/Editor/Core/Mesh/MaterialMerge.h"
+#include "Engine/Editor/Core/Mesh/MeshBoolean.h"
 
 #include <filesystem>
 #include <string>
@@ -50,5 +51,33 @@ ObjectCombinePreview PreviewObjectCombine(const std::vector<Engine::Core::Object
 // report says what it did or why not.
 Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
     const std::vector<Engine::Core::Object*>& selection, const ObjectCombineSettings& settings,
+    const std::filesystem::path& folder, const std::filesystem::path& assetsRoot, std::string& report);
+
+// Mesh boolean, object level (Tools > Mesh boolean; EditorState::
+// BooleanSelection): the first selected object is the target, the others are
+// cutters (or more solids for union and intersect); each object's meshes, its
+// hierarchy included, make one solid (MeshBoolean.h). The result is written
+// like a combine's (one mesh per material) and placed at the target's
+// position; the originals are disabled or deleted. LOD levels are not carried.
+struct ObjectBooleanSettings
+{
+    MeshBooleanOperation operation = MeshBooleanOperation::Difference;
+    MeshBooleanOptions geometry;
+    ObjectCombineSettings::Originals originals = ObjectCombineSettings::Originals::Disable;
+    std::string name;   // empty: from the target
+};
+
+struct ObjectBooleanPreview
+{
+    size_t objects = 0, parts = 0, triangles = 0;
+    size_t skipped = 0;     // instanced, skinned, morphing or empty meshes
+    std::string target;     // the first selected object's name
+    std::string problem;    // why it cannot run (empty: it can)
+};
+
+ObjectBooleanPreview PreviewObjectBoolean(const std::vector<Engine::Core::Object*>& selection);
+
+Engine::Core::Object* BooleanObjects(Engine::Scene::Scene& scene,
+    const std::vector<Engine::Core::Object*>& selection, const ObjectBooleanSettings& settings,
     const std::filesystem::path& folder, const std::filesystem::path& assetsRoot, std::string& report);
 }

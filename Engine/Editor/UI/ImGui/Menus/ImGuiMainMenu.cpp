@@ -31,6 +31,7 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
         m_meshCombine->Open();
     }
     if (m_meshCombine) m_meshCombine->Draw(state);
+    if (m_meshBoolean) m_meshBoolean->Draw(state);
     if (!ImGui::BeginMainMenuBar()) return;
     DrawFileMenu(state, playState, buildManager);
     if (ImGui::BeginMenu("Import"))
@@ -98,6 +99,13 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The Hierarchy selection's meshes as one mesh per material (fewer draws)");
+    if (ImGui::MenuItem("Mesh boolean..."))
+    {
+        if (!m_meshBoolean) m_meshBoolean = std::make_unique<MeshBooleanWindow>();
+        m_meshBoolean->Open();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Union, difference or intersect of the Hierarchy selection (the first selected is the target)");
     ImGui::Separator();
     if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
     auto* console = state.GetConsole();
