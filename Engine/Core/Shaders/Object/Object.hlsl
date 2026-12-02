@@ -1851,7 +1851,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
     const uint first = uint(starts[lane]);
     const uint last = lane < 3u ? uint(starts[lane + 1u])
         : uint(TerrainTrailTexel((binIndex >> 2u) + 1u, keys.w).x);
-    float bestTrack = 0.0, bestMetres = 1e30;
+    float bestRank = 0.0, bestTrack = 0.0, bestMetres = 1e30;
     [loop] for (uint entry = first; entry < min(last, first + 48u); ++entry)
     {
         const uint segment = uint(TerrainTrailTexel(keys.y + (entry >> 2u), keys.w)[entry & 3u]);
@@ -1861,7 +1861,7 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
         const float2 ab = ends.zw - ends.xy;
         const float2 along = ab * rsqrt(max(dot(ab, ab), 1e-8));
         const float2 across = float2(-along.y, along.x);
-        float metres, spread, track;
+        float metres, spread, track, fade = 1.0;
         [branch] if (shape.x < 0.0)
         {
             // The triangle less the curb arc's circle (centre in the last
@@ -1908,16 +1908,27 @@ TerrainTrailHit TerrainTrailSample(ObjectData objectData, float3 worldPos, float
             }
             [branch] if (metres >= reach + 0.5 * spread) continue;
             bed = max(bed, 1.0 - smoothstep(core - 0.5 * spread, core + 0.5 * spread, metres));
-            track = (1.0 - smoothstep(core - 0.5 * spread, edge + 0.5 * spread, metres)) *
-                (core + edge) / (core + edge + spread);
+            track = 1.0 - smoothstep(core - 0.5 * spread, edge + 0.5 * spread, metres);
+            fade = (core + edge) / (core + edge + spread);
         }
-        const float share = track * shape.z;
-        [branch] if (share > hit.share || (share == hit.share && (track > bestTrack ||
-            (track == bestTrack && metres < bestMetres))))
+        // The winner as the CPU twin picks it: by share without the footprint
+        // fade, ties (inside the cores of neighbouring segments) to the
+        // nearest segment. With the fade, measured across each segment's own
+        // direction, the segments of a bending road never tied: past a bend
+        // the segment that ends there could win, its road space clamped to
+        // its end inside the junction's clear zone, and crosswalk bars and
+        // lane lines vanished in patches that moved with the view
+        // (city, 2026-12-02). The tolerance covers the core's soft edge,
+        // which each segment widens by its own footprint.
+        const float rank = track * shape.z;
+        const float tie = 1e-4;
+        [branch] if (track > 0.0 && (rank > bestRank + tie || (rank >= bestRank - tie &&
+            (track > bestTrack + tie || (track >= bestTrack - tie && metres < bestMetres)))))
         {
+            bestRank = rank;
             bestTrack = track;
             bestMetres = metres;
-            hit.share = share;
+            hit.share = rank * fade;
             const uint packed = uint(shape.w);
             hit.layer = (packed >> 6u) & 63u;
             hit.crossable = packed & 63u;

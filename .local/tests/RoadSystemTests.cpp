@@ -21,6 +21,7 @@
 #include <iostream>
 #include <memory>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -741,14 +742,61 @@ void TimeCityGrid()
 }
 }
 
+// ROAD_TRAIL_DUMP=<file>: the trails exactly as the engine published them
+// (ENGINE_TRAIL_DUMP), with its junction radius.
+std::vector<TrailData> LoadTrailDump(const char* path, float& radius)
+{
+    std::vector<TrailData> trails;
+    std::ifstream in(path);
+    std::string word;
+    while (in >> word)
+    {
+        if (word == "radius") { in >> radius; continue; }
+        if (word != "T") break;
+        TrailData t;
+        size_t count = 0;
+        in >> t.core >> t.edge >> t.strength >> t.depth >> t.layer >> t.crossableLayers >> t.sidewalkLeft >>
+            t.sidewalkRight >> t.sidewalkLayer >> count;
+        t.points.resize(count);
+        for (auto& p : t.points) in >> p.x >> p.y;
+        in >> count;
+        t.sidewalkSpans.resize(count);
+        for (auto& s : t.sidewalkSpans) in >> s.from >> s.to >> s.left >> s.right;
+        in >> word;
+        if (word == "R")
+        {
+            auto r = std::make_shared<Engine::Components::TerrainRoadSurface>();
+            int crosswalks = 0, stops = 0, curbs = 0;
+            in >> r->halfWidth0 >> r->halfWidth1 >> r->forward0.x >> r->forward0.y >> r->forward1.x >> r->forward1.y >>
+                r->backward0.x >> r->backward0.y >> r->backward1.x >> r->backward1.y >> r->dash >> r->gap >>
+                crosswalks >> stops >> r->crosswalkOffset >> r->crosswalkDepth >> r->barWidth >> r->barSpacing >>
+                r->stopGap >> r->stopWidth >> r->wear >> curbs >> count;
+            r->crosswalks = crosswalks; r->stopLines = stops; r->curbs = curbs;
+            r->lines.resize(count);
+            for (auto& l : r->lines)
+            {
+                int dashed = 0, yellow = 0;
+                in >> l.offset0 >> l.offset1 >> l.width >> dashed >> yellow;
+                l.dashed = dashed; l.yellow = yellow;
+            }
+            t.road = r;
+        }
+        trails.push_back(std::move(t));
+    }
+    return trails;
+}
+
 // ROAD_CITY_ROADS=<file>: roads as "lanes|x z x z ..." lines (exported from
 // the city scene); times the network and curb build and checks the curbs.
 void TimeCityRoads()
 {
     const char* path = std::getenv("ROAD_CITY_ROADS");
-    if (!path || !*path) return;
-    std::ifstream in(path);
+    const char* dump = std::getenv("ROAD_TRAIL_DUMP");
+    if ((!path || !*path) && (!dump || !*dump)) return;
+    float radius = 3.f;
     std::vector<TrailData> trails;
+    if (dump && *dump) trails = LoadTrailDump(dump, radius);
+    std::ifstream in(path && *path && !(dump && *dump) ? path : "");
     std::string line;
     while (std::getline(in, line))
     {
@@ -758,10 +806,23 @@ void TimeCityRoads()
         std::istringstream values(line.substr(bar + 1));
         float x, z;
         while (values >> x >> z) points.push_back({x, z});
-        if (points.size() >= 2) trails.push_back(RoadTrail(std::move(points), line.substr(0, bar)));
+        if (points.size() < 2) continue;
+        if (line.rfind("#trail", 0) == 0)
+        {
+            // A plain trail (footpath): "#trail core edge strength layer crossable|points".
+            TrailData trail;
+            std::istringstream spec(line.substr(6, bar - 6));
+            uint32_t crossable = 0;
+            spec >> trail.core >> trail.edge >> trail.strength >> trail.layer >> crossable;
+            trail.crossableLayers = crossable;
+            trail.points = std::move(points);
+            trails.push_back(std::move(trail));
+            continue;
+        }
+        trails.push_back(RoadTrail(std::move(points), line.substr(0, bar)));
     }
     const auto start = std::chrono::steady_clock::now();
-    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    const auto network = TerrainTrailNetwork::Build(trails, radius);
     const auto built = std::chrono::steady_clock::now();
     const auto curbs = BuildRoadCurbLines(*network);
     const auto done = std::chrono::steady_clock::now();
@@ -797,6 +858,59 @@ void TimeCityRoads()
             out.write(reinterpret_cast<const char*>(pixels.data()), std::streamsize(pixels.size()));
         }
     }
+    {
+        const glm::vec3 colours[6]{};
+        const auto layout = network->PackGpu(colours, 6);
+        std::printf("GPU layout %u x %u texels (%.1f MB), keys %u %u %u %u\n", layout.width, layout.height,
+            layout.texels.size() * 4.0 / 1048576.0, layout.keys.x, layout.keys.y, layout.keys.z, layout.keys.w);
+    }
+    // ROAD_PAINT_MAP=x0,z0,x1,z1,<file.ppm>: road paint at 0.1 m (white/yellow
+    // lines), the winning road's tint under it (hashed per trail), and the
+    // stations of every road that wins somewhere in the box.
+    if (const char* map = std::getenv("ROAD_PAINT_MAP"))
+    {
+        float x0, z0, x1, z1;
+        char file[512] = {};
+        if (std::sscanf(map, "%f,%f,%f,%f,%511s", &x0, &z0, &x1, &z1, file) == 5)
+        {
+            const float step = .1f;
+            const int w = int((x1 - x0) / step), h = int((z1 - z0) / step);
+            std::vector<unsigned char> rgb(size_t(w) * h * 3, 0);
+            std::set<int> winners;
+            for (int j = 0; j < h; ++j)
+                for (int i = 0; i < w; ++i)
+                {
+                    const auto sample = network->Evaluate(x0 + (i + .5f) * step, z1 - (j + .5f) * step);
+                    unsigned char* px = &rgb[(size_t(j) * w + i) * 3];
+                    if (sample.trail < 0 || sample.share <= 0.f) continue;
+                    winners.insert(sample.trail);
+                    const uint32_t hash = uint32_t(sample.trail) * 2654435761u;
+                    for (int c = 0; c < 3; ++c) px[c] = static_cast<unsigned char>(30 + ((hash >> (8 * c)) & 63));
+                    if (sample.paint > 0.f)
+                    {
+                        const unsigned char line[3] = {255, static_cast<unsigned char>(sample.paintColour ? 200 : 255),
+                            static_cast<unsigned char>(sample.paintColour ? 40 : 255)};
+                        for (int c = 0; c < 3; ++c)
+                            px[c] = static_cast<unsigned char>(px[c] + (line[c] - px[c]) * std::min(sample.paint, 1.f));
+                    }
+                }
+            std::ofstream out(file, std::ios::binary);
+            out << "P6\n" << w << ' ' << h << "\n255\n";
+            out.write(reinterpret_cast<const char*>(rgb.data()), std::streamsize(rgb.size()));
+            for (const int t : winners)
+            {
+                std::printf("winner road %d: %zu points, half %.2f, lines %zu\n", t, trails[t].points.size(),
+                    trails[t].road ? trails[t].road->halfWidth0 : -trails[t].core,
+                    trails[t].road ? trails[t].road->lines.size() : size_t(0));
+                for (const auto& p : trails[t].points)
+                    if (p.x > x0 - 20.f && p.x < x1 + 20.f && p.y > z0 - 20.f && p.y < z1 + 20.f)
+                        std::printf("  point %.3f %.3f\n", p.x, p.y);
+                for (const auto& station : network->Stations())
+                    if (int(station.trail) == t)
+                        std::printf("  station s %.1f clear %.1f sides %u\n", station.s, station.clear, station.sides);
+            }
+        }
+    }
     // The fullest bin (Object.hlsl reads at most 48 entries of one).
     for (const float radius : {0.f, 3.f})
     {
@@ -809,6 +923,14 @@ void TimeCityRoads()
             const size_t count = size_t(layout.texels[bin + 1] - layout.texels[bin]);
             fullest = std::max(fullest, count);
             over += count > 48;
+            if (count > 48 && radius > 0.f)
+            {
+                const float size = 1.f / layout.grid.z;
+                const size_t bx = bin % size_t(layout.grid.w), bz = bin / size_t(layout.grid.w);
+                std::printf("    bin over 48: %zu entries at x %.0f..%.0f z %.0f..%.0f\n", count,
+                    layout.grid.x + bx * size, layout.grid.x + (bx + 1) * size,
+                    layout.grid.y + bz * size, layout.grid.y + (bz + 1) * size);
+            }
         }
         std::printf("  junction radius %.0f: fullest bin %zu entries, %zu bins over 48\n", radius, fullest, over);
     }
