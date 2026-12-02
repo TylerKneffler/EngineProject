@@ -24,7 +24,8 @@ void MeshCombineWindow::Draw(EditorState& state)
     ImGui::Text("%zu triangles, %zu vertices, %zu LOD level%s", preview.triangles, preview.vertices,
         preview.levels, preview.levels == 1 ? "" : "s");
     if (preview.parts)
-        ImGui::Text("Draws: %zu -> %zu", preview.parts, preview.materials);
+        ImGui::Text("Draws: %zu -> %zu", preview.parts,
+            m_settings.mergeMaterials ? preview.mergedMaterials : preview.materials);
     if (preview.skipped)
         ImGui::TextDisabled("%zu mesh%s left out (instanced, skinned, morphing or empty)",
             preview.skipped, preview.skipped == 1 ? "" : "es");
@@ -55,6 +56,22 @@ void MeshCombineWindow::Draw(EditorState& state)
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("A combined mesh for each Mesh.lodMeshes level of the parts, with their distances.");
     ImGui::Checkbox("Keep colliders", &m_settings.keepColliders);
+    ImGui::Checkbox("Merge materials", &m_settings.mergeMaterials);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Materials that differ only in colours and textures (base colour, metal/roughness, normal, "
+            "occlusion, emissive) become one: colours fold into vertex colours, textures into atlases next to the "
+            "meshes. Custom shaders, interiors, height, sphere and toon maps, triplanar mapping and uv sets other "
+            "than 0 keep their own material.");
+    if (m_settings.mergeMaterials)
+    {
+        const int sizes[]{ 512, 1024, 2048, 4096, 8192 };
+        const char* labels[]{ "512", "1024", "2048", "4096", "8192" };
+        int choice = 2;
+        for (int i = 0; i < 5; ++i) if (sizes[i] == m_settings.atlas.maxAtlasSize) choice = i;
+        if (ImGui::Combo("Atlas size at most", &choice, labels, 5)) m_settings.atlas.maxAtlasSize = sizes[choice];
+        ImGui::SliderInt("Cell size at most", &m_settings.atlas.maxCellSize, 64, 4096);
+        ImGui::SliderInt("Cell padding (px)", &m_settings.atlas.padding, 0, 16);
+    }
 
     ImGui::Separator();
     ImGui::BeginDisabled(!preview.problem.empty());

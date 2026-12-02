@@ -14,7 +14,10 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/quaternion.hpp>
 
+#include <array>
 #include <cctype>
+#include <deque>
+#include <set>
 #include <cstdio>
 #include <functional>
 #include <limits>
@@ -131,6 +134,9 @@ ObjectCombinePreview PreviewObjectCombine(const std::vector<Engine::Core::Object
             materials.push_back(part.materialKey);
     }
     preview.materials = materials.size();
+    std::set<std::string> mergeKeys;
+    for (const Part& part : parts) mergeKeys.insert(part.material ? MaterialMergeKey(*part.material) : std::string());
+    preview.mergedMaterials = mergeKeys.size();
     if (roots.empty()) preview.problem = "Select the objects to combine in the Hierarchy.";
     else if (parts.size() < 2) preview.problem = "The selection has fewer than two meshes to combine.";
     return preview;
@@ -207,6 +213,61 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
     if (settings.combineLods)
         for (const Part& part : parts) levels = std::max(levels, 1 + part.lods.size());
 
+    // Merge materials: parts whose materials differ only in colours and the
+    // mergeable textures share one (MaterialMerge.h); their vertices change
+    // on copies (colours folded, uvs into their atlas cells).
+    size_t written = 0;
+    std::map<size_t, MaterialMergeResult> mergedGroups;   // by the parts' new material key
+    std::map<const Part*, MaterialMergeResult::Remap> remaps;
+    size_t mergedFrom = 0;
+    if (settings.mergeMaterials)
+    {
+        std::map<std::string, std::vector<size_t>> groups;   // merge key -> material keys, in order
+        std::map<size_t, const Material*> materialOf;
+        for (const Part& part : parts)
+        {
+            if (!part.material) continue;
+            auto& keys = groups[MaterialMergeKey(*part.material)];
+            if (std::find(keys.begin(), keys.end(), part.materialKey) == keys.end()) keys.push_back(part.materialKey);
+            materialOf[part.materialKey] = part.material;
+        }
+        size_t index = 0;
+        for (const auto& [mergeKey, keys] : groups)
+        {
+            if (keys.size() < 2) continue;
+            std::vector<MaterialMergeMember> members;
+            for (const size_t key : keys)
+            {
+                MaterialMergeMember member;
+                member.material = materialOf[key];
+                for (const Part& part : parts)
+                    if (part.materialKey == key)
+                        for (size_t level = 0; level < levels; ++level)
+                            if (const Mesh* mesh = levelMesh(part, level)) member.vertices.push_back(&mesh->GetVertices());
+                members.push_back(std::move(member));
+            }
+            std::string stem = name + "_materials" + (index ? std::to_string(index + 1) : std::string());
+            for (int copy = 2; fs::exists(folder / (stem + "_baseColor.png")); ++copy)
+                stem = name + "_materials" + std::to_string(index + 1) + "_" + std::to_string(copy);
+            ++index;
+            MaterialMergeResult result = MergeMaterials(members, settings.atlas, folder, stem);
+            if (!result.merged) continue;   // left as separate materials
+            const size_t groupKey = std::hash<std::string>{}(mergeKey) ^ 0x9e3779b97f4a7c15ull;
+            for (Part& part : parts)
+                for (size_t member = 0; member < keys.size(); ++member)
+                    if (part.materialKey == keys[member])
+                    {
+                        remaps[&part] = result.remaps[member];
+                        part.materialKey = groupKey;
+                        break;
+                    }
+            for (const auto& texture : result.textures) written += texture.empty() ? 0 : 1;
+            mergedFrom += keys.size();
+            mergedGroups[groupKey] = std::move(result);
+        }
+    }
+    std::deque<std::vector<Engine::Components::Mesh::Vertex>> remapped;   // copies the inputs point at
+
     // One result mesh per material, each level combined.
     std::vector<size_t> materialOrder;
     for (const Part& part : parts)
@@ -214,7 +275,7 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
             materialOrder.push_back(part.materialKey);
     struct Output { const Part* first = nullptr; std::vector<std::string> files; size_t triangles = 0, vertices = 0; };
     std::vector<Output> outputs;
-    size_t hidden = 0, welded = 0, sourceTriangles = 0, sourceVertices = 0, written = 0;
+    size_t hidden = 0, welded = 0, sourceTriangles = 0, sourceVertices = 0;
     for (size_t group = 0; group < materialOrder.size(); ++group)
     {
         Output output;
@@ -226,7 +287,8 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
                 sourceTriangles += Triangles(*part.mesh);
                 sourceVertices += part.mesh->GetVertices().size();
             }
-        if (output.first->material && !output.first->material->GetFilePath().empty())
+        if (mergedGroups.count(materialOrder[group])) materialName = "merged";
+        else if (output.first->material && !output.first->material->GetFilePath().empty())
             materialName = fs::path(output.first->material->GetFilePath()).stem().string();
         else materialName = "material" + std::to_string(group + 1);
         const std::string stem = materialOrder.size() > 1 ? name + "_" + Sanitized(materialName) : name;
@@ -238,7 +300,16 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
             {
                 if (part.materialKey != materialOrder[group]) continue;
                 if (const Mesh* mesh = levelMesh(part, level))
-                    inputs.push_back({&mesh->GetVertices(), &mesh->GetIndices(), toPivot * part.world});
+                {
+                    const auto* vertexList = &mesh->GetVertices();
+                    if (const auto remap = remaps.find(&part); remap != remaps.end())
+                    {
+                        remapped.push_back(mesh->GetVertices());
+                        ApplyMaterialRemap(remap->second, remapped.back());
+                        vertexList = &remapped.back();
+                    }
+                    inputs.push_back({vertexList, &mesh->GetIndices(), toPivot * part.world});
+                }
             }
             MeshCombineResult result = CombineMeshParts(inputs, settings.geometry);
             if (level == 0)
@@ -272,7 +343,8 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
         Engine::Core::Object* holder = root;
         if (outputs.size() > 1)
         {
-            holder = scene.AddObject(output.first->material && !output.first->material->GetFilePath().empty()
+            holder = scene.AddObject(mergedGroups.count(output.first->materialKey) ? std::string("Merged materials")
+                : output.first->material && !output.first->material->GetFilePath().empty()
                 ? fs::path(output.first->material->GetFilePath()).stem().string() : std::string("Material"));
             scene.SetParentLocal(holder, root);
         }
@@ -294,6 +366,13 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
         {
             auto* material = holder->AddComponent<Material>();
             material->CopyResolvedStateFrom(*output.first->material);
+            if (const auto mergedGroup = mergedGroups.find(output.first->materialKey); mergedGroup != mergedGroups.end())
+            {
+                std::array<std::string, 5> textures;
+                for (size_t slot = 0; slot < textures.size(); ++slot)
+                    if (!mergedGroup->second.textures[slot].empty()) textures[slot] = portable(mergedGroup->second.textures[slot]);
+                ApplyMergedMaterial(*material, mergedGroup->second, textures);
+            }
             material->OnAfterDeserialize(provider);
         }
         else holder->AddComponent<Material>();
@@ -343,6 +422,14 @@ Engine::Core::Object* CombineObjects(Engine::Scene::Scene& scene,
         deleted ? "deleted" : "disabled",
         skipped ? (" (" + std::to_string(skipped) + " unsupported meshes left as they were)").c_str() : "");
     report = buffer;
+    if (mergedFrom)
+    {
+        report += " Merged " + std::to_string(mergedFrom) + " materials into " + std::to_string(mergedGroups.size());
+        for (const auto& [key, group] : mergedGroups)
+            if (group.atlasWidth)
+            { report += " (atlas " + std::to_string(group.atlasWidth) + "x" + std::to_string(group.atlasHeight) + ")"; break; }
+        report += ".";
+    }
     return root;
 }
 }

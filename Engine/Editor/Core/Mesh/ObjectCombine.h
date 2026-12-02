@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine/Editor/Core/Mesh/MeshCombine.h"
+#include "Engine/Editor/Core/Mesh/MaterialMerge.h"
 
 #include <filesystem>
 #include <string>
@@ -27,12 +28,17 @@ struct ObjectCombineSettings
     Pivot pivot = Pivot::BoundsBottom;
     bool keepColliders = true;   // copies of the parts' colliders under the result
     bool combineLods = true;     // a level per Mesh.lodMeshes level of the parts
+    // Merge materials that differ only in colours and textures (MaterialMerge.h):
+    // colours into vertex colours, textures into atlases.
+    bool mergeMaterials = false;
+    MaterialMergeOptions atlas;
     std::string name;            // empty: from the first selected object
 };
 
 struct ObjectCombinePreview
 {
     size_t objects = 0, parts = 0, materials = 0, triangles = 0, vertices = 0, levels = 1;
+    size_t mergedMaterials = 0;  // materials left when similar ones merge
     size_t skipped = 0;          // instanced, skinned, morphing or empty meshes
     std::string problem;         // why it cannot run (empty: it can)
 };
