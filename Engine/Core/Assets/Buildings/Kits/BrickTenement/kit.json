@@ -143,7 +143,8 @@
     "sign_board": "Assets/Buildings/Props/Street/sign_board.mesh",
     "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
     "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
-    "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh"
+    "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh"
   },
   "overlayChoices": {
     "Fire escape": {

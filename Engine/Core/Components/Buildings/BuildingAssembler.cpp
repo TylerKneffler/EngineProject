@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <mutex>
 
 namespace Engine::Components
@@ -174,6 +175,10 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     }
     kit->material = Text(json, "material");
     kit->glassMaterial = Text(json, "glassMaterial");
+    const auto& pieces = json["pieces"];
+    kit->pieces.wall = std::max(.01f, Number(pieces, "wall", kit->pieces.wall));
+    kit->pieces.crownDepth = std::max(0.f, Number(pieces, "crownDepth", kit->pieces.crownDepth));
+    kit->pieces.pierHalf = std::max(0.f, Number(pieces, "pierHalf", kit->pieces.pierHalf));
     if (kit->modules.empty())
     {
         if (error) *error = "kit has no modules: " + path;
@@ -187,6 +192,7 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
 
 glm::mat4 BuildingModulePlacement::Matrix() const
 {
+    if (hasMatrix) return matrix;
     glm::mat4 matrix = glm::translate(glm::mat4(1.f), position);
     matrix = glm::rotate(matrix, yaw, glm::vec3(0.f, 1.f, 0.f));
     return glm::scale(matrix, scale);
@@ -403,15 +409,319 @@ void AssembleTower(const BuildingKitDefinition& kit, const BuildingAssemblySpec&
             0.f, glm::vec3(1.f));
     }
 }
+
+// --- outline buildings (todo.md "Buildings: pieces, outlines and hollow shells") ---
+
+float Cross(glm::vec2 a, glm::vec2 b) { return a.x * b.y - a.y * b.x; }
+
+float SignedArea(const std::vector<glm::vec2>& ring)
+{
+    double area = 0.0;
+    for (size_t i = 0; i < ring.size(); ++i) area += Cross(ring[i], ring[(i + 1) % ring.size()]);
+    return float(area * .5);
+}
+
+// A piece whose matrix maps its unit x and z onto two vectors in the ground plane
+// (x, z), its unit height onto `height`, at `origin`.
+void PutSheared(Placements& out, const std::string& mesh, const std::string& role, glm::vec3 origin, glm::vec2 x,
+    glm::vec2 z, float height)
+{
+    if (mesh.empty()) return;
+    BuildingModulePlacement placement;
+    placement.mesh = mesh;
+    placement.role = role;
+    placement.position = origin;
+    placement.hasMatrix = true;
+    placement.matrix = glm::mat4(glm::vec4(x.x, 0.f, x.y, 0.f), glm::vec4(0.f, height, 0.f, 0.f),
+        glm::vec4(z.x, 0.f, z.y, 0.f), glm::vec4(origin, 1.f));
+    out.push_back(std::move(placement));
+}
+
+struct OutlineEdge
+{
+    glm::vec2 a{0.f}, d{1.f, 0.f}, n{0.f, 1.f};   // start, direction, outward normal
+    float length = 0.f;
+    int kind = EdgeRear, face = 0;
+    bool front = false;                            // tier 0's edge 0: the entrance
+};
+
+void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, Placements& out)
+{
+    const float W = kit.bay, G = kit.ground, F = kit.floor, C = kit.crown;
+    const bool tower = kit.IsTower();
+    const int floors = std::max(1, spec.floors);
+    const auto level = [&](int f) { return f == 0 ? 0.f : G + (f - 1) * F; };
+    const float span = tower ? W * float(kit.blockBays) : W;
+    const std::string ground = spec.groundRole.empty() ? kit.groundDefault : spec.groundRole;
+    const std::string& blind = kit.Module("floor.blind");
+    const std::string& pier = kit.Module("corner.outer").empty() ? kit.Module("corner") : kit.Module("corner.outer");
+
+    // Tiers from the ground up, each at least a floor tall.
+    std::vector<const BuildingTier*> tiers;
+    for (const auto& tier : spec.tiers) tiers.push_back(&tier);
+    std::stable_sort(tiers.begin(), tiers.end(), [](const BuildingTier* a, const BuildingTier* b) {
+        return a->fromFloor < b->fromFloor;
+    });
+    std::vector<int> starts;
+    for (size_t t = 0; t < tiers.size(); ++t)
+    {
+        const int from = t == 0 ? 0 : std::max(starts.back() + 1, tiers[t]->fromFloor);
+        if (from >= floors) { tiers.resize(t); break; }
+        starts.push_back(from);
+    }
+    Random random(spec.seed);
+    for (size_t t = 0; t < tiers.size(); ++t)
+    {
+        const BuildingTier& tier = *tiers[t];
+        const int f0 = starts[t], f1 = t + 1 < tiers.size() ? starts[t + 1] : floors;
+        const bool topTier = t + 1 == tiers.size();
+        const float base = level(f0), top = level(f1);
+        // Masonry: the walls' bays to `top`, the cornice (street edges) to top + C, the plain walls'
+        // parapet to top + 0.6 C, the roof under the parapet's top. Towers: the crown (a screen on
+        // the top tier, a parapet on the ones below) on every edge, the roof at `top`.
+        const float crownHeight = tower ? (topTier ? C : 1.1f) : C;
+        const float parapet = tower ? crownHeight : C * .6f;
+        const float roof = tower ? top : top + parapet;
+
+        std::vector<int> kinds = tier.edges;
+        const auto outer = CleanBuildingOutline(tier.outline, &kinds);
+        if (outer.size() < 3) continue;
+        std::vector<std::vector<glm::vec2>> rings{outer}, courts;
+        std::vector<std::vector<int>> ringKinds{kinds};
+        for (const auto& court : tier.courts)
+        {
+            std::vector<int> courtKinds;
+            auto ring = CleanBuildingOutline(court, &courtKinds, true);
+            if (ring.size() < 3) continue;
+            courts.push_back(ring);
+            rings.push_back(std::move(ring));
+            ringKinds.push_back(std::move(courtKinds));
+        }
+        int face = static_cast<int>(t) * BuildingTierFaces;
+        for (size_t r = 0; r < rings.size(); ++r)
+        {
+            const auto& ring = rings[r];
+            const size_t n = ring.size();
+            std::vector<OutlineEdge> edges(n);
+            for (size_t i = 0; i < n; ++i)
+            {
+                auto& edge = edges[i];
+                const glm::vec2 delta = ring[(i + 1) % n] - ring[i];
+                edge.a = ring[i];
+                edge.length = glm::length(delta);
+                edge.d = delta / std::max(edge.length, 1e-6f);
+                edge.n = {-edge.d.y, edge.d.x};
+                edge.kind = r == 0 ? ringKinds[r][i] : EdgeRear;
+                edge.face = face++;
+                edge.front = t == 0 && r == 0 && i == 0;
+            }
+            // Walls: whole bays stretched over each edge (masonry up to about 15 %, the rest
+            // plain wall at both ends), party walls blind.
+            for (const auto& edge : edges)
+            {
+                const float L = edge.length;
+                const float yaw = std::atan2(-edge.d.y, edge.d.x);
+                const auto at = [&](float along, float y) {
+                    return glm::vec3(edge.a.x + edge.d.x * along, y, edge.a.y + edge.d.y * along);
+                };
+                int columns = 0;
+                float sx = 1.f, margin = 0.f;
+                if (tower)
+                {
+                    columns = std::max(1, RoundHalfEven(L / span));
+                    sx = L / (columns * span);
+                }
+                else if (edge.kind != EdgeParty)
+                {
+                    columns = RoundHalfEven(L / W);
+                    while (columns > 0 && L / (columns * W) < .85f) --columns;
+                    if (columns > 0) sx = std::min(L / (columns * W), 1.15f);
+                    margin = (L - columns * W * sx) * .5f;
+                }
+                else margin = L * .5f;
+                const float bay = span * sx;
+                const float wallTop = top + parapet;
+                if (!tower)
+                {
+                    // Plain wall: on the edge's face, not a bay (column -1, no size).
+                    const auto plain = [&](float along, float y, float length, float height, int floor) {
+                        Put(out, blind, "floor.blind", at(along, y), yaw, {length / W, height / F, 1.f}, edge.face, -1,
+                            floor);
+                    };
+                    if (columns == 0) plain(0.f, base, L, wallTop - base, f0);
+                    else
+                    {
+                        if (margin > .01f)
+                        {
+                            plain(0.f, base, margin, wallTop - base, f0);
+                            plain(L - margin, base, margin, wallTop - base, f0);
+                        }
+                        if (edge.kind != EdgeStreet)   // the plain parapet over the windows
+                            plain(margin, top, L - 2.f * margin, parapet, f1);
+                    }
+                }
+                const int entrance = edge.front && columns > 0 ? (tower
+                    ? (spec.entranceColumn >= 0 ? std::min(spec.entranceColumn, columns - 1) : columns / 2)
+                    : EntranceBay(kit, spec, columns)) : -1;
+                for (int c = 0; c < columns; ++c)
+                {
+                    const float x = margin + c * bay;
+                    const auto put = [&](const std::string& role, int floor, glm::vec3 scale, float height) {
+                        Put(out, kit.Module(role), role, at(x, level(floor)), yaw, scale, edge.face, c, floor, false,
+                            {bay, height});
+                    };
+                    if (tower)
+                    {
+                        int f = f0;
+                        if (f == 0)
+                        {
+                            put(c == entrance ? "ground.entrance" : "ground.lobby", 0, {sx, 1.f, 1.f}, G);
+                            f = 1;
+                        }
+                        while (f < f1)
+                        {
+                            if (f1 - f >= 4) { put("floor.block4", f, {sx, 1.f, 1.f}, 4.f * F); f += 4; }
+                            else { put("floor.block1", f, {sx, 1.f, 1.f}, F); f += 1; }
+                        }
+                        put(topTier ? "crown.screen" : "crown.parapet", f1, {sx, 1.f, 1.f}, crownHeight);
+                        continue;
+                    }
+                    for (int f = f0; f < f1; ++f)
+                    {
+                        if (f > 0) put("floor.window", f, {sx, 1.f, 1.f}, F);
+                        else if (edge.kind == EdgeStreet) put(c == entrance ? "ground.entrance" : ground, 0, {sx, 1.f, 1.f}, G);
+                        else put("floor.window", 0, {sx, G / F, 1.f}, G);
+                    }
+                    if (edge.kind == EdgeStreet) put("crown.cornice", f1, {sx, 1.f, 1.f}, C);
+                    if (edge.kind == EdgeStreet && spec.extra == "Scaffolding")
+                        for (int f = f0; f < f1; ++f)
+                            Put(out, kit.Prop("scaffold_bay"), "prop.scaffold_bay", at(x, level(f)), yaw,
+                                {bay / 2.f, (f == 0 ? G : F) / 3.f, 1.f}, edge.face, c, f, true);
+                }
+                if (!tower && edge.front && columns > 0)
+                {
+                    // Overlays (fire escapes) beside the entrance, every floor above the ground.
+                    for (const auto& [role, spanBays] : kit.overlays)
+                    {
+                        if (columns < spanBays + 1) continue;
+                        const int start = entrance >= spanBays ? 0 : columns - spanBays;
+                        for (int f = std::max(1, f0); f < f1; ++f)
+                            Put(out, kit.Module(role), role, at(margin + start * bay, level(f)), yaw, {sx, 1.f, 1.f},
+                                edge.face, start, f, true);
+                    }
+                    if (spec.extra == "Wall lamps")
+                        for (int k = 0; k < 2; ++k)
+                            Put(out, kit.Prop("wall_lamp"), "prop.wall_lamp",
+                                at(margin + (entrance + k) * bay + (k == 0 ? .12f : -.12f), kit.firstFloorRaise + 2.7f),
+                                yaw, glm::vec3(1.f), edge.face, entrance, 0, true);
+                }
+            }
+            // Corners. Outward: the walls close by themselves; a pier dresses the edge and a cap
+            // closes the wedge the two crowns leave open. Inward: a filler closes the gap the two
+            // walls leave behind the corner. Both sheared onto the corner's angle.
+            for (size_t i = 0; i < n; ++i)
+            {
+                const auto& in = edges[(i + n - 1) % n];
+                const auto& outgoing = edges[i];
+                const glm::vec2 v = ring[i];
+                const float s = glm::dot(in.d, outgoing.n);   // sine of the turn: > 0 outward
+                if (std::abs(s) < .17f) continue;               // nearly straight: nothing to close
+                const bool street = in.kind == EdgeStreet || outgoing.kind == EdgeStreet;
+                if (s > 0.f)
+                {
+                    const float pierTop = tower ? top + crownHeight : top + (street ? C : parapet);
+                    const glm::vec2 axis = glm::normalize(in.d + outgoing.n);
+                    Put(out, pier, "corner.outer", {v.x, base, v.y}, std::atan2(-axis.y, axis.x),
+                        {1.f, pierTop - base, 1.f});
+                    if ((tower || street) && s > .2f)
+                    {
+                        // The wedge the two crowns leave open is a kite: the corner, both crowns' outer
+                        // ends and the point their fronts meet. The cap is the parallelogram from that
+                        // point back along both fronts holding the kite (a square at a right angle;
+                        // at a sharp corner it reaches into the walls, out of sight).
+                        const float depth = kit.pieces.crownDepth;
+                        const float det = Cross(in.n, outgoing.n);
+                        const glm::vec2 tip = v + glm::vec2(depth * (outgoing.n.y - in.n.y), depth * (in.n.x - outgoing.n.x)) / det;
+                        const float frame = Cross(-in.d, outgoing.d);
+                        float along = 0.f, across = 0.f;   // back along the incoming front, the outgoing one
+                        for (const glm::vec2 point : {v, v + depth * in.n, v + depth * outgoing.n})
+                        {
+                            const glm::vec2 q = point - tip;
+                            along = std::max(along, Cross(q, outgoing.d) / frame);
+                            across = std::max(across, Cross(-in.d, q) / frame);
+                        }
+                        const glm::vec2 origin = tip - along * in.d + across * outgoing.d;
+                        PutSheared(out, kit.Module("crown.corner"), "crown.corner", {origin.x, top, origin.y},
+                            in.d * along, outgoing.d * -across, tower ? crownHeight / 1.1f : 1.f);
+                    }
+                }
+                else
+                {
+                    // Masonry: up to the top floor's ceiling (the roof covers the corner, its parapet
+                    // ends level with the roof); towers: up through the crown standing above the roof.
+                    const float wall = kit.pieces.wall;
+                    PutSheared(out, kit.Module("corner.inner"), "corner.inner", {v.x, base, v.y},
+                        in.d * (-wall / s), outgoing.d * (-wall / s), (tower ? top + crownHeight : roof - .3f) - base);
+                }
+            }
+        }
+        // Roof: the unit roof triangle mapped onto each of the outline's triangles (the top
+        // floor's ceiling under it), 0.3 m thick.
+        const auto triangles = TriangulateBuildingOutline(outer, courts);
+        const std::string& roofTriangle = kit.Prop("roof_tri");
+        float largest = 0.f;
+        glm::vec2 middle = outer[0];
+        std::vector<float> areas;
+        for (size_t k = 0; k + 2 < triangles.size(); k += 3)
+        {
+            const glm::vec2 a = triangles[k], b = triangles[k + 1], c = triangles[k + 2];
+            PutSheared(out, roofTriangle, "prop.roof_tri", {a.x, roof - .3f, a.y}, c - a, b - a, .3f);
+            const float area = std::abs(Cross(b - a, c - a)) * .5f;
+            areas.push_back(area);
+            if (area > largest) { largest = area; middle = (a + b + c) / 3.f; }
+        }
+        if (!topTier || areas.empty()) continue;
+        // Roof props: by seed, at random points of the roof (a triangle by its area).
+        float total = 0.f;
+        for (float area : areas) total += area;
+        const auto randomPoint = [&]() {
+            float pick = float(random.Next()) * total;
+            size_t k = 0;
+            while (k + 1 < areas.size() && pick > areas[k]) pick -= areas[k++];
+            float u = float(random.Next()), w = float(random.Next());
+            if (u + w > 1.f) { u = 1.f - u; w = 1.f - w; }
+            const glm::vec2 a = triangles[3 * k], b = triangles[3 * k + 1], c = triangles[3 * k + 2];
+            return a + (b - a) * u + (c - a) * w;
+        };
+        if (tower)
+        {
+            Put(out, kit.Prop("rooftop_plant"), "prop.rooftop_plant", {middle.x, roof, middle.y}, 0.f, glm::vec3(1.f));
+            if (spec.extra == "Antenna")
+            {
+                const glm::vec2 p = randomPoint();
+                Put(out, kit.Prop("antenna"), "prop.antenna", {p.x, roof, p.y}, 0.f, glm::vec3(1.f));
+            }
+            continue;
+        }
+        for (const auto& prop : kit.roof)
+        {
+            if (random.Next() >= (prop == "water_tank" ? .85 : 1.0)) continue;
+            const glm::vec2 p = randomPoint();
+            const float yaw = random.Next() < .5 ? 0.f : Pi / 2.f;
+            Put(out, kit.Prop(prop), "prop." + prop, {p.x, roof, p.y}, yaw, glm::vec3(1.f));
+        }
+    }
+}
 }
 
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& spec)
 {
     Placements out;
-    if (!(spec.width > .1f) || !(spec.depth > .1f) || !std::isfinite(spec.width) || !std::isfinite(spec.depth))
+    if (!spec.tiers.empty()) AssembleOutline(kit, spec, out);
+    else if (!(spec.width > .1f) || !(spec.depth > .1f) || !std::isfinite(spec.width) || !std::isfinite(spec.depth))
         return out;
-    if (kit.IsTower()) AssembleTower(kit, spec, out);
+    else if (kit.IsTower()) AssembleTower(kit, spec, out);
     else AssembleRow(kit, spec, out);
     // Options: every placement of a role's base module shows the chosen one.
     for (const auto& [role, options] : kit.options)
@@ -463,5 +773,170 @@ std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinitio
             true);
     }
     return out;
+}
+
+std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& input, std::vector<int>* edges, bool hole)
+{
+    std::vector<glm::vec2> points;
+    std::vector<int> kinds;
+    for (size_t i = 0; i < input.size(); ++i)
+    {
+        if (!std::isfinite(input[i].x) || !std::isfinite(input[i].y)) continue;
+        points.push_back(input[i]);
+        kinds.push_back(edges && i < edges->size() ? (*edges)[i] : (hole || i > 0 ? EdgeRear : EdgeStreet));
+    }
+    // Repeated points, then straight-through points and spikes (point 0 stays: edge 0 is the front).
+    for (bool changed = true; changed && points.size() >= 3;)
+    {
+        changed = false;
+        const size_t n = points.size();
+        for (size_t i = 0; i < n && !changed; ++i)
+        {
+            const size_t prev = (i + n - 1) % n, next = (i + 1) % n;
+            const glm::vec2 in = points[i] - points[prev], out = points[next] - points[i];
+            const float inLength = glm::length(in), outLength = glm::length(out);
+            if (inLength < .02f)
+            {
+                // Point i repeats the one before: edge `prev` has no length.
+                const size_t drop = i == 0 ? prev : i;
+                if (i != 0) kinds[prev] = kinds[i];
+                points.erase(points.begin() + std::ptrdiff_t(drop));
+                kinds.erase(kinds.begin() + std::ptrdiff_t(drop));
+                changed = true;
+            }
+            else if (i != 0 && outLength >= .02f && std::abs(Cross(in / inLength, out / outLength)) < .035f)
+            {
+                // Straight on (or straight back): edges prev and i become one.
+                kinds[prev] = std::min(kinds[prev], kinds[i]);
+                points.erase(points.begin() + std::ptrdiff_t(i));
+                kinds.erase(kinds.begin() + std::ptrdiff_t(i));
+                changed = true;
+            }
+        }
+    }
+    if (points.size() < 3)
+    {
+        if (edges) edges->clear();
+        return {};
+    }
+    // The building on the right of every edge (outline: negative area; a court the other way).
+    const float area = SignedArea(points);
+    if (hole ? area < 0.f : area > 0.f)
+    {
+        // p1, p0, p(n-1) ... p2: edge 0 stays the same edge, walked back.
+        const size_t n = points.size();
+        std::vector<glm::vec2> turned{points[1], points[0]};
+        std::vector<int> turnedKinds{kinds[0]};
+        for (size_t k = n - 1; k >= 2; --k) turned.push_back(points[k]);
+        for (size_t k = 1; k < n; ++k) turnedKinds.push_back(kinds[n - k]);
+        points.swap(turned);
+        kinds.swap(turnedKinds);
+    }
+    if (edges) *edges = kinds;
+    return points;
+}
+
+namespace
+{
+bool SegmentsCross(glm::vec2 a, glm::vec2 b, glm::vec2 c, glm::vec2 d)
+{
+    const float o1 = Cross(b - a, c - a), o2 = Cross(b - a, d - a);
+    const float o3 = Cross(d - c, a - c), o4 = Cross(d - c, b - c);
+    return ((o1 > 0.f && o2 < 0.f) || (o1 < 0.f && o2 > 0.f)) && ((o3 > 0.f && o4 < 0.f) || (o3 < 0.f && o4 > 0.f));
+}
+
+bool Same(glm::vec2 a, glm::vec2 b) { return glm::length(a - b) < 1e-4f; }
+
+// Whether p is inside or on the triangle (a, b, c), turned as the outline (negative area).
+bool InTriangle(glm::vec2 p, glm::vec2 a, glm::vec2 b, glm::vec2 c)
+{
+    const float e = 1e-6f;
+    return Cross(b - a, p - a) <= e && Cross(c - b, p - b) <= e && Cross(a - c, p - c) <= e;
+}
+}
+
+std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& outline,
+    const std::vector<std::vector<glm::vec2>>& courts)
+{
+    std::vector<glm::vec2> ring = CleanBuildingOutline(outline, nullptr);
+    std::vector<glm::vec2> triangles;
+    if (ring.size() < 3) return triangles;
+    std::vector<std::vector<glm::vec2>> holes;
+    for (const auto& court : courts)
+        if (auto hole = CleanBuildingOutline(court, nullptr, true); hole.size() >= 3) holes.push_back(std::move(hole));
+    const auto rightmost = [](const std::vector<glm::vec2>& hole) {
+        return size_t(std::max_element(hole.begin(), hole.end(), [](glm::vec2 a, glm::vec2 b) { return a.x < b.x; }) -
+            hole.begin());
+    };
+    std::sort(holes.begin(), holes.end(), [&](const auto& a, const auto& b) {
+        return a[rightmost(a)].x > b[rightmost(b)].x;
+    });
+    // Each court joined to the ring by a bridge from its rightmost point to the nearest ring
+    // point it can see; the ring then runs round the court and back over the bridge.
+    for (size_t h = 0; h < holes.size(); ++h)
+    {
+        const auto& hole = holes[h];
+        const size_t start = rightmost(hole);
+        const glm::vec2 from = hole[start];
+        std::vector<size_t> order(ring.size());
+        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            return glm::length(ring[a] - from) < glm::length(ring[b] - from);
+        });
+        const auto blocked = [&](glm::vec2 to, const std::vector<glm::vec2>& other) {
+            for (size_t k = 0; k < other.size(); ++k)
+            {
+                const glm::vec2 c = other[k], d = other[(k + 1) % other.size()];
+                if (Same(c, to) || Same(d, to) || Same(c, from) || Same(d, from)) continue;
+                if (SegmentsCross(from, to, c, d)) return true;
+            }
+            return false;
+        };
+        size_t bridge = ring.size();
+        for (size_t candidate : order)
+        {
+            bool clear = !blocked(ring[candidate], ring);
+            for (size_t k = h; k < holes.size() && clear; ++k) clear = !blocked(ring[candidate], holes[k]);
+            if (clear) { bridge = candidate; break; }
+        }
+        if (bridge == ring.size()) continue;   // no bridge: the roof covers the court
+        std::vector<glm::vec2> joined(ring.begin(), ring.begin() + std::ptrdiff_t(bridge) + 1);
+        for (size_t k = 0; k <= hole.size(); ++k) joined.push_back(hole[(start + k) % hole.size()]);
+        joined.insert(joined.end(), ring.begin() + std::ptrdiff_t(bridge), ring.end());
+        ring.swap(joined);
+    }
+    // Ear clipping (the ring turned with negative area: a convex point turns right).
+    std::vector<size_t> left(ring.size());
+    for (size_t i = 0; i < left.size(); ++i) left[i] = i;
+    while (left.size() > 3)
+    {
+        const size_t m = left.size();
+        bool clipped = false;
+        size_t flattest = 0;
+        float flattestTurn = -std::numeric_limits<float>::max();
+        for (size_t k = 0; k < m && !clipped; ++k)
+        {
+            const glm::vec2 a = ring[left[(k + m - 1) % m]], b = ring[left[k]], c = ring[left[(k + 1) % m]];
+            const float turn = Cross(b - a, c - b);
+            if (turn > flattestTurn) { flattestTurn = turn; flattest = k; }
+            if (turn >= -1e-7f) continue;   // reflex or straight
+            bool ear = true;
+            for (size_t j = 0; j < m && ear; ++j)
+            {
+                const glm::vec2 p = ring[left[j]];
+                if (Same(p, a) || Same(p, b) || Same(p, c)) continue;
+                if (InTriangle(p, a, b, c)) ear = false;
+            }
+            if (!ear) continue;
+            triangles.insert(triangles.end(), {a, b, c});
+            left.erase(left.begin() + std::ptrdiff_t(k));
+            clipped = true;
+        }
+        // None (a degenerate ring): drop the flattest point and go on.
+        if (!clipped) left.erase(left.begin() + std::ptrdiff_t(flattest));
+    }
+    if (left.size() == 3 && Cross(ring[left[1]] - ring[left[0]], ring[left[2]] - ring[left[1]]) < 0.f)
+        triangles.insert(triangles.end(), {ring[left[0]], ring[left[1]], ring[left[2]]});
+    return triangles;
 }
 }
