@@ -47,6 +47,7 @@ PREFABS = BUILDINGS / "Prefabs"
 MANIFEST = PREFABS / "generated.json"
 NS = "urn:engine-components"
 WALL = 0.35        # m: wall body behind the facade plane
+PLASTER = (0.80, 0.78, 0.73)   # the walls' inside faces (hollow shells; never wall-textured)
 
 # Colours (vertex colours on a white material).
 BRICK_RED = (0.46, 0.21, 0.15)
@@ -186,6 +187,60 @@ def wall_with_openings(mb, width, height, openings, color, skip_sides=True):
             if y0 > 1e-6 and solid(cx, y0 - 1e-3): skip.add("-y")
             if y1 < height - 1e-6 and solid(cx, y1 + 1e-3): skip.add("+y")
             box(mb, x0, x1, y0, y1, -WALL, 0.0, color, skip)
+            inside_face(mb, x0, x1, y0, y1)
+
+
+def inside_face(mb, x0, x1, y0, y1):
+    """A wall cell's inside face (z = -WALL, facing in), plaster: buildings are
+    hollow shells (todo.md "Buildings: pieces, outlines and hollow shells").
+    Kept at the first distance level (a large room's far wall), left out at the
+    last (nobody stands inside a building that far away)."""
+    if DETAIL_MIN >= LOD_THRESHOLDS[1]:
+        return
+    ids = [mb.vertex(p, (0.0, 0.0, -1.0), (p[0], p[1]), PLASTER)
+           for p in ((x1, y0, -WALL), (x0, y0, -WALL), (x0, y1, -WALL), (x1, y1, -WALL))]
+    mb.quad(*ids)
+
+
+# --- corner and crown pieces (todo.md "Buildings: pieces, outlines and hollow shells") ---
+#
+# Two walls meeting at an outward (convex) corner close by themselves at any angle:
+# each ends at the outline's corner, their outside faces meet along the corner's
+# edge and their bodies overlap out of sight. corner.outer is a pier dressing that
+# edge. At an inward (concave) corner the walls leave a gap behind them, a wall's
+# thickness square (a parallelogram at other angles): corner.inner is a unit block
+# the assembler shears onto it. A cornice projects past the facade, so at an
+# outward corner two cornices leave a wedge open outside: crown.corner is a unit
+# cap the assembler shears onto it.
+
+def corner_pier(half, colour, height=1.0):
+    """corner.outer: a square pier centred on the corner (unit height, scaled to
+    the wall's), `half` past each facade."""
+    mb = wa.MeshBuilder()
+    box(mb, -half, half, 0.0, height, -half, half, colour, skip={"-y"})
+    return mb
+
+
+def corner_filler():
+    """corner.inner: the unit block x 0..1, z -1..0, y 0..1 (the assembler maps x
+    and z onto the gap's two sides: a wall's thickness along each wall's inward
+    normal), plaster on every face (only its inside faces show)."""
+    mb = wa.MeshBuilder()
+    box(mb, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, PLASTER)
+    return mb
+
+
+def crown_corner(height, depth, colour, band=None):
+    """crown.corner: a cornice's corner cap, the unit square x 0..1, z 0..1 out of
+    both facades (the assembler scales it by the cornice's depth along each
+    facade's outward normal), the cap's height as the cornice's (cornice())."""
+    mb = wa.MeshBuilder()
+    box(mb, 0.0, 1.0, height * .6, height, 0.0, 1.0, colour)                  # projecting cap
+    frieze = min(0.12 / max(depth, 1e-3), 1.0)
+    box(mb, 0.0, frieze, 0.0, height * .3, 0.0, frieze, colour, skip={"-y"})  # frieze
+    if band:
+        box(mb, 0.0, 0.02 / max(depth, 1e-3), height * .3, height * .6, 0.0, 0.02 / max(depth, 1e-3), band)
+    return mb
 
 
 def glass_part(mb):
@@ -338,9 +393,13 @@ def tenement():
         beam(mb, (w - 0.6, 0.9, side), (0.9, -F + 0.95, side), 0.03, 0.03, IRON_DARK)
     m["overlay.fire_escape"] = mb
 
+    m["corner.outer"] = corner_pier(0.22, STONE)          # stone quoins
+    m["corner.inner"] = corner_filler()
+    m["crown.corner"] = crown_corner(C, 0.55, METAL_CORNICE, BRICK_RED)
     kit = {"name": "Brick tenement walk-up", "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": raise_, "entrance": "centre", "groundDefault": "ground.shop",
-           "floors": [4, 6], "roof": ["water_tank", "bulkhead"], "overlays": {"overlay.fire_escape": 2}}
+           "floors": [4, 6], "roof": ["water_tank", "bulkhead"], "overlays": {"overlay.fire_escape": 2},
+           "pieces": {"wall": WALL, "crownDepth": 0.55, "pierHalf": 0.22}}
     return kit, m
 
 
@@ -397,9 +456,13 @@ def brownstone():
     cornice(mb, W, C, 0.6, (0.07, 0.07, 0.07), 0.525, band=BROWNSTONE)
     m["crown.cornice#Black"] = mb
 
+    m["corner.outer"] = corner_pier(0.2, BROWNSTONE_DARK)
+    m["corner.inner"] = corner_filler()
+    m["crown.corner"] = crown_corner(C, 0.6, WOOD_DARK, BROWNSTONE)
     kit = {"name": "Brownstone / row house", "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": raise_, "entrance": "left", "groundDefault": "ground.window",
-           "floors": [3, 5], "roof": ["bulkhead"], "overlays": {}}
+           "floors": [3, 5], "roof": ["bulkhead"], "overlays": {},
+           "pieces": {"wall": WALL, "crownDepth": 0.6, "pierHalf": 0.2}}
     return kit, m
 
 
@@ -453,9 +516,13 @@ def cast_iron_loft():
     cornice(mb, W, C, 0.85, IRON_CREAM, 0.75, band=IRON_CREAM)
     m["crown.cornice"] = mb
 
+    m["corner.outer"] = corner_pier(0.24, IRON_CREAM)      # a cast-iron corner pilaster
+    m["corner.inner"] = corner_filler()
+    m["crown.corner"] = crown_corner(C, 0.85, IRON_CREAM, IRON_CREAM)
     kit = {"name": "Cast-iron / loft", "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": raise_, "entrance": "right", "groundDefault": "ground.shop",
-           "floors": [5, 8], "roof": ["water_tank"], "overlays": {}}
+           "floors": [5, 8], "roof": ["water_tank"], "overlays": {},
+           "pieces": {"wall": WALL, "crownDepth": 0.85, "pierHalf": 0.24}}
     return kit, m
 
 
@@ -660,9 +727,13 @@ def glass_tower(name, glass, frame, fin, spandrel, glass_spandrel, F, G, spandre
     mb = wa.MeshBuilder()   # corner column (unit height, scaled), centred on the corner
     box(mb, -0.3, 0.3, 0.0, 1.0, -0.3, 0.3, frame, skip={"-y"})
     m["corner"] = mb
+    m["corner.outer"] = corner_pier(0.3, frame)            # the same column, by its piece role
+    m["corner.inner"] = corner_filler()
+    m["crown.corner"] = crown_corner(1.1, 0.12, frame)      # the parapet's cap
     kit = {"name": name, "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": 0.0, "entrance": "centre", "groundDefault": "ground.lobby", "floors": list(floors),
-           "roof": [], "overlays": {}, "blockBays": BLOCK_BAYS, "glass": glass, "roomBays": 2}
+           "roof": [], "overlays": {}, "blockBays": BLOCK_BAYS, "glass": glass, "roomBays": 2,
+           "pieces": {"wall": 0.07, "crownDepth": 0.12, "pierHalf": 0.3}}
     return kit, m
 
 

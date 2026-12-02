@@ -38,6 +38,7 @@ Captures: GameBackendCapture --scene Engine/Core/Assets/Scenes/Roads/road_test.s
 """
 
 import hashlib
+import json
 import math
 import struct
 import sys
@@ -154,6 +155,8 @@ VIEWS = [
     ("City street", (-347, 1.7, -420), (-342, 0.5, -200)),
     ("City aerial", (-300, 30, -250), (-370, 0, -165)),
     ("City buildings aerial", (-200, 220, -560), (-390, 20, -230)),
+    ("Piece test outside", (586, 12, -466), (564, 6, -446)),
+    ("Piece test inside", (561.5, 2.2, -452.5), (567, 2.5, -445)),
     ("Kit row street", (447, 1.7, -389), (458, 7, -371)),
     ("Kit row aerial", (470, 30, -430), (472, 6, -365)),
     ("Kit row south", (468, 1.7, -372), (448, 7, -389)),
@@ -336,6 +339,73 @@ def mesh_item(name, mesh, material, position, yaw, scale):
     ET.SubElement(comps, f"{{{NS}}}Material", {"Material.materialAsset": material})
     ET.SubElement(item, "children")
     return item
+
+
+# Piece test (todo.md "Buildings: pieces, outlines and hollow shells", step 1): an
+# L-shaped tenement placed by hand from the kit's pieces as step 2's assembler will
+# place them, to check the corners close (outward: walls meet, a quoin pier and a
+# cornice cap dress them; inward: the filler closes the gap behind the walls) and
+# the shell is hollow. Outline in metres from PIECE_AT (x east, z north), walked
+# so that each edge's outward normal is (-dz, dx); one inward corner at (6, -6).
+PIECE_AT = (560.0, -440.0)
+PIECE_OUTLINE = [(0, 0), (12, 0), (12, -6), (6, -6), (6, -14), (0, -14)]
+PIECE_FLOORS = 4
+
+
+def piece_test_items():
+    kit = json.loads((ASSETS / "Buildings" / "Kits" / "BrickTenement" / "kit.json").read_text(encoding="utf-8"))
+    W, G, F, C = kit["bay"], kit["ground"], kit["floor"], kit["crown"]
+    mods, pieces = kit["modules"], kit["pieces"]
+    material, glass_material = kit["material"], kit.get("glassMaterial", "")
+    group = ET.Element("item", name="Piece test (L tenement)", enabled="true")
+    ox, oz = PIECE_AT
+    y0 = float(ground(ox, oz))
+    group.append(transform((ox, y0, oz)))
+    ET.SubElement(group, "components")
+    children = ET.SubElement(group, "children")
+    count = [0]
+
+    def place(mesh, position, yaw, scale):
+        count[0] += 1
+        item = mesh_item(f"piece {count[0]}", mesh, material, position, yaw, scale)
+        if mesh in kit.get("glassParts", {}):
+            item.find("children").append(mesh_item("glass", kit["glassParts"][mesh], glass_material, (0, 0, 0), 0.0,
+                                                   (1, 1, 1)))
+        children.append(item)
+    height = G + (PIECE_FLOORS - 1) * F
+    n = len(PIECE_OUTLINE)
+    normals = []
+    for i in range(n):
+        (px, pz), (qx, qz) = PIECE_OUTLINE[i], PIECE_OUTLINE[(i + 1) % n]
+        length = math.hypot(qx - px, qz - pz)
+        dx, dz = (qx - px) / length, (qz - pz) / length
+        normals.append((-dz, dx))
+        yaw = math.atan2(-dz, dx)
+        bays = max(1, round(length / W))
+        sx = length / (bays * W)
+        for b in range(bays):
+            x, z = px + dx * b * W * sx, pz + dz * b * W * sx
+            place(mods["ground.window"], (x, 0.0, z), yaw, (sx, 1, 1))
+            for f in range(1, PIECE_FLOORS):
+                place(mods["floor.window"], (x, G + (f - 1) * F, z), yaw, (sx, 1, 1))
+            place(mods["crown.cornice"], (x, height, z), yaw, (sx, 1, 1))
+    for i in range(n):
+        vx, vz = PIECE_OUTLINE[i]
+        n1, n2 = normals[i - 1], normals[i]          # the incoming and outgoing edges' outward normals
+        convex = n1[0] * n2[1] - n1[1] * n2[0] < 0    # turning right (clockwise in x, z): an outward corner
+        if convex:
+            place(mods["corner.outer"], (vx, 0.0, vz), 0.0, (1, height + C, 1))
+            # The cap: x out along the outgoing edge's normal, z along the incoming one's.
+            yaw = math.atan2(-n2[1], n2[0])
+            place(mods["crown.corner"], (vx, height, vz), yaw, (pieces["crownDepth"], 1, pieces["crownDepth"]))
+        else:
+            # The filler: x along the outgoing edge's inward normal, z (-1..0) along the incoming one's outward.
+            yaw = math.atan2(n2[1], -n2[0])
+            place(mods["corner.inner"], (vx, 0.0, vz), yaw, (pieces["wall"], height, pieces["wall"]))
+    # Roof: a slab over each arm of the L.
+    for (x0, z0), (w, d) in (((0, 0), (12, 6)), ((0, -6), (6, 8))):
+        place(kit["props"]["roof_slab"], (x0, height + C * 0.6 - 0.3, z0), 0.0, (w, 0.3, d))
+    return group
 
 
 def kit_row_items(force=False):
@@ -567,6 +637,7 @@ def main():
     objects.append(kit_row_items(force="--force-buildings" in sys.argv))
     objects.append(assembled_row_items())
     objects.append(city_building_items())
+    objects.append(piece_test_items())
     views = ET.SubElement(objects, "item", name="Views", enabled="true")
     views.append(transform((0, 0, 0)))
     ET.SubElement(views, "components")
