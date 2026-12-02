@@ -596,7 +596,24 @@ def roof_props():
     mb = wa.MeshBuilder()   # roof slab (unit, scaled to the footprint) and its parapet cap
     box(mb, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, ROOF_TAR, skip={"-y"})
     props["roof_slab"] = mb
+    props["roof_tri"] = roof_triangle()
     return props
+
+
+def roof_triangle():
+    """roof_tri: a unit triangle (x, z) (0, 0), (1, 0), (0, 1), its roof on top (y = 1)
+    and the top floor's ceiling under it (y = 0, plaster). Any polygon's roof is
+    these mapped onto its triangles (BuildingAssembler's outline assembler: an
+    affine map takes the unit triangle onto any triangle)."""
+    mb = wa.MeshBuilder()
+    corners = [np.array(c, float) for c in ((0, 0), (1, 0), (0, 1))]
+    for y, normal, colour in ((1.0, (0.0, 1.0, 0.0), ROOF_TAR), (0.0, (0.0, -1.0, 0.0), PLASTER)):
+        pts = [np.array([c[0], y, c[1]]) for c in corners]
+        if np.dot(np.cross(pts[1] - pts[0], pts[2] - pts[0]), normal) < 0:
+            pts = [pts[0], pts[2], pts[1]]
+        ids = [mb.vertex(q, normal, (q[0], q[2]), colour) for q in pts]
+        mb.tri(*ids)
+    return mb
 
 
 
