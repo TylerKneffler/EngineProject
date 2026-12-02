@@ -812,8 +812,28 @@ outside), and the distance rings (stage 5) drop to outside faces, then merged sh
   setback tower; views "Outline street", "... south", "... L inside", "... courtyard", "... wedge tip",
   "... U", "... tower") replaces step 1's hand-placed L. Left: the acute nose (a wedge tip's ground
   plinth pokes past the corner), jog simplification (step 4, Python side).
-- [ ] 3. Interior options "Floors" and "Floors + core": slabs and ceilings from the inset outline, the core
-  module, clear glass swapped in, colliders.
+- [x] 3. Interior options "Floors" and "Floors + core" (2026-12-02): `BuildingAssembly::interior` (0 shell,
+  1 floors, 2 floors and core; outline buildings). Floors: the outline moved in to the walls' inside faces
+  (`InsetBuildingOutline`, mitred, sharp corners clipped), less the courts and the core's shaft,
+  triangulated and covered with `floor_tri` (a floor on top, a ceiling under, 0.25 m) at every floor line;
+  floor 0 just over the ground, a tier's first floor a thin finish on the roof under it. Core: `core.stair`
+  per floor (a shaft with a doorway, switchback stairs: front landing, left flight to the back landing at
+  half height, right flight on up), `core.top` on its last floor (a floor, no stairs); size per kit
+  ("pieces" "core": 2.6 x 5.6 m masonry, 7 x 9 m towers); placed on a half-metre grid in the front edge's
+  frame where it fits (0.3 m clear of the walls and courts) nearest the middle of the plan, door to the
+  front, up through every tier it still fits in. Clear glass: `glass_<name>_clear.material` (blend, 22 %)
+  on the glass parts of buildings with an interior (kit "clearGlassMaterial"). Colliders: in a running
+  scene, one static triangle mesh per building with an interior (a runtime child: the shell's pieces at
+  their last distance level, floors, core and roof in full; road test: 5-13k triangles a building).
+  Fixed on the way: a masonry tier under a setback has its roof at its top floor line (it poked into the
+  tier above); floor and roof triangles were wall-textured (masked now). Tests: insets (square, court,
+  wedge exact), slab area per floor with and without the shaft, a sampled tower floor covered exactly
+  once and never over the shaft, the core inside the walls and facing the front, the core through tiers,
+  too small for a core, interior through save and load. Road test: L, wedge and setback tower with floors
+  and core, U with floors (views "Outline L inside", "... upstairs", "... through windows", "Outline tower
+  lobby"). Not checked: climbing the 0.18 m steps in play (no character step height in the engine);
+  light wedges on the tower lobby's ceiling at the core's top look like shadow-map artifacts (the slab
+  is exact).
 - [ ] 4. city_assembly.py passes the simplified real outlines (no 80 % rule: only tiny or degenerate lots
   stay boxes), street edges from the road network; the excerpt and a test street of shapes (L, U, wedge,
   courtyard, setback tower).

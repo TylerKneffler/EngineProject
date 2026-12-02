@@ -19,7 +19,11 @@
   "pieces": {
     "wall": 0.07,
     "crownDepth": 0.12,
-    "pierHalf": 0.3
+    "pierHalf": 0.3,
+    "core": [
+      7.0,
+      9.0
+    ]
   },
   "modules": {
     "floor.block4": "Assets/Buildings/Kits/GlassResidential/Modules/floor_block4.mesh",
@@ -31,7 +35,9 @@
     "corner": "Assets/Buildings/Kits/GlassResidential/Modules/corner.mesh",
     "corner.outer": "Assets/Buildings/Kits/GlassResidential/Modules/corner_outer.mesh",
     "corner.inner": "Assets/Buildings/Kits/GlassResidential/Modules/corner_inner.mesh",
-    "crown.corner": "Assets/Buildings/Kits/GlassResidential/Modules/crown_corner.mesh"
+    "crown.corner": "Assets/Buildings/Kits/GlassResidential/Modules/crown_corner.mesh",
+    "core.stair": "Assets/Buildings/Kits/GlassResidential/Modules/core_stair.mesh",
+    "core.top": "Assets/Buildings/Kits/GlassResidential/Modules/core_top.mesh"
   },
   "options": {
     "crown.screen": [
@@ -86,7 +92,8 @@
     "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
     "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
     "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
-    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh"
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh",
+    "floor_tri": "Assets/Buildings/Props/Roof/floor_tri.mesh"
   },
   "overlayChoices": {
     "Wall lamp": {
@@ -112,5 +119,6 @@
     "Assets/Buildings/Kits/GlassResidential/Modules/ground_entrance.mesh": "Assets/Buildings/Kits/GlassResidential/Modules/ground_entrance_glass.mesh",
     "Assets/Buildings/Kits/GlassResidential/Modules/crown_screen__glass_parapet.mesh": "Assets/Buildings/Kits/GlassResidential/Modules/crown_screen__glass_parapet_glass.mesh"
   },
-  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_grey.material"
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_grey.material",
+  "clearGlassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_grey_clear.material"
 }

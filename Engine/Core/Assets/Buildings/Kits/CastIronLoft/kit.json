@@ -18,7 +18,11 @@
   "pieces": {
     "wall": 0.35,
     "crownDepth": 0.85,
-    "pierHalf": 0.24
+    "pierHalf": 0.24,
+    "core": [
+      2.6,
+      5.6
+    ]
   },
   "modules": {
     "floor.window": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh",
@@ -28,7 +32,9 @@
     "crown.cornice": "Assets/Buildings/Kits/CastIronLoft/Modules/crown_cornice.mesh",
     "corner.outer": "Assets/Buildings/Kits/CastIronLoft/Modules/corner_outer.mesh",
     "corner.inner": "Assets/Buildings/Kits/CastIronLoft/Modules/corner_inner.mesh",
-    "crown.corner": "Assets/Buildings/Kits/CastIronLoft/Modules/crown_corner.mesh"
+    "crown.corner": "Assets/Buildings/Kits/CastIronLoft/Modules/crown_corner.mesh",
+    "core.stair": "Assets/Buildings/Kits/CastIronLoft/Modules/core_stair.mesh",
+    "core.top": "Assets/Buildings/Kits/CastIronLoft/Modules/core_top.mesh"
   },
   "options": {
     "floor.window": [
@@ -83,7 +89,8 @@
     "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
     "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
     "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
-    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh"
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh",
+    "floor_tri": "Assets/Buildings/Props/Roof/floor_tri.mesh"
   },
   "overlayChoices": {
     "Awning": {
@@ -144,5 +151,6 @@
     "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/ground_shop_glass.mesh",
     "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance.mesh": "Assets/Buildings/Kits/CastIronLoft/Modules/ground_entrance_glass.mesh"
   },
-  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material"
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material",
+  "clearGlassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window_clear.material"
 }
