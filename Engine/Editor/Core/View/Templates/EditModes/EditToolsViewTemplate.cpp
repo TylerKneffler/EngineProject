@@ -634,6 +634,14 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
                         {"Inset face", "Inset face", 2, true},
                         {"Duplicate faces", "Duplicate faces", 2, true},
                         {"Delete selection", "Delete selection", -1, false},
+                        {"Soft selection", "Soft selection", -1, true},
+                        {"Subdivide", "Subdivide", 2, false},
+                        {"Bisect", "Bisect", -1, true},
+                        {"Knife", "Knife", -1, true},
+                        {"Dissolve vertices", "Dissolve vertices", 0, false},
+                        {"Dissolve edges", "Dissolve edges", 1, false},
+                        {"Mirror", "Mirror", 2, true},
+                        {"Smooth / relax", "Smooth", -1, true},
                     };
                     std::string search = m_meshToolbarSearch;
                     std::transform(search.begin(), search.end(), search.begin(),
@@ -648,7 +656,7 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
                         hasMatch = true;
                         const bool available = (choice.selectionMode < 0 ||
                             choice.selectionMode == mesh->selectionMode) &&
-                            (std::string_view(choice.tool) == "Transform"
+                            (std::string_view(choice.tool) == "Transform" || std::string_view(choice.tool) == "Soft selection"
                                 ? meshReady : topologyReady);
                         ImGui::BeginDisabled(!available);
                         if (ImGui::Selectable(choice.label))
