@@ -476,6 +476,12 @@ BOX_COLLIDER = (
 # Facade texture per tone (building_materials.py: CC0 facades with windows,
 # mapped in world space at their real storey height) and the flat roofs' gravel.
 TONE_FACADES = {"Brick": "Facade020A", "Stone": "Facade019A", "Concrete": "Facade006", "Glass": "Facade001"}
+# Bays and storeys in one repeat of each facade (counted on the textures): the
+# boxes lay them out in their own frame (Material::facadeBays), whole bays
+# across each wall from its corner and storeys up from the ground, each
+# building starting at its own bay and storey and FACADE_TINT brighter or darker.
+FACADE_GRIDS = {"Facade020A": (6, 6), "Facade019A": (6, 6), "Facade006": (14, 8), "Facade001": (16, 10)}
+FACADE_TINT = 0.12
 ROOF_COLOUR = (0.42, 0.41, 0.40)
 
 
@@ -506,9 +512,11 @@ def write_box_assets():
                                                                                        weathering=0.3))
     prefabs = {}
     for tone, colour in TONES.items():
+        bays, storeys = FACADE_GRIDS[TONE_FACADES[tone]]
         material = wa.write_material(CITY / "Materials" / f"blockout_{tone.lower()}.material",
                                      baseColor=[1.0, 1.0, 1.0], useVertexColors=True,
-                                     **building_materials.material_fields(TONE_FACADES[tone], detail=False))
+                                     **building_materials.material_fields(TONE_FACADES[tone], detail=False),
+                                     facadeBays=bays, facadeStoreys=storeys, facadeTintVariation=FACADE_TINT)
         path = wa.write_prefab(CITY / "Prefabs" / f"BlockoutBox_{tone}.prefab", f"Blockout box ({tone})",
                                [dict(mesh=wa.asset_path(walls_mesh), material=wa.engine_path(material)),
                                 dict(mesh=wa.asset_path(cap_mesh), material=wa.engine_path(roof))],

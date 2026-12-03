@@ -41,7 +41,12 @@ public:
         int maximumLod = 0;
         // Sets the new object's mesh fields and adds its material.
         std::function<void(Engine::Core::Object&, Mesh&)> configure;
+        // Metres (0: off): small blocks (MergeLimit placements or fewer) are merged per XZ cell of this size, so a part made of
+        // thousands of tiny blocks (a road kit's furniture, one per road)
+        // costs each pass a few hundred block tests instead of thousands.
+        float mergeCell = 0.f;
     };
+    static constexpr size_t MergeLimit = 64;
     using Handle = std::shared_ptr<void>;
 
     static bool Enabled();
@@ -55,12 +60,18 @@ public:
 
 private:
     struct Block { Mesh::InstanceBlock block; bool active = false; };
+    // A cell's merged block and the blocks it was made from: kept while the
+    // members stay the same, so the renderer keeps its placement records.
+    struct Merged { std::vector<uint64_t> members; Mesh::InstanceBlock block; };
     struct Entry
     {
         uint64_t objectId = 0;
         std::map<uint64_t, Block> blocks;
         bool dirty = false;
+        float mergeCell = 0.f;
+        std::map<std::pair<int, int>, Merged> merged;
     };
+    static Mesh::InstanceBlock MergeBlocks(const Entry& entry, const std::vector<uint64_t>& members);
     struct Token
     {
         std::weak_ptr<SharedPrefabParts> registry;

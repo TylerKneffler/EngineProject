@@ -325,6 +325,16 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
             data.pmxEdgeColor = {mat->interiorBlur, mat->interiorBlindShare,
                 mat->interiorFurniture, mat->interiorTransmission};
         }
+        // Box facades (Material::facadeBays): mapped in the vertex shader from
+        // each placement's frame (Object.hlsl BoxFacadeMapping), so the pixel
+        // shader's triplanar is off; the grid rides in the sphere tint lane.
+        const bool boxFacade = mat->facadeBays > 0.f && mat->triplanarScale > 0.f && !mat->interiorEnabled;
+        if (boxFacade)
+        {
+            textureFlags |= 8388608u;
+            data.pmxSphereTint = {mat->triplanarScale, mat->facadeBays, mat->facadeStoreys,
+                mat->facadeTintVariation};
+        }
         data.pmxParams = { mat->edgeWidth, static_cast<float>(mat->sphereMode),
             static_cast<float>(mat->builtinToon), mat->edgeEnabled ? 1.f : 0.f };
         data.ambientUnlit = glm::vec4(scene.settings.ambientColor + mat->ambientColor,
@@ -393,7 +403,7 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         // material record is applied.
         const float foliageVariation = std::clamp(mat->foliageColorVariation, 0.f, 1.f);
         data.textureUvSets1 = { float(mat->emissiveUvSet),
-            float(mat->heightUvSet), std::max(0.f, mat->triplanarScale),
+            float(mat->heightUvSet), mat->facadeBays > 0.f && !mat->interiorEnabled ? 0.f : std::max(0.f, mat->triplanarScale),
             foliageVariation > 0.f ? foliageVariation : -std::clamp(mat->weathering, 0.f, 1.f) };
         cached.data.resize(sizeof(data));
         std::memcpy(cached.data.data(), &data, sizeof(data));

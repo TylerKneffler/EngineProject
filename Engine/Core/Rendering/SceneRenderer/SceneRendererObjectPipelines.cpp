@@ -125,7 +125,8 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                          const char* description,
                                          bool terrainFormat,
                                          bool overlay,
-                                         const std::string& blendMode)
+                                         const std::string& blendMode,
+                                         bool depthClamp = false)
     {
         const bool depthEqual = blendMode == "DepthEqual" || blendMode == "DiagnosticDepthEqual";
         if (blendMode == "Opaque" || depthEqual) blend = false;
@@ -140,7 +141,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
             .SetFillMode(wireframe)
             .SetCullMode(!doubleSided)
             .SetFrontCounterClockwise(false)
-            .SetDepthClipEnable(true)
+            .SetDepthClipEnable(!depthClamp)
             .SetBlendEnable(blend)
             .SetColorWriteMask(colorWriteEnabled ? 0x0F : 0x00);
         if (blend)
@@ -237,7 +238,13 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
             terrainFormat ? terrainVsShader.get() : vsShader.get(),
             shadowPass ? shadowPsShader.get() : psShader.get(),
             doubleSided, blend, wireframe, stencilMode, colorWriteEnabled,
-            description, terrainFormat, false, "Auto");
+            description, terrainFormat, false, "Auto",
+            // Sun shadow casters past the light's near plane (towers above
+            // the depth range) are flattened onto it, not cut off: their tops
+            // kept their shadows only while the stepped cascade's depth
+            // centre left them inside, so tower-top shadows came and went as
+            // the camera crossed a step (orthographic: clamping keeps them right).
+            shadowPass);
         if (colorWriteEnabled && !shadowPass)
             renderer.m_materialShaderBuilders.emplace(pipeline.get(),
                 [buildConfiguredMaterialPipeline, doubleSided, blend, wireframe,

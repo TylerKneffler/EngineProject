@@ -21,5 +21,8 @@
     "textureLodEnabled": true,
     "textureLodNearDistance": 40.0,
     "textureLodFarDistance": 200.0,
-    "textureLodMipBias": 1.5
+    "textureLodMipBias": 1.5,
+    "facadeBays": 16,
+    "facadeStoreys": 10,
+    "facadeTintVariation": 0.12
 }

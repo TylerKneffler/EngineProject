@@ -22,5 +22,8 @@
     "textureLodNearDistance": 40.0,
     "textureLodFarDistance": 200.0,
     "textureLodMipBias": 1.5,
-    "occlusionTexture": "Assets/Textures/Buildings/PBR/Facade019A/Facade019A_ORM.ktx2"
+    "occlusionTexture": "Assets/Textures/Buildings/PBR/Facade019A/Facade019A_ORM.ktx2",
+    "facadeBays": 6,
+    "facadeStoreys": 6,
+    "facadeTintVariation": 0.12
 }

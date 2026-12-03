@@ -1151,6 +1151,11 @@ private:
     // next pass only needs to cycle the layers' periodic re-checks, on a
     // quarter of the budget.
     bool m_prefabPreparationSettled = false;
+    // Road kits (PrepareRenderFrame): the shared inputs their quick checks
+    // were last run at, and whether some kit still waits (settling network,
+    // rebuild budget), so an unchanged frame skips all of them.
+    uint64_t m_roadKitInputs = 0;
+    bool m_roadKitsWaiting = true;
     const Engine::Rendering::SceneViewOverlays* m_viewOverlays = nullptr;
     PerformanceHeatMap m_performanceHeat;
 

@@ -740,8 +740,11 @@ bool SceneRendererShadows::IsOutsideCascade(
         const float radius = glm::dot(glm::abs(glm::vec3(plane)), extent);
         return centerValue + radius < -1e-4f;
     };
+    // Not the near plane (reverse-Z z = w, toward the light): sun shadow
+    // casters past it are clamped onto it (depth clamp), towers' tops
+    // included, so they still cast.
     return allOutside(wRow + xRow) || allOutside(wRow - xRow) ||
         allOutside(wRow + yRow) || allOutside(wRow - yRow) ||
-        allOutside(zRow) || allOutside(wRow - zRow);
+        allOutside(zRow);
 }
 }

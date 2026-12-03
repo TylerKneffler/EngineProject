@@ -120,6 +120,7 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
             sharedPart.ranges = {{0, elements, 0, 0}};
             sharedPart.maximumLod = part.bands - 1;
             sharedPart.configure = configure;
+            sharedPart.mergeCell = part.mergeCell;
             Mesh::InstanceBlock block{instances, batch.minimum, batch.maximum};
             auto handle = SharedPrefabParts::For(*scene)->Attach(*scene, sharedPart, std::move(block));
             SharedPrefabParts::Activate(handle);

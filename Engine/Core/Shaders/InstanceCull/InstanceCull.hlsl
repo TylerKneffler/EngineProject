@@ -275,8 +275,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
             if((constants.selection.w & 1)!=0 && lodData.lod.z>0.0 &&
                 length(max(abs(worldCenter.xyz-constants.cameraPosition.xyz)-worldExtent,0.0))>=lodData.lod.z) continue;
             bool visible=true;
+            // Shadow passes skip the near plane (5, toward the light): casters
+            // past it are depth-clamped onto it and still cast.
             [unroll] for(uint plane=0;plane<6;++plane)
-                if(dot(planes[plane],worldCenter)<-(shadowPass
+                if((!shadowPass || plane<5u) && dot(planes[plane],worldCenter)<-(shadowPass
                     ? dot(abs(planes[plane].xyz),worldExtent)
                     : radius*length(planes[plane].xyz))) visible=false;
             if(!visible) continue;
@@ -310,8 +312,10 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
     [unroll] for (uint row=0;row<4;++row)
         rows[row] = constants.viewProjection[row];
     float4 planes[6] = {rows[3]+rows[0],rows[3]-rows[0],rows[3]+rows[1],rows[3]-rows[1],rows[2],rows[3]-rows[2]};
+    // Shadow passes (selection.w bit 0) skip the near plane: depth-clamped casters.
+    const uint planeCount = (constants.selection.w & 1) != 0 ? 5u : 6u;
     [unroll] for (uint plane=0;plane<6;++plane)
-        if (dot(planes[plane],center) < -instance.sphere.w * length(planes[plane].xyz)) return;
+        if (plane < planeCount && dot(planes[plane],center) < -instance.sphere.w * length(planes[plane].xyz)) return;
     uint occludedMark = 0u;
     bool objectOccluded = false;
     if ((constants.selection.w & 5) == 4)

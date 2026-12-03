@@ -106,6 +106,24 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 64.0")
     float triplanarScale { 0.f };
 
+    // Box facades: a facade texture (windows in bays and storeys) on a unit
+    // box scaled per instanced placement (the city's blockout buildings). With
+    // triplanarScale as the metres per repeat and this many bays (window
+    // columns) across one repeat, the texture is laid out in each placement's
+    // own frame instead of the world's: a whole number of bays across every
+    // wall from its corner and storeys up from its base, so windows end at the
+    // box's edges and floors start at the ground. 0: off (triplanar as usual).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 32.0")
+    float facadeBays { 0.f };
+    // Storeys in one repeat (0: as many as bays).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 32.0")
+    float facadeStoreys { 0.f };
+    // Each building's brightness varies by up to this share either way (and
+    // its pattern starts at a different bay and storey), so neighbours made
+    // from one texture differ.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 0.5")
+    float facadeTintVariation { 0.f };
+
     // Vertex alpha masks the textures instead of setting opacity: 1 shows
     // the base colour, metal/roughness, occlusion and normal maps, 0 leaves
     // the plain colour (factors and vertex colour). Building kit modules mark
