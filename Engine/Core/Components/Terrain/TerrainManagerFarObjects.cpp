@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <set>
 #include <algorithm>
 #include <climits>
@@ -21,8 +22,6 @@
 #include <thread>
 #include <filesystem>
 #include <mutex>
-#include <unordered_set>
-#include <string_view>
 
 // Far objects: the trees (and other LOD-chained placements) of cells beyond
 // the loaded window, drawn as their last LOD level only. Cells are computed
@@ -56,6 +55,9 @@ struct FarObjectInputs
     bool keepMeshes = false;
     // Ground queries of cells volume edits reach (ObjectLayerContext::field).
     std::shared_ptr<const TerrainField> field;
+    // Far impostor distance by layer name from the manager's layer settings
+    // (0: off); layers without settings use their own (farImpostors).
+    std::map<std::string, float> impostorLayers;
 };
 
 // ENGINE_FAR_OBJECT_SURFACE=0 keeps far placements on full-detail heights.
@@ -115,7 +117,8 @@ struct FarCellInput
 
 std::vector<TerrainObjectLayer::Placement> FarPlacements(
     const FarObjectInputs& inputs, const FarCellInput& input,
-    std::map<std::string, float>* cullDistances = nullptr)
+    std::map<std::string, float>* cullDistances = nullptr,
+    std::map<std::string, float>* impostorDistances = nullptr)
 {
     std::vector<TerrainObjectLayer::Placement> result;
     Engine::Core::Object terrainObject;
@@ -170,6 +173,11 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
         // Layers that fade out inside the loaded cells (rocks, logs, bushes)
         // can never show in a far cell.
         if (layer->viewDistance <= inputs.nearReach) continue;
+        float impostorDistance = layer->farImpostors ? layer->farImpostorDistance : 0.f;
+        if (const auto found = inputs.impostorLayers.find(name); found != inputs.impostorLayers.end())
+            impostorDistance = found->second;
+        // Whole chains (keepMeshes) keep their own levels.
+        if (inputs.keepMeshes) impostorDistance = 0.f;
         for (const auto& placement : layer->placements)
         {
             const auto profile = layer->GetObjectLodProfile(placement.asset);
@@ -195,6 +203,11 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
                 auto& distance = (*cullDistances)[distant.asset];
                 distance = std::max(distance, profile.finalLodCullDistance);
             }
+            if (impostorDistance > 0.f && !culled && impostorDistances)
+            {
+                const auto [entry, added] = impostorDistances->try_emplace(distant.asset, impostorDistance);
+                if (!added) entry->second = std::min(entry->second, impostorDistance);
+            }
             result.push_back(std::move(distant));
         }
     }
@@ -207,42 +220,24 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
 // in the block and its shared placements (FarObjectCell).
 using BlockSources = std::vector<std::pair<glm::vec3,
     std::shared_ptr<const std::vector<TerrainObjectLayer::Placement>>>>;
-// TerrainManager::FarBlockBuilt's fields.
-struct FarBlockGathered
-{
-    std::vector<TerrainObjectLayer::Placement> trees;
-    std::vector<std::string> assets;
-};
 // Thread-safe: reads only its arguments.
-FarBlockGathered BuildFarBlockPlacements(const BlockSources& sources,
+std::vector<TerrainObjectLayer::Placement> BuildFarBlockPlacements(const BlockSources& sources,
     const std::set<std::string>& beyondCull)
 {
     size_t total = 0;
     for (const auto& [offset, placements] : sources) total += placements->size();
-    FarBlockGathered built;
-    auto& result = built.trees;
+    std::vector<TerrainObjectLayer::Placement> result;
     result.reserve(total);
-    // Distinct assets (a handful of species): the far impostor chains.
-    std::unordered_set<std::string_view> assets;
-    const std::string* lastAsset = nullptr;
     uint64_t id = 0;
     for (const auto& [offset, placements] : sources)
         for (const auto& source : *placements)
         {
             if (!beyondCull.empty() && beyondCull.count(source.asset)) continue;
-            if (!lastAsset || *lastAsset != source.asset)
-            {
-                lastAsset = &source.asset;
-                assets.insert(source.asset);
-            }
             auto& placement = result.emplace_back(source);
             placement.position += offset;
             placement.id = ++id;
         }
-    // The views point into the cells' shared placements, which outlive this.
-    built.assets.assign(assets.begin(), assets.end());
-    std::sort(built.assets.begin(), built.assets.end());
-    return built;
+    return result;
 }
 
 // The impostor prefab of a far asset ("Dir/Tree.prefab#lodN" ->
@@ -284,7 +279,8 @@ void TerrainManager::RemoveFarBlockObjects(FarObjectBlock& block)
 
 void TerrainManager::InstallFarBlockPlacements(FarObjectBlock& block,
     FarBlockBuilt built, const std::map<std::string, float>& cullDistances,
-    const std::set<std::string>& beyondCull, uint64_t membership)
+    const std::set<std::string>& beyondCull, const std::map<std::string, float>& impostorDistances,
+    uint64_t membership)
 {
     if (auto* layer = block.layer; block.object && layer)
     {
@@ -296,35 +292,45 @@ void TerrainManager::InstallFarBlockPlacements(FarObjectBlock& block,
             lod.cullAfterLastLod = true;
             lod.finalLodCullDistance = distance;
         }
-        ApplyFarImpostorLods(*layer, built.assets, FarImpostorDistance());
+        // Far impostors: the far level to the layer's impostor distance, the
+        // impostor prefab past it.
+        for (const auto& [asset, distance] : impostorDistances)
+        {
+            if (beyondCull.count(asset)) continue;
+            const auto impostor = FarImpostorAsset(asset);
+            if (impostor.empty()) continue;
+            auto& lod = layer->objectLods[asset];
+            lod.meshes = {asset, impostor};
+            lod.distances = {distance};
+        }
         layer->placements = std::move(built.trees);
         layer->MarkConfigurationDirty();
     }
-    block.assets = std::move(built.assets);
     block.membership = membership;
     block.prepared = false;
 }
 
-void TerrainManager::ApplyFarImpostorLods(TerrainObjectLayer& layer,
-    const std::vector<std::string>& assets, float impostorDistance)
+std::set<std::string> TerrainManager::GetFarImpostorPrefabs() const
 {
-    for (const auto& asset : assets)
-    {
-        const auto impostor = impostorDistance > 0.f ? FarImpostorAsset(asset) : std::string{};
-        if (!impostor.empty())
-        {
-            // The far level (card crown) to the switch, the impostor past it.
-            auto& lod = layer.objectLods[asset];
-            lod.meshes = {asset, impostor};
-            lod.distances = {impostorDistance};
-            continue;
-        }
-        const auto found = layer.objectLods.find(asset);
-        if (found == layer.objectLods.end()) continue;
-        found->second.meshes.clear();
-        found->second.distances.clear();
-        if (!found->second.cullAfterLastLod) layer.objectLods.erase(found);
-    }
+    std::set<std::string> result;
+    const auto add = [&](const std::string& asset) {
+        if (Engine::Serialization::PrefabLod::IsPrefab(asset))
+            result.insert(Engine::Serialization::PrefabLod::Split(asset).base);
+    };
+    for (const auto& [cell, terrain] : m_loaded)
+        if (terrain && terrain->Owner)
+            for (auto* child : terrain->Owner->Children)
+                if (auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr)
+                {
+                    const auto* settings = GetObjectLayerSettings(layer->layerName);
+                    if (!(settings ? settings->farImpostors && settings->farObjects : layer->farImpostors)) continue;
+                    const std::string* last = nullptr;
+                    for (const auto& placement : layer->placements)
+                        if (!last || *last != placement.asset) { last = &placement.asset; add(placement.asset); }
+                }
+    for (const auto& [cell, farCell] : m_farObjectCells)
+        for (const auto& [asset, distance] : farCell.impostorDistances) add(asset);
+    return result;
 }
 
 void TerrainManager::FenceFarObjectJobs()
@@ -807,10 +813,20 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     if (!Owner || !Owner->GetScene()) return;
     const int radius = std::clamp(farObjectRadius, 0, 64);
     // Placements depend on the cell sources, builder, generator and layers.
+    // The layers' far impostor settings too: a change recomputes the far cells.
+    uint64_t impostorSignature = 0;
+    for (const auto& [name, settings] : m_objectLayerSettings)
+    {
+        const float distance = settings.farImpostors ? settings.farImpostorDistance : 0.f;
+        uint32_t bits = 0;
+        std::memcpy(&bits, &distance, sizeof(bits));
+        for (const char c : name) impostorSignature = (impostorSignature ^ static_cast<uint8_t>(c)) * 1099511628211ull;
+        impostorSignature = (impostorSignature ^ bits) * 1099511628211ull;
+    }
     const uint64_t signature = m_cacheSignature ^
         (static_cast<uint64_t>(m_objectLayerNames.size()) << 56) ^
         (m_objectLayerGenerator ? 0x9e3779b97f4a7c15ull : 0ull) ^
-        (farObjectMeshes ? 0x5bd1e9955bd1e995ull : 0ull);
+        (farObjectMeshes ? 0x5bd1e9955bd1e995ull : 0ull) ^ impostorSignature;
     if (radius <= 0 || m_editorStreaming || signature != m_farObjectSignature)
     {
         if (!m_farObjectCells.empty() || !m_farObjectBlocks.empty() ||
@@ -819,20 +835,6 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         m_farObjectSignature = signature;
         if (radius <= 0 || m_editorStreaming) return;
     }
-    // Far impostors switched or moved: the installed blocks take the new
-    // chains in place (their placements stay).
-    if (const float impostorDistance = FarImpostorDistance(); impostorDistance != m_farImpostorApplied)
-    {
-        m_farImpostorApplied = impostorDistance;
-        for (auto& [key, block] : m_farObjectBlocks)
-            if (block.layer)
-            {
-                ApplyFarImpostorLods(*block.layer, block.assets, impostorDistance);
-                block.layer->MarkConfigurationDirty();
-                block.prepared = false;
-            }
-    }
-
     const int blockCells = std::clamp(farObjectBlockCells, 1, 32);
     const auto floorDiv = [](int value, int divisor) {
         return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
@@ -1003,6 +1005,8 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         inputs.layerNames = m_objectLayerNames;
         inputs.nearReach = std::max(0, loadedRadius) * std::min(cellsX * cellWidth, cellsY * cellDepth);
         inputs.keepMeshes = farObjectMeshes;
+        for (const auto& [name, settings] : m_objectLayerSettings)
+            inputs.impostorLayers[name] = settings.farImpostors ? settings.farImpostorDistance : 0.f;
         while (m_farObjectJobs.size() < maximumJobs && m_farObjectQueueNext < m_farObjectQueue.size())
         {
             std::vector<FarCellInput> batch;
@@ -1050,7 +1054,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                         try
                         {
                             data.placements = std::make_shared<const std::vector<TerrainObjectLayer::Placement>>(
-                                FarPlacements(inputs, input, &data.cullDistances));
+                                FarPlacements(inputs, input, &data.cullDistances, &data.impostorDistances));
                         }
                         catch (...) {}
                         cells.emplace_back(input.cell, std::move(data));
@@ -1211,11 +1215,24 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         // Assets with a cull distance (cliff pieces) leave blocks that lie
         // wholly beyond it, so those blocks carry no batches for them.
         std::map<std::string, float> cullDistances;
-        if (reuse) cullDistances = cachedBlock->second.cullDistances;
+        std::map<std::string, float> impostorDistances;
+        if (reuse)
+        {
+            cullDistances = cachedBlock->second.cullDistances;
+            impostorDistances = cachedBlock->second.impostorDistances;
+        }
         else
             for (const Cell& cell : members)
-                for (const auto& [asset, distance] : m_farObjectCells[cell].cullDistances)
+            {
+                const auto& farCell = m_farObjectCells[cell];
+                for (const auto& [asset, distance] : farCell.cullDistances)
                     cullDistances[asset] = std::max(cullDistances[asset], distance);
+                for (const auto& [asset, distance] : farCell.impostorDistances)
+                {
+                    const auto [entry, added] = impostorDistances.try_emplace(asset, distance);
+                    if (!added) entry->second = std::min(entry->second, distance);
+                }
+            }
         const double blockDistance = static_cast<double>(std::max(0, gapCells - 1)) * std::min(spanX, spanZ);
         std::set<std::string> beyondCull;
         for (const auto& [asset, distance] : cullDistances)
@@ -1237,6 +1254,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         {
             block.members = members;
             block.cullDistances = cullDistances;
+            block.impostorDistances = impostorDistances;
             block.membersValid = !outstanding;
         }
         if (block.build.valid())
@@ -1314,22 +1332,22 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         {
             block.buildMembership = membership;
             block.buildCullDistances = cullDistances;
+            block.buildImpostorDistances = impostorDistances;
             block.buildBeyondCull = beyondCull;
             block.build = std::async(std::launch::async,
                 [sources = std::move(sources), beyondCull]() {
-                    auto gathered = BuildFarBlockPlacements(sources, beyondCull);
-                    return FarBlockBuilt{std::move(gathered.trees), std::move(gathered.assets)};
+                    return FarBlockBuilt{BuildFarBlockPlacements(sources, beyondCull)};
                 });
             ++asyncRebuilds;
             return true;
         }
         const auto gatherStart = std::chrono::steady_clock::now();
-        auto gathered = BuildFarBlockPlacements(sources, beyondCull);
-        FarBlockBuilt built{std::move(gathered.trees), std::move(gathered.assets)};
+        FarBlockBuilt built{BuildFarBlockPlacements(sources, beyondCull)};
         gatherMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gatherStart).count();
         rebuiltPlacements += built.trees.size();
         ++localRebuilds;
-        InstallFarBlockPlacements(block, std::move(built), cullDistances, beyondCull, membership);
+        InstallFarBlockPlacements(block, std::move(built), cullDistances, beyondCull, impostorDistances,
+            membership);
         ++TerrainEvents::farBlockRebuilds;
         TerrainEvents::Log(scene->GetFrameIndex(), "far_block", key.first, key.second, gapCells);
         return true;
@@ -1368,7 +1386,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             catch (...) { continue; }
             if (!block.layer) continue;
             InstallFarBlockPlacements(block, std::move(built), block.buildCullDistances,
-                block.buildBeyondCull, block.buildMembership);
+                block.buildBeyondCull, block.buildImpostorDistances, block.buildMembership);
             ++installedBuilds;
             ++TerrainEvents::farBlockInstalls;
             TerrainEvents::Log(scene->GetFrameIndex(), "far_block_install", key.first, key.second, -1);

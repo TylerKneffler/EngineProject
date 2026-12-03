@@ -113,6 +113,21 @@ bool TerrainManager::DrawObjectLayerSettings(Engine::Core::IInspectorUi& ui)
     changed |= ui.Checkbox("Far objects", &settings.farObjects);
     ui.Tooltip("Whether the far blocks draw this layer beyond the loaded cells (as its last detail level). "
         "Off for small things that only matter near.");
+    if (settings.farObjects)
+    {
+        changed |= ui.Checkbox("Far impostors", &settings.farImpostors);
+        ui.Tooltip("Past the impostor distance the far blocks draw this layer's placements as their octahedral "
+            "impostors (one baked view of the object, turned to the camera) instead of their last detail level. "
+            "Placements need an impostor prefab (Tools > Bake tree impostors); those without keep their last level. "
+            "Not with \"Far blocks draw meshes\".");
+        if (settings.farImpostors)
+        {
+            changed |= ui.DragFloat("Impostor distance (m)", &settings.farImpostorDistance, 10.f, 0.f, 100000.f);
+            ui.Tooltip("Distance from the camera at which far placements switch to impostors. Keep it far out "
+                "(3-5 km): impostors change picture as the view moves round an object, which only goes unnoticed "
+                "far away. The far blocks must reach it (Far object distance, Far canopy distance).");
+        }
+    }
 
     // ---- ground ----
     {
