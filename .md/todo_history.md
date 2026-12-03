@@ -5574,3 +5574,18 @@ builds and unit tests only: no editor or game runs. Open items and the questions
 - [x] **Placement stretch normals.** Instanced normals in Object.hlsl use the cofactor of the placement
   matrix (columns' cross products, sign of the determinant for mirrored placements), so an uneven stretch
   no longer leans them. PlacementStretchTests pass.
+
+### Road system (2026-12-03)
+
+- [x] **Parking stalls on road kits.** A RoadKit's `parking` stretches (from, to (-1: the road's end), side,
+  stall length 6.1 m = 20 ft) mark the parking lane at a curb (the profile's P lane, first or last paved
+  lane) into stalls: a solid white line along its traffic edge and a tick across it at every stall end, none
+  inside junctions or their crosswalk and stop-line zone. `TerrainRoadSurface::stalls` and `parking0/1`
+  (the P lanes' widths, morphing with endLanes); painted by `TerrainRoadPaint` and its Object.hlsl twin (road
+  record 7 texels, the 7th the parking widths; stall stretches one texel each after the lines; count and
+  line width in r5.zw). Editable in the inspector ("Parking stalls") and the Scene View road kit tool (K):
+  "Parking stalls" in the palette drags a stretch out along the road, blue bands on the parking lane with
+  draggable ends, side and stall length on the right, Delete removes. Road test: Worn street (right side,
+  20-140 m) and Cross street (both sides, the whole way); views "Parking street", "Parking aerial" (Vulkan
+  captures checked). Test: RoadSystemTests `TestRoadKit` (edge line, ticks, the stretch's end, other side
+  and travel lane clear, round trip).

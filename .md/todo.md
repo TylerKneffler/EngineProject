@@ -45,6 +45,10 @@ Steps 1-6 of the plan are done (todo_history.md); the plan and how it works are 
 
 Proposal in city_notes.md; done parts in todo_history.md.
 
+- [ ] Check parking stalls by hand in the editor (road kit tool K: drag a stretch out, drag its ends, side and
+  stall length, Delete; the inspector's "Parking stalls"; undo, save and reload). Angled or perpendicular
+  stalls (wider lanes, lots) are not done.
+
 - [ ] Run `tools/city_streets.py --roads-only` where the city caches are (`.local/city/lanes`, `ground.npz`:
   not on the dev PC) so the city scene's highways and ramps lose their curbs; then re-export the roads and
   count the open curb lines again (1,469 before).
