@@ -5418,3 +5418,39 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   walls (the building tool's palette extended to interior pieces, piece plan step 6); rename `tools/build_city_blockout.py` to `generate_city_blockout.py` so the editor's asset generator
   runner lists it. Today the editor has general mesh editing (extrude, inset, bevel, loop cut, snapping),
   prefabs with overrides and object placement, but nothing building-specific and no boolean cuts.
+
+## 2026-12-03: moved from todo.md (done text, second pass)
+
+### Base city: next, in order
+   - Map edge (done 2026-12-01): the terrain ends flat at the map's outer edge (cells -h..h), no skirt wall
+     and nothing past it. Distant nodes over the edge split until it falls on their grid lines and mesh only
+     their part inside; nodes outside are not drawn (the extra cell column past -h is gone too).
+   - Watertight terrain seams (done 2026-12-01): no skirts. The distant quadtree is balanced 2:1 on sides
+     and corners; each node is meshed with its eight neighbours' sizes (TerrainManager::FarSeams, hashed into
+     its key, so a node whose neighbours change is built again), every edge between two nodes meshed once by
+     the finer from vertices both compute alike: a node of its size from the same samples, a coarser one from
+     the parent's volume built that node's way (SurfaceNetsSeams::coarser). Morph targets are a function of
+     level and position; cells shared with a finer node do not morph, an equal neighbour's cells morph with
+     its distance; distant tiles use the near leaves' morph curve. Crack check (Coverage render mode, sky
+     pixels between terrain; mountains of the landscape archive, 1.2 km flight, 31 frames): 2,999 px with
+     `ENGINE_FAR_SEAMS=0` (nodes on their own, the old open faces), 5 px seamed. Loaded cells are
+     collision only while the distant set is shown, so they need no join. Test: TerrainVolumeTests
+     CoarseSeam.
+
+### Stages: 10c step 6
+  6. [x] **Grass and paint:** grass and placements keep off stamp footprints (overgrowth allowed back on purpose).
+     Done 2026-11-30 (branch `city-10c-grass-detail`): `TerrainStampFootprints` (TerrainMeshStamp.h) is the
+     ground under each stitched stamp seen from above (its border, `TerrainStampCut::inner`, in its height
+     range, bin grid); `TerrainManager::GetStampFootprints(cell)` / `StampFootprintsAt` build it per cell
+     from its and its neighbours' edits, cached until volume edits change. The band does not count: it is
+     terrain ramping up to the stamp, shaded as ground, and plants up to the kerb read as the pavement's
+     edge. GrassField: procedural tiles and GPU blades keep off (`growOnStamps`, Grass | Tiles, default off;
+     tiles and blades rebuild when the stamps change). Place brushes (stroke and region) keep off
+     (`.brush` Placement `onStamps`, "Place on stamps" in the brush inspector; written only when set).
+     Existing placements under a new stamp are removed (`TerrainManager::ClearStampFootprint`, run by
+     `AddVolumeEdit` with followObjects, as the Mesh stamp tool adds them): they were placed for the ground
+     the stamp now covers and would stand in its mesh; hiding them would need a per-placement flag to tell
+     them from overgrowth placed on purpose; undo brings them back with the scene. The editor's single
+     prefab Scatter tool still places where it is clicked. Test: TerrainEditingTools `TestStampsKeepPlantsOff`.
+     Not tried in the editor by hand yet; blades sample the footprint on their 1 m paint grid, so up to
+     ~0.5 m of thinning blades can reach past a border.
