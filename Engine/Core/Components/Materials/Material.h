@@ -320,6 +320,12 @@ public:
     // casts only with this on (as a solid: clear glass), never as a fade.
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Shadows")
     bool      castsShadows { true };
+
+    // Drawn into shadow maps only, never seen: a shadow proxy (the solid
+    // inside a hollow kit building, so sun cannot cross it through seams and
+    // windows).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Shadows")
+    bool      shadowCasterOnly { false };
     
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Properties")
     bool      unlit { false };
