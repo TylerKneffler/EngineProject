@@ -17,12 +17,11 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
    highways without curbs; the rest of phases 4-5.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
-   streets); Hudson Yards' rail yard pit; load and frame cost of the roads measured.
-3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below), the other kits
-   (6), landmarks (11); towers over 60 m assembled too (today boxes in the always-loaded skyline layer: they
-   need a far form that reaches the whole island, the distance rings' merged shells); the city scene with its
-   streamed buildings checked in the engine on the game PC (not run on the dev PC). Stage 4 still to check
-   in the engine.
+   streets); Hudson Yards' rail yard pit.
+3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below; assembled buildings
+   stream with the cells since 2026-12-03), the other kits (6), landmarks (11); towers over 60 m assembled too
+   (today boxes in the always-loaded skyline layer: they need a far form that reaches the whole island, the
+   distance rings' merged shells).
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
@@ -35,6 +34,7 @@ Steps 1-4 done (todo_history.md); the plan (pieces, assembly rules, interior opt
   the building tool's palette for interior pieces (stage 9).
 - [ ] 6. The building tool on outlines: edges in the bay outlines, draw or edit an outline in the Scene View,
   set floors and tiers there; the rectangle (width, depth) as a four-edge outline (one assembler path).
+
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 
 Proposal in city_notes.md; done parts in todo_history.md.
@@ -44,8 +44,7 @@ Proposal in city_notes.md; done parts in todo_history.md.
   count the open curb lines again (1,469 before).
 - [ ] Phase 4 rest: gore areas as painted islands (chevrons) rather than plain asphalt; the network build
   computes the corners twice (fills, then curbs: share them); roads crossing at a grade (carve depths of
-  neighbouring roads differ); colliders added but not yet walked; curb cost unmeasured (captures were at the
-  60 fps cap).
+  neighbouring roads differ); colliders added but not yet walked.
 - [ ] Phase 5 rest: a bake (today the carve, paint and curbs are derived from the Roads at load, editable as
   Roads); preset thumbnails or a cross-section preview in the inspector; a T end follows its road's length
   share, so it slides when the road gets longer or shorter (keep its distance from the nearer end instead?).
