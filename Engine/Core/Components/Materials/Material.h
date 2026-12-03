@@ -316,8 +316,8 @@ public:
     bool overrideTextureLod = false;
     Engine::Model::TextureLodSettings textureLod;
 
-    // Opaque and masked mesh materials cast realtime shadows by default.
-    // Blended materials remain excluded by the shadow pipeline.
+    // Mesh materials cast realtime shadows by default. A blended material
+    // casts only with this on (as a solid: clear glass), never as a fade.
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Shadows")
     bool      castsShadows { true };
     
