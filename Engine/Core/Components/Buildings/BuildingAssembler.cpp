@@ -1114,7 +1114,29 @@ std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition&
     // crossed it through the slats on both sides, so the top block's proxy
     // fills the screen's height too (a masonry parapet is solid).
     const float crown = kit.IsTower() ? kit.crown : 0.f;
-    // One prism: the outer ring less the courts, y0 to y1.
+    // A triangle turned so its face (counter-clockwise, as drawn) points along `out`.
+    const auto put = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, const glm::vec3& out) {
+        if (glm::dot(glm::cross(b - a, c - a), out) < 0.f) std::swap(b, c);
+        triangles.insert(triangles.end(), {a, b, c});
+    };
+    // Even-odd inside test over the outer ring and its courts.
+    const auto inside = [](const glm::vec2& p, const std::vector<glm::vec2>& outer,
+                           const std::vector<std::vector<glm::vec2>>& courts) {
+        bool in = false;
+        const auto ring = [&](const std::vector<glm::vec2>& points) {
+            for (size_t i = 0, j = points.size() - 1; i < points.size(); j = i++)
+                if ((points[i].y > p.y) != (points[j].y > p.y) &&
+                    p.x < (points[j].x - points[i].x) * (p.y - points[i].y) / (points[j].y - points[i].y) + points[i].x)
+                    in = !in;
+        };
+        ring(outer);
+        for (const auto& court : courts) ring(court);
+        return in;
+    };
+    // One prism: the outer ring less the courts, y0 to y1, every face turned
+    // outward. Turned by the outline's direction, the faces of some came out
+    // facing in: culled from outside, the shadow pass kept only the bottom
+    // cap, at the ground (road test towers' shadows dotted, 2026-12-02).
     const auto prism = [&](const std::vector<glm::vec2>& outer, const std::vector<std::vector<glm::vec2>>& courts,
                            float y0, float y1) {
         if (outer.size() < 3 || y1 - y0 < .5f) return;
@@ -1122,13 +1144,19 @@ std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition&
         if (cap.size() < 3) return;
         for (size_t i = 0; i + 2 < cap.size(); i += 3)
             for (const float y : {y0, y1})
-                for (size_t k = 0; k < 3; ++k) triangles.emplace_back(cap[i + k].x, y, cap[i + k].y);
+                put({cap[i].x, y, cap[i].y}, {cap[i + 1].x, y, cap[i + 1].y}, {cap[i + 2].x, y, cap[i + 2].y},
+                    {0.f, y == y1 ? 1.f : -1.f, 0.f});
         const auto walls = [&](const std::vector<glm::vec2>& ring) {
             for (size_t i = 0; i < ring.size(); ++i)
             {
                 const glm::vec2 a = ring[i], b = ring[(i + 1) % ring.size()];
-                triangles.insert(triangles.end(), {{a.x, y0, a.y}, {b.x, y0, b.y}, {b.x, y1, b.y},
-                    {a.x, y0, a.y}, {b.x, y1, b.y}, {a.x, y1, a.y}});
+                const glm::vec2 edge = b - a;
+                if (glm::dot(edge, edge) < 1e-8f) continue;
+                glm::vec2 normal = glm::normalize(glm::vec2(-edge.y, edge.x));
+                if (inside((a + b) * .5f + normal * .05f, outer, courts)) normal = -normal;
+                const glm::vec3 out(normal.x, 0.f, normal.y);
+                put({a.x, y0, a.y}, {b.x, y0, b.y}, {b.x, y1, b.y}, out);
+                put({a.x, y0, a.y}, {b.x, y1, b.y}, {a.x, y1, a.y}, out);
             }
         };
         walls(outer);
