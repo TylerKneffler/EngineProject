@@ -55,6 +55,7 @@ Material::Material()
     RegisterField("textureLodDisableAlphaAtFar", textureLod.disableAlphaAtFar, "Texture LOD");
     RegisterField("textureLodAlphaMipBias", textureLod.alphaMipBias, "Texture LOD");
     RegisterField("castsShadows", castsShadows, "Shadows");
+    RegisterField("shadowCasterOnly", shadowCasterOnly, "Shadows");
     RegisterField("unlit", unlit, "Surface");
     RegisterField("lightingChannels", lightingChannels, "Lighting");
     RegisterField("metallicFactor", metallicFactor, "PBR");
@@ -265,6 +266,7 @@ bool Material::LoadFromFile(const std::string& path)
         reflectionEnvironmentExposure = 0.f;
         reflectionEnvironmentRotation = 0.f;
         castsShadows = true;
+        shadowCasterOnly = false;
         subsurfaceEnabled = false;
         subsurfaceWeight = 0.f;
         subsurfaceRadius = { 0.004f, 0.002f, 0.001f };
@@ -372,6 +374,7 @@ bool Material::LoadFromFile(const std::string& path)
         if (root.Has("doubleSided")) doubleSided = root["doubleSided"].AsBool();
         shaderUsesTime = root.Has("shaderUsesTime") && root["shaderUsesTime"].AsBool();
         if (root.Has("castsShadows")) castsShadows = root["castsShadows"].AsBool();
+        shadowCasterOnly = root.Has("shadowCasterOnly") && root["shadowCasterOnly"].AsBool();
         if (root.Has("unlit")) unlit = root["unlit"].AsBool();
         if (root.Has("lightingChannels")) lightingChannels = root["lightingChannels"].AsInt();
         if (root.Has("baseColorUvSet")) baseColorUvSet = root["baseColorUvSet"].AsInt();
@@ -502,6 +505,7 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("doubleSided", JsonValue(doubleSided));
     if (shaderUsesTime) root.Set("shaderUsesTime", JsonValue(shaderUsesTime));
     root.Set("castsShadows", JsonValue(castsShadows));
+    if (shadowCasterOnly) root.Set("shadowCasterOnly", JsonValue(shadowCasterOnly));
     root.Set("unlit", JsonValue(unlit));
     root.Set("lightingChannels", JsonValue(lightingChannels));
     root.Set("baseColorUvSet", JsonValue(baseColorUvSet));
