@@ -40,6 +40,7 @@ NS = "urn:engine-components"
 C = f"{{{NS}}}"
 WIDTH_CHANGE = 0.2     # a run ends where the roadbed width leaves its median by more than this share
 NODE = 0.05            # m: ends this close meet
+SHORT_PIECE = 25.0     # m: a piece this short joins another street's piece it continues (same lanes)
 
 
 def tokens(spec):
@@ -109,11 +110,30 @@ def chains(roads):
     base = lambda index: roads[index][0].get("name", "").rsplit(" ", 1)[0]
     has_kit = lambda index: roads[index][0].find(f"components/{C}RoadKit") is not None
     links = collections.defaultdict(dict)   # index -> {at_start: (other, other_at_start)}
+    def same_lanes_walked(a, a_start, b, b_start):
+        """Their lanes alike, walking from a into b."""
+        lanes_a = " ".join(paved(roads[a][2].get("Road.lanes", "")))
+        lanes_b = " ".join(paved(roads[b][2].get("Road.lanes", "")))
+        walk_a = reverse_spec(lanes_a) if a_start else lanes_a
+        walk_b = lanes_b if b_start else reverse_spec(lanes_b)
+        return walk_a == walk_b
+
     for group in ends.values():
         by_street = collections.defaultdict(list)
         for index, at_start in group:
             by_street[base(index)].append((index, at_start))
-        for pair in by_street.values():
+        pairs = list(by_street.values())
+        # A street renamed where it crosses another (Bond Street becomes East
+        # 2nd Street across the Bowery's median): when its pieces are the only
+        # two road ends there and one is a short piece with the same lanes,
+        # they are one roadway. Kept apart, the curbs had no room for corners
+        # on 6-7 m pieces between the median's roadways (2026-12-03).
+        if len(group) == 2 and len(by_street) == 2:
+            (a, a_start), (b, b_start) = group
+            short = min(length_of(roads[a][3]), length_of(roads[b][3])) < SHORT_PIECE
+            if a != b and short and same_lanes_walked(a, a_start, b, b_start):
+                pairs = [group]
+        for pair in pairs:
             if len(pair) != 2:
                 continue
             (a, a_start), (b, b_start) = pair

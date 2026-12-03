@@ -744,6 +744,56 @@ void TestDividedAvenue()
     Require(open == 0);
 }
 
+// Downtown curb cases (city, 2026-12-03): every curb closes (dead ends cap).
+void TestDowntownCurbs()
+{
+    const auto openLines = [](const std::vector<TrailData>& trails)
+    {
+        const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+        size_t open = 0;
+        for (const auto& line : BuildRoadCurbLines(*network, 3.f)) open += !line.closed;
+        return open;
+    };
+    // A street jogging across a cross street: Ts from the south and the north
+    // 12.8 m apart (their paint stations merge into one between them).
+    {
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "P2.4 T3.1< P2.4"));
+        trails.push_back(RoadTrail({{6.4f, -60.f}, {6.4f, 0.f}}, "T3.05> T3.05> P2.4"));
+        trails.push_back(RoadTrail({{-6.4f, 0.f}, {-6.4f, 60.f}}, "T3> T3>"));
+        Require(openLines(trails) == 0);
+    }
+    // A T stopping 2.5 m short of the cross street's centre line (inside its
+    // bed, past JoinDistance), and one 1.2 m past its far edge.
+    {
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "P2.4 T3.1< P2.4"));   // half 3.95
+        trails.push_back(RoadTrail({{0.f, -60.f}, {0.f, -2.5f}}, "T3> T3>"));
+        trails.push_back(RoadTrail({{40.f, 60.f}, {40.f, 5.15f}}, "T3> T3>"));
+        Require(openLines(trails) == 0);
+    }
+    // A road continued by an 18 m piece 1.3 degrees off line across a wide
+    // avenue: no corner between the two (its tangent cut the road's curb
+    // hundreds of metres back).
+    {
+        std::vector<TrailData> trails;
+        const float rise = 18.7f * std::tan(glm::radians(1.3f));
+        trails.push_back(RoadTrail({{300.f, 0.f}, {0.f, 0.f}}, "P2.4 T4.3> P2.4"));
+        trails.push_back(RoadTrail({{0.f, 0.f}, {-18.7f, rise}}, "T3.27> T3.27> T3.27> P2.4"));
+        trails.push_back(RoadTrail({{-9.2f, -200.f}, {-9.2f, 200.f}}, "P2.4 T3.38< T3.38< T3.38< T3.38< P2.4"));
+        const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+        int north = 0, south = 0;
+        for (const auto& line : BuildRoadCurbLines(*network, 3.f))
+            for (const auto& p : line.points)
+                if (p.x > 60.f && p.x < 250.f)
+                {
+                    north += std::abs(p.y - 4.55f) < .1f;
+                    south += std::abs(p.y + 4.55f) < .1f;
+                }
+        Require(north > 20 && south > 20);
+    }
+}
+
 // ROAD_CURB_DUMP=<folder>: the roads (centre lines, half-widths) and curb
 // lines of a case as text, for tools that draw them.
 void DumpCurbCase(const char* name, const std::vector<TrailData>& trails, const std::vector<RoadCurbLine>& lines)
@@ -1010,6 +1060,9 @@ void TimeCityRoads()
         std::chrono::duration<double, std::milli>(built - start).count(), curbs.size(), closed, points,
         std::chrono::duration<double, std::milli>(done - built).count());
     DumpCurbCase("city", trails, curbs);
+    if (std::getenv("ROAD_PRINT_STATIONS"))
+        for (const auto& st : network->JunctionStations())
+            std::printf("station trail %u s %.2f sides %u clear %.2f\n", st.trail, st.s, st.sides, st.clear);
     // ROAD_SHARE_MAP=x0,z0,x1,z1,<file.pgm>: the share (white) at 0.25 m, curbs black.
     if (const char* map = std::getenv("ROAD_SHARE_MAP"))
     {
@@ -1375,6 +1428,7 @@ int main()
     TestJunctionFills();
     TestGoresGradeAndParts();
     TestDividedAvenue();
+    TestDowntownCurbs();
     TestCurbJunctionCases();
     TestSidewalks();
     TestRoadKit();

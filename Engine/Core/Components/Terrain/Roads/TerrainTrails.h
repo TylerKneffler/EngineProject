@@ -195,6 +195,13 @@ public:
     const std::vector<TerrainTrail>& Trails() const { return m_trails; }
     const std::vector<Segment>& Segments() const { return m_segments; }
     const std::vector<Station>& Stations() const { return m_stations; }
+    // The junction stations before the paint merge (one per road per
+    // junction node, sorted by trail and s): the curbs build their junctions
+    // from these and merge overlapping ones by their own geometry. Merged
+    // for paint, two Ts a few metres apart on a cross street (a street
+    // jogging across it) became one station between them, and one T lost
+    // its junction (city, 2026-12-03).
+    const std::vector<Station>& JunctionStations() const { return m_junctionStations; }
     // A trail's stations: [first, last) in Stations() (they are grouped by trail).
     std::pair<size_t, size_t> StationRange(uint32_t trail) const
     {
@@ -274,6 +281,7 @@ private:
     std::vector<float> m_lengths;
     std::vector<Segment> m_segments;
     std::vector<Station> m_stations;
+    std::vector<Station> m_junctionStations;
     std::vector<std::pair<size_t, size_t>> m_stationRanges;   // per trail (StationRange)
     glm::vec2 m_origin{0.f};
     float m_binSize = BinSize;
