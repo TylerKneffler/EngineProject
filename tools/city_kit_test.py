@@ -243,11 +243,12 @@ def write_shadow_proxy():
                                          [{"mesh": wa.asset_path(mesh), "material": wa.engine_path(material)}]))
 
 
-def proxy_box(kit, width, depth, floors):
+def proxy_box(kit, width, depth, floors, tower):
     """The proxy's centre-base point (building frame) and its size, or None for a
-    lot too thin to hold one."""
+    lot too thin to hold one. A tower's fills its louvered crown screen too (the
+    sun crossed the open roof through the slats; BuildingShadowProxyTriangles)."""
     w, d = width - 2 * PROXY_INSET, depth - 2 * PROXY_INSET
-    top = kit["ground"] + (floors - 1) * kit["floor"] - PROXY_TOP_GAP
+    top = kit["ground"] + (floors - 1) * kit["floor"] + (kit["crown"] if tower else 0.0) - PROXY_TOP_GAP
     if w < 0.5 or d < 0.5 or top < 1.0:
         return None
     return (width / 2, 0.0, -depth / 2), (w, top, d)
@@ -504,7 +505,7 @@ def main():
             if glass:
                 module_kits.setdefault(glass, kit["glassMaterial"])
                 placements.append((glass, *where))
-        box = proxy_box(kit, width, depth, floors)
+        box = proxy_box(kit, width, depth, floors, tower)
         if box:
             (px, py, pz), size = box
             x = origin[0] + px * c + pz * s_
