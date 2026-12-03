@@ -95,7 +95,7 @@ bool IsPiece(const BuildingModulePlacement& placement, int floor)
 BuildingAssembly* SceneInteriorTool::TargetBuilding(Engine::Core::Object* selected)
 {
     auto* building = SceneBuildingTool::TargetBuilding(selected);
-    return building && building->interior == Engine::Components::InteriorModular && !building->tiers.empty()
+    return building && building->interior == Engine::Components::InteriorModular
         ? building : nullptr;
 }
 

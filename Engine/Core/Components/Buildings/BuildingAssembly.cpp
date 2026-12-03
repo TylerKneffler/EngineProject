@@ -106,7 +106,7 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("sideWindows", sideWindows, "Building");
     RegisterFieldTooltip("sideWindows", "Sides with windows instead of a blind party wall (a corner lot): 1 left, 2 right, 3 both.");
     RegisterField("interior", interior, "Interior");
-    RegisterFieldTooltip("interior", "Outline buildings: 0 the shell only (fake rooms behind the glass), 1 floor "
+    RegisterFieldTooltip("interior", "0 the shell only (fake rooms behind the glass), 1 floor "
         "slabs at every floor, 2 floors and a stair core, 3 modular: those and each floor furnished from its floor "
         "kit (rooms, doors, furniture). With an interior the glass is clear.");
     RegisterField("interiorDistance", interiorDistance, "Interior");
@@ -122,10 +122,11 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("shadowProxy", shadowProxy, "Shadows");
     RegisterFieldTooltip("shadowProxy", "A solid box inside the walls, drawn into the shadow maps only: the sun "
         "cannot shine through the hollow building's seams and windows.");
-    RegisterField("podiumFloors", podiumFloors, "Tower");
-    RegisterFieldTooltip("podiumFloors", "Towers: floors of a podium on the whole lot (0: none).");
-    RegisterField("setback", setback, "Tower");
-    RegisterFieldTooltip("setback", "Towers: how far the tower above the podium stands back on every side (m).");
+    RegisterField("podiumFloors", podiumFloors, "Building");
+    RegisterFieldTooltip("podiumFloors", "Rectangles: floors of a podium on the whole lot, the floors above set back "
+        "(0: none; a second tier). Outline buildings set their tiers instead.");
+    RegisterField("setback", setback, "Building");
+    RegisterFieldTooltip("setback", "Rectangles: how far the floors above the podium stand back on every side (m).");
 }
 
 BuildingAssemblySpec BuildingAssembly::Spec() const
@@ -170,6 +171,21 @@ std::vector<BuildingModulePlacement> BuildingAssembly::Assemble() const
 {
     const auto kit = Kit();
     return kit ? AssembleBuilding(*kit, Spec()) : std::vector<BuildingModulePlacement>{};
+}
+
+bool BuildingAssembly::MakeOutline()
+{
+    if (!tiers.empty()) return false;
+    const auto outline = BuildingOutlineSpec(Spec());
+    if (outline.tiers.empty()) return false;
+    tiers = outline.tiers;
+    overrides = outline.overrides;
+    bayOverlays = outline.bayOverlays;
+    podiumFloors = 0;
+    setback = 0.f;
+    sideWindows = 0;
+    Rebuild();
+    return true;
 }
 
 void BuildingAssembly::SetRoomType(int floor, int room, const std::string& type)
@@ -460,7 +476,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
             parts.push_back({chain[size_t(band)], kit->material, bands > 1 ? band : -1, bands, distances, &transforms});
         }
         // With an interior the glass is clear (the real floors show), else its fake rooms.
-        const std::string& glassMaterial = BuiltInterior() != InteriorNone && !tiers.empty() &&
+        const std::string& glassMaterial = BuiltInterior() != InteriorNone &&
             !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
         if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
             parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
@@ -474,7 +490,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
     m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
     m_statistics.objects = m_draws.Count();
     if (shadowProxy) BuildShadowProxy(provider, *kit);
-    if (BuiltInterior() != InteriorNone && !tiers.empty() && colliders && Owner->GetScene()->HasStarted() &&
+    if (BuiltInterior() != InteriorNone && colliders && Owner->GetScene()->HasStarted() &&
         (m_collidersOpen || !(colliderDistance > 0.f)))
         BuildColliders(*kit, placements);
 }
@@ -520,7 +536,7 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     std::vector<Change> changes;
     for (auto* building : scene.GetComponents<BuildingAssembly>())
     {
-        if (!building->Owner || building->interior == InteriorNone || building->tiers.empty() ||
+        if (!building->Owner || building->interior == InteriorNone ||
             !building->Owner->IsEnabledInHierarchy() || !building->UpdateBounds())
             continue;
         const glm::mat4 world = building->Owner->transform.GetWorldMatrix();
@@ -1132,7 +1148,7 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
         std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu collider triangles",
             m_statistics.colliderTriangles);
     ui.ValueLabel("Assembled", status);
-    if (interior != InteriorNone && !tiers.empty() && Owner && Owner->GetScene() && Owner->GetScene()->HasStarted())
+    if (interior != InteriorNone && Owner && Owner->GetScene() && Owner->GetScene()->HasStarted())
     {
         ui.ValueLabel("Interior now", !(interiorDistance > 0.f) ? "always built" : m_interiorOpen
             ? (m_collidersOpen ? "built, with colliders" : "built") : "not built (out of view or too far)");

@@ -5260,6 +5260,20 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   (BuildingAssemblyTests `TestInteriorEdits`): numbering, remove, replace keeps the centre, move and turn,
   reset, added prop, an emptied room leaves the others unchanged, each kit type by hand, SetRoomType drops
   the room's edits, JSON and scene-file round trips.
+- [x] 6. The building tool on outlines (2026-12-03). One assembler path: a building without tiers is
+  laid as its rectangle's four-edge outline (`BuildingRectangleTiers`, `BuildingOutlineSpec`: front street,
+  sides party unless `sideWindows`, back rear; a podium and setback a second tier, the old set-back faces
+  4-7 in overrides and overlays moved to 100-103); `AssembleRow`, `AssembleTower` and the shadow proxy's
+  rectangle branch are gone, and rectangles take interiors too. Differences: party walls are plain wall
+  (column -1, not bays), roofs are the outline's triangles, rear edges have their plain parapet, tower
+  corners are `corner.outer` piers (the rectangle tests were rewritten for these; road test Assembled row
+  and Towers views captured and look as before). Building tool outline mode (O, `SceneBuildingOutline`):
+  tiers' edges coloured by kind with point and edge-middle handles; drag, add and remove points, set an
+  edge's kind, type a point; floors, a tier's first floor, add a set-back tier or remove one, redraw a
+  tier's outline by clicking; a rectangle becomes its outline at the first edit (`MakeOutline`, the same
+  building); overrides and overlays follow their edges. Test: BuildingAssemblyTests
+  `TestRectangleAsOutline` (the rectangle's tiers, MakeOutline leaves the tenement with a windowed side and
+  the podium tower with an old face-6 override unchanged).
 - [x] Assembled buildings stream with the terrain's cells (2026-12-03; old stage 5): `BuildingArchive`
   (`Engine/Core/Components/Buildings`, `.buildings`: per cell, zlib JSON records of name, cell-local
   position, yaw and the BuildingAssembly fields; `tools/building_archive.py` the same in Python) and

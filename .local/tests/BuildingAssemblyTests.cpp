@@ -75,17 +75,24 @@ void TestTenement()
     spec.seed = 1;
     spec.choices = {{"floor.window", 0}, {"ground.shop", 0}, {"crown.cornice", 0}};
     const auto placements = AssembleBuilding(*kit, spec);
-    // Python reference: 4 x (ground + 4 floors + cornice) front, fire escape on 4 floors,
-    // 2 sides, 4 x 5 back windows, a roof slab, then 0-2 roof props by seed.
+    // The rectangle as a four-edge outline (one assembler path): 4 x (ground + 4 floors +
+    // cornice) front, fire escape on 4 floors, 2 party walls (plain, not bays), 4 x 5 back
+    // windows under a plain parapet, the roof's triangles, then 0-2 roof props by seed.
     Require(Count(placements, "ground.entrance") == 1);
     Require(Count(placements, "ground.shop") == 3);
     Require(Count(placements, "crown.cornice") == 4);
     Require(Count(placements, "overlay.fire_escape") == 4);
-    Require(Count(placements, "floor.blind") == 2);
+    const auto onFace = [](const std::vector<BuildingModulePlacement>& laid, int face, const std::string& role) {
+        return size_t(std::count_if(laid.begin(), laid.end(), [&](const BuildingModulePlacement& placement) {
+            return placement.face == face && placement.role == role;
+        }));
+    };
+    Require(onFace(placements, FaceLeft, "floor.blind") == 1 && onFace(placements, FaceRight, "floor.blind") == 1);
+    Require(onFace(placements, FaceBack, "floor.blind") == 1);   // the back's parapet
     Require(Count(placements, "floor.window") == 4 * 4 + 4 * 5);
-    Require(Count(placements, "prop.roof_slab") == 1);
+    Require(Count(placements, "prop.roof_tri") == 2);
     const size_t props = Count(placements, "prop.water_tank") + Count(placements, "prop.bulkhead");
-    Require(placements.size() == 51 + props && props <= 2);
+    Require(props <= 2);
     // The entrance is the centre bay (4 // 2), the fire escape beside it on the left.
     const auto* entrance = Bay(placements, FaceFront, 2, 0);
     Require(entrance && entrance->role == "ground.entrance" && Near(entrance->position, {3.8f, 0.f, 0.f}));
@@ -96,8 +103,9 @@ void TestTenement()
     Require(window && window->role == "floor.window" && Near(window->position, {1.9f, 6.6f, 0.f}));
     const auto* crown = Bay(placements, FaceFront, 3, 5);
     Require(crown && crown->role == "crown.cornice" && Near(crown->position.y, 3.6f + 4 * 3.f));
-    // The right side faces +x (its module's +z turned to +x), stretched over the depth.
-    const auto* right = Bay(placements, FaceRight, 0, 0);
+    // The right side (a party wall: plain, column -1) faces +x (its module's +z turned to +x),
+    // stretched over the depth.
+    const auto* right = Bay(placements, FaceRight, -1, 0);
     Require(right && Near(right->position, {7.6f, 0.f, 0.f}));
     if (right)
     {
@@ -178,8 +186,9 @@ void TestTenement()
             }
         Require(Near(front, 7.6f));
         const auto layout = AssembleBuilding(*kit, spec);
-        const auto* side = Bay(layout, FaceLeft, 0, 0);
-        Require(side && Near(side->size.x, 22.f) && side->size.y > 3.6f + 4 * 3.f);
+        // A party wall is plain wall, not a bay: no bay extent, the building tool does not pick it.
+        const auto* side = Bay(layout, FaceLeft, -1, 0);
+        Require(side && side->size.x == 0.f && Near(side->scale.y * kit->floor, 3.6f + 4 * 3.f + kit->crown * .6f));
         const auto* cornice = Bay(layout, FaceFront, 0, 5);
         Require(cornice && Near(cornice->size.y, kit->crown));
     }
@@ -211,7 +220,7 @@ void TestTenement()
             rightWindows += placement.face == FaceRight && placement.role == "floor.window";
             blinds += placement.role == "floor.blind";
         }
-        Require(blinds == 1);
+        Require(blinds == 3);   // the left party wall, the parapets over the right side and the back
         Require(rightWindows == size_t(std::lround(22.0 / 1.9)) * 5);   // 12 bays x 5 floors
         const auto* first = Bay(corner, FaceRight, 0, 0);
         Require(first && Near(first->position, {7.6f, 0.f, 0.f}));
@@ -220,7 +229,7 @@ void TestTenement()
 
     // Bay overlays: the kit's choices fitted to their bay.
     Require(kit->overlayChoices.count("Awning") && kit->overlayChoices.count("Fire escape"));
-    spec.bayOverlays = {{FaceFront, 1, 0, "Awning"}, {FaceRight, 0, 0, "Wall lamp"}, {FaceFront, 3, 1, "Fire escape"},
+    spec.bayOverlays = {{FaceFront, 1, 0, "Awning"}, {FaceBack, 0, 0, "Wall lamp"}, {FaceFront, 3, 1, "Fire escape"},
         {FaceFront, 0, 0, "No such overlay"}, {FaceFront, 40, 0, "Awning"}};
     {
         const auto laid = AssembleBuilding(*kit, spec);
@@ -236,8 +245,8 @@ void TestTenement()
             }
             if (placement.role == "overlay.Wall lamp")
             {
-                // The right side (yaw 90 degrees): half its 22 m width along it runs to -z.
-                Require(Near(placement.position.x, 7.6f) && Near(placement.position.z, -11.f) &&
+                // The back (yaw 180 degrees) from its right end: half the 1.9 m bay along it runs to -x.
+                Require(Near(placement.position.x, 7.6f - .95f) && Near(placement.position.z, -22.f) &&
                     Near(placement.scale.x, 1.f));
             }
             if (placement.role == "overlay.Fire escape")
@@ -278,14 +287,14 @@ void TestTower()
     Require(Count(placements, "ground.lobby") == size_t(podiumColumns - 1));
     Require(Count(placements, "crown.parapet") == size_t(podiumColumns));
     Require(Count(placements, "crown.screen") == size_t(towerColumns));
-    Require(Count(placements, "corner") == 8);
-    Require(Count(placements, "prop.roof_slab") == 2);
+    Require(Count(placements, "corner.outer") == 8);   // each tier's four piers
+    Require(Count(placements, "prop.roof_tri") == 4);
     Require(Count(placements, "prop.rooftop_plant") == 1);
     // Podium floors 1-5: one 4-floor block and one single floor per column; tower 6-45: ten blocks of 4.
     Require(Count(placements, "floor.block4") == size_t(podiumColumns + 10 * towerColumns));
     Require(Count(placements, "floor.block1") == size_t(podiumColumns));
-    // The tower's faces are 4-7, its first bay starting on the podium's top floor.
-    const auto* towerFront = Bay(placements, 4, 0, 6);
+    // The tower is tier 1: its faces are 100-103, its first bay starting on the podium's top floor.
+    const auto* towerFront = Bay(placements, BuildingTierFaces, 0, 6);
     Require(towerFront && towerFront->role == "floor.block4" && Near(towerFront->position.x, 6.f) &&
         Near(towerFront->position.z, -6.f));
     const auto* parapet = Bay(placements, FaceFront, 0, 6);
@@ -297,6 +306,11 @@ void TestTower()
     const auto* door = Bay(moved, FaceFront, 0, 0);
     Require(door && door->role == "ground.entrance");
     spec.entranceColumn = -1;
+    // Overrides saved on the old set-back block's faces (4-7) land on tier 1's.
+    spec.overrides = {{5, 0, 6, ""}};
+    Require(AssembleBuilding(*kit, spec).size() + 1 == placements.size() &&
+        !Bay(AssembleBuilding(*kit, spec), BuildingTierFaces + 1, 0, 6));
+    spec.overrides.clear();
     // Without a podium: one block, faces 0-3 only.
     spec.podiumFloors = 0;
     const auto slab = AssembleBuilding(*kit, spec);
@@ -1435,6 +1449,56 @@ void TestInteriorEdits()
     }
 }
 
+// A rectangle is a four-edge outline (one assembler path): made an outline for the building
+// tool's outline mode, the building stays the same, bays and their edits included.
+void TestRectangleAsOutline()
+{
+    const auto same = [](const std::vector<BuildingModulePlacement>& a, const std::vector<BuildingModulePlacement>& b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (a[i].mesh != b[i].mesh || a[i].face != b[i].face || a[i].column != b[i].column ||
+                a[i].floor != b[i].floor || !Near(a[i].position, b[i].position) || !Near(a[i].yaw, b[i].yaw))
+                return false;
+        return true;
+    };
+    {
+        BuildingAssembly building;
+        building.kitAsset = "Assets/Buildings/Kits/BrickTenement/kit.json";
+        building.width = 7.6f;
+        building.depth = 22.f;
+        building.floors = 5;
+        building.seed = 3;
+        building.sideWindows = 1;
+        building.overrides.push_back({FaceFront, 1, 2, ""});
+        building.bayOverlays.push_back({FaceLeft, 2, 1, "Wall lamp"});
+        const auto before = building.Assemble();
+        Require(!before.empty());
+        // The rectangle's tiers: front street, right party, back rear, left rear (windowed).
+        const auto tiers = BuildingRectangleTiers(building.Spec());
+        Require(tiers.size() == 1 && tiers[0].outline.size() == 4 &&
+            tiers[0].edges == std::vector<int>({EdgeStreet, EdgeParty, EdgeRear, EdgeRear}));
+        Require(building.MakeOutline() && !building.MakeOutline());
+        Require(building.tiers.size() == 1 && building.sideWindows == 0);
+        Require(same(before, building.Assemble()));
+    }
+    {
+        BuildingAssembly tower;
+        tower.kitAsset = "Assets/Buildings/Kits/GlassTowerContemporary/kit.json";
+        tower.width = 42.f;
+        tower.depth = 40.f;
+        tower.floors = 46;
+        tower.podiumFloors = 6;
+        tower.setback = 6.f;
+        tower.overrides.push_back({6, 1, 10, ""});   // the set-back block's back, saved before tiers (4-7)
+        const auto before = tower.Assemble();
+        Require(tower.MakeOutline());
+        Require(tower.tiers.size() == 2 && tower.tiers[1].fromFloor == 6 && tower.podiumFloors == 0 &&
+            tower.setback == 0.f);
+        Require(tower.overrides.size() == 1 && tower.overrides[0].face == BuildingTierFaces + 2);
+        Require(same(before, tower.Assemble()));
+    }
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -1451,6 +1515,7 @@ int main()
     TestExcerptArchive();
     TestCityArchive();
     TestInteriorEdits();
+    TestRectangleAsOutline();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

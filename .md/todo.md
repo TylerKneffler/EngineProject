@@ -28,12 +28,13 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 ### Buildings: pieces, outlines and hollow shells (plan, 2026-12-02)
 
-Steps 1-5 done (todo_history.md); the plan (pieces, assembly rules, interior options) is in buildings_notes.md.
+Steps 1-6 done (todo_history.md); the plan (pieces, assembly rules, interior options) is in buildings_notes.md.
 
 - [ ] Check the interior tool by hand in the editor (pick, drag, turn, replace, room type, place, Delete;
   undo, save and reload; a streamed city building's edits written to its cell's .buildings file).
-- [ ] 6. The building tool on outlines: edges in the bay outlines, draw or edit an outline in the Scene View,
-  set floors and tiers there; the rectangle (width, depth) as a four-edge outline (one assembler path).
+- [ ] Check the building tool's outline mode by hand (drag, add and remove points, edge kinds, floors, add
+  and remove a tier, redraw; a rectangle made an outline; undo, save and reload).
+- [ ] Outline mode, rest: courts not editable; no "make this edge the front"; no snapping to neighbours.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 

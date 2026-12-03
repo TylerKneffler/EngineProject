@@ -342,173 +342,6 @@ int EntranceBay(const BuildingKitDefinition& kit, const BuildingAssemblySpec& sp
     return bays / 2;
 }
 
-// building_kit.assemble: a masonry building on a rectangle.
-void AssembleRow(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, Placements& out)
-{
-    const float W = kit.bay, G = kit.ground, F = kit.floor, C = kit.crown;
-    const float width = spec.width, depth = spec.depth;
-    const int floors = std::max(1, spec.floors);
-    const int bays = std::max(1, RoundHalfEven(width / W));
-    const float sx = width / (bays * W);
-    const int entrance = EntranceBay(kit, spec, bays);
-    const float bay = W * sx;
-    const std::string ground = spec.groundRole.empty() ? kit.groundDefault : spec.groundRole;
-    const auto level = [&](int f) { return f == 0 ? 0.f : G + (f - 1) * F; };
-    // Front.
-    for (int b = 0; b < bays; ++b)
-    {
-        const float x = b * W * sx;
-        const std::string role = b == entrance ? "ground.entrance" : ground;
-        Put(out, kit.Module(role), role, {x, 0.f, 0.f}, 0.f, {sx, 1.f, 1.f}, FaceFront, b, 0, false, {bay, G});
-        for (int f = 1; f < floors; ++f)
-            Put(out, kit.Module("floor.window"), "floor.window", {x, level(f), 0.f}, 0.f, {sx, 1.f, 1.f},
-                FaceFront, b, f, false, {bay, F});
-        Put(out, kit.Module("crown.cornice"), "crown.cornice", {x, level(floors), 0.f}, 0.f, {sx, 1.f, 1.f},
-            FaceFront, b, floors, false, {bay, C});
-    }
-    const float top = level(floors);
-    // Overlays (fire escapes): over `span` bays beside the entrance, every floor above the ground.
-    for (const auto& [role, span] : kit.overlays)
-    {
-        if (bays < span + 1) continue;
-        const int start = entrance >= span ? 0 : bays - span;
-        for (int f = 1; f < floors; ++f)
-            Put(out, kit.Module(role), role, {start * W * sx, level(f), 0.f}, 0.f, {sx, 1.f, 1.f}, FaceFront,
-                start, f, true);
-    }
-    // Sides (party walls, blind) and back (windows): one module stretched, or repeated.
-    const float height = top + C * .6f;
-    const glm::vec3 sideScale(depth / W, height / F, 1.f);
-    const std::string& blind = kit.Module("floor.blind");
-    // A side with windows (a corner lot): window bays over its depth, floor by
-    // floor (building_kit window_side); else one blind wall stretched over it.
-    const auto windowedSide = [&](bool left) {
-        const int sideBays = std::max(1, RoundHalfEven(depth / W));
-        const float sideScaleX = depth / (sideBays * W);
-        for (int b = 0; b < sideBays; ++b)
-            for (int f = 0; f < floors; ++f)
-            {
-                // Left: the module's +x runs to +z (from the back); right: to -z (from the front).
-                const glm::vec3 at = left ? glm::vec3(0.f, level(f), -depth + b * W * sideScaleX)
-                                          : glm::vec3(width, level(f), -b * W * sideScaleX);
-                Put(out, kit.Module("floor.window"), "floor.window", at, left ? -Pi / 2.f : Pi / 2.f,
-                    {sideScaleX, f == 0 ? G / F : 1.f, 1.f}, left ? FaceLeft : FaceRight, b, f, false,
-                    {W * sideScaleX, f == 0 ? G : F});
-            }
-    };
-    if (spec.sideWindows & 1) windowedSide(true);
-    else Put(out, blind, "floor.blind", {0.f, 0.f, -depth}, -Pi / 2.f, sideScale, FaceLeft, 0, 0, false,
-        {depth, height});
-    if (spec.sideWindows & 2) windowedSide(false);
-    else Put(out, blind, "floor.blind", {width, 0.f, 0.f}, Pi / 2.f, sideScale, FaceRight, 0, 0, false,
-        {depth, height});
-    for (int b = 0; b < bays; ++b)
-        for (int f = 0; f < floors; ++f)
-            Put(out, kit.Module("floor.window"), "floor.window", {width - b * W * sx, level(f), -depth}, Pi,
-                {sx, f == 0 ? G / F : 1.f, 1.f}, FaceBack, b, f, false, {bay, f == 0 ? G : F});
-    // Roof: slab, props by seed.
-    Put(out, kit.Prop("roof_slab"), "prop.roof_slab", {0.f, height - .3f, 0.f}, 0.f, {width, .3f, depth});
-    Random random(spec.seed);
-    const int props = static_cast<int>(kit.roof.size());
-    for (int i = 0; i < props; ++i)
-    {
-        const auto& prop = kit.roof[size_t(i)];
-        if (random.Next() >= (prop == "water_tank" ? .85 : 1.0)) continue;
-        const float px = width * float(.3 + .4 * random.Next());
-        const float pz = -depth * float(.25 + .5 * (i + random.Next()) / std::max(1, props));
-        const float yaw = random.Next() < .5 ? 0.f : Pi / 2.f;
-        Put(out, kit.Prop(prop), "prop." + prop, {px, height, pz}, yaw, glm::vec3(1.f));
-    }
-    // Extras (building_kit.extras).
-    if (spec.extra == "Scaffolding")
-        for (int b = 0; b < bays; ++b)
-            for (int f = 0; f < floors; ++f)
-                Put(out, kit.Prop("scaffold_bay"), "prop.scaffold_bay", {b * W * sx, level(f), 0.f}, 0.f,
-                    {W * sx / 2.f, (f == 0 ? G : F) / 3.f, 1.f}, FaceFront, b, f, true);
-    else if (spec.extra == "Wall lamps")
-        for (int k = 0; k < 2; ++k)
-            Put(out, kit.Prop("wall_lamp"), "prop.wall_lamp",
-                {(entrance + k) * W * sx + (k == 0 ? .12f : -.12f), kit.firstFloorRaise + 2.7f, 0.f}, 0.f,
-                glm::vec3(1.f), FaceFront, entrance, 0, true);
-}
-
-// building_kit.assemble_tower: curtain wall on all four sides, in blocks of floors.
-void AssembleTower(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, Placements& out)
-{
-    const float W = kit.bay, G = kit.ground, F = kit.floor, C = kit.crown;
-    const float span = W * float(kit.blockBays);
-    const int floors = std::max(1, spec.floors);
-    const auto level = [&](int f) { return f == 0 ? 0.f : G + (f - 1) * F; };
-    struct Block { float x, z, width, depth; int first, last; };
-    std::vector<Block> blocks{{0.f, 0.f, spec.width, spec.depth, 0, floors}};
-    const bool podium = spec.podiumFloors > 0 && spec.setback > 0.f && spec.podiumFloors < floors &&
-        spec.width > 2.f * spec.setback && spec.depth > 2.f * spec.setback;
-    if (podium)
-        blocks = {{0.f, 0.f, spec.width, spec.depth, 0, spec.podiumFloors},
-            {spec.setback, -spec.setback, spec.width - 2.f * spec.setback, spec.depth - 2.f * spec.setback,
-                spec.podiumFloors, floors}};
-    for (size_t index = 0; index < blocks.size(); ++index)
-    {
-        const auto& block = blocks[index];
-        const bool top = index + 1 == blocks.size();
-        struct Side { float x, z, yaw, length; int face; };
-        const Side sides[4] = {{block.x, block.z, 0.f, block.width, FaceFront},
-            {block.x + block.width, block.z, Pi / 2.f, block.depth, FaceRight},
-            {block.x + block.width, block.z - block.depth, Pi, block.width, FaceBack},
-            {block.x, block.z - block.depth, -Pi / 2.f, block.depth, FaceLeft}};
-        for (const auto& side : sides)
-        {
-            const int columns = std::max(1, RoundHalfEven(side.length / span));
-            const float sx = side.length / (columns * span);
-            const float c = std::cos(side.yaw), s = std::sin(side.yaw);
-            for (int column = 0; column < columns; ++column)
-            {
-                const float along = column * span * sx;
-                const float x = side.x + along * c, z = side.z - along * s;
-                // A setback tower's faces are numbered after its podium's (4 per block).
-                const int face = side.face + 4 * static_cast<int>(index);
-                const auto put = [&](const std::string& role, int floor, float height) {
-                    Put(out, kit.Module(role), role, {x, level(floor), z}, side.yaw, {sx, 1.f, 1.f}, face,
-                        column, floor, false, {span * sx, height});
-                };
-                int f = block.first;
-                if (f == 0)
-                {
-                    const int entrance = spec.entranceColumn >= 0 ? std::min(spec.entranceColumn, columns - 1)
-                        : columns / 2;
-                    put(side.face == FaceFront && column == entrance ? "ground.entrance" : "ground.lobby", 0, G);
-                    f = 1;
-                }
-                while (f < block.last)
-                {
-                    if (block.last - f >= 4) { put("floor.block4", f, 4.f * F); f += 4; }
-                    else { put("floor.block1", f, F); f += 1; }
-                }
-                put(top ? "crown.screen" : "crown.parapet", block.last, top ? C : 1.1f);
-            }
-        }
-        // Corner columns to the block's top (and its crown).
-        const float height = level(block.last) - level(block.first) + (top ? C : 1.1f);
-        const glm::vec2 corners[4] = {{block.x, block.z}, {block.x + block.width, block.z},
-            {block.x + block.width, block.z - block.depth}, {block.x, block.z - block.depth}};
-        for (const auto& corner : corners)
-            Put(out, kit.Module("corner"), "corner", {corner.x, level(block.first), corner.y}, 0.f,
-                {1.f, height, 1.f});
-        Put(out, kit.Prop("roof_slab"), "prop.roof_slab", {block.x, level(block.last) - .3f, block.z}, 0.f,
-            {block.width, .3f, block.depth});
-        if (top)
-            Put(out, kit.Prop("rooftop_plant"), "prop.rooftop_plant",
-                {block.x + block.width / 2.f, level(block.last), block.z - block.depth / 2.f}, 0.f, glm::vec3(1.f));
-    }
-    if (spec.extra == "Antenna")
-    {
-        const float inset = podium ? spec.setback : 0.f;
-        Put(out, kit.Prop("antenna"), "prop.antenna",
-            {inset + (spec.width - 2.f * inset) * .3f, level(floors), -inset - (spec.depth - 2.f * inset) * .3f},
-            0.f, glm::vec3(1.f));
-    }
-}
-
 // --- outline buildings (todo.md "Buildings: pieces, outlines and hollow shells") ---
 
 float Cross(glm::vec2 a, glm::vec2 b) { return a.x * b.y - a.y * b.x; }
@@ -1475,15 +1308,48 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
 }
 }
 
+std::vector<BuildingTier> BuildingRectangleTiers(const BuildingAssemblySpec& spec)
+{
+    std::vector<BuildingTier> tiers;
+    const float width = spec.width, depth = spec.depth;
+    if (!(width > .1f) || !(depth > .1f) || !std::isfinite(width) || !std::isfinite(depth)) return tiers;
+    const auto rectangle = [](float x, float z, float w, float d) {
+        return std::vector<glm::vec2>{{x, z}, {x + w, z}, {x + w, z - d}, {x, z - d}};
+    };
+    // Front, right, back, left: the sides party walls unless they have windows.
+    tiers.push_back({0, rectangle(0.f, 0.f, width, depth),
+        {EdgeStreet, (spec.sideWindows & 2) ? EdgeRear : EdgeParty, EdgeRear, (spec.sideWindows & 1) ? EdgeRear : EdgeParty},
+        {}});
+    const float setback = spec.setback;
+    if (spec.podiumFloors > 0 && setback > 0.f && spec.podiumFloors < spec.floors && width > 2.f * setback &&
+        depth > 2.f * setback)
+        tiers.push_back({spec.podiumFloors, rectangle(setback, -setback, width - 2.f * setback, depth - 2.f * setback),
+            {EdgeStreet, EdgeRear, EdgeRear, EdgeRear}, {}});
+    return tiers;
+}
+
+BuildingAssemblySpec BuildingOutlineSpec(const BuildingAssemblySpec& spec)
+{
+    BuildingAssemblySpec out = spec;
+    if (!out.tiers.empty()) return out;
+    out.tiers = BuildingRectangleTiers(spec);
+    // The set-back block's faces were 4-7 (a block's 4 after the podium's): tier 1's edges now.
+    const auto face = [](int value) {
+        return value >= 4 && value < BuildingTierFaces ? (value / 4) * BuildingTierFaces + value % 4 : value;
+    };
+    for (auto& entry : out.overrides) entry.face = face(entry.face);
+    for (auto& entry : out.bayOverlays) entry.face = face(entry.face);
+    return out;
+}
+
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
-    const BuildingAssemblySpec& spec)
+    const BuildingAssemblySpec& given)
 {
     Placements out;
-    if (!spec.tiers.empty()) AssembleOutline(kit, spec, out);
-    else if (!(spec.width > .1f) || !(spec.depth > .1f) || !std::isfinite(spec.width) || !std::isfinite(spec.depth))
-        return out;
-    else if (kit.IsTower()) AssembleTower(kit, spec, out);
-    else AssembleRow(kit, spec, out);
+    // One path: a rectangle is a four-edge outline (two tiers with a podium).
+    const BuildingAssemblySpec spec = BuildingOutlineSpec(given);
+    if (spec.tiers.empty()) return out;
+    AssembleOutline(kit, spec, out);
     // Options: every placement of a role's base module shows the chosen one.
     for (const auto& [role, options] : kit.options)
     {
@@ -1722,8 +1588,9 @@ std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& 
 }
 
 std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition& kit,
-    const BuildingAssemblySpec& spec, float inset, float topGap)
+    const BuildingAssemblySpec& given, float inset, float topGap)
 {
+    const BuildingAssemblySpec spec = BuildingOutlineSpec(given);
     std::vector<glm::vec3> triangles;
     const int floors = std::max(1, spec.floors);
     const auto level = [&](int f) { return f == 0 ? 0.f : kit.ground + float(f - 1) * kit.floor; };
@@ -1790,11 +1657,6 @@ std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition&
         }
         return std::abs(area) * .5f >= 1.f ? moved : std::vector<glm::vec2>{};
     };
-    const auto rectangle = [](float x, float z, float width, float depth) {
-        return std::vector<glm::vec2>{{x, z}, {x + width, z}, {x + width, z - depth}, {x, z - depth}};
-    };
-
-    if (!spec.tiers.empty())
     {
         // Tiers from the ground up, at least a floor each (as AssembleOutline).
         std::vector<const BuildingTier*> tiers;
@@ -1825,24 +1687,7 @@ std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition&
             prism(outer, courts, f0 == 0 ? 0.f : level(f0) - topGap,
                 level(f1) + (t + 1 == tiers.size() ? crown : 0.f) - topGap);
         }
-        return triangles;
     }
-    if (!(spec.width > .1f) || !(spec.depth > .1f) || !std::isfinite(spec.width) || !std::isfinite(spec.depth))
-        return triangles;
-    // A tower's podium and its set-back block (as AssembleTower), or the one block.
-    const bool podium = kit.IsTower() && spec.podiumFloors > 0 && spec.setback > 0.f && spec.podiumFloors < floors &&
-        spec.width > 2.f * spec.setback && spec.depth > 2.f * spec.setback;
-    if (podium)
-    {
-        const auto low = inward(CleanBuildingOutline(rectangle(0.f, 0.f, spec.width, spec.depth), nullptr));
-        if (!low.empty()) prism(low, {}, 0.f, level(spec.podiumFloors) - topGap);
-        const auto high = inward(CleanBuildingOutline(rectangle(spec.setback, -spec.setback,
-            spec.width - 2.f * spec.setback, spec.depth - 2.f * spec.setback), nullptr));
-        if (!high.empty()) prism(high, {}, level(spec.podiumFloors) - topGap, level(floors) + crown - topGap);
-        return triangles;
-    }
-    const auto block = inward(CleanBuildingOutline(rectangle(0.f, 0.f, spec.width, spec.depth), nullptr));
-    if (!block.empty()) prism(block, {}, 0.f, level(floors) + crown - topGap);
     return triangles;
 }
 }
