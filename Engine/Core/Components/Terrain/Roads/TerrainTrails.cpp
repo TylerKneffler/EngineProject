@@ -471,13 +471,32 @@ void TerrainTrailNetwork::FindStations()
                 const glm::vec2 w = sj.a - si.a;
                 const float t = (w.x * q.y - w.y * q.x) / denominator;
                 const float v = (w.x * r.y - w.y * r.x) / denominator;
-                const float slackI = JoinDistance / lengthI, slackJ = JoinDistance / lengthJ;
+                // A road's end reaches the other road anywhere in its bed, or
+                // JoinDistance short of its edge: the city's T ends often stop
+                // at the cross street's curb or a few metres into it, not on
+                // its centre line, and found no junction (no corners, the
+                // cross street's curb running on across them; 2026-12-03).
+                const float reachI = JoinDistance + std::max(sj.core, 0.f);
+                const float reachJ = JoinDistance + std::max(si.core, 0.f);
+                const float slackI = reachI / lengthI, slackJ = reachJ / lengthJ;
                 if (t < -slackI || t > 1.f + slackI || v < -slackJ || v > 1.f + slackJ) continue;
-                const float sI = std::clamp(si.arcStart + std::clamp(t, 0.f, 1.f) * lengthI, 0.f, m_lengths[si.trail]);
-                const float sJ = std::clamp(sj.arcStart + std::clamp(v, 0.f, 1.f) * lengthJ, 0.f, m_lengths[sj.trail]);
-                // Extended past a segment's end only at the road's own end.
-                const bool endI = sI < JoinDistance || sI > m_lengths[si.trail] - JoinDistance;
-                const bool endJ = sJ < JoinDistance || sJ > m_lengths[sj.trail] - JoinDistance;
+                float sI = std::clamp(si.arcStart + std::clamp(t, 0.f, 1.f) * lengthI, 0.f, m_lengths[si.trail]);
+                float sJ = std::clamp(sj.arcStart + std::clamp(v, 0.f, 1.f) * lengthJ, 0.f, m_lengths[sj.trail]);
+                // Extended past a segment's end only at the road's own end; a
+                // road crossing the other within its reach of its own end ends
+                // there (no stub of a few metres through the junction).
+                const auto atEnd = [&](float& s, uint32_t trail, float reach)
+                {
+                    const float length = m_lengths[trail];
+                    // Roads too short for both ends to differ keep the old rule.
+                    reach = std::min(reach, .4f * length);
+                    reach = std::max(reach, std::min(JoinDistance, .5f * length));
+                    if (s < reach) { s = 0.f; return true; }
+                    if (s > length - reach) { s = length; return true; }
+                    return false;
+                };
+                const bool endI = atEnd(sI, si.trail, reachI);
+                const bool endJ = atEnd(sJ, sj.trail, reachJ);
                 if (((t < 0.f || t > 1.f) && !endI) || ((v < 0.f || v > 1.f) && !endJ)) continue;
                 const float rawSine = std::abs(denominator) / (lengthI * lengthJ);
                 const float sine = std::max(rawSine, .3f);
@@ -518,6 +537,9 @@ void TerrainTrailNetwork::FindStations()
             m_stations.push_back(station);
         }
     }
+    m_junctionStations = m_stations;
+    std::sort(m_junctionStations.begin(), m_junctionStations.end(),
+        [](const Station& a, const Station& b) { return a.trail != b.trail ? a.trail < b.trail : a.s < b.s; });
     // Merge a road's stations whose painted zones overlap: each clears its
     // lines over [s - clear, s + clear] and paints a crosswalk and stop line
     // past that, so stations a few metres apart (several nodes of one

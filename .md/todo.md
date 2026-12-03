@@ -12,7 +12,7 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 ### Base city: next, in order (2026-12-01)
 
-1. **Roads finished** ("Road system" below): the city's curb faults where roadways overlap (downtown); markings on far
+1. **Roads finished** ("Road system" below): the city's curb faults at big overlapping junctions (downtown); markings on far
    tiles; curb colliders walked.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
@@ -29,11 +29,11 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 Proposal in city_notes.md; done parts in todo_history.md (2026-12-03: highways without curbs, gores, grade,
 corners computed once, T ends, cross-section preview).
-- [ ] City curb faults left (555 open curb lines that do not end at a highway, 2026-12-03; divided avenues
-  fixed): mostly downtown, where one-way roadways' centre lines lie closer than their widths so their beds
-  overlap (around x 1,600-1,900, z -7,000 -- -6,600), and short odd pieces there; a road bending 90 degrees
-  at a T (x 211, z 4,442). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP` (export: Roads as
-  `lanes|x z ...`, `#nocurbs ` before uncurbed ones).
+- [ ] City curb faults left (685 open curb ends not at a highway, from 1,210; 2026-12-03 evening): big
+  downtown junctions where three or more roads' beds overlap (around x 1,450, z -7,520; x 330, z -8,470;
+  x -920, z 5,210), loop ramps whose centre line turns back on itself, corners with a short straight tail
+  past a bend. Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP` (export Roads as `lanes|x z ...`,
+  `#nocurbs ` before uncurbed ones; `ROAD_PRINT_STATIONS` lists the junction stations).
 - [ ] Colliders on the curbs: added but not yet walked (Play in the road test, walk up and along a curb and
   round a corner).
 - [ ] Check by hand in the editor: the Road inspector's cross-section strips (a preset, a custom spec, end

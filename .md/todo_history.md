@@ -5631,6 +5631,27 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   5 degrees); the median's corners (3 m) were wider than the median and crossed (a corner's radius now keeps
   its tangent point within half the way to the road's next junction: the two meet in a round nose). City:
   open curb lines 1,647 -> 876 (221 end at a highway), closed 2,084 -> 2,602. Test: `TestDividedAvenue`.
+- [x] **Downtown curbs (2026-12-03 evening):** open curb ends (not at a highway) 1,210 -> 685; closed lines
+  2,602 -> 3,087. Fixes, each from a city case cut down to its few roads:
+  - A T end anywhere in the cross street's bed, or JoinDistance short of its edge, joins it; a road crossing
+    another within that reach of its own end ends there (`FindStations`).
+  - The curbs build their junctions from the stations before the paint merge
+    (`TerrainTrailNetwork::JunctionStations`): two Ts 12.8 m apart on a cross street (a street jogging
+    across it) had merged into one station between them, and one T lost its corners.
+  - Junction merge reach leaves out a road with an end at each of the two nodes (a 12 m wide connector between
+    parallel roadways merged its ends' junctions; its arms pointed into the merged one).
+  - Arms within 8 degrees count as leaving the same way (was 1): a road and the 18 m piece continuing it
+    1.3 degrees off line across a wide avenue made a corner whose tangent (radius / tan(alpha / 2)) cut the
+    road's curb ~300 m back.
+  - Corners lay along each arm's chord past the junction (other roads' beds plus the radius), not the
+    segment at the node: centre lines bending inside a junction laid corners along the bend's short piece.
+    (Using the chord for every arm direction broke caps and straight joins: 2,299 open ends.)
+  - `HealRoadCurbGaps`: open curb ends within 2.5 m join (under half the narrowest roadbed): the median noses
+    and corners that do not quite meet.
+  - `city_join_roads.py` also joins two streets' pieces end to end when they are the only ends there, carry the
+    same lanes and one is under 25 m (Bond Street becoming East 2nd Street across the Bowery): 90 pieces into
+    40 roads (2,945 roads). Test: `TestDowntownCurbs` (jog, Ts short and past, the 1.3-degree piece; checked
+    to fail with the old threshold). Checked: City street view (DX12 capture), Midtown and Times Square plots.
 - [x] **No bake (phase 5; user, 2026-12-03: "drop the bake"):** the carve, paint and curbs stay derived from
   the Roads at load (the whole city's network and curbs ~190 ms); a baked copy would only go stale on edits.
 
