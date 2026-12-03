@@ -7,6 +7,7 @@
 #include "Engine/Editor/Tools/TerrainGeneratorWindow.h"
 #include "Engine/Editor/Tools/MeshCombineWindow.h"
 #include "Engine/Editor/Tools/MeshBooleanWindow.h"
+#include "Engine/Editor/Tools/ImpostorBakeWindow.h"
 
 namespace Engine::Editor
 {
@@ -38,6 +39,8 @@ private:
     mutable std::unique_ptr<MeshCombineWindow> m_meshCombine;
     // Tools > Mesh boolean.
     mutable std::unique_ptr<MeshBooleanWindow> m_meshBoolean;
+    // Tools > Bake tree impostors (runs through m_generators).
+    mutable std::unique_ptr<ImpostorBakeWindow> m_impostorBake;
     mutable std::deque<AssetGeneratorRunner::Generator> m_generatorQueue;
     mutable bool m_openNewAnimationPopup = false;
     mutable char m_newAnimationName[128]{};
