@@ -199,6 +199,26 @@ module placements), the reference for the engine-side one.
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
      buildings.
 
+## Streaming with the cells (2026-12-03)
+
+The city's assembled buildings are data filed by terrain cell, not scene objects: a building archive
+(`TerrainManager::buildingArchive`, `world.buildings`, BuildingArchive.h) holds each cell's buildings as
+their BuildingAssembly settings, placed in the cell's frame. A cell that loads makes its buildings'
+objects under it (the engine assembles them; in play every building's modules draw as shared prefab
+parts) and they go with it when it unloads, so only the loaded rings' buildings exist (the densest
+7 x 7 window: 1,825). A building is filed in the cell under its footprint centre.
+
+Beyond the loaded cells a building is its blockout box, drawn by the far blocks: the boxes of assembled
+buildings sit in the object archive's "Assembled buildings" layer, whose `drawNear` is off, so the loaded
+cells do not draw them (the assembled building stands there) but keep their colliders (a shell building
+has no colliders of its own). Towers in the skyline layer (over 60 m) stay boxes until they get a far
+form that reaches the whole island.
+
+Editing: a streamed building is edited like any other (inspector, building tool); when its cell unloads
+or the scene is saved, a cell whose buildings changed (edited, moved, deleted, added under the cell)
+writes `<cellDataDirectory>/<x>_<z>.buildings`, which then wins over the archive. Rewriting the archive
+(`tools/city_building_archive.py`) does not touch those files.
+
 ## Floor kits (modular interiors, 2026-12-03)
 
 A building with the Modular interior (`BuildingAssembly::interior` 3) gets floors and the stair core as with

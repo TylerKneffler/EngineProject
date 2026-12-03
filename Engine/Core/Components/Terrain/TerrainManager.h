@@ -546,6 +546,18 @@ public:
     // .objects file wins over its block.
     std::string objectArchive;
     std::shared_ptr<const class TerrainObjectArchive> GetObjectArchive() const;
+    // Assembled buildings filed by cell (BuildingArchive, an Assets path): a cell's
+    // BuildingAssembly objects are made under it when it loads and go with it when it
+    // unloads, so only the loaded cells' buildings exist. In the editor a cell whose buildings
+    // changed writes them to <cellDataDirectory>/<x>_<z>.buildings, which wins over the
+    // archive (without a cell data directory the change lasts the session).
+    std::string buildingArchive;
+    std::shared_ptr<const class BuildingArchive> GetBuildingArchive() const;
+    std::string GetBuildingFilePath(Cell cell) const;
+    // A cell's buildings as BuildingArchive records (JSON array): an edit's, else the archive's.
+    bool GetSavedCellBuildings(Cell cell, JsonValue& records) const;
+    // The BuildingAssembly objects directly under a cell's object, as records.
+    static JsonValue CollectCellBuildings(const Engine::Core::Object& cellObject);
     // A map stored as archives (no script needed): procedural cells read
     // their heights from heightArchive (TerrainHeightArchive, Assets path)
     // and their paint from paintArchive (TerrainPaintArchive: per vertex
@@ -928,6 +940,13 @@ private:
     mutable std::map<Cell, uint64_t> m_objectBaseline;
     mutable std::shared_ptr<const class TerrainObjectArchive> m_objectArchive;
     mutable std::string m_objectArchiveOpened;
+    void RestoreCellBuildings(Cell cell, Engine::Core::Object& cellObject);
+    // Editor: writes a cell's buildings when they differ from what it loaded with.
+    bool SaveCellBuildings(Cell cell, const Engine::Core::Object& cellObject) const;
+    mutable std::map<Cell, JsonValue> m_cellBuildings;      // edited cells' buildings
+    mutable std::map<Cell, uint64_t> m_buildingBaseline;    // loaded cells' buildings as loaded
+    mutable std::shared_ptr<const class BuildingArchive> m_buildingArchive;
+    mutable std::string m_buildingArchiveOpened;
     mutable std::optional<std::set<Cell>> m_objectFileCells;
     mutable std::map<Cell, uint64_t> m_objectFileRevisions;
     // Scene-saved layers of file-backed cells (older scenes): written to

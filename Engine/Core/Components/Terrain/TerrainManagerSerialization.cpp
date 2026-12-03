@@ -100,6 +100,7 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("viewerFollowsGameCamera", JsonValue(viewerFollowsGameCamera))
         .Set("cellDataDirectory", JsonValue(cellDataDirectory))
         .Set("objectArchive", JsonValue(objectArchive))
+        .Set("buildingArchive", JsonValue(buildingArchive))
         .Set("heightArchive", JsonValue(heightArchive))
         .Set("paintArchive", JsonValue(paintArchive))
         .Set("cacheDirectory", JsonValue(cacheDirectory))
@@ -441,6 +442,8 @@ void TerrainManager::Deserialize(const JsonValue& value)
     cellDataDirectory = value.Has("cellDataDirectory")
         ? value["cellDataDirectory"].AsString() : std::string{};
     objectArchive = value.Has("objectArchive") ? value["objectArchive"].AsString() : std::string{};
+    buildingArchive = value.Has("buildingArchive") ? value["buildingArchive"].AsString() : std::string{};
+    m_cellBuildings.clear();
     heightArchive = value.Has("heightArchive") ? value["heightArchive"].AsString() : std::string{};
     paintArchive = value.Has("paintArchive") ? value["paintArchive"].AsString() : std::string{};
     cacheDirectory = value.Has("cacheDirectory") ? value["cacheDirectory"].AsString() : std::string{};
@@ -844,6 +847,16 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         }
         ui.Tooltip("Baked object placements (trees, rocks, bushes) of the procedural cells "
             "(world.objects). A cell's own .objects file (painted or edited) wins.");
+        char buildings[512]{};
+        std::memcpy(buildings, buildingArchive.data(), std::min(buildingArchive.size(), sizeof(buildings) - 1));
+        if (ui.InputText("Building archive", buildings, sizeof(buildings)))
+        {
+            buildingArchive = buildings;
+            InvalidatePrepared();
+            changed = true;
+        }
+        ui.Tooltip("Assembled buildings filed by cell (world.buildings): each cell's buildings are made "
+            "when it loads and dropped when it unloads. A cell's own .buildings file (edited) wins.");
         const auto pathField = [&](const char* label, std::string& value, const char* tip) {
             char text[512]{};
             std::memcpy(text, value.data(), std::min(value.size(), sizeof(text) - 1));

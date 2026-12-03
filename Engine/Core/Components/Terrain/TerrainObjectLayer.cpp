@@ -457,6 +457,7 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
     out.Set("farObjects", JsonValue(farObjects));
     out.Set("snapToGround", JsonValue(snapToGround));
     if (allowStretch) out.Set("allowStretch", JsonValue(true));
+    if (!drawNear) out.Set("drawNear", JsonValue(false));
     if (colliderCellSize > 0.f)
     {
         out.Set("colliderCellSize", JsonValue(colliderCellSize));
@@ -539,6 +540,8 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
         value["conformToGround"].AsBool();
     farObjects = !value.Has("farObjects") || value["farObjects"].AsBool();
     allowStretch = value.Has("allowStretch") && value["allowStretch"].AsBool();
+    drawNear = !value.Has("drawNear") || value["drawNear"].AsBool();
+    if (!drawNear) suppressPrefabRendering = true;
     colliderCellSize = value.Has("colliderCellSize")
         ? std::clamp(value["colliderCellSize"].AsFloat(), 0.f, 100000.f) : 0.f;
     if (!std::isfinite(colliderCellSize)) colliderCellSize = 0.f;
@@ -642,6 +645,8 @@ void TerrainObjectLayer::InstallPrepared(TerrainObjectLayer&& source)
     conformToGround = source.conformToGround;
     farObjects = source.farObjects;
     allowStretch = source.allowStretch;
+    drawNear = source.drawNear;
+    if (!drawNear) suppressPrefabRendering = true;
     colliderCellSize = source.colliderCellSize;
     colliderCellRadius = source.colliderCellRadius;
     snapToGround = source.snapToGround;
@@ -692,6 +697,13 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed |= ui.Checkbox("Ground cover (always follows sculpting)", &snapToGround);
     ui.Tooltip("Sculpting moves every placement onto the new surface. The object eraser skips this layer unless a prefab is chosen.");
     changed |= ui.Checkbox("Allow stretched placements", &allowStretch);
+    if (ui.Checkbox("Draw in loaded cells", &drawNear))
+    {
+        if (!drawNear) suppressPrefabRendering = true;
+        changed = true;
+    }
+    ui.Tooltip("Off: only the far blocks beyond the loaded cells draw this layer; in the loaded cells its "
+        "placements keep their colliders but do not draw (boxes standing in for buildings the cells assemble).");
     ui.Tooltip("Scaling a selected placement along one axis stretches it along that axis (for example a box sized to a building). Off, any scale drag scales the placement evenly.");
     changed |= ui.DragFloat("Collider square size (m)", &colliderCellSize, 1.f, 0.f, 100000.f);
     ui.Tooltip("0: every placement's prefab colliders exist all the time. Otherwise, while playing, only placements in the squares of this size around the game camera have enabled colliders; squares the camera leaves are disabled, then removed.");

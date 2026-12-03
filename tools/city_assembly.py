@@ -21,13 +21,15 @@ For the buildings whose footprint centre lies in a box of the city frame:
     written only where they differ from the facade kit's own (kit.json "floorKits").
 Buildings that stay boxes keep the object archive's blockout boxes.
 
-Used by road_test_scene.py for the City excerpt (Times Square). The whole city
-needs the assembled buildings to stream with the terrain's cells first
-(todo.md stage 5): 45,000 components each drawing for itself is too many.
+Used by road_test_scene.py for the City excerpt (Times Square) and by
+city_building_archive.py for the whole city (its buildings stream with the terrain's
+cells, TerrainManager.buildingArchive). The records, footprints, streets and boxes are
+read once per process (_cache), so a city run over many tiles pays for them once.
 """
 
 import math
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -43,15 +45,43 @@ KITS = "Assets/Buildings/Kits/{}/kit.json"
 TOWER_KITS = legacy.TOWERS
 
 
+_CACHE = {}
+
+
+def _cache(name, make):
+    """A value read once per process (the inputs a city run reads for every tile)."""
+    if name not in _CACHE:
+        _CACHE[name] = make()
+    return _CACHE[name]
+
+
+def _scene_lines():
+    import xml.etree.ElementTree as ET
+    lines = [LineString(points) for _, points, _ in city_sidewalks.scene_roads(ET.parse(city_sidewalks.SCENE).getroot())]
+    return lines, shapely.STRtree(lines)
+
+
 def scene_streets(box):
     """The city scene's road centrelines near a box (shapely box, city frame x, z)."""
-    import xml.etree.ElementTree as ET
-    lines = []
-    for road, points, _ in city_sidewalks.scene_roads(ET.parse(city_sidewalks.SCENE).getroot()):
-        line = LineString(points)
-        if line.intersects(box):
-            lines.append(line)
-    return MultiLineString(lines)
+    lines, tree = _cache("scene lines", _scene_lines)
+    return MultiLineString([lines[i] for i in tree.query(box, predicate="intersects")])
+
+
+def _records():
+    """The building records with their footprints (union of the outline polygons) and centres."""
+    records = legacy.ebin_loads(legacy.RECORDS.read_bytes())["buildings"]
+    shaped = []
+    for record in records:
+        polys = legacy.outline_polygons(record)
+        footprint = shapely.unary_union(polys) if polys else None
+        shaped.append((record, footprint, footprint.centroid if footprint is not None else None))
+    return records, shaped
+
+
+def record_centres():
+    """[(x, z)] of every record's footprint centre (city frame), for tiling a city run."""
+    _, shaped = _cache("records", _records)
+    return [(c.x, c.y) for _, f, c in shaped if c is not None]
 
 
 def kit_folder(record, mapping):
@@ -252,32 +282,32 @@ def edge_kinds(outer, own, streets, placed, tree):
     return kinds, front
 
 
-def buildings(box, pad=200.0):
-    """(assembled, boxes, specials) for the buildings in `box` (shapely, city frame):
+def buildings(box, pad=200.0, keep=None):
+    """(assembled, boxes, specials, stand_ins) for the buildings in `box` (shapely, city frame):
     assembled: dicts (bin, kit, folder, origin (x, z), yaw radians, floors, base, groundRole,
     seed, tiers [(from floor, outline, edges, courts)] in the building frame); boxes: (prefab,
     (x, y, z), yaw degrees, scale (x, y, z)) of the boxes for buildings that stay boxes (the
     archive's and the scene's skyline layer's); specials: the scene object names of the
-    towers that stay their own meshes."""
+    towers that stay their own meshes; stand_ins: the boxes of the assembled buildings, as boxes
+    are, for what draws them beyond the loaded cells (a TerrainObjectLayer with drawNear off)
+    and their colliders. keep(record): True leaves a building as its boxes (the city run's
+    skyline towers)."""
     import json
     low_x, low_z, high_x, high_z = box.bounds
     streets = scene_streets(shapely.box(low_x - pad, low_z - pad, high_x + pad, high_z + pad))
-    records = legacy.ebin_loads(legacy.RECORDS.read_bytes())["buildings"]
-    kits = {folder: json.loads((legacy.ASSETS / "Buildings" / "Kits" / folder / "kit.json").read_text(encoding="utf-8"))
-            for folder in ("BrickTenement", "Brownstone", "CastIronLoft", *TOWER_KITS)}
+    records, shaped = _cache("records", _records)
+    kits = _cache("kits", lambda: {
+        folder: json.loads((legacy.ASSETS / "Buildings" / "Kits" / folder / "kit.json").read_text(encoding="utf-8"))
+        for folder in ("BrickTenement", "Brownstone", "CastIronLoft", *TOWER_KITS)})
     candidates, kept, specials = [], [], []
-    for record in records:
-        polys = legacy.outline_polygons(record)
-        if not polys:
-            continue
-        footprint = shapely.unary_union(polys)
-        if not box.contains(footprint.centroid):
+    for record, footprint, centre in shaped:
+        if footprint is None or not box.contains(centre):
             continue
         mapping = legacy.KIT_FOR_STYLE.get(record.get("styleKit", ""))
         height = float(record["roof"]) - float(record["base"]) - legacy.BASE_SINK
         if "object" in record:
             specials.append(record["object"])
-        if "object" in record or "boxes" not in record or mapping is None or height < legacy.MIN_HEIGHT:
+        if "object" in record or "boxes" not in record or mapping is None or height < legacy.MIN_HEIGHT or                 (keep is not None and keep(record)):
             kept.append(footprint)
             continue
         candidates.append((record, footprint, height, mapping))
@@ -352,7 +382,8 @@ def buildings(box, pad=200.0):
             "use": floor_kits(record, floors),
             "base": float(record["base"]) + legacy.BASE_SINK,
             "groundRole": "" if tower else (mapping[1] or ""),
-            "seed": int(record["bin"]) % 2147483647,
+            # The BIN (some records' are placeholders such as "1000000-2": their text hashed).
+            "seed": (int(record["bin"]) if record["bin"].isdigit() else zlib.crc32(record["bin"].encode())) % 2147483647,
             "tiers": [(0, [local(p) for p in outer], kinds, [[local(p) for p in court] for court in courts])]})
         replaced.add(record["bin"])
     # The archive's boxes of the buildings that stay boxes (box centres in cm, as the records keep them).
@@ -361,10 +392,12 @@ def buildings(box, pad=200.0):
         if record["bin"] in replaced and record["bin"] not in stays and "boxes" in record:
             b = record["boxes"]
             replaced_centres.update((b[i], b[i + 1]) for i in range(0, len(b), 2))
-    header, _, cells = toa.read(legacy.ARCHIVE)
+    header, _, cells = _cache("archive", lambda: toa.read(legacy.ARCHIVE))
     span = header["cells_x"] * header["cell_width"]
-    boxes = []
+    boxes, stand_ins = [], []
     for (cx, cz), layers in cells.items():
+        if cx * span > high_x or (cx + 1) * span < low_x or cz * span > high_z or (cz + 1) * span < low_z:
+            continue   # no part of the box (boxes stay in their centre's cell)
         for name, placement_list, _ in layers:
             if name != "Buildings":
                 continue
@@ -373,32 +406,33 @@ def buildings(box, pad=200.0):
                 if not (low_x <= wx <= high_x and low_z <= wz <= high_z):
                     continue
                 key = (int(round(wx * 100)), int(round(wz * 100)))
-                if any((key[0] + dx, key[1] + dz) in replaced_centres for dx in (-2, -1, 0, 1, 2)
-                       for dz in (-2, -1, 0, 1, 2)):
-                    continue
-                boxes.append((asset, (wx, y, wz), yaw, tuple(s * scale for s in stretch)))
+                replaced_box = any((key[0] + dx, key[1] + dz) in replaced_centres for dx in (-2, -1, 0, 1, 2)
+                                   for dz in (-2, -1, 0, 1, 2))
+                (stand_ins if replaced_box else boxes).append(
+                    (asset, (wx, y, wz), yaw, tuple(s * scale for s in stretch)))
     # The skyline layer's boxes (buildings over 60 m), packed in the scene.
-    import re
-    text = city_sidewalks.SCENE.read_text(encoding="utf-8")
-    at = text.index('TerrainObjectLayer.layerName="Skyline buildings"')
-    packed = re.compile(r'placementsPacked="([0-9a-f]+)"').search(text, at).group(1)
-    for asset, (x, y, z), _normal, yaw, scale, stretch in legacy.unpack_placements(packed):
+    def skyline():
+        import re
+        text = city_sidewalks.SCENE.read_text(encoding="utf-8")
+        at = text.index('TerrainObjectLayer.layerName="Skyline buildings"')
+        return legacy.unpack_placements(re.compile(r'placementsPacked="([0-9a-f]+)"').search(text, at).group(1))
+    for asset, (x, y, z), _normal, yaw, scale, stretch in _cache("skyline", skyline):
         if not (low_x <= x <= high_x and low_z <= z <= high_z):
             continue
         key = (int(round(x * 100)), int(round(z * 100)))
-        if any((key[0] + dx, key[1] + dz) in replaced_centres for dx in (-2, -1, 0, 1, 2) for dz in (-2, -1, 0, 1, 2)):
-            continue
-        boxes.append((asset, (x, y, z), yaw, tuple(s * scale for s in stretch)))
-    return assembled, boxes, specials
+        replaced_box = any((key[0] + dx, key[1] + dz) in replaced_centres
+                           for dx in (-2, -1, 0, 1, 2) for dz in (-2, -1, 0, 1, 2))
+        (stand_ins if replaced_box else boxes).append((asset, (x, y, z), yaw, tuple(s * scale for s in stretch)))
+    return assembled, boxes, specials, stand_ins
 
 
 if __name__ == "__main__":
     from road_test_scene import CITY_BOX
-    built, kept, specials = buildings(shapely.box(*CITY_BOX))
+    built, kept, specials, stand_ins = buildings(shapely.box(*CITY_BOX))
     from collections import Counter
     edges = Counter(k for b in built for k in b["tiers"][0][2])
     print(len(built), "assembled", Counter(b["folder"] for b in built), len(kept), "boxes kept",
-          len(specials), "special towers;", "edges street/rear/party", edges[0], edges[1], edges[2],
+          len(specials), "special towers;", len(stand_ins), "stand-in boxes;", "edges street/rear/party", edges[0], edges[1], edges[2],
           "points", sum(len(b["tiers"][0][1]) for b in built), "courts", sum(len(b["tiers"][0][3]) for b in built),
           "non-rectangles", sum(1 for b in built if len(b["tiers"][0][1]) != 4))
     print("floor kits (ground, upper):", Counter(b["use"] for b in built).most_common(),

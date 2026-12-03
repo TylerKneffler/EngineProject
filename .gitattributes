@@ -14,3 +14,4 @@ Engine/Core/Assets/City/**/*.heights filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/City/**/*.paint filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/City/**/*.objects filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/City/**/*.records filter=lfs diff=lfs merge=lfs -text
+Engine/Core/Assets/City/**/*.buildings filter=lfs diff=lfs merge=lfs -text

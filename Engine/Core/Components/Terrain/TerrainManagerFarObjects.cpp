@@ -299,7 +299,7 @@ bool TerrainManager::NearObjectsReady(Cell cell, const Terrain& terrain) const
     for (const auto* child : terrain.Owner->Children)
     {
         const auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
-        if (!layer || !layer->suppressPrefabRendering) continue;
+        if (!layer || !layer->suppressPrefabRendering || !layer->drawNear) continue;
         const auto found = m_nearObjectBlocks.find({blockKey, layer->layerName});
         if (found == m_nearObjectBlocks.end() || !found->second.prepared ||
             std::find(found->second.members.begin(), found->second.members.end(), cell) ==
@@ -514,11 +514,13 @@ void TerrainManager::UpdateNearObjects()
             auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
             if (!layer) continue;
             // Ground cover has its own renderer; only prefab placements batch.
-            const bool merge = active && !layer->conformToGround && !layer->snapToGround &&
+            // Layers not drawn near (drawNear off) neither: their cells make no draws of them.
+            const bool merge = active && layer->drawNear && !layer->conformToGround && !layer->snapToGround &&
                 layer->HasPrefabPlacements();
-            if (layer->suppressPrefabRendering != merge)
+            const bool suppress = merge || !layer->drawNear;
+            if (layer->suppressPrefabRendering != suppress)
             {
-                layer->suppressPrefabRendering = merge;
+                layer->suppressPrefabRendering = suppress;
                 layer->MarkConfigurationDirty();
             }
             if (merge)

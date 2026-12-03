@@ -487,6 +487,8 @@ size_t TerrainManager::SaveObjectFiles() const
     size_t written = 0;
     if (Owner && Owner->GetScene() && Owner->GetScene()->HasStarted()) return 0;   // play writes none
     for (const auto& [cell, terrain] : m_loaded)
+        if (terrain && terrain->Owner && SaveCellBuildings(cell, *terrain->Owner)) ++written;
+    for (const auto& [cell, terrain] : m_loaded)
     {
         if (!terrain || !terrain->Owner || !UsesObjectFiles(cell)) continue;
         const uint64_t hash = HashCellObjects(*terrain->Owner);
