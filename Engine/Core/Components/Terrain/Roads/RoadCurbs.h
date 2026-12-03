@@ -69,6 +69,11 @@ struct RoadCurbParts
 RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float cornerRadius = 3.f, float arcStep = .5f);
 // The parts' pieces chained into curb lines (caps included with capEnds).
 std::vector<RoadCurbLine> ChainRoadCurbLines(const RoadCurbParts& parts, bool capEnds = true);
+// Joins open curb ends within reach of each other (BuildRoadCurbLines does it;
+// reach is under half the narrowest roadbed, so no road runs through a joined gap): what is left of
+// junctions whose corners do not quite meet (a median's nose between two
+// roadways, a corner past a bend), sub-metre gaps in the city.
+void HealRoadCurbGaps(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float reach = 2.5f);
 
 // Draws curbs along a TerrainManager's roads: the curb lines swept with a
 // curb profile (face from below the roadbed to just above the sidewalk, a
