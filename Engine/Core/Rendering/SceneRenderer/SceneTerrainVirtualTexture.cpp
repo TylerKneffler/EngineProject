@@ -95,7 +95,8 @@ void TerrainVirtualTexture::Invalidate()
 void TerrainVirtualTexture::Record(Graphics::IGraphicsContext* context, Graphics::IGraphicsProvider* provider,
     const std::vector<PreparedDraw>& draws, const glm::vec3& camera,
     Graphics::IPipelineState* pipeline, uint64_t frameSlot,
-    const std::function<void(const PreparedDraw&)>& submit)
+    const std::function<void(const PreparedDraw&)>& submit,
+    Graphics::IPipelineState* surfacePipeline)
 {
     m_statistics = {};
     if (!m_active || !context || !provider || !pipeline) return;
@@ -300,7 +301,8 @@ void TerrainVirtualTexture::Record(Graphics::IGraphicsContext* context, Graphics
                 record.depth = glm::vec4(-2000.f, 1.f / 12000.f, 0.f, 0.f);
                 std::memcpy(static_cast<uint8_t*>(constants.mapped) + call.record * sizeof(FillRecord),
                     &record, sizeof(record));
-                context->SetPipeline(pipeline);
+                if (call.draw->surfaceFormat && !surfacePipeline) continue;
+                context->SetPipeline(call.draw->surfaceFormat ? surfacePipeline : pipeline);
                 context->SetConstantBuffer(0, constants.buffer.get(), call.record * sizeof(FillRecord));
                 static const bool noTextures = std::getenv("ENGINE_TERRAIN_VT_NOTEXTURES") != nullptr; // diagnostics
                 if (!noTextures)

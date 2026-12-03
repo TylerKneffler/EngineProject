@@ -16,16 +16,16 @@ public:
         std::pair<Scene::IPipelineState*, std::string>,
         std::pair<Scene::IPipelineState*, std::string>>;
     static SceneRenderer::MaterialShaderFuture QueueMaterialShaderBytecode(
-        SceneRenderer& renderer, const std::string& path, bool terrain, int64_t stamp);
+        SceneRenderer& renderer, const std::string& path, int vertexFormat, int64_t stamp);
     static const Engine::Rendering::ShaderSourceCache::Source& ResolveMaterialShaderSource(
         SceneRenderer& renderer, const Engine::Components::Material& material, const std::string& path);
-    static void PrewarmMaterialShaders(SceneRenderer& renderer, const Engine::Components::Material& material, bool terrain);
+    static void PrewarmMaterialShaders(SceneRenderer& renderer, const Engine::Components::Material& material, int vertexFormat);
     static void PublishMaterialShaderPipelines(SceneRenderer& renderer, size_t maxPipelines);
     static Scene::IPipelineState* ResolveMaterialShaderPipeline(
         SceneRenderer& renderer,
         const Engine::Rendering::ShaderSourceCache::Source& requestedSource,
         Scene::IPipelineState* base,
-        bool terrain,
+        int vertexFormat,
         bool overlay,
         const std::string& blendMode,
         std::string& error);

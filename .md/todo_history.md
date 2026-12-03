@@ -5454,3 +5454,21 @@ builds and unit tests only: no editor or game runs. Open items and the questions
      prefab Scatter tool still places where it is clicked. Test: TerrainEditingTools `TestStampsKeepPlantsOff`.
      Not tried in the editor by hand yet; blades sample the footprint on their 1 m paint grid, so up to
      ~0.5 m of thinning blades can reach past a border.
+
+### Engine (2026-12-03)
+
+- [x] **Lean static mesh vertex.** Static meshes upload a 72-byte `Model::SurfaceVertex` (position, normal,
+  uv, tangent, uv1, colour) instead of the 264-byte `AnimationVertex` when no vertex has joints, weights,
+  SDEF data, uvChannels 2-4 or uvChannels 0/1 .zw and the mesh has no morph targets
+  (`Mesh::SurfaceFormatEligible`, `PrepareGpuVertices`; shared prefab parts prepare it on the worker).
+  `VSSurfaceMain` (Object, ObjectOutline, GrassBlades and every material shader) fills the missing inputs
+  with zeros and calls `VSMain`, and each object pipeline gets a twin with the 6-element layout
+  (`SceneRenderer::VertexFormatPipeline`; a pipeline without a twin is returned as is). Draw paths pick the
+  twin from the buffer actually bound: posed, warped and soft-surface buffers stay full; editing or
+  deforming a lean mesh replaces its buffer with a full one. Material shader pipelines are keyed and
+  compiled per vertex format; the CPU copy stays `AnimationVertex`. `ENGINE_FULL_VERTICES=1` turns it off for A/B runs.
+  Test: `LeanVertexFormatTests`. road_test Vulkan captures, lean vs full: within run-to-run noise (second
+  lean vs second full mean 0.12 per pixel on the ground; one earlier full run was the noisy outlier).
+- [x] **Placement stretch normals.** Instanced normals in Object.hlsl use the cofactor of the placement
+  matrix (columns' cross products, sign of the determinant for mirrored placements), so an uneven stretch
+  no longer leans them. PlacementStretchTests pass.

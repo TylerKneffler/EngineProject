@@ -726,23 +726,27 @@ if(ENGINE_VULKAN_ENABLED)
         )
         list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     endforeach()
+    # VSTerrainMain: compact terrain vertices; VSSurfaceMain: lean static
+    # mesh vertices (Model::SurfaceVertex).
     foreach(SHADER_NAME Object ObjectOutline)
+      foreach(SHADER_ENTRY VSTerrainMain VSSurfaceMain)
         set(SHADER_SOURCE
             "${ENGINE_ROOT}/Engine/Core/Shaders/${SHADER_NAME}/${SHADER_NAME}.hlsl")
         set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/${SHADER_NAME}.VSTerrainMain.VS.spv")
+            "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.VS.spv")
         add_custom_command(
             OUTPUT "${SHADER_OUTPUT}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
             COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
                     -fvk-use-dx-layout -fspv-entrypoint-name=VSMain
                     -D VULKAN=1 -T vs_6_0
-                    -E VSTerrainMain -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
             DEPENDS "${SHADER_SOURCE}" "${ENGINE_ROOT}/Engine/Core/Shaders/SkinDeformation.hlsli"
             VERBATIM
-            COMMENT "Compiling ${SHADER_NAME}.VSTerrainMain.VS for Vulkan"
+            COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.VS for Vulkan"
         )
         list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+      endforeach()
     endforeach()
     foreach(SHADER_ENTRY PSShadowMain PSDepthEqualMain PSParallaxDepthMain)
         set(SHADER_SOURCE
@@ -851,6 +855,9 @@ if(ENGINE_VULKAN_ENABLED)
             if(MATERIAL_SHADER_TEXT MATCHES "VSTerrainMain|Object.hlsl")
                 list(APPEND MATERIAL_SHADER_ENTRIES VSTerrainMain)
             endif()
+            if(MATERIAL_SHADER_TEXT MATCHES "VSSurfaceMain|Object.hlsl")
+                list(APPEND MATERIAL_SHADER_ENTRIES VSSurfaceMain)
+            endif()
             foreach(SHADER_ENTRY IN LISTS MATERIAL_SHADER_ENTRIES)
                 if(SHADER_ENTRY STREQUAL "PSMain")
                     set(SHADER_STAGE PS)
@@ -862,8 +869,8 @@ if(ENGINE_VULKAN_ENABLED)
                     set(SHADER_SPIRV_ENTRY VSMain)
                 endif()
                 set(SHADER_SUFFIX "")
-                if(SHADER_ENTRY STREQUAL "VSTerrainMain")
-                    set(SHADER_SUFFIX ".VSTerrainMain")
+                if(SHADER_ENTRY STREQUAL "VSTerrainMain" OR SHADER_ENTRY STREQUAL "VSSurfaceMain")
+                    set(SHADER_SUFFIX ".${SHADER_ENTRY}")
                 endif()
                 set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/Materials/${MATERIAL_SHADER_NAMESPACE}/${MATERIAL_SHADER_RELATIVE}${SHADER_SUFFIX}.${SHADER_STAGE}.spv")
                 get_filename_component(SHADER_OUTPUT_DIR "${SHADER_OUTPUT}" DIRECTORY)
@@ -1463,6 +1470,17 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_include_directories(IndexedInstanceGeometryTests PRIVATE "${ENGINE_ROOT}/Engine")
     add_test(NAME IndexedInstanceGeometry COMMAND IndexedInstanceGeometryTests)
     set_tests_properties(IndexedInstanceGeometry PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LeanVertexFormatTests.cpp")
+    enable_testing()
+    add_executable(LeanVertexFormatTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/LeanVertexFormatTests.cpp")
+    target_link_libraries(LeanVertexFormatTests PRIVATE Engine)
+    target_include_directories(LeanVertexFormatTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME LeanVertexFormat COMMAND LeanVertexFormatTests)
+    set_tests_properties(LeanVertexFormat PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND

@@ -21,10 +21,14 @@ SceneRendererGeometrySubmission::SceneRendererGeometrySubmission(
 
 Engine::Graphics::IPipelineState* SceneRendererGeometrySubmission::GeometryPipeline(
     const PreparedDraw& draw,
-    Engine::Graphics::IPipelineState* base) const
+    Engine::Graphics::IPipelineState* base,
+    bool shadowGeometry) const
 {
     if (!draw.terrain)
-        return base;
+        // The bound buffer's format: the lean static one or full (a base
+        // already resolved for one format maps back when it differs).
+        return m_renderer.VertexFormatPipeline(base,
+            shadowGeometry && draw.shadowVertexBuffer ? draw.shadowSurfaceFormat : draw.surfaceFormat);
     const auto terrain = m_renderer.m_terrainPipelineByBase.find(base);
     return terrain != m_renderer.m_terrainPipelineByBase.end()
         ? terrain->second.get() : base;
@@ -191,7 +195,7 @@ void SceneRendererGeometrySubmission::SubmitMaterialGeometry(
         if (auto* custom = m_renderer.ResolveMaterialShaderPipeline(
             m_renderer.ResolveMaterialShaderSource(*draw.material,
                 draw.material->shader),
-            base, draw.terrain, false, "Auto", error))
+            base, draw.terrain ? 1 : draw.surfaceFormat ? 2 : 0, false, "Auto", error))
             pipeline = custom;
         if (!error.empty())
             draw.material->shaderError = error;

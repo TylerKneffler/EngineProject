@@ -163,9 +163,30 @@ public:
     // deferBuffers): the caller's buffers, not the content-cached ones.
     void InstallOwnTerrainBuffers(std::shared_ptr<IGraphicsBuffer> vertexBuffer,
         std::shared_ptr<IGraphicsBuffer> indexBuffer, IGraphicsBufferFactory* bufferFactory);
+    // surfaceFormat: the buffer holds SurfaceVertex (PrepareGpuVertices).
     void InstallPreparedStaticVertexBuffer(
         std::shared_ptr<IGraphicsBuffer> buffer, IGraphicsBufferFactory* bufferFactory,
-        Engine::Rendering::PreparedMeshBuffer* preparedIndices = nullptr);
+        Engine::Rendering::PreparedMeshBuffer* preparedIndices = nullptr,
+        bool surfaceFormat = false);
+    // A static mesh's GPU vertices (todo.md "Engine": lean static vertex):
+    // vertices with no skin weights, SDEF or extra UV channels upload as the
+    // 72-byte SurfaceVertex instead of the 264-byte AnimationVertex, drawn
+    // by the VSSurfaceMain pipeline variants. surfaceFormat says which the
+    // bytes hold. ENGINE_FULL_VERTICES=1 keeps every mesh full (A/B runs).
+    static Engine::Rendering::PreparedMeshBuffer PrepareGpuVertices(
+        const std::vector<Vertex>& vertices, bool allowSurface, bool& surfaceFormat);
+    static bool SurfaceFormatEligible(const std::vector<Vertex>& vertices);
+    // The GPU vertex buffer holds SurfaceVertex (GetVertexStride is 72).
+    // Any write to the buffer first turns it back to the full format
+    // (MakeGeometryWritable), so edits and deformation keep working.
+    bool UsesSurfaceVertexFormat() const
+    { return m_instanceSource ? m_instanceSource->UsesSurfaceVertexFormat() : m_surfaceVertexBuffer; }
+    Engine::Model::GpuVertexFormat GetGpuVertexFormat() const
+    {
+        return UsesTerrainVertexFormat() ? Engine::Model::GpuVertexFormat::Terrain
+            : UsesSurfaceVertexFormat() ? Engine::Model::GpuVertexFormat::Surface
+            : Engine::Model::GpuVertexFormat::Animation;
+    }
 
     // Get the underlying graphics buffer (API-agnostic)
     IGraphicsBuffer* GetGraphicsBuffer() const { return m_instanceSource ? m_instanceSource->GetGraphicsBuffer() : m_vertexBuffer.get(); }
@@ -447,7 +468,8 @@ public:
     void InitializeRuntimeCloneFrom(const Mesh& source);
     uint32_t GetVertexStride() const
     {
-        return UsesTerrainVertexFormat() ? sizeof(TerrainVertex) : sizeof(Vertex);
+        return UsesTerrainVertexFormat() ? sizeof(TerrainVertex)
+            : UsesSurfaceVertexFormat() ? sizeof(Engine::Model::SurfaceVertex) : sizeof(Vertex);
     }
     uint64_t GetCpuMeshMemoryBytes() const;
     uint64_t GetUploadShadowMemoryBytes() const;
@@ -591,6 +613,8 @@ private:
     mutable std::array<float,2> m_textureUvScale{};
     std::shared_ptr<IGraphicsBuffer> m_vertexBuffer;
     bool m_sharedVertexBuffer = false, m_sharedIndexBuffer = false;
+    // m_vertexBuffer holds SurfaceVertex; reset by every ReplaceVertexBuffer.
+    bool m_surfaceVertexBuffer = false;
     void MakeGeometryWritable();
     std::unique_ptr<IGraphicsBuffer> m_posedVertexBuffer;
     std::vector<glm::vec3> m_surfaceOffsets;

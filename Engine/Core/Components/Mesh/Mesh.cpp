@@ -374,6 +374,7 @@ void Mesh::ReplaceVertexBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
     if (m_vertexBuffer != buffer && Owner && Owner->GetScene())
         Owner->GetScene()->RetireGraphicsBuffer(std::move(m_vertexBuffer));
     m_vertexBuffer = std::move(buffer);
+    m_surfaceVertexBuffer = false; // set again by the installers that upload SurfaceVertex
 }
 
 void Mesh::ReplaceIndexBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
