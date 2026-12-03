@@ -1,3 +1,4 @@
+#include "Core/Rendering/LodPriority.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Rendering/CellHandover.h"
 #include "Core/Components/Terrain/TerrainEvents.h"
@@ -2077,8 +2078,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // the view's screen coverage, so detail goes where it shows.
         // Fair visibility drops the quality setting too (ScreenCoverage.h).
         const float lodQuality = Engine::Rendering::FairVisibilityLod() ? 1.f : quality.geometry;
-        const float lodScale = lodQuality * viewCoverageScale *
-            Engine::Rendering::DetailBudget::Get().LayerLodScale(obj ? obj->layer : 0);
+        // LOD priority (Rendering/LodPriority.h): distances an object or its
+        // layer pinned are only ever pushed out by these.
+        const float lodScale = Engine::Rendering::LodPriority::SceneScale(lodQuality * viewCoverageScale *
+            Engine::Rendering::DetailBudget::Get().LayerLodScale(obj ? obj->layer : 0),
+            mesh && (mesh->ownLodDistances || mesh->lodDetailPinned));
         // Every visible LOD band of an instanced tile feeds the cost model
         // with its unscaled distance range and triangle count. Bands of one
         // tile share placements, so they share one group.
