@@ -1,7 +1,7 @@
 #include "Core/Components/Path/SplineGround.h"
 
 #include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/TerrainField.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

@@ -1,4 +1,4 @@
-// Synthetic GPU load for hardware simulation (Core/Rendering/HardwareSimulation.h).
+// Synthetic GPU load for hardware simulation (Core/Rendering/Diagnostics/HardwareSimulation.h).
 // Every thread runs a dependent arithmetic chain of `iterations` steps; the
 // CPU calibrates the count from this pass's measured time. The result is
 // written so the compiler cannot remove the work.

@@ -2,8 +2,8 @@
 // files, edits carving and adding, the margin reading the neighbours'
 // heights, and neighbouring cells meshing identical vertices along their
 // shared edge at a coarse level (no seam between volume cells).
-#include "Core/Components/Terrain/TerrainVolume.h"
-#include "Core/Components/Terrain/TerrainVolumeBuild.h"
+#include "Core/Components/Terrain/Volume/TerrainVolume.h"
+#include "Core/Components/Terrain/Volume/TerrainVolumeBuild.h"
 
 #include <algorithm>
 #include <cmath>

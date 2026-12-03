@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Core/Component.h"
-#include "Core/Model/AnimationData.h"
-#include "Core/Model/AnimationClip.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/AnimationData.h"
+#include "Core/Model/Animation/AnimationClip.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <memory>

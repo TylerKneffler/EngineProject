@@ -1,8 +1,8 @@
 // Stitched mesh stamps (TerrainMeshStamp.h, todo.md City 10c): the terrain is
 // cut exactly along a stamp's footprint and a strip joins the cut to the
 // stamp's border; two chunks meeting under the stamp stitch the same points.
-#include "Core/Components/Terrain/TerrainMeshStamp.h"
-#include "Core/Components/Terrain/TerrainVolumeBuild.h"
+#include "Core/Components/Terrain/Editing/TerrainMeshStamp.h"
+#include "Core/Components/Terrain/Volume/TerrainVolumeBuild.h"
 #include <algorithm>
 #include <array>
 #include <cmath>

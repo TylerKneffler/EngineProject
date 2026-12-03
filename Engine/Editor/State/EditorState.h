@@ -1,9 +1,9 @@
 #pragma once
-#include "Core/Model/ProjectSettings.h"
-#include "Core/Model/AnimationClip.h"
+#include "Core/Model/Settings/ProjectSettings.h"
+#include "Core/Model/Animation/AnimationClip.h"
 #include "Core/Model/ImportedModel.h"
 #include "Core/Animation/AnimationTimelineEditing.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "pch.h"
 #include "Core/ProjectLoader.h"
 #include "Core/Scene/Scene.h"

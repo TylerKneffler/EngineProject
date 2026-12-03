@@ -1,6 +1,6 @@
 #include "Core/Components/Mesh/Mesh.h"
-#include "Core/Rendering/SharedMeshBuffers.h"
-#include "Core/Rendering/IndexedMeshPreparation.h"
+#include "Core/Rendering/Instancing/SharedMeshBuffers.h"
+#include "Core/Rendering/Instancing/IndexedMeshPreparation.h"
 #include "Core/Components/Mesh/MeshInstanceLayerData.h"
 #include <cstdlib>
 #include <cstring>

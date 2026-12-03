@@ -1,5 +1,5 @@
 #include "Mesh.h"
-#include "Core/Rendering/SharedMeshBuffers.h"
+#include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Threading/JobScheduler.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

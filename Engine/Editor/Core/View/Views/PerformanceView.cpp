@@ -4,7 +4,7 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Runtime/Game.h"
 #include "PerformanceRecording.h"
-#include "Core/Rendering/TextureResidency.h"
+#include "Core/Rendering/Textures/TextureResidency.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Engine/Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"

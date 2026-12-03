@@ -5,8 +5,8 @@
 // turns the *applied* scale into geometry milliseconds, reported with the
 // renderer's few frames of timing latency. The controller runs in simulated
 // time through the timestamped ReportGeometryCost/SubmitCostCurve overloads.
-#include "Core/Rendering/DetailBudget.h"
-#include "Core/Model/ProjectLayers.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Model/Settings/ProjectLayers.h"
 
 #include <algorithm>
 #include <cmath>

@@ -13,7 +13,7 @@
 // --write-settings writes the settings in effect and exits without
 // generating (a starting point for --settings).
 
-#include "Core/Components/Terrain/LandscapeGenerator.h"
+#include "Core/Components/Terrain/Editing/LandscapeGenerator.h"
 #include "Core/Serialization/Json.h"
 
 #include <cstdio>

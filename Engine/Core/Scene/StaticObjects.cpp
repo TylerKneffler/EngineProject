@@ -5,7 +5,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"

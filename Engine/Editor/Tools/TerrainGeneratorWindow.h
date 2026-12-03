@@ -1,5 +1,5 @@
 #pragma once
-#include "Core/Components/Terrain/LandscapeGenerator.h"
+#include "Core/Components/Terrain/Editing/LandscapeGenerator.h"
 
 #include <atomic>
 #include <future>

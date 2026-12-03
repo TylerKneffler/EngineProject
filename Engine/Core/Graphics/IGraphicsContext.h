@@ -267,7 +267,7 @@ public:
     virtual void EndGpuTiming(GpuTimingStage) {}
 
     // A numbered marker in the command stream for GPU hang reports
-    // (Core/Rendering/DebugDrawTags.h). Backends without such reports ignore it.
+    // (Core/Rendering/Diagnostics/DebugDrawTags.h). Backends without such reports ignore it.
     virtual void SetDebugMarker(uint64_t) {}
 
     // Resource barriers / state transitions

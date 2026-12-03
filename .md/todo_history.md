@@ -692,7 +692,7 @@ pool). A GPU depth pyramid would need that plumbing in DX11, DX12 and
 Vulkan first.
 
 So occlusion starts as a **CPU occlusion buffer**
-(`Engine/Core/Rendering/OcclusionBuffer.h`), built for the current frame:
+(`Engine/Core/Rendering/Visibility/OcclusionBuffer.h`), built for the current frame:
 
 - No one-frame lag, and no trouble with objects coming into view in fast
   turns.

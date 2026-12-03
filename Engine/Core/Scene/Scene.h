@@ -7,7 +7,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
-#include "Core/Model/SceneSettings.h"
+#include "Core/Model/Settings/SceneSettings.h"
 #include "Core/Model/MeshData.h"
 #include "Core/Model/LightingData.h"
 #include "Core/Model/UIData.h"

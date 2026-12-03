@@ -1,8 +1,8 @@
 #pragma once
 #include "Core/Components/Script.h"
 #include "Core/Components/PropertyMacros.h"
-#include "Core/Components/Terrain/TerrainTrails.h"
-#include "Core/Components/Terrain/TerrainTrailSource.h"
+#include "Core/Components/Terrain/Roads/TerrainTrails.h"
+#include "Core/Components/Terrain/Roads/TerrainTrailSource.h"
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <string>

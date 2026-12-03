@@ -8,7 +8,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
-#include "Core/Rendering/RenderPerformance.h"
+#include "Core/Rendering/Diagnostics/RenderPerformance.h"
 #include "Engine/Editor/Diagnostics/PerformanceMetrics.h"
 #include "Engine/Editor/Diagnostics/EditorFrameProfiler.h"
 #include "Core/Graphics/IGraphicsContext.h"

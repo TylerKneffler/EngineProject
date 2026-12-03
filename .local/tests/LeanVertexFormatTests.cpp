@@ -2,7 +2,7 @@
 // SDEF and extra UV channels are zero upload Model::SurfaceVertex (72 bytes)
 // instead of the 264-byte AnimationVertex; any write turns them back to full.
 #include "Core/Components/Mesh/Mesh.h"
-#include "Core/Rendering/SharedMeshBuffers.h"
+#include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

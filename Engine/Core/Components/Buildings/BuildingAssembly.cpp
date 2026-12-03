@@ -8,7 +8,7 @@
 #include "Core/Components/Physics/MeshObjectCollider.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Components/Physics/RigidBody.h"
-#include "Core/Components/Terrain/SharedPrefabParts.h"
+#include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

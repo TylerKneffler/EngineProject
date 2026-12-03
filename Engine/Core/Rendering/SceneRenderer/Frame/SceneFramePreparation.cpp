@@ -1,0 +1,529 @@
+#include "pch.h"
+#include <cstring>
+#include "Core/Components/Animation/SkinnedMesh.h"
+#include "Core/Components/Animation/Skeleton.h"
+#include "Core/Components/Materials/Material.h"
+#include "Core/Components/Materials/Texture.h"
+#include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
+#include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
+#include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Terrain/Roads/RoadCurbs.h"
+#include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Buildings/BuildingKit.h"
+#include "Core/Components/Terrain/Roads/RoadKit.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Roads/TerrainTrails.h"
+#include "Core/Components/Path/SplineInstancePlacementProvider.h"
+#include "Core/Components/Physics/SpatialManipulator.h"
+#include "Core/Graphics/GraphicsCommandPacket.h"
+#include "Core/Graphics/IGraphicsBuffer.h"
+#include "Core/Graphics/IGraphicsProvider.h"
+#include "Core/Rendering/Lighting/BakedLightingData.h"
+#include "Core/Rendering/RenderJobs.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneNativeRenderPacket.h"
+#include "Core/Rendering/SceneRenderer/Frame/SceneRendererFramePreparation.h"
+#include "Core/Rendering/RenderUtilities.h"
+#include "Core/Rendering/SceneRenderer.h"
+#include "Core/Rendering/SceneRenderer/Frame/SceneRendererVisibility.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneRendererLighting.h"
+#include "Core/Serialization/PrefabLoadProfile.h"
+
+#include <chrono>
+
+namespace Engine::Rendering
+{
+using Scene = Engine::Scene::Scene;
+
+std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNativeRenderPacket()
+{
+    m_scene.AssertOwnerThread();
+    if (!m_renderFramePrepared || m_nativeRenderPacketTaken)
+        throw std::logic_error("Native render packet requires a prepared scene frame");
+    m_nativeRenderPacketTaken = true;
+    if (!m_nativePacketRecycler) m_nativePacketRecycler = std::make_shared<NativePacketRecycler>();
+    std::unique_ptr<NativeRenderPacket> storage;
+    {
+        std::lock_guard lock(m_nativePacketRecycler->mutex);
+        if (!m_nativePacketRecycler->free.empty())
+        {
+            storage = std::move(m_nativePacketRecycler->free.back());
+            m_nativePacketRecycler->free.pop_back();
+        }
+    }
+    if (!storage) storage = std::make_unique<NativeRenderPacket>();
+    std::shared_ptr<NativeRenderPacket> packet(storage.release(),
+        [recycler = m_nativePacketRecycler](NativeRenderPacket* released)
+        {
+            std::unique_ptr<NativeRenderPacket> owned(released);
+            // Drop the buffer references now; keep the vectors' storage.
+            owned->meshBuffers.clear();
+            std::lock_guard lock(recycler->mutex);
+            if (recycler->free.size() < 4) recycler->free.push_back(std::move(owned));
+        });
+    packet->grassCapsules = m_frameGrassCapsules;
+    // The frame's items move to the packet; the recycled list (stale items,
+    // trivially destructible) becomes the storage the next frame fills.
+    packet->items.swap(m_frameRenderItems);
+    m_frameRenderItems.clear();
+    packet->renderSlotItemOffsets = m_frameItemsByRenderSlotOffsets;
+    packet->renderSlotItems = m_frameItemsByRenderSlot;
+    packet->meshBuffers.reserve(packet->items.size() * 2);
+    for (const FrameRenderItem& item : packet->items)
+    {
+        if (!item.mesh) continue;
+        if (auto vertex = item.mesh->GetVertexBufferOwner())
+            packet->meshBuffers.push_back(std::move(vertex));
+        if (auto index = item.mesh->GetIndexBufferOwner())
+            packet->meshBuffers.push_back(std::move(index));
+    }
+    return packet;
+}
+
+void SceneRenderer::RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
+    Engine::Graphics::GraphicsCommandPacket& commands) const
+{
+    m_scene.AssertOwnerThread();
+    for (const auto& buffer : packet.meshBuffers)
+        commands.RetainBuffer(buffer);
+}
+
+void SceneRenderer::SelectNativeFrameBuffers()
+{
+    if (!m_scene.m_deferGraphicsRetirement || !m_graphicsProvider ||
+        !m_graphicsProvider->GetContextFactory()) return;
+    const uint32_t slotIndex = m_graphicsProvider->GetContextFactory()
+        ->GetPreparedFrameSlot();
+    if (m_frameUploadContexts.size() <= slotIndex)
+        m_frameUploadContexts.resize(static_cast<size_t>(slotIndex) + 1u);
+    if (!m_frameUploadContexts[slotIndex])
+        m_frameUploadContexts[slotIndex] = std::make_unique<FrameUploadContext>();
+    auto& frame = *m_frameUploadContexts[slotIndex];
+    if (frame.serial != m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial())
+    {
+        frame.serial = m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial();
+        frame.uploadedBytes = 0;
+        frame.bufferAllocations = 0;
+        frame.allocatorGrowths = 0;
+        frame.renderPasses.cursor = 0;
+        frame.renderPasses.serial = frame.serial;
+    }
+    m_activeFrameUploadContext = &frame;
+    auto* selected = &frame.native;
+    if (selected == m_activeNativeFrameBuffers) return;
+    if (!m_activeNativeFrameBuffers)
+    {
+        m_activeNativeFrameBuffers = selected;
+        return;
+    }
+    const auto exchange = [&](NativeFrameBuffers& slot)
+    {
+        using std::swap;
+        swap(m_gridConstantBuffer, slot.grid);
+        swap(m_gridCBMapped, slot.gridMapped);
+        swap(m_skyboxConstantBuffer, slot.skybox);
+        swap(m_skyboxCBMapped, slot.skyboxMapped);
+        swap(m_lightDataBuffer, slot.lights);
+        swap(m_lightDataMapped, slot.lightsMapped);
+        swap(m_boneDataBuffer, slot.bones);
+        swap(m_boneDataMapped, slot.bonesMapped);
+        swap(m_boneMatrixCapacity, slot.boneCapacity);
+        swap(m_clusterHeaderBuffer, slot.clusterHeaders);
+        swap(m_clusterHeaderMapped, slot.clusterHeadersMapped);
+        swap(m_clusterHeaderCapacity, slot.clusterHeaderCapacity);
+        swap(m_clusterLightIndexBuffer, slot.clusterIndices);
+        swap(m_clusterLightIndexMapped, slot.clusterIndicesMapped);
+        swap(m_clusterLightIndexCapacity, slot.clusterIndexCapacity);
+        swap(m_portalApertureBuffer, slot.portalAperture);
+        swap(m_portalApertureMapped, slot.portalApertureMapped);
+    };
+    auto* previous = m_activeNativeFrameBuffers;
+    exchange(*previous);
+    exchange(*selected);
+    auto* factory = m_graphicsProvider->GetBufferFactory();
+    const auto createLike = [&](const std::unique_ptr<IGraphicsBuffer>& source,
+        std::unique_ptr<IGraphicsBuffer>& destination, void*& mapped)
+    {
+        if (!source || destination) return;
+        destination = factory->CreateBuffer(source->GetUsage(),
+            source->GetAccessMode(), source->GetSize(), nullptr,
+            source->GetElementStride());
+        mapped = destination ? destination->Map() : nullptr;
+        if (!mapped)
+            throw std::runtime_error("Failed to allocate native frame upload buffer");
+        ++frame.bufferAllocations;
+    };
+    createLike(previous->grid, m_gridConstantBuffer, m_gridCBMapped);
+    createLike(previous->skybox, m_skyboxConstantBuffer, m_skyboxCBMapped);
+    createLike(previous->lights, m_lightDataBuffer, m_lightDataMapped);
+    createLike(previous->bones, m_boneDataBuffer, m_boneDataMapped);
+    if (m_boneDataBuffer && !m_boneMatrixCapacity)
+        m_boneMatrixCapacity = previous->boneCapacity;
+    createLike(previous->portalAperture, m_portalApertureBuffer,
+        m_portalApertureMapped);
+    m_activeNativeFrameBuffers = selected;
+}
+
+void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
+{
+    // Frame items are about to change; no job may still read them.
+    JoinEarlyCameraOcclusion();
+    m_scene.AssertOwnerThread();
+    using PrepareClock = std::chrono::steady_clock;
+    const auto prepareBegin=PrepareClock::now();
+    m_lastPrepareTimings={};
+    auto stageBegin=PrepareClock::now();
+    Engine::Components::Texture::PublishQueued(m_graphicsProvider);
+    auto stageEnd=PrepareClock::now();
+    m_lastPrepareTimings.texturePublicationMs=std::chrono::duration<double,std::milli>(stageEnd-stageBegin).count();
+    stageBegin=stageEnd;
+    m_materialShaderSources.Poll();
+    stageEnd=PrepareClock::now();
+    m_lastPrepareTimings.shaderSourcePollMs=std::chrono::duration<double,std::milli>(stageEnd-stageBegin).count();
+    stageBegin=stageEnd;
+    PublishMaterialShaderPipelines();
+    stageEnd=PrepareClock::now();
+    m_lastPrepareTimings.shaderPipelinePublicationMs=std::chrono::duration<double,std::milli>(stageEnd-stageBegin).count();
+    const auto afterAssetPublication=PrepareClock::now();
+    const bool priorPublicationSuppressed = m_scene.m_suppressSceneSnapshotPublication;
+    struct RestorePublication
+    {
+        bool& flag;
+        bool previous;
+        ~RestorePublication() { flag = previous; }
+    } restorePublication{m_scene.m_suppressSceneSnapshotPublication, priorPublicationSuppressed};
+    m_scene.m_suppressSceneSnapshotPublication = priorPublicationSuppressed || !publishSnapshot;
+    // Commit editor edits before preparing owned draw data. Replay-only editor
+    // frames publish on their simulation commit instead of scanning twice.
+    m_scene.CommitPendingObjectChanges();
+    const auto afterInitialCommit=PrepareClock::now();
+    const auto prefabBudgetStart = afterInitialCommit;
+    // 3 ms while any layer is still building (streaming, edits); once every
+    // layer is complete only the once-a-second re-checks remain, and those
+    // filled the whole budget every frame with several hundred layers
+    // (a constant 3 ms of the frame on the landscape). They get 0.75 ms.
+    // While building: the scene's budget (Properties > Visibility).
+    const auto prefabDeadline = prefabBudgetStart + (m_prefabPreparationSettled
+        ? std::chrono::microseconds(750)
+        : std::chrono::microseconds(static_cast<int64_t>(1000.0 * std::clamp(
+            // While Play waits for the world (Scene::ScriptsHeld) nothing
+            // moves: build at 12 ms a frame or more (the 1.5 ms play budget
+            // took 20+ s to prepare the trees around the viewer).
+            m_scene.ScriptsHeld() ? std::max(m_scene.settings.prefabBuildBudgetMs, 12.f) : m_scene.settings.prefabBuildBudgetMs,
+            .25f, 50.f))));
+    // One background re-stat of every prefab source a second (settled
+    // layers skip their own re-checks while nothing moved).
+    Engine::Components::TerrainObjectLayer::PollPrefabSources();
+    // Copy the registry view: deriving prefab batches adds scene components.
+    const auto objectLayers=m_scene.GetComponents<Engine::Components::TerrainObjectLayer>();
+    const auto afterPrefabRegistry=PrepareClock::now();
+    m_lastPrepareTimings.prefabRegistryMs=std::chrono::duration<double,std::milli>(
+        afterPrefabRegistry-afterInitialCommit).count();
+    size_t prefabVisited = 0;
+    const size_t prefabCount = objectLayers.size();
+    const size_t prefabStart = prefabCount ? m_prefabPreparationCursor % prefabCount : 0;
+    // Share the upload allowance across cells. The elapsed-time budget below
+    // cannot preempt a buffer creation once it has started.
+    bool prefabUploadAvailable = true;
+    const auto prefabNow = std::chrono::steady_clock::now();
+    for (; prefabVisited < prefabCount; ++prefabVisited)
+    {
+        auto* layer = objectLayers[(prefabStart + prefabVisited) % prefabCount];
+        if (!layer || !layer->IsPrefabPreparationDue(prefabNow)) continue;
+        const auto layerStarted = PrepareClock::now();
+        layer->PreparePrefabInstances(m_graphicsProvider, &prefabUploadAvailable, prefabDeadline);
+        m_lastPrepareTimings.prefabMaxLayerMs = std::max(m_lastPrepareTimings.prefabMaxLayerMs,
+            std::chrono::duration<double,std::milli>(PrepareClock::now()-layerStarted).count());
+        const auto& prefabTimings=layer->GetLastPrefabPrepareTimings();
+        m_lastPrepareTimings.prefabSignatureMs+=prefabTimings.placementSignatureMs;
+        m_lastPrepareTimings.prefabSourceProbeMs+=prefabTimings.sourceProbeMs;
+        m_lastPrepareTimings.prefabPlacementAssetsMs+=prefabTimings.placementAssetsMs;
+        m_lastPrepareTimings.prefabLodProfilesMs+=prefabTimings.lodProfilesMs;
+        m_lastPrepareTimings.prefabSourceSetMs+=prefabTimings.sourceSetMs;
+        m_lastPrepareTimings.prefabValidationMs+=prefabTimings.validationMs;
+        m_lastPrepareTimings.prefabSourceLookupMs+=prefabTimings.sourceLookupMs;
+        m_lastPrepareTimings.prefabBuildMs+=prefabTimings.buildMs;
+        m_lastPrepareTimings.prefabMainBufferCreateMs+=prefabTimings.mainBufferCreateMs;
+        if (PrepareClock::now() >= prefabDeadline)
+        { ++prefabVisited; break; }
+    }
+    m_prefabPreparationCursor = prefabCount ? (prefabStart + prefabVisited) % prefabCount : 0;
+    m_lastPrepareTimings.prefabLayers = static_cast<double>(prefabCount);
+    m_lastPrepareTimings.prefabLayersVisited = static_cast<double>(prefabVisited);
+    // Shared prefab parts: this frame's attached, activated and released
+    // blocks reach their objects' meshes.
+    Engine::Components::SharedPrefabParts::Flush(m_scene);
+    m_prefabPreparationSettled = std::all_of(objectLayers.begin(), objectLayers.end(),
+        [&](const auto* layer) { return !layer || layer->IsPrefabPreparationComplete(m_graphicsProvider); });
+    if (!m_scene.m_restorePrefabPrototypes.empty() &&
+        std::all_of(objectLayers.begin(),objectLayers.end(),[&](const auto* layer) {
+            return !layer || layer->IsPrefabPreparationComplete(m_graphicsProvider);
+        }))
+        m_scene.m_restorePrefabPrototypes.clear();
+    const auto afterPrefabInstances=PrepareClock::now();
+    m_lastPrepareTimings.prefabBudgetOverrunMs=std::max(0.0,
+        std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
+    const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
+    for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
+    // Road curbs (RoadCurbs): swept per loaded terrain cell.
+    for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
+    // Building versions (BuildingKit): the chosen options on each building's parts.
+    for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
+    // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
+    Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
+    // Road kits (street furniture along roads): rebuilt when their road or its
+    // junctions change, within ~2 ms a frame (a city has thousands; the rest
+    // wait for the next frame).
+    // Each kit's quick check (RoadKit::Pending) hashes its road's network,
+    // the terrain and transforms: ~2.3 ms a frame over the city's 2,987 kits
+    // when nothing had changed (Midtown loop, 2026-12-02). Those inputs are
+    // hashed once here; the kits are visited only when one changed or some kit
+    // still waits (an unsettled network, the rebuild budget).
+    {
+        const auto kits=m_scene.GetComponents<Engine::Components::RoadKit>();
+        uint64_t inputs=1469598103934665603ull;
+        const auto mix=[&](uint64_t value) { inputs=(inputs^value)*1099511628211ull; };
+        mix(Engine::Components::RoadKit::ChangeSerial());
+        mix(kits.size());
+        mix(m_scene.GetStructureRevision());
+        mix(uint64_t(m_scene.HasStarted()));
+        mix(uint64_t(uintptr_t(m_graphicsProvider)));
+        for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
+        {
+            mix(uint64_t(uintptr_t(manager)));
+            mix(manager->GetTrails()->Signature());
+            mix(manager->GetTerrainFieldRevision());
+            if (manager->Owner)
+            {
+                const glm::mat4 world=manager->Owner->transform.GetWorldMatrix();
+                for (int column=0; column<4; ++column)
+                    for (int row=0; row<4; ++row)
+                    {
+                        uint32_t bits; const float value=world[column][row];
+                        std::memcpy(&bits,&value,sizeof(bits)); mix(bits);
+                    }
+            }
+        }
+        if (inputs!=m_roadKitInputs || m_roadKitsWaiting)
+        {
+            m_roadKitInputs=inputs;
+            m_roadKitsWaiting=false;
+            const auto kitStart=std::chrono::steady_clock::now();
+            bool rebuilt=false;
+            for (auto* kit:kits)
+            {
+                bool waiting=false;
+                if (!kit->Pending(m_graphicsProvider,&waiting)) { m_roadKitsWaiting|=waiting; continue; }
+                if (rebuilt && std::chrono::steady_clock::now()-kitStart>std::chrono::milliseconds(2))
+                { m_roadKitsWaiting=true; break; }
+                kit->PrepareGeometry(m_graphicsProvider);
+                rebuilt=true;
+            }
+        }
+    }
+    const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
+    for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
+    m_scene.CommitPendingObjectChanges();
+    const auto afterPrefabCommit=PrepareClock::now();
+    m_scene.ProcessGraphicsPreparation(m_graphicsProvider);
+    const auto afterGraphicsPreparation=PrepareClock::now();
+    SelectNativeFrameBuffers();
+    const auto afterNativeBuffers=PrepareClock::now();
+    const auto elapsed=[](auto begin,auto end) { return std::chrono::duration<double,std::milli>(end-begin).count(); };
+    m_lastPrepareTimings.assetPublicationMs=elapsed(prepareBegin,afterAssetPublication);
+    m_lastPrepareTimings.objectCommitMs=elapsed(afterAssetPublication,afterInitialCommit)+elapsed(afterPrefabInstances,afterPrefabCommit);
+    m_lastPrepareTimings.prefabInstancesMs=elapsed(afterInitialCommit,afterPrefabInstances);
+    m_lastPrepareTimings.graphicsPreparationMs=elapsed(afterPrefabCommit,afterGraphicsPreparation);
+    m_lastPrepareTimings.nativeBuffersMs=elapsed(afterGraphicsPreparation,afterNativeBuffers);
+    const auto preparationJobs=Engine::Rendering::RenderJobs::Get().ReadStatistics();
+    m_renderFramePrepared = false;
+    m_nativeRenderPacketTaken = false;
+    m_frameRenderItems.clear();
+    ++m_materialPreparationSerial;
+    m_preparedMaterialShaderSources.clear();
+    m_frameLightCount = 0;
+    m_lastSkinnedObjectCount = 0;
+
+    if (!m_graphicsProvider || !m_lightDataMapped || !m_boneDataMapped)
+        return;
+
+    const auto transformBegin=PrepareClock::now();
+    const auto structureRevision=m_scene.GetStructureRevision();
+    const bool preparedTransforms=structureRevision==m_scene.m_transformPreparationRevision;
+    m_scene.m_transformPreparationRevision=structureRevision;
+    Engine::Components::TransformHierarchy::Statistics transforms;
+    double transformGatherMs=0;
+    if(preparedTransforms)
+    {
+        // Static leaves without components (spline points), and static
+        // objects while playing, stay out of the per-frame snapshot
+        // (Scene::GatherPreparedTransforms); their world matrices are read
+        // lazily from their own caches.
+        const auto& prepared=m_scene.GatherPreparedTransforms();
+        const auto transformCaptured=PrepareClock::now();
+        transformGatherMs=std::chrono::duration<double,std::milli>(transformCaptured-transformBegin).count();
+        transforms=m_scene.m_transformHierarchy.Prepare(prepared);
+        if(!transforms.valid) throw std::runtime_error("Cannot prepare a cyclic or duplicate transform hierarchy");
+    }
+    // Streaming/object commit frames retain lazy owner validation. This avoids
+    // rebuilding a whole hierarchy index to evaluate a handful of new leaves.
+    const auto afterTransforms=PrepareClock::now();
+
+    if(m_frameLookupRevision!=m_scene.GetStructureRevision() || m_frameLookupEditPose!=GetViewOverlays().meshEditPose || m_frameLookupFull)
+    {
+        const auto describe=[&](Engine::Core::Object* object) {
+            FrameComponentLookup lookup{}; lookup.object=object;
+            lookup.mesh=object->GetComponent<Engine::Components::Mesh>();
+            lookup.sprite=object->GetComponent<Engine::Components::Sprite>();
+            lookup.material=object->GetComponent<Engine::Components::Material>();
+            lookup.spatialManipulator=object->GetComponent<Engine::Components::SpatialManipulator>();
+            lookup.skinnedMesh=GetViewOverlays().meshEditPose ? nullptr:object->GetComponent<Engine::Components::SkinnedMesh>();
+            lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>();
+            lookup.terrain=object->GetComponent<Engine::Components::Terrain>();
+            lookup.terrainBatch=object->GetComponent<Engine::Components::TerrainBatchAppearance>(); return lookup;
+        };
+        // Only objects that can draw (mesh, sprite) or change how others
+        // draw (spatial manipulators) get an entry: the 4.4k component-less
+        // spline points of the landscape's trails each cost a cache erase and
+        // checks every frame for nothing (todo.md Step 0).
+        static const bool skipIrrelevant=[]{ const char* v=std::getenv("ENGINE_SKIP_STATIC_LEAVES"); return !(v && v[0]=='0'); }();
+        const auto relevant=[](const FrameComponentLookup& lookup) {
+            return !skipIrrelevant || lookup.mesh || lookup.sprite || lookup.spatialManipulator;
+        };
+        if(m_frameLookupFull || m_frameLookupEditPose!=GetViewOverlays().meshEditPose)
+        {
+            m_staticRenderItemCache.clear();
+            m_frameComponentLookupScratch.clear(); m_frameLookupIndices.clear(); m_frameLookupFree.clear();
+            m_frameComponentLookupScratch.reserve(m_scene.m_objects.size());
+            for(const auto& object:m_scene.m_objects)
+            {
+                auto lookup=describe(object.get());
+                if(!relevant(lookup)) continue;
+                m_frameLookupIndices[object.get()]=m_frameComponentLookupScratch.size(); m_frameComponentLookupScratch.push_back(lookup);
+            }
+        }
+        else for(auto* owner:m_frameLookupDirty)
+        {
+            m_staticRenderItemCache.erase(owner);
+            auto found=m_frameLookupIndices.find(owner);
+            if(!m_scene.m_componentRegistry.Contains(owner))
+            {
+                if(found!=m_frameLookupIndices.end())
+                { m_frameComponentLookupScratch[found->second]={}; m_frameLookupFree.push_back(found->second); m_frameLookupIndices.erase(found); }
+                continue;
+            }
+            auto lookup=describe(owner);
+            if(!relevant(lookup))
+            {
+                if(found!=m_frameLookupIndices.end())
+                { m_frameComponentLookupScratch[found->second]={}; m_frameLookupFree.push_back(found->second); m_frameLookupIndices.erase(found); }
+                continue;
+            }
+            if(found!=m_frameLookupIndices.end()) m_frameComponentLookupScratch[found->second]=lookup;
+            else
+            {
+                size_t index=m_frameComponentLookupScratch.size();
+                if(m_frameLookupFree.empty()) m_frameComponentLookupScratch.push_back(lookup);
+                else { index=m_frameLookupFree.back(); m_frameLookupFree.pop_back(); m_frameComponentLookupScratch[index]=lookup; }
+                m_frameLookupIndices[owner]=index;
+            }
+        }
+        m_frameSpatialManipulatorScratch.clear();
+        for(const auto& lookup:m_frameComponentLookupScratch) if(lookup.spatialManipulator) m_frameSpatialManipulatorScratch.push_back(lookup.spatialManipulator);
+        m_frameLookupDirty.clear(); m_frameLookupFull=false;
+        m_frameLookupRevision=m_scene.GetStructureRevision(); m_frameLookupEditPose=GetViewOverlays().meshEditPose;
+    }
+    if(m_materialCacheStructureRevision!=m_scene.GetStructureRevision())
+    {
+        std::unordered_set<const Engine::Components::Material*> live;
+        for(const auto& lookup:m_frameComponentLookupScratch) if(lookup.material) live.insert(lookup.material);
+        for(auto it=m_renderMaterialCache.begin();it!=m_renderMaterialCache.end();)
+            if(!live.count(it->first)) it=m_renderMaterialCache.erase(it); else ++it;
+        m_materialCacheStructureRevision=m_scene.GetStructureRevision();
+    }
+    size_t requiredBoneMatrices = 0;
+    for (const auto& lookup : m_frameComponentLookupScratch)
+        if (lookup.skinnedMesh)
+            if (const auto* skeleton = lookup.skinnedMesh->ResolveSkeleton())
+                requiredBoneMatrices += skeleton->jointNodes.size();
+    if (requiredBoneMatrices > std::numeric_limits<uint32_t>::max())
+        throw std::runtime_error("Bone matrix count exceeds renderer index range");
+    EnsureSkinPaletteCapacity(static_cast<uint32_t>(requiredBoneMatrices));
+
+    // Nonlinear mesh results depend on authored geometry and active warp
+    // volumes, not on camera motion. A compact signature lets both editor and
+    // runtime frames reuse static CPU deformation and its upload buffer.
+    uint64_t warpRevision = 1469598103934665603ull;
+    bool hasActiveWarpVolume = false;
+    for (const FrameComponentLookup& lookup : m_frameComponentLookupScratch)
+    {
+        if (!lookup.object || !lookup.spatialManipulator)
+            continue;
+        const auto* manipulator = lookup.spatialManipulator;
+        hasActiveWarpVolume = hasActiveWarpVolume ||
+            (manipulator->enabled && manipulator->definesWarpVolume &&
+                lookup.object->IsEnabledInHierarchy());
+        HashRevision(warpRevision,
+            static_cast<uint64_t>(reinterpret_cast<uintptr_t>(manipulator)));
+        HashRevision(warpRevision, manipulator->GetConfigurationRevision());
+        HashRevision(warpRevision,
+            lookup.object->transform.GetWorldRevision());
+        HashRevision(warpRevision, manipulator->enabled ? 1u : 0u);
+        HashRevision(warpRevision, manipulator->definesWarpVolume ? 1u : 0u);
+        HashRevision(warpRevision,
+            lookup.object->IsEnabledInHierarchy() ? 1u : 0u);
+    }
+
+    std::optional<Scene::SpatialWarpSnapshot> warpSnapshot;
+    m_frameRenderItems.reserve(m_scene.m_objects.size());
+    if (!hasActiveWarpVolume)
+    {
+        if (m_scene.m_deferGraphicsRetirement)
+            for (auto& [object, cached] : m_warpedRenderMeshes)
+                m_scene.RetireGraphicsBuffer(std::move(cached.vertexBuffer));
+        m_warpedRenderMeshes.clear();
+    }
+    // The authored Mesh buffer cannot be changed for rendering a nonlinear
+    // volume: it may also back a collider, an editor asset, or another draw.
+    // Keep a private upload buffer for each affected object instead.
+    for (auto cache = m_warpedRenderMeshes.begin();
+         cache != m_warpedRenderMeshes.end();)
+    {
+        const bool stillInScene = std::any_of(m_scene.m_objects.begin(), m_scene.m_objects.end(),
+            [&](const std::unique_ptr<Engine::Core::Object>& object)
+            {
+                return object.get() == cache->first;
+            });
+        if (!stillInScene)
+        {
+            m_scene.RetireGraphicsBuffer(std::move(cache->second.vertexBuffer));
+            cache = m_warpedRenderMeshes.erase(cache);
+        }
+        else
+            ++cache;
+    }
+    Engine::Rendering::SceneRendererFramePreparation::PrepareFrameItems(*this, warpRevision, hasActiveWarpVolume, preparedTransforms, warpSnapshot);
+    m_lastPrepareTimings.transformsMs = transforms.totalMs + transformGatherMs;
+    m_lastPrepareTimings.transformSnapshotMs = transforms.snapshotMs + transformGatherMs;
+    m_lastPrepareTimings.transformComputeMs = transforms.computeMs;
+    m_lastPrepareTimings.transformCommitMs = transforms.commitMs;
+    m_lastPrepareTimings.transformLocalUpdated = transforms.localUpdated;
+    m_lastPrepareTimings.transformWorldUpdated = transforms.worldUpdated;
+    m_lastPrepareTimings.transformWorldReused = transforms.worldReused;
+    m_lastPrepareTimings.transformLevels = transforms.levels;
+    m_lastPrepareTimings.transformStructureFallback = preparedTransforms ? 0 : 1;
+    Engine::Rendering::SceneRendererFramePreparation::PrepareSpatialBounds(*this);
+    const auto completedJobs=Engine::Rendering::RenderJobs::Get().ReadStatistics();
+    m_lastPrepareTimings.workerMs=double(completedJobs.workerNs-preparationJobs.workerNs)/1.e6;
+    m_lastPrepareTimings.mainJobMs=double(completedJobs.callerNs-preparationJobs.callerNs)/1.e6;
+    m_lastPrepareTimings.workerWaitMs=double(completedJobs.waitNs-preparationJobs.waitNs)/1.e6;
+    m_lastPrepareTimings.workerQueueMs=double(completedJobs.queueNs-preparationJobs.queueNs)/1.e6;
+    m_frameGrassCapsules = Engine::Rendering::CaptureVegetationBendCapsules(m_scene);
+    m_renderFramePrepared = true;
+}
+
+
+}

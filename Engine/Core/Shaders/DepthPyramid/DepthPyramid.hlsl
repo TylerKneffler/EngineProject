@@ -1,6 +1,6 @@
 // GPU occlusion pyramid from the scene depth (.md/todo.md Foliage Phase 2).
 //
-// The CPU occlusion buffer (Core/Rendering/OcclusionBuffer.h) rasterizes only
+// The CPU occlusion buffer (Core/Rendering/Visibility/OcclusionBuffer.h) rasterizes only
 // terrain and a few mesh occluders, so at a forest edge the thousands of
 // trees hidden behind the first rows still go through culling, the foliage
 // depth pre-pass and shading. This pass reduces the camera's real depth (copied

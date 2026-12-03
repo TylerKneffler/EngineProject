@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Core/Model/SceneSettings.h"
+#include "Core/Model/Settings/SceneSettings.h"
 #include "Core/Serialization/Json.h"
 
 namespace Engine::Scene

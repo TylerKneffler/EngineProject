@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 #include "AssetPreviewCache.h"
-#include "Core/Model/AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
 #include <optional>
 
 namespace Engine::Scene { class Scene; }

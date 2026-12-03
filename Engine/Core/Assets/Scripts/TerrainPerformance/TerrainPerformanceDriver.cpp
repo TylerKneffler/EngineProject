@@ -1,8 +1,8 @@
 #include "Scripts/TerrainPerformance/TerrainPerformanceDriver.h"
-#include "Core/Components/Terrain/TerrainHeightArchive.h"
+#include "Core/Components/Terrain/Data/TerrainHeightArchive.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Scripts/Grass/MeadowGrass.h"
-#include "Core/Components/Terrain/TerrainSurfaceSample.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
 #include "Core/Serialization/PrefabLod.h"
 #include <array>
 #include "Core/Components/Mesh/Mesh.h"

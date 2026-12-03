@@ -6,8 +6,8 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
-#include "Core/Model/AnimationClipAsset.h"
-#include "Core/Model/AnimationPackAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationPackAsset.h"
 #include <stdexcept>
 
 namespace Engine::Editor::AnimationEditorSource

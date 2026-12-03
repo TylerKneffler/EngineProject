@@ -6,7 +6,7 @@
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>

@@ -2,8 +2,8 @@
 
 #include "Core/Assets/Scripts/Landscape/Road.h"
 #include "Core/Components/Path/SplinePath.h"
-#include "Core/Components/Terrain/RoadKit.h"
-#include "Core/Components/Terrain/RoadProfile.h"
+#include "Core/Components/Terrain/Roads/RoadKit.h"
+#include "Core/Components/Terrain/Roads/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include <algorithm>

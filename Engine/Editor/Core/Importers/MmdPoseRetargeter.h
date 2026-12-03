@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Core/Model/ImportedModel.h"
-#include "Core/Model/AnimationClip.h"
+#include "Core/Model/Animation/AnimationClip.h"
 #include "Core/Serialization/Json.h"
 #include "Editor/Core/Importers/VmdMotionDecoder.h"
 #include <glm/mat4x4.hpp>
