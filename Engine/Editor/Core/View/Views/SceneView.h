@@ -13,6 +13,7 @@
 #include "Engine/Editor/Core/Gizmos/EditorGizmoSystem.h"
 #include "Scene/SceneViewportToolbar.h"
 #include "Scene/SceneBuildingTool.h"
+#include "Scene/SceneInteriorTool.h"
 #include "Scene/SceneRoadKitTool.h"
 #include "Scene/SceneSplineTool.h"
 #include "Core/Serialization/PreparedPrefab.h"
@@ -336,6 +337,7 @@ private:
     // Path tool: draws a selected SplinePath's points on the ground.
     SceneSplineTool m_splineTool;
     SceneBuildingTool m_buildingTool;
+    SceneInteriorTool m_interiorTool;
     SceneRoadKitTool m_roadKitTool;
     bool m_splineEditActive = false;
 };

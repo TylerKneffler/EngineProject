@@ -1351,7 +1351,11 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 Engine::Editor::EditorViewState::For(*m_scene).selectedObject,
                 [this](Engine::Core::Object* next) { if (OnObjectSelected) OnObjectSelected(next); }))
             m_splineEditActive = true;
-        // The building tool removes its selected bays (not the building).
+        // The interior tool removes its selected piece, the building tool its selected bays
+        // (not the building).
+        else if (m_scene && m_editMode == SceneEditMode::Object &&
+            m_interiorTool.DeleteSelected(Engine::Editor::EditorViewState::For(*m_scene).selectedObject))
+            m_splineEditActive = true;
         else if (m_scene && m_editMode == SceneEditMode::Object &&
             m_buildingTool.DeleteSelectedBays(Engine::Editor::EditorViewState::For(*m_scene).selectedObject))
             m_splineEditActive = true;
@@ -2085,13 +2089,26 @@ void SceneView::DrawPanel(IEditorUi& ui)
         else if (spline.select && OnObjectSelected) OnObjectSelected(spline.select);
     }
     if (m_scene && m_splineTool.FollowGroundOnTerrainEdits(*m_scene)) m_splineEditActive = true;
-    // Building tool (Scene/SceneBuildingTool.h): a selected BuildingAssembly's bays.
+    // Interior tool (Scene/SceneInteriorTool.h): a selected Modular building's interior
+    // pieces; while it is on the building tool is off (one of the two at a time).
     bool buildingToolActive = false;
     if (m_scene && m_editMode == SceneEditMode::Object && !splineToolActive)
+    {
+        const bool wasOn = m_interiorTool.IsEnabled();
+        const auto interior = m_interiorTool.Update(ui, *m_scene, selected, input,
+            AllowObjectTransform && AllowObjectCreation);
+        buildingToolActive = m_interiorTool.IsActive(selected);
+        if (m_interiorTool.IsEnabled() && !wasOn) m_buildingTool.SetEnabled(false);
+        overlayConsumedClick = interior.consumedClick || overlayConsumedClick;
+        m_splineEditActive = interior.editActive || m_splineEditActive;
+    }
+    // Building tool (Scene/SceneBuildingTool.h): a selected BuildingAssembly's bays.
+    if (m_scene && m_editMode == SceneEditMode::Object && !splineToolActive && !buildingToolActive)
     {
         const auto building = m_buildingTool.Update(ui, *m_scene, selected, input,
             AllowObjectTransform && AllowObjectCreation);
         buildingToolActive = m_buildingTool.IsActive(selected);
+        if (buildingToolActive) m_interiorTool.SetEnabled(false);
         overlayConsumedClick = building.consumedClick || overlayConsumedClick;
         m_splineEditActive = building.editActive || m_splineEditActive;
     }

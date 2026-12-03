@@ -148,6 +148,9 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.interior = BuiltInterior();
     spec.groundFloorKit = groundFloorKit;
     spec.floorKit = floorKit;
+    spec.roomTypes = roomTypes;
+    spec.pieceEdits = pieceEdits;
+    spec.addedProps = addedProps;
     return spec;
 }
 
@@ -167,6 +170,41 @@ std::vector<BuildingModulePlacement> BuildingAssembly::Assemble() const
 {
     const auto kit = Kit();
     return kit ? AssembleBuilding(*kit, Spec()) : std::vector<BuildingModulePlacement>{};
+}
+
+void BuildingAssembly::SetRoomType(int floor, int room, const std::string& type)
+{
+    roomTypes.erase(std::remove_if(roomTypes.begin(), roomTypes.end(), [&](const auto& entry) {
+        return entry.floor == floor && entry.room == room;
+    }), roomTypes.end());
+    pieceEdits.erase(std::remove_if(pieceEdits.begin(), pieceEdits.end(), [&](const auto& entry) {
+        return entry.floor == floor && entry.room == room;
+    }), pieceEdits.end());
+    if (!type.empty()) roomTypes.push_back({floor, room, type});
+    Rebuild();
+}
+
+BuildingAssemblySpec::PieceEdit& BuildingAssembly::EditPiece(int floor, int room, int piece)
+{
+    for (auto& entry : pieceEdits)
+        if (entry.floor == floor && entry.room == room && entry.piece == piece) return entry;
+    BuildingAssemblySpec::PieceEdit entry;
+    entry.floor = floor;
+    entry.room = room;
+    entry.piece = piece;
+    pieceEdits.push_back(entry);
+    return pieceEdits.back();
+}
+
+bool BuildingAssembly::ClearPieceEdit(int floor, int room, int piece)
+{
+    const auto before = pieceEdits.size();
+    pieceEdits.erase(std::remove_if(pieceEdits.begin(), pieceEdits.end(), [&](const auto& entry) {
+        return entry.floor == floor && entry.room == room && entry.piece == piece;
+    }), pieceEdits.end());
+    if (pieceEdits.size() == before) return false;
+    Rebuild();
+    return true;
 }
 
 void BuildingAssembly::SetBayOverride(int face, int column, int floor, const std::string& module)
@@ -269,6 +307,30 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
         MixValue(hash, entry.column);
         MixValue(hash, entry.floor);
         MixText(hash, entry.name);
+    }
+    for (const auto& entry : roomTypes)
+    {
+        MixValue(hash, entry.floor);
+        MixValue(hash, entry.room);
+        MixText(hash, entry.type);
+    }
+    for (const auto& entry : pieceEdits)
+    {
+        MixValue(hash, entry.floor);
+        MixValue(hash, entry.room);
+        MixValue(hash, entry.piece);
+        MixValue(hash, entry.remove);
+        MixText(hash, entry.prop);
+        MixValue(hash, entry.moved);
+        MixValue(hash, entry.at);
+        MixValue(hash, entry.yaw);
+    }
+    for (const auto& entry : addedProps)
+    {
+        MixValue(hash, entry.floor);
+        MixText(hash, entry.prop);
+        MixValue(hash, entry.at);
+        MixValue(hash, entry.yaw);
     }
     for (const auto& tier : tiers)
     {
@@ -709,6 +771,40 @@ JsonValue BuildingAssembly::Serialize() const
         }
         out.Set("tiers", std::move(list));
     }
+    // The interior's hand edits (points as x, z).
+    if (!roomTypes.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(roomTypes.size());
+        for (const auto& entry : roomTypes)
+            list.Push(JsonValue::MakeObject().Set("floor", JsonValue(entry.floor)).Set("room", JsonValue(entry.room))
+                .Set("kind", JsonValue(entry.type)));   // not "type": the XML scene file reads that as an element type
+        out.Set("roomTypes", std::move(list));
+    }
+    if (!pieceEdits.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(pieceEdits.size());
+        for (const auto& entry : pieceEdits)
+        {
+            JsonValue item = JsonValue::MakeObject();
+            item.Set("floor", JsonValue(entry.floor)).Set("room", JsonValue(entry.room))
+                .Set("piece", JsonValue(entry.piece));
+            if (entry.remove) item.Set("remove", JsonValue(true));
+            if (!entry.prop.empty()) item.Set("prop", JsonValue(entry.prop));
+            if (entry.moved)
+                item.Set("moved", JsonValue(true)).Set("x", JsonValue(entry.at.x)).Set("z", JsonValue(entry.at.y))
+                    .Set("yaw", JsonValue(entry.yaw));
+            list.Push(std::move(item));
+        }
+        out.Set("pieceEdits", std::move(list));
+    }
+    if (!addedProps.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(addedProps.size());
+        for (const auto& entry : addedProps)
+            list.Push(JsonValue::MakeObject().Set("floor", JsonValue(entry.floor)).Set("prop", JsonValue(entry.prop))
+                .Set("x", JsonValue(entry.at.x)).Set("z", JsonValue(entry.at.y)).Set("yaw", JsonValue(entry.yaw)));
+        out.Set("addedProps", std::move(list));
+    }
     return out;
 }
 
@@ -766,6 +862,44 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
         for (size_t k = 0; k < entry["courts"].ArraySize(); ++k)
             tier.courts.push_back(points(entry["courts"].ArrayAt(k)["outline"]));
         if (tier.outline.size() >= 3) tiers.push_back(std::move(tier));
+    }
+    const auto number = [](const JsonValue& entry, const char* key) {
+        return entry[key].IsNumber() ? entry[key].AsInt() : 0;
+    };
+    const auto real = [](const JsonValue& entry, const char* key) {
+        return entry[key].IsNumber() ? entry[key].AsFloat() : 0.f;
+    };
+    const auto flag = [](const JsonValue& entry, const char* key) {
+        return entry[key].IsBool() ? entry[key].AsBool() : entry[key].IsString() && entry[key].AsString() == "true";
+    };
+    roomTypes.clear();
+    for (size_t i = 0; i < value["roomTypes"].ArraySize(); ++i)
+    {
+        const auto& entry = value["roomTypes"].ArrayAt(i);
+        if (const std::string type = Text(entry, "kind"); !type.empty())
+            roomTypes.push_back({number(entry, "floor"), number(entry, "room"), type});
+    }
+    pieceEdits.clear();
+    for (size_t i = 0; i < value["pieceEdits"].ArraySize(); ++i)
+    {
+        const auto& entry = value["pieceEdits"].ArrayAt(i);
+        BuildingAssemblySpec::PieceEdit edit;
+        edit.floor = number(entry, "floor");
+        edit.room = number(entry, "room");
+        edit.piece = number(entry, "piece");
+        edit.remove = flag(entry, "remove");
+        edit.prop = Text(entry, "prop");
+        edit.moved = flag(entry, "moved");
+        edit.at = {real(entry, "x"), real(entry, "z")};
+        edit.yaw = real(entry, "yaw");
+        pieceEdits.push_back(std::move(edit));
+    }
+    addedProps.clear();
+    for (size_t i = 0; i < value["addedProps"].ArraySize(); ++i)
+    {
+        const auto& entry = value["addedProps"].ArrayAt(i);
+        if (const std::string prop = Text(entry, "prop"); !prop.empty())
+            addedProps.push_back({number(entry, "floor"), prop, {real(entry, "x"), real(entry, "z")}, real(entry, "yaw")});
     }
     m_built = 0;
     m_boundsRadius = -1.f;
@@ -1003,6 +1137,21 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.ValueLabel("Interior now", !(interiorDistance > 0.f) ? "always built" : m_interiorOpen
             ? (m_collidersOpen ? "built, with colliders" : "built") : "not built (out of view or too far)");
         ui.Tooltip("Running: interiors are built only where the camera could look in (Interior distance).");
+    }
+    if (HasInteriorEdits())
+    {
+        char edits[128];
+        std::snprintf(edits, sizeof(edits), "%zu room types, %zu pieces changed, %zu props added", roomTypes.size(),
+            pieceEdits.size(), addedProps.size());
+        ui.ValueLabel("Interior edits", edits);
+        if (ui.Button("Clear interior edits"))
+        {
+            roomTypes.clear();
+            pieceEdits.clear();
+            addedProps.clear();
+            changed = true;
+        }
+        ui.Tooltip("Back to the floor kits' layout (edit the interior in the Scene View: select the building, I).");
     }
     if (!m_error.empty()) ui.ColoredLabel(m_error.c_str(), Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
     if (ui.Button("Reload kit"))
