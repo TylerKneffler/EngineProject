@@ -187,6 +187,16 @@ std::vector<glm::vec2> InsetBuildingOutline(const std::vector<glm::vec2>& ring, 
 std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& outline,
     const std::vector<std::vector<glm::vec2>>& courts = {});
 
+// A solid inside the building for its shadows (Material::shadowCasterOnly): per
+// block or tier a prism of its outline moved in by `inset` (courts out by it),
+// from the tier's base to `topGap` under its top floor line (a lower tier's roof
+// stays above it), closed. Without it the sun crossed the hollow shell through
+// hairline seams and windows on both sides and lit dashed rows and dots inside
+// its shadow. Triangles (three points each) in the building frame; empty when
+// nothing fits.
+std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec, float inset = .5f, float topGap = .2f);
+
 // The option a role shows (spec choice, else picked by seed); -1 when the role has none.
 int ChosenBuildingOption(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec,
     const std::string& role);
