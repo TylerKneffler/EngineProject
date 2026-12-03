@@ -5589,3 +5589,27 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   20-140 m) and Cross street (both sides, the whole way); views "Parking street", "Parking aerial" (Vulkan
   captures checked). Test: RoadSystemTests `TestRoadKit` (edge line, ticks, the stretch's end, other side
   and travel lane clear, round trip).
+
+### Foliage and LOD (2026-12-03)
+
+- [x] **Far tree impostors, per object layer.** Hemi-octahedral impostors (3 quads, view blend by dither,
+  hashed alpha) are back as an option: an object layer's Settings "Far impostors" and "Impostor distance (m)"
+  (default 4000) under "Far objects" swap far-block placements to `<Family>/Impostors/<Tree>.prefab` past that
+  distance (per-asset `objectLods` chain). Landscape demo: "Landscape forest" and "Landscape forest edge" at
+  4 km, farCanopyDistance 8000. 23 tree impostors restored and given prefabs. Notes: foliage_notes.md "Far
+  impostors (per object layer)".
+- [x] **Bake tree impostors in the editor.** Tools > "Bake tree impostors..." lists what the open scene's
+  impostor layers place (plus any other prefab), views 4-16, view size 64-256; runs
+  `tools/bake_octahedral_impostors.py` through the generator runner.
+- [x] **LOD priority: object > layer > landscape > scene.** Documented in `Core/Rendering/Lod/LodPriority.h`.
+  A mesh's "Own LOD distances" overrides its layer's distances; a layer's "Keep LOD detail" pins them; pinned
+  distances are never pulled in by scene scaling (quality, coverage, detail budget). Everything defaults off,
+  so scenes draw as before.
+
+### Code layout (2026-12-03)
+
+- [x] **Large source folders split by feature.** Terrain (73 files) into Manager, Objects, Editing, Roads,
+  Volume, Data; Rendering (57) into Instancing, Lod, Textures, Visibility, Diagnostics; SceneRenderer (48) into
+  Frame, Pipelines, Passes, Portals; Model (35) into Animation, Settings. Left whole: tools/ (scripts import
+  each other by name, the editor scans `tools/generate_*`), Animation, Editor Views, Importers and the Vulkan
+  backend (one feature each).
