@@ -17,6 +17,8 @@
 #include <climits>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <glm/gtc/constants.hpp>
 #include <unordered_map>
 
@@ -121,11 +123,31 @@ private:
 
 namespace
 {
-// The curb lines, or with fillsOut the junction fills only (corners, no edge
-// pieces, caps or chaining).
-std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, float cornerRadius, float arcStep,
-    bool capEnds, std::vector<RoadJunctionFill>* fillsOut)
+RoadCurbLine ToLine(Piece&& piece)
 {
+    RoadCurbLine line;
+    line.points = std::move(piece.points);
+    line.toSidewalk = std::move(piece.toSidewalk);
+    line.depth = std::move(piece.depth);
+    line.apron = std::move(piece.apron);
+    return line;
+}
+
+Piece ToPiece(const RoadCurbLine& line)
+{
+    Piece piece;
+    piece.points = line.points; piece.toSidewalk = line.toSidewalk;
+    piece.depth = line.depth; piece.apron = line.apron;
+    return piece;
+}
+}
+
+RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float cornerRadius, float arcStep)
+{
+    RoadCurbParts parts;
+    parts.cornerRadius = cornerRadius;
+    parts.arcStep = arcStep;
+    std::vector<RoadJunctionFill>* fillsOut = &parts.fills;
     const auto& trails = network.Trails();
     std::vector<std::unique_ptr<Polyline>> lines(trails.size());
     for (size_t i = 0; i < trails.size(); ++i)
@@ -136,7 +158,9 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
         const float u = lines[trail]->length > 0.f ? std::clamp(s / lines[trail]->length, 0.f, 1.f) : 0.f;
         return glm::mix(road.halfWidth0, road.halfWidth1, u);
     };
-    const auto depthOf = [&](uint32_t trail) { return std::max(trails[trail].depth, 0.f); };
+    // The carve depth at a curb point: the road's, or deeper where it grades
+    // toward a deeper road (TerrainTrailNetwork::CarveDepthAt).
+    const auto depthAt = [&](uint32_t trail, glm::vec2 p) { return network.CarveDepthAt(trail, p); };
     const auto apronOf = [&](uint32_t trail) { return std::max(trails[trail].edge - trails[trail].core, 0.f); };
     const auto makeArm = [&](uint32_t trail, float s, int sign)
     {
@@ -260,13 +284,12 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
         for (auto& node : ends)
         {
             if (node.arms.size() >= 2) nodes.push_back(std::move(node));
-            else if (capEnds) freeEnds.push_back(node.arms.front());
+            else freeEnds.push_back(node.arms.front());
         }
     }
 
     // Cuts along each road side (0 right, 1 left): excluded [from, to] ranges.
     std::vector<std::array<std::vector<std::pair<float, float>>, 2>> cuts(trails.size());
-    std::vector<Piece> pieces;
     const auto edgeSide = [](const Arm& arm, bool leftOfArm)
     {
         // An arm along the road (after): its left is the road's left (1).
@@ -345,8 +368,21 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
     // third road of the junction (a shallow crossing: the boundary runs along
     // that road's edge between them), two corners round that road's facing
     // edge instead, joined along it.
+    // Metres from an arm's node to the next junction station along its road
+    // in the arm's direction (no limit without one).
+    const auto roomTo = [&](const Arm& arm)
+    {
+        float room = 1.e9f;
+        const auto [first, last] = network.StationRange(arm.trail);
+        for (size_t k = first; k < last; ++k)
+        {
+            const float d = (network.Stations()[k].s - arm.s) * float(arm.sign);
+            if (d > TerrainTrailNetwork::JoinDistance) room = std::min(room, d);
+        }
+        return room;
+    };
     const auto corner = [&](auto&& self, const auto& node, const Arm& a, const Arm& b, float alpha, int level,
-        float depth, float apron, Piece& piece, float& ta, float& tb) -> void
+        float apron, Piece& piece, float& ta, float& tb) -> void
     {
         const glm::vec2 na = Left(a.u), nb = Left(b.u);
         const glm::vec2 edgeA = a.origin + na * a.h, edgeB = b.origin - nb * b.h;
@@ -380,17 +416,26 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
                     alpha2 < glm::pi<float>() - limit)
                 {
                     float t1 = 0.f, t2 = 0.f;
-                    self(self, node, a, asB, alpha1, level + 1, depth, apron, piece, ta, t1);
-                    self(self, node, asA, b, alpha2, level + 1, depth, apron, piece, t2, tb);
+                    self(self, node, a, asB, alpha1, level + 1, apron, piece, ta, t1);
+                    self(self, node, asA, b, alpha2, level + 1, apron, piece, t2, tb);
                     return;
                 }
             }
         }
-        const float tangent = radius / std::tan(alpha * .5f);
+        // The radius, smaller where a road reaches its next junction within
+        // the corner's reach: each corner keeps to the first half of the way
+        // (a cross street over a divided avenue's median: the two corners on
+        // the median's end meet in a round nose instead of crossing).
+        float r = radius;
+        const float half = std::tan(alpha * .5f);
+        if (!a.pseudo) r = std::min(r, std::max(roomTo(a) * .5f - tA, 0.f) * half);
+        if (!b.pseudo) r = std::min(r, std::max(roomTo(b) * .5f - tB, 0.f) * half);
+        r = std::max(r, .05f);
+        const float tangent = r / half;
         ta = tA + tangent;
         tb = tB + tangent;
         const glm::vec2 pa = edgeA + a.u * ta, pb = edgeB + b.u * tb;
-        const glm::vec2 centre = pa + na * radius;
+        const glm::vec2 centre = pa + na * r;
         // The ends on the roads' real edges (see edgeAt).
         // Only a near one: a tangent point past a short road's end clamps to
         // its end, far from the arc, and drew long spikes.
@@ -405,13 +450,13 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
         float sweep = angleB - angleA;
         while (sweep > glm::pi<float>()) sweep -= glm::two_pi<float>();
         while (sweep < -glm::pi<float>()) sweep += glm::two_pi<float>();
-        const int steps = std::max(2, int(std::ceil(std::abs(sweep) * radius / std::max(arcStep, .05f))));
+        const int steps = std::max(2, int(std::ceil(std::abs(sweep) * r / std::max(arcStep, .05f))));
         for (int i = 0; i <= steps; ++i)
         {
             const float angle = angleA + sweep * float(i) / steps;
             const glm::vec2 p = i == 0 ? endA : i == steps ? endB
-                : centre + glm::vec2(std::cos(angle), std::sin(angle)) * radius;
-            piece.Add(p, Unit(centre - p, na), depth, apron);
+                : centre + glm::vec2(std::cos(angle), std::sin(angle)) * r;
+            piece.Add(p, Unit(centre - p, na), std::max(depthAt(a.trail, p), depthAt(b.trail, p)), apron);
         }
         // The roadbed between the arc and where the two edges meet: that
         // point and the tangent points, less the arc's circle (none for a
@@ -420,7 +465,7 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
         {
             const glm::vec2 meet = edgeA + a.u * tA;
             if (glm::length(meet - centre) < 60.f)
-                fillsOut->push_back({{meet, pa, pb}, centre, radius, a.pseudo ? b.trail : a.trail});
+                fillsOut->push_back({{meet, pa, pb}, centre, r, a.pseudo ? b.trail : a.trail, alpha});
         }
     };
     for (auto& node : nodes)
@@ -428,6 +473,20 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
         stops.clear();
         auto& arms = node.arms;
         std::sort(arms.begin(), arms.end(), [](const Arm& a, const Arm& b) { return a.angle < b.angle; });
+        // Arms leaving the same way side by side (a divided avenue's two
+        // roadways at a merged junction): counter-clockwise, the right one
+        // first. By a fraction of a degree either could come first, and the
+        // wrong order gave the left one's outer side a stop with no partner,
+        // which cut its curb from the road's start to here (city, 2026-12-03).
+        for (int pass = 0; pass < 2; ++pass)
+            for (size_t k = 0; k + 1 < arms.size(); ++k)
+            {
+                Arm& a = arms[k];
+                Arm& b = arms[k + 1];
+                if (b.angle - a.angle < glm::radians(5.f) && glm::dot(a.u, b.u) > 0.f &&
+                    Cross(a.u, b.origin - a.origin) < 0.f)
+                    std::swap(a, b);
+            }
         for (size_t k = 0; k < arms.size(); ++k)
         {
             const Arm& a = arms[k];
@@ -439,7 +498,6 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
             const glm::vec2 edgeA = a.origin + na * a.h;   // a's left edge, toward b
             const glm::vec2 edgeB = b.origin - nb * b.h;   // b's right edge, toward a
             Piece piece;
-            const float depth = .5f * (depthOf(a.trail) + depthOf(b.trail));
             const float apron = .5f * (apronOf(a.trail) + apronOf(b.trail));
             const bool curbed = trails[a.trail].road->curbs && trails[b.trail].road->curbs;
             if (alpha < glm::radians(1.f) || std::abs(Cross(a.u, b.u)) < 1.e-4f && alpha < glm::pi<float>())
@@ -452,7 +510,7 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
             else if (alpha < glm::radians(170.f))
             {
                 float ta = 0.f, tb = 0.f;
-                corner(corner, node, a, b, alpha, 0, depth, apron, piece, ta, tb);
+                corner(corner, node, a, b, alpha, 0, apron, piece, ta, tb);
                 stop(a, true, ta);
                 stop(b, false, tb);
             }
@@ -460,6 +518,7 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
             {
                 // Nearly opposite or wider apart: a straight join between the
                 // two edges where they reach the node.
+                const float depth = std::max(depthAt(a.trail, edgeA), depthAt(b.trail, edgeB));
                 piece.Add(edgeA, na, depth, apron);
                 piece.Add(edgeB, Unit(-nb), depth, apron);
                 stop(a, true, 0.f);
@@ -467,7 +526,7 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
             }
             // A corner with a road without curbs (a highway or ramp) stops
             // the other road's curb there without a piece.
-            if (curbed && piece.points.size() >= 2) pieces.push_back(std::move(piece));
+            if (curbed && piece.points.size() >= 2) parts.corners.push_back(ToLine(std::move(piece)));
         }
         // Each side's curb is cut between its stops (from the road's start
         // when it begins at the node, to its end when it ends there).
@@ -478,7 +537,6 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
             if (low < high) cuts[key.first][key.second].push_back({low, high});
         }
     }
-    if (fillsOut) return {};
 
     // Caps round free road ends: a half circle round the end point, from the
     // road's right edge to its left (the roadbed's own rounded end).
@@ -492,9 +550,10 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
         {
             const float angle = glm::pi<float>() * float(i) / float(steps);
             const glm::vec2 radial = n * std::cos(angle) + outward * std::sin(angle);
-            piece.Add(arm.origin + radial * arm.h, radial, depthOf(arm.trail), apronOf(arm.trail));
+            const glm::vec2 p = arm.origin + radial * arm.h;
+            piece.Add(p, radial, depthAt(arm.trail, p), apronOf(arm.trail));
         }
-        pieces.push_back(std::move(piece));
+        parts.caps.push_back(ToLine(std::move(piece)));
     }
 
     // Edge pieces: each road side minus its cuts.
@@ -531,12 +590,24 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
                 {
                     glm::vec2 toSidewalk;
                     const glm::vec2 p = edgeAt(trail, side, s, toSidewalk);
-                    piece.Add(p, toSidewalk, depthOf(trail), apronOf(trail));
+                    piece.Add(p, toSidewalk, depthAt(trail, p), apronOf(trail));
                 }
-                if (piece.points.size() >= 2) pieces.push_back(std::move(piece));
+                if (piece.points.size() >= 2) parts.edges.push_back(ToLine(std::move(piece)));
             }
         }
     }
+    return parts;
+}
+
+std::vector<RoadCurbLine> ChainRoadCurbLines(const RoadCurbParts& parts, bool capEnds)
+{
+    // Corners, caps, then edges (the order chains start from).
+    std::vector<Piece> pieces;
+    pieces.reserve(parts.corners.size() + parts.caps.size() + parts.edges.size());
+    for (const auto& line : parts.corners) pieces.push_back(ToPiece(line));
+    if (capEnds)
+        for (const auto& line : parts.caps) pieces.push_back(ToPiece(line));
+    for (const auto& line : parts.edges) pieces.push_back(ToPiece(line));
 
     // Chain pieces meeting end to end (within 3 cm).
     const float join = .03f;
@@ -592,20 +663,25 @@ std::vector<RoadCurbLine> BuildCurbGeometry(const TerrainTrailNetwork& network, 
     }
     return result;
 }
-}
 
 std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network, float cornerRadius, float arcStep,
     bool capEnds)
 {
-    return BuildCurbGeometry(network, cornerRadius, arcStep, capEnds, nullptr);
+    // The network build's parts when they match (it computes them once for
+    // its fills); else made here.
+    if (const auto* parts = network.CurbParts(); parts && parts->cornerRadius == cornerRadius &&
+        parts->arcStep == arcStep)
+        return ChainRoadCurbLines(*parts, capEnds);
+    return ChainRoadCurbLines(BuildRoadCurbParts(network, cornerRadius, arcStep), capEnds);
 }
 
 std::vector<RoadJunctionFill> BuildRoadJunctionFills(const TerrainTrailNetwork& network, float cornerRadius,
     float arcStep)
 {
-    std::vector<RoadJunctionFill> fills;
-    BuildCurbGeometry(network, cornerRadius, arcStep, false, &fills);
-    return fills;
+    if (const auto* parts = network.CurbParts(); parts && parts->cornerRadius == cornerRadius &&
+        parts->arcStep == arcStep)
+        return parts->fills;
+    return BuildRoadCurbParts(network, cornerRadius, arcStep).fills;
 }
 
 RoadCurbs::RoadCurbs()

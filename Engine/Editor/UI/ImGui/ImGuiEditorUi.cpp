@@ -497,6 +497,63 @@ bool ImGuiEditorUi::ColorEdit4(const char*l,float*v){const bool mixed=ConsumeMix
 bool ImGuiEditorUi::SliderInt(const char*l,int*v,int a,int b){return InspectorField(l,[&](const char* id){return ImGui::SliderInt(id,v,a,b);});}
 bool ImGuiEditorUi::SliderFloat(const char*l,float*v,float a,float b){return InspectorField(l,[&](const char* id){return ImGui::SliderFloat(id,v,a,b,"%.0f units");});}
 
+void ImGuiEditorUi::BandStrip(const char* label, const Band* bands, size_t count, const Mark* marks,
+    size_t markCount)
+{
+    float total = 0.f;
+    for (size_t i = 0; i < count; ++i) total += std::max(bands[i].width, 0.f);
+    if (count == 0 || total <= 0.f) return;
+    ImGui::PushID(label);
+    const char* visibleEnd = std::strstr(label, "##");
+    ImGui::TextUnformatted(label, visibleEnd);
+    const float textHeight = ImGui::GetTextLineHeight();
+    const float width = std::max(1.f, ImGui::GetContentRegionAvail().x);
+    const float inset = std::min(8.f, width * .1f);
+    const float stripWidth = std::max(1.f, width - inset * 2.f);
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float top = origin.y + 2.f, bottom = top + textHeight * 2.f + 4.f;
+    ImGui::InvisibleButton("##strip", ImVec2(width, bottom - origin.y + 4.f));
+    const bool hovered = ImGui::IsItemHovered();
+    const auto x = [&](float at) { return origin.x + inset + stripWidth * std::clamp(at / total, 0.f, 1.f); };
+    const auto colour = [](const Engine::Core::InspectorColor& c) {
+        return IM_COL32(int(std::clamp(c.r, 0.f, 1.f) * 255.f), int(std::clamp(c.g, 0.f, 1.f) * 255.f),
+            int(std::clamp(c.b, 0.f, 1.f) * 255.f), int(std::clamp(c.a, 0.f, 1.f) * 255.f));
+    };
+    auto* draw = ImGui::GetWindowDrawList();
+    float at = 0.f;
+    int hoveredBand = -1;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const float left = x(at), right = x(at + std::max(bands[i].width, 0.f));
+        at += std::max(bands[i].width, 0.f);
+        draw->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), colour(bands[i].color));
+        draw->AddLine(ImVec2(left, top), ImVec2(left, bottom), IM_COL32(20, 20, 20, 255));
+        const ImVec2 size = ImGui::CalcTextSize(bands[i].label);
+        draw->PushClipRect(ImVec2(left, top), ImVec2(right, bottom), true);
+        draw->AddText(ImVec2((left + right - size.x) * .5f, (top + bottom - size.y) * .5f), IM_COL32_WHITE,
+            bands[i].label);
+        draw->PopClipRect();
+        const float mouse = ImGui::GetIO().MousePos.x;
+        if (hovered && mouse >= left && mouse < right) hoveredBand = int(i);
+    }
+    draw->AddRect(ImVec2(x(0.f), top), ImVec2(x(total), bottom), IM_COL32(20, 20, 20, 255));
+    for (size_t i = 0; i < markCount; ++i)
+    {
+        const ImU32 c = colour(marks[i].color);
+        for (const float offset : marks[i].doubled ? std::initializer_list<float>{-1.5f, 1.5f}
+                                                   : std::initializer_list<float>{0.f})
+        {
+            const float mx = x(marks[i].position) + offset;
+            if (!marks[i].dashed) { draw->AddLine(ImVec2(mx, top), ImVec2(mx, bottom), c, 2.f); continue; }
+            for (float y = top; y < bottom; y += 6.f)
+                draw->AddLine(ImVec2(mx, y), ImVec2(mx, std::min(y + 3.f, bottom)), c, 2.f);
+        }
+    }
+    if (hoveredBand >= 0 && bands[hoveredBand].tooltip && *bands[hoveredBand].tooltip)
+        ImGui::SetTooltip("%s", bands[hoveredBand].tooltip);
+    ImGui::PopID();
+}
+
 bool ImGuiEditorUi::LodRangeSlider(const char* label, float* boundaries,
     int boundaryCount, float maximum, const char* const* segmentLabels)
 {

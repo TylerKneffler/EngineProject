@@ -7,6 +7,7 @@
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include <algorithm>
+#include <cstdio>
 #include <memory>
 
 using Engine::Components::RoadLane;
@@ -28,6 +29,72 @@ void Mix(uint64_t& hash, const void* data, size_t size)
 {
     for (size_t i = 0; i < size; ++i)
         hash = (hash ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
+}
+
+// The inspector's cross-section preview of a lanes spec: each lane a band in
+// proportion to its width (sidewalks light, travel lanes dark, parking,
+// bike, median and shoulder their own shades), the painted lines over them
+// and the curbs at the roadbed's edges. False when the spec does not parse.
+bool DrawCrossSection(Engine::Core::IInspectorUi& ui, const char* label, const std::string& spec, bool curbs)
+{
+    RoadProfile profile;
+    if (!Engine::Components::ParseRoadProfile(spec, profile)) return false;
+    using Band = Engine::Core::IInspectorUi::Band;
+    using Mark = Engine::Core::IInspectorUi::Mark;
+    std::vector<Band> bands;
+    std::vector<std::string> labels, tips;
+    labels.reserve(profile.lanes.size());
+    tips.reserve(profile.lanes.size());
+    float left = 0.f;   // sidewalks before the roadbed
+    bool paved = false;
+    for (const auto& lane : profile.lanes)
+    {
+        Band band;
+        band.width = lane.width;
+        std::string name, code;
+        switch (lane.type)
+        {
+        case RoadLane::Type::Travel: band.color = {.24f, .24f, .26f, 1.f}; name = "travel"; code = "T"; break;
+        case RoadLane::Type::Parking: band.color = {.32f, .32f, .36f, 1.f}; name = "parking"; code = "P"; break;
+        case RoadLane::Type::Bike: band.color = {.2f, .45f, .26f, 1.f}; name = "bike"; code = "B"; break;
+        case RoadLane::Type::Median: band.color = {.5f, .46f, .28f, 1.f}; name = "median"; code = "M"; break;
+        case RoadLane::Type::Shoulder: band.color = {.38f, .36f, .34f, 1.f}; name = "shoulder"; code = "S"; break;
+        case RoadLane::Type::Sidewalk: band.color = {.6f, .6f, .58f, 1.f}; name = "sidewalk"; code = "W"; break;
+        }
+        if (lane.type == RoadLane::Type::Sidewalk && !paved) left += lane.width;
+        if (lane.type != RoadLane::Type::Sidewalk) paved = true;
+        const char* arrow = lane.direction > 0 ? ">" : lane.direction < 0 ? "<" : "";
+        labels.push_back(code + arrow);
+        char tip[96];
+        std::snprintf(tip, sizeof(tip), "%s lane, %.2f m%s", name.c_str(), lane.width,
+            lane.direction > 0 ? ", forward" : lane.direction < 0 ? ", backward" : "");
+        tips.push_back(tip);
+        bands.push_back(band);
+    }
+    for (size_t i = 0; i < bands.size(); ++i)
+    {
+        bands[i].label = labels[i].c_str();
+        bands[i].tooltip = tips[i].c_str();
+    }
+    // Lines are offsets from the roadbed's centre.
+    const float centre = left + profile.RoadbedWidth() * .5f;
+    std::vector<Mark> marks;
+    const auto lines = profile.Lines();
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        Mark mark;
+        mark.position = centre + lines[i].offset;
+        const bool yellow = lines[i].colour == RoadLineSpec::Colour::Yellow;
+        mark.color = yellow ? Engine::Core::InspectorColor{.95f, .75f, .15f, 1.f}
+                            : Engine::Core::InspectorColor{.95f, .95f, .95f, 1.f};
+        mark.dashed = lines[i].pattern == RoadLineSpec::Pattern::Dashed;
+        marks.push_back(mark);
+    }
+    if (curbs)
+        for (const float edge : {left, left + profile.RoadbedWidth()})
+            marks.push_back({edge, {.82f, .8f, .74f, 1.f}, false, true});
+    ui.BandStrip(label, bands.data(), bands.size(), marks.data(), marks.size());
+    return true;
 }
 }
 
@@ -94,6 +161,9 @@ bool Road::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.Tooltip("Sets the lanes, end lanes and curbs from a preset (Assets/Roads/road_presets.json). "
             "Custom: edited by hand.");
     }
+    // Cross-section preview (looking along the path from its first point).
+    DrawCrossSection(ui, endLanes.empty() ? "Cross-section##road" : "Cross-section at the start##road", lanes, curbs);
+    if (!endLanes.empty()) DrawCrossSection(ui, "Cross-section at the end##road", endLanes, curbs);
     changed |= TerrainTrail::DrawProperties(ui);
     if (!m_profileError.empty())
         ui.ColoredLabel(("Lanes: " + m_profileError).c_str(), Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
@@ -108,12 +178,18 @@ Road::Road()
     RegisterField("softEdge", softEdge, "Road");
     RegisterField("sidewalkLayer", sidewalkLayer, "Road");
     RegisterField("curbs", curbs, "Road");
+    RegisterField("gradeLength", gradeLength, "Road");
     RegisterField("crosswalks", crosswalks, "Markings");
     RegisterField("stopLines", stopLines, "Markings");
     RegisterField("lineWidth", lineWidth, "Markings");
     RegisterField("dashLength", dashLength, "Markings");
     RegisterField("gapLength", gapLength, "Markings");
     RegisterField("wear", wear, "Markings");
+    RegisterField("gores", gores, "Markings");
+    RegisterField("goreAngle", goreAngle, "Markings");
+    RegisterField("chevronSpacing", chevronSpacing, "Markings");
+    RegisterField("chevronWidth", chevronWidth, "Markings");
+    RegisterField("goreLineWidth", goreLineWidth, "Markings");
     RegisterFieldTooltip("lanes", "Lanes from the left edge to the right, looking along the path: T travel, P parking, "
         "B bike, M median, S shoulder, W sidewalk, each with its width in metres; > or < the traffic's direction "
         "(none: both). Optional separators between lanes: | solid white, : dashed white, || double yellow, - none. "
@@ -126,6 +202,14 @@ Road::Road()
     RegisterFieldTooltip("crosswalks", "Crosswalks where other roads cross or meet this one, past their curb.");
     RegisterFieldTooltip("stopLines", "Stop lines before crosswalks, across the lanes approaching the junction.");
     RegisterFieldTooltip("wear", "Share of the paint worn away (0 fresh, 1 gone).");
+    RegisterFieldTooltip("gradeLength", "Metres over which a shallower road's bed sinks to this road's carve depth "
+        "where they meet (0: a step at this road's edge).");
+    RegisterFieldTooltip("gores", "Paint junction corners sharper than Gore Angle (a Y's wedge between diverging "
+        "roads) as islands: border lines and chevrons.");
+    RegisterFieldTooltip("goreAngle", "Degrees: corners between road edges sharper than this are gores.");
+    RegisterFieldTooltip("chevronSpacing", "Metres between a gore's chevrons.");
+    RegisterFieldTooltip("chevronWidth", "Width of a gore's chevron stripes, metres.");
+    RegisterFieldTooltip("goreLineWidth", "Width of the border lines round a gore, metres.");
 }
 
 void Road::MixSettings(uint64_t& hash) const
@@ -135,7 +219,8 @@ void Road::MixSettings(uint64_t& hash) const
     Mix(hash, &separator, 1);
     Mix(hash, endLanes.data(), endLanes.size());
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
-        gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer)};
+        gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer), gradeLength, gores ? 1.f : 0.f, goreAngle,
+        chevronSpacing, chevronWidth, goreLineWidth};
     Mix(hash, fields, sizeof(fields));
     // The road kit's sections change the sidewalks along it, its parking the paint.
     if (Owner)
@@ -193,6 +278,12 @@ void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
     road->stopLines = stopLines;
     road->wear = std::clamp(wear, 0.f, 1.f);
     road->curbs = curbs;
+    road->gradeLength = std::clamp(gradeLength, 0.f, 8.f);
+    road->gores = gores;
+    road->goreAngle = glm::radians(std::clamp(goreAngle, 5.f, 90.f));
+    road->chevronSpacing = std::max(chevronSpacing, .5f);
+    road->chevronWidth = std::clamp(chevronWidth, .05f, road->chevronSpacing);
+    road->goreLineWidth = std::clamp(goreLineWidth, 0.f, 1.f);
     // Parking lanes at the curbs (the first and last paved lanes), and the
     // road kit's stalls painted on them.
     const auto parkingWidths = [](const RoadProfile& profile) {

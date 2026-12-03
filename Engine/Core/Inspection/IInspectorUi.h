@@ -75,6 +75,22 @@ public:
                 i + 1 < boundaryCount ? boundaries[i + 1] : maximum);
         return changed;
     }
+    // A cross-section strip (a road's lanes): bands left to right, each drawn
+    // in proportion to its width, with its colour and a short label; marks
+    // (painted lines) at positions in the same units, over the bands.
+    struct Band { float width = 1.f; InspectorColor color; const char* label = ""; const char* tooltip = ""; };
+    struct Mark { float position = 0.f; InspectorColor color; bool dashed = false; bool doubled = false; };
+    virtual void BandStrip(const char* label, const Band* bands, size_t count,
+        const Mark* marks = nullptr, size_t markCount = 0)
+    {
+        (void)marks; (void)markCount;
+        Label(label);
+        for (size_t i = 0; i < count; ++i)
+        {
+            if (i) SameLine();
+            DisabledLabel(bands[i].label);
+        }
+    }
     virtual bool Combo(const char* label, int* selected, const char* const* items, int count) = 0;
     virtual bool Selectable(const char* label, bool selected = false, bool allowDoubleClick = false) = 0;
 

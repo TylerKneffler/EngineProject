@@ -34,14 +34,17 @@ bool SnapEnd(Engine::Scene::Scene& scene, const SplinePath& path, glm::dvec3& po
 
 // Other roads' ends joined to a road whose point is being dragged: ends on
 // the dragged point (roads meeting there, a junction node) move with it;
-// ends on the road's centre line (T junctions) keep their share of its
-// length and follow the curve. Found when the drag starts.
+// ends on the road's centre line (T junctions) follow the curve, keeping
+// their distance from an end that stays: the far end when an end is dragged
+// (a road lengthened or shortened there leaves its T where it was), else
+// the nearer end. Found when the drag starts.
 struct Attachment
 {
     Engine::Scene::Scene::ObjectId point = 0;   // the other road's end point
     const Engine::Core::Object* road = nullptr; // its road object
     bool onCurve = false;                       // a T end (else on the dragged point)
-    float along = 0.f;                          // share of the road's length (onCurve)
+    float metres = 0.f;                         // along the curve from the anchor end (onCurve)
+    bool fromStart = true;                      // the anchor: the road's first point, else its last
 };
 std::vector<Attachment> FindAttachments(Engine::Scene::Scene& scene, const SplinePath& path,
     const Engine::Core::Object& dragged);

@@ -2209,6 +2209,34 @@ float RoadPeriodic(float position, float period, float on, float footprint)
     return RoadBand(d, 0.5 * on, footprint);
 }
 
+// Metres from p to the segment a, b.
+float RoadSegmentDistance(float2 p, float2 a, float2 b)
+{
+    const float2 ab = b - a;
+    return length(p - (a + ab * saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-8))));
+}
+
+// A gore (TerrainTrails.h TerrainRoadSurface::gores; CPU twin
+// TerrainGorePaint): in a junction fill's triangle meet, a, b, border lines
+// inside both road edges and chevrons at 45 degrees to the bisector, pointing
+// at meet. gore: chevron spacing, chevron width, border line width.
+float TerrainGorePaint(float2 p, float2 meet, float2 a, float2 b, float4 gore, float footprint)
+{
+    const float2 toA = a - meet, toB = b - meet;
+    const float lengthA = length(toA), lengthB = length(toB);
+    [branch] if (lengthA < 1e-4 || lengthB < 1e-4) return 0.0;
+    const float lineWidth = max(gore.z, 0.0);
+    const float border = max(RoadBand(RoadSegmentDistance(p, meet, a) - 0.5 * lineWidth, 0.5 * lineWidth, footprint),
+        RoadBand(RoadSegmentDistance(p, meet, b) - 0.5 * lineWidth, 0.5 * lineWidth, footprint));
+    const float2 bisector = normalize(toA / lengthA + toB / lengthB);
+    const float2 v = p - meet;
+    const float x = dot(v, bisector), y = bisector.x * v.y - bisector.y * v.x;
+    const float period = max(gore.x, 0.5);
+    // Stripes cross q at 45 degrees: the footprint along q is ~1.4 times wider.
+    const float chevrons = RoadPeriodic(x - abs(y), period, clamp(gore.y, 0.0, period), 1.4142 * footprint);
+    return max(border, chevrons);
+}
+
 // Bands across the road filter by the footprint across it, bands along it
 // (dashes, crosswalk depth, stop lines) by the footprint along it.
 float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out float3 colour)
@@ -2221,6 +2249,20 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
     const uint record = uint(extra.y);
     [branch] if (record == 0u) return 0.0;
     const float4 ends = TerrainTrailTexel(hit.segmentTexel, width);
+    // A gore fill (core -1, its road's record): the triangle meet (a), b, c.
+    [branch] if (TerrainTrailTexel(hit.segmentTexel + 1u, width).x < 0.0)
+    {
+        const float2 c = float2(TerrainTrailTexel(hit.segmentTexel + 2u, width).w, extra.x);
+        const float4 g0 = TerrainTrailTexel(record, width);
+        const float4 gore = TerrainTrailTexel(record + 7u, width);
+        float gorePaint = TerrainGorePaint(hit.position, ends.xy, ends.zw, c, gore, max(acrossFootprint, alongFootprint));
+        [branch] if (g0.z > 0.0 && gorePaint > 0.0)
+        {
+            const float worn = CanopyValueNoise(hit.position * 1.3) * 0.6 + CanopyValueNoise(hit.position * 5.1 + 17.3) * 0.4;
+            gorePaint *= smoothstep(g0.z - 0.1, g0.z + 0.1, worn);
+        }
+        return gorePaint * hit.share;
+    }
     const float2 ab = ends.zw - ends.xy;
     const float segmentLength = max(length(ab), 1e-5);
     const float2 direction = ab / segmentLength;
@@ -2279,7 +2321,7 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
         const uint lines = min(uint(r0.y), 16u);
         [loop] for (uint i = 0u; i < lines; ++i)
         {
-            const float4 marking = TerrainTrailTexel(record + 7u + i, width);
+            const float4 marking = TerrainTrailTexel(record + 8u + i, width);
             float coverage = RoadBand(across - lerp(marking.x, marking.y, u), 0.5 * marking.z, acrossFootprint);
             const uint kind = uint(marking.w);
             [branch] if ((kind & 1u) != 0u && coverage > 0.0)
@@ -2301,7 +2343,7 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
             float stallPaint = 0.0;
             [loop] for (uint j = 0u; j < stallCount; ++j)
             {
-                const float4 stalls = TerrainTrailTexel(record + 7u + uint(r0.y) + j, width);   // from, to, side, length
+                const float4 stalls = TerrainTrailTexel(record + 8u + uint(r0.y) + j, width);   // from, to, side, length
                 [branch] if (along < stalls.x - half - alongFootprint || along > stalls.y + half + alongFootprint) continue;
                 const float alongBand = RoadBand(along - 0.5 * (stalls.x + stalls.y), 0.5 * (stalls.y - stalls.x) + half,
                     alongFootprint);

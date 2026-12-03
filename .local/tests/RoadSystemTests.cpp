@@ -397,7 +397,8 @@ void TestEditorRoadTools()
     for (const auto& attachment : attachments)
     {
         onPoint += !attachment.onCurve;
-        if (attachment.onCurve) { ++onCurve; Require(Near(attachment.along, .5, .01)); }
+        // Dragging the last point: anchored to the first, 50 m along.
+        if (attachment.onCurve) { ++onCurve; Require(attachment.fromStart && Near(attachment.metres, 50.0, .5)); }
     }
     Require(onPoint == 1 && onCurve == 1);
     // Snapping while dragged skips the roads moving along (it pinned the drag).
@@ -410,7 +411,8 @@ void TestEditorRoadTools()
     const glm::dvec3 thirdStart = thirdPath->GetControlPointObjects().front()->transform.GetWorldPositionD();
     const glm::dvec3 tEnd = secondPath->GetControlPointObjects().back()->transform.GetWorldPositionD();
     Require(glm::length(thirdStart - dragged) < 1e-4);
-    Require(glm::length(tEnd - glm::dvec3(10.0, 0.0, 50.0)) < .05);
+    // Still 50 m from the first point on the longer road (not half its length).
+    Require(glm::length(tEnd - glm::dvec3(20.0, 0.0, 100.0) * (50.0 / std::sqrt(20.0 * 20.0 + 100.0 * 100.0))) < .05);
     // Their far ends stay.
     Require(glm::length(thirdPath->GetControlPointObjects().back()->transform.GetWorldPositionD() -
         glm::dvec3(0.0, 0.0, 180.0)) < 1e-4);
@@ -585,6 +587,161 @@ void TestJunctionFills()
     std::vector<float> heights(3 * 3, 0.f), none;
     filled->Carve(6.f, 7.f, 2, 2, .5f, .5f, none, 0, heights);
     Require(heights[4] < -.1f);   // (6.5, 7.5): inside the fill
+}
+
+// A road trail with its surface changed (the surface is shared and const).
+template<typename Change> void ChangeRoad(TrailData& trail, Change&& change)
+{
+    auto road = std::make_shared<TerrainRoadSurface>(*trail.road);
+    change(*road);
+    trail.road = road;
+}
+
+// Phase 4: the network keeps its curb parts (the curbs chain them, no second
+// corner pass); a Y's acute corner is a painted gore; a shallow road grades
+// down to a deeper one.
+void TestGoresGradeAndParts()
+{
+    // A Y: a road north to the origin, two leaving it, one straight on, one
+    // bearing 17 degrees right.
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.f, -100.f}, {0.f, 0.f}}, "T3.3< T3.3>"));
+    trails.push_back(RoadTrail({{0.f, 0.f}, {0.f, 100.f}}, "T3.3< T3.3>"));
+    trails.push_back(RoadTrail({{0.f, 0.f}, {30.f, 100.f}}, "T3.3< T3.3>"));
+    const auto plain = TerrainTrailNetwork::Build(trails);
+    const auto filled = TerrainTrailNetwork::Build(trails, 3.f);
+    Require(!plain->CurbParts() && filled->CurbParts() && filled->CurbParts()->cornerRadius == 3.f);
+    // The kept parts chain into the same curbs as a fresh build.
+    {
+        const auto fresh = BuildRoadCurbLines(*plain, 3.f), kept = BuildRoadCurbLines(*filled, 3.f);
+        Require(fresh.size() == kept.size());
+        size_t freshPoints = 0, keptPoints = 0;
+        for (const auto& line : fresh) freshPoints += line.points.size();
+        for (const auto& line : kept) keptPoints += line.points.size();
+        Require(freshPoints == keptPoints);
+        Require(BuildRoadJunctionFills(*filled, 3.f).size() == filled->CurbParts()->fills.size());
+    }
+    const TerrainTrailNetwork::Segment* gore = nullptr;
+    size_t gores = 0, gpuIndex = 0;
+    for (size_t index = 0; index < filled->Segments().size(); ++index)
+        if (filled->Segments()[index].gore) { gore = &filled->Segments()[index]; gpuIndex = index; ++gores; }
+    Require(gores == 1 && gore && gore->fill);
+    if (!gore) return;
+    // Along the wedge's bisector: border-free middle crossing chevrons and gaps.
+    const glm::vec2 bisector = glm::normalize(glm::normalize(gore->b - gore->a) + glm::normalize(gore->c - gore->a));
+    const float reach = glm::length(gore->centre - gore->a) - glm::length(gore->b - gore->centre);
+    size_t painted = 0, bare = 0;
+    for (float t = 1.f; t < reach - .5f; t += .25f)
+    {
+        const glm::vec2 p = gore->a + bisector * t;
+        const auto sample = filled->Evaluate(p.x, p.y);
+        if (sample.share < .99f) continue;
+        (sample.paint > .5f ? painted : bare) += 1;
+    }
+    Require(painted > 4 && bare > 4);
+    // The GPU copy: the gore's road record; its 8th texel the chevrons.
+    {
+        const auto layout = filled->PackGpu(nullptr, 0);
+        const float* texel = layout.texels.data() +
+            (size_t(layout.keys.z) + gpuIndex * TerrainTrailNetwork::SegmentTexels) * 4;
+        const size_t record = size_t(texel[13]);
+        Require(texel[4] == -1.f && record > 0);
+        if (record > 0)
+        {
+            const float* chevrons = layout.texels.data() + (record + 7) * 4;
+            Require(chevrons[0] == 3.f && Near(chevrons[1], .45, 1e-6) && Near(chevrons[2], .2, 1e-6));
+        }
+    }
+    // Gores off: a plain fill.
+    for (auto& trail : trails) ChangeRoad(trail, [](TerrainRoadSurface& road) { road.gores = false; });
+    const auto off = TerrainTrailNetwork::Build(trails, 3.f);
+    for (const auto& segment : off->Segments()) Require(!segment.gore);
+
+    // Grade: a 0.15 m street (A, east-west) and a 0.5 m road (B) leaving it north.
+    std::vector<TrailData> graded;
+    graded.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "T3.3< T3.3>"));
+    graded.push_back(RoadTrail({{0.f, 0.f}, {0.f, 100.f}}, "T3.3< T3.3>"));
+    graded[1].depth = .5f;
+    const auto network = TerrainTrailNetwork::Build(graded, 3.f);
+    Require(Near(network->CarveDepthAt(0, {20.f, 0.f}), .15, 1e-6));    // past B's grade
+    Require(Near(network->CarveDepthAt(0, {2.f, -2.f}), .5, 1e-6));     // inside B's bed
+    const float ramp = network->CarveDepthAt(0, {6.f, 0.f});
+    Require(ramp > .16f && ramp < .49f);
+    Require(Near(network->CarveDepthAt(1, {0.f, 50.f}), .5, 1e-6));
+    // Carved along A's centre line from B outward: no step between samples.
+    std::vector<float> heights(41 * 2, 0.f), none;
+    network->Carve(0.f, -.25f, 40, 1, .5f, .5f, none, 0, heights);
+    float step = 0.f;
+    for (int i = 1; i <= 40; ++i) step = std::max(step, std::abs(heights[i] - heights[i - 1]));
+    if (!(heights[0] < -.45f && heights[40] > -.16f && step < .05f))
+        for (int i = 0; i <= 40; ++i) std::printf("  x %.1f height %.3f\n", i * .5f, heights[i]);
+    Require(heights[0] < -.45f && heights[40] > -.16f && step < .05f);
+    // gradeLength 0: the old step at B's edge.
+    ChangeRoad(graded[1], [](TerrainRoadSurface& road) { road.gradeLength = 0.f; });
+    const auto stepped = TerrainTrailNetwork::Build(graded, 3.f);
+    Require(Near(stepped->CarveDepthAt(0, {6.f, 0.f}), .15, 1e-6));
+    // Curbs follow the grade: A's curb points near B sit deeper than far ones.
+    float nearDepth = 0.f, farDepth = 1.f;
+    for (const auto& line : BuildRoadCurbLines(*network, 3.f))
+        for (size_t i = 0; i < line.points.size(); ++i)
+        {
+            const glm::vec2 p = line.points[i];
+            if (std::abs(p.y) > 3.4f) continue;   // A's edges (|z| = 3.3)
+            if (std::abs(p.x) > 30.f) farDepth = std::min(farDepth, line.depth[i]);
+            else if (std::abs(p.x) < 8.f) nearDepth = std::max(nearDepth, line.depth[i]);
+        }
+    Require(Near(farDepth, .15, 1e-6) && nearDepth > .2f);
+}
+
+// A divided avenue (city, 2026-12-03): two one-way roadways 17 m apart, not
+// quite parallel (1.1 degrees, drawn opposite ways), a cross street ending on
+// each from outside, and a 16 m piece over the median joining them. Both ends
+// of the short piece are junctions (its stations were merged into one, the
+// other end capped); the parallel arms of the merged junction are ordered
+// right first (the wrong order cut a roadway's outer curb from its start); the
+// median's corners fit its width (they crossed).
+void TestDividedAvenue()
+{
+    const float tilt = std::tan(glm::radians(1.1f)) * 100.f;
+    const auto build = [&](bool connector)
+    {
+        std::vector<TrailData> trails;
+        trails.push_back(RoadTrail({{8.4f, 100.f}, {8.4f + tilt, -100.f}}, "P2.4 T3.67< T3.67< T3.67<"));   // east, drawn south
+        trails.push_back(RoadTrail({{-8.4f, -100.f}, {-8.4f, 100.f}}, "T3.67< T3.67< T3.67< P2.4"));       // west, drawn north
+        trails.push_back(RoadTrail({{-150.f, 0.f}, {-8.4f, 0.f}}, "P2.4 T4.3< P2.4"));
+        trails.push_back(RoadTrail({{150.f, 0.f}, {8.4f, 0.f}}, "P2.4 T4.3> P2.4"));
+        if (connector) trails.push_back(RoadTrail({{8.4f, 0.f}, {-8.4f, 0.f}}, "T3.2> T3.2> T3.2> T3.2>"));
+        return TerrainTrailNetwork::Build(trails, 3.f);
+    };
+    // Each roadway's outer curb runs the whole way south of the junction.
+    const auto outerCurbs = [tilt](const std::vector<RoadCurbLine>& lines)
+    {
+        int west = 0, east = 0;
+        for (const auto& line : lines)
+            for (const auto& p : line.points)
+                if (p.y < -20.f && p.y > -90.f)
+                {
+                    if (std::abs(p.x - (-8.4f - 6.7f)) < .5f) ++west;
+                    if (std::abs(p.x - (8.4f + 6.7f) - tilt * (-p.y / 100.f) * .5f) < 1.5f) ++east;
+                }
+        return std::pair<int, int>{west, east};
+    };
+    {
+        const auto network = build(false);
+        const auto [west, east] = outerCurbs(BuildRoadCurbLines(*network, 3.f));
+        Require(west > 10 && east > 10);
+    }
+    const auto network = build(true);
+    Require(network->Stations().size() >= 5);   // the connector keeps a station at each end
+    const auto lines = BuildRoadCurbLines(*network, 3.f);
+    const auto [west, east] = outerCurbs(lines);
+    Require(west > 10 && east > 10);
+    // Every curb closes: the median's noses meet (they crossed), the
+    // connector's ends join (one was capped), the free ends cap.
+    size_t open = 0;
+    for (const auto& line : lines) open += !line.closed;
+    if (open) std::printf("  divided avenue: %zu of %zu curb lines open\n", open, lines.size());
+    Require(open == 0);
 }
 
 // ROAD_CURB_DUMP=<folder>: the roads (centre lines, half-widths) and curb
@@ -819,16 +976,35 @@ void TimeCityRoads()
             trails.push_back(std::move(trail));
             continue;
         }
-        trails.push_back(RoadTrail(std::move(points), line.substr(0, bar)));
+        // "#nocurbs lanes|points": a road with Road.curbs off (highways, ramps).
+        const bool noCurbs = line.rfind("#nocurbs ", 0) == 0;
+        trails.push_back(RoadTrail(std::move(points), line.substr(noCurbs ? 9 : 0, bar - (noCurbs ? 9 : 0))));
+        if (noCurbs)
+        {
+            auto road = std::make_shared<TerrainRoadSurface>(*trails.back().road);
+            road->curbs = false;
+            trails.back().road = road;
+        }
     }
     const auto start = std::chrono::steady_clock::now();
     const auto network = TerrainTrailNetwork::Build(trails, radius);
     const auto built = std::chrono::steady_clock::now();
     const auto curbs = BuildRoadCurbLines(*network);
     const auto done = std::chrono::steady_clock::now();
+    {
+        // The parts alone (what the network build adds for its fills).
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto parts = BuildRoadCurbParts(*network, radius);
+        const auto t1 = std::chrono::steady_clock::now();
+        std::printf("City roads: curb parts %.0f ms (%zu corners, %zu caps, %zu edges)\n",
+            std::chrono::duration<double, std::milli>(t1 - t0).count(), parts.corners.size(), parts.caps.size(),
+            parts.edges.size());
+    }
     size_t points = 0, closed = 0, fills = 0;
     for (const auto& curb : curbs) { points += curb.points.size(); closed += curb.closed; }
-    for (const auto& segment : network->Segments()) fills += segment.fill;
+    size_t gores = 0;
+    for (const auto& segment : network->Segments()) { fills += segment.fill; gores += segment.gore; }
+    std::printf("City roads: %zu gores\n", gores);
     std::printf("City roads: %zu roads, %zu stations, %zu fill triangles, network %.0f ms; curbs %zu lines (%zu "
         "closed), %zu points, %.0f ms\n", trails.size(), network->Stations().size(), fills,
         std::chrono::duration<double, std::milli>(built - start).count(), curbs.size(), closed, points,
@@ -1197,6 +1373,8 @@ int main()
     TestCurbFade();
     TestPiecesContinue();
     TestJunctionFills();
+    TestGoresGradeAndParts();
+    TestDividedAvenue();
     TestCurbJunctionCases();
     TestSidewalks();
     TestRoadKit();

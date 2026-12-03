@@ -5589,6 +5589,50 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   20-140 m) and Cross street (both sides, the whole way); views "Parking street", "Parking aerial" (Vulkan
   captures checked). Test: RoadSystemTests `TestRoadKit` (edge line, ticks, the stretch's end, other side
   and travel lane clear, round trip).
+- [x] **City highways and ramps without curbs (2026-12-03):** `tools/city_streets.py --roads-only` run on the
+  dev PC (the caches are here: `.local/city/streets/lanes`, `ground.npz`); the join, sidewalks and road kits
+  ran after it. 2,995 roads (311 with `Road.curbs` off; 422 without sidewalks, 77 more than before). Curb
+  lines re-counted offline (`ROAD_CITY_ROADS` now reads `#nocurbs lanes|points` for those roads):
+  3,768 lines, 1,589 open before; 3,731 lines, 1,647 open after, 45k fewer curb points. 293 open lines end
+  at a highway or ramp (correct: barrier there); the other 1,354 are the divided-avenue and T faults (todo).
+- [x] **Junction geometry computed once (phase 4):** the network build keeps its curb parts
+  (`TerrainTrailNetwork::CurbParts`, `RoadCurbParts`: corner, cap and edge pieces and the fills) and
+  `BuildRoadCurbLines` only chains them when radius and arc step match. City: network 110 -> ~146 ms (it now
+  makes the edge pieces too), curbs 98 -> ~45 ms; ~208 -> ~190 ms in all. The corners were the cheap part;
+  chaining is most of what is left.
+- [x] **Roads at a grade (phase 4):** `Road::gradeLength` (inspector, 6 m, at most 8: the bins' margin): a
+  shallower road's bed sinks to a deeper road's carve depth over that distance from the deeper road's edge
+  (`TerrainTrailNetwork::CarveDepthAt`, used by `Carve` and by the curbs' depth per point, so a curb's face
+  follows the graded bed); 0 keeps the old step. Only between roads, only when their depths differ (the city's
+  are all 0.15 m, so it costs nothing there).
+- [x] **Gores painted (phase 4):** a junction fill whose corner is sharper than the road's `goreAngle`
+  (40 degrees) is a painted island: white border lines along both road edges and chevrons at 45 degrees to the
+  wedge's bisector, pointing into the junction (`Road`: gores, goreAngle, chevronSpacing 3 m, chevronWidth
+  0.45 m, goreLineWidth 0.2 m; worn like the road's paint). `Segment::gore`; the fill carries its road's record,
+  whose new 8th texel holds the chevron settings (lines and stalls moved one texel on). Object.hlsl
+  `TerrainGorePaint`, CPU twin `TerrainGorePaint`. City: 422 gores of 13,587 corner fills (Broadway's acute
+  corners, ramps). Road test: the Y branch's gore (DX12 capture, with and without the terrain virtual
+  texture). Test: `TestGoresGradeAndParts`.
+- [x] **T ends keep their distance (phase 5):** a T road's end on another road's centre line keeps its
+  metres from an end that stays (dragging the road's first point: from its last; its last: from its first;
+  an inner point: the nearer end) instead of its share of the length, so lengthening a road leaves its Ts
+  where they were (`RoadTool::Attachment::metres`, `fromStart`). Test: `TestEditorRoadTools`.
+- [x] **Cross-section preview (phase 5):** the Road inspector draws the lanes under the preset combo, each a
+  band in proportion to its width (travel, parking, bike, median, shoulder, sidewalk shades; arrow labels;
+  lane name, width and direction on hover), the painted lines over them (dashed, yellow) and the curbs; a
+  second strip for the end lanes when they differ (`IInspectorUi::BandStrip`, ImGui in `ImGuiEditorUi`).
+- [x] **Divided avenue curbs (2026-12-03):** avenues drawn as two one-way roadways with a median (Upper
+  Broadway, Park Avenue), the cross street crossing the median as a short piece. Three faults, each fixed:
+  the short piece's two end stations merged into one (painted zones overlapping), so its other end was no
+  junction: capped, with the avenue's curb running straight across it (both kept now, each clearing the
+  whole piece as the merged one did); the merged junction's two parallel arms each way came in either order
+  by a fraction of a degree, and the wrong one gave a roadway's outer side a stop with no partner, cutting its
+  curb from the road's start to there (miles of avenue without outer curbs; now the right one first, within
+  5 degrees); the median's corners (3 m) were wider than the median and crossed (a corner's radius now keeps
+  its tangent point within half the way to the road's next junction: the two meet in a round nose). City:
+  open curb lines 1,647 -> 876 (221 end at a highway), closed 2,084 -> 2,602. Test: `TestDividedAvenue`.
+- [x] **No bake (phase 5; user, 2026-12-03: "drop the bake"):** the carve, paint and curbs stay derived from
+  the Roads at load (the whole city's network and curbs ~190 ms); a baked copy would only go stale on edits.
 
 ### Foliage and LOD (2026-12-03)
 

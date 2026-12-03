@@ -51,9 +51,24 @@ struct RoadJunctionFill
     glm::vec2 centre{0.f};
     float radius = 0.f;
     uint32_t trail = 0;
+    float angle = 0.f;   // radians between the corner's two road edges (a Y's gore is acute)
 };
 std::vector<RoadJunctionFill> BuildRoadJunctionFills(const TerrainTrailNetwork& network, float cornerRadius = 3.f,
     float arcStep = .5f);
+
+// The junction geometry both of the above come from, computed once: the
+// network build keeps it (TerrainTrailNetwork::CurbParts, for its junction
+// radius and the default arc step), and BuildRoadCurbLines only chains its
+// pieces when the radius and step match.
+struct RoadCurbParts
+{
+    float cornerRadius = 0.f, arcStep = 0.f;
+    std::vector<RoadCurbLine> corners, caps, edges;   // unchained pieces (closed false)
+    std::vector<RoadJunctionFill> fills;
+};
+RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float cornerRadius = 3.f, float arcStep = .5f);
+// The parts' pieces chained into curb lines (caps included with capEnds).
+std::vector<RoadCurbLine> ChainRoadCurbLines(const RoadCurbParts& parts, bool capEnds = true);
 
 // Draws curbs along a TerrainManager's roads: the curb lines swept with a
 // curb profile (face from below the roadbed to just above the sidewalk, a

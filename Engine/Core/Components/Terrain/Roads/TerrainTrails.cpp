@@ -172,6 +172,25 @@ float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float acros
     return 0.f;
 }
 
+float TerrainGorePaint(const TerrainRoadSurface& road, glm::vec2 meet, glm::vec2 a, glm::vec2 b, glm::vec2 p)
+{
+    const glm::vec2 toA = a - meet, toB = b - meet;
+    const float lengthA = glm::length(toA), lengthB = glm::length(toB);
+    if (lengthA < 1.e-4f || lengthB < 1.e-4f) return 0.f;
+    // Border lines inside both road edges (meet to a, meet to b).
+    const float line = std::max(road.goreLineWidth, 0.f);
+    if (SegmentDistance(p, meet, a) <= line || SegmentDistance(p, meet, b) <= line) return 1.f;
+    // Chevrons: stripes at 45 degrees to the wedge's bisector, their points
+    // toward the meeting point (into the junction).
+    const glm::vec2 bisector = glm::normalize(toA / lengthA + toB / lengthB);
+    const glm::vec2 v = p - meet;
+    const float x = glm::dot(v, bisector), y = bisector.x * v.y - bisector.y * v.x;
+    const float period = std::max(road.chevronSpacing, .5f);
+    const float q = x - std::abs(y);
+    const float phase = q - std::floor(q / period) * period;
+    return phase <= std::clamp(road.chevronWidth, 0.f, period) ? 1.f : 0.f;
+}
+
 std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vector<TerrainTrail> trails,
     float junctionRadius)
 {
@@ -206,7 +225,9 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                 road->stopWidth, road->wear, road->forward0.x, road->forward0.y, road->forward1.x,
                 road->forward1.y, road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
                 road->crosswalks ? 1.f : 0.f, road->stopLines ? 1.f : 0.f, road->curbs ? 1.f : 0.f,
-                road->parking0.x, road->parking0.y, road->parking1.x, road->parking1.y, road->stallLineWidth};
+                road->parking0.x, road->parking0.y, road->parking1.x, road->parking1.y, road->stallLineWidth,
+                road->gradeLength, road->gores ? 1.f : 0.f, road->goreAngle, road->chevronSpacing,
+                road->chevronWidth, road->goreLineWidth};
             Mix(hash, fields, sizeof(fields));
             for (const auto& stalls : road->stalls)
             {
@@ -281,17 +302,33 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
         signature += hash;
     }
     network->m_signature = signature | 1ull;
+    // Roads of different carve depths grade into each other (CarveDepthAt).
+    {
+        float low = std::numeric_limits<float>::max(), high = 0.f;
+        for (const auto& trail : network->m_trails)
+            if (trail.road)
+            {
+                low = std::min(low, std::max(trail.depth, 0.f));
+                if (trail.road->gradeLength > 0.f) high = std::max(high, trail.depth);
+            }
+        network->m_gradedDepths = high > low;
+    }
     if (network->m_segments.empty()) return network;
     network->BuildBins();
     network->FindStations();
     // Junction fills: the roadbed inside each junction corner's curb arc.
+    // The curb geometry is computed once here and kept for RoadCurbs.
     if (network->m_junctionRadius > 0.f)
     {
-        const auto fills = BuildRoadJunctionFills(*network, network->m_junctionRadius);
+        auto parts = std::make_shared<RoadCurbParts>(BuildRoadCurbParts(*network, network->m_junctionRadius));
+        const auto& fills = parts->fills;
+        network->m_curbParts = std::move(parts);
         for (const auto& fill : fills)
         {
             Segment segment;
             segment.fill = true;
+            if (const auto* road = network->m_trails[fill.trail].road.get())
+                segment.gore = road->gores && fill.angle < road->goreAngle;
             segment.a = fill.triangle[0]; segment.b = fill.triangle[1]; segment.c = fill.triangle[2];
             segment.centre = fill.centre;
             segment.trail = fill.trail;
@@ -494,6 +531,7 @@ void TerrainTrailNetwork::FindStations()
         Station station;
         float low = 0.f, high = 0.f;
         bool atStart = false, atEnd = false;
+        bool whole = false;   // clears the whole road (a short road between two junctions)
     };
     const auto paintedReach = [&](uint32_t trail)
     {
@@ -506,9 +544,21 @@ void TerrainTrailNetwork::FindStations()
     {
         const float low = station.s - station.clear, high = station.s + station.clear;
         const bool atStart = station.s < JoinDistance, atEnd = station.s > m_lengths[station.trail] - JoinDistance;
-        if (!groups.empty() && groups.back().station.trail == station.trail &&
+        const bool overlaps = !groups.empty() && groups.back().station.trail == station.trail &&
             (station.s - groups.back().station.s < JoinDistance ||
-             low - paintedReach(station.trail) <= groups.back().high + paintedReach(station.trail)))
+             low - paintedReach(station.trail) <= groups.back().high + paintedReach(station.trail));
+        // A short road with a junction at each end (a cross street's piece
+        // over a divided avenue's median) keeps both: merged into one, its
+        // other end was no junction, and the curbs capped it there and ran
+        // the avenue's curb straight across it (city, 2026-12-03). Both
+        // clear the whole road, as the merged one did.
+        if (overlaps && groups.back().atStart && !groups.back().atEnd && atEnd && !atStart)
+        {
+            groups.back().whole = true;
+            groups.push_back({station, low, high, false, true, true});
+            continue;
+        }
+        if (overlaps)
         {
             Group& group = groups.back();
             group.low = std::min(group.low, low);
@@ -546,6 +596,7 @@ void TerrainTrailNetwork::FindStations()
         // (A short road with a junction at both ends merged into one: kept
         // at its first station's place, the widest clearance.)
         else station.clear = std::max(station.s - group.low, group.high - station.s);
+        if (group.whole) station.clear = std::max(station.clear, length);
         merged.push_back(station);
     }
     m_stations = std::move(merged);
@@ -640,6 +691,13 @@ TerrainTrailNetwork::Sample TerrainTrailNetwork::Evaluate(float x, float z) cons
     }
     if (bed > 0.f) result.sidewalk = 0.f;
     if (result.sidewalk <= 0.f) result.sidewalkLayer = -1;
+    if (bestSegment >= 0 && m_segments[bestSegment].gore)
+        if (const auto* road = m_trails[result.trail].road.get())
+        {
+            const auto& segment = m_segments[bestSegment];
+            result.paint = TerrainGorePaint(*road, segment.a, segment.b, segment.c, p) * result.share;
+            result.paintColour = 0;
+        }
     if (bestSegment >= 0 && !m_segments[bestSegment].fill)
         if (const auto* road = m_trails[result.trail].road.get())
         {
@@ -670,6 +728,33 @@ bool TerrainTrailNetwork::CarvesArea(glm::vec2 low, glm::vec2 high) const
     return false;
 }
 
+float TerrainTrailNetwork::CarveDepthAt(uint32_t trail, glm::vec2 p) const
+{
+    if (trail >= m_trails.size()) return 0.f;
+    const auto& own = m_trails[trail];
+    const float ownDepth = std::max(own.depth, 0.f);
+    float depth = ownDepth;
+    if (!m_gradedDepths || !own.road || m_segments.empty()) return depth;
+    const int bx = static_cast<int>(std::floor((p.x - m_origin.x) / m_binSize));
+    const int bz = static_cast<int>(std::floor((p.y - m_origin.y) / m_binSize));
+    if (bx < 0 || bz < 0 || bx >= m_binsX || bz >= m_binsZ) return depth;
+    const size_t bin = static_cast<size_t>(bz) * m_binsX + bx;
+    for (uint32_t entry = m_binStart[bin]; entry < m_binStart[bin + 1]; ++entry)
+    {
+        const auto& segment = m_segments[m_binList[entry]];
+        if (segment.fill || segment.trail == trail) continue;
+        const auto& other = m_trails[segment.trail];
+        if (!other.road || other.depth <= ownDepth) continue;
+        // The bins list segments within their soft edge plus BinMargin.
+        const float grade = std::clamp(other.road->gradeLength, 0.f, BinMargin);
+        const float metres = SegmentDistance(p, segment.a, segment.b);
+        const float ramp = grade > 0.f ? 1.f - SmoothStep(segment.core, segment.core + grade, metres)
+                                       : (metres <= segment.core ? 1.f : 0.f);
+        depth = std::max(depth, ownDepth + (other.depth - ownDepth) * ramp);
+    }
+    return depth;
+}
+
 bool TerrainTrailNetwork::Carve(float originX, float originZ, int countX, int countY, float cellWidth,
     float cellDepth, const std::vector<float>& weights, size_t layerCount, std::vector<float>& heights) const
 {
@@ -685,7 +770,9 @@ bool TerrainTrailNetwork::Carve(float originX, float originZ, int countX, int co
             const Sample sample = Evaluate(originX + col * cellWidth, originZ + row * cellDepth);
             if (sample.trail < 0) continue;
             const auto& trail = m_trails[static_cast<size_t>(sample.trail)];
-            if (trail.depth == 0.f) continue;
+            const float depth = CarveDepthAt(static_cast<uint32_t>(sample.trail),
+                {originX + col * cellWidth, originZ + row * cellDepth});
+            if (depth == 0.f) continue;
             // Only over the layers the track may cross (as it is shaded).
             float crossable = 1.f;
             if (painted)
@@ -699,7 +786,7 @@ bool TerrainTrailNetwork::Carve(float originX, float originZ, int countX, int co
                 }
                 crossable = total > 1.e-5f ? allowed / total : 0.f;
             }
-            const float sink = trail.depth * sample.track * crossable;
+            const float sink = depth * sample.track * crossable;
             if (sink == 0.f) continue;
             heights[i] -= sink;
             changed = true;
@@ -764,7 +851,8 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
         if (segment.fill)
         {
             out[4] = -1.f;
-            out[11] = segment.c.x; out[12] = segment.c.y; out[13] = 0.f;
+            out[11] = segment.c.x; out[12] = segment.c.y;
+            out[13] = segment.gore ? static_cast<float>(recordTexel[segment.trail]) : 0.f;
             out[14] = segment.centre.x; out[15] = segment.centre.y;
         }
     }
@@ -781,7 +869,8 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
             road->forward0.x, road->forward0.y, road->forward1.x, road->forward1.y,
             road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
             road->dash, road->gap, static_cast<float>(road->stalls.size()), road->stallLineWidth,
-            road->parking0.x, road->parking0.y, road->parking1.x, road->parking1.y};
+            road->parking0.x, road->parking0.y, road->parking1.x, road->parking1.y,
+            road->chevronSpacing, road->chevronWidth, road->goreLineWidth, 0.f};
         std::memcpy(out, record, sizeof(record));
         out += RoadRecordTexels * 4;
         for (const auto& line : road->lines)
