@@ -18,23 +18,28 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
    streets); Hudson Yards' rail yard pit.
-3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below; assembled buildings
-   stream with the cells since 2026-12-03), the other kits (6), landmarks (11); towers over 60 m assembled too
-   (today boxes in the always-loaded skyline layer: they need a far form that reaches the whole island, the
-   distance rings' merged shells).
+3. **Buildings:** the piece plan is done (outlines, hollow shells, interiors, floor kits, streaming, the
+   building tool's bays, outline and interior modes: 2026-12-03, todo_history.md); next the other kits (6),
+   landmarks (11), and towers over 60 m assembled too (today boxes in the always-loaded skyline layer: they
+   need a far form that reaches the whole island, the distance rings' merged shells). Follow-ups below.
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
 
-### Buildings: pieces, outlines and hollow shells (plan, 2026-12-02)
+### Buildings: follow-ups (pieces, outlines and hollow shells done 2026-12-03)
 
-Steps 1-6 done (todo_history.md); the plan (pieces, assembly rules, interior options) is in buildings_notes.md.
+Steps 1-6 of the plan are done (todo_history.md); the plan and how it works are in buildings_notes.md.
 
 - [ ] Check the interior tool by hand in the editor (pick, drag, turn, replace, room type, place, Delete;
   undo, save and reload; a streamed city building's edits written to its cell's .buildings file).
 - [ ] Check the building tool's outline mode by hand (drag, add and remove points, edge kinds, floors, add
   and remove a tier, redraw; a rectangle made an outline; undo, save and reload).
 - [ ] Outline mode, rest: courts not editable; no "make this edge the front"; no snapping to neighbours.
+- [ ] The Python prefab path still lays rectangles the old way (`building_kit.assemble` / `assemble_tower`,
+  used by `tools/city_kit_test.py`: party walls as bays, one roof slab): retire it with the prefab buildings
+  or lay them as outlines like the engine (one path since 2026-12-03).
+- [ ] Kit authoring (stage 9 rest): a kit browser (pieces by role, thumbnails); snapping hand-placed pieces to
+  a building's bay grid. "Extract building to prefab" (stage 8) for enterable hero buildings.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 
