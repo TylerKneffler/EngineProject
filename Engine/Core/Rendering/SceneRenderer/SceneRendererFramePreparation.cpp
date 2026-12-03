@@ -76,6 +76,7 @@ void SceneRendererFramePreparation::PrepareItemMaterial(SceneRenderer& renderer,
           item.material->MarkShaderPrewarmed(ShaderPrewarmEpoch(renderer), item.terrainSurface); }
     item.castsShadows = item.material->castsShadows;
     item.blended = item.material->GetAlphaMode() == Engine::Components::MaterialAlphaMode::Blend;
+    item.blendedCaster = item.blended && item.castsShadows && !item.belongsToPreview;
 }
 
 void SceneRendererFramePreparation::PrepareFrameItems(
@@ -561,11 +562,12 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 Engine::Components::Material* const baseMaterial = draw.material;
                 const bool baseCastsShadows = draw.castsShadows;
                 const bool baseBlended = draw.blended;
+                const bool baseBlendedCaster = draw.blendedCaster;
                 for (int lod=0;lod<=maximumLod;++lod)
                 {
                     draw.material = baseMaterial ? baseMaterial->GetLodMaterial(lod) : nullptr;
                     if (draw.material != baseMaterial) PrepareItemMaterial(renderer, draw);
-                    else { draw.castsShadows = baseCastsShadows; draw.blended = baseBlended; }
+                    else { draw.castsShadows = baseCastsShadows; draw.blended = baseBlended; draw.blendedCaster = baseBlendedCaster; }
                     draw.mesh=source->GetRuntimeLodMesh(lod);
                     draw.mesh->useLightProbes=source->useLightProbes;
                     draw.mesh->usesGrassShadowBudget=source->usesGrassShadowBudget;

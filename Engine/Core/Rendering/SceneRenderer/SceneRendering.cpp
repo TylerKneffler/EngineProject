@@ -1987,7 +1987,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Non-casters and casters out of their own range fail the
             // castsShadow test below anyway (budgets only shorten ranges);
             // reject them before any per-draw preparation.
-            if (shadowOnly && (!renderItem->castsShadows || sortedItem.blended))
+            if (shadowOnly && (!renderItem->castsShadows || (sortedItem.blended && !renderItem->blendedCaster)))
                 continue;
             if (shadowOnly && renderItem->shadowCasterFade.x > 0.f && mesh->HasBounds())
             {
@@ -2195,7 +2195,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             mat->edgeWidth > 0.f && mat->edgeColor.a > 0.f &&
             !preparedDraw.terrain && !isPreview;
         preparedDraw.castsShadow = shadowSelection.valid && mesh && !sprite &&
-            !sortedItem.blended && !belongsToPreview &&
+            (!sortedItem.blended || renderItem->blendedCaster) && !belongsToPreview &&
             (!mat || mat->castsShadows);
         glm::vec2 casterFade=renderItem->shadowCasterFade * quality.shadows;
         if(mesh && mesh->usesGrassShadowBudget)

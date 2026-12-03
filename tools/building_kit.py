@@ -908,10 +908,13 @@ def write_kits():
             if k == 0:
                 glass_materials[name] = wa.engine_path(path)
         # Clear glass for buildings with an interior (the real floors show through).
+        # It casts a full shadow (the shadow pass draws it solid): without it the
+        # sun crossed the empty interiors through windows on both sides and lit
+        # dots and dashed rows inside the buildings' shadows (city, 2026-12-02).
         path = MATERIAL.parent / f"glass_{name}_clear.material"
         wa.write_material(path, baseColor=list(tint), baseColorAlpha=0.22, metallic=metallic * 0.5, roughness=0.04,
                           useVertexColors=False, doubleSided=True, reflectionStrength=0.6, alphaMode="Blend",
-                          castsShadows=False)
+                          castsShadows=True)
         clear_materials[name] = wa.engine_path(path)
     # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):
     # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.

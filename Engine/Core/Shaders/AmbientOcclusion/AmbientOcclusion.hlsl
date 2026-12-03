@@ -132,6 +132,13 @@ float ComputeOcclusion(float2 pixel, float depth)
     const float screenRadius = min(radius * pixelsPerMetre, 256.0);
     if (screenRadius < 2.0)
         return 1.0;
+    // Horizons are measured from just off the surface (1.5 pixel footprints
+    // along its normal). From the surface itself, samples on its own plane
+    // came back a hair above the reconstructed tangent (depth precision,
+    // normals from neighbours two pixels away) and occluded it: walls seen
+    // edge-on were banded along their depth contours, the bands crawling
+    // with the per-frame jitter as the camera moved (city piers, 2026-12-02).
+    const float3 origin = position + normal * (1.5 / pixelsPerMetre);
 
     const float noise = InterleavedGradientNoise(pixel + params.z * 5.588238);
     const float jitter = InterleavedGradientNoise(pixel.yx * 1.37 + params.z * 3.1);
@@ -166,7 +173,7 @@ float ComputeOcclusion(float2 pixel, float depth)
                 const float sampleDepth = inside ? DepthAt(int2(samplePixel)) : 0.0;
                 // Off screen and sky samples leave the horizon open.
                 const float3 delta = ViewPosition(floor(samplePixel) + 0.5,
-                    max(sampleDepth, 1e-6)) - position;
+                    max(sampleDepth, 1e-6)) - origin;
                 const float lengthSquared = dot(delta, delta);
                 const float cosine = dot(delta, view) * rsqrt(max(lengthSquared, 1e-8));
                 const float falloff = sampleDepth > 0.0
