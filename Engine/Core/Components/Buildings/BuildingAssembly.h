@@ -59,6 +59,20 @@ public:
     // Modular: the floor kits of the ground floor and of the floors above (floorkit.json
     // paths; "": the facade kit's for its land use).
     std::string groundFloorKit, floorKit;
+    // The Modular interior edited by hand (the building tool's interior mode, I): rooms' types,
+    // laid pieces removed, replaced, moved or turned, and props added (BuildingAssemblySpec).
+    std::vector<BuildingAssemblySpec::RoomType> roomTypes;
+    std::vector<BuildingAssemblySpec::PieceEdit> pieceEdits;
+    std::vector<BuildingAssemblySpec::AddedProp> addedProps;
+    bool HasInteriorEdits() const { return !roomTypes.empty() || !pieceEdits.empty() || !addedProps.empty(); }
+    // A room's type by hand ("": the kit's draw again; "-": empty). Its pieces' edits go: the
+    // room is laid anew.
+    void SetRoomType(int floor, int room, const std::string& type);
+    // The edit of a laid piece (made when missing), and dropping it.
+    BuildingAssemblySpec::PieceEdit& EditPiece(int floor, int room, int piece);
+    bool ClearPieceEdit(int floor, int room, int piece);
+    // Rebuilds after the interior lists changed in place.
+    void InteriorChanged() { Rebuild(); }
     // In a running scene the interior is built only while someone could look in: within
     // `interiorDistance` (m) of the camera and in its view (or within InteriorNearDistance, so
     // turning round finds it there). Zoom never moves that distance (fair visibility: what
