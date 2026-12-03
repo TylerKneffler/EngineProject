@@ -784,7 +784,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W5.8 P2.40 T4.50&lt; T4.50&lt; T4.50&lt; P2.40 W6.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W5.8 P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40 W6.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -830,7 +830,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.4 P2.40 T6.75&gt; T6.75&gt; P2.40 W5.9" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.4 P2.40 T3.38&gt; T3.38&gt; T3.38&gt; T3.38&gt; P2.40 W5.9" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
@@ -894,7 +894,7 @@
               </transform>
               <components>
                 <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.7 P2.40 T5.90&lt; P2.40 W4.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.7 P2.40 T2.95&lt; T2.95&lt; P2.40 W4.0" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
                 <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
                   <RoadKit.rows>
                     <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />

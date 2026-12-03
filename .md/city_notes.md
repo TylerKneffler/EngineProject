@@ -177,6 +177,31 @@ cost in the trail network (bin grid); a road-paint layer uses one of the 6 paint
 Superseded by the road system proposal below (2026-11-30): markings and curbs are not placed objects.
 
 
+## Scale check (2026-12-03)
+
+Measured against NYC practice: kit floors (tenement 3.0 m, brownstone 3.2, loft 4.2, towers 3.2-4.1 with
+5 ft / 1.524 m mullions), street furniture (cobra-head lights 9 m with a 2.2-2.8 m arm, signal heads 0.36 x
+0.95 m at 4.9 m clearance, stop sign 0.76 m at 2.15 m, name blades 1.2 m at 3 m, hydrant 0.78 m, litter
+basket 0.6 x 0.85 m) and lane lines (12 cm) are about real. Fixed:
+
+- **Travel lanes:** `city_streets.lanes_spec` shared the curb-to-curb width among the survey's travel lanes, so
+  39 % of the city's lanes were over 4.5 m and 989 about 6 m (one lane in a 12 m one-way street).
+  `fit_lanes` now gives lanes over 3.6 m parking on a side without it and/or more lanes, the layout with the
+  fewest additions whose lanes are 2.9-3.6 m (nearest 3.3); none fits: as it was (the 30 ft side street's
+  2.4 m parking each side and one 4.3 m lane is the city's own standard, so those stay). The exported scenes
+  were refitted in place (`tools/city_lane_widths.py`: 1,247 city roads, 3 in the road test's excerpt; the
+  roadbed, curbs and sidewalks unchanged).
+- **Tower facades:** curtain-wall pieces were 4 bays (6.1 m) wide and an edge took whole blocks, so 21 % of
+  tower edges squeezed a block below 0.8 (to 0.16 on 1 m jogs) and 6 % stretched it past 1.25; pieces are
+  one bay wide now (`blockBays` 1): 2.7 % and 2.1 % (edges of about 1 m and 2 m, where neither one bay nor
+  two fits).
+- **Props on textured kits:** the shared props (scaffolding, lamps, awnings, signs, roof props) were written
+  without the texture mask, so the kit's facade texture covered them (a scaffold's debris net was green
+  brick); masked now (only kit surfaces such as a bulkhead's brick take it).
+
+Not a fault: kit materials are world-space triplanar, so stretched modules (plain walls, party walls) keep
+their texture's scale.
+
 ## Road system proposal (2026-11-30)
 
 Proposal as written 2026-11-30:
