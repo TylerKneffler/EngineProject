@@ -165,8 +165,8 @@ Environment overrides (A/B runs only):
 - **`level_lineup.py`:** every species at LOD0 / LOD1 / impostor from identical cameras (LOD test scene).
 - **`lodtest.py`, `track_trees.py`:** follow single trees through their switches, with per-frame state.
 - **`cost_matrix.py`:** the same flight with each change undone, giving the milliseconds each costs.
-- **LOD test scene:** `tools/build_lod_test_scene.py` + `.local/tests/LodTestBake.cpp`. Lanes, stands
-  and a line-up of all 20 species on the demo terrain.
+- **LOD test scene:** `tools/build_lod_test_scene.py` + `.local/tests/LodTestBake.cpp` (both removed
+  2026-12-03; in git history). Lanes, stands and a line-up of all 20 species on the demo terrain.
 
 ## 6. Known open problems
 
