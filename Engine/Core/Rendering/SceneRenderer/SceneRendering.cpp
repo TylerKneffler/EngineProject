@@ -2338,6 +2338,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 uint32_t flags = 32u;
                 if (!mat->useVertexColors) flags |= 4096u;
+                // Keep impostor views turned the same way as the camera pass.
+                if (mat->impostorBillboard) flags |= 1024u;
                 preparedDraw.textures[0] = mat->baseColorTexture
                     ? mat->baseColorTexture->GetGraphicsTexture() : nullptr;
                 if (preparedDraw.textures[0]) flags |= 1u;

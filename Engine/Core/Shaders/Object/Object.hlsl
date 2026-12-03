@@ -551,6 +551,13 @@ void BoxFacadeMapping(float4 grid, float3 position, float3 normal, InstanceTrans
     facadeUv = float2(u, -v);
 }
 
+// Octahedral tree impostors (Material::impostorBillboard): flag 1024 with the
+// mask flag 32. 1024 alone is vertexAlphaMasksTextures (opaque materials).
+bool IsImpostorFlags(uint flags)
+{
+    return (flags & 1056u) == 1056u;
+}
+
 void VSMain(
     float3 pos : POSITION,
     float3 normal : NORMAL,
@@ -599,6 +606,10 @@ void VSMain(
     float3 grassRoot = float3(0, 0, 0);
     float3 grassUp = float3(0, 1, 0);
     float3 grassScaleRow = float3(1, 0, 0);
+    // Octahedral impostors (below): the crown centre (uvChannels2.xyz) and the
+    // placement's own X axis, through the instance transform.
+    float3 octahedralCenter = uvChannels2.xyz;
+    float3 instanceAxisX = float3(1, 0, 0);
     bool facadeMapped = false;
     float2 facadeUv = 0.0;
     float3 facadeTint = 1.0;
@@ -615,6 +626,10 @@ void VSMain(
         grassRoot = float3(instance.row0.w, instance.row1.w, instance.row2.w);
         grassUp = float3(instance.row0.y, instance.row1.y, instance.row2.y);
         grassScaleRow = instance.row0.xyz;
+        instanceAxisX = float3(instance.row0.x, instance.row1.x, instance.row2.x);
+        octahedralCenter = float3(dot(instance.row0, float4(octahedralCenter, 1.0)),
+            dot(instance.row1, float4(octahedralCenter, 1.0)),
+            dot(instance.row2, float4(octahedralCenter, 1.0)));
         [branch] if (((uint)objectData.materialParams.w & 8388608u) != 0u)
         {
             facadeMapped = true;
@@ -812,6 +827,94 @@ void VSMain(
     float3 worldTangent = mul((float3x3)objectData.world, localTangent);
     float3 worldUp = mul((float3x3)objectData.world, grassUp);
     float upLength = max(length(worldUp), 0.0001);
+    // Hemi-octahedral impostor (tools/bake_octahedral_impostors.py): N x N
+    // views of the tree over the upper hemisphere, view (i, j) from the
+    // direction that decodes from (i, j) / (N - 1). The mesh is three quads;
+    // each takes one of the three views around the direction to the camera (or
+    // the light, for shadows), lies in that view's image plane through the
+    // crown centre, and draws the screen pixels of its weight's dither
+    // interval, so the three views blend without overlapping. The view's
+    // camera basis becomes the quad's tangent frame, so the baked normals
+    // light as the tree's own. Drawn only far out (TerrainManager::
+    // farImpostorDistance), where the change of view as the camera moves is
+    // under a pixel or two.
+    float billboardFade = 1.0;
+    float billboardStart = 0.0;
+    [branch] if (IsImpostorFlags((uint)objectData.materialParams.w) && fullUv3.x > 0.5)
+    {
+        const float3 axis = worldUp / upLength;
+        const bool shadowView = objectData.shadowCasterFade.z > 0.5;
+        const float gridSize = fullUv3.x;
+        const uint quad = (uint)(fullUv3.y + 0.5);
+        const float3 center = mul(objectData.world, float4(octahedralCenter, 1.0)).xyz;
+        const float3 worldAxisX = mul((float3x3)objectData.world, instanceAxisX);
+        const float radius = uvChannels2.w * length(worldAxisX);
+        const float3 objectX = normalize(worldAxisX);
+        const float3 objectZ = normalize(cross(objectX, axis));
+        // Shadow views: the light axis (light-space depth is
+        // dot(viewProjection[2], p)); either sign is the same line, take the
+        // upper one.
+        float3 toView = shadowView
+            ? -objectData.viewProjection[2].xyz
+            : objectData.viewPositionAlphaCutoff.xyz - center;
+        if (shadowView && dot(toView, axis) < 0.0)
+            toView = -toView;
+        float3 local = float3(dot(toView, objectX), max(dot(toView, axis), 0.0),
+            dot(toView, objectZ));
+        local /= max(abs(local.x) + abs(local.y) + abs(local.z), 1.0e-6);
+        const float2 encoded = float2(local.x + local.z, local.x - local.z) * 0.5 + 0.5;
+        const float2 grid = saturate(encoded) * (gridSize - 1.0);
+        const float2 base = clamp(floor(grid), 0.0, gridSize - 2.0);
+        const float2 f = saturate(grid - base);
+        float2 cells[3];
+        float weights[3];
+        if (f.x + f.y < 1.0)
+        {
+            cells[0] = base; cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
+            weights[0] = 1.0 - f.x - f.y; weights[1] = f.x; weights[2] = f.y;
+        }
+        else
+        {
+            cells[0] = base + float2(1, 1); cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
+            weights[0] = f.x + f.y - 1.0; weights[1] = 1.0 - f.y; weights[2] = 1.0 - f.x;
+        }
+        // Sharpened (weights^4, renormalized): the nearest view draws the
+        // whole tree most of the time and the dither only runs near the
+        // boundaries between views. Views under 5 % are dropped, and past
+        // 600 m only the nearest view draws: a zero-weight quad collapses to
+        // the centre and is not rasterized.
+        [unroll] for (uint k = 0u; k < 3u; ++k)
+            weights[k] = pow(saturate(weights[k]), 4.0);
+        const bool singleView = length(objectData.viewPositionAlphaCutoff.xyz - center) > 600.0;
+        const uint nearest = weights[0] >= weights[1] && weights[0] >= weights[2] ? 0u
+            : (weights[1] >= weights[2] ? 1u : 2u);
+        [unroll] for (uint d = 0u; d < 3u; ++d)
+            weights[d] = singleView ? (d == nearest ? 1.0 : 0.0) : (weights[d] < 0.05 ? 0.0 : weights[d]);
+        const float weightSum = max(weights[0] + weights[1] + weights[2], 1.0e-6);
+        [unroll] for (uint m = 0u; m < 3u; ++m)
+            weights[m] /= weightSum;
+        const float2 cell = quad == 0u ? cells[0] : (quad == 1u ? cells[1] : cells[2]);
+        const float weight = quad == 0u ? weights[0] : (quad == 1u ? weights[1] : weights[2]);
+        const float start = quad == 0u ? 0.0 : (quad == 1u ? weights[0] : weights[0] + weights[1]);
+        // The view's direction and camera basis (as the baker's).
+        const float2 centered = cell / (gridSize - 1.0) - 0.5;
+        const float px = centered.x + centered.y, pz = centered.x - centered.y;
+        const float3 viewLocal = normalize(float3(px, max(1.0 - abs(px) - abs(pz), 0.0), pz));
+        const float3 forward = normalize(objectX * viewLocal.x + axis * viewLocal.y +
+            objectZ * viewLocal.z);
+        const float3 referenceUp = viewLocal.y > 0.999 ? -objectZ : axis;
+        const float3 right = normalize(cross(referenceUp, forward));
+        const float3 up = cross(forward, right);
+        const float2 corner = localUv.xy; // 0..1, v down
+        worldPosition.xyz = weight > 0.0 ? center + (right * (corner.x * 2.0 - 1.0) +
+            up * (1.0 - corner.y * 2.0)) * radius : center;
+        localUv.xy = (cell + corner) / gridSize;
+        worldNormal = forward;
+        worldTangent = right;
+        // Interval mode for ApplyGeometryFade: w = 3 + end, z = start.
+        billboardFade = 3.0 + start + weight;
+        billboardStart = start;
+    }
 #ifdef GRASS_CAPSULE_INTERACTION
     float3 restWorldPosition = worldPosition.xyz;
     float3 restWorldNormal = worldNormal;
@@ -926,9 +1029,16 @@ void VSMain(
         oUvChannels0.xy = facadeUv;
         oColor.rgb *= facadeTint;
     }
+    // Impostor views carry their dither interval in the spare z, w of UV
+    // set 4 (their materials never sample that set).
+    if (IsImpostorFlags((uint)objectData.materialParams.w))
+    {
+        oUvChannels4.z = billboardStart;
+        oUvChannels4.w = billboardFade;
+    }
     // Shrubs and bushes: their range-edge opacity (see placementDissolve).
     // Ground-cover materials never sample UV set 4.
-    if (placementDissolve)
+    else if (placementDissolve)
         oUvChannels4.w = placementOpacity;
 #ifdef GRASS_SURFACE_SHADING
     if ((draw.drawFlags & 0x20000000u) != 0u)
@@ -1445,7 +1555,17 @@ float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias
     [branch] if ((uint)data.materialParams.w & 32u)
     {
         float4 color = baseColorMap.SampleBias(materialSampler, sourceUv, alphaBias);
-        clip(color.a * alphaMultiplier - data.viewPositionAlphaCutoff.w);
+        // Octahedral impostors (atlases cooked with --alpha-fill, alpha the
+        // covered share): the leaves' hashed threshold, so a crown covers
+        // what its mesh does at any distance and its gaps stay gaps.
+        const bool impostor = IsImpostorFlags((uint)data.materialParams.w);
+        const float threshold = impostor
+            ? max(AlphaCoverageThreshold(sourceUv, ddx(sourceUv), ddy(sourceUv)), 0.02)
+            : data.viewPositionAlphaCutoff.w;
+        clip(color.a * alphaMultiplier - threshold);
+        // A surviving impostor pixel is wholly covered: its alpha was the
+        // covered share, which shading must not read as thin leaf.
+        if (impostor) color.a = 1.0;
         // Only surviving pixels fetch a separate color mip when needed.
         [branch] if (textureBias != alphaBias)
             color.rgb = baseColorMap.SampleBias(materialSampler, sourceUv, textureBias).rgb;
@@ -2388,6 +2508,11 @@ float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
     [branch] if (light.params.z < 0.0 || light.params.w <= 0.0)
         return 1.0;
 
+    // An impostor's camera-facing views lie inside its own caster (the views
+    // turned toward the light). Test from a point beyond the crown toward the
+    // light, so hills and other trees still shade it but its own caster cannot.
+    if (IsImpostorFlags((uint)objectData.materialParams.w))
+        worldPosition += lightDirection * 14.0;
     float normalFacing = saturate(dot(surfaceNormal, lightDirection));
     // Normal offset in world units, grown with each cascade's extent: far
     // cascades have proportionally larger texels, and a fixed offset that
@@ -3170,8 +3295,14 @@ static float g_instanceLodDistance = -1.0;
 // Shrub and bush range-edge opacity (VSMain placementDissolve), read from
 // TEXCOORD7.w by the pixel entry points; 1 for everything else.
 static float g_placementOpacity = 1.0;
+// Impostor view dither interval (VSMain, billboardFade): w = 3 + end of the
+// view's interval, z its start; only read for impostor materials.
+static float g_billboardFade = 1.0;
+static float g_billboardStart = 0.0;
 void ReadPlacementOpacity(float4 uvChannels4)
 {
+    g_billboardFade = uvChannels4.w;
+    g_billboardStart = uvChannels4.z;
     g_placementOpacity = (draw.drawFlags & 0x20000000u) != 0u && (draw.placementReach & 1024u) != 0u
         ? saturate(uvChannels4.w) : 1.0;
 }
@@ -3301,6 +3432,14 @@ void ApplyGeometryFade(ObjectData data, float3 worldPosition, float2 screenPosit
     // opacity, rotating screen dither: TAA resolves it to a blend).
     [branch] if (g_placementOpacity < 1.0)
         clip(g_placementOpacity - ScreenDitherThreshold(screenPosition, data.skinParams.z) - 1.0e-4);
+    // Octahedral impostor views keep the pixels whose threshold falls in
+    // their interval [start, end) of the three views' weights.
+    [branch] if (IsImpostorFlags((uint)data.materialParams.w) && g_billboardFade >= 2.0)
+    {
+        const float threshold = ScreenDitherThreshold(screenPosition, data.skinParams.z);
+        clip(min(threshold - g_billboardStart + 1.0e-4,
+            (g_billboardFade - 3.0) - threshold - 1.0e-4));
+    }
     // Screen LOD candidates were selected with per-view hysteresis. Preserve
     // appearance/range fade, but do not apply the authored distance LOD again.
     // Shadow records retain their independent distance/fixed-proxy policy.
@@ -3430,7 +3569,12 @@ void ShadowCoverage(
         if (flags & 1u)
             alpha *= baseColorMap.SampleBias(materialSampler, baseUv, AlphaLodBias(objectData, worldPos)).a *
                 objectData.pmxTextureTint.a;
-        clip(alpha - objectData.viewPositionAlphaCutoff.w);
+        // Impostors: the same hashed threshold as their colour pass
+        // (SampleObjectBaseColor); this is also the foliage depth prepass,
+        // whose pixels the depth-equal colour pass then shades.
+        clip(alpha - (IsImpostorFlags(flags)
+            ? max(AlphaCoverageThreshold(baseUv, baseUvDx, baseUvDy), 0.02)
+            : objectData.viewPositionAlphaCutoff.w));
         ApplyMaskedAlphaTransmission(objectData, baseUv, baseUvDx, baseUvDy, edgeFade);
     }
 }
@@ -4017,7 +4161,7 @@ float4 ObjectSurfacePS(
         clip(-1.0);
     // Material::vertexAlphaMasksTextures (flag 1024): vertex alpha is how much
     // of the textures a surface shows (kit wall bodies 1, trims 0), not opacity.
-    const bool alphaMasksTextures = (flags & 1024u) != 0u;
+    const bool alphaMasksTextures = (flags & 1056u) == 1024u;   // not impostors (1024 + 32)
     const float textureMask = alphaMasksTextures ? saturate(vertexColor.a) : 1.0;
     float4 base = objectData.baseColor * ((flags & 4096u) ? float4(1, 1, 1, 1) :
         (alphaMasksTextures ? float4(vertexColor.rgb, 1.0) : vertexColor));

@@ -316,6 +316,10 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         // Vertex alpha as the texture mask (Material::vertexAlphaMasksTextures).
         if (mat->vertexAlphaMasksTextures && alphaMode == Engine::Components::MaterialAlphaMode::Opaque)
             textureFlags |= 1024u;
+        // Octahedral impostors (Material::impostorBillboard): 1024 with the
+        // mask flag 32 (Object.hlsl IsImpostorDraw).
+        if (mat->impostorBillboard && alphaMode == Engine::Components::MaterialAlphaMode::Mask)
+            textureFlags |= 1024u;
 
         data.baseColor = glm::vec4(mat->diffuseColor, mat->baseColorAlpha);
         data.pmxTextureTint = glm::vec4(mat->baseColorTextureTint,
