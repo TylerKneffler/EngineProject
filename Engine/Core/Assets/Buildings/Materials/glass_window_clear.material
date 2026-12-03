@@ -8,7 +8,7 @@
     "specularModel": "MetallicRoughness",
     "metallic": 0.0,
     "roughness": 0.04,
-    "castsShadows": false,
+    "castsShadows": true,
     "doubleSided": true,
     "normalScale": 1,
     "baseColorAlpha": 0.22,

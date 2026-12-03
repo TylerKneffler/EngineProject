@@ -873,6 +873,10 @@ private:
         bool hasMorphTargets = false;
         bool hasSurfaceOffsets = false;
         bool castsShadows = true;
+        // A blended material that casts shadows (Material::castsShadows on a
+        // Blend material: clear glass); other blended draws (fades, sprites,
+        // previews) never cast.
+        bool blendedCaster = false;
         bool terrainSurface = false;
         bool terrainCell = false;
         bool completeTerrainFootprint = false;
