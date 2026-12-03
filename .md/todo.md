@@ -12,9 +12,8 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 ### Base city: next, in order (2026-12-01)
 
-1. **Roads finished** ("Road system" below): the curb leftovers; junction surfaces (the ground inside curb
-   corners and in a Y's gore is not roadbed yet: phase 4 fills and grades it); markings on far tiles; city
-   highways without curbs; the rest of phases 4-5.
+1. **Roads finished** ("Road system" below): the city's curb faults where roadways overlap (downtown); markings on far
+   tiles; curb colliders walked.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
    streets); Hudson Yards' rail yard pit.
@@ -28,16 +27,17 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 
-Proposal in city_notes.md; done parts in todo_history.md.
-- [ ] Run `tools/city_streets.py --roads-only` where the city caches are (`.local/city/lanes`, `ground.npz`:
-  not on the dev PC) so the city scene's highways and ramps lose their curbs; then re-export the roads and
-  count the open curb lines again (1,469 before).
-- [ ] Phase 4 rest: gore areas as painted islands (chevrons) rather than plain asphalt; the network build
-  computes the corners twice (fills, then curbs: share them); roads crossing at a grade (carve depths of
-  neighbouring roads differ); colliders added but not yet walked.
-- [ ] Phase 5 rest: a bake (today the carve, paint and curbs are derived from the Roads at load, editable as
-  Roads); preset thumbnails or a cross-section preview in the inspector; a T end follows its road's length
-  share, so it slides when the road gets longer or shorter (keep its distance from the nearer end instead?).
+Proposal in city_notes.md; done parts in todo_history.md (2026-12-03: highways without curbs, gores, grade,
+corners computed once, T ends, cross-section preview).
+- [ ] City curb faults left (555 open curb lines that do not end at a highway, 2026-12-03; divided avenues
+  fixed): mostly downtown, where one-way roadways' centre lines lie closer than their widths so their beds
+  overlap (around x 1,600-1,900, z -7,000 -- -6,600), and short odd pieces there; a road bending 90 degrees
+  at a T (x 211, z 4,442). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP` (export: Roads as
+  `lanes|x z ...`, `#nocurbs ` before uncurbed ones).
+- [ ] Colliders on the curbs: added but not yet walked (Play in the road test, walk up and along a curb and
+  round a corner).
+- [ ] Check by hand in the editor: the Road inspector's cross-section strips (a preset, a custom spec, end
+  lanes); gore settings and grade length editing live; dragging a road's end with a T on it.
 
 ### Later: the setting (destruction and post-apocalyptic theming)
 

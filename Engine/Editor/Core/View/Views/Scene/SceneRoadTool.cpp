@@ -152,7 +152,12 @@ std::vector<Attachment> FindAttachments(Engine::Scene::Scene& scene, const Splin
             if (along >= 0.0 && length > 0.0)
             {
                 attachment.onCurve = true;
-                attachment.along = static_cast<float>(along / length);
+                // Anchored to the end that stays (dragging the first point:
+                // the last; the last: the first), else to the nearer end.
+                if (&dragged == points.front()) attachment.fromStart = false;
+                else if (&dragged == points.back()) attachment.fromStart = true;
+                else attachment.fromStart = along <= length - along;
+                attachment.metres = static_cast<float>(attachment.fromStart ? along : length - along);
                 attachments.push_back(attachment);
             }
         }
@@ -242,12 +247,33 @@ bool JoinRoads(Engine::Scene::Scene& scene, SplinePath& path, const EndJoin& joi
 void MoveAttachments(Engine::Scene::Scene& scene, const SplinePath& path,
     const std::vector<Attachment>& attachments, const glm::dvec3& position)
 {
+    // The curve as it is now, by length (as FindAttachments measured it).
+    std::vector<glm::vec3> curve;
+    std::vector<double> arc;
+    const auto pointAt = [&](const Attachment& attachment)
+    {
+        if (curve.empty())
+        {
+            curve = path.SampleCurve(std::min<size_t>(path.GetControlPointCount() * 16u, 4096u));
+            arc.assign(curve.size(), 0.0);
+            for (size_t i = 1; i < curve.size(); ++i)
+                arc[i] = arc[i - 1] + DistanceXZ(glm::dvec3(curve[i - 1]), glm::dvec3(curve[i]));
+        }
+        if (curve.size() < 2) return position;
+        const double length = arc.back();
+        const double s = std::clamp(attachment.fromStart ? double(attachment.metres)
+                                                          : length - double(attachment.metres), 0.0, length);
+        const size_t i = std::clamp<size_t>(
+            size_t(std::upper_bound(arc.begin(), arc.end(), s) - arc.begin()), 1, curve.size() - 1);
+        const double span = arc[i] - arc[i - 1];
+        const double t = span > 0.0 ? (s - arc[i - 1]) / span : 0.0;
+        return glm::mix(glm::dvec3(curve[i - 1]), glm::dvec3(curve[i]), t);
+    };
     for (const auto& attachment : attachments)
     {
         auto* point = scene.FindObjectById(attachment.point);
         if (!point) continue;
-        const glm::dvec3 target = attachment.onCurve
-            ? glm::dvec3(path.EvaluatePosition(attachment.along)) : position;
+        const glm::dvec3 target = attachment.onCurve ? pointAt(attachment) : position;
         if (glm::length(target - point->transform.GetWorldPositionD()) > 1e-5)
             SplinePath::SetPointWorldPosition(*point, target);
     }

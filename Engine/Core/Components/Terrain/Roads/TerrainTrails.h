@@ -9,6 +9,8 @@
 
 namespace Engine::Components
 {
+struct RoadCurbParts;
+
 // Road paint (.md/todo.md "Road system"): what a trail's surface carries when
 // it is a road (Road scripts, RoadProfile.h). Drawn in road space by the
 // terrain shader (Object.hlsl TerrainRoadPaint; CPU twin
@@ -44,6 +46,16 @@ struct TerrainRoadSurface
     float stopGap = 1.2f, stopWidth = .45f;
     float wear = 0.f;                      // 0..1: share of the paint worn away (noise)
     bool curbs = true;                     // RoadCurbs draws curbs along it
+    // Grade (road system phase 4): metres over which a shallower road's bed
+    // sinks to this road's carve depth where they meet (0: a step at the
+    // edge). At most TerrainTrailNetwork::BinMargin.
+    float gradeLength = 6.f;
+    // Gores: a junction corner sharper than goreAngle (radians; a Y's wedge
+    // between two diverging roads) is painted as an island: a border line
+    // along both road edges and chevrons pointing into the junction.
+    bool gores = true;
+    float goreAngle = .7f;
+    float chevronSpacing = 3.f, chevronWidth = .45f, goreLineWidth = .2f;
     // Parking lanes at the curbs (the profile's P lane at either edge): their
     // widths on the left and right, at the start (0) and end (1); 0: none.
     glm::vec2 parking0{0.f}, parking1{0.f};
@@ -136,6 +148,7 @@ public:
         // radius |b - centre|); shaded, carved and kept clear as the road
         // (`trail`) is, without markings. core is 0 and edge its soft edge.
         bool fill = false;
+        bool gore = false;            // a fill painted as a gore (TerrainRoadSurface::gores)
         glm::vec2 c{0.f}, centre{0.f};
     };
     // Where another road meets or crosses a road: s metres along it; the
@@ -169,6 +182,13 @@ public:
     static std::shared_ptr<const TerrainTrailNetwork> Build(std::vector<TerrainTrail> trails,
         float junctionRadius = 0.f);
     float JunctionRadius() const { return m_junctionRadius; }
+    // The junction geometry the build computed for its fills (null without
+    // a junction radius); RoadCurbs chains its curb pieces (RoadCurbs.h).
+    const RoadCurbParts* CurbParts() const { return m_curbParts.get(); }
+    // Metres a trail's bed sinks at p (manager space): its carve depth, or
+    // deeper within a deeper road's gradeLength of that road's bed (roads
+    // only). Carve and the curbs use it.
+    float CarveDepthAt(uint32_t trail, glm::vec2 p) const;
 
     bool Empty() const { return m_segments.empty(); }
     uint64_t Signature() const { return m_signature; }
@@ -230,10 +250,13 @@ public:
     // (arc start, road record texel, station texel, station texel; 0: none);
     // a junction fill has core -1, c.x in the far colour's w, (c.y, 0,
     // centre) in the last texel (no road record);
+    // a gore fill has its road's record texel in place of 0;
     // then each road's record (RoadRecordTexels, one texel per line, one
     // per stall stretch: from, to, side, length) and the stations (s, clear, sides, 0). Integers are stored as float values.
     static constexpr uint32_t SegmentTexels = 4;
-    static constexpr uint32_t RoadRecordTexels = 7;   // the 7th: parking widths (left0, right0, left1, right1)
+    // The 7th: parking widths (left0, right0, left1, right1); the 8th: gore
+    // chevron spacing, chevron width, border line width.
+    static constexpr uint32_t RoadRecordTexels = 8;
     struct GpuLayout
     {
         std::vector<float> texels; // RGBA per texel
@@ -259,6 +282,8 @@ private:
     std::vector<uint32_t> m_binList;
     uint64_t m_signature = 0;
     float m_junctionRadius = 0.f;
+    std::shared_ptr<const RoadCurbParts> m_curbParts;
+    bool m_gradedDepths = false;   // roads of different carve depths (CarveDepthAt grades)
 };
 
 // Road paint at a point in road space (CPU twin of Object.hlsl
@@ -266,4 +291,8 @@ private:
 // colour (0 white, 1 yellow). stations: up to two, null for none.
 float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float across, float along,
     const TerrainTrailNetwork::Station* stationA, const TerrainTrailNetwork::Station* stationB, int& colour);
+// Gore paint at p in a gore fill (CPU twin of Object.hlsl TerrainGorePaint):
+// the triangle meet, a, b (meet where the road edges join, a and b the curb
+// arc's tangent points); 0..1 coverage, white.
+float TerrainGorePaint(const TerrainRoadSurface& road, glm::vec2 meet, glm::vec2 a, glm::vec2 b, glm::vec2 p);
 }
