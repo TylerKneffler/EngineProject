@@ -606,6 +606,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         std::array<Clock::time_point, 10> marks{};
         bool shadow = false;
         void Mark(size_t phase) { if (phase < marks.size()) marks[phase] = Clock::now(); }
+        std::array<std::pair<const char*, Clock::time_point>, 16> subs{};
+        size_t subCount = 0;
+        void Sub(const char* name) { if (subCount < subs.size()) subs[subCount++] = {name, Clock::now()}; }
         ~SlowRenderLog()
         {
             static const double threshold = [] {
@@ -627,7 +630,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     std::chrono::duration<double, std::milli>(marks[phase] - previous).count());
                 previous = marks[phase];
             }
-            std::fprintf(stderr, " last+%.1f\n", std::chrono::duration<double, std::milli>(end - previous).count());
+            std::fprintf(stderr, " last+%.1f |", std::chrono::duration<double, std::milli>(end - previous).count());
+            for (size_t k = 0; k < subCount; ++k)
+                std::fprintf(stderr, " %s@%.1f", subs[k].first,
+                    std::chrono::duration<double, std::milli>(subs[k].second - start).count());
+            std::fprintf(stderr, "\n");
         }
     } slowRenderLog;
     slowRenderLog.shadow = shadowOnly;
@@ -3570,7 +3577,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 auto* pool=residentPlacementPool;
                 auto acquireLock=LockRecordingShared();
                 auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
-                    bladeField ? bladeField->capacity : 0u);
+                    bladeField ? bladeField->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
+                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames);
                 acquireLock.unlock();
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object) && buffers.input)
                     if(const auto* mapped=static_cast<const uint8_t*>(buffers.input->Map()))
@@ -3912,7 +3920,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         context->BeginDepthOnlyPass(m_directionalShadowMap.get(),
             preserveDirectionalShadowAtlas ? -1.f : Engine::Graphics::Depth::ClearValue))
     {
+        slowRenderLog.Sub("s.begun");
         m_shadowUploadCache.Prepare(size_t(m_shadowObjectDataBuffer->GetSize()/sizeof(ObjectGPUData)),sizeof(ObjectGPUData));
+        slowRenderLog.Sub("s.cache");
         context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::Shadow);
         // The cascades as drawn: a far region refresh draws through the
         // cropped projection, so culling, records and batches see only the
@@ -3992,6 +4002,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     cascadeMasks[drawIndex] |= static_cast<uint8_t>(1u << cascade);
         }
         const auto shadowCullingEnd = std::chrono::steady_clock::now();
+        slowRenderLog.Sub("s.culled");
         m_lastShadowCpuTiming.cascadeCullingMs = shadowElapsedMs(
             shadowPreparationEnd, shadowCullingEnd);
         std::array<uint32_t,4> firstDirtyByCascade, lastDirtyByCascade{};
@@ -4033,6 +4044,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     &shadowDraw, sizeof(shadowDraw));
             }
         });
+        slowRenderLog.Sub("s.records");
         uint32_t firstDirtyShadow=UINT32_MAX,lastDirtyShadow=0;
         for (uint32_t cascade = 0; cascade < shadowCascadeCount; ++cascade)
         {
@@ -4052,6 +4064,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         context->PrepareConstantBuffer(m_shadowConstantBuffer.get(),
             static_cast<uint64_t>(shadowCascadeCount) * m_objectCapacity * kCBStride);
         const auto shadowRecordsEnd = std::chrono::steady_clock::now();
+        slowRenderLog.Sub("s.uploaded");
         m_lastShadowCpuTiming.recordUploadMs = shadowElapsedMs(
             shadowCullingEnd, shadowRecordsEnd);
 
@@ -4068,6 +4081,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         shadowSubmission.cascadeCacheCommitted = cascadeCacheCommittedEarly;
         SceneRendererDirectionalShadowSubmission::Submit(
             shadowSubmission);
+        slowRenderLog.Sub("s.submitted");
     }
     else if (shadowOnly && shadowSelection.valid &&
         !renderMainDirectionalShadow)
@@ -4317,6 +4331,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             }
         }
     }
+    slowRenderLog.Sub("c.vt");
     const double uploadBeforeSubmission=PassTimings().uploadMs;
     // Resolve coverage before expensive masked-surface lighting. Both passes
     // consume the SAME visibility/LOD output and constants, including editor
@@ -4437,6 +4452,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // target as well (BeginSceneIdPass); after it, PrepassVisibility.hlsl
     // flags the placements owning a pixel and compacts each pool batch's
     // list, which the colour replay below draws instead.
+    slowRenderLog.Sub("c.hoisted");
     bool prepassIds = false;
     const bool prepassPrepared = foliageDepthEnabled && prepassVisibility && PreparePrepassVisibility(
         viewportWidth, viewportHeight, residentPlacementPool);
@@ -4517,6 +4533,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             prepassIds = RunPrepassVisibility(context, viewportWidth, viewportHeight, foliageDepthDraws);
         }
     }
+    slowRenderLog.Sub("c.prepass");
     std::vector<uint8_t> submittedAutomaticGroups(automaticGroups.size(),0);
     for (const PreparedDraw& draw : preparedDraws)
     {
@@ -4682,6 +4699,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 selectedPlacement ? selectedPlacementId : 0);
         }
     }
+    slowRenderLog.Sub("c.drawn");
     PassTimings().submissionMs=std::max(0.,std::chrono::duration<double,std::milli>(RenderClock::now()-submissionStart).count()-(PassTimings().uploadMs-uploadBeforeSubmission));
     if (activeGpuStage)
     {
@@ -4693,9 +4711,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     {
         Engine::Rendering::SceneRendererLighting::ComputeAmbientOcclusion(
             *this, context, view, proj, viewportWidth, viewportHeight);
+        slowRenderLog.Sub("c.ao");
         // Occlusion pyramid from this view's depth for next frame's culling.
         Engine::Rendering::SceneRendererLighting::BuildDepthPyramid(
             *this, context, cam, view, viewProjection, proj, viewportWidth, viewportHeight);
+        slowRenderLog.Sub("c.pyramid");
         // ENGINE_DUMP_PYRAMID=<dir>;<first>;<last> (scene frames): writes the
         // GPU occlusion pyramid built from each frame's depth to
         // <dir>/pyramid_<render serial>.bin (raw floats, InstanceCull.hlsl layout:
