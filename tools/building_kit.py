@@ -838,6 +838,344 @@ def with_interior(result):
     return kit, m
 
 
+# --- floor kits (modular interiors) ------------------------------------------------------
+# A floor kit furnishes one floor of a building with the Modular interior option
+# (BuildingAssembly interior 3; todo.md "Buildings: pieces, outlines and hollow
+# shells" step 5): Assets/Buildings/FloorKits/<Kit>/floorkit.json and its pieces.
+# Two pieces build every wall: `partition` (a unit wall, x 0..1 along it, y 0..1 up,
+# PARTITION thick centred on z = 0: stretched to any length and height) and `door`
+# (a frame DOOR_WIDTH x DOOR_HEIGHT with its leaf open into the room, +z). Props
+# stand with their back at z = 0, facing +z, centred on x; "size" is their
+# footprint (width along x, depth along z) the assembler fits into rooms.
+#
+# Layouts: "corridor" (rooms both sides of a corridor in front of the stair core,
+# split to about "roomWidth", deeper than "roomDepth" split again with a door
+# through; each room a type by weight, its props at anchors: back, front, left,
+# right, centre) and "open" (no rooms: items at the core's front, along the front
+# wall and in rows, with walkways kept from the entrance to the core).
+
+PARTITION = 0.12
+DOOR_WIDTH, DOOR_HEIGHT = 1.0, 2.1
+WOOD_LIGHT = (0.62, 0.48, 0.32)
+FABRIC_GREY = (0.42, 0.43, 0.45)
+FABRIC_BLUE = (0.22, 0.30, 0.44)
+FABRIC_RED = (0.48, 0.18, 0.15)
+LINEN = (0.88, 0.87, 0.84)
+CERAMIC = (0.93, 0.93, 0.91)
+STEEL = (0.56, 0.57, 0.59)
+SCREEN = (0.05, 0.05, 0.06)
+COUNTER_TOP = (0.28, 0.28, 0.30)
+LEAF_GREEN = (0.20, 0.38, 0.18)
+GOODS = ((0.70, 0.22, 0.18), (0.20, 0.42, 0.62), (0.86, 0.70, 0.22), (0.30, 0.55, 0.30), (0.80, 0.78, 0.74))
+
+
+def partition_piece():
+    mb = wa.MeshBuilder()
+    box(mb, 0.0, 1.0, 0.0, 1.0, -PARTITION / 2, PARTITION / 2, PLASTER, skip={"-y", "+y"})
+    return mb
+
+
+def door_piece():
+    """A door frame in a partition's thickness and its leaf open 90 degrees into the room (+z)."""
+    mb = wa.MeshBuilder()
+    t, f = PARTITION / 2 + 0.01, 0.05
+    box(mb, 0.0, f, 0.0, DOOR_HEIGHT, -t, t, FRAME_WHITE, skip={"-y"})
+    box(mb, DOOR_WIDTH - f, DOOR_WIDTH, 0.0, DOOR_HEIGHT, -t, t, FRAME_WHITE, skip={"-y"})
+    box(mb, f, DOOR_WIDTH - f, DOOR_HEIGHT - f, DOOR_HEIGHT, -t, t, FRAME_WHITE)
+    box(mb, f + 0.01, f + 0.05, 0.01, DOOR_HEIGHT - f - 0.01, t, t + DOOR_WIDTH - 2 * f - 0.02, WOOD_LIGHT)
+    return mb
+
+
+def chair(mb, x, z, facing, colour=FABRIC_GREY):
+    """A chair centred at (x, z), its back away from `facing` (+1: faces +z, -1: faces -z)."""
+    box(mb, x - 0.22, x + 0.22, 0.42, 0.48, z - 0.22, z + 0.22, colour)
+    for dx in (-0.19, 0.19):
+        for dz in (-0.19, 0.19):
+            box(mb, x + dx - 0.02, x + dx + 0.02, 0.0, 0.42, z + dz - 0.02, z + dz + 0.02, STEEL, skip={"-y"})
+    back = z - 0.2 * facing
+    box(mb, x - 0.22, x + 0.22, 0.48, 0.9, min(back, back - 0.04 * facing), max(back, back - 0.04 * facing), colour)
+
+
+def table(mb, x0, x1, z0, z1, height=0.74, top=WOOD_LIGHT, legs=STEEL):
+    box(mb, x0, x1, height - 0.04, height, z0, z1, top)
+    for x in (x0 + 0.05, x1 - 0.09):
+        for z in (z0 + 0.05, z1 - 0.09):
+            box(mb, x, x + 0.04, 0.0, height - 0.04, z, z + 0.04, legs, skip={"-y"})
+
+
+def floor_props():
+    """name -> (mesh, (width, depth)): every prop the floor kits use."""
+    props = {}
+
+    def prop(name, size):
+        def wrap(make):
+            mb = wa.MeshBuilder()
+            make(mb, *size)
+            props[name] = (mb, size)
+            return make
+        return wrap
+
+    @prop("bed", (1.6, 2.1))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.35, 0.0, d, WOOD_DARK, skip={"-y"})
+        box(mb, -w / 2 + 0.04, w / 2 - 0.04, 0.35, 0.55, 0.05, d - 0.04, LINEN)
+        box(mb, -w / 2 + 0.03, w / 2 - 0.03, 0.5, 0.6, 0.75, d - 0.02, FABRIC_BLUE)
+        box(mb, -w / 2, w / 2, 0.0, 1.0, 0.0, 0.06, WOOD_DARK, skip={"-y"})
+        for x in (-0.38, 0.38):
+            box(mb, x - 0.3, x + 0.3, 0.55, 0.68, 0.1, 0.5, CERAMIC)
+
+    @prop("nightstand", (0.5, 0.42))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.55, 0.0, d, WOOD_LIGHT, skip={"-y"})
+
+    @prop("wardrobe", (1.2, 0.6))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 2.1, 0.0, d, WOOD_LIGHT, skip={"-y"})
+        box(mb, -0.01, 0.01, 0.1, 2.0, d, d + 0.01, WOOD_DARK)
+
+    @prop("sofa", (2.1, 0.9))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.42, 0.0, d, FABRIC_GREY, skip={"-y"})
+        box(mb, -w / 2, w / 2, 0.42, 0.85, 0.0, 0.22, FABRIC_GREY)
+        for x in (-w / 2, w / 2 - 0.18):
+            box(mb, x, x + 0.18, 0.42, 0.62, 0.22, d, FABRIC_GREY)
+
+    @prop("armchair", (0.9, 0.85))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.42, 0.0, d, FABRIC_RED, skip={"-y"})
+        box(mb, -w / 2, w / 2, 0.42, 0.88, 0.0, 0.2, FABRIC_RED)
+        for x in (-w / 2, w / 2 - 0.15):
+            box(mb, x, x + 0.15, 0.42, 0.6, 0.2, d, FABRIC_RED)
+
+    @prop("coffee_table", (1.1, 0.6))
+    def _(mb, w, d):
+        table(mb, -w / 2, w / 2, 0.0, d, height=0.42, top=WOOD_DARK, legs=WOOD_DARK)
+
+    @prop("tv_stand", (1.6, 0.45))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.5, 0.0, d, WOOD_DARK, skip={"-y"})
+        box(mb, -0.6, 0.6, 0.58, 1.28, 0.12, 0.16, SCREEN)
+        box(mb, -0.1, 0.1, 0.5, 0.58, 0.1, 0.25, SCREEN)
+
+    @prop("kitchen", (2.4, 0.62))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.86, 0.0, d - 0.02, CERAMIC, skip={"-y"})
+        box(mb, -w / 2, w / 2, 0.86, 0.9, 0.0, d, COUNTER_TOP)
+        box(mb, -w / 2, w / 2, 1.45, 2.15, 0.0, 0.35, CERAMIC)
+        box(mb, -0.75, -0.25, 0.9, 0.91, 0.15, 0.5, STEEL)       # sink
+        box(mb, 0.35, 0.95, 0.9, 0.92, 0.08, 0.55, SCREEN)        # hob
+
+    @prop("dining_table", (1.4, 1.9))
+    def _(mb, w, d):
+        table(mb, -0.7, 0.7, 0.5, 1.4)
+        for x in (-0.35, 0.35):
+            chair(mb, x, 0.25, 1, WOOD_LIGHT)
+            chair(mb, x, 1.65, -1, WOOD_LIGHT)
+
+    @prop("bathtub", (1.7, 0.75))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.55, 0.0, d, CERAMIC, skip={"-y"})
+        box(mb, -w / 2 + 0.08, w / 2 - 0.08, 0.55, 0.56, 0.08, d - 0.08, (0.70, 0.78, 0.82))
+
+    @prop("toilet", (0.42, 0.7))
+    def _(mb, w, d):
+        box(mb, -0.2, 0.2, 0.0, 0.8, 0.0, 0.18, CERAMIC, skip={"-y"})
+        box(mb, -0.18, 0.18, 0.0, 0.42, 0.18, d, CERAMIC, skip={"-y"})
+
+    @prop("vanity", (0.7, 0.48))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.85, 0.0, d, WOOD_LIGHT, skip={"-y"})
+        box(mb, -0.2, 0.2, 0.85, 0.86, 0.1, 0.38, CERAMIC)
+        box(mb, -0.3, 0.3, 1.1, 1.8, 0.0, 0.02, (0.70, 0.76, 0.80))   # mirror
+
+    @prop("desk", (1.4, 1.3))
+    def _(mb, w, d):
+        table(mb, -w / 2, w / 2, 0.0, 0.7)
+        box(mb, -0.3, 0.3, 0.76, 1.16, 0.15, 0.18, SCREEN)
+        chair(mb, 0.0, 1.0, -1)
+
+    @prop("bookshelf", (0.9, 0.35))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 2.0, 0.0, 0.03, WOOD_LIGHT, skip={"-y"})
+        for x in (-w / 2, w / 2 - 0.03):
+            box(mb, x, x + 0.03, 0.0, 2.0, 0.0, d, WOOD_LIGHT, skip={"-y"})
+        for k, y in enumerate((0.0, 0.48, 0.96, 1.44, 1.97)):
+            box(mb, -w / 2, w / 2, y, y + 0.03, 0.0, d, WOOD_LIGHT)
+            if y < 1.9:
+                box(mb, -w / 2 + 0.06, w / 2 - 0.2, y + 0.03, y + 0.3, 0.04, d - 0.06, GOODS[k % len(GOODS)])
+
+    @prop("meeting_table", (2.4, 2.5))
+    def _(mb, w, d):
+        table(mb, -1.2, 1.2, 0.7, 1.8)
+        for x in (-0.75, 0.0, 0.75):
+            chair(mb, x, 0.4, 1)
+            chair(mb, x, 2.1, -1)
+
+    @prop("storage_shelf", (1.8, 0.5))
+    def _(mb, w, d):
+        for x in (-w / 2, w / 2 - 0.04):
+            for z in (0.0, d - 0.04):
+                box(mb, x, x + 0.04, 0.0, 2.0, z, z + 0.04, STEEL, skip={"-y"})
+        for k, y in enumerate((0.1, 0.7, 1.3, 1.9)):
+            box(mb, -w / 2, w / 2, y, y + 0.03, 0.0, d, STEEL)
+            box(mb, -0.7 + 0.2 * k, -0.1 + 0.2 * k, y + 0.03, y + 0.4, 0.05, d - 0.05, TANK_WOOD)
+
+    @prop("shop_shelf", (2.0, 0.9))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.12, 0.0, d, STEEL, skip={"-y"})
+        box(mb, -w / 2, w / 2, 0.12, 1.6, d / 2 - 0.03, d / 2 + 0.03, STEEL)
+        for k, y in enumerate((0.15, 0.6, 1.05)):
+            for side in (0.0, d / 2 + 0.03):
+                box(mb, -w / 2, w / 2, y, y + 0.03, side, side + d / 2 - 0.03, STEEL)
+                for j in range(4):
+                    x0 = -w / 2 + 0.06 + j * 0.48
+                    box(mb, x0, x0 + 0.38, y + 0.03, y + 0.3, side + 0.05, side + d / 2 - 0.1,
+                        GOODS[(k + j) % len(GOODS)])
+
+    @prop("counter", (2.0, 0.7))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 1.0, 0.0, d, WOOD_DARK, skip={"-y"})
+        box(mb, -w / 2 - 0.02, w / 2 + 0.02, 1.0, 1.04, -0.02, d + 0.02, COUNTER_TOP)
+        box(mb, 0.4, 0.75, 1.04, 1.2, 0.15, 0.45, SCREEN)          # register
+
+    @prop("display_table", (1.4, 0.9))
+    def _(mb, w, d):
+        table(mb, -w / 2, w / 2, 0.0, d, height=0.8, top=WOOD_LIGHT, legs=WOOD_DARK)
+        for j in range(3):
+            x0 = -0.55 + j * 0.4
+            box(mb, x0, x0 + 0.3, 0.8, 0.95, 0.25, 0.65, GOODS[j])
+
+    @prop("reception", (2.6, 0.9))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 1.1, 0.6, d, STONE, skip={"-y"})
+        box(mb, -w / 2, w / 2, 0.0, 0.75, 0.0, 0.6, WOOD_DARK, skip={"-y"})
+        box(mb, -w / 2 - 0.02, w / 2 + 0.02, 1.1, 1.14, 0.55, d + 0.02, COUNTER_TOP)
+        box(mb, -0.6, -0.1, 0.75, 1.1, 0.1, 0.14, SCREEN)
+
+    @prop("bench", (1.8, 0.5))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.38, 0.45, 0.0, d, WOOD_LIGHT)
+        for x in (-w / 2 + 0.1, w / 2 - 0.16):
+            box(mb, x, x + 0.06, 0.0, 0.38, 0.05, d - 0.05, IRON_DARK, skip={"-y"})
+
+    @prop("planter", (0.8, 0.8))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.0, 0.6, 0.0, d, CONCRETE, skip={"-y"})
+        prism(mb, 0.0, d / 2, 0.34, 0.6, 1.7, 8, LEAF_GREEN)
+
+    @prop("desk_pair", (1.6, 2.6))
+    def _(mb, w, d):
+        table(mb, -w / 2, w / 2, 0.6, 2.0)
+        box(mb, -w / 2, w / 2, 0.74, 1.1, 1.28, 1.32, FABRIC_GREY)   # screen between the desks
+        for z, facing in ((0.3, 1), (2.3, -1)):
+            chair(mb, 0.0, z, facing)
+            box(mb, -0.25, 0.25, 0.74, 1.08, 1.0 if facing > 0 else 1.57, 1.03 if facing > 0 else 1.6, SCREEN)
+
+    return props
+
+
+# The floor kits. Room props: (prop, anchor, along): along the anchor's wall as a share (0..1).
+FLOOR_KITS = {
+    "Apartments": {
+        "name": "Apartments", "use": "residential", "layout": "corridor",
+        "corridor": 1.5, "roomWidth": 3.8, "roomDepth": 6.5, "minDepth": 2.4,
+        "rooms": [
+            {"name": "Bedroom", "weight": 3, "minWidth": 2.2, "minDepth": 2.6,
+             "props": [("bed", "back", 0.5), ("nightstand", "back", 0.12), ("wardrobe", "left", 0.4)]},
+            {"name": "Living room", "weight": 2, "minWidth": 2.6, "minDepth": 2.8,
+             "props": [("sofa", "back", 0.5), ("coffee_table", "centre", 0.5), ("tv_stand", "front", 0.7),
+                       ("armchair", "right", 0.5), ("bookshelf", "left", 0.7)]},
+            {"name": "Kitchen", "weight": 2, "minWidth": 2.0, "minDepth": 2.4,
+             "props": [("kitchen", "back", 0.5), ("dining_table", "centre", 0.5)]},
+            {"name": "Bathroom", "weight": 1, "minWidth": 1.6, "minDepth": 2.0,
+             "props": [("bathtub", "back", 0.5), ("toilet", "left", 0.35), ("vanity", "right", 0.35)]},
+        ],
+    },
+    "Offices": {
+        "name": "Offices", "use": "office", "layout": "corridor",
+        "corridor": 1.8, "roomWidth": 4.2, "roomDepth": 7.0, "minDepth": 2.6,
+        "rooms": [
+            {"name": "Office", "weight": 4, "minWidth": 2.6, "minDepth": 3.0,
+             "props": [("desk", "back", 0.5), ("bookshelf", "left", 0.5), ("storage_shelf", "front", 0.75),
+                       ("planter", "right", 0.85)]},
+            {"name": "Meeting room", "weight": 2, "minWidth": 3.2, "minDepth": 3.6,
+             "props": [("meeting_table", "centre", 0.5), ("tv_stand", "back", 0.5)]},
+            {"name": "Storage", "weight": 1, "minWidth": 2.0, "minDepth": 2.4,
+             "props": [("storage_shelf", "back", 0.5), ("storage_shelf", "left", 0.5),
+                       ("storage_shelf", "right", 0.5)]},
+        ],
+    },
+    "OpenOffice": {
+        "name": "Open office", "use": "office", "layout": "open",
+        "items": [("reception", "core", (4.2, 2.6)), ("planter", "front", (6.0, 0.0)),
+                  ("desk_pair", "rows", (2.6, 3.6))],
+    },
+    "Shop": {
+        "name": "Shop", "use": "retail", "layout": "open",
+        "items": [("counter", "core", (-3.4, 1.8)), ("display_table", "front", (3.2, 0.0)),
+                  ("shop_shelf", "rows", (2.6, 2.4))],
+    },
+    "Lobby": {
+        "name": "Lobby", "use": "lobby", "layout": "open",
+        "items": [("reception", "core", (4.0, 3.0)), ("bench", "front", (4.5, 0.0)),
+                  ("planter", "rows", (9.0, 8.0))],
+    },
+}
+
+# Land use of each facade kit: the floor kits of its ground floor and the floors above.
+FLOOR_KIT_USE = {
+    "BrickTenement": ("Shop", "Apartments"),
+    "Brownstone": ("Apartments", "Apartments"),
+    "CastIronLoft": ("Shop", "OpenOffice"),
+    "GlassTowerModernist": ("Lobby", "Offices"),
+    "GlassTowerContemporary": ("Lobby", "OpenOffice"),
+    "GlassResidential": ("Lobby", "Apartments"),
+}
+
+
+def floor_kit_path(folder):
+    return f"Assets/Buildings/FloorKits/{folder}/floorkit.json"
+
+
+def write_floor_kits():
+    """Writes FloorKits/<Kit>/floorkit.json and its pieces (shared props under FloorKits/Props)."""
+    root = BUILDINGS / "FloorKits"
+    shared = {}
+    for name, (mb, size) in floor_props().items():
+        path = root / "Props" / f"{name}.mesh"
+        mask_textured(mb, ()).write_native(path)   # plain colours on any kit's material
+        shared[name] = {"mesh": asset(path), "size": [size[0], size[1]]}
+    pieces = {}
+    for name, mb in (("partition", partition_piece()), ("door", door_piece())):
+        path = root / "Pieces" / f"{name}.mesh"
+        mask_textured(mb, ()).write_native(path)
+        pieces[name] = asset(path)
+    written = {}
+    for folder, spec in FLOOR_KITS.items():
+        kit = {key: value for key, value in spec.items() if key not in ("rooms", "items")}
+        kit.update({"partition": PARTITION, "door": [DOOR_WIDTH, DOOR_HEIGHT], "modules": pieces})
+        used = set()
+        if "rooms" in spec:
+            kit["rooms"] = []
+            for room in spec["rooms"]:
+                entry = {key: value for key, value in room.items() if key != "props"}
+                entry["props"] = [{"prop": prop, "at": at, "along": along} for prop, at, along in room["props"]]
+                used.update(prop for prop, _, _ in room["props"])
+                kit["rooms"].append(entry)
+        if "items" in spec:
+            # "core": an offset from the core's door (along the front, out toward it); "front" and
+            # "rows": the spacing along the front and between rows.
+            kit["items"] = [{"prop": prop, "at": at, ("offset" if at == "core" else "spacing"): list(spacing)}
+                            for prop, at, spacing in spec["items"]]
+            used.update(prop for prop, _, _ in spec["items"])
+        kit["props"] = {name: shared[name] for name in sorted(used)}
+        out = root / folder / "floorkit.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
+        written[folder] = kit
+    return written
+
+
 KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cast_iron_loft,
         "GlassTowerModernist": glass_tower_modernist, "GlassTowerContemporary": glass_tower_contemporary,
         "GlassResidential": glass_residential}
@@ -924,10 +1262,13 @@ def write_kits():
         path = BUILDINGS / "Props" / folder / f"{name}.mesh"
         mb.write_native(path)
         props[name] = asset(path)
+    write_floor_kits()
     global DETAIL_MIN
     written = {}
     for folder, make in KITS.items():
         kit, modules = with_interior(make())
+        ground_kit, upper_kit = FLOOR_KIT_USE[folder]
+        kit["floorKits"] = {"ground": floor_kit_path(ground_kit), "upper": floor_kit_path(upper_kit)}
         # Distance levels: the same modules without the trims under each threshold.
         levels = []
         for threshold in LOD_THRESHOLDS:

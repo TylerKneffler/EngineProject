@@ -5201,6 +5201,32 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   aerial", "City street". Test street of shapes: the road test's "Outline street" (step 2). Left: the
   records have one roof height a building, so no tiers yet (setbacks need the 3D model or LiDAR roofs);
   the "City aerial" camera now stands inside a tower (buildings fill their lots).
+- [x] 5. Floor kits for modular interiors (2026-12-03): interior option 3 "Modular" (`InteriorModular`:
+  floors and core, each floor furnished from a floor kit). Floor kits are their own assets
+  (`Assets/Buildings/FloorKits/<Kit>/floorkit.json`, written by `building_kit.write_floor_kits`; shared
+  pieces `FloorKits/Pieces` (a unit partition, a door frame with its leaf open) and 24 props in
+  `FloorKits/Props`, plain colours on any kit's material). Five kits: Apartments and Offices (layout
+  "corridor": rooms both sides of a corridor in front of the core's door, about `roomWidth` wide with
+  partitions snapped to the front's bay lines, deeper than `roomDepth` split with a door through; a room
+  type by weight among those that fit (bedroom, living room, kitchen, bathroom; office, meeting room,
+  storage), the first whose main prop fits, types already on the floor weighted down; props at anchors
+  back/front/left/right/centre, slid along their wall off the door ways), Shop, Lobby and Open office
+  (layout "open": an item at the core's door, items along the front wall, rows; walkways kept from the
+  core's door and the entrance). Land use: each facade kit's `kit.json` "floorKits" (ground, upper:
+  tenement shop/apartments, brownstone apartments, cast-iron loft shop/open office, towers lobby/offices
+  or open office, glass residential lobby/apartments); per building `BuildingAssembly::groundFloorKit`,
+  `floorKit` (inspector combos, saved). The ground floor's entrance room stays an open hall. Colliders:
+  partitions and doors as meshes, furniture as waist-high footprint boxes (road test tower 97k
+  triangles); furnishing drawn to `furnishingDistance` (150 m). Tests (BuildingAssemblyTests
+  `TestFloorKits`, `TestFloorKitRoundTrip`): every kit's floor kits load, furniture inside the walls,
+  off the core and never overlapping on a floor, partitions on the floor and under the ceiling, the shop
+  on the ground floor and apartments above, chosen kits replace the land use's, deterministic, courtyard
+  rooms never in the court, save and load (`FLOOR_PLAN_DUMP=<file>` writes the test plans for drawing).
+  Road test: L tenement, wedge loft and setback tower Modular (views "Outline L apartment", "... L
+  corridor", "Outline tower offices", "... tower office", "Outline wedge offices"). Left: the city's
+  records' land use not yet mapped to floor kits (city_assembly.py), the building tool's palette for
+  interior pieces, a room reached only through another (deep rooms) has no corridor of its own, and
+  narrow pass-through rooms stay empty.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 - [x] **Phases 1-2 (2026-12-01):** data model and road paint.

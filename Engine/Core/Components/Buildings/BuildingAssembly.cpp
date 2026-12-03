@@ -20,6 +20,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <set>
 
 namespace Engine::Components
 {
@@ -54,17 +55,24 @@ struct Part
     const std::vector<glm::mat4>* transforms = nullptr;
 };
 
-std::vector<std::string> KitPaths()
+// The kit files in a folder of Assets/Buildings ("Kits" kit.json, "FloorKits" floorkit.json).
+std::vector<std::string> KitPaths(const std::string& folder = "Kits", const std::string& file = "kit.json")
 {
     std::vector<std::string> kits;
     std::error_code error;
-    const std::string root = Mesh::ResolveFilePath("Assets/Buildings/Kits");
+    const std::string root = Mesh::ResolveFilePath("Assets/Buildings/" + folder);
     if (root.empty()) return kits;
     for (const auto& entry : std::filesystem::directory_iterator(root, error))
-        if (entry.is_directory() && std::filesystem::exists(entry.path() / "kit.json"))
-            kits.push_back("Assets/Buildings/Kits/" + entry.path().filename().string() + "/kit.json");
+        if (entry.is_directory() && std::filesystem::exists(entry.path() / file))
+            kits.push_back("Assets/Buildings/" + folder + "/" + entry.path().filename().string() + "/" + file);
     std::sort(kits.begin(), kits.end());
     return kits;
+}
+
+// Whether a placement is a floor kit's (partitions, doors, props of the Modular interior).
+bool Furnishing(const std::string& role)
+{
+    return role.rfind("interior.", 0) == 0 && role != "interior.floor";
 }
 
 const char* FaceName(int face)
@@ -101,7 +109,11 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("sideWindows", "Sides with windows instead of a blind party wall (a corner lot): 1 left, 2 right, 3 both.");
     RegisterField("interior", interior, "Interior");
     RegisterFieldTooltip("interior", "Outline buildings: 0 the shell only (fake rooms behind the glass), 1 floor "
-        "slabs at every floor, 2 floors and a stair core. With an interior the glass is clear.");
+        "slabs at every floor, 2 floors and a stair core, 3 modular: those and each floor furnished from its floor "
+        "kit (rooms, doors, furniture). With an interior the glass is clear.");
+    RegisterField("furnishingDistance", furnishingDistance, "Interior");
+    RegisterFieldTooltip("furnishingDistance", "Modular: partitions, doors and furniture are not drawn past this "
+        "distance from the camera (m; 0: always).");
     RegisterField("colliders", colliders, "Interior");
     RegisterFieldTooltip("colliders", "With an interior, in a running scene: colliders for the walls, floors and "
         "stairs (one static triangle mesh).");
@@ -132,6 +144,8 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.bayOverlays = bayOverlays;
     spec.tiers = tiers;
     spec.interior = interior;
+    spec.groundFloorKit = groundFloorKit;
+    spec.floorKit = floorKit;
     return spec;
 }
 
@@ -215,6 +229,16 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixValue(hash, entranceColumn);
     MixValue(hash, sideWindows);
     MixValue(hash, interior);
+    MixText(hash, groundFloorKit);
+    MixText(hash, floorKit);
+    MixValue(hash, furnishingDistance);
+    if (interior == InteriorModular)
+        if (const auto kit = Kit())
+        {
+            // A reloaded floor kit is a new definition.
+            MixValue(hash, LoadBuildingFloorKit(groundFloorKit.empty() ? kit->groundFloorKit : groundFloorKit).get());
+            MixValue(hash, LoadBuildingFloorKit(floorKit.empty() ? kit->upperFloorKit : floorKit).get());
+        }
     MixValue(hash, colliders);
     MixValue(hash, shadowProxy);
     for (const auto& [role, option] : choices)
@@ -344,7 +368,12 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
 
     // Placements of each mesh, in the building's frame.
     std::map<std::string, std::vector<glm::mat4>> byMesh;
-    for (const auto& placement : placements) byMesh[placement.mesh].push_back(placement.Matrix());
+    std::set<std::string> furnishing;   // floor kit meshes: culled at furnishingDistance
+    for (const auto& placement : placements)
+    {
+        byMesh[placement.mesh].push_back(placement.Matrix());
+        if (Furnishing(placement.role)) furnishing.insert(placement.mesh);
+    }
 
     // Each mesh's draws: its distance levels on the kit material, its glass on the glass material.
     const glm::vec2 distances(kit->lodDistances.size() > 0 ? kit->lodDistances[0] : 35.f,
@@ -373,7 +402,10 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
 
     std::vector<InstancedPartDraws::Part> draws;
     for (const auto& part : parts)
+    {
         draws.push_back({part.mesh, part.material, part.band, part.bands, part.distances, part.transforms});
+        if (furnishing.count(part.mesh)) draws.back().cullDistance = std::max(0.f, furnishingDistance);
+    }
     m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
     m_statistics.objects = m_draws.Count();
     if (shadowProxy) BuildShadowProxy(provider, *kit);
@@ -465,13 +497,34 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
     const std::vector<BuildingModulePlacement>& placements)
 {
     // The shell's pieces at their last distance level (the openings stay, the trims go), the
-    // floors and the core in full (its stairs), roof props and overlays left out.
+    // floors, the core (its stairs) and the floor kits' partitions and doors in full, their
+    // furniture as footprint blocks (waist high), roof props and overlays left out.
     std::vector<Mesh::Vertex> vertices;
+    const auto add = [&](const glm::mat4& matrix, glm::vec3 p) {
+        p = glm::vec3(matrix * glm::vec4(p, 1.f));
+        Mesh::Vertex vertex{};
+        vertex.pos[0] = p.x;
+        vertex.pos[1] = p.y;
+        vertex.pos[2] = p.z;
+        vertex.normal[1] = 1.f;
+        vertices.push_back(vertex);
+    };
     for (const auto& placement : placements)
     {
         if (placement.overlay) continue;
-        const bool interiorPiece = placement.role.rfind("core.", 0) == 0 || placement.role == "interior.floor" ||
-            placement.role == "prop.roof_tri";
+        if (placement.role.rfind("interior.prop.", 0) == 0)
+        {
+            // The footprint (x centred, z 0..depth) as a closed box 0.9 m high.
+            const float w = placement.size.x * .5f, d = placement.size.y, h = .9f;
+            const glm::vec3 c[8] = {{-w, 0, 0}, {w, 0, 0}, {w, 0, d}, {-w, 0, d}, {-w, h, 0}, {w, h, 0}, {w, h, d}, {-w, h, d}};
+            static const int faces[6][4] = {{0, 1, 2, 3}, {4, 7, 6, 5}, {0, 4, 5, 1}, {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
+            const glm::mat4 matrix = placement.Matrix();
+            for (const auto& face : faces)
+                for (const int k : {0, 1, 2, 0, 2, 3}) add(matrix, c[face[k]]);
+            continue;
+        }
+        const bool interiorPiece = placement.role.rfind("core.", 0) == 0 ||
+            placement.role.rfind("interior.", 0) == 0 || placement.role == "prop.roof_tri";
         if (!interiorPiece && placement.role.rfind("prop.", 0) == 0) continue;
         std::string path = placement.mesh;
         if (!interiorPiece)
@@ -480,16 +533,7 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
                     if (!level->empty()) { path = *level; break; }
         const auto triangles = CollisionTriangles(path);
         const glm::mat4 matrix = placement.Matrix();
-        for (const auto& point : *triangles)
-        {
-            const glm::vec3 p = glm::vec3(matrix * glm::vec4(point, 1.f));
-            Mesh::Vertex vertex{};
-            vertex.pos[0] = p.x;
-            vertex.pos[1] = p.y;
-            vertex.pos[2] = p.z;
-            vertex.normal[1] = 1.f;
-            vertices.push_back(vertex);
-        }
+        for (const auto& point : *triangles) add(matrix, point);
     }
     if (vertices.size() < 3) return;
     auto* scene = Owner->GetScene();
@@ -519,6 +563,8 @@ JsonValue BuildingAssembly::Serialize() const
     JsonValue out = Component::Serialize();
     out.Set("kit", JsonValue(kitAsset));
     if (!groundRole.empty()) out.Set("groundRole", JsonValue(groundRole));
+    if (!groundFloorKit.empty()) out.Set("groundFloorKit", JsonValue(groundFloorKit));
+    if (!floorKit.empty()) out.Set("floorKit", JsonValue(floorKit));
     if (!extra.empty()) out.Set("extra", JsonValue(extra));
     if (!choices.empty())
     {
@@ -582,6 +628,8 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
     Component::Deserialize(value);
     if (value.Has("kit")) kitAsset = Text(value, "kit");
     groundRole = Text(value, "groundRole");
+    groundFloorKit = Text(value, "groundFloorKit");
+    floorKit = Text(value, "floorKit");
     extra = Text(value, "extra");
     choices.clear();
     const auto& list = value["choices"];
@@ -721,6 +769,42 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
             changed = true;
         }
     }
+    // Modular interior: the floor kits (the kit's for its land use, or one chosen).
+    if (interior == InteriorModular)
+    {
+        const auto floorKits = KitPaths("FloorKits", "floorkit.json");
+        const auto pick = [&](const char* label, std::string& path, const std::string& kits, const char* tooltip) {
+            std::vector<std::string> paths{""};
+            const auto own = LoadBuildingFloorKit(kits);
+            std::vector<std::string> labels{"Kit's (" + (own ? own->name : kits.empty() ? std::string("none") : kits) + ")"};
+            int current = 0;
+            for (const auto& candidate : floorKits)
+            {
+                const auto definition = LoadBuildingFloorKit(candidate);
+                paths.push_back(candidate);
+                labels.push_back(definition && !definition->name.empty() ? definition->name : candidate);
+                if (candidate == path) current = static_cast<int>(paths.size()) - 1;
+            }
+            if (!path.empty() && current == 0)
+            {
+                paths.push_back(path);
+                labels.push_back(path + " (missing)");
+                current = static_cast<int>(paths.size()) - 1;
+            }
+            std::vector<const char*> items;
+            for (const auto& entry : labels) items.push_back(entry.c_str());
+            if (ui.Combo(label, &current, items.data(), static_cast<int>(items.size())))
+            {
+                path = paths[size_t(current)];
+                changed = true;
+            }
+            ui.Tooltip(tooltip);
+        };
+        pick("Ground floor kit", groundFloorKit, kit->groundFloorKit,
+            "What furnishes the ground floor (shop, lobby, apartments...). Kit's: the facade kit's land use.");
+        pick("Floor kit", floorKit, kit->upperFloorKit,
+            "What furnishes the floors above the ground floor. Kit's: the facade kit's land use.");
+    }
     // Options: one combo per role that has them.
     if (!kit->options.empty() && ui.CollapsingHeader("Options", true))
     {
@@ -829,9 +913,13 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
     {
         std::string error;
         if (!LoadBuildingKit(kitAsset, &error, true)) m_error = error;
+        else if (interior == InteriorModular)
+            for (const auto& path : {groundFloorKit.empty() ? kit->groundFloorKit : groundFloorKit,
+                     floorKit.empty() ? kit->upperFloorKit : floorKit})
+                if (!path.empty() && !LoadBuildingFloorKit(path, &error, true)) m_error = error;
         changed = true;
     }
-    ui.Tooltip("Read the kit file again (after building_kit.py wrote it).");
+    ui.Tooltip("Read the kit file (and its floor kits) again (after building_kit.py wrote them).");
     if (changed) Rebuild();
     return changed;
 }

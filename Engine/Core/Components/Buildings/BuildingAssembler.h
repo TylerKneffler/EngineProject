@@ -52,6 +52,9 @@ struct BuildingKitDefinition
     struct Pieces { float wall = .3f, crownDepth = .5f, pierHalf = .25f; glm::vec2 core{2.6f, 5.6f}; } pieces;
     // The glass parts' material with an interior (clear: the real floors show).
     std::string clearGlassMaterial;
+    // The floor kits of its land use (kit.json "floorKits"): the ground floor's and the
+    // floors' above (the Modular interior).
+    std::string groundFloorKit, upperFloorKit;
 
     bool IsTower() const { return blockBays > 0; }
     // The role's module, "" when the kit has none.
@@ -65,6 +68,55 @@ struct BuildingKitDefinition
 // editor's Reload re-reads them). Returns null (and the reason) when the file
 // cannot be read.
 std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& path,
+    std::string* error = nullptr, bool reload = false);
+
+// A floor kit (tools/building_kit.py write_floor_kits: Assets/Buildings/FloorKits/
+// <Kit>/floorkit.json): what furnishes one floor of a building with the Modular
+// interior. Its walls are a unit partition (x 0..1 along the wall, y 0..1 up, the
+// wall's thickness centred on z = 0: stretched to any length and height) and a
+// door frame (door.x wide, door.y high, its leaf open toward +z). Props stand
+// with their back at z = 0 facing +z, centred on x; `size` is their footprint
+// (width along x, depth along z).
+//
+// Layouts: "corridor" (rooms both sides of a corridor in front of the stair core,
+// each a room type picked by weight that furnishes it at anchors) or "open" (no
+// rooms: items at the core, along the front and in rows).
+struct BuildingFloorKitDefinition
+{
+    struct Prop { std::string mesh; glm::vec2 size{1.f}; };
+    // A prop in a room: against the room's back (far from the door), front (the
+    // door's wall), left or right wall (seen from the door), or in its centre;
+    // `along` places it along that wall as a share of its length.
+    struct RoomProp { std::string prop, at = "back"; float along = .5f; };
+    struct RoomType
+    {
+        std::string name;
+        float weight = 1.f, minWidth = 2.f, minDepth = 2.f;
+        std::vector<RoomProp> props;
+    };
+    // An open layout's item: at "core" (one, `offset` from the core's door: along the
+    // front, out toward it), "front" (along the front wall, `spacing.x` apart) or "rows"
+    // (a grid, `spacing` along the front and between rows).
+    struct Item { std::string prop, at = "rows"; glm::vec2 offset{0.f}, spacing{3.f}; };
+
+    std::string path, name, use;
+    bool open = false;          // layout "open" (else "corridor")
+    float corridor = 1.6f;      // corridor width (m)
+    float roomWidth = 3.6f;     // rooms along the corridor about this wide...
+    float roomDepth = 6.5f;     // ...split again (a door through) past this depth
+    float minDepth = 2.4f;      // shallower ground beside the corridor stays open
+    float partition = .12f;     // wall thickness
+    glm::vec2 door{1.f, 2.1f};
+    std::string partitionMesh, doorMesh;
+    std::map<std::string, Prop> props;
+    std::vector<RoomType> rooms;
+    std::vector<Item> items;
+
+    const Prop* FindProp(const std::string& prop) const;
+};
+
+// Floor kit files, read once per path like facade kits.
+std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std::string& path,
     std::string* error = nullptr, bool reload = false);
 
 // What an outline's edge is: a street facade (the kit's full facade: ground
@@ -89,9 +141,10 @@ struct BuildingTier
 };
 
 // What is built inside an outline building's shell (todo.md "Buildings: pieces,
-// outlines and hollow shells", step 3): nothing (the glass keeps its fake
-// rooms), floor slabs at every floor line, or slabs and a stair core.
-enum BuildingInterior : int { InteriorNone = 0, InteriorFloors = 1, InteriorFloorsCore = 2 };
+// outlines and hollow shells", steps 3 and 5): nothing (the glass keeps its fake
+// rooms), floor slabs at every floor line, slabs and a stair core, or those and
+// each floor furnished from its floor kit (partitions, doors, props).
+enum BuildingInterior : int { InteriorNone = 0, InteriorFloors = 1, InteriorFloorsCore = 2, InteriorModular = 3 };
 
 // Faces of an outline building: tier * BuildingTierFaces + edge (the outline's
 // edges, then its courts' edges in order).
@@ -119,6 +172,8 @@ struct BuildingAssemblySpec
     // Empty: the rectangle (width, depth, podium and setback above).
     std::vector<BuildingTier> tiers;
     int interior = InteriorNone;   // BuildingInterior (outline buildings)
+    // The Modular interior's floor kits (paths; "": the kit's for its land use).
+    std::string groundFloorKit, floorKit;
 
     // A bay's own module: the bay is a face, a column along it and the floor its
     // module starts on (BuildingModulePlacement). An empty module removes the bay.

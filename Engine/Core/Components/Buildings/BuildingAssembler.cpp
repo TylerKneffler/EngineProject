@@ -183,9 +183,104 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     if (pieces["core"].ArraySize() >= 2)
         kit->pieces.core = {std::max(1.f, pieces["core"].ArrayAt(0).AsFloat()), std::max(1.f, pieces["core"].ArrayAt(1).AsFloat())};
     kit->clearGlassMaterial = Text(json, "clearGlassMaterial");
+    kit->groundFloorKit = Text(json["floorKits"], "ground");
+    kit->upperFloorKit = Text(json["floorKits"], "upper");
     if (kit->modules.empty())
     {
         if (error) *error = "kit has no modules: " + path;
+        cache.erase(path);
+        return nullptr;
+    }
+    cache[path] = kit;
+    if (error) error->clear();
+    return kit;
+}
+
+const BuildingFloorKitDefinition::Prop* BuildingFloorKitDefinition::FindProp(const std::string& prop) const
+{
+    const auto found = props.find(prop);
+    return found == props.end() || found->second.mesh.empty() ? nullptr : &found->second;
+}
+
+std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std::string& path, std::string* error,
+    bool reload)
+{
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const BuildingFloorKitDefinition>> cache;
+    if (path.empty())
+    {
+        if (error) *error = "no floor kit";
+        return nullptr;
+    }
+    std::lock_guard lock(mutex);
+    if (!reload)
+        if (const auto found = cache.find(path); found != cache.end()) return found->second;
+    JsonValue json;
+    try
+    {
+        const std::string resolved = Mesh::ResolveFilePath(path);
+        if (resolved.empty() || !std::filesystem::exists(resolved))
+            throw std::runtime_error("floor kit file not found: " + path);
+        json = Engine::Serialization::JsonParseFile(resolved);
+    }
+    catch (const std::exception& failure)
+    {
+        if (error) *error = failure.what();
+        cache.erase(path);
+        return nullptr;
+    }
+    const auto pair = [](const JsonValue& value, glm::vec2 fallback) {
+        return value.ArraySize() >= 2 ? glm::vec2(value.ArrayAt(0).AsFloat(), value.ArrayAt(1).AsFloat()) : fallback;
+    };
+    auto kit = std::make_shared<BuildingFloorKitDefinition>();
+    kit->path = path;
+    kit->name = Text(json, "name");
+    kit->use = Text(json, "use");
+    kit->open = Text(json, "layout") == "open";
+    kit->corridor = std::max(.8f, Number(json, "corridor", kit->corridor));
+    kit->roomWidth = std::max(1.5f, Number(json, "roomWidth", kit->roomWidth));
+    kit->minDepth = std::max(1.f, Number(json, "minDepth", kit->minDepth));
+    kit->roomDepth = std::max(kit->minDepth * 1.5f, Number(json, "roomDepth", kit->roomDepth));
+    kit->partition = std::max(.02f, Number(json, "partition", kit->partition));
+    kit->door = glm::max(pair(json["door"], kit->door), glm::vec2(.5f, 1.8f));
+    kit->partitionMesh = Text(json["modules"], "partition");
+    kit->doorMesh = Text(json["modules"], "door");
+    const auto& props = json["props"];
+    for (size_t i = 0; i < props.ObjectSize(); ++i)
+    {
+        const auto& entry = props.ObjectValue(i);
+        kit->props[props.ObjectKey(i)] = {Text(entry, "mesh"), glm::max(pair(entry["size"], glm::vec2(1.f)), glm::vec2(.05f))};
+    }
+    const auto& rooms = json["rooms"];
+    for (size_t i = 0; i < rooms.ArraySize(); ++i)
+    {
+        const auto& entry = rooms.ArrayAt(i);
+        BuildingFloorKitDefinition::RoomType room;
+        room.name = Text(entry, "name");
+        room.weight = std::max(0.f, Number(entry, "weight", 1.f));
+        room.minWidth = Number(entry, "minWidth", room.minWidth);
+        room.minDepth = Number(entry, "minDepth", room.minDepth);
+        for (size_t k = 0; k < entry["props"].ArraySize(); ++k)
+        {
+            const auto& item = entry["props"].ArrayAt(k);
+            room.props.push_back({Text(item, "prop"), Text(item, "at", "back"), Number(item, "along", .5f)});
+        }
+        if (room.weight > 0.f) kit->rooms.push_back(std::move(room));
+    }
+    const auto& items = json["items"];
+    for (size_t i = 0; i < items.ArraySize(); ++i)
+    {
+        const auto& entry = items.ArrayAt(i);
+        BuildingFloorKitDefinition::Item item;
+        item.prop = Text(entry, "prop");
+        item.at = Text(entry, "at", "rows");
+        item.offset = pair(entry["offset"], item.offset);
+        item.spacing = glm::max(pair(entry["spacing"], item.spacing), glm::vec2(.5f));
+        kit->items.push_back(std::move(item));
+    }
+    if (kit->partitionMesh.empty())
+    {
+        if (error) *error = "floor kit has no partition: " + path;
         cache.erase(path);
         return nullptr;
     }
@@ -492,6 +587,390 @@ struct OutlineEdge
     bool front = false;                            // tier 0's edge 0: the entrance
 };
 
+// --- modular interiors: a floor furnished from its floor kit -------------------------
+
+// The floor as the furnishing sees it: the inside of the walls and its holes (courts,
+// the core's shaft), in the front edge's frame (u along the front, n out of it).
+struct FloorPlan
+{
+    const std::vector<glm::vec2>* inside = nullptr;
+    const std::vector<std::vector<glm::vec2>>* holes = nullptr;
+    glm::vec2 u{1.f, 0.f}, n{0.f, 1.f};
+    bool core = false;
+    float coreU0 = 0.f, coreU1 = 0.f, coreFront = 0.f;   // the core's span along u, its door's n
+    bool entrance = false;                              // the ground floor's entrance...
+    float entranceU = 0.f;                              // ...at this u on the front
+    std::vector<float> grid;                            // the front's bay lines (u): partitions snap to them
+    float y = 0.f, ceiling = 3.f;                       // floor top, ceiling underside
+    int floor = 0;
+
+    glm::vec2 At(float a, float b) const { return u * a + n * b; }
+    float U(glm::vec2 p) const { return glm::dot(p, u); }
+    float N(glm::vec2 p) const { return glm::dot(p, n); }
+
+    template<class F> void Edges(F&& visit) const
+    {
+        const auto ring = [&](const std::vector<glm::vec2>& points) {
+            for (size_t i = 0; i < points.size(); ++i) visit(points[i], points[(i + 1) % points.size()]);
+        };
+        ring(*inside);
+        for (const auto& hole : *holes) ring(hole);
+    }
+    // Where the line n = c crosses the floor's edges: the u of each crossing, sorted (pairs
+    // of them bound the floor along the line).
+    std::vector<float> CrossingsAlongU(float c) const
+    {
+        std::vector<float> out;
+        Edges([&](glm::vec2 a, glm::vec2 b) {
+            const float na = N(a), nb = N(b);
+            if ((na > c) == (nb > c)) return;
+            out.push_back(U(a) + (c - na) / (nb - na) * (U(b) - U(a)));
+        });
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+    // The same for the line u = c: the n of each crossing.
+    std::vector<float> CrossingsAlongN(float c) const
+    {
+        std::vector<float> out;
+        Edges([&](glm::vec2 a, glm::vec2 b) {
+            const float ua = U(a), ub = U(b);
+            if ((ua > c) == (ub > c)) return;
+            out.push_back(N(a) + (c - ua) / (ub - ua) * (N(b) - N(a)));
+        });
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+    // How far from p along dir (unit) to the nearest wall, court or the core.
+    float Ray(glm::vec2 p, glm::vec2 dir) const
+    {
+        float best = std::numeric_limits<float>::infinity();
+        Edges([&](glm::vec2 a, glm::vec2 b) {
+            const glm::vec2 e = b - a;
+            const float denominator = Cross(dir, e);
+            if (std::abs(denominator) < 1e-9f) return;
+            const float t = Cross(a - p, e) / denominator, s = Cross(a - p, dir) / denominator;
+            if (t > 1e-4f && s >= 0.f && s <= 1.f) best = std::min(best, t);
+        });
+        return best;
+    }
+    bool Fits(const std::array<glm::vec2, 4>& quad) const { return QuadFits(quad, *inside, *holes); }
+};
+
+// An axis-aligned rectangle in a local frame (a room's s, t or the plan's u, n).
+struct Rect
+{
+    glm::vec2 lo{0.f}, hi{0.f};
+    bool Overlaps(const Rect& other, float gap = 0.f) const
+    {
+        return lo.x < other.hi.x + gap && other.lo.x < hi.x + gap && lo.y < other.hi.y + gap && other.lo.y < hi.y + gap;
+    }
+    bool Inside(const Rect& other) const
+    {
+        return lo.x >= other.lo.x - 1e-4f && lo.y >= other.lo.y - 1e-4f && hi.x <= other.hi.x + 1e-4f &&
+            hi.y <= other.hi.y + 1e-4f;
+    }
+};
+
+class FloorFurnisher
+{
+public:
+    FloorFurnisher(const BuildingFloorKitDefinition& kit, const FloorPlan& plan, Placements& out, uint64_t seed)
+        : m_kit(kit), m_plan(plan), m_out(out), m_random(seed) {}
+
+    void Furnish()
+    {
+        if (m_kit.open) FurnishOpen();
+        else FurnishCorridor();
+    }
+
+private:
+    const BuildingFloorKitDefinition& m_kit;
+    const FloorPlan& m_plan;
+    Placements& m_out;
+    Random m_random;
+    int m_room = 0;
+    std::map<std::string, int> m_used;   // room types laid on this floor
+
+    // A partition from a along dir (unit), `length` long, from the floor to `top`.
+    void Wall(glm::vec2 a, glm::vec2 dir, float length, float bottom, float top)
+    {
+        if (length < .02f || top - bottom < .02f) return;
+        Put(m_out, m_kit.partitionMesh, "interior.partition", {a.x, bottom, a.y}, std::atan2(-dir.y, dir.x),
+            {length, top - bottom, 1.f}, FaceNone, m_room, m_plan.floor);
+    }
+    // A partition with a door `at` from its start (its leaf opens to the wall's left of dir:
+    // the room the wall faces); without a door piece or room for one, a plain wall.
+    void DoorWall(glm::vec2 a, glm::vec2 dir, float length, float at)
+    {
+        const float width = m_kit.door.x, y = m_plan.y, top = m_plan.ceiling;
+        if (m_kit.doorMesh.empty() || length < width + .2f)
+        {
+            Wall(a, dir, length, y, top);
+            return;
+        }
+        at = std::clamp(at, 0.f, length - width);
+        Wall(a, dir, at, y, top);
+        Put(m_out, m_kit.doorMesh, "interior.door", {a.x + dir.x * at, y, a.y + dir.y * at}, std::atan2(-dir.y, dir.x),
+            glm::vec3(1.f), FaceNone, m_room, m_plan.floor);
+        Wall(a + dir * (at + width), dir, length - at - width, y, top);
+        Wall(a + dir * at, dir, width, y + m_kit.door.y, top);
+    }
+    // A prop whose footprint centre is at p (plan frame), facing `facing` (unit).
+    void PutProp(const std::string& name, const BuildingFloorKitDefinition::Prop& prop, glm::vec2 centre, glm::vec2 facing)
+    {
+        const glm::vec2 origin = centre - facing * (prop.size.y * .5f);
+        Put(m_out, prop.mesh, "interior.prop." + name, {origin.x, m_plan.y, origin.y}, std::atan2(facing.x, facing.y),
+            glm::vec3(1.f), FaceNone, m_room, m_plan.floor, false, prop.size);
+    }
+
+    // --- corridor: rooms both sides of a corridor in front of the core ---------------
+    void FurnishCorridor()
+    {
+        const float half = m_kit.corridor * .5f;
+        float middle = m_plan.coreFront + half;
+        if (!m_plan.core)
+        {
+            // No core: the corridor through the middle of the plan.
+            float low = std::numeric_limits<float>::max(), high = -low;
+            for (const auto& p : *m_plan.inside) { low = std::min(low, m_plan.N(p)); high = std::max(high, m_plan.N(p)); }
+            middle = (low + high) * .5f;
+        }
+        for (const float side : {1.f, -1.f})
+        {
+            const float line = middle + side * half;
+            // The floor along the corridor's wall (a hair into the rooms' side, so the core's
+            // front, on the back wall's line, cuts it).
+            const auto crossings = m_plan.CrossingsAlongU(line + side * .05f);
+            for (size_t k = 0; k + 1 < crossings.size(); k += 2)
+                Side(crossings[k], crossings[k + 1], line, side);
+        }
+    }
+
+    // The rooms between ua and ub on one side of the corridor (side +1: toward the front).
+    void Side(float ua, float ub, float line, float side)
+    {
+        const float length = ub - ua;
+        if (length < 1.5f) return;
+        const glm::vec2 inward = m_plan.n * side;
+        const auto depth = [&](float a) { return m_plan.Ray(m_plan.At(a, line), inward); };
+        if (!(depth((ua + ub) * .5f) >= m_kit.minDepth)) return;   // too shallow: open to the corridor
+        // Rooms about roomWidth wide; their partitions snap to the front's bay lines (piers,
+        // not windows) when one is near.
+        const int count = std::max(1, int(std::lround(length / m_kit.roomWidth)));
+        std::vector<float> bounds{ua};
+        for (int k = 1; k < count; ++k)
+        {
+            float split = ua + length * float(k) / float(count);
+            float snapped = split, nearest = .25f * length / float(count);
+            for (float g : m_plan.grid)
+                if (std::abs(g - split) < nearest) { nearest = std::abs(g - split); snapped = g; }
+            if (snapped - bounds.back() >= 1.8f && ub - snapped >= 1.8f) split = snapped;
+            if (split - bounds.back() >= 1.5f && ub - split >= 1.5f) bounds.push_back(split);
+        }
+        bounds.push_back(ub);
+        for (size_t k = 1; k + 1 < bounds.size(); ++k)
+        {
+            const float wall = depth(bounds[k]);
+            if (std::isfinite(wall)) Wall(m_plan.At(bounds[k], line), inward, wall, m_plan.y, m_plan.ceiling);
+        }
+        for (size_t k = 0; k + 1 < bounds.size(); ++k)
+        {
+            ++m_room;
+            const float s0 = bounds[k], s1 = bounds[k + 1], width = s1 - s0;
+            const float D = std::min({depth(s0 + .2f), depth((s0 + s1) * .5f), depth(s1 - .2f)});
+            if (!(D >= m_kit.minDepth) || !std::isfinite(D)) continue;   // an alcove, open to the corridor
+            // The entrance's room on the ground floor: a hall open to the corridor.
+            if (side > 0.f && m_plan.entrance && m_plan.entranceU >= s0 && m_plan.entranceU <= s1) continue;
+            // Deep rooms split into a row of rooms, each through a door from the one before.
+            const int pieces = std::max(1, int(std::ceil(D / m_kit.roomDepth)));
+            const float step = D / float(pieces);
+            // Walls along the corridor run so their door's leaf opens into the room: toward
+            // +u on the front side, -u on the back.
+            const glm::vec2 dir = m_plan.u * side;
+            const float dw = m_kit.door.x;
+            std::vector<float> doors;   // each piece's door, s from s0
+            for (int p = 0; p < pieces; ++p)
+            {
+                float at = width < dw + .7f ? (width - dw) * .5f : (m_random.Next() < .5 ? .3f : width - .3f - dw);
+                doors.push_back(at);
+                const float t = step * float(p);
+                const glm::vec2 start = m_plan.At(side > 0.f ? s0 : s1, line) + inward * t;
+                // Along the wall from its start: from s0 on the front side, from s1 on the back.
+                DoorWall(start, dir, width, side > 0.f ? at : width - at - dw);
+            }
+            for (int p = 0; p < pieces; ++p)
+            {
+                const float t0 = step * float(p);
+                std::vector<Rect> keep;
+                // The way in (the leaf swings into the room) and on to the next door.
+                keep.push_back({{doors[p] - .1f, 0.f}, {doors[p] + dw + .1f, dw + .2f}});
+                if (p + 1 < pieces) keep.push_back({{doors[p + 1] - .1f, step - 1.f}, {doors[p + 1] + dw + .1f, step}});
+                Room(s0, width, line, t0, step, inward, keep);
+                if (p + 1 < pieces) ++m_room;
+            }
+        }
+    }
+
+    // Furnishes a room: s along u from s0 (0..width), t inward from its door wall (0..depth).
+    // Room types that fit are tried in an order drawn by weight (types this floor already has
+    // count less); the first whose main prop (its first) finds room furnishes it.
+    void Room(float s0, float width, float line, float t0, float depth, glm::vec2 inward, const std::vector<Rect>& keep)
+    {
+        const float margin = m_kit.partition * .5f + .03f;
+        const Rect usable{{margin, margin}, {width - margin, depth - margin}};
+        if (usable.hi.x - usable.lo.x < .5f || usable.hi.y - usable.lo.y < .5f) return;
+        std::vector<std::pair<const BuildingFloorKitDefinition::RoomType*, float>> candidates;
+        for (const auto& type : m_kit.rooms)
+            if (width >= type.minWidth && depth >= type.minDepth)
+                candidates.emplace_back(&type, type.weight / float(1 + m_used[type.name]));
+        const auto toPlan = [&](glm::vec2 st) { return m_plan.At(s0 + st.x, line) + inward * (t0 + st.y); };
+        while (!candidates.empty())
+        {
+            float total = 0.f;
+            for (const auto& entry : candidates) total += entry.second;
+            if (total <= 0.f) return;
+            float pick = float(m_random.Next()) * total;
+            size_t chosen = candidates.size() - 1;
+            for (size_t k = 0; k < candidates.size(); ++k)
+            {
+                if (pick < candidates[k].second) { chosen = k; break; }
+                pick -= candidates[k].second;
+            }
+            const auto& type = *candidates[chosen].first;
+            candidates.erase(candidates.begin() + std::ptrdiff_t(chosen));
+            std::vector<Rect> placed = keep;
+            std::vector<std::pair<size_t, Rect>> props;   // the type's prop, its footprint (s, t)
+            for (size_t k = 0; k < type.props.size(); ++k)
+            {
+                const auto& item = type.props[k];
+                const auto* prop = m_kit.FindProp(item.prop);
+                if (!prop) continue;
+                const float w = prop->size.x, d = prop->size.y;
+                // Its place along the wall: the kit's share first, then slid to either end or the
+                // middle when a door's way or another prop is there.
+                const float preferred = std::clamp(item.along, 0.f, 1.f);
+                const auto rectAt = [&](float along) {
+                    const auto at = [&](float lo, float hi, float size) { return lo + size * .5f + along * std::max(0.f, hi - lo - size); };
+                    if (item.at == "front" || item.at == "back" || item.at == "centre")
+                    {
+                        const float c = at(usable.lo.x, usable.hi.x, w);
+                        const float t = item.at == "front" ? usable.lo.y + d * .5f :
+                            item.at == "back" ? usable.hi.y - d * .5f : (usable.lo.y + usable.hi.y) * .5f;
+                        return Rect{{c - w * .5f, t - d * .5f}, {c + w * .5f, t + d * .5f}};
+                    }
+                    const float c = at(usable.lo.y, usable.hi.y, w);
+                    const float s = item.at == "left" ? usable.lo.x + d * .5f : usable.hi.x - d * .5f;
+                    return Rect{{s - d * .5f, c - w * .5f}, {s + d * .5f, c + w * .5f}};
+                };
+                if (item.at != "front" && item.at != "back" && item.at != "centre" && item.at != "left" && item.at != "right")
+                    continue;
+                Rect rect;
+                bool fits = false;
+                for (const float along : {preferred, 1.f - preferred, 0.f, 1.f, .5f})
+                {
+                    rect = rectAt(along);
+                    fits = rect.Inside(usable) &&
+                        std::none_of(placed.begin(), placed.end(), [&](const Rect& other) { return rect.Overlaps(other, .05f); }) &&
+                        m_plan.Fits({toPlan(rect.lo), toPlan({rect.hi.x, rect.lo.y}), toPlan(rect.hi), toPlan({rect.lo.x, rect.hi.y})});
+                    if (fits) break;
+                }
+                if (!fits)
+                {
+                    if (k == 0) break;   // the main prop has no room: the next type
+                    continue;
+                }
+                placed.push_back(rect);
+                props.emplace_back(k, rect);
+            }
+            if (!type.props.empty() && (props.empty() || props.front().first != 0)) continue;
+            ++m_used[type.name];
+            for (const auto& [k, rect] : props)
+            {
+                const auto& item = type.props[k];
+                // Facing out of the wall it stands against (the centre's like the back's).
+                const glm::vec2 facing = item.at == "front" ? inward : item.at == "left" ? m_plan.u :
+                    item.at == "right" ? -m_plan.u : -inward;
+                PutProp(item.prop, *m_kit.FindProp(item.prop), toPlan((rect.lo + rect.hi) * .5f), facing);
+            }
+            return;
+        }
+    }
+
+    // --- open: no rooms; items at the core, along the front, in rows ----------------
+    void FurnishOpen()
+    {
+        glm::vec2 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+        for (const auto& p : *m_plan.inside)
+        {
+            const glm::vec2 q(m_plan.U(p), m_plan.N(p));
+            low = glm::min(low, q);
+            high = glm::max(high, q);
+        }
+        const float coreU = m_plan.core ? (m_plan.coreU0 + m_plan.coreU1) * .5f : (low.x + high.x) * .5f;
+        const float coreN = m_plan.core ? m_plan.coreFront : (low.y + high.y) * .5f;
+        // Walkways: out of the core's door, and from the entrance to the core.
+        std::vector<Rect> placed;
+        if (m_plan.core) placed.push_back({{m_plan.coreU0 - .8f, coreN - .2f}, {m_plan.coreU1 + .8f, coreN + 2.4f}});
+        if (m_plan.entrance)
+        {
+            placed.push_back({{m_plan.entranceU - 1.4f, coreN}, {m_plan.entranceU + 1.4f, high.y + 1.f}});
+            placed.push_back({{std::min(m_plan.entranceU, coreU) - 1.f, coreN}, {std::max(m_plan.entranceU, coreU) + 1.f, coreN + 2.4f}});
+        }
+        // A footprint centred at (u, n) in the plan frame, facing +n or -n.
+        const auto tryPut = [&](const std::string& name, glm::vec2 centre, float facing) {
+            const auto* prop = m_kit.FindProp(name);
+            if (!prop) return false;
+            const glm::vec2 half = prop->size * .5f;
+            const Rect rect{centre - half, centre + half};
+            if (std::any_of(placed.begin(), placed.end(), [&](const Rect& other) { return rect.Overlaps(other, .1f); }))
+                return false;
+            const glm::vec2 a = rect.lo - glm::vec2(.05f), b = rect.hi + glm::vec2(.05f);
+            if (!m_plan.Fits({m_plan.At(a.x, a.y), m_plan.At(b.x, a.y), m_plan.At(b.x, b.y), m_plan.At(a.x, b.y)}))
+                return false;
+            placed.push_back(rect);
+            ++m_room;
+            PutProp(name, *prop, m_plan.At(centre.x, centre.y), m_plan.n * facing);
+            return true;
+        };
+        for (const auto& item : m_kit.items)
+        {
+            const auto* prop = m_kit.FindProp(item.prop);
+            if (!prop) continue;
+            if (item.at == "core")
+            {
+                // Beside the core's door as the kit says, else on its other side, else the nearest
+                // free place along that row, then the row behind the front strip.
+                bool put = tryPut(item.prop, {coreU + item.offset.x, coreN + item.offset.y}, 1.f) ||
+                    tryPut(item.prop, {coreU - item.offset.x, coreN + item.offset.y}, 1.f);
+                for (const float n : {coreN + item.offset.y, high.y - 1.8f - prop->size.y * .5f})
+                    for (float d = .25f; !put && d < high.x - low.x; d += .25f)
+                        put = tryPut(item.prop, {coreU + item.offset.x + d, n}, 1.f) ||
+                            tryPut(item.prop, {coreU + item.offset.x - d, n}, 1.f);
+            }
+            else if (item.at == "front")
+            {
+                // Its back against the front wall (the frontmost wall along each line u), swept
+                // along the front: one wherever it fits, the next at least `spacing` on.
+                const float step = .25f;
+                for (float u = low.x + prop->size.x * .5f; u < high.x;)
+                {
+                    const auto crossings = m_plan.CrossingsAlongN(u);
+                    const bool put = crossings.size() >= 2 &&
+                        tryPut(item.prop, {u, crossings.back() - .05f - prop->size.y * .5f}, -1.f);
+                    u += put ? std::max(item.spacing.x, prop->size.x + .2f) : step;
+                }
+            }
+            else if (item.at == "rows")
+                // Rows `spacing.y` apart from behind the front strip back; along each, swept like the
+                // front's.
+                for (float n = high.y - 1.8f - prop->size.y * .5f; n > low.y; n -= item.spacing.y)
+                    for (float u = low.x + prop->size.x * .5f; u < high.x;)
+                        u += tryPut(item.prop, {u, n}, 1.f) ? std::max(item.spacing.x, prop->size.x + .2f) : .25f;
+        }
+    }
+};
+
 void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, Placements& out)
 {
     const float W = kit.bay, G = kit.ground, F = kit.floor, C = kit.crown;
@@ -522,6 +1001,17 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
     struct Core { bool active = false, ended = false; glm::vec2 origin{0.f}, u{1.f, 0.f}, n{0.f, 1.f}; } core;
     size_t lastCore = size_t(-1);
     const float coreWidth = kit.pieces.core.x, coreDepth = kit.pieces.core.y;
+    // Modular: the floor kits of the ground floor and the floors above; the entrance and the
+    // front's bay lines, as the walls lay them.
+    std::shared_ptr<const BuildingFloorKitDefinition> floorKits[2];
+    if (spec.interior == InteriorModular)
+    {
+        floorKits[0] = LoadBuildingFloorKit(spec.groundFloorKit.empty() ? kit.groundFloorKit : spec.groundFloorKit);
+        floorKits[1] = LoadBuildingFloorKit(spec.floorKit.empty() ? kit.upperFloorKit : spec.floorKit);
+    }
+    bool hasEntrance = false;
+    glm::vec2 entrancePoint(0.f);
+    std::vector<glm::vec2> frontGrid;
     const auto coreQuad = [&](float margin) {
         const glm::vec2 o = core.origin - core.u * margin + core.n * margin;
         const glm::vec2 x = core.u * (coreWidth + 2.f * margin), z = core.n * (coreDepth + 2.f * margin);
@@ -622,6 +1112,15 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 const int entrance = edge.front && columns > 0 ? (tower
                     ? (spec.entranceColumn >= 0 ? std::min(spec.entranceColumn, columns - 1) : columns / 2)
                     : EntranceBay(kit, spec, columns)) : -1;
+                if (edge.front)
+                {
+                    for (int c = 0; c <= columns; ++c) frontGrid.push_back(edge.a + edge.d * (margin + c * bay));
+                    if (entrance >= 0)
+                    {
+                        hasEntrance = true;
+                        entrancePoint = edge.a + edge.d * (margin + (entrance + .5f) * bay);
+                    }
+                }
                 for (int c = 0; c < columns; ++c)
                 {
                     const float x = margin + c * bay;
@@ -747,7 +1246,7 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             const auto inside = InsetBuildingOutline(outer, wall);
             std::vector<std::vector<glm::vec2>> holes;
             for (const auto& court : courts) holes.push_back(InsetBuildingOutline(court, wall));
-            if (spec.interior == InteriorFloorsCore && !core.ended)
+            if (spec.interior >= InteriorFloorsCore && !core.ended)
             {
                 if (t == 0)
                 {
@@ -790,7 +1289,7 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 }
                 else if (core.active && !QuadFits(coreQuad(.3f), inside, holes)) core.ended = true;
             }
-            const bool withCore = spec.interior == InteriorFloorsCore && core.active && !core.ended;
+            const bool withCore = spec.interior >= InteriorFloorsCore && core.active && !core.ended;
             if (withCore)
             {
                 const auto shaft = coreQuad(0.f);
@@ -815,6 +1314,35 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 {
                     const glm::vec2 a = floorTriangles[k], b = floorTriangles[k + 1], c = floorTriangles[k + 2];
                     PutSheared(out, floorTriangle, "interior.floor", {a.x, y - thickness, a.y}, c - a, b - a, thickness);
+                }
+            }
+            // Modular: each floor furnished from its floor kit (rooms round the core).
+            if (spec.interior == InteriorModular)
+            {
+                FloorPlan plan;
+                plan.inside = &inside;
+                plan.holes = &holes;
+                plan.u = core.u;
+                plan.n = core.n;
+                plan.core = withCore;
+                if (withCore)
+                {
+                    plan.coreU0 = plan.U(core.origin);
+                    plan.coreU1 = plan.coreU0 + coreWidth;
+                    plan.coreFront = plan.N(core.origin);
+                }
+                for (const auto& point : frontGrid) plan.grid.push_back(plan.U(point));
+                plan.entranceU = plan.U(entrancePoint);
+                for (int f = f0; f < f1; ++f)
+                {
+                    const auto& floorKit = floorKits[f == 0 ? 0 : 1];
+                    if (!floorKit) continue;
+                    plan.floor = f;
+                    plan.y = f == 0 ? .02f : level(f) + (f == f0 ? .01f : 0.f);
+                    plan.ceiling = f + 1 < f1 ? level(f + 1) - .25f : roof - .3f;
+                    plan.entrance = f == 0 && hasEntrance;
+                    FloorFurnisher(*floorKit, plan, out,
+                        uint64_t(spec.seed) * 1000003ull + uint64_t(f) * 7919ull + 17ull).Furnish();
                 }
             }
         }

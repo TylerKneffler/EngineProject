@@ -27,6 +27,10 @@
       5.6
     ]
   },
+  "floorKits": {
+    "ground": "Assets/Buildings/FloorKits/Shop/floorkit.json",
+    "upper": "Assets/Buildings/FloorKits/Apartments/floorkit.json"
+  },
   "modules": {
     "floor.window": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh",
     "floor.blind": "Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh",

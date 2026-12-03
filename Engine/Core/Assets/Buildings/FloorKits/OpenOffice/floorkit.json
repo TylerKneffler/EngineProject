@@ -1,0 +1,63 @@
+{
+  "name": "Open office",
+  "use": "office",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "reception",
+      "at": "core",
+      "offset": [
+        4.2,
+        2.6
+      ]
+    },
+    {
+      "prop": "planter",
+      "at": "front",
+      "spacing": [
+        6.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "desk_pair",
+      "at": "rows",
+      "spacing": [
+        2.6,
+        3.6
+      ]
+    }
+  ],
+  "props": {
+    "desk_pair": {
+      "mesh": "Assets/Buildings/FloorKits/Props/desk_pair.mesh",
+      "size": [
+        1.6,
+        2.6
+      ]
+    },
+    "planter": {
+      "mesh": "Assets/Buildings/FloorKits/Props/planter.mesh",
+      "size": [
+        0.8,
+        0.8
+      ]
+    },
+    "reception": {
+      "mesh": "Assets/Buildings/FloorKits/Props/reception.mesh",
+      "size": [
+        2.6,
+        0.9
+      ]
+    }
+  }
+}

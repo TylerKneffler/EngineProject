@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <set>
 #include <string>
@@ -749,6 +750,262 @@ void TestInteriors()
         Require(Count(tiny, "core.stair") + Count(tiny, "core.top") == 0 && Count(tiny, "interior.floor") > 0);
     }
 }
+
+// Modular interiors (step 5): floor kits furnish each floor (partitions, doors, props).
+bool InRing(glm::vec2 p, const Ring& ring)
+{
+    bool in = false;
+    for (size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+        if ((ring[i].y > p.y) != (ring[j].y > p.y) &&
+            p.x < ring[j].x + (ring[i].x - ring[j].x) * (p.y - ring[j].y) / (ring[i].y - ring[j].y))
+            in = !in;
+    return in;
+}
+
+// A prop's footprint (x centred, z 0..depth) in the building's ground plane.
+std::array<glm::vec2, 4> Footprint(const BuildingModulePlacement& placement)
+{
+    const glm::mat4 m = placement.Matrix();
+    const float w = placement.size.x * .5f, d = placement.size.y;
+    std::array<glm::vec2, 4> quad;
+    const glm::vec3 corners[4] = {{-w, 0, 0}, {w, 0, 0}, {w, 0, d}, {-w, 0, d}};
+    for (int k = 0; k < 4; ++k) quad[k] = Ground(m * glm::vec4(corners[k], 1.f));
+    return quad;
+}
+
+// Whether two convex quads overlap by more than `slack` (separating axes).
+bool QuadsOverlap(const std::array<glm::vec2, 4>& a, const std::array<glm::vec2, 4>& b, float slack = .01f)
+{
+    for (const auto* quad : {&a, &b})
+        for (int k = 0; k < 4; ++k)
+        {
+            const glm::vec2 e = (*quad)[(k + 1) % 4] - (*quad)[k];
+            const glm::vec2 axis = glm::normalize(glm::vec2(-e.y, e.x));
+            float a0 = 1e9f, a1 = -1e9f, b0 = 1e9f, b1 = -1e9f;
+            for (const auto& p : a) { a0 = std::min(a0, glm::dot(p, axis)); a1 = std::max(a1, glm::dot(p, axis)); }
+            for (const auto& p : b) { b0 = std::min(b0, glm::dot(p, axis)); b1 = std::max(b1, glm::dot(p, axis)); }
+            if (a1 <= b0 + slack || b1 <= a0 + slack) return false;
+        }
+    return true;
+}
+
+bool Furniture(const BuildingModulePlacement& placement) { return placement.role.rfind("interior.prop.", 0) == 0; }
+
+// With FLOOR_PLAN_DUMP set: a floor's plan as text lines (outline, partitions, doors, prop
+// footprints, the core) appended to that file, for drawing (debugging the layouts).
+void DumpFloor(const std::vector<BuildingModulePlacement>& placements, const Ring& outline, int floor,
+    const BuildingKitDefinition& kit, const char* name)
+{
+    const char* path = std::getenv("FLOOR_PLAN_DUMP");
+    if (!path) return;
+    std::ofstream out(path, std::ios::app);
+    out << "plan " << name << " " << floor << "\n" << "outline";
+    for (const auto& p : outline) out << " " << p.x << " " << p.y;
+    out << "\n";
+    for (const auto& placement : placements)
+    {
+        if (placement.floor != floor && placement.role.rfind("core.", 0) != 0) continue;
+        const glm::mat4 m = placement.Matrix();
+        if (placement.role == "interior.partition" || placement.role == "interior.door")
+        {
+                        const glm::vec2 a = Ground(m[3]), b = Ground(m * glm::vec4(1, 0, 0, 1));
+            out << (placement.role == "interior.door" ? "door " : "wall ") << a.x << " " << a.y << " " << b.x << " " << b.y << "\n";
+        }
+        else if (Furniture(placement))
+        {
+            out << "prop " << placement.role.substr(14);
+            for (const auto& c : Footprint(placement)) out << " " << c.x << " " << c.y;
+            out << "\n";
+        }
+        else if (placement.role.rfind("core.", 0) == 0 && placement.floor == floor)
+        {
+            const glm::vec2 o = Ground(m[3]), x = Ground(m[0]) * kit.pieces.core.x, z = Ground(m[2]) * kit.pieces.core.y;
+            out << "core " << o.x << " " << o.y << " " << (o + x).x << " " << (o + x).y << " " << (o + x - z).x << " "
+                << (o + x - z).y << " " << (o - z).x << " " << (o - z).y << "\n";
+        }
+    }
+}
+
+// Every prop inside the walls, off the core's shaft and clear of the other props on its
+// floor; every partition inside the walls and under the ceiling. Returns the props.
+size_t CheckFurnishing(const std::vector<BuildingModulePlacement>& placements, const Ring& inside,
+    const BuildingKitDefinition& kit, const char* name)
+{
+    std::vector<std::array<glm::vec2, 4>> shafts;
+    for (const auto& placement : placements)
+        if (placement.role.rfind("core.", 0) == 0 && placement.floor == 0)
+        {
+            const glm::mat4 m = placement.Matrix();
+            const glm::vec2 o = Ground(m[3]), x = Ground(m[0]) * kit.pieces.core.x, z = Ground(m[2]) * kit.pieces.core.y;
+            shafts.push_back({o, o + x, o + x - z, o - z});
+        }
+    size_t props = 0, outside = 0, onShaft = 0, overlapping = 0, walls = 0;
+    std::vector<const BuildingModulePlacement*> furniture;
+    for (const auto& placement : placements)
+    {
+        if (Furniture(placement))
+        {
+            ++props;
+            furniture.push_back(&placement);
+            const auto quad = Footprint(placement);
+            for (const auto& corner : quad) if (!InRing(corner, inside)) ++outside;
+            for (const auto& shaft : shafts) if (QuadsOverlap(quad, shaft)) ++onShaft;
+        }
+        if (placement.role == "interior.partition")
+        {
+            const glm::mat4 m = placement.Matrix();
+            // Its two ends on the floor, a hair in from each (the wall's line).
+            const glm::vec2 a = Ground(m * glm::vec4(.01f, 0, 0, 1)), b = Ground(m * glm::vec4(.99f, 0, 0, 1));
+            const glm::vec2 mid = (a + b) * .5f;
+            if (!InRing(mid, inside)) ++walls;
+            for (const auto& shaft : shafts)
+                if (InRing(mid, Ring(shaft.begin(), shaft.end()))) ++walls;
+        }
+    }
+    for (size_t i = 0; i < furniture.size(); ++i)
+        for (size_t k = i + 1; k < furniture.size(); ++k)
+            if (furniture[i]->floor == furniture[k]->floor && QuadsOverlap(Footprint(*furniture[i]), Footprint(*furniture[k])))
+                ++overlapping;
+    if (outside || onShaft || overlapping || walls)
+        std::cerr << "  " << name << ": " << outside << " prop corners outside, " << onShaft << " props on the core, "
+                  << overlapping << " overlapping, " << walls << " partitions off the floor" << std::endl;
+    Require(outside == 0 && onShaft == 0 && overlapping == 0 && walls == 0);
+    return props;
+}
+
+void TestFloorKits()
+{
+    const auto tenement = LoadBuildingKit("Assets/Buildings/Kits/BrickTenement/kit.json");
+    const auto tower = LoadBuildingKit("Assets/Buildings/Kits/GlassTowerModernist/kit.json");
+    const auto loft = LoadBuildingKit("Assets/Buildings/Kits/CastIronLoft/kit.json");
+    Require(tenement && tower && loft);
+    if (!tenement || !tower || !loft) return;
+    // Every facade kit names its land use's floor kits, and they load.
+    for (const char* folder : {"BrickTenement", "Brownstone", "CastIronLoft", "GlassTowerModernist",
+             "GlassTowerContemporary", "GlassResidential"})
+    {
+        const auto kit = LoadBuildingKit(std::string("Assets/Buildings/Kits/") + folder + "/kit.json");
+        Require(kit && LoadBuildingFloorKit(kit->groundFloorKit) && LoadBuildingFloorKit(kit->upperFloorKit));
+    }
+    const auto apartments = LoadBuildingFloorKit(tenement->upperFloorKit);
+    const auto shop = LoadBuildingFloorKit(tenement->groundFloorKit);
+    Require(apartments && !apartments->open && apartments->rooms.size() >= 3 && !apartments->doorMesh.empty());
+    Require(shop && shop->open && !shop->items.empty());
+    if (!apartments || !shop) return;
+    for (const auto& room : apartments->rooms)
+        for (const auto& prop : room.props) Require(apartments->FindProp(prop.prop) != nullptr);
+    Require(LoadBuildingFloorKit("") == nullptr && LoadBuildingFloorKit("Assets/Buildings/FloorKits/None/floorkit.json") == nullptr);
+
+    // The L tenement: a shop on the ground floor, apartments above.
+    const Ring l{{0, 0}, {12, 0}, {12, -6}, {6, -6}, {6, -14}, {0, -14}};
+    BuildingAssemblySpec spec;
+    spec.floors = 4;
+    spec.seed = 21;
+    spec.tiers.push_back({0, l, {EdgeStreet, EdgeStreet, EdgeRear, EdgeRear, EdgeRear, EdgeStreet}, {}});
+    spec.interior = InteriorFloorsCore;
+    const auto cored = AssembleBuilding(*tenement, spec);
+    spec.interior = InteriorModular;
+    const auto placements = AssembleBuilding(*tenement, spec);
+    // Floors and core as with Floors + core, plus the furnishing.
+    Require(Count(placements, "core.stair") == Count(cored, "core.stair") &&
+        Count(placements, "interior.floor") == Count(cored, "interior.floor"));
+    const Ring inside = InsetBuildingOutline(l, tenement->pieces.wall);
+    Require(CheckFurnishing(placements, inside, *tenement, "L tenement") > 0);
+    std::set<int> furnished, walled;
+    for (const auto& placement : placements)
+    {
+        if (Furniture(placement)) furnished.insert(placement.floor);
+        if (placement.role == "interior.partition") walled.insert(placement.floor);
+        // The ground floor is the shop (no partitions), the floors above apartments.
+        if (Furniture(placement) && placement.floor == 0) Require(shop->FindProp(placement.role.substr(14)) != nullptr);
+        if (Furniture(placement) && placement.floor > 0) Require(apartments->FindProp(placement.role.substr(14)) != nullptr);
+        if (placement.role == "interior.partition" || placement.role == "interior.door")
+        {
+            const glm::mat4 m = placement.Matrix();
+            const float top = m[3].y + (placement.role == "interior.door" ? apartments->door.y : m[1].y);
+            Require(top <= tenement->ground + placement.floor * tenement->floor - .25f + 1e-3f || placement.floor == 3);
+        }
+    }
+    std::cout << "L tenement modular: " << Count(placements, "interior.partition") << " partitions, "
+              << Count(placements, "interior.door") << " doors, "
+              << std::count_if(placements.begin(), placements.end(), Furniture) << " props" << std::endl;
+    for (int f = 0; f < 4; ++f) DumpFloor(placements, l, f, *tenement, "L");
+    Require(furnished == std::set<int>({0, 1, 2, 3}));
+    Require(walled.count(0) == 0 && walled.count(1) && walled.count(3));
+    Require(Count(placements, "interior.door") > 0);
+    // The same building furnished the same way.
+    const auto again = AssembleBuilding(*tenement, spec);
+    Require(again.size() == placements.size());
+    for (size_t i = 0; i < std::min(again.size(), placements.size()); ++i)
+        Require(again[i].mesh == placements[i].mesh && again[i].Matrix() == placements[i].Matrix());
+    // A chosen floor kit replaces the land use's.
+    spec.floorKit = "Assets/Buildings/FloorKits/Offices/floorkit.json";
+    spec.groundFloorKit = "Assets/Buildings/FloorKits/Lobby/floorkit.json";
+    const auto offices = LoadBuildingFloorKit(spec.floorKit), lobby = LoadBuildingFloorKit(spec.groundFloorKit);
+    Require(offices && lobby);
+    if (offices && lobby)
+        for (const auto& placement : AssembleBuilding(*tenement, spec))
+            if (Furniture(placement))
+                Require((placement.floor == 0 ? lobby : offices)->FindProp(placement.role.substr(14)) != nullptr);
+
+    // A tower: offices round a big core, deep rooms split with a door through.
+    BuildingAssemblySpec towerSpec;
+    towerSpec.floors = 12;
+    towerSpec.seed = 25;
+    towerSpec.interior = InteriorModular;
+    const Ring block{{0, 0}, {40, 0}, {40, -30}, {0, -30}};
+    towerSpec.tiers.push_back({0, block, {}, {}});
+    const auto towerPlacements = AssembleBuilding(*tower, towerSpec);
+    Require(CheckFurnishing(towerPlacements, InsetBuildingOutline(block, tower->pieces.wall), *tower, "tower") > 100);
+    for (int f = 0; f < 3; ++f) DumpFloor(towerPlacements, block, f, *tower, "tower");
+    std::cout << "Tower modular: " << Count(towerPlacements, "interior.partition") << " partitions, "
+              << Count(towerPlacements, "interior.door") << " doors, "
+              << std::count_if(towerPlacements.begin(), towerPlacements.end(), Furniture) << " props" << std::endl;
+    // A wedge loft: open offices on a triangle.
+    BuildingAssemblySpec wedge;
+    wedge.floors = 5;
+    wedge.seed = 23;
+    wedge.interior = InteriorModular;
+    const Ring triangle{{0, 0}, {20, 0}, {0, -30}};
+    wedge.tiers.push_back({0, triangle, {EdgeStreet, EdgeStreet, EdgeStreet}, {}});
+    const auto wedgePlacements = AssembleBuilding(*loft, wedge);
+    Require(CheckFurnishing(wedgePlacements, InsetBuildingOutline(triangle, loft->pieces.wall), *loft, "wedge loft") > 0);
+    for (int f = 0; f < 2; ++f) DumpFloor(wedgePlacements, triangle, f, *loft, "wedge");
+    // A courtyard: rooms never in the court.
+    const Ring square{{0, 0}, {24, 0}, {24, -24}, {0, -24}};
+    BuildingAssemblySpec court;
+    court.floors = 4;
+    court.seed = 24;
+    court.interior = InteriorModular;
+    court.tiers.push_back({0, square, {EdgeStreet, EdgeParty, EdgeRear, EdgeStreet}, {{{8, -8}, {16, -8}, {16, -16}, {8, -16}}}});
+    const auto courtPlacements = AssembleBuilding(*tenement, court);
+    CheckFurnishing(courtPlacements, InsetBuildingOutline(square, tenement->pieces.wall), *tenement, "courtyard");
+    for (int f = 0; f < 2; ++f) DumpFloor(courtPlacements, square, f, *tenement, "court");
+    const Ring courtInside = InsetBuildingOutline(CleanBuildingOutline({{8, -8}, {16, -8}, {16, -16}, {8, -16}}, nullptr, true),
+        tenement->pieces.wall);
+    for (const auto& placement : courtPlacements)
+        if (Furniture(placement))
+            for (const auto& corner : Footprint(placement)) Require(!InRing(corner, courtInside));
+}
+
+void TestFloorKitRoundTrip()
+{
+    Engine::Scene::Scene scene;
+    auto* building = scene.AddObject("Modular")->AddComponent<BuildingAssembly>();
+    building->floors = 3;
+    building->tiers.push_back({0, {{0, 0}, {12, 0}, {12, -14}, {0, -14}}, {}, {}});
+    building->interior = InteriorModular;
+    building->floorKit = "Assets/Buildings/FloorKits/Offices/floorkit.json";
+    building->furnishingDistance = 90.f;
+    const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
+    Engine::Scene::Scene loaded;
+    Require(Engine::Serialization::SceneSerializer::LoadFromString(loaded, saved));
+    BuildingAssembly* copy = nullptr;
+    for (auto* candidate : loaded.GetComponents<BuildingAssembly>()) copy = candidate;
+    Require(copy && copy->interior == InteriorModular && copy->floorKit == building->floorKit &&
+        copy->groundFloorKit.empty() && Near(copy->furnishingDistance, 90.f));
+    if (copy) Require(copy->Assemble().size() == building->Assemble().size());
+}
 }
 
 int main()
@@ -760,6 +1017,8 @@ int main()
     TestOutlines();
     TestOutlineRoundTrip();
     TestInteriors();
+    TestFloorKits();
+    TestFloorKitRoundTrip();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";
