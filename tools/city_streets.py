@@ -101,6 +101,9 @@ TRAIL_SIMPLIFY = 0.5            # m
 MIN_WIDTH = 6.0                 # m: narrower (or unknown) widths
 PARK_LANE = 2.4                 # m: a parking lane (Road lanes)
 MIN_LANE = 2.7                  # m: travel lanes keep at least this before parking fits
+MAX_LANE = 3.6                  # m: wider travel lanes take parking or another lane (NYC lanes 3.0-3.6)
+FIT_LANE = (2.9, 3.6)           # m: travel lane widths a refitted layout may have...
+TARGET_LANE = 3.3               # ...the nearest this
 ROAD_WEAR = 0.1                 # share of the road paint worn away (intact city; the setting raises it later)
 TERRAIN_NAME = "Manhattan terrain"
 
@@ -342,24 +345,65 @@ def lane_layout(record):
     return round(width, 1), travel, parking, traffic
 
 
+def fit_lanes(width, left_park, right_park, arrows):
+    """The roadbed's lanes, left to right: parking on the sides asked (PARK_LANE each,
+    never squeezing a travel lane under MIN_LANE), travel lanes (arrows: "<", ">" or ""
+    each) sharing the rest. The survey's widths are curb to curb and its lane counts
+    often short, so lanes came out up to 6.75 m, twice too wide (2026-12-03): travel lanes
+    wider than MAX_LANE take parking on a side without it and/or more travel lanes (one-way:
+    the same way; two-way: on the side with fewer), the layout with the fewest additions
+    whose lanes come out FIT_LANE wide (nearest TARGET_LANE); none: as it was."""
+    arrows = list(arrows) or [""]
+
+    def more(lanes):
+        if all(a == ">" for a in lanes) or all(a == "<" for a in lanes):
+            return lanes + [lanes[0]]
+        if lanes == [""]:
+            return ["<", ">"]
+        if lanes.count("<") <= lanes.count(">"):
+            k = lanes.index(">") if ">" in lanes else len(lanes)
+            return lanes[:k] + ["<"] + lanes[k:]
+        return lanes[:lanes.index(">")] + [">"] + lanes[lanes.index(">"):]
+
+    def layout(left, right, lanes):
+        sides = int(left) + int(right)
+        park = min(sides * PARK_LANE, max(width - len(lanes) * MIN_LANE, 0.0))
+        return park, (width - park) / len(lanes)
+
+    best = None
+    if layout(left_park, right_park, arrows)[1] > MAX_LANE + 1e-6:
+        for parks in ((left_park, right_park), (left_park, True), (True, True)):
+            lanes = arrows
+            for extra in range(7):
+                park, lane = layout(*parks, lanes)
+                added = extra + (parks[0] != left_park) + (parks[1] != right_park)
+                full = park >= (int(parks[0]) + int(parks[1])) * PARK_LANE - 1e-6
+                if full and FIT_LANE[0] - 1e-6 <= lane <= FIT_LANE[1] + 1e-6:
+                    key = (added, abs(lane - TARGET_LANE))
+                    if best is None or key < best[0]:
+                        best = (key, parks, lanes)
+                lanes = more(lanes)
+    if best:
+        (left_park, right_park), arrows = best[1], best[2]
+    park, lane = layout(left_park, right_park, arrows)
+    left = park / 2 if left_park and right_park else (park if left_park else 0.0)
+    right = park - left
+    tokens = ([f"P{left:.2f}"] if left > 0.05 else []) + [f"T{lane:.2f}{a}" for a in arrows] +         ([f"P{right:.2f}"] if right > 0.05 else [])
+    return " ".join(t.replace(".00", "") for t in tokens)
+
+
 def lanes_spec(width, travel, parking, traffic):
-    """The Road lanes (RoadProfile.h) of a layout, left to right along the run:
-    parking (PARK_LANE each, never squeezing a travel lane under MIN_LANE)
-    split over both sides, the travel lanes sharing the rest; one-way runs
+    """The Road lanes (RoadProfile.h) of a layout, left to right along the run
+    (fit_lanes): parking split over both sides (one: the right), one-way runs
     all forward (traffic 1) or backward (-1), two-way runs backward on the
     left, forward on the right."""
-    park = min(parking * PARK_LANE, max(width - travel * MIN_LANE, 0.0))
-    left_park = park / 2 if parking >= 2 else 0.0
-    right_park = park - left_park
-    lane = (width - park) / travel
     if traffic:
         arrows = [">" if traffic > 0 else "<"] * travel
     elif travel >= 2:
         arrows = ["<"] * (travel // 2) + [">"] * (travel - travel // 2)
     else:
         arrows = [""]
-    tokens = ([f"P{left_park:.2f}"] if left_park > 0.05 else []) + [f"T{lane:.2f}{a}" for a in arrows] +         ([f"P{right_park:.2f}"] if right_park > 0.05 else [])
-    return " ".join(t.replace(".00", "") for t in tokens)
+    return fit_lanes(width, parking >= 2, parking >= 1, arrows)
 
 
 def street_trails(streets, ground):

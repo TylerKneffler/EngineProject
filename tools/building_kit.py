@@ -666,7 +666,9 @@ INTERIORS = {
 INTERIOR_SHADER = "Assets/Shaders/BuildingInterior.hlsl"
 BRONZE = (0.24, 0.17, 0.11)
 CONCRETE = (0.78, 0.77, 0.74)
-BLOCK_BAYS = 4
+# Curtain-wall pieces are one bay wide (were 4, 6.1 m: an edge took whole blocks, so short
+# edges squeezed a block to a sixth and others stretched it half again; 2026-12-03).
+BLOCK_BAYS = 1
 
 
 def curtain_block(W, F, floors, frame, fin, spandrel, glass_spandrel=True, spandrel_colour=SPANDREL):
@@ -710,11 +712,11 @@ def lobby_block(W, G, frame, fin, entrance):
         x = b * W
         box(fm, x - fin[0] / 2, x + fin[0] / 2, 0.0, G, -0.25, fin[1], frame, skip={"-z", "-y", "+y"})
     if entrance:
-        for b in (1, 2):
-            x0 = b * W
-            box(fm, x0 + 0.1, x0 + W - 0.1, 0.0, 2.4, -0.2, -0.16, ALUMINIUM_DARK, skip={"-z"})
-            box(fm, x0 + W / 2 - 0.02, x0 + W / 2 + 0.02, 0.0, 2.4, -0.2, -0.1, frame, skip={"-z"})
-        box(fm, W * 0.6, width - W * 0.6, 3.5, 3.75, -0.1, 2.4, ALUMINIUM_DARK)        # canopy
+        # A pair of doors filling the bay (1.3 m by 2.4 m) and a canopy over it.
+        x0 = 0.0
+        box(fm, x0 + 0.1, x0 + width - 0.1, 0.0, 2.4, -0.2, -0.16, ALUMINIUM_DARK, skip={"-z"})
+        box(fm, x0 + width / 2 - 0.02, x0 + width / 2 + 0.02, 0.0, 2.4, -0.2, -0.1, frame, skip={"-z"})
+        box(fm, -0.3, width + 0.3, 3.5, 3.75, -0.1, 2.4, ALUMINIUM_DARK)        # canopy
     return fm, gm
 
 
@@ -1257,10 +1259,14 @@ def write_kits():
     # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):
     # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.
     props = {}
+    # Masked as the kits' modules (Material::vertexAlphaMasksTextures): only the kits' textured
+    # surfaces (a bulkhead's brick) take the kit's texture. Unmasked, every prop took it (a
+    # scaffold's green debris net showed as green brick, 2026-12-03).
+    textured_surfaces = tuple({colour for _, colours in KIT_SURFACES.values() for colour in colours})
     for name, mb in roof_props().items():
         folder = "Street" if name in ("scaffold_bay", "wall_lamp", "awning", "sign_board") else "Roof"
         path = BUILDINGS / "Props" / folder / f"{name}.mesh"
-        mb.write_native(path)
+        mask_textured(mb, textured_surfaces).write_native(path)
         props[name] = asset(path)
     write_floor_kits()
     global DETAIL_MIN
