@@ -10014,6 +10014,40 @@
           </item>
         </children>
       </item>
+      <item name="Shadow proxy" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components />
+        <children>
+          <item name="Shadow proxy 1" enabled="true">
+            <transform>
+              <Transform.position _arrayEncoding="spaceSeparatedNumbers">21 0 -20</Transform.position>
+              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">41.76 29.12 39.76</Transform.scale>
+            </transform>
+            <components>
+              <components:Mesh Mesh.file="Assets/Buildings/ShadowProxy/unit_box.mesh" Mesh.useLightProbes="false" />
+              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/ShadowProxy/shadow_proxy.material" />
+            </components>
+            <children />
+          </item>
+          <item name="Shadow proxy 2" enabled="true">
+            <transform>
+              <Transform.position _arrayEncoding="spaceSeparatedNumbers">21 29.12 -20</Transform.position>
+              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">29.76 167.06 27.76</Transform.scale>
+            </transform>
+            <components>
+              <components:Mesh Mesh.file="Assets/Buildings/ShadowProxy/unit_box.mesh" Mesh.useLightProbes="false" />
+              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/ShadowProxy/shadow_proxy.material" />
+            </components>
+            <children />
+          </item>
+        </children>
+      </item>
     </children>
     <transform>
       <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>

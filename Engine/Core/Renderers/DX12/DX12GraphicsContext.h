@@ -136,6 +136,9 @@ public:
     void EndGpuTiming(Engine::Graphics::GpuTimingStage stage) override;
 
     void TransitionResource(void* resource, ResourceState stateBefore, ResourceState stateAfter) override;
+    bool RequestTextureReadback(const Engine::Graphics::IGraphicsTexture* texture) override;
+    bool TakeTextureReadback(std::vector<uint8_t>& bytes, uint32_t& width, uint32_t& height,
+        uint32_t& rowPitch) override;
 
     void* GetNativeHandle() const override { return m_cmdList; }
 
