@@ -25,38 +25,14 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
 
-### Stages
-
-- [ ] **10c. Roads everywhere as stitched mesh stamps** (plan in city_notes.md; steps 1, 3, most of 4, the
-  brush part of 5 and step 6 done, see todo_history.md). Open:
-  - Step 2: stamp placements in a terrain object layer (instancing, per-axis stretch, streaming, collider
-    streaming, view distance per layer).
-  - Step 4 rest: touching stamps joined into one outline (2D polygon union), only the outer edge stitched.
-  - Step 5 rest: the road kit pieces (straight, corner, intersection, end) and a Road brush laying them
-    along a stroke.
-  - Grass and paint (step 6): not tried in the editor by hand yet; blades sample the footprint on their 1 m
-    paint grid, so up to ~0.5 m of thinning blades can reach past a border.
-  - From 10b, for the rest of the terrain near the player: the distant-terrain hand-over, and simplifying
-    detail chunks (error-limited edge collapse, chunk-face vertices fixed) so flat detail ground stays low in
-    triangles.
-
 ### Buildings: pieces, outlines and hollow shells (plan, 2026-12-02)
 
 Steps 1-4 done (todo_history.md); the plan (pieces, assembly rules, interior options) is in buildings_notes.md.
 
-- [ ] 5. Interiors near the player only: built and removed by distance with their colliders (today an
-  interior is a per-building setting, built wherever it is on). Also: walk the stairs in play (0.18 m
-  steps; the engine has no character step height), check the tower lobby's ceiling wedges at the core's
-  top (shadow artifacts?).
-- [ ] 6. "Modular" interiors: interior pieces and a room grid, room types by land use, the building tool's
-  palette for interior pieces (stage 9).
-- [ ] 7. The building tool on outlines: edges in the bay outlines, draw or edit an outline in the Scene View,
+- [ ] 5. "Modular" interiors, rest (floor kits done 2026-12-03, todo_history.md): the city's land use per
+  record to floor kits (city_assembly.py), the building tool's palette for interior pieces (stage 9).
+- [ ] 6. The building tool on outlines: edges in the bay outlines, draw or edit an outline in the Scene View,
   set floors and tiers there; the rectangle (width, depth) as a four-edge outline (one assembler path).
-- [ ] Later in the plan: the acute nose piece (a wedge tip's ground plinth pokes past the corner); plaster
-  on the inside half of reveals; tiers for the city's setback buildings (the records have one roof height:
-  needs the 3D building model or LiDAR roofs); move the road test's "City aerial" camera (now inside a
-  tower).
-
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 
 Proposal in city_notes.md; done parts in todo_history.md.

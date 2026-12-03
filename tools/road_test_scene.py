@@ -161,6 +161,11 @@ VIEWS = [
     ("Outline L upstairs", (543, 5.6, -451), (550, 5.2, -441)),
     ("Outline L through windows", (546, 6, -434), (546, 5.6, -445)),
     ("Outline tower lobby", (559, 2.2, -480), (575, 2.5, -495)),
+    ("Outline tower offices", (567, 8.7, -487.7), (590, 8.3, -487.7)),
+    ("Outline tower office", (562, 8.7, -484), (557.5, 7.9, -479.5)),
+    ("Outline L apartment", (551.2, 5.4, -443.1), (548.3, 4.2, -445.4)),
+    ("Outline L corridor", (551.0, 5.3, -441.0), (546.5, 4.5, -443.5)),
+    ("Outline wedge offices", (580.5, 6.2, -442), (586, 5.6, -452)),
     ("Outline courtyard", (616, 30, -446), (616, 4, -456)),
     ("Outline wedge tip", (566, 4, -475), (579, 8, -463)),
     ("Outline U", (565, 30, -470), (565, 6, -446)),
@@ -358,16 +363,16 @@ def mesh_item(name, mesh, material, position, yaw, scale):
 S, R, P = 0, 1, 2
 OUTLINE_STREET = [
     # name, kit folder, front's west end (x, z), floors, seed, interior (0 shell, 1 floors, 2 floors and
-    # core), tiers: (from floor, outline, edges, courts)
-    ("L tenement", "BrickTenement", (540.0, -440.0), 4, 21, 2,
+    # core, 3 modular: furnished from the kit's floor kits), tiers: (from floor, outline, edges, courts)
+    ("L tenement", "BrickTenement", (540.0, -440.0), 4, 21, 3,
      [(0, [(0, 0), (12, 0), (12, -6), (6, -6), (6, -14), (0, -14)], [S, S, R, R, R, S], [])]),
     ("U brownstone", "Brownstone", (556.0, -440.0), 4, 22, 1,
      [(0, [(0, 0), (18, 0), (18, -16), (12, -16), (12, -6), (6, -6), (6, -16), (0, -16)], [S], [])]),
-    ("Wedge loft", "CastIronLoft", (578.0, -440.0), 6, 23, 2,
+    ("Wedge loft", "CastIronLoft", (578.0, -440.0), 6, 23, 3,
      [(0, [(0, 0), (20, 0), (0, -30)], [S, S, S], [])]),
     ("Courtyard tenement", "BrickTenement", (604.0, -440.0), 6, 24, 0,
      [(0, [(0, 0), (24, 0), (24, -24), (0, -24)], [S, P, R, S], [[(8, -8), (16, -8), (16, -16), (8, -16)]])]),
-    ("Setback tower", "GlassTowerModernist", (556.0, -478.0), 30, 25, 2,
+    ("Setback tower", "GlassTowerModernist", (556.0, -478.0), 30, 25, 3,
      [(0, [(0, 0), (40, 0), (40, -30), (0, -30)], [S], []),
       (8, [(5, -5), (35, -5), (35, -25), (20, -25), (20, -15), (5, -15)], [], [])]),
 ]

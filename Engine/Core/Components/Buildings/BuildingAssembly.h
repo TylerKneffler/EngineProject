@@ -48,9 +48,15 @@ public:
     // rectangle (width, depth).
     std::vector<BuildingTier> tiers;
     // Outline buildings: what is built inside (BuildingInterior: 0 the shell, 1 floors,
-    // 2 floors and a stair core). With an interior the glass is clear and, in a running
-    // scene, the building gets colliders (shell, floors, stairs) when `colliders` is on.
+    // 2 floors and a stair core, 3 those furnished from floor kits). With an interior the
+    // glass is clear and, in a running scene, the building gets colliders (shell, floors,
+    // stairs, partitions, furniture) when `colliders` is on.
     int interior = InteriorNone;
+    // Modular: the floor kits of the ground floor and of the floors above (floorkit.json
+    // paths; "": the facade kit's for its land use).
+    std::string groundFloorKit, floorKit;
+    // Modular: the furnishing (partitions, doors, props) is not drawn past this (m; 0: always).
+    float furnishingDistance = 150.f;
     bool colliders = true;
     // A solid inside the shell drawn into the shadow maps only
     // (BuildingShadowProxyTriangles), so sun does not cross the hollow building.
