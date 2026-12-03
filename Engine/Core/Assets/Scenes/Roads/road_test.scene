@@ -2650,7 +2650,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="21" BuildingAssembly.interior="2">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="21" BuildingAssembly.interior="3">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 12 0 12 -6 6 -6 6 -14 0 -14</outline>
@@ -2686,7 +2686,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="23" BuildingAssembly.interior="2">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="23" BuildingAssembly.interior="3">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20 0 0 -30</outline>
@@ -2727,7 +2727,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="30" BuildingAssembly.seed="25" BuildingAssembly.interior="2">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="30" BuildingAssembly.seed="25" BuildingAssembly.interior="3">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 40 0 40 -30 0 -30</outline>
@@ -3026,6 +3026,76 @@
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
               <Camera.target _arrayEncoding="spaceSeparatedNumbers">575 4.5 -495</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline tower offices view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">567 10.7 -487.7</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">590 10.3 -487.7</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline tower office view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">562 10.7 -484</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">557.5 9.9 -479.5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L apartment view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">551.2 7.4 -443.1</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">548.3 6.2 -445.4</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L corridor view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">551 7.3 -441</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">546.5 6.5 -443.5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline wedge offices view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">580.5 8.2 -442</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">586 7.6 -452</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>

@@ -139,6 +139,9 @@ Engine/Core/Assets/Buildings/
   Kits/<Kit>/kit.json     the kit: grid, roles -> modules with weights, colour variants, first-floor raise
   Kits/<Kit>/Modules/     the kit's module meshes (<role>_<variant>.mesh)
   Props/Roof/             water tanks, bulkheads, chimneys shared by kits
+  FloorKits/<Kit>/floorkit.json   a floor kit (modular interiors): layout, rooms or items, props
+  FloorKits/Pieces/       the partition and door every floor kit builds walls from
+  FloorKits/Props/        furniture shared by the floor kits
 ```
 
 `tools/building_kit.py` writes the generated kits; it also holds the assembler (footprint, floors, kit, seed ->
@@ -195,6 +198,43 @@ module placements), the reference for the engine-side one.
      building's bay grid (stage 9).
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
      buildings.
+
+## Floor kits (modular interiors, 2026-12-03)
+
+A building with the Modular interior (`BuildingAssembly::interior` 3) gets floors and the stair core as with
+"Floors + core", and each floor furnished from a floor kit: the ground floor's and the floors' above. Which
+ones follows the facade kit's land use (`kit.json` "floorKits": ground, upper), or the building's own
+choice (`groundFloorKit`, `floorKit`).
+
+| Floor kit | Layout | What it lays |
+|---|---|---|
+| Apartments | corridor | bedroom, living room, kitchen, bathroom |
+| Offices | corridor | office, meeting room, storage |
+| Open office | open | reception at the core, planters along the front, rows of desk pairs |
+| Shop | open | counter by the core, display tables along the front, rows of shelves |
+| Lobby | open | reception at the core, benches along the front, a few planters |
+
+Walls are two pieces: a unit partition (stretched to any length and height) and a door frame with its leaf
+open into the room. Props stand with their back at z = 0 facing +z and carry their footprint ("size"), which
+the assembler fits into rooms and uses as their collider (a waist-high box).
+
+**Corridor layout:** a corridor `corridor` wide in front of the core's door, parallel to the front (no core:
+through the middle of the plan). Each side of it, the floor along the corridor wall is split into rooms about
+`roomWidth` wide (partitions snap to the front's bay lines, so they meet piers, not windows) running back to
+the outer walls; ground shallower than `minDepth` stays open to the corridor; rooms deeper than `roomDepth`
+are split into a row, each through a door from the one before. A room type is drawn by weight among those
+whose `minWidth` and `minDepth` fit, types already on the floor count less, and the first whose main prop
+(its first) finds room furnishes it. Props stand at anchors: back (the wall facing the door), front (the
+door's wall), left, right or centre, at `along` (a share of the wall), slid to either end or the middle when
+the door's way or another prop is in the way. On the ground floor the room in front of the entrance is an
+open hall.
+
+**Open layout:** no rooms. Items at "core" (one, `offset` from the core's door), "front" (backs to the
+front wall) and "rows" (from behind a 1.8 m front strip back), swept along each line and placed where they
+fit, at least `spacing` apart; a walkway out of the core's door and one from the entrance to the core stay
+clear.
+
+The furnishing is drawn to `furnishingDistance` (150 m) and gets colliders with the building's interior.
 
 ## Fake interiors (2026-12-01)
 
@@ -307,7 +347,7 @@ curves as short straight edges.
 | None | the shell; windows keep the fake-interior glass (stage 7) | most of the city |
 | Floors | slabs and ceilings at every floor line | buildings seen into or entered |
 | Floors + core | and a stair/elevator core with a doorway per floor | enterable buildings |
-| Modular | and interior pieces on a room grid: partitions, doors, corridors, room props by room type (shop and lobby on the ground floor, apartments or offices above, by land use) | hero buildings, play spaces |
+| Modular | and each floor furnished from a floor kit: partitions, doors, corridors, room props by room type (shop and lobby on the ground floor, apartments or offices above, by land use; "Floor kits" above) | hero buildings, play spaces |
 
 With an interior the glass turns clear (the real floors show); interiors and their colliders are built near
 the player only (~100-150 m), the shell's inside faces cost little elsewhere (back faces culled from
