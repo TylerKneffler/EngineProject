@@ -37,6 +37,7 @@ TerrainObjectLayer::Settings TerrainObjectLayer::Settings::From(const TerrainObj
     s.farObjects = layer.farObjects;
     s.farImpostors = layer.farImpostors;
     s.farImpostorDistance = layer.farImpostorDistance;
+    s.keepLodDetail = layer.keepLodDetail;
     s.snapToGround = layer.snapToGround ? 1 : 0;
     s.conformToGround = layer.conformToGround ? 1 : 0;
     if (layer.Owner)
@@ -151,6 +152,7 @@ void TerrainObjectLayer::Settings::ApplyTo(TerrainObjectLayer& layer) const
     layer.farObjects = farObjects;
     layer.farImpostors = farImpostors;
     layer.farImpostorDistance = std::clamp(farImpostorDistance, 0.f, 100000.f);
+    layer.keepLodDetail = keepLodDetail;
     layer.MarkConfigurationDirty();
 }
 
@@ -166,6 +168,7 @@ JsonValue TerrainObjectLayer::Settings::Serialize() const
         .Set("shadowFadeWidth", JsonValue(shadowFadeWidth)).Set("shadowLod", JsonValue(shadowLod))
         .Set("farObjects", JsonValue(farObjects))
         .Set("farImpostors", JsonValue(farImpostors)).Set("farImpostorDistance", JsonValue(farImpostorDistance))
+        .Set("keepLodDetail", JsonValue(keepLodDetail))
         .Set("snapToGround", JsonValue(snapToGround)).Set("conformToGround", JsonValue(conformToGround))
         .Set("detailLayer", JsonValue(detailLayer)).Set("components", components);
 }
@@ -191,6 +194,7 @@ TerrainObjectLayer::Settings TerrainObjectLayer::Settings::Deserialize(const Jso
     s.farObjects = !value.Has("farObjects") || value["farObjects"].AsBool();
     s.farImpostors = value.Has("farImpostors") && value["farImpostors"].AsBool();
     s.farImpostorDistance = std::clamp(number("farImpostorDistance", s.farImpostorDistance), 0.f, 100000.f);
+    s.keepLodDetail = value.Has("keepLodDetail") && value["keepLodDetail"].AsBool();
     s.snapToGround = value.Has("snapToGround") ? value["snapToGround"].AsInt() : -1;
     s.conformToGround = value.Has("conformToGround") ? value["conformToGround"].AsInt() : -1;
     s.detailLayer = value.Has("detailLayer") ? value["detailLayer"].AsString() : std::string{};

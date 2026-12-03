@@ -84,6 +84,7 @@ public:
         // farImpostorDistance (see TerrainObjectLayer::farImpostors).
         bool farImpostors = false;
         float farImpostorDistance = 4000.f;
+        bool keepLodDetail = false;
         // Follow the ground (-1: leave the layer's own, 0 off, 1 on).
         int snapToGround = -1, conformToGround = -1;
         // Project detail-budget layer of the layer's object (empty: the one
@@ -110,6 +111,7 @@ public:
                 farShadowDistance == o.farShadowDistance && shadowFadeWidth == o.shadowFadeWidth &&
                 shadowLod == o.shadowLod && farObjects == o.farObjects &&
                 farImpostors == o.farImpostors && farImpostorDistance == o.farImpostorDistance &&
+                keepLodDetail == o.keepLodDetail &&
                 snapToGround == o.snapToGround && conformToGround == o.conformToGround &&
                 detailLayer == o.detailLayer && ComponentsKey() == o.ComponentsKey();
         }
@@ -131,6 +133,12 @@ public:
     float lodReferenceHeight = 0.f;
     bool screenLodSelection = false;
     bool distanceLodOverride = false;
+    // Layer level of the LOD priority (Core/Rendering/LodPriority.h): on,
+    // scene-wide scaling (quality, screen coverage, detail budget) may raise
+    // this layer's LOD distances but never lower them. Off (default): the
+    // scene scales them as before. Prefabs with their own LOD distances
+    // (Mesh::ownLodDistances) are kept whole either way. Saved only when on.
+    bool keepLodDetail = false;
     // Warp instance vertices across the sampled ground plane while retaining
     // a vertical local Y axis (useful for upright grass on uneven terrain).
     bool conformToGround = false;

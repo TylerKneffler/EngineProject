@@ -112,6 +112,11 @@ struct SharedPrefabPrototype
     // LOD0's height above the origin from the baked parts' vertices (shared
     // parts add their sources' bounds when measured: lodReferenceHeight).
     float bakedHeight = 0.f;
+    // The object level of the LOD priority (Core/Rendering/LodPriority.h): a
+    // part's Mesh with ownLodDistances (and distance or screen LODs) gives
+    // the whole prefab its own LOD 1 / LOD 2 distances.
+    bool ownLod = false;
+    glm::vec2 ownLodDistances{0.f};
     using GeometryKey = std::pair<const void*, Engine::Graphics::IGraphicsProvider*>;
     MeshInstanceSourceSet sources;
     std::map<GeometryKey, std::future<PreparedGeometry>> pendingGeometry;
@@ -133,6 +138,12 @@ struct SharedPrefabPrototype
             part.identity = GeometryIdentity(*mesh);
             part.foliageWindStrength = mesh->foliageWindStrength;
             part.foliageWindTree = mesh->foliageWindTree;
+            if (!ownLod && mesh->ownLodDistances && (mesh->gpuLodSelection || mesh->screenLodSelection))
+            {
+                ownLod = true;
+                ownLodDistances = {std::max(0.f, mesh->gpuLod1Distance),
+                    std::max(mesh->gpuLod1Distance, mesh->gpuLod2Distance)};
+            }
             if (part.identity.empty())
             {
                 part.vertices = mesh->GetVertices();
@@ -309,7 +320,7 @@ struct TerrainObjectLayer::PrefabInstances
     float screenLod1Pixels=0, screenLod2Pixels=0, screenLodHysteresis=0;
     float shadowDistance=0, shadowFadeWidth=0, farShadowDistance=0;
     int shadowLod=0, handoverRole=0;
-    bool layerLodDistances=false;
+    bool layerLodDistances=false, keepLodDetail=false;
     bool suppressRendering=false, suppressColliders=false;
     bool HasSameConfiguration(const TerrainObjectLayer& layer) const
     {
@@ -327,7 +338,8 @@ struct TerrainObjectLayer::PrefabInstances
             farShadowDistance==layer.farShadowDistance &&
             shadowFadeWidth==layer.GetShadowFadeWidth() && shadowLod==layer.shadowLod &&
             handoverRole==layer.handoverRole &&
-            layerLodDistances==layer.layerLodDistances;
+            layerLodDistances==layer.layerLodDistances &&
+            keepLodDetail==layer.keepLodDetail;
     }
     bool HasGeneratedObjects(const Engine::Scene::Scene& scene) const
     {
@@ -350,6 +362,7 @@ struct TerrainObjectLayer::PrefabInstances
         shadowFadeWidth=layer.GetShadowFadeWidth(); shadowLod=layer.shadowLod;
         handoverRole=layer.handoverRole;
         layerLodDistances=layer.layerLodDistances;
+        keepLodDetail=layer.keepLodDetail;
         suppressRendering=layer.suppressPrefabRendering;
         suppressColliders=layer.suppressPrefabColliders;
     }
@@ -1350,12 +1363,28 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                     }
                 }
         }
-        const auto distances=GetDrawLodDistances(asset,chain.size(),assetHeight);
+        auto distances=GetDrawLodDistances(asset,chain.size(),assetHeight);
+        auto shadowDistances=GetDrawLodDistances(asset,shadowChain.size(),assetHeight);
+        // LOD priority (Core/Rendering/LodPriority.h): the object's own
+        // distances win over the layer's; the layer's keepLodDetail, or the
+        // object's own, keeps scene scaling from lowering them.
+        bool pinnedLod=keepLodDetail;
+        if (const auto* own=definition(chain.front()); own && own->ownLod)
+        {
+            const auto ownDistances=[&](size_t count) {
+                // As GetDrawLodDistances: two levels switch at LOD 2's distance.
+                return count<2 ? std::vector<float>{} : count==2
+                    ? std::vector<float>{own->ownLodDistances.y}
+                    : std::vector<float>{own->ownLodDistances.x,own->ownLodDistances.y};
+            };
+            distances=ownDistances(chain.size());
+            shadowDistances=ownDistances(shadowChain.size());
+            pinnedLod=true;
+        }
         {
             std::lock_guard lock(TerrainEvents::drawDistanceMutex);
             TerrainEvents::drawDistances[asset]=distances;
         }
-        const auto shadowDistances=GetDrawLodDistances(asset,shadowChain.size(),assetHeight);
         size_t partIndex = 0;
         bool processedPart = false;
         bool moreParts = false;
@@ -1477,6 +1506,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                             : screenLodHysteresis;
                         mesh->useBoundsForShadowCulling=true;
                         mesh->handoverRole=handoverRole;
+                        mesh->lodDetailPinned=pinnedLod;
                         mesh->foliageWindStrength=original->foliageWindStrength;
                         mesh->foliageWindTree=original->foliageWindTree;
                         const auto& sourcePath=original->file;
@@ -1556,7 +1586,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                 const auto* material=original->material;
                                 char buffer[640];
                                 std::snprintf(buffer,sizeof(buffer),
-                                    "%p|%llx|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d",
+                                    "%p|%llx|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d",
                                     static_cast<const void*>(source.get()),
                                     static_cast<unsigned long long>(original->materialIdentity),
                                     lod,int(shadowProxyOnly),Owner->layer,int(probe.screenLodSelection),
@@ -1568,7 +1598,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                     probe.fixedShadowLodBand,int(probe.farShadowCaster),probe.instanceLodBand,
                                     int(shadowDistance<=0 && !probe.farShadowCaster),probe.farShadowMinDistance,
                                     int(meshes.size()),probe.instanceLodDistances.x,probe.instanceLodDistances.y,
-                                    sharedMaximumLod,probe.handoverRole);
+                                    sharedMaximumLod,probe.handoverRole,int(probe.lodDetailPinned));
                                 sharedKey=buffer;
                             }
                             // Parts with their own transforms have their own block.
