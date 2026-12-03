@@ -19,7 +19,7 @@
 #include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Prefab/PrefabAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "imgui.h"

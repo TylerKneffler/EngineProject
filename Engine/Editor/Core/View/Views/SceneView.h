@@ -7,7 +7,7 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/TerrainRegionEdit.h"
+#include "Core/Components/Terrain/Editing/TerrainRegionEdit.h"
 #include "Core/Brushes/BrushPreset.h"
 #include "Core/ProjectLoader.h"
 #include "Engine/Editor/Core/Gizmos/EditorGizmoSystem.h"

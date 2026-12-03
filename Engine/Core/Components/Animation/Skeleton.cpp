@@ -7,7 +7,7 @@
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
 #include <cctype>

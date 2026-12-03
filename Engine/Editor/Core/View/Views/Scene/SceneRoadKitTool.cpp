@@ -2,7 +2,7 @@
 
 #include "ScenePlacementAndPicking.h"
 #include "Core/Components/Camera/Camera.h"
-#include "Core/Components/Terrain/RoadKit.h"
+#include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Engine/Editor/UI/IEditorUi.h"

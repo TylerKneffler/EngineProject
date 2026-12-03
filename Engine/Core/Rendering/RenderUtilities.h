@@ -4,8 +4,8 @@
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Scene/Object.h"
-#include "Core/Model/GraphicsQualitySettings.h"
-#include "Core/Rendering/RenderBoundsCache.h"
+#include "Core/Model/Settings/GraphicsQualitySettings.h"
+#include "Core/Rendering/Visibility/RenderBoundsCache.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>

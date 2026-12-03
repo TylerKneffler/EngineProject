@@ -1,4 +1,4 @@
-#include "Core/Rendering/DetailBudget.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
 #include "pch.h"
 #include "Core/Renderers/GraphicsDebugLayer.h"
 #include "DX11EditorRenderer.h"

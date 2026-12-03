@@ -2,7 +2,7 @@
 #include "SceneTerrainTools.h"
 
 #include "Core/Components/Camera/Camera.h"
-#include "Core/Components/Terrain/LandscapeGenerator.h"
+#include "Core/Components/Terrain/Editing/LandscapeGenerator.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

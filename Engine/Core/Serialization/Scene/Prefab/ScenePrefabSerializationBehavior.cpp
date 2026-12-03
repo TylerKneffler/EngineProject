@@ -27,7 +27,7 @@
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Rendering/RenderJobs.h"
 #include <pugixml.hpp>

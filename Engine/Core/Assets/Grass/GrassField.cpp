@@ -1,4 +1,4 @@
-#include "Core/Rendering/DetailBudget.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
 #include "Grass/GrassField.h"
 #include "Grass/GrassBlades.h"
 #include "Grass/GrassStats.h"
@@ -9,8 +9,8 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
-#include "Core/Components/Terrain/TerrainSurfaceSample.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
 #include <cstdlib>
 #include <glm/gtc/matrix_transform.hpp>
 #include "Core/Components/Materials/Material.h"

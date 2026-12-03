@@ -3,8 +3,8 @@
 #include "Core/AssetRecord.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/Model.h"
-#include "Core/Model/AnimationClipAsset.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include <cctype>
 #include <filesystem>
 #include <stdexcept>

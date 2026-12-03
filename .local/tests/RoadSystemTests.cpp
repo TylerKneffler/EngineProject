@@ -3,11 +3,11 @@
 // road space (the CPU twin of Object.hlsl TerrainTrailRoadPaint), the GPU
 // packing, and the Road script publishing through a TerrainManager.
 #include "Core/Components/Path/SplinePath.h"
-#include "Core/Components/Terrain/RoadCurbs.h"
-#include "Core/Components/Terrain/RoadKit.h"
-#include "Core/Components/Terrain/RoadProfile.h"
+#include "Core/Components/Terrain/Roads/RoadCurbs.h"
+#include "Core/Components/Terrain/Roads/RoadKit.h"
+#include "Core/Components/Terrain/Roads/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/TerrainTrails.h"
+#include "Core/Components/Terrain/Roads/TerrainTrails.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Scripts/Landscape/Road.h"

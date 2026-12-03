@@ -2,7 +2,7 @@
 #include "AssetJobControl.h"
 #include "VmdMotionDecoder.h"
 #include "Core/AssetRecord.h"
-#include "Core/Model/AnimationPackAsset.h"
+#include "Core/Model/Animation/AnimationPackAsset.h"
 #include "Core/Components/Cinematics/SceneCameraLightTrack.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"

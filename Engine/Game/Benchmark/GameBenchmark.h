@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Game/Application/GameApplication.h"
-#include "Core/Rendering/RenderPerformance.h"
+#include "Core/Rendering/Diagnostics/RenderPerformance.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/SceneRenderer.h"

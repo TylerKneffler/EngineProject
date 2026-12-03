@@ -1,7 +1,7 @@
 #include "ScenePlacementAndPicking.h"
 #include "SurfacePlacement.h"
 #include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/TerrainField.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 
 #include "Core/Components/Camera/Camera.h"
@@ -11,7 +11,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Scene/Scene.h"
-#include "Core/Rendering/RenderSpatialIndex.h"
+#include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
 #include <chrono>

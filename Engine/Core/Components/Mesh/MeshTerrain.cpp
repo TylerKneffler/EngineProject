@@ -1,6 +1,6 @@
 #include "Mesh.h"
-#include "Core/Components/Terrain/TerrainSurfaceWinding.h"
-#include "Core/Rendering/SharedMeshBuffers.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceWinding.h"
+#include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Threading/JobScheduler.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

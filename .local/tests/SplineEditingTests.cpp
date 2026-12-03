@@ -6,7 +6,7 @@
 #include "Core/Components/Path/SplineGround.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/TerrainTrails.h"
+#include "Core/Components/Terrain/Roads/TerrainTrails.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"

@@ -1,7 +1,7 @@
 #include "Core/Rendering/SceneRenderer.h"
 
 #include "Core/Rendering/RenderSystem.h"
-#include "Core/Rendering/SceneRenderer/SceneNativeRenderPacket.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneNativeRenderPacket.h"
 #include "Core/Renderers/UIRenderer.h"
 
 namespace Engine::Rendering

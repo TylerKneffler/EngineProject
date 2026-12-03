@@ -1,6 +1,6 @@
-#include "Core/Rendering/DrawBatchPreparation.h"
+#include "Core/Rendering/Instancing/DrawBatchPreparation.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
-#include "Core/Rendering/PreparedInstanceDraw.h"
+#include "Core/Rendering/Instancing/PreparedInstanceDraw.h"
 #include <algorithm>
 #include <cstdlib>
 #include <memory>

@@ -6,7 +6,7 @@
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIText.h"
 #include "Core/Inspection/IInspectorUi.h"
-#include "Core/Rendering/ScreenCoverage.h"
+#include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

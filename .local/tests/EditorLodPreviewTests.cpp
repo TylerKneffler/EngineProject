@@ -1,4 +1,4 @@
-#include "Core/Rendering/MeshLodSelection.h"
+#include "Core/Rendering/Lod/MeshLodSelection.h"
 #include <cstdlib>
 
 static void require(bool condition) { if (!condition) std::abort(); }

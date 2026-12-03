@@ -6,8 +6,8 @@
 #include "Core/Memory/CacheStore.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
 #include "Core/Rendering/RenderJobs.h"
-#include "Core/Rendering/DetailBudget.h"
-#include "Core/Rendering/TextureResidency.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Rendering/Textures/TextureResidency.h"
 
 #include <Windows.h>
 #include <wincodec.h>

@@ -7,7 +7,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Animation/ModelAnimation.h"
 #include "Core/Components/Animation/BoneGroup.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "AnimationAssetWriter.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

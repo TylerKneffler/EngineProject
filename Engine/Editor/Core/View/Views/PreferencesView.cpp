@@ -1,5 +1,5 @@
-#include "Core/Rendering/DetailBudget.h"
-#include "Core/Rendering/MaterialCachePolicy.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Rendering/Textures/MaterialCachePolicy.h"
 #include "Engine/Editor/Core/View/Views/PreferencesView.h"
 #include "Engine/Editor/CodeEditorLink.h"
 #include "Engine/Editor/UI/IEditorUi.h"

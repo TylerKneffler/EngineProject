@@ -3,7 +3,7 @@
 #include "IEditorRenderer.h"
 #include "IGameRenderer.h"
 #include "Core/Model/RendererData.h"
-#include "Core/Model/ProjectSettings.h"
+#include "Core/Model/Settings/ProjectSettings.h"
 #include <memory>
 #include <string>
 #include <vector>

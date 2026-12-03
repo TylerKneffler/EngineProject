@@ -3,7 +3,7 @@
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshInstanceLayerData.h"
-#include "Core/Components/Terrain/SharedPrefabParts.h"
+#include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 

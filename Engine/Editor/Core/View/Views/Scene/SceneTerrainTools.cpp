@@ -4,9 +4,9 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
-#include "Core/Components/Terrain/TerrainRegionEdit.h"
-#include "Core/Components/Terrain/TerrainSurfaceSample.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Editing/TerrainRegionEdit.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
 #include "imgui.h"
 
 #include <algorithm>

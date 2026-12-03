@@ -1,4 +1,4 @@
-#include "Core/Rendering/OcclusionBuffer.h"
+#include "Core/Rendering/Visibility/OcclusionBuffer.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 

@@ -1,6 +1,6 @@
 #pragma once
 #include "pch.h"
-#include "Core/Model/ProjectSettings.h"
+#include "Core/Model/Settings/ProjectSettings.h"
 #include <pugixml.hpp>
 
 // ---------------------------------------------------------------------------

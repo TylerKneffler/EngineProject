@@ -1,6 +1,6 @@
 #pragma once
 #include "Core/Scene/Object.h"
-#include "Core/Rendering/RenderSpatialIndex.h"
+#include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include <unordered_map>
 #include <unordered_set>
 

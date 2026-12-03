@@ -2,7 +2,7 @@
 // the shell-only mesher (only fine cells near the surface) gives the very mesh
 // the full walk gives, seams included, and the time a 4x chunk with a 16 m
 // wall takes either way.
-#include "Core/Components/Terrain/VolumeTerrain.h"
+#include "Core/Components/Terrain/Volume/VolumeTerrain.h"
 #include <algorithm>
 #include <array>
 #include <cmath>

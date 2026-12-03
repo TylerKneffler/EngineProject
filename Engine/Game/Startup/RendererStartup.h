@@ -1,5 +1,5 @@
 #pragma once
-#include "Core/Model/ProjectSettings.h"
+#include "Core/Model/Settings/ProjectSettings.h"
 
 
 namespace Engine::Game

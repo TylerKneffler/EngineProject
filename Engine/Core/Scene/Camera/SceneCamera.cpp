@@ -1,4 +1,4 @@
-#include "Core/Rendering/TextureResidency.h"
+#include "Core/Rendering/Textures/TextureResidency.h"
 #include <cstdio>
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Camera/Camera.h"

@@ -3040,7 +3040,7 @@ if(NOT ENGINE_PROJECT_DIR AND
     enable_testing()
     add_executable(DrawBatchPreparationTests EXCLUDE_FROM_ALL
         "${ENGINE_LOCAL_TEST_ROOT}/DrawBatchPreparationTests.cpp"
-        "${ENGINE_ROOT}/Engine/Core/Rendering/DrawBatchPreparation.cpp")
+        "${ENGINE_ROOT}/Engine/Core/Rendering/Instancing/DrawBatchPreparation.cpp")
     target_include_directories(DrawBatchPreparationTests PRIVATE "${ENGINE_ROOT}/Engine")
     add_test(NAME DrawBatchPreparation COMMAND DrawBatchPreparationTests)
     set_tests_properties(DrawBatchPreparation PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")

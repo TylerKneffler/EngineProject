@@ -1,7 +1,7 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Core/Rendering/DetailBudget.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
 #include "PropertiesView.h"
 #include "Engine/Editor/UI/IEditorUi.h"
 #include "Core/Components/Materials/Texture.h"

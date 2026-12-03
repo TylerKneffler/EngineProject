@@ -1,8 +1,8 @@
 // TerrainField (todo.md "Terrain: volume-first conversion", step 1): ground
 // queries over seed heights plus volume edits.
-#include "Core/Components/Terrain/TerrainField.h"
-#include "Core/Components/Terrain/TerrainSurfaceSample.h"
-#include "Core/Components/Terrain/TerrainVolumeBuild.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
+#include "Core/Components/Terrain/Volume/TerrainVolumeBuild.h"
 
 #include <atomic>
 #include <cmath>

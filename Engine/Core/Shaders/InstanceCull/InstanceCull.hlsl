@@ -28,7 +28,7 @@ RWStructuredBuffer<uint> occlusionHistory : register(u1);
 #endif
 
 // Occlusion test against the camera's software occlusion buffer (CPU-built
-// from this frame's terrain; layout in Core/Rendering/OcclusionBuffer.h,
+// from this frame's terrain; layout in Core/Rendering/Visibility/OcclusionBuffer.h,
 // SerializeForGpu). Must match OcclusionBuffer::IsBoxHidden: the box is
 // hidden only when its nearest point lies behind the farthest occluder depth
 // over its whole screen rectangle. Bounds crossing the near plane or wholly
@@ -225,7 +225,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
                 const float3 delta=abs(worldCenter.xyz-constants.cameraPosition.xyz);
                 // Screen coverage (bit 32): a placement scaled by s covers s
                 // times the pixels, so its distance counts as distance / s
-                // (Core/Rendering/ScreenCoverage.h). Object.hlsl divides the
+                // (Core/Rendering/Lod/ScreenCoverage.h). Object.hlsl divides the
                 // same way for geometryFade.w 5; keep the clamp in sync.
                 const float coverage=(constants.selection.w & 32)!=0
                     ? clamp(length(placement.row0.xyz),0.25,4.0) : 1.0;
