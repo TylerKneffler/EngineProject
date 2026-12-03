@@ -596,7 +596,43 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     std::chrono::steady_clock::now() - start).count());
         }
     } detailCpuTimer;
+    // ENGINE_RENDER_SLOW_LOG=<ms>: a render pass that takes longer prints the
+    // time spent between its phase marks (phase n starts at mark n), so a rare
+    // stall (frame spikes) shows which phase holds it.
+    struct SlowRenderLog
+    {
+        using Clock = std::chrono::steady_clock;
+        Clock::time_point start = Clock::now();
+        std::array<Clock::time_point, 10> marks{};
+        bool shadow = false;
+        void Mark(size_t phase) { if (phase < marks.size()) marks[phase] = Clock::now(); }
+        ~SlowRenderLog()
+        {
+            static const double threshold = [] {
+                const char* value = std::getenv("ENGINE_RENDER_SLOW_LOG");
+                return value ? std::atof(value) : 0.0;
+            }();
+            if (threshold <= 0.0) return;
+            const auto end = Clock::now();
+            const double total = std::chrono::duration<double, std::milli>(end - start).count();
+            if (total < threshold) return;
+            static uint64_t serial = 0;
+            std::fprintf(stderr, "[SlowRender] #%llu %s %.1f ms:", static_cast<unsigned long long>(++serial),
+                shadow ? "shadow" : "camera", total);
+            Clock::time_point previous = start;
+            for (size_t phase = 1; phase < marks.size(); ++phase)
+            {
+                if (marks[phase] == Clock::time_point{}) continue;
+                std::fprintf(stderr, " p%zu+%.1f", phase - 1,
+                    std::chrono::duration<double, std::milli>(marks[phase] - previous).count());
+                previous = marks[phase];
+            }
+            std::fprintf(stderr, " last+%.1f\n", std::chrono::duration<double, std::milli>(end - previous).count());
+        }
+    } slowRenderLog;
+    slowRenderLog.shadow = shadowOnly;
     // Render phase 1: validate the prepared frame and resolve its active camera.
+    slowRenderLog.Mark(1);
     // This thread records a shadow pass (or a camera pass) until Render
     // returns: the Pass*() accessors pick its state (SceneRenderer.h).
     struct ShadowPassMark
@@ -791,6 +827,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
 
     // Render phase 2: establish the camera chart and per-view transforms.
+    slowRenderLog.Mark(2);
 
     const auto instanceSerial=m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial();
     const bool newInstanceFrame=m_instanceViewSerial!=instanceSerial;
@@ -1200,6 +1237,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 ms(setupMark_b, setupMark_c), ms(setupMark_c, setupMark_d), ms(setupMark_d, phaseMark_p3), requiredObjectSlots);
     }
     // Render phase 3: prepare view lighting, clustered lights, and shadows.
+    slowRenderLog.Mark(3);
     // Light data is view-chart-specific. Rebuild it for every view so an
     // inside-volume game camera cannot leave source-chart lights bound when
     // the editor view subsequently renders the embedded chart (or vice versa).
@@ -1521,6 +1559,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
 
     const auto phaseMark_p4 = std::chrono::steady_clock::now();
     // Render phase 4: build the visible, sorted draw candidates.
+    slowRenderLog.Mark(4);
     // Opaque and masked materials render first. Blended materials render
     // back-to-front with depth writes disabled. Build the complete view sort
     // key once so the comparator performs field comparisons only.
@@ -1812,6 +1851,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const auto occlusionStart=RenderClock::now();
     const auto phaseMark_p5 = std::chrono::steady_clock::now();
     // Render phase 5: prepare per-object draws and their material records.
+    slowRenderLog.Mark(5);
     // Occlusion results are deliberately tied to the exact camera and scene
     // transforms that produced them. Any movement restores all objects to the
     // visible state; the backend consumes only completed GPU query results and
@@ -2951,6 +2991,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
     }
     // Render phase 6: apply screen LOD, upload object records, and build instance batches.
+    slowRenderLog.Mark(6);
     // Fixed editor LOD selection suppresses the other bands. Remove their
     // distance crossfade before publishing records or the selected band fades
     // into missing geometry (near LOD disappears beyond its first threshold).
@@ -3839,6 +3880,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // lets DX12 bind a depth-only target without reconstructing prior OM state.
     const auto phaseMark_p7 = std::chrono::steady_clock::now();
     // Render phase 7: submit directional and portal shadow passes.
+    slowRenderLog.Mark(7);
     const auto shadowPreparationEnd = std::chrono::steady_clock::now();
     {
         // ENGINE_RENDER_PHASE_LOG=<n>: every n-th frame, this view's phase times.
@@ -4037,6 +4079,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
 
     // Render phase 8: schedule portal views and prepare their stencil/aperture work.
+    slowRenderLog.Mark(8);
     const auto portalStart = std::chrono::steady_clock::now();
     if (shadowOnly && shadowSelection.valid &&
         m_realtimeShadowSettings.portalPolicy !=
@@ -4244,6 +4287,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     };
     PassOrdinaryDraws()=0;
     // Render phase 9: submit camera geometry, portal views, and debug overlays.
+    slowRenderLog.Mark(9);
     const auto submissionStart=RenderClock::now();
     // Terrain virtual texture fill: once per prepared frame, before any
     // terrain draw samples it.

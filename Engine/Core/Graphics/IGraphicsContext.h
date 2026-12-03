@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <array>
 #include <chrono>
+#include <mutex>
+#include <vector>
 #include "DepthConvention.h"
 #include "IPipelineState.h"
 #include "IGraphicsBuffer.h"
@@ -108,6 +110,17 @@ struct FrameTimingTelemetry
 //   context->SetConstantBuffer(slot, buffer)
 //   context->DrawInstanced(vertexCount, instanceCount, ...)
 // ---------------------------------------------------------------------------
+// A finished debug texture readback, parked by a replayed packet for the
+// recording side (IGraphicsContext::TakeTextureReadback).
+struct TextureReadbackSlot
+{
+    std::mutex mutex;
+    bool ready = false;
+    std::vector<uint8_t> bytes;
+    uint32_t width = 0, height = 0, rowPitch = 0;
+    static TextureReadbackSlot& Get() { static TextureReadbackSlot slot; return slot; }
+};
+
 class IGraphicsContext
 {
 public:
@@ -159,6 +172,16 @@ public:
     { return false; }
     virtual bool SupportsIndirectDraws() const { return false; }
     virtual bool DrawInstancesIndirect(const IGraphicsBuffer*, uint64_t, bool) { return false; }
+    // Debug readback of a texture's first subresource (ENGINE_SHADOW_DUMP: the
+    // sun's shadow atlas): Request records a copy into a CPU-readable buffer
+    // (one at a time); Take returns false until the copy has surely completed
+    // (a few calls, one per frame, later), then the bytes with their row
+    // pitch. Backends without it keep the defaults.
+    // Recorded contexts (GraphicsCommandPacket) replay both on the backend and
+    // hand the finished bytes back through TextureReadbackSlot().
+    virtual bool RequestTextureReadback(const IGraphicsTexture*) { return false; }
+    virtual bool TakeTextureReadback(std::vector<uint8_t>& /*bytes*/, uint32_t& /*width*/,
+        uint32_t& /*height*/, uint32_t& /*rowPitch*/) { return false; }
     // Copies GPU data into a Readback buffer. The caller must wait for the
     // submitting frame's fence before mapping on explicit APIs.
     virtual bool CopyBuffer(const IGraphicsBuffer*, IGraphicsBuffer*,

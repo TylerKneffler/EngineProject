@@ -2154,6 +2154,28 @@
           </item>
         </children>
       </item>
+      <item name="Shadow proxy" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components />
+        <children>
+          <item name="Shadow proxy 1" enabled="true">
+            <transform>
+              <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.15 0 -7.5</Transform.position>
+              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">5.5 18 14.2</Transform.scale>
+            </transform>
+            <components>
+              <components:Mesh Mesh.file="Assets/Buildings/ShadowProxy/unit_box.mesh" Mesh.useLightProbes="false" />
+              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/ShadowProxy/shadow_proxy.material" />
+            </components>
+            <children />
+          </item>
+        </children>
+      </item>
     </children>
     <transform>
       <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>

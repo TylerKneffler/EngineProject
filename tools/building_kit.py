@@ -1103,6 +1103,15 @@ def extras(kit, props, width, floors):
     return {"None": [], "Scaffolding": scaffold, "Wall lamps": lamps}
 
 
+def tower_blocks(width, depth, floors, podium_floors=0, setback=0.0):
+    """A tower's blocks (x, z, width, depth, first floor, last floor): the whole
+    footprint, or a podium and the tower set back on every side above it."""
+    if podium_floors and setback > 0 and podium_floors < floors:
+        return [(0.0, 0.0, width, depth, 0, podium_floors),
+                (setback, -setback, width - 2 * setback, depth - 2 * setback, podium_floors, floors)]
+    return [(0.0, 0.0, width, depth, 0, floors)]
+
+
 def assemble_tower(kit, props, width, depth, floors, podium_floors=0, setback=0.0):
     """Placements for a glass tower (all four sides curtain wall): a block of `floors`
     floors on the whole footprint, or a podium of podium_floors floors and the tower
@@ -1114,10 +1123,7 @@ def assemble_tower(kit, props, width, depth, floors, podium_floors=0, setback=0.
     def level(f):
         return 0.0 if f == 0 else G + (f - 1) * F
 
-    blocks = [(0.0, 0.0, width, depth, 0, floors)]
-    if podium_floors and setback > 0 and podium_floors < floors:
-        blocks = [(0.0, 0.0, width, depth, 0, podium_floors),
-                  (setback, -setback, width - 2 * setback, depth - 2 * setback, podium_floors, floors)]
+    blocks = tower_blocks(width, depth, floors, podium_floors, setback)
     out = []
     for index, (bx, bz, bw, bd, f0, f1) in enumerate(blocks):
         top = index == len(blocks) - 1
@@ -1193,7 +1199,43 @@ def _group(parent, name):
     return ET.SubElement(item, "children")
 
 
-def building_prefab_text(name, kit, placements, extra_layers=None):
+# Shadow proxies (Material::shadowCasterOnly; the engine's BuildingAssembly and
+# city_kit_test.py build the same): solid boxes inside the building, drawn into
+# the shadow maps only. The kit buildings are hollow shells of separate pieces,
+# so the sun crossed them through the seams of both facades and lit a lattice of
+# dots in their shadows (road test's kit row, 2026-12-02).
+SHADOW_PROXY = ASSETS / "Buildings/ShadowProxy"
+PROXY_MARGIN = 0.05   # m behind the walls' inside face (kit "pieces" "wall")
+PROXY_TOP_GAP = 0.2   # m under the top floor line
+
+
+def proxy_boxes(kit, blocks, floors):
+    """Boxes (centre of the base, size) in the building frame for blocks
+    (x, z, width, depth, first floor, last floor): each inset behind the walls,
+    from its base to under its top floor line; a tower's top block through its
+    crown screen (the sun crossed the open roof through the slats)."""
+    G, F = kit["ground"], kit["floor"]
+    inset = kit.get("pieces", {}).get("wall", WALL) + PROXY_MARGIN
+    level = lambda f: 0.0 if f == 0 else G + (f - 1) * F
+    boxes = []
+    for index, (x, z, width, depth, first, last) in enumerate(blocks):
+        top = level(last) + (kit["crown"] if kit.get("blockBays", 0) and index + 1 == len(blocks) else 0.0)
+        y0 = 0.0 if first == 0 else level(first) - PROXY_TOP_GAP
+        w, d, h = width - 2 * inset, depth - 2 * inset, top - PROXY_TOP_GAP - y0
+        if w > 0.5 and d > 0.5 and h > 0.5:
+            boxes.append(((x + width / 2, y0, z - depth / 2), (w, h, d)))
+    return boxes
+
+
+def _shadow_proxy_group(children, boxes):
+    group = _group(children, "Shadow proxy")
+    mesh = wa.asset_path(SHADOW_PROXY / "unit_box.mesh")
+    material = wa.engine_path(SHADOW_PROXY / "shadow_proxy.material")
+    for k, (position, size) in enumerate(boxes):
+        _module_item(group, f"Shadow proxy {k + 1}", mesh, material, position, 0.0, size)
+
+
+def building_prefab_text(name, kit, placements, extra_layers=None, shadow_proxies=None):
     """A building prefab: a root object (the building's frame: x along the front, +z
     out of it) holding groups of modules: "Structure", one group per variation of
     each interchangeable role ("Windows - White sash": every window bay in white
@@ -1256,6 +1298,8 @@ def building_prefab_text(name, kit, placements, extra_layers=None):
                 module(group, f"{Path(mesh).stem} {k + 1}", mesh, position, yaw, scale)
             layers.append((layer_name, [group_name]))
         slot_of("Extras", layers)
+    if shadow_proxies:
+        _shadow_proxy_group(children, shadow_proxies)
     _transform(building)
     ET.indent(root, "  ")
     return "<?xml version='1.0' encoding='utf-8'?>\n" + ET.tostring(root, encoding="unicode") + "\n"
@@ -1271,7 +1315,8 @@ def write_building_prefab(folder, name, kit, props, width, depth, floors, seed, 
     path = PREFABS / folder / f"{name}.prefab"
     text = building_prefab_text(name.replace("_", " "), kit,
                                 assemble(kit, props, width, depth, floors, seed, ground),
-                                extras(kit, props, width, floors))
+                                extras(kit, props, width, floors),
+                                proxy_boxes(kit, [(0.0, 0.0, width, depth, 0, floors)], floors))
     return _write_prefab(path, text, force)
 
 
@@ -1280,7 +1325,8 @@ def write_tower_prefab(folder, name, kit, props, width, depth, floors, podium_fl
     path = PREFABS / folder / f"{name}.prefab"
     text = building_prefab_text(name.replace("_", " "), kit,
                                 assemble_tower(kit, props, width, depth, floors, podium_floors, setback),
-                                tower_extras(kit, props, width, depth, floors, podium_floors, setback))
+                                tower_extras(kit, props, width, depth, floors, podium_floors, setback),
+                                proxy_boxes(kit, tower_blocks(width, depth, floors, podium_floors, setback), floors))
     return _write_prefab(path, text, force)
 
 

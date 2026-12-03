@@ -189,6 +189,76 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         CommitCascadeCache(renderer, input.quality, input.atlasResolution, input.cascades,
             input.cascadeCount, input.dirtyMask, input.shadowSelection, input.cameraPosition,
             input.farRegionRefresh);
+
+    // ENGINE_SHADOW_DUMP=<path>: the sun's shadow atlas as the shadows see it,
+    // once, after ENGINE_SHADOW_DUMP_PASS shadow passes (default 600; a still
+    // camera's cascades have all been drawn by then). Writes <path>.f32 (the
+    // depths, rows tightly packed, reverse-Z: casters nearest the light are
+    // largest) and <path>.json (atlas size, each cascade's tile and the
+    // view-projection its image was drawn with, the direction to the light).
+    // tools/shadow_dump.py turns it into images and world positions.
+    static const char* dumpPath = std::getenv("ENGINE_SHADOW_DUMP");
+    if (dumpPath && *dumpPath)
+    {
+        static const uint64_t dumpPass = [] {
+            const char* value = std::getenv("ENGINE_SHADOW_DUMP_PASS");
+            return value ? std::strtoull(value, nullptr, 10) : 600ull;
+        }();
+        static uint64_t passes = 0;
+        static bool requested = false, written = false;
+        struct Metadata { uint32_t count = 0; std::array<uint32_t, 4> tiles{}; std::array<glm::mat4, 4> viewProjections{};
+            glm::vec3 toLight{0.f}; };
+        static Metadata metadata;
+        if (!requested && ++passes >= dumpPass && renderer.m_directionalShadowMap &&
+            context->RequestTextureReadback(renderer.m_directionalShadowMap.get()))
+        {
+            std::fprintf(stderr, "[Shadows] atlas readback requested after %llu shadow passes\n",
+                static_cast<unsigned long long>(passes));
+            requested = true;
+            metadata.count = input.cascadeCount;
+            for (uint32_t cascade = 0; cascade < input.cascadeCount && cascade < 4u; ++cascade)
+            {
+                metadata.tiles[cascade] = renderer.m_directionalShadowCascadeTile[cascade];
+                metadata.viewProjections[cascade] = renderer.m_directionalShadowCachedViewProjections[cascade];
+            }
+            metadata.toLight = glm::normalize(input.shadowSelection.directionToLight);
+        }
+        std::vector<uint8_t> bytes;
+        uint32_t width = 0, height = 0, rowPitch = 0;
+        if (requested && !written && context->TakeTextureReadback(bytes, width, height, rowPitch))
+        {
+            written = true;
+            const std::string base(dumpPath);
+            if (FILE* depth = std::fopen((base + ".f32").c_str(), "wb"))
+            {
+                for (uint32_t row = 0; row < height; ++row)
+                    std::fwrite(bytes.data() + size_t(row) * rowPitch, sizeof(float), width, depth);
+                std::fclose(depth);
+            }
+            if (FILE* json = std::fopen((base + ".json").c_str(), "w"))
+            {
+                std::fprintf(json, "{\"width\": %u, \"height\": %u, \"tileSize\": %u, \"cascades\": %u,"
+                    " \"toLight\": [%.6f, %.6f, %.6f], \"tiles\": [", width, height,
+                    metadata.count > 1u ? width / 2u : width, metadata.count,
+                    metadata.toLight.x, metadata.toLight.y, metadata.toLight.z);
+                for (uint32_t cascade = 0; cascade < metadata.count; ++cascade)
+                    std::fprintf(json, "%s%u", cascade ? ", " : "", metadata.tiles[cascade]);
+                std::fprintf(json, "], \"viewProjections\": [");
+                for (uint32_t cascade = 0; cascade < metadata.count; ++cascade)
+                {
+                    std::fprintf(json, "%s[", cascade ? ", " : "");
+                    // Column-major, as glm stores it.
+                    for (int element = 0; element < 16; ++element)
+                        std::fprintf(json, "%s%.9g", element ? ", " : "",
+                            metadata.viewProjections[cascade][element / 4][element % 4]);
+                    std::fprintf(json, "]");
+                }
+                std::fprintf(json, "]}\n");
+                std::fclose(json);
+            }
+            std::fprintf(stderr, "[Shadows] dumped the %ux%u atlas to %s.f32/.json\n", width, height, dumpPath);
+        }
+    }
 }
 
 void SceneRendererDirectionalShadowSubmission::CommitCascadeCache(SceneRenderer& renderer,
