@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Bake card crowns: the trees' far mesh level, the same from every side.
 
-The engine has no impostors: an octahedral impostor changed picture as the
-camera moved round a tree, which trees must never do (user, 2026-11-27;
-removed the same day). A card crown is geometry: the
+Trees carry no impostor level: an octahedral impostor changes picture as the
+camera moves round a tree, which near and mid trees must never do (user,
+2026-11-27). Impostors came back on 2026-12-03 only as an optional far-block
+stand-in past TerrainManager::farImpostorDistance (3-5 km; separate prefabs in
+Prefabs/Woodland/<Family>/Impostors/, never a level of the tree's prefab).
+A card crown is geometry: the
 tree's leaves (LOD0) are grouped into patches (k-means over the leaf
 triangles), and each patch becomes one flat alpha-tested card in the patch's
 own plane (its least-variance axis, facing out of the crown), textured with an

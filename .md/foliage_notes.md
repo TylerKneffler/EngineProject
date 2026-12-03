@@ -130,6 +130,18 @@ Progress 2026-11-19 (landscape ForestEdge, DX12 1080p, single runs; frame / upda
 
 ### Foliage Phase 5: Trees
 
+**Far tree impostors (optional, 2026-12-03).** `TerrainManager::farImpostors` (Terrain manager >
+Far object distance > "Far tree impostors") with `farImpostorDistance` (default 4000 m): past that
+distance a far block draws each tree as its hemi-octahedral impostor instead of its FarCards crown,
+dither-crossfading at the switch (the far block layer gets the chain {`Tree.prefab#lodN`,
+`Impostors/Tree.prefab`} per asset). Impostor prefabs sit in `Prefabs/Woodland/<Family>/Impostors/`
+(one part: `<Tree>_Impostor.mesh` + `.material` with `impostorBillboard`, `<Tree>_Octa_{Color,Normal}`
+atlases, baked 2026-11-24 by the since-removed `tools/bake_octahedral_impostors.py`, restorable from
+git `5f914ec1^`). Never a level of the tree prefab: near and mid trees must not change picture as the
+camera moves round them. Shader flag: 1024 + 32 (1024 alone is `vertexAlphaMasksTextures`, opaque
+only). The landscape demo turns them on at 4 km with `farCanopyDistance` raised 2200 -> 8000 m so
+far trees reach that far. Not with "Far blocks draw meshes".
+
 ### Foliage Phase 6: Air and camera
 
 ---
