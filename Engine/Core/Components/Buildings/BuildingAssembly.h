@@ -51,7 +51,14 @@ public:
     // An outline building's tiers (BuildingTier; building frame). Empty: the
     // rectangle (width, depth).
     std::vector<BuildingTier> tiers;
-    // Outline buildings: what is built inside (BuildingInterior: 0 the shell, 1 floors,
+    // A rectangle building as its outline from now on (the building tool's outline mode):
+    // tiers from the rectangle (BuildingRectangleTiers: the podium's set-back block a second
+    // tier, its bays' overrides and overlays moved with it), podium, setback and side windows
+    // cleared (the tiers and edge kinds hold them). False when it already has tiers.
+    bool MakeOutline();
+    // Rebuilds after the tiers (or floors) changed in place.
+    void OutlineChanged() { Rebuild(); }
+    // What is built inside (BuildingInterior: 0 the shell, 1 floors,
     // 2 floors and a stair core, 3 those furnished from floor kits). With an interior the
     // glass is clear and, in a running scene, the building gets colliders (shell, floors,
     // stairs, partitions, furniture) when `colliders` is on.

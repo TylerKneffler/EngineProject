@@ -171,10 +171,12 @@ module placements), the reference for the engine-side one.
    overrides.
 4. **Assembled by the engine (2026-12-02):** a `BuildingAssembly` component
    (`Engine/Core/Components/Buildings`) holds a building's settings only: kit (`kit.json`), frontage, depth,
-   floors, seed, ground bays, podium and setback (towers), extra (scaffolding, wall lamps, antenna), the option
+   floors, seed, ground bays, podium and setback (a second tier), extra (scaffolding, wall lamps, antenna), the option
    per role (or by seed) and per-bay overrides. `AssembleBuilding` (BuildingAssembler.h, a port of
    `assemble` / `assemble_tower`; roof props use the engine's own random sequence, not Python's) lays the
-   modules out live; each distinct module mesh is one instanced draw per distance level (the kit's `lods`,
+   modules out live (since 2026-12-03 one path for every building: a rectangle is laid as its four-edge
+   outline, `BuildingOutlineSpec`, so `assemble` / `assemble_tower` in tools/building_kit.py are no longer
+   the reference: party walls are plain wall, not bays; roofs are the outline's triangles); each distinct module mesh is one instanced draw per distance level (the kit's `lods`,
    GPU-selected bands; "" hides a level) plus its glass part. In a running scene the draws are shared prefab
    parts, so every assembled building using a module draws it together; in the editor each building keeps
    runtime objects under it. A bay is (face, column, floor): faces 0 front, 1 right, 2 back, 3 left (a setback
@@ -188,12 +190,27 @@ module placements), the reference for the engine-side one.
    bays. Changes are bay overrides and the entrance column on the component (undo, save, reload).
    Overlays (each kit's `overlayChoices`: fire escape, awning, sign board, scaffolding, wall lamp) are laid on
    the selected bays from the palette; the entrance can be dragged along the ground floor.
+   **Outline mode (O, or the button over "Edit building"; 2026-12-03):** the building's tiers drawn on the
+   ground and at their first floor, edges coloured by kind (street orange, rear blue, party grey), points
+   and the middles of edges as handles. Drag a point to move it (cm-rounded); drag an edge's middle to add a
+   point there; click an edge to select it and set its kind (street: the kit's full facade, rear: windows,
+   party: blind) or a point to type its position; Delete removes the selected point (the two edges become
+   one, a street edge wins; removing edge 0's first point keeps the merged edge the front). The palette sets
+   the floors, each tier's first floor (between its neighbours'), adds a tier above the top one (its outline
+   moved in 3 m, from halfway up what is left) or removes one, and draws a tier's outline anew (click its
+   points, the first two the front edge; click the first point or Enter closes it, Delete takes the last one
+   back, Esc stops). A rectangle building becomes its outline at its first edit (`MakeOutline`: the same
+   tiers the assembler laid, podium and setback a second tier, side windows as rear edges; the building does
+   not change). Bay overrides and overlays follow their edges when points come and go (an edge's own are
+   dropped when it merges, a redrawn tier's all). Courts are shown, not edited. One undo step per edit
+   (a drag is one).
 6. **Next: pieces, outlines and hollow shells (plan, 2026-12-02):** kits become wall, corner, crown,
    ground and roof pieces that flex in length, assembled on any flat-faced outline as hollow shells with
    optional interiors (floors, a stair/elevator core, modular interior pieces). The plan and steps are in
    todo.md "Buildings: pieces, outlines and hollow shells".
 7. **By hand (tooling to build):**
-   - Building tool, rest: draw or pick a footprint, set floors in the view.
+   - Building tool, rest: courts in the outline mode; "make this edge the front"; snapping points to
+     neighbours' outlines.
    - Kit authoring: a kit browser (pieces by role with thumbnails), and snapping hand-placed pieces to a
      building's bay grid (stage 9).
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable

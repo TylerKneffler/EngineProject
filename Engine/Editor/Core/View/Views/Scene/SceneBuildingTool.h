@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Scene/Scene.h"
+#include "SceneBuildingOutline.h"
 
 #include <string>
 #include <vector>
@@ -26,6 +27,8 @@ struct EditorUiViewportInput;
 // Bays hidden behind other objects are not picked. Delete removes the
 // selected bays. Every change is a bay override (or the entrance
 // column) on the component: one undo step, saved with the scene.
+// O switches to the outline mode (SceneBuildingOutline): the tiers' points and
+// edges, edge kinds, floors and tiers.
 class SceneBuildingTool
 {
 public:
@@ -64,6 +67,8 @@ private:
     bool Apply(Engine::Components::BuildingAssembly& building, const std::string* module);
 
     bool m_enabled = false;
+    bool m_outlineMode = false;
+    SceneBuildingOutline m_outline;
     Engine::Scene::Scene::ObjectId m_building = 0;
     bool m_hasSelection = false;
     Key m_selected;
