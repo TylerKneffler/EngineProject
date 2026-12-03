@@ -57,8 +57,6 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("maxCommitMilliseconds", JsonValue(maxCommitMilliseconds))
         .Set("farObjectBlockCells", JsonValue(farObjectBlockCells))
         .Set("farObjectMeshes", JsonValue(farObjectMeshes))
-        .Set("farImpostors", JsonValue(farImpostors))
-        .Set("farImpostorDistance", JsonValue(farImpostorDistance))
         .Set("nearObjectBlockCells", JsonValue(nearObjectBlockCells))
         .Set("volumeSampleSpacing", JsonValue(volumeSampleSpacing))
         .Set("volumeLod1Distance", JsonValue(volumeLod1Distance))
@@ -366,9 +364,6 @@ void TerrainManager::Deserialize(const JsonValue& value)
     farObjectBlockCells = value.Has("farObjectBlockCells")
         ? std::clamp(value["farObjectBlockCells"].AsInt(), 1, 32) : 8;
     farObjectMeshes = value.Has("farObjectMeshes") && value["farObjectMeshes"].AsBool();
-    farImpostors = value.Has("farImpostors") && value["farImpostors"].AsBool();
-    farImpostorDistance = value.Has("farImpostorDistance")
-        ? std::clamp(value["farImpostorDistance"].AsFloat(), 0.f, 100000.f) : 4000.f;
     nearObjectBlockCells = value.Has("nearObjectBlockCells")
         ? std::clamp(value["nearObjectBlockCells"].AsInt(), 1, 8) : 1;
     volumeSampleSpacing = value.Has("volumeSampleSpacing")
@@ -723,13 +718,6 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed |= ui.SliderInt("Far object distance (cells)", &farObjectRadius, 0, 64);
         changed |= ui.Checkbox("Far blocks draw meshes", &farObjectMeshes);
         ui.Tooltip("Trees beyond the loaded cells draw their whole detail chain with their layer's switch distances; off, the far blocks draw each tree's last level (its card crown) only.");
-        changed |= ui.Checkbox("Far tree impostors", &farImpostors);
-        ui.Tooltip("Past the impostor distance, far trees draw as octahedral impostors (one textured view of the tree, turned to the camera) instead of their card crowns. Only trees with an impostor prefab (Impostors folder beside the tree's prefab). Off with \"Far blocks draw meshes\".");
-        if (farImpostors)
-        {
-            changed |= ui.DragFloat("Impostor distance (m)", &farImpostorDistance, 10.f, 0.f, 100000.f);
-            ui.Tooltip("Distance from the camera at which far trees switch from card crowns to impostors. Keep it far out (3-5 km): impostors change picture as the view moves round a tree, which only goes unnoticed far away. Far trees must reach it (Far object distance, Far canopy distance).");
-        }
         ui.Tooltip("Beyond the full-detail cells, object layer placements with LOD chains (trees) draw as their last level (card crowns) out to this radius, batched into large blocks. 0 disables.");
         changed |= ui.DragFloat("Far canopy distance (m)", &farCanopyDistance, 10.f, 0.f, 100000.f);
         ui.Tooltip("Real trees draw out to this distance; past it the terrain shows the "
