@@ -1085,6 +1085,26 @@ void TestRoadKit()
     const int index = manager->GetTrailIndex(road->GetTrailKey());
     Require(index >= 0 && !network->Trails()[size_t(index)].sidewalkSpans.empty());
     Require(network->Evaluate(7.f, 80.f).sidewalk == 0.f && network->Evaluate(7.f, 30.f).sidewalk == 1.f);
+    // Parking stalls on the right from 10 to 37 m, 6 m each: the right P lane
+    // spans across 3.3 to 5.7 (going north, + is east).
+    kit->parking.push_back({10.f, 37.f, 1, 6.f});
+    kit->Changed();
+    {
+        const auto stalled = manager->GetTrails();
+        const auto& surface = *stalled->Trails()[size_t(manager->GetTrailIndex(road->GetTrailKey()))].road;
+        Require(surface.stalls.size() == 1 && Near(surface.parking0.x, 2.4) && Near(surface.parking0.y, 2.4));
+        Require(stalled->Evaluate(3.3f, 20.f).paint > .85f);    // the lane's traffic edge
+        Require(stalled->Evaluate(3.3f, 5.f).paint == 0.f);     // before the stretch
+        Require(stalled->Evaluate(-3.3f, 20.f).paint == 0.f);   // the left side has none
+        Require(stalled->Evaluate(4.5f, 16.f).paint > .85f);    // a tick (10 + 6)
+        Require(stalled->Evaluate(4.5f, 19.f).paint == 0.f);    // inside a stall
+        Require(stalled->Evaluate(4.5f, 37.f).paint > .85f);    // the stretch's end
+        Require(stalled->Evaluate(2.f, 16.f).paint == 0.f);     // the travel lane
+        // (Paint is scaled by the road's track share, 0.9.)
+        // The GPU record grows by one texel per stretch.
+        const auto layout = stalled->PackGpu(nullptr, 0);
+        Require(!layout.texels.empty());
+    }
     // Saved and loaded with its settings.
     const auto json = kit->Serialize();
     Engine::Scene::Scene other;
@@ -1092,6 +1112,8 @@ void TestRoadKit()
     copy->Deserialize(json);
     Require(copy->rows.size() == 1 && copy->items.size() == 1 && copy->sections.size() == 1 &&
         copy->junctions == "Signalized" && copy->items[0].item == "Hydrant" && Near(copy->sections[0].from, 60.0));
+    Require(copy->parking.size() == 1 && Near(copy->parking[0].to, 37.0) && copy->parking[0].side == 1 &&
+        Near(copy->parking[0].stall, 6.0));
 }
 
 // Combining roads (RoadTool::FindEndJoin, JoinRoads): two roads meeting a

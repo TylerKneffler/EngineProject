@@ -80,11 +80,13 @@ ROADS = [
      [(-240, 200), (-200, 180), (-150, 190), (-110, 225), (-60, 240), (-10, 235)], {"interpolation": "1"}),
     ("Bend A", "T3.3< T3.3>", "", [(160, 120), (230, 160)], {}),
     ("Bend B", "T3.3< T3.3>", "", [(230, 160), (270, 250)], {}),
-    ("Worn street", TWO_WAY, "", [(-240, -180), (100, -180)], {"wear": "0.7"}),
+    # Parking stalls on the right (south) from 20 to 140 m (RoadKit parking).
+    ("Worn street", TWO_WAY, "", [(-240, -180), (100, -180)], {"wear": "0.7", "parking": [(20, 140, 1, 6.1)]}),
     ("Y branch", "T3.3< T3.3>", "", [(0, 60), (60, 140), (90, 260)], {}),
     ("Seventh", "P2.4 T3> T3> T3> T3> P2.4", "", [(260, -235), (260, -30)], {}),
     ("Broadway", "P2.4 T3> T3> T3> P2.4", "", [(260 - 0.3249 * 117, -235), (260 + 0.3249 * 88, -30)], {}),
-    ("Cross street", TWO_WAY, "", [(165, -130), (370, -130)], {}),
+    # Stalls on both sides the whole way (none inside its junctions).
+    ("Cross street", TWO_WAY, "", [(165, -130), (370, -130)], {"parking": [(0, -1, 0, 6.1)]}),
     ("Kit row", TWO_WAY, "", [(395, -380), (635, -380)], {}),
 ]
 # Sample buildings on Kit row's north side, west to east: kit folder, frontage,
@@ -148,6 +150,8 @@ VIEWS = [
     ("Boulevard", (-140, 1.7, -60), (-150, 0.5, 0)),
     ("Curve", (-200, 18, 150), (-140, 0, 215)),
     ("Worn street", (-60, 1.7, -175), (40, 0.5, -181)),
+    ("Parking street", (185, 1.7, -127.5), (235, 0.3, -133)),
+    ("Parking aerial", (205, 22, -150), (215, 0, -130)),
     ("Bend", (190, 14, 100), (230, 0, 160)),
     ("Y branch", (-20, 20, 20), (40, 0, 110)),
     ("Shallow crossing", (300, 30, -175), (255, 0, -125)),
@@ -339,8 +343,17 @@ def road_item(name, lanes, end_lanes, points, extra):
                   "Road.layer": str(ASPHALT),
                   "Road.crossableLayers": str(sum(1 << l for l in (CONCRETE, ASPHALT, GRASS, SOIL))),
                   "Road.sampleSpacing": "1", "Road.simplifyTolerance": "0.03"}
-    attributes |= {f"Road.{k}": v for k, v in extra.items() if k != "interpolation"}
-    return path_item(name, points, "Road", attributes, extra.get("interpolation", "0"))
+    attributes |= {f"Road.{k}": v for k, v in extra.items() if k not in ("interpolation", "parking")}
+    item = path_item(name, points, "Road", attributes, extra.get("interpolation", "0"))
+    if extra.get("parking"):
+        # Parking stalls marked on its P lanes: (from, to (-1: the end), side, stall length).
+        kit = ET.SubElement(item.find("components"), f"{{{NS}}}RoadKit",
+                            {"RoadKit.kit": "Assets/Roads/Kit/road_kit.json"})
+        stretches = ET.SubElement(kit, "RoadKit.parking")
+        for start, end, side, stall in extra["parking"]:
+            ET.SubElement(stretches, "item", {"from": f"{start:g}", "to": f"{end:g}", "side": str(side),
+                                              "stall": f"{stall:g}"})
+    return item
 
 
 def mesh_item(name, mesh, material, position, yaw, scale):

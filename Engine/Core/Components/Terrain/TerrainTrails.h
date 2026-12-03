@@ -44,6 +44,21 @@ struct TerrainRoadSurface
     float stopGap = 1.2f, stopWidth = .45f;
     float wear = 0.f;                      // 0..1: share of the paint worn away (noise)
     bool curbs = true;                     // RoadCurbs draws curbs along it
+    // Parking lanes at the curbs (the profile's P lane at either edge): their
+    // widths on the left and right, at the start (0) and end (1); 0: none.
+    glm::vec2 parking0{0.f}, parking1{0.f};
+    // Parking stalls painted on those lanes (RoadKit parking): metres along
+    // the road (to < 0: its end), the side (-1 left, 0 both, +1 right) and the
+    // stall length. A solid line along the lane's traffic edge and a tick
+    // across the lane at every stall's end; none inside junctions.
+    struct Stalls
+    {
+        float from = 0.f, to = -1.f;
+        int side = 0;
+        float length = 6.1f;
+    };
+    std::vector<Stalls> stalls;
+    float stallLineWidth = .1f;
 };
 
 // Trails drawn on a TerrainManager's ground: polylines in the manager's
@@ -215,10 +230,10 @@ public:
     // (arc start, road record texel, station texel, station texel; 0: none);
     // a junction fill has core -1, c.x in the far colour's w, (c.y, 0,
     // centre) in the last texel (no road record);
-    // then each road's record (RoadRecordTexels + one per line) and the
-    // stations (s, clear, sides, 0). Integers are stored as float values.
+    // then each road's record (RoadRecordTexels, one texel per line, one
+    // per stall stretch: from, to, side, length) and the stations (s, clear, sides, 0). Integers are stored as float values.
     static constexpr uint32_t SegmentTexels = 4;
-    static constexpr uint32_t RoadRecordTexels = 6;
+    static constexpr uint32_t RoadRecordTexels = 7;   // the 7th: parking widths (left0, right0, left1, right1)
     struct GpuLayout
     {
         std::vector<float> texels; // RGBA per texel

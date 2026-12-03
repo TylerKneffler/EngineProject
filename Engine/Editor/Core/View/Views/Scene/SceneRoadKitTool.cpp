@@ -30,6 +30,29 @@ struct Projector
         return true;
     }
 };
+
+// A band along the road: a sidewalk section or a parking stretch (to < 0:
+// the road's end).
+struct Band
+{
+    float* from = nullptr;
+    float* to = nullptr;
+    int* side = nullptr;
+};
+
+Band BandOf(RoadKit& kit, bool parking, int index)
+{
+    if (index < 0) return {};
+    if (parking)
+    {
+        if (index >= int(kit.parking.size())) return {};
+        auto& stretch = kit.parking[size_t(index)];
+        return {&stretch.from, &stretch.to, &stretch.side};
+    }
+    if (index >= int(kit.sections.size())) return {};
+    auto& section = kit.sections[size_t(index)];
+    return {&section.from, &section.to, &section.side};
+}
 }
 
 RoadKit* SceneRoadKitTool::TargetKit(Engine::Core::Object* selected)
@@ -48,7 +71,7 @@ void SceneRoadKitTool::SetEnabled(bool enabled)
     m_selectedItem = m_selectedSection = -1;
     m_drag = Drag::None;
     m_placing.clear();
-    m_sectionMode = false;
+    m_sectionMode = m_parkingMode = false;
 }
 
 bool SceneRoadKitTool::DeleteSelected(Engine::Core::Object* selected)
@@ -62,9 +85,10 @@ bool SceneRoadKitTool::DeleteSelected(Engine::Core::Object* selected)
         kit->Changed();
         return true;
     }
-    if (m_selectedSection >= 0 && m_selectedSection < int(kit->sections.size()))
+    if (BandOf(*kit, m_selectedParking, m_selectedSection).from)
     {
-        kit->sections.erase(kit->sections.begin() + m_selectedSection);
+        if (m_selectedParking) kit->parking.erase(kit->parking.begin() + m_selectedSection);
+        else kit->sections.erase(kit->sections.begin() + m_selectedSection);
         m_selectedSection = -1;
         kit->Changed();
         return true;
@@ -89,7 +113,7 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
     if (input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_K, false)) SetEnabled(!m_enabled);
     if (m_enabled && input.hovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
     {
-        if (!m_placing.empty() || m_sectionMode) { m_placing.clear(); m_sectionMode = false; }
+        if (!m_placing.empty() || m_sectionMode || m_parkingMode) { m_placing.clear(); m_sectionMode = m_parkingMode = false; }
         else SetEnabled(false);
     }
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
@@ -106,8 +130,8 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
         return result;
     }
     ui.DrawViewportText({14.f, input.available.y - 58.f},
-        "Road kit: drag items and section ends along the road, click to select, Delete removes; place items and "
-        "no-sidewalk sections from the right; K or Esc ends", {.55f, 1.f, .65f, 1.f});
+        "Road kit: drag items, section and parking ends along the road, click to select, Delete removes; place "
+        "items, no-sidewalk sections and parking stalls from the right; K or Esc ends", {.55f, 1.f, .65f, 1.f});
 
     RoadKit::Frame frame;
     auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
@@ -167,12 +191,19 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
                     if (ImGui::Selectable(name.c_str(), m_placing == name))
                     {
                         m_placing = m_placing == name ? std::string{} : name;
-                        m_sectionMode = false;
+                        m_sectionMode = m_parkingMode = false;
                     }
                 ImGui::Separator();
                 if (ImGui::Selectable("No-sidewalk section (drag along the road)", m_sectionMode))
                 {
                     m_sectionMode = !m_sectionMode;
+                    m_parkingMode = false;
+                    m_placing.clear();
+                }
+                if (ImGui::Selectable("Parking stalls (drag along the road)", m_parkingMode))
+                {
+                    m_parkingMode = !m_parkingMode;
+                    m_sectionMode = false;
                     m_placing.clear();
                 }
                 ImGui::Separator();
@@ -189,7 +220,7 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
                     kit->junctions = names[size_t(current)];
                     edited = true;
                 }
-                if (m_selectedSection >= 0 && m_selectedSection < int(kit->sections.size()))
+                if (!m_selectedParking && m_selectedSection >= 0 && m_selectedSection < int(kit->sections.size()))
                 {
                     auto& section = kit->sections[size_t(m_selectedSection)];
                     ImGui::Separator();
@@ -200,6 +231,22 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
                     if (ImGui::Combo("Side##section", &side, sides, 3)) { section.side = side - 1; edited = true; }
                     ImGui::SetNextItemWidth(100.f);
                     if (ImGui::DragFloat("Sidewalk m", &section.sidewalk, .1f, 0.f, 40.f)) edited = true;
+                }
+                if (m_selectedParking && m_selectedSection >= 0 && m_selectedSection < int(kit->parking.size()))
+                {
+                    auto& stretch = kit->parking[size_t(m_selectedSection)];
+                    ImGui::Separator();
+                    ImGui::Text("Parking %.1f - %.1f m", stretch.from, stretch.to < 0.f ? frame.length : stretch.to);
+                    int side = stretch.side + 1;
+                    static const char* sides[] = {"Left", "Both", "Right"};
+                    ImGui::SetNextItemWidth(100.f);
+                    if (ImGui::Combo("Side##parking", &side, sides, 3)) { stretch.side = side - 1; edited = true; }
+                    ImGui::SetNextItemWidth(100.f);
+                    if (ImGui::DragFloat("Stall m", &stretch.stall, .1f, 1.f, 20.f)) edited = true;
+                    const auto* road = frame.trail ? frame.trail->road.get() : nullptr;
+                    if (road && road->parking0.x <= 0.f && road->parking0.y <= 0.f && road->parking1.x <= 0.f &&
+                        road->parking1.y <= 0.f)
+                        ImGui::TextColored({1.f, .6f, .4f, 1.f}, "No parking lane at the curbs (P in Lanes).");
                 }
             }
             else ImGui::TextDisabled("Editing is off in this view.");
@@ -217,6 +264,7 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
     auto* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect({input.screenMin.x, input.screenMin.y}, {input.screenMax.x, input.screenMax.y}, true);
     int hoveredItem = -1, hoveredSection = -1;
+    bool hoveredParking = false;
     Drag hoveredEnd = Drag::None;
     float nearest = 10.f;
     for (const auto& placement : placements)
@@ -236,57 +284,66 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
             hoveredItem = placement.index;
         }
     }
-    // A section's band: a line along its side(s), past the curb.
-    const auto sideLine = [&](float along, int side) {
+    // A section's band: a line along its side(s), past the curb (inset 1 m);
+    // a parking stretch's, along the parking lane (inset -1.2 m).
+    const auto sideLine = [&](float along, int side, float inset = 1.f) {
         glm::vec2 point, direction;
         RoadKit::PointAt(frame, along, point, direction);
         const glm::vec2 right(direction.y, -direction.x);
         float half = 3.f;
         if (frame.trail && frame.trail->road)
-            half = std::max(frame.trail->road->halfWidth0, frame.trail->road->halfWidth1);
-        const glm::vec2 foot = point + right * (float(side) * (half + 1.f));
+        {
+            const auto& road = *frame.trail->road;
+            const float u = frame.length > 0.f ? std::clamp(along / frame.length, 0.f, 1.f) : 0.f;
+            half = glm::mix(road.halfWidth0, road.halfWidth1, u);
+        }
+        const glm::vec2 foot = point + right * (float(side) * (half + inset));
         float height = 0.f;
         if (const auto field = frame.manager->GetTerrainField())
             if (const auto surface = field->SurfaceAt(foot.x, foot.y)) height = surface->height + .3f;
         return toWorld(glm::vec3(foot.x, height, foot.y));
     };
-    for (size_t i = 0; i < kit->sections.size(); ++i)
-    {
-        const auto& section = kit->sections[i];
-        const bool isSelected = int(i) == m_selectedSection;
-        const ImU32 colour = isSelected ? IM_COL32(255, 90, 80, 255) : IM_COL32(255, 90, 80, 160);
-        for (const int side : {-1, 1})
+    for (const bool parking : {false, true})
+        for (int i = 0; i < int(parking ? kit->parking.size() : kit->sections.size()); ++i)
         {
-            if (section.side != 0 && section.side != side) continue;
-            glm::vec2 previous{};
-            bool previousValid = false;
-            const int steps = std::max(2, int((section.to - section.from) / 2.f));
-            for (int k = 0; k <= steps; ++k)
+            const Band band = BandOf(*kit, parking, i);
+            const float from = *band.from, to = *band.to < 0.f ? frame.length : *band.to;
+            const bool isSelected = i == m_selectedSection && parking == m_selectedParking;
+            const ImU32 colour = parking ? (isSelected ? IM_COL32(90, 170, 255, 255) : IM_COL32(90, 170, 255, 170))
+                                         : (isSelected ? IM_COL32(255, 90, 80, 255) : IM_COL32(255, 90, 80, 160));
+            const float inset = parking ? -1.2f : 1.f;
+            for (const int side : {-1, 1})
             {
-                glm::vec2 screen;
-                const bool valid = projector.Project(sideLine(section.from + (section.to - section.from) * k / steps, side),
-                    screen);
-                if (valid && previousValid)
-                    draw->AddLine({previous.x, previous.y}, {screen.x, screen.y}, colour, isSelected ? 4.f : 3.f);
-                previous = screen;
-                previousValid = valid;
-            }
-            for (const auto [along, end] : {std::pair{section.from, Drag::SectionFrom}, std::pair{section.to, Drag::SectionTo}})
-            {
-                glm::vec2 screen;
-                if (!projector.Project(sideLine(along, side), screen)) continue;
-                draw->AddRectFilled({screen.x - 5.f, screen.y - 5.f}, {screen.x + 5.f, screen.y + 5.f}, colour);
-                const float distance = glm::length(screen - mouse);
-                if (distance < nearest && !overUi)
+                if (*band.side != 0 && *band.side != side) continue;
+                glm::vec2 previous{};
+                bool previousValid = false;
+                const int steps = std::clamp(int((to - from) / 2.f), 2, 400);
+                for (int k = 0; k <= steps; ++k)
                 {
-                    nearest = distance;
-                    hoveredItem = -1;
-                    hoveredSection = int(i);
-                    hoveredEnd = end;
+                    glm::vec2 screen;
+                    const bool valid = projector.Project(sideLine(from + (to - from) * k / steps, side, inset), screen);
+                    if (valid && previousValid)
+                        draw->AddLine({previous.x, previous.y}, {screen.x, screen.y}, colour, isSelected ? 4.f : 3.f);
+                    previous = screen;
+                    previousValid = valid;
+                }
+                for (const auto [along, end] : {std::pair{from, Drag::SectionFrom}, std::pair{to, Drag::SectionTo}})
+                {
+                    glm::vec2 screen;
+                    if (!projector.Project(sideLine(along, side, inset), screen)) continue;
+                    draw->AddRectFilled({screen.x - 5.f, screen.y - 5.f}, {screen.x + 5.f, screen.y + 5.f}, colour);
+                    const float distance = glm::length(screen - mouse);
+                    if (distance < nearest && !overUi)
+                    {
+                        nearest = distance;
+                        hoveredItem = -1;
+                        hoveredSection = i;
+                        hoveredParking = parking;
+                        hoveredEnd = end;
+                    }
                 }
             }
         }
-    }
     if (!m_placing.empty() && mouseOnGround && !overUi)
     {
         glm::vec2 screen;
@@ -307,10 +364,12 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
             m_drag = Drag::Item;
             edited = true;
         }
-        else if (m_sectionMode && mouseOnGround)
+        else if ((m_sectionMode || m_parkingMode) && mouseOnGround)
         {
-            kit->sections.push_back({mouseAlong, mouseAlong, mouseSide, 0.f});
-            m_selectedSection = int(kit->sections.size()) - 1;
+            if (m_parkingMode) kit->parking.push_back({mouseAlong, mouseAlong, mouseSide, 6.1f});
+            else kit->sections.push_back({mouseAlong, mouseAlong, mouseSide, 0.f});
+            m_selectedParking = m_parkingMode;
+            m_selectedSection = int(m_parkingMode ? kit->parking.size() : kit->sections.size()) - 1;
             m_selectedItem = -1;
             m_dragStart = mouseAlong;
             m_drag = Drag::NewSection;
@@ -325,6 +384,7 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
         else if (hoveredSection >= 0)
         {
             m_selectedSection = hoveredSection;
+            m_selectedParking = hoveredParking;
             m_selectedItem = -1;
             m_drag = hoveredEnd;
         }
@@ -346,10 +406,10 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
                 edited = m_dragMoved = true;
             }
         }
-        else if (m_selectedSection >= 0 && m_selectedSection < int(kit->sections.size()))
+        else if (const Band band = BandOf(*kit, m_selectedParking, m_selectedSection); band.from)
         {
-            auto& section = kit->sections[size_t(m_selectedSection)];
-            float from = section.from, to = section.to;
+            const bool toEnd = *band.to < 0.f;   // a stretch to the road's end
+            float from = *band.from, to = toEnd ? frame.length : *band.to;
             if (m_drag == Drag::SectionFrom) from = mouseAlong;
             else if (m_drag == Drag::SectionTo) to = mouseAlong;
             else if (m_drag == Drag::NewSection)
@@ -358,17 +418,18 @@ SceneRoadKitTool::Result SceneRoadKitTool::Update(IEditorUi& ui, Engine::Scene::
                 to = std::max(m_dragStart, mouseAlong);
             }
             if (from > to) std::swap(from, to);
-            if (std::abs(from - section.from) > 1e-3f || std::abs(to - section.to) > 1e-3f)
+            const float oldTo = toEnd ? frame.length : *band.to;
+            if (std::abs(from - *band.from) > 1e-3f || std::abs(to - oldTo) > 1e-3f)
             {
-                section.from = from;
-                section.to = to;
+                *band.from = from;
+                *band.to = to;
                 edited = m_dragMoved = true;
             }
         }
     }
     if (!input.leftDown)
     {
-        if (m_drag == Drag::NewSection) m_sectionMode = false;
+        if (m_drag == Drag::NewSection) m_sectionMode = m_parkingMode = false;
         if (m_drag == Drag::Item && !m_placing.empty()) m_placing.clear();
         m_drag = Drag::None;
     }

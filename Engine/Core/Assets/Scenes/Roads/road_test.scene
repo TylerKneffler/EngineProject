@@ -481,6 +481,11 @@
           <components>
             <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
             <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.7" />
+            <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json">
+              <RoadKit.parking>
+                <item from="20" to="140" side="1" stall="6.1" />
+              </RoadKit.parking>
+            </components:RoadKit>
           </components>
           <children>
             <item name="Point 1" enabled="true">
@@ -614,6 +619,11 @@
           <components>
             <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
             <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+            <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json">
+              <RoadKit.parking>
+                <item from="0" to="-1" side="0" stall="6.1" />
+              </RoadKit.parking>
+            </components:RoadKit>
           </components>
           <children>
             <item name="Point 1" enabled="true">
@@ -1539,13 +1549,6 @@
       <children>
         <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-434.545395 1.7 -499.84326</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.5651913 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">30.5434856 24.4360371 36.9067116</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
-          <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.603199 1.7 -491.924521</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.55842648 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">14.3734636 3.80520415 8.84757519</Transform.scale>
@@ -1818,6 +1821,34 @@
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
               <Camera.target _arrayEncoding="spaceSeparatedNumbers">40 2.5 -181</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Parking street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">185 3.7 -127.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">235 2.3 -133</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Parking aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">205 24 -150</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">215 2 -130</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>
