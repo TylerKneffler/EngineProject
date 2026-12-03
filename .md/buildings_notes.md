@@ -234,7 +234,18 @@ front wall) and "rows" (from behind a 1.8 m front strip back), swept along each 
 fit, at least `spacing` apart; a walkway out of the core's door and one from the entrance to the core stay
 clear.
 
-The furnishing is drawn to `furnishingDistance` (150 m) and gets colliders with the building's interior.
+**Interiors by view (2026-12-03):** in a running scene a building's interior (floors, core, furnishing) is
+built only while someone could look in: within `interiorDistance` (400 m) of the game camera and in a cone
+round its view (the whole view at up to 21:9, plus 10 degrees), or within 40 m whatever the view, so turning
+round finds it there. Past that, or out of view, the building is its shell behind the fake-interior glass.
+Zoom never moves the distance: a narrower view only narrows the cone. That is the fair-visibility rule
+(engine_notes.md): whether a player inside a window can be seen depends on distance only, the same through
+binoculars as without, and 400 m is past where a person in a window is more than a few pixels at normal
+zoom. Colliders: within `colliderDistance` (60 m). Closing waits 3 s out of view (straight away past 1.1x
+the distance); at most 3 buildings change a frame, the nearest first (`BuildingAssembly::UpdateInteriors`,
+from SceneFramePreparation). The editor always shows interiors; 0 for either distance: always built.
+Measured: Times Square's 42-floor building 1022610 (Modular, 515k collider triangles) builds its colliders
+from 40 m only, its furnishing at 250 m, and stays a fake-interior shell at 700 m.
 
 **The city's buildings (land use, 2026-12-03):** `city_assembly.floor_kits` picks a record's floor kits from
 its MapPLUTO building class (first letter), else its land use; a building stores them only where they differ
@@ -369,7 +380,7 @@ curves as short straight edges.
 | Floors + core | and a stair/elevator core with a doorway per floor | enterable buildings |
 | Modular | and each floor furnished from a floor kit: partitions, doors, corridors, room props by room type (shop and lobby on the ground floor, apartments or offices above, by land use; "Floor kits" above) | hero buildings, play spaces |
 
-With an interior the glass turns clear (the real floors show); interiors and their colliders are built near
-the player only (~100-150 m), the shell's inside faces cost little elsewhere (back faces culled from
+With an interior the glass turns clear (the real floors show); interiors are built where the camera can look
+in (within 400 m, in view) and colliders within 60 m ("Interiors by view" above), the shell's inside faces cost little elsewhere (back faces culled from
 outside), and the distance rings (stage 5) drop to outside faces, then merged shells.
 

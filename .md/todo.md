@@ -18,8 +18,8 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
    streets); Hudson Yards' rail yard pit; load and frame cost of the roads measured.
-3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below; next step 5,
-   interiors near the player only), then streaming assembled buildings with the cells (5), the other kits (6),
+3. **Buildings:** the piece plan ("Buildings: pieces, outlines and hollow shells" below), then
+   streaming assembled buildings with the cells (5), the other kits (6),
    landmarks (11). Stage 4 still to check in the engine.
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
