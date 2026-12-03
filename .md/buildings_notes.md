@@ -236,6 +236,26 @@ clear.
 
 The furnishing is drawn to `furnishingDistance` (150 m) and gets colliders with the building's interior.
 
+**The city's buildings (land use, 2026-12-03):** `city_assembly.floor_kits` picks a record's floor kits from
+its MapPLUTO building class (first letter), else its land use; a building stores them only where they differ
+from its facade kit's own. Classes with stores (C7, D6, D7, O8, and walk-ups or elevator apartments on mixed
+land use 4) get the shop on the ground floor; offices under 6 floors have no lobby.
+
+| Class (land use) | Ground floor | Above |
+|---|---|---|
+| A, B houses; C walk-ups (1, 2) | Apartments | Apartments |
+| D elevator apartments; H hotels (3) | Lobby | Apartments |
+| S residence with stores (4) | Shop | Apartments |
+| K stores | Shop | Shop |
+| L lofts | Shop | Open office |
+| O offices | Lobby | Offices |
+| (5 commercial) | Shop | Offices |
+| institutions, industry, transport, parking, open space | the facade kit's | |
+
+Over the 45,033 records: 16,629 apartments throughout, 12,054 shops under apartments, 6,356 lobbies under
+apartments, 2,536 stores, 1,756 office towers, 810 small office buildings, 592 shops under offices; 4,300
+(institutions, industry, transport) keep their kit's, and stay boxes anyway.
+
 ## Fake interiors (2026-12-01)
 
 Every vision pane is its own glass part (`<module>_glass.mesh`, beside the module on the kit's glass material),

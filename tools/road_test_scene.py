@@ -489,6 +489,10 @@ def city_building_items():
         component = ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
             "BuildingAssembly.kit": b["kit"], "BuildingAssembly.floors": str(b["floors"]),
             "BuildingAssembly.seed": str(b["seed"]), "BuildingAssembly.groundRole": b["groundRole"]})
+        # The floor kits of its use (where not the facade kit's own).
+        for key in ("groundFloorKit", "floorKit"):
+            if b[key]:
+                component.set(f"BuildingAssembly.{key}", b[key])
         write_tiers(component, b["tiers"])
         ET.SubElement(item, "children")
     for prefab, (x, _, z), yaw, scale in boxes:
