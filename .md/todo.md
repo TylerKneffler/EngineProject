@@ -26,29 +26,9 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
 
-### Buildings: follow-ups (pieces, outlines and hollow shells done 2026-12-03)
-
-Steps 1-6 of the plan are done (todo_history.md); the plan and how it works are in buildings_notes.md.
-
-- [ ] Check the interior tool by hand in the editor (pick, drag, turn, replace, room type, place, Delete;
-  undo, save and reload; a streamed city building's edits written to its cell's .buildings file).
-- [ ] Check the building tool's outline mode by hand (drag, add and remove points, edge kinds, floors, add
-  and remove a tier, redraw; a rectangle made an outline; undo, save and reload).
-- [ ] Outline mode, rest: courts not editable; no "make this edge the front"; no snapping to neighbours.
-- [ ] The Python prefab path still lays rectangles the old way (`building_kit.assemble` / `assemble_tower`,
-  used by `tools/city_kit_test.py`: party walls as bays, one roof slab): retire it with the prefab buildings
-  or lay them as outlines like the engine (one path since 2026-12-03).
-- [ ] Kit authoring (stage 9 rest): a kit browser (pieces by role, thumbnails); snapping hand-placed pieces to
-  a building's bay grid. "Extract building to prefab" (stage 8) for enterable hero buildings.
-
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 
 Proposal in city_notes.md; done parts in todo_history.md.
-
-- [ ] Check parking stalls by hand in the editor (road kit tool K: drag a stretch out, drag its ends, side and
-  stall length, Delete; the inspector's "Parking stalls"; undo, save and reload). Angled or perpendicular
-  stalls (wider lanes, lots) are not done.
-
 - [ ] Run `tools/city_streets.py --roads-only` where the city caches are (`.local/city/lanes`, `ground.npz`:
   not on the dev PC) so the city scene's highways and ramps lose their curbs; then re-export the roads and
   count the open curb lines again (1,469 before).
@@ -76,6 +56,15 @@ leaves room for them.
   the census (1,802 and 1,194).
 - [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
 - [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).
+
+## Foliage and LOD (2026-12-03)
+
+Far impostors, the impostor bake tool and the LOD priority chain are done (todo_history.md).
+
+- [ ] Check far impostors in the landscape demo on the game PC (not the dev PC): trees past 4 km switch to
+  their impostor without a pop, shadows and colour match; the far-block path has not run yet.
+- [ ] Check by hand in the editor: Tools > Bake tree impostors (list, bake, rescan); a layer's "Far
+  impostors" and "Keep LOD detail"; a prefab mesh's "Own LOD distances" winning over its layer.
 
 ## Editor modeling tools (2026-12-01)
 
