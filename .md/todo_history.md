@@ -5246,6 +5246,20 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   closed, a 4 degree view does not reach the far one, turning round opens what comes into view, colliders
   only near). City scratch capture of building 1022610: colliders (515k triangles) at 40 m only, furnished
   at 250 m, fake-interior shell at 700 m; road test views unchanged inside.
+- [x] 5d. The interior pieces palette (2026-12-03; stage 9's interior part): `SceneInteriorTool` (I, "Edit
+  interior" beside "Edit building"; one of the two at a time) edits a Modular building's laid pieces in the
+  Scene View: one floor drawn as an x-ray plan (PageUp/PageDown), pieces picked where they stand (props by
+  footprint, walls and doors by line; removed pieces stay pickable), props dragged on the floor plane and
+  turned with R, Delete removes; the palette removes or resets the piece, replaces a prop with any of the
+  floor kits' (footprint centre kept), sets the room's type (kit's draw, a type, empty) and places props at
+  the next click. Engine: `BuildingAssemblySpec` `roomTypes`, `pieceEdits` (remove, prop, moved at/yaw) and
+  `addedProps`; laid pieces numbered per room (`BuildingModulePlacement::piece`, added props -2 - i);
+  `FloorFurnisher` still runs the kit's draw for a room set by hand, so the floor's other rooms stay as
+  they were; `EditFloor` applies the edits after furnishing. Saved on the component (a room type's key is
+  "kind": "type" is an element type in the XML scene file, found by the test). Test
+  (BuildingAssemblyTests `TestInteriorEdits`): numbering, remove, replace keeps the centre, move and turn,
+  reset, added prop, an emptied room leaves the others unchanged, each kit type by hand, SetRoomType drops
+  the room's edits, JSON and scene-file round trips.
 - [x] Assembled buildings stream with the terrain's cells (2026-12-03; old stage 5): `BuildingArchive`
   (`Engine/Core/Components/Buildings`, `.buildings`: per cell, zlib JSON records of name, cell-local
   position, yaw and the BuildingAssembly fields; `tools/building_archive.py` the same in Python) and

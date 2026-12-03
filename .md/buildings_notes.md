@@ -254,6 +254,22 @@ front wall) and "rows" (from behind a 1.8 m front strip back), swept along each 
 fit, at least `spacing` apart; a walkway out of the core's door and one from the entrance to the core stay
 clear.
 
+**By hand: the interior tool (2026-12-03):** select a Modular building and press I (or "Edit interior",
+beside "Edit building"): one floor at a time (PageUp, PageDown, the palette's arrows) is drawn over the
+building as an x-ray plan, partitions blue, doors green, props as their footprints with a tick at the front;
+edited pieces orange, removed ones red (still there to pick back). Click a piece to select it and its room;
+drag a prop to move it, R turns it a quarter, Delete removes the piece. The palette at the right: Remove,
+"Kit's piece" (the edit goes), "Replace with" any prop of the floor's kit or the other floor kit (the
+footprint centre and facing kept), the room's type ("Kit's draw", any type of the kit, "Empty"), and props
+to place (the next click on the floor puts one there). Edits are the component's `roomTypes`,
+`pieceEdits` and `addedProps` (one undo step each, saved with the scene and in the cells' .buildings
+files; the inspector counts them and clears them all). A laid piece is known by floor, room and its number
+in the room (`BuildingModulePlacement::piece`), so an edit holds while the building's other settings that
+keep the rooms do; when the floor no longer lays that piece, the edit does nothing. A room's type by hand
+lays that room anew (its piece edits go) and leaves the other rooms as the kit's draw laid them: the draw
+still runs for that room. The roomTypes entries save the type as "kind" (an object's "type" key is an
+element type in the XML scene file).
+
 **Interiors by view (2026-12-03):** in a running scene a building's interior (floors, core, furnishing) is
 built only while someone could look in: within `interiorDistance` (400 m) of the game camera and in a cone
 round its view (the whole view at up to 21:9, plus 10 degrees), or within 40 m whatever the view, so turning

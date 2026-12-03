@@ -191,6 +191,40 @@ struct BuildingAssemblySpec
         std::string name;
     };
     std::vector<BayOverlay> bayOverlays;
+
+    // A Modular interior edited by hand (the building tool's interior mode). Rooms are
+    // numbered per floor as the floor kit lays them (BuildingModulePlacement::column), and a
+    // room's pieces (partitions, doors, props) in the order it lays them (::piece).
+    // A room's type instead of the kit's draw ("-": an empty room). The draw still runs, so
+    // the floor's other rooms stay as they were.
+    struct RoomType
+    {
+        int floor = 0, room = 0;
+        std::string type;
+    };
+    std::vector<RoomType> roomTypes;
+    // A laid piece changed: removed, its prop replaced by another of the floor kit's (by name;
+    // its footprint centre and facing kept), or a prop moved or turned (at: its footprint
+    // centre in the building frame (x, z); yaw: its facing as PutProp's).
+    struct PieceEdit
+    {
+        int floor = 0, room = 0, piece = 0;
+        bool remove = false;
+        std::string prop;
+        bool moved = false;
+        glm::vec2 at{0.f};
+        float yaw = 0.f;
+    };
+    std::vector<PieceEdit> pieceEdits;
+    // A prop of the floor's kit (by name) put on a floor by hand.
+    struct AddedProp
+    {
+        int floor = 0;
+        std::string prop;
+        glm::vec2 at{0.f};
+        float yaw = 0.f;
+    };
+    std::vector<AddedProp> addedProps;
 };
 
 // Faces of a building. A setback tower's upper block numbers its faces 4-7
@@ -212,7 +246,10 @@ struct BuildingModulePlacement
     // A bay's extent on its face from position: along the face's x and up (0 0 for non-bays).
     glm::vec2 size{0.f};
     bool overlay = false;      // laid over a bay (fire escape, scaffolding)
-    bool overridden = false;   // its mesh comes from a BayOverride
+    bool overridden = false;   // its mesh comes from a BayOverride (interior pieces: a PieceEdit)
+    // Interior pieces: their number in their room (column) on their floor (PieceEdit::piece);
+    // a prop added by hand: -2 - its index in addedProps. -1: neither.
+    int piece = -1;
     // Sheared pieces (corner fillers, crown caps, roof triangles) carry their
     // whole matrix: an affine map onto a parallelogram or triangle at any angle.
     bool hasMatrix = false;

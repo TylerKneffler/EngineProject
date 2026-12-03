@@ -1296,6 +1296,145 @@ void TestCityArchive()
     }
 }
 
+// A Modular interior edited by hand: rooms' types (others on the floor unchanged), laid pieces
+// removed, replaced (footprint centre kept), moved and turned, props added; saved and loaded.
+void TestInteriorEdits()
+{
+    const auto tenement = LoadBuildingKit("Assets/Buildings/Kits/BrickTenement/kit.json");
+    Require(tenement != nullptr);
+    if (!tenement) return;
+    const auto apartments = LoadBuildingFloorKit(tenement->upperFloorKit);
+    Require(apartments != nullptr);
+    if (!apartments) return;
+    BuildingAssembly building;
+    building.floors = 4;
+    building.seed = 21;
+    building.interior = InteriorModular;
+    building.tiers.push_back({0, {{0, 0}, {12, 0}, {12, -6}, {6, -6}, {6, -14}, {0, -14}},
+        {EdgeStreet, EdgeStreet, EdgeRear, EdgeRear, EdgeRear, EdgeStreet}, {}});
+    const auto base = building.Assemble();
+    const auto onFloor = [](const std::vector<BuildingModulePlacement>& placements, int floor) {
+        std::vector<BuildingModulePlacement> out;
+        for (const auto& p : placements)
+            if (p.floor == floor && p.role.rfind("interior.", 0) == 0 && p.role != "interior.floor") out.push_back(p);
+        return out;
+    };
+    const auto find = [](const std::vector<BuildingModulePlacement>& placements, int floor, int room, int piece) {
+        const auto found = std::find_if(placements.begin(), placements.end(), [&](const BuildingModulePlacement& p) {
+            return p.floor == floor && p.column == room && p.piece == piece && p.role.rfind("interior.", 0) == 0;
+        });
+        return found == placements.end() ? nullptr : &*found;
+    };
+    const auto centre = [](const BuildingModulePlacement& p) {
+        return glm::vec2(p.position.x, p.position.z) + glm::vec2(std::sin(p.yaw), std::cos(p.yaw)) * (p.size.y * .5f);
+    };
+    // Every laid piece is numbered in its room; a room on floor 1 with props.
+    const auto floor1 = onFloor(base, 1);
+    Require(!floor1.empty() && std::all_of(floor1.begin(), floor1.end(), [](const auto& p) { return p.piece >= 0; }));
+    const BuildingModulePlacement* prop = nullptr;
+    for (const auto& p : floor1)
+        if (Furniture(p)) { prop = &p; break; }
+    Require(prop != nullptr);
+    if (!prop) return;
+    const int room = prop->column, piece = prop->piece;
+    const glm::vec2 was = centre(*prop);
+
+    // Removed.
+    building.EditPiece(1, room, piece).remove = true;
+    building.InteriorChanged();
+    auto edited = building.Assemble();
+    Require(onFloor(edited, 1).size() + 1 == floor1.size() && !find(edited, 1, room, piece));
+    // Replaced by another prop of the kit: its footprint centre kept.
+    std::string other;
+    for (const auto& [name, unused] : apartments->props)
+        if ("interior.prop." + name != prop->role) { other = name; break; }
+    auto& edit = building.EditPiece(1, room, piece);
+    edit.remove = false;
+    edit.prop = other;
+    building.InteriorChanged();
+    edited = building.Assemble();
+    const auto* replaced = find(edited, 1, room, piece);
+    Require(replaced && replaced->role == "interior.prop." + other && replaced->overridden &&
+        glm::length(centre(*replaced) - was) < 1e-3f && Near(replaced->yaw, prop->yaw));
+    // Moved and turned.
+    building.EditPiece(1, room, piece).moved = true;
+    building.EditPiece(1, room, piece).at = was + glm::vec2(.5f, -.25f);
+    building.EditPiece(1, room, piece).yaw = 1.5707963f;
+    building.InteriorChanged();
+    edited = building.Assemble();
+    const auto* moved = find(edited, 1, room, piece);
+    Require(moved && glm::length(centre(*moved) - (was + glm::vec2(.5f, -.25f))) < 1e-3f && Near(moved->yaw, 1.5707963f));
+    // Back to the kit's.
+    Require(building.ClearPieceEdit(1, room, piece) && !building.ClearPieceEdit(1, room, piece));
+    edited = building.Assemble();
+    Require(find(edited, 1, room, piece) && glm::length(centre(*find(edited, 1, room, piece)) - was) < 1e-3f);
+
+    // An added prop.
+    building.addedProps.push_back({2, other, {3.f, -3.f}, 0.f});
+    building.InteriorChanged();
+    edited = building.Assemble();
+    const auto* added = find(edited, 2, -1, -2);
+    Require(added && added->role == "interior.prop." + other && glm::length(centre(*added) - glm::vec2(3.f, -3.f)) < 1e-3f);
+    building.addedProps.clear();
+
+    // A room emptied: its props go, every other room on the floor stays as it was.
+    building.SetRoomType(1, room, "-");
+    edited = building.Assemble();
+    const auto props = [&](const std::vector<BuildingModulePlacement>& placements, int keepRoom, bool inRoom) {
+        std::vector<std::string> out;
+        for (const auto& p : onFloor(placements, 1))
+            if (Furniture(p) && (p.column == keepRoom) == inRoom)
+                out.push_back(p.role + std::to_string(p.position.x) + std::to_string(p.position.z));
+        return out;
+    };
+    Require(props(edited, room, true).empty() && props(edited, room, false) == props(base, room, false));
+    // A type of the kit by hand: its main prop there (when it fits), the rest as before.
+    for (const auto& type : apartments->rooms)
+    {
+        building.SetRoomType(1, room, type.name);
+        edited = building.Assemble();
+        Require(props(edited, room, false) == props(base, room, false));
+        const auto in = props(edited, room, true);
+        if (!in.empty()) Require(in.front().rfind("interior.prop." + type.props.front().prop, 0) == 0);
+    }
+    // Setting the type drops the room's piece edits.
+    building.EditPiece(1, room, 0).remove = true;
+    building.SetRoomType(1, room, "");
+    Require(building.roomTypes.empty() && building.pieceEdits.empty());
+    edited = building.Assemble();
+    Require(props(edited, room, true) == props(base, room, true));
+
+    // Saved and loaded.
+    building.SetRoomType(1, room, "-");
+    building.EditPiece(2, 3, 1).remove = true;
+    auto& turned = building.EditPiece(2, 4, 0);
+    turned.prop = other;
+    turned.moved = true;
+    turned.at = {1.25f, -2.5f};
+    turned.yaw = .75f;
+    building.addedProps.push_back({3, other, {2.f, -4.f}, -1.f});
+    BuildingAssembly copy;
+    copy.Deserialize(building.Serialize());
+    Require(copy.roomTypes.size() == 1 && copy.roomTypes[0].type == "-" && copy.roomTypes[0].room == room &&
+        copy.pieceEdits.size() == 2 && copy.pieceEdits[0].remove && copy.pieceEdits[1].prop == other &&
+        copy.pieceEdits[1].moved && Near(copy.pieceEdits[1].at.y, -2.5f) && Near(copy.pieceEdits[1].yaw, .75f) &&
+        copy.addedProps.size() == 1 && copy.addedProps[0].floor == 3 && Near(copy.addedProps[0].yaw, -1.f));
+    // Through the scene file (XML) too.
+    {
+        Engine::Scene::Scene scene;
+        auto* object = scene.AddObject("Edited");
+        auto* placed = object->AddComponent<BuildingAssembly>();
+        placed->Deserialize(building.Serialize());
+        const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
+        Engine::Scene::Scene loaded;
+        Require(Engine::Serialization::SceneSerializer::LoadFromString(loaded, saved));
+        const auto all = loaded.GetComponents<BuildingAssembly>();
+        Require(all.size() == 1 && all[0]->roomTypes.size() == 1 && all[0]->pieceEdits.size() == 2 &&
+            all[0]->pieceEdits[1].prop == other && all[0]->pieceEdits[1].moved && all[0]->addedProps.size() == 1 &&
+            all[0]->Assemble().size() == building.Assemble().size());
+    }
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -1311,6 +1450,7 @@ int main()
     TestBuildingStreaming();
     TestExcerptArchive();
     TestCityArchive();
+    TestInteriorEdits();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

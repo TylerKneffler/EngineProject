@@ -603,6 +603,7 @@ struct FloorPlan
     std::vector<float> grid;                            // the front's bay lines (u): partitions snap to them
     float y = 0.f, ceiling = 3.f;                       // floor top, ceiling underside
     int floor = 0;
+    std::map<int, std::string> roomTypes;               // this floor's rooms' types by hand
 
     glm::vec2 At(float a, float b) const { return u * a + n * b; }
     float U(glm::vec2 p) const { return glm::dot(p, u); }
@@ -656,6 +657,66 @@ struct FloorPlan
     }
     bool Fits(const std::array<glm::vec2, 4>& quad) const { return QuadFits(quad, *inside, *holes); }
 };
+
+// A floor's laid pieces numbered per room (BuildingModulePlacement::piece), then the hand's
+// edits (BuildingAssemblySpec::PieceEdit) and added props. Props are looked up in the
+// floor's kit, then in the other floor kit.
+void EditFloor(Placements& out, size_t first, const BuildingFloorKitDefinition& kit,
+    const BuildingFloorKitDefinition* other, const BuildingAssemblySpec& spec, int floor, float y)
+{
+    std::map<int, int> counts;
+    for (size_t i = first; i < out.size(); ++i) out[i].piece = counts[out[i].column]++;
+    const auto findProp = [&](const std::string& name) {
+        const auto* prop = kit.FindProp(name);
+        return prop || !other ? prop : other->FindProp(name);
+    };
+    // A prop with its footprint centre at `at` (x, z), facing (sin yaw, cos yaw) as PutProp's.
+    const auto lay = [&](BuildingModulePlacement& placement, const std::string& name,
+        const BuildingFloorKitDefinition::Prop& prop, glm::vec2 at, float yaw) {
+        const glm::vec2 facing(std::sin(yaw), std::cos(yaw)), origin = at - facing * (prop.size.y * .5f);
+        placement.mesh = prop.mesh;
+        placement.role = "interior.prop." + name;
+        placement.position = {origin.x, y, origin.y};
+        placement.yaw = yaw;
+        placement.scale = glm::vec3(1.f);
+        placement.size = prop.size;
+    };
+    std::vector<size_t> removed;
+    for (const auto& edit : spec.pieceEdits)
+    {
+        if (edit.floor != floor) continue;
+        size_t at = out.size();
+        for (size_t i = first; i < out.size() && at == out.size(); ++i)
+            if (out[i].column == edit.room && out[i].piece == edit.piece) at = i;
+        if (at == out.size()) continue;   // the floor no longer lays it
+        auto& placement = out[at];
+        placement.overridden = true;
+        if (edit.remove) { removed.push_back(at); continue; }
+        const std::string prefix = "interior.prop.";
+        if (placement.role.rfind(prefix, 0) != 0) continue;   // partitions and doors: removed only
+        const std::string name = edit.prop.empty() ? placement.role.substr(prefix.size()) : edit.prop;
+        const auto* prop = findProp(name);
+        if (!prop) continue;
+        const glm::vec2 facing(std::sin(placement.yaw), std::cos(placement.yaw));
+        const glm::vec2 centre = glm::vec2(placement.position.x, placement.position.z) + facing * (placement.size.y * .5f);
+        lay(placement, name, *prop, edit.moved ? edit.at : centre, edit.moved ? edit.yaw : placement.yaw);
+    }
+    std::sort(removed.rbegin(), removed.rend());
+    for (const size_t i : removed) out.erase(out.begin() + std::ptrdiff_t(i));
+    for (size_t i = 0; i < spec.addedProps.size(); ++i)
+    {
+        const auto& added = spec.addedProps[i];
+        const auto* prop = added.floor == floor ? findProp(added.prop) : nullptr;
+        if (!prop) continue;
+        BuildingModulePlacement placement;
+        lay(placement, added.prop, *prop, added.at, added.yaw);
+        placement.column = -1;
+        placement.floor = floor;
+        placement.piece = -2 - int(i);
+        placement.overridden = true;
+        out.push_back(std::move(placement));
+    }
+}
 
 // An axis-aligned rectangle in a local frame (a room's s, t or the plan's u, n).
 struct Rect
@@ -825,22 +886,11 @@ private:
             if (width >= type.minWidth && depth >= type.minDepth)
                 candidates.emplace_back(&type, type.weight / float(1 + m_used[type.name]));
         const auto toPlan = [&](glm::vec2 st) { return m_plan.At(s0 + st.x, line) + inward * (t0 + st.y); };
-        while (!candidates.empty())
-        {
-            float total = 0.f;
-            for (const auto& entry : candidates) total += entry.second;
-            if (total <= 0.f) return;
-            float pick = float(m_random.Next()) * total;
-            size_t chosen = candidates.size() - 1;
-            for (size_t k = 0; k < candidates.size(); ++k)
-            {
-                if (pick < candidates[k].second) { chosen = k; break; }
-                pick -= candidates[k].second;
-            }
-            const auto& type = *candidates[chosen].first;
-            candidates.erase(candidates.begin() + std::ptrdiff_t(chosen));
+        using Laid = std::vector<std::pair<size_t, Rect>>;   // the type's prop, its footprint (s, t)
+        // Where a type's props go, false when its main prop has no room.
+        const auto lay = [&](const BuildingFloorKitDefinition::RoomType& type, Laid& props) {
+            props.clear();
             std::vector<Rect> placed = keep;
-            std::vector<std::pair<size_t, Rect>> props;   // the type's prop, its footprint (s, t)
             for (size_t k = 0; k < type.props.size(); ++k)
             {
                 const auto& item = type.props[k];
@@ -877,14 +927,15 @@ private:
                 }
                 if (!fits)
                 {
-                    if (k == 0) break;   // the main prop has no room: the next type
+                    if (k == 0) return false;   // the main prop has no room: the next type
                     continue;
                 }
                 placed.push_back(rect);
                 props.emplace_back(k, rect);
             }
-            if (!type.props.empty() && (props.empty() || props.front().first != 0)) continue;
-            ++m_used[type.name];
+            return type.props.empty() || (!props.empty() && props.front().first == 0);
+        };
+        const auto put = [&](const BuildingFloorKitDefinition::RoomType& type, const Laid& props) {
             for (const auto& [k, rect] : props)
             {
                 const auto& item = type.props[k];
@@ -893,8 +944,41 @@ private:
                     item.at == "right" ? -m_plan.u : -inward;
                 PutProp(item.prop, *m_kit.FindProp(item.prop), toPlan((rect.lo + rect.hi) * .5f), facing);
             }
-            return;
+        };
+        // The kit's draw, also under a type chosen by hand (the floor's other rooms stay as they were).
+        const BuildingFloorKitDefinition::RoomType* drawn = nullptr;
+        Laid drawnProps;
+        while (!candidates.empty())
+        {
+            float total = 0.f;
+            for (const auto& entry : candidates) total += entry.second;
+            if (total <= 0.f) break;
+            float pick = float(m_random.Next()) * total;
+            size_t chosen = candidates.size() - 1;
+            for (size_t k = 0; k < candidates.size(); ++k)
+            {
+                if (pick < candidates[k].second) { chosen = k; break; }
+                pick -= candidates[k].second;
+            }
+            const auto& type = *candidates[chosen].first;
+            candidates.erase(candidates.begin() + std::ptrdiff_t(chosen));
+            if (!lay(type, drawnProps)) continue;
+            ++m_used[type.name];
+            drawn = &type;
+            break;
         }
+        if (const auto chosen = m_plan.roomTypes.find(m_room); chosen != m_plan.roomTypes.end())
+        {
+            if (chosen->second == "-") return;   // empty
+            for (const auto& type : m_kit.rooms)
+                if (type.name == chosen->second)
+                {
+                    Laid props;
+                    if (lay(type, props)) put(type, props);
+                    return;
+                }
+        }
+        if (drawn) put(*drawn, drawnProps);
     }
 
     // --- open: no rooms; items at the core, along the front, in rows ----------------
@@ -1341,8 +1425,13 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     plan.y = f == 0 ? .02f : level(f) + (f == f0 ? .01f : 0.f);
                     plan.ceiling = f + 1 < f1 ? level(f + 1) - .25f : roof - .3f;
                     plan.entrance = f == 0 && hasEntrance;
+                    plan.roomTypes.clear();
+                    for (const auto& room : spec.roomTypes)
+                        if (room.floor == f) plan.roomTypes[room.room] = room.type;
+                    const size_t first = out.size();
                     FloorFurnisher(*floorKit, plan, out,
                         uint64_t(spec.seed) * 1000003ull + uint64_t(f) * 7919ull + 17ull).Furnish();
+                    EditFloor(out, first, *floorKit, floorKits[f == 0 ? 1 : 0].get(), spec, f, plan.y);
                 }
             }
         }
