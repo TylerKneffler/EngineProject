@@ -455,6 +455,7 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
     out.Set("layerName", JsonValue(layerName));
     out.Set("conformToGround", JsonValue(conformToGround));
     out.Set("farObjects", JsonValue(farObjects));
+    if (keepLodDetail) out.Set("keepLodDetail", JsonValue(true));
     if (farImpostors)
         out.Set("farImpostors", JsonValue(true)).Set("farImpostorDistance", JsonValue(farImpostorDistance));
     out.Set("snapToGround", JsonValue(snapToGround));
@@ -542,6 +543,7 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
         value["conformToGround"].AsBool();
     farObjects = !value.Has("farObjects") || value["farObjects"].AsBool();
     farImpostors = value.Has("farImpostors") && value["farImpostors"].AsBool();
+    keepLodDetail = value.Has("keepLodDetail") && value["keepLodDetail"].AsBool();
     farImpostorDistance = value.Has("farImpostorDistance")
         ? std::clamp(value["farImpostorDistance"].AsFloat(), 0.f, 100000.f) : 4000.f;
     allowStretch = value.Has("allowStretch") && value["allowStretch"].AsBool();
@@ -650,6 +652,7 @@ void TerrainObjectLayer::InstallPrepared(TerrainObjectLayer&& source)
     conformToGround = source.conformToGround;
     farObjects = source.farObjects;
     farImpostors = source.farImpostors;
+    keepLodDetail = source.keepLodDetail;
     farImpostorDistance = source.farImpostorDistance;
     allowStretch = source.allowStretch;
     drawNear = source.drawNear;

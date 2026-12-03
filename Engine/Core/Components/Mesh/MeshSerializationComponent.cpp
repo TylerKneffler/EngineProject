@@ -124,6 +124,10 @@ bool Mesh::DrawProperties(Engine::Core::IInspectorUi& ui)
     }
     if(gpuLodSelection || screenLodSelection)
     {
+        changed=ui.Checkbox("Own LOD distances",&ownLodDistances)||changed;
+        ui.Tooltip("Object level of the LOD priority (object > layer > landscape > scene): these distances win over "
+            "a terrain object layer's that places this prefab, and quality, screen coverage and the detail budget "
+            "never lower them. Off: the layer and the scene decide.");
         changed=ui.DragFloat("LOD 1 Distance",&gpuLod1Distance,.1f,0.f,100000.f)||changed;
         changed=ui.DragFloat("LOD 2 Distance",&gpuLod2Distance,.1f,gpuLod1Distance,100000.f)||changed;
     }
@@ -216,6 +220,7 @@ void Mesh::Deserialize(const JsonValue& v)
     if(v.Has("foliageWindStrength")) foliageWindStrength=std::clamp(v["foliageWindStrength"].AsFloat(),0.f,1.f);
     if(v.Has("foliageWindTree")) foliageWindTree=v["foliageWindTree"].AsBool();
     if(v.Has("gpuLodSelection")) gpuLodSelection=v["gpuLodSelection"].AsBool();
+    ownLodDistances=v.Has("ownLodDistances") && v["ownLodDistances"].AsBool();
     if(v.Has("screenLodSelection")) screenLodSelection=v["screenLodSelection"].AsBool();
     if(v.Has("distanceLodOverride")) distanceLodOverride=v["distanceLodOverride"].AsBool();
     if(v.Has("screenLod1Pixels")) screenLod1Pixels=v["screenLod1Pixels"].AsFloat();

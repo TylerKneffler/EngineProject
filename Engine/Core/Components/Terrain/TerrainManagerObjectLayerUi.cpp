@@ -87,6 +87,10 @@ bool TerrainManager::DrawObjectLayerSettings(Engine::Core::IInspectorUi& ui)
     changed |= ui.DragFloat("Detail reference height (m)", &settings.lodReferenceHeight, .5f, 0.f, 500.f);
     ui.Tooltip("Switch distances are for an object this tall: a shorter one switches proportionally "
         "closer (down to a fifth), so each switches at about the same size on screen. 0: one distance for all.");
+    changed |= ui.Checkbox("Keep LOD detail", &settings.keepLodDetail);
+    ui.Tooltip("Layer level of the LOD priority (object > layer > landscape > scene): the quality setting, screen "
+        "coverage and the detail budget may push these distances out but never pull them in. Off: the scene "
+        "scales them. Prefabs with Own LOD distances keep theirs either way.");
     changed |= ui.Checkbox("Choose detail by screen size", &settings.screenLodSelection);
     ui.Tooltip("Levels by the object's size on screen (pixels below) instead of the distances above.");
     if (settings.screenLodSelection)

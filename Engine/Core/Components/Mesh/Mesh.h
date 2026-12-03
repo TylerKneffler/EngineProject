@@ -133,6 +133,19 @@ public:
     bool dedicatedShadowProxy = false;
     bool shadowProxyOnly = false;
     glm::vec2 instanceLodDistances{0.f};
+    // LOD priority (Core/Rendering/LodPriority.h): object, then layer, then
+    // landscape, then scene; a level that sets nothing leaves the decision to
+    // the next. On: this mesh's gpuLod1Distance / gpuLod2Distance are the
+    // object's own and win over what places it (a terrain object layer's
+    // distances), and scene-wide scaling (quality, screen coverage, detail
+    // budget) may raise them but never lower them. Off (default): the placing
+    // layer and the scene decide, as before.
+    PROPERTY(Inspector,EditAnywhere,Category="LOD")
+    bool ownLodDistances = false;
+    // Transient: a level above the scene pinned this draw's LOD detail
+    // (ownLodDistances, TerrainObjectLayer::keepLodDetail); scene scaling
+    // then only raises its distances.
+    bool lodDetailPinned = false;
     PROPERTY(Inspector,EditAnywhere,Category="LOD")
     float gpuLod1Distance = 8.f;
     PROPERTY(Inspector,EditAnywhere,Category="LOD")

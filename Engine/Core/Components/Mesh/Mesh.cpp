@@ -81,6 +81,7 @@ Mesh::Mesh()
     RegisterField("useLightProbes",useLightProbes,"Lighting");
     RegisterField("gpuLodSelection",gpuLodSelection,"LOD");
     RegisterField("gpuLod1Distance",gpuLod1Distance,"LOD");
+    RegisterField("ownLodDistances",ownLodDistances,"LOD");
     RegisterField("screenLodSelection",screenLodSelection,"LOD");
     RegisterField("distanceLodOverride",distanceLodOverride,"LOD");
     RegisterField("screenLod1Pixels",screenLod1Pixels,"LOD");
