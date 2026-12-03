@@ -142,6 +142,11 @@ public:
     // along that axis (Placement::stretch; building boxes). Off, the drag
     // scales the placement evenly, as trees and rocks want. Saved only when on.
     bool allowStretch = false;
+    // Off: the loaded cells do not draw this layer (their placements keep their colliders),
+    // only the far blocks beyond them: stand-ins for what the cells make themselves, such as
+    // the boxes of buildings that TerrainManager::buildingArchive assembles there. Saved
+    // only when off.
+    bool drawNear = true;
     // Collider streaming (play only). 0: every placement's prefab colliders
     // are made with the batches, as before. Otherwise placements are grouped
     // into squares of this size (m, layer-local x/z) and only the squares

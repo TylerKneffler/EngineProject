@@ -50,7 +50,9 @@ air; the setting's dust haze (later, ~4-8 km visibility) can only make them chea
   by the placement matrix in Object.hlsl; a cofactor transform would fix it). Regression test:
   `.local/tests/PlacementStretchTests.cpp` (25 checks).
 - Streaming (stage 4, 2026-11-30): 71,997 boxes stream with the TerrainManager's cells from its object
-  archive; 4,255 (buildings over 60 m) stay in an always-loaded scene layer. Object archive version 4 stores exact positions and yaws for stretched or `exact` layers (version 3
+  archive; 4,255 (buildings over 60 m) stay in an always-loaded scene layer. Since 2026-12-03 37,641 of
+  them are assembled buildings streamed from `world.buildings`, their boxes kept as far stand-ins and
+  colliders (buildings_notes.md "Streaming with the cells"). Object archive version 4 stores exact positions and yaws for stretched or `exact` layers (version 3
   quantized to 2 mm, 1/16 m and 1.4 degrees). Scene parse and deserialize (no graphics) 1.2 s before and
   after: the 1.9 s scene start was batch preparation, not measured without an engine run.
 - Collision (done 2026-11-30): the box prefabs carry a box collider and a static body. The Buildings layer

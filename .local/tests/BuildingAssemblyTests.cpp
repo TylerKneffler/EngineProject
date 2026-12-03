@@ -6,7 +6,12 @@
 // and by seed, bay overrides (replace, remove, overlays untouched), a setback
 // tower's blocks, and the settings through a scene save and load.
 #include "Core/Components/Buildings/BuildingAssembler.h"
+#include "Core/Components/Buildings/BuildingArchive.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/TerrainObjectArchive.h"
+#include "Core/Components/Terrain/TerrainObjectLayer.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -17,7 +22,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -1058,6 +1065,237 @@ void TestInteriorVisibility()
     Require(furnished(distant));
 }
 
+// Buildings streamed with the terrain's cells: a building archive's cell blocks become
+// BuildingAssembly objects under the cell when it loads and go with it; an editor edit is
+// written to the cell's .buildings file and wins over the archive; play writes nothing.
+void TestBuildingStreaming()
+{
+    const auto folder = std::filesystem::temp_directory_path() / "engine_building_streaming_test";
+    std::error_code error;
+    std::filesystem::remove_all(folder, error);
+    std::filesystem::create_directories(folder, error);
+    const std::string archivePath = (folder / "world.buildings").string();
+    const auto record = [](const char* name, glm::vec3 at, float yaw, int floors) {
+        BuildingArchive::Record r;
+        r.name = name;
+        r.position = at;
+        r.yaw = yaw;
+        BuildingAssembly building;
+        building.floors = floors;
+        building.tiers.push_back({0, {{0, 0}, {8, 0}, {8, -10}, {0, -10}}, {}, {}});
+        r.building = building.Serialize();
+        return r;
+    };
+    BuildingArchive::Header header;
+    header.extent = 2;
+    header.cellsX = header.cellsY = 32;
+    header.cellWidth = header.cellDepth = 1.f;
+    Require(BuildingArchive::Write(archivePath, header, [&](BuildingArchive::Cell cell) {
+        std::vector<BuildingArchive::Record> records;
+        if (cell == BuildingArchive::Cell{0, 0})
+        {
+            records.push_back(record("Corner", {3.f, 1.f, 20.f}, .5f, 4));
+            records.push_back(record("Middle", {16.f, 1.f, 16.f}, 0.f, 6));
+        }
+        if (cell == BuildingArchive::Cell{1, -1}) records.push_back(record("Next", {2.f, 0.f, 2.f}, 0.f, 3));
+        return records;
+    }));
+    // The archive round trip.
+    const auto archive = BuildingArchive::Open(archivePath);
+    Require(archive && archive->CellsWithBuildings() == 2 && archive->Covers({2, -2}) && !archive->Covers({3, 0}));
+    if (archive)
+    {
+        std::vector<BuildingArchive::Record> records;
+        Require(archive->ReadCell({0, 0}, records) && records.size() == 2);
+        if (records.size() == 2)
+            Require(records[0].name == "Corner" && Near(records[0].position, {3.f, 1.f, 20.f}) &&
+                Near(records[0].yaw, .5f) && records[0].building["floors"].AsInt() == 4 &&
+                records[1].name == "Middle");
+        Require(archive->ReadCell({1, 1}, records) && records.empty());
+    }
+    Require(!BuildingArchive::Open((folder / "missing.buildings").string()));
+
+    const auto builder = [](TerrainManager::Cell, Engine::Components::Terrain& terrain) {
+        terrain.layers.assign(1, Engine::Components::Terrain::Layer{});
+        terrain.weights.assign(terrain.heights.size(), 1.f);
+        std::fill(terrain.heights.begin(), terrain.heights.end(), 1.f);
+    };
+    const auto makeManager = [&](Engine::Scene::Scene& scene) {
+        auto* manager = scene.AddObject("Manager")->AddComponent<TerrainManager>();
+        manager->cellsX = manager->cellsY = 32;
+        manager->cellWidth = manager->cellDepth = 1.f;
+        manager->loadedRadius = 0;
+        manager->farRadius = 0;
+        manager->generateColliders = false;
+        manager->cellDataDirectory = folder.string();
+        manager->buildingArchive = archivePath;
+        manager->SetProceduralBuilder(builder);
+        for (const auto& [x, z] : {std::pair{0, 0}, std::pair{1, -1}, std::pair{2, 2}})
+            manager->AddProceduralCell(x, z);
+        return manager;
+    };
+    const auto buildingsOf = [](Engine::Components::Terrain* cell) {
+        std::map<std::string, BuildingAssembly*> found;
+        if (cell && cell->Owner)
+            for (auto* child : cell->Owner->Children)
+                if (auto* building = child ? child->GetComponent<BuildingAssembly>() : nullptr)
+                    found[child->name] = building;
+        return found;
+    };
+    {
+        Engine::Scene::Scene scene;
+        auto* manager = makeManager(scene);
+        manager->SyncLoadedCells(0, 0);
+        auto here = buildingsOf(manager->GetLoadedCell(0, 0));
+        Require(here.size() == 2 && scene.GetComponents<BuildingAssembly>().size() == 2);
+        if (here.count("Corner"))
+        {
+            const auto* object = here["Corner"]->Owner;
+            Require(object->runtimeOnly && Near(glm::vec3(object->transform.position), {3.f, 1.f, 20.f}) &&
+                Near(object->transform.rotation.y, .5f) && here["Corner"]->floors == 4 &&
+                here["Corner"]->tiers.size() == 1 && !here["Corner"]->Assemble().empty());
+            // Placed in the world through the cell.
+            Require(Near(glm::vec3(object->transform.GetWorldPositionD()), {3.f, 1.f, 20.f}));
+        }
+        // Another cell: the first one's buildings go with it.
+        manager->SyncLoadedCells(1, -1);
+        Require(!manager->GetLoadedCell(0, 0) && buildingsOf(manager->GetLoadedCell(1, -1)).size() == 1);
+        Require(scene.GetComponents<BuildingAssembly>().size() == 1);
+        if (auto next = buildingsOf(manager->GetLoadedCell(1, -1)); next.count("Next"))
+            Require(Near(glm::vec3(next["Next"]->Owner->transform.GetWorldPositionD()), {34.f, 0.f, -30.f}));
+        // A cell without buildings in the archive has none.
+        manager->SyncLoadedCells(2, 2);
+        Require(manager->GetLoadedCell(2, 2) && buildingsOf(manager->GetLoadedCell(2, 2)).empty());
+        // Untouched cells write no file.
+        Require(!std::filesystem::exists(folder / "0_0.buildings", error) &&
+            !std::filesystem::exists(folder / "1_-1.buildings", error));
+        // An edit in the editor: written when the cell unloads, and loaded back.
+        manager->SyncLoadedCells(0, 0);
+        here = buildingsOf(manager->GetLoadedCell(0, 0));
+        if (here.count("Middle")) here["Middle"]->floors = 9;
+        if (here.count("Corner")) scene.RemoveObject(here["Corner"]->Owner);
+        manager->SyncLoadedCells(2, 2);
+        Require(std::filesystem::exists(folder / "0_0.buildings", error));
+        manager->SyncLoadedCells(0, 0);
+        here = buildingsOf(manager->GetLoadedCell(0, 0));
+        Require(here.size() == 1 && here.count("Middle") && here["Middle"]->floors == 9);
+    }
+    // A fresh scene reads the cell's file over the archive.
+    {
+        Engine::Scene::Scene scene;
+        auto* manager = makeManager(scene);
+        manager->SyncLoadedCells(0, 0);
+        auto here = buildingsOf(manager->GetLoadedCell(0, 0));
+        Require(here.size() == 1 && here.count("Middle") && here["Middle"]->floors == 9);
+        // Saved with the scene: the archive path.
+        Require(manager->Serialize()["buildingArchive"].AsString() == archivePath);
+    }
+    // Play changes nothing on disk.
+    {
+        Engine::Scene::Scene scene;
+        auto* manager = makeManager(scene);
+        scene.MarkStarted();
+        manager->SyncLoadedCells(1, -1);
+        if (auto next = buildingsOf(manager->GetLoadedCell(1, -1)); next.count("Next")) next["Next"]->floors = 12;
+        manager->SyncLoadedCells(2, 2);
+        Require(!std::filesystem::exists(folder / "1_-1.buildings", error));
+    }
+    // The stand-in boxes' layer: not drawn in the loaded cells, saved only when off.
+    {
+        Engine::Components::TerrainObjectLayer layer;
+        Require(layer.drawNear && !layer.Serialize().Has("drawNear"));
+        layer.drawNear = false;
+        const auto saved = layer.Serialize();
+        Engine::Components::TerrainObjectLayer loaded;
+        loaded.Deserialize(saved);
+        Require(saved.Has("drawNear") && !loaded.drawNear && loaded.suppressPrefabRendering);
+    }
+    std::filesystem::remove_all(folder, error);
+}
+
+// The road test's City excerpt archive (tools/road_test_scene.py, written by Python): every
+// record becomes a building with an outline.
+void TestExcerptArchive()
+{
+    const auto archive = BuildingArchive::Open("Engine/Core/Assets/TerrainData/RoadTest/city_excerpt.buildings");
+    if (!archive) return;   // not generated here
+    size_t total = 0;
+    const int extent = archive->GetHeader().extent;
+    for (int z = -extent; z <= extent; ++z)
+        for (int x = -extent; x <= extent; ++x)
+        {
+            std::vector<BuildingArchive::Record> records;
+            Require(archive->ReadCell({x, z}, records));
+            for (const auto& record : records)
+            {
+                BuildingAssembly building;
+                building.Deserialize(record.building);
+                Require(!building.tiers.empty() && building.floors > 0 && !building.Assemble().empty());
+                ++total;
+            }
+        }
+    std::cout << "City excerpt archive: " << total << " buildings in " << archive->CellsWithBuildings() << " cells\n";
+    Require(total > 0);
+}
+
+// The city's archives (tools/city_building_archive.py): the building archive on the city
+// terrain's grid, every record a building, and the boxes they replace in a layer drawn far
+// only. Reports the densest loaded window (7 x 7 cells) and the CPU time to assemble it.
+void TestCityArchive()
+{
+    const auto archive = BuildingArchive::Open("Engine/Core/Assets/City/Manhattan/Terrain/world.buildings");
+    if (!archive) return;   // not generated, or an LFS pointer
+    const auto& header = archive->GetHeader();
+    Require(header.cellsX == 32 && header.cellsY == 32 && Near(header.cellWidth, 4.f) && header.extent == 98);
+    std::map<BuildingArchive::Cell, std::vector<BuildingArchive::Record>> cells;
+    size_t total = 0;
+    for (int z = -header.extent; z <= header.extent; ++z)
+        for (int x = -header.extent; x <= header.extent; ++x)
+        {
+            std::vector<BuildingArchive::Record> records;
+            Require(archive->ReadCell({x, z}, records));
+            total += records.size();
+            if (!records.empty()) cells[{x, z}] = std::move(records);
+        }
+    Require(total > 30000 && cells.size() == archive->CellsWithBuildings());
+    BuildingArchive::Cell densest{0, 0};
+    size_t most = 0;
+    for (const auto& [centre, unused] : cells)
+    {
+        size_t count = 0;
+        for (int dz = -3; dz <= 3; ++dz)
+            for (int dx = -3; dx <= 3; ++dx)
+                if (const auto found = cells.find({centre.first + dx, centre.second + dz}); found != cells.end())
+                    count += found->second.size();
+        if (count > most) { most = count; densest = centre; }
+    }
+    const auto start = std::chrono::steady_clock::now();
+    size_t placements = 0, built = 0;
+    for (int dz = -3; dz <= 3; ++dz)
+        for (int dx = -3; dx <= 3; ++dx)
+            if (const auto found = cells.find({densest.first + dx, densest.second + dz}); found != cells.end())
+                for (const auto& record : found->second)
+                {
+                    BuildingAssembly building;
+                    building.Deserialize(record.building);
+                    const auto laid = building.Assemble();
+                    placements += laid.size();
+                    built += !laid.empty();
+                }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    Require(built == most);
+    std::cout << "City archive: " << total << " buildings in " << cells.size() << " cells; densest 7x7 window "
+        << most << " buildings around (" << densest.first << ", " << densest.second << "), " << placements
+        << " module placements, assembled in " << ms << " ms\n";
+    // The boxes they replace: drawn beyond the loaded cells only.
+    if (const auto objects = TerrainObjectArchive::Open("Engine/Core/Assets/City/Manhattan/Terrain/world.objects"))
+    {
+        const auto* standIns = objects->Template("Assembled buildings");
+        Require(standIns && (*standIns)["drawNear"].IsBool() && !(*standIns)["drawNear"].AsBool() &&
+            (*standIns)["colliderCellSize"].AsFloat() > 0.f);
+    }
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -1070,6 +1308,9 @@ int main()
     TestFloorKits();
     TestFloorKitRoundTrip();
     TestInteriorVisibility();
+    TestBuildingStreaming();
+    TestExcerptArchive();
+    TestCityArchive();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";
