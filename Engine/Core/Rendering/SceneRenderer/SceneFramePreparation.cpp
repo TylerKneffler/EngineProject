@@ -12,6 +12,7 @@
 #include "Core/Components/Terrain/TerrainBatchAppearance.h"
 #include "Core/Components/Path/SplineGeometry.h"
 #include "Core/Components/Terrain/RoadCurbs.h"
+#include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Buildings/BuildingKit.h"
 #include "Core/Components/Terrain/RoadKit.h"
 #include "Core/Components/Terrain/TerrainManager.h"
@@ -271,6 +272,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
+    // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
+    Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
     // Road kits (street furniture along roads): rebuilt when their road or its
     // junctions change, within ~2 ms a frame (a city has thousands; the rest
     // wait for the next frame).

@@ -7,6 +7,7 @@
 // tower's blocks, and the settings through a scene save and load.
 #include "Core/Components/Buildings/BuildingAssembler.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -996,16 +997,65 @@ void TestFloorKitRoundTrip()
     building->tiers.push_back({0, {{0, 0}, {12, 0}, {12, -14}, {0, -14}}, {}, {}});
     building->interior = InteriorModular;
     building->floorKit = "Assets/Buildings/FloorKits/Offices/floorkit.json";
-    building->furnishingDistance = 90.f;
+    building->interiorDistance = 90.f;
     const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
     Engine::Scene::Scene loaded;
     Require(Engine::Serialization::SceneSerializer::LoadFromString(loaded, saved));
     BuildingAssembly* copy = nullptr;
     for (auto* candidate : loaded.GetComponents<BuildingAssembly>()) copy = candidate;
     Require(copy && copy->interior == InteriorModular && copy->floorKit == building->floorKit &&
-        copy->groundFloorKit.empty() && Near(copy->furnishingDistance, 90.f));
+        copy->groundFloorKit.empty() && Near(copy->interiorDistance, 90.f));
     if (copy) Require(copy->Assemble().size() == building->Assemble().size());
 }
+}
+
+// Interiors by view (running scenes): built within the look-in distance where the camera
+// looks, or very near; never past the distance, however narrow (zoomed) the view.
+void TestInteriorVisibility()
+{
+    Engine::Scene::Scene scene;
+    auto* camera = scene.AddObject("Camera")->AddComponent<Engine::Components::Camera>();
+    camera->useTransformRotation = false;
+    camera->target = {0.f, 0.f, -1.f};   // from the origin toward -z
+    const Ring square{{0, 0}, {12, 0}, {12, -14}, {0, -14}};
+    const auto add = [&](const char* name, glm::vec3 at) {
+        auto* object = scene.AddObject(name);
+        object->transform.position = at;
+        auto* building = object->AddComponent<BuildingAssembly>();
+        building->floors = 4;
+        building->tiers.push_back({0, square, {}, {}});
+        building->interior = InteriorModular;
+        return building;
+    };
+    auto* ahead = add("Ahead", {0.f, 0.f, -200.f});    // in view, within the look-in distance
+    auto* behind = add("Behind", {0.f, 0.f, 200.f});   // within it, behind the camera
+    auto* distant = add("Far", {0.f, 0.f, -800.f});        // in view, past it
+    auto* close = add("Near", {5.f, 0.f, 20.f});        // behind, but a few metres away
+    const auto furnished = [](const BuildingAssembly* building) {
+        const auto placements = building->Assemble();
+        return std::any_of(placements.begin(), placements.end(), Furniture);
+    };
+    // The editor: every interior.
+    Require(furnished(ahead) && furnished(behind) && furnished(distant) && furnished(close));
+    scene.MarkStarted();
+    Require(!furnished(ahead) && ahead->BuiltInterior() == InteriorNone);   // nothing open yet
+    for (int frame = 0; frame < 4; ++frame) BuildingAssembly::UpdateInteriors(scene);
+    Require(ahead->InteriorOpen() && furnished(ahead) && !ahead->CollidersOpen());
+    Require(close->InteriorOpen() && close->CollidersOpen());
+    Require(!behind->InteriorOpen() && !furnished(behind));
+    Require(!distant->InteriorOpen() && !furnished(distant));
+    // Binoculars: a narrow view does not reach further.
+    camera->fov = 4.f;
+    for (int frame = 0; frame < 4; ++frame) BuildingAssembly::UpdateInteriors(scene);
+    Require(!distant->InteriorOpen() && ahead->InteriorOpen());
+    // Turning round: what comes into view opens; what left it stays open a moment.
+    camera->fov = 60.f;
+    camera->target = {0.f, 0.f, 1.f};
+    for (int frame = 0; frame < 4; ++frame) BuildingAssembly::UpdateInteriors(scene);
+    Require(behind->InteriorOpen() && ahead->InteriorOpen());
+    // 0: always built.
+    distant->interiorDistance = 0.f;
+    Require(furnished(distant));
 }
 
 int main()
@@ -1019,6 +1069,7 @@ int main()
     TestInteriors();
     TestFloorKits();
     TestFloorKitRoundTrip();
+    TestInteriorVisibility();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

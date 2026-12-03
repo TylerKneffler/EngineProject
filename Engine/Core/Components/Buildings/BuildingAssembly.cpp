@@ -1,5 +1,7 @@
 #include "Core/Components/Buildings/BuildingAssembly.h"
 
+#include "Core/Components/Camera/Camera.h"
+
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/InstancedPartDraws.h"
@@ -13,6 +15,7 @@
 #include "Core/Serialization/Json.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -69,11 +72,6 @@ std::vector<std::string> KitPaths(const std::string& folder = "Kits", const std:
     return kits;
 }
 
-// Whether a placement is a floor kit's (partitions, doors, props of the Modular interior).
-bool Furnishing(const std::string& role)
-{
-    return role.rfind("interior.", 0) == 0 && role != "interior.floor";
-}
 
 const char* FaceName(int face)
 {
@@ -111,9 +109,13 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("interior", "Outline buildings: 0 the shell only (fake rooms behind the glass), 1 floor "
         "slabs at every floor, 2 floors and a stair core, 3 modular: those and each floor furnished from its floor "
         "kit (rooms, doors, furniture). With an interior the glass is clear.");
-    RegisterField("furnishingDistance", furnishingDistance, "Interior");
-    RegisterFieldTooltip("furnishingDistance", "Modular: partitions, doors and furniture are not drawn past this "
-        "distance from the camera (m; 0: always).");
+    RegisterField("interiorDistance", interiorDistance, "Interior");
+    RegisterFieldTooltip("interiorDistance", "Running: the interior is built only while the camera is within this "
+        "distance (m) and looking this way (or very near); zoom does not change it, so what hides a player inside "
+        "is the same for everyone. Past it the windows show their fake rooms. 0: always built.");
+    RegisterField("colliderDistance", colliderDistance, "Interior");
+    RegisterFieldTooltip("colliderDistance", "Running: the interior's colliders only within this distance of the "
+        "camera (m; 0: always with the interior).");
     RegisterField("colliders", colliders, "Interior");
     RegisterFieldTooltip("colliders", "With an interior, in a running scene: colliders for the walls, floors and "
         "stairs (one static triangle mesh).");
@@ -143,10 +145,17 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.overrides = overrides;
     spec.bayOverlays = bayOverlays;
     spec.tiers = tiers;
-    spec.interior = interior;
+    spec.interior = BuiltInterior();
     spec.groundFloorKit = groundFloorKit;
     spec.floorKit = floorKit;
     return spec;
+}
+
+int BuildingAssembly::BuiltInterior() const
+{
+    const bool running = Owner && Owner->GetScene() && Owner->GetScene()->HasStarted();
+    if (!running || !(interiorDistance > 0.f)) return interior;
+    return m_interiorOpen ? interior : InteriorNone;
 }
 
 std::shared_ptr<const BuildingKitDefinition> BuildingAssembly::Kit() const
@@ -231,7 +240,8 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixValue(hash, interior);
     MixText(hash, groundFloorKit);
     MixText(hash, floorKit);
-    MixValue(hash, furnishingDistance);
+    MixValue(hash, BuiltInterior());
+    MixValue(hash, m_collidersOpen || !(colliderDistance > 0.f));
     if (interior == InteriorModular)
         if (const auto kit = Kit())
         {
@@ -287,6 +297,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
 void BuildingAssembly::Rebuild()
 {
     m_built = 0;
+    m_boundsRadius = -1.f;
     MarkConfigurationDirty();
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
 }
@@ -368,12 +379,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
 
     // Placements of each mesh, in the building's frame.
     std::map<std::string, std::vector<glm::mat4>> byMesh;
-    std::set<std::string> furnishing;   // floor kit meshes: culled at furnishingDistance
-    for (const auto& placement : placements)
-    {
-        byMesh[placement.mesh].push_back(placement.Matrix());
-        if (Furnishing(placement.role)) furnishing.insert(placement.mesh);
-    }
+    for (const auto& placement : placements) byMesh[placement.mesh].push_back(placement.Matrix());
 
     // Each mesh's draws: its distance levels on the kit material, its glass on the glass material.
     const glm::vec2 distances(kit->lodDistances.size() > 0 ? kit->lodDistances[0] : 35.f,
@@ -392,7 +398,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
             parts.push_back({chain[size_t(band)], kit->material, bands > 1 ? band : -1, bands, distances, &transforms});
         }
         // With an interior the glass is clear (the real floors show), else its fake rooms.
-        const std::string& glassMaterial = interior != InteriorNone && !tiers.empty() &&
+        const std::string& glassMaterial = BuiltInterior() != InteriorNone && !tiers.empty() &&
             !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
         if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
             parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
@@ -402,15 +408,98 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
 
     std::vector<InstancedPartDraws::Part> draws;
     for (const auto& part : parts)
-    {
         draws.push_back({part.mesh, part.material, part.band, part.bands, part.distances, part.transforms});
-        if (furnishing.count(part.mesh)) draws.back().cullDistance = std::max(0.f, furnishingDistance);
-    }
     m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
     m_statistics.objects = m_draws.Count();
     if (shadowProxy) BuildShadowProxy(provider, *kit);
-    if (interior != InteriorNone && !tiers.empty() && colliders && Owner->GetScene()->HasStarted())
+    if (BuiltInterior() != InteriorNone && !tiers.empty() && colliders && Owner->GetScene()->HasStarted() &&
+        (m_collidersOpen || !(colliderDistance > 0.f)))
         BuildColliders(*kit, placements);
+}
+
+bool BuildingAssembly::UpdateBounds()
+{
+    // The building's bounding sphere (its frame): the outline (or rectangle) up to the top
+    // floor and crown. Kept until a setting changes (Rebuild, Deserialize).
+    if (m_boundsRadius >= 0.f) return true;
+    const auto kit = Kit();
+    if (!kit) return false;
+    glm::vec2 low(0.f, -depth), high(width, 0.f);
+    if (!tiers.empty())
+    {
+        low = glm::vec2(std::numeric_limits<float>::max());
+        high = -low;
+        for (const auto& tier : tiers)
+            for (const auto& point : tier.outline) { low = glm::min(low, point); high = glm::max(high, point); }
+    }
+    const float top = kit->ground + float(std::max(0, floors - 1)) * kit->floor + kit->crown + 1.f;
+    m_boundsCentre = {(low.x + high.x) * .5f, top * .5f, (low.y + high.y) * .5f};
+    m_boundsRadius = glm::length(glm::vec3(high.x - low.x, top, high.y - low.y)) * .5f;
+    return true;
+}
+
+void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
+{
+    if (!scene.HasStarted()) return;   // the editor keeps every interior
+    auto* camera = scene.FindGameCamera();
+    if (!camera || !camera->Owner) return;
+    // The camera's eye and view direction, and a cone round it holding the whole view at any
+    // aspect up to 21:9, with a margin (turning a little never finds a closed interior).
+    const auto pose = camera->GetWorldPose();
+    const glm::vec3 eye(pose.eye);
+    const glm::dvec3 look = pose.target - pose.eye;
+    if (glm::length(look) < 1e-9) return;
+    const glm::vec3 forward(glm::normalize(look));
+    const float halfFov = glm::radians(std::clamp(camera->fov, 1.f, 179.f)) * .5f;
+    const float cone = std::min(glm::radians(89.f), std::atan(std::tan(halfFov) * std::sqrt(1.f + 2.4f * 2.4f)) +
+        glm::radians(10.f));
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    struct Change { BuildingAssembly* building; float distance; bool interior, colliders; };
+    std::vector<Change> changes;
+    for (auto* building : scene.GetComponents<BuildingAssembly>())
+    {
+        if (!building->Owner || building->interior == InteriorNone || building->tiers.empty() ||
+            !building->Owner->IsEnabledInHierarchy() || !building->UpdateBounds())
+            continue;
+        const glm::mat4 world = building->Owner->transform.GetWorldMatrix();
+        const glm::vec3 centre(world * glm::vec4(building->m_boundsCentre, 1.f));
+        const float scale = std::max({glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])),
+            glm::length(glm::vec3(world[2]))});
+        const float radius = building->m_boundsRadius * scale;
+        const glm::vec3 toCentre = centre - eye;
+        const float centreDistance = glm::length(toCentre);
+        const float distance = std::max(0.f, centreDistance - radius);   // to its nearest side
+        // In view: the sphere reaches into the cone (or the camera is inside it).
+        bool inView = centreDistance <= radius;
+        if (!inView)
+        {
+            const float angle = std::acos(std::clamp(glm::dot(toCentre / centreDistance, forward), -1.f, 1.f));
+            inView = angle - std::asin(std::clamp(radius / centreDistance, 0.f, 1.f)) <= cone;
+        }
+        const bool always = !(building->interiorDistance > 0.f);
+        const bool wanted = always || (distance <= building->interiorDistance &&
+            (inView || distance <= InteriorNearDistance));
+        if (wanted) building->m_lastWanted = now;
+        // Open at once; close once it has not been wanted for a while, or straight away past
+        // the look-in distance (no one can look in there).
+        bool open = building->m_interiorOpen;
+        if (wanted) open = true;
+        else if (distance > building->interiorDistance * 1.1f ||
+            now - building->m_lastWanted > InteriorCloseDelay) open = false;
+        const bool colliders = open && (!(building->colliderDistance > 0.f) ||
+            distance <= building->colliderDistance * (building->m_collidersOpen ? 1.1f : 1.f));
+        if (open != building->m_interiorOpen || colliders != building->m_collidersOpen)
+            changes.push_back({building, distance, open, colliders});
+    }
+    // The nearest first, a few a frame (each rebuilds its building).
+    std::sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) { return a.distance < b.distance; });
+    if (changes.size() > size_t(InteriorChangesPerFrame)) changes.resize(size_t(InteriorChangesPerFrame));
+    for (const auto& change : changes)
+    {
+        change.building->m_interiorOpen = change.interior;
+        change.building->m_collidersOpen = change.colliders;
+        change.building->Rebuild();
+    }
 }
 
 namespace
@@ -679,6 +768,7 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
         if (tier.outline.size() >= 3) tiers.push_back(std::move(tier));
     }
     m_built = 0;
+    m_boundsRadius = -1.f;
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
 }
 
@@ -908,6 +998,12 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
         std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu collider triangles",
             m_statistics.colliderTriangles);
     ui.ValueLabel("Assembled", status);
+    if (interior != InteriorNone && !tiers.empty() && Owner && Owner->GetScene() && Owner->GetScene()->HasStarted())
+    {
+        ui.ValueLabel("Interior now", !(interiorDistance > 0.f) ? "always built" : m_interiorOpen
+            ? (m_collidersOpen ? "built, with colliders" : "built") : "not built (out of view or too far)");
+        ui.Tooltip("Running: interiors are built only where the camera could look in (Interior distance).");
+    }
     if (!m_error.empty()) ui.ColoredLabel(m_error.c_str(), Engine::Core::InspectorColor{1.f, .45f, .4f, 1.f});
     if (ui.Button("Reload kit"))
     {

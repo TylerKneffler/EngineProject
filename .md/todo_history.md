@@ -5236,6 +5236,16 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   42-floor building 1022610 Modular furnishes its floors from Offices (its tenement kit's own would be
   Apartments). Its colliders are 515k triangles: interiors near the player only (built and dropped by
   distance) before the city gets interiors.
+- [x] 5c. Interiors by view (2026-12-03): in a running scene `BuildingAssembly::UpdateInteriors` (each
+  frame, SceneFramePreparation) opens a building's interior while the game camera is within
+  `interiorDistance` (400 m) and the building is in a cone round its view (or within 40 m), and its
+  colliders within `colliderDistance` (60 m); closing waits 3 s, at most 3 changes a frame, nearest first;
+  closed, the shell shows the fake-interior glass. Zoom does not reach further (fair visibility: hidden
+  inside is hidden the same zoomed or not). Replaces the 150 m `furnishingDistance` draw cull. The editor
+  keeps every interior. Test `TestInteriorVisibility` (in view opens, behind and past the distance stay
+  closed, a 4 degree view does not reach the far one, turning round opens what comes into view, colliders
+  only near). City scratch capture of building 1022610: colliders (515k triangles) at 40 m only, furnished
+  at 250 m, fake-interior shell at 700 m; road test views unchanged inside.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 - [x] **Phases 1-2 (2026-12-01):** data model and road paint.

@@ -4,11 +4,15 @@
 #include "Core/Components/Component.h"
 #include "Core/Components/Mesh/InstancedPartDraws.h"
 
+#include <glm/glm.hpp>
+
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
+
+namespace Engine::Scene { class Scene; }
 
 namespace Engine::Components
 {
@@ -55,14 +59,32 @@ public:
     // Modular: the floor kits of the ground floor and of the floors above (floorkit.json
     // paths; "": the facade kit's for its land use).
     std::string groundFloorKit, floorKit;
-    // Modular: the furnishing (partitions, doors, props) is not drawn past this (m; 0: always).
-    float furnishingDistance = 150.f;
+    // In a running scene the interior is built only while someone could look in: within
+    // `interiorDistance` (m) of the camera and in its view (or within InteriorNearDistance, so
+    // turning round finds it there). Zoom never moves that distance (fair visibility: what
+    // hides a player inside is the same zoomed in or not); past it, or out of view, the
+    // building is its shell behind the fake-interior glass. 0: always built.
+    float interiorDistance = 400.f;
+    // Its colliders only within this distance of the camera (m; 0: always with the interior).
+    float colliderDistance = 60.f;
     bool colliders = true;
     // A solid inside the shell drawn into the shadow maps only
     // (BuildingShadowProxyTriangles), so sun does not cross the hollow building.
     bool shadowProxy = true;
 
     BuildingAssemblySpec Spec() const;
+    // The interior as built now: `interior` in the editor, and in a running scene while open.
+    int BuiltInterior() const;
+    bool InteriorOpen() const { return m_interiorOpen; }
+    bool CollidersOpen() const { return m_collidersOpen; }
+
+    // Each frame before drawing (SceneFramePreparation): opens the interiors the game camera
+    // could look into and closes the rest (built and dropped within a few per frame, the
+    // nearest first). Editor scenes keep every interior.
+    static void UpdateInteriors(Engine::Scene::Scene& scene);
+    static constexpr float InteriorNearDistance = 40.f;   // m: open whatever the view
+    static constexpr double InteriorCloseDelay = 3.0;     // s out of view before closing
+    static constexpr int InteriorChangesPerFrame = 3;
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
     // The module placements (building frame), empty when the kit cannot be read.
     std::vector<BuildingModulePlacement> Assemble() const;
@@ -92,6 +114,7 @@ public:
 private:
     uint64_t Signature(IGraphicsProvider* provider, bool shared) const;
     void Rebuild();
+    bool UpdateBounds();
     void Clear();
     void Build(IGraphicsProvider* provider, bool shared);
 
@@ -102,6 +125,10 @@ private:
     uint64_t m_collision = 0;   // the runtime collision object (0: none)
     uint64_t m_shadowProxy = 0; // the runtime shadow proxy object (0: none)
     uint64_t m_built = 0;
+    bool m_interiorOpen = false, m_collidersOpen = false;
+    double m_lastWanted = -1.0;                 // when it last wanted its interior (s)
+    glm::vec3 m_boundsCentre{0.f};              // the building's bounding sphere (its frame)
+    float m_boundsRadius = -1.f;
     Statistics m_statistics;
     std::string m_error;
     std::string m_selectedRole;   // inspector: the role whose module a new bay override uses
