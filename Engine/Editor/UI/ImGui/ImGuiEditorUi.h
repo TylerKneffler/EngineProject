@@ -47,6 +47,7 @@ public:
     bool SliderFloat(const char*, float*, float, float) override;
     bool LodRangeSlider(const char*, float*, int, float,
         const char* const*) override;
+    void BandStrip(const char*, const Band*, size_t, const Mark*, size_t) override;
     bool InputUInt(const char*, uint32_t*) override;
     void ValueLabel(const char*, const char*) override; bool CollapsingHeader(const char*, bool) override;
     bool PropertyGroupHeader(const char*, bool) override;

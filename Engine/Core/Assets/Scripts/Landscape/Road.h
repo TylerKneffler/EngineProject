@@ -35,6 +35,10 @@ public:
     // stop at it.
     PROPERTY(Inspector, EditAnywhere, Category = "Road")
     bool curbs = true;
+    // Metres over which a shallower road's bed sinks to this road's carve
+    // depth where they meet (0: a step at its edge; at most 8).
+    PROPERTY(Inspector, EditAnywhere, Category = "Road", ClampMin = "0", ClampMax = "8")
+    float gradeLength = 6.f;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
     bool crosswalks = true;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
@@ -48,6 +52,18 @@ public:
     // Share of the paint worn away (0 fresh, 1 gone).
     PROPERTY(Inspector, EditAnywhere, Category = "Markings", Range = "0, 1")
     float wear = 0.f;
+    // Gores: junction corners sharper than goreAngle degrees (a Y's wedge)
+    // painted as islands: border lines and chevrons.
+    PROPERTY(Inspector, EditAnywhere, Category = "Markings")
+    bool gores = true;
+    PROPERTY(Inspector, EditAnywhere, Category = "Markings", ClampMin = "5", ClampMax = "90")
+    float goreAngle = 40.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Markings", ClampMin = "0.5", ClampMax = "20")
+    float chevronSpacing = 3.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Markings", ClampMin = "0.05", ClampMax = "5")
+    float chevronWidth = .45f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Markings", ClampMin = "0", ClampMax = "1")
+    float goreLineWidth = .2f;
 
     // Why the lanes did not parse (empty when they did).
     const std::string& GetProfileError() const { return m_profileError; }
