@@ -42,6 +42,13 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
     if (!terrainVsShader)
         throw std::runtime_error("Failed to compile terrain vertex shader: " +
             shaderCompiler->GetLastError());
+    // Lean static meshes (Model::SurfaceVertex; Mesh::UsesSurfaceVertexFormat).
+    auto surfaceVsShader = shaderCompiler->CompileFromFile(
+        shaderPath.c_str(), "VSSurfaceMain",
+        Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
+    if (!surfaceVsShader)
+        throw std::runtime_error("Failed to compile surface vertex shader: " +
+            shaderCompiler->GetLastError());
 
     auto psShader = shaderCompiler->CompileFromFile(
         shaderPath.c_str(),
@@ -90,6 +97,16 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         { "TEXCOORD", 9, 2, 0, 232, false },
         { "TEXCOORD", 10, 2, 0, 248, false },
     };
+    // The first six elements of `layout`: Model::SurfaceVertex, 72 bytes.
+    Engine::Graphics::IPipelineStateBuilder::VertexElement surfaceLayout[] =
+    {
+        { "POSITION", 0, 6, 0,  0, false },
+        { "NORMAL",   0, 6, 0, 12, false },
+        { "TEXCOORD", 0, 16, 0, 24, false },
+        { "TANGENT",  0, 2, 0, 32, false },
+        { "TEXCOORD", 1, 16, 0, 48, false },
+        { "COLOR",    0, 2, 0, 56, false },
+    };
     Engine::Graphics::IPipelineStateBuilder::VertexElement terrainLayout[] =
     {
         { "POSITION", 0, 6, 0,  0, false },
@@ -98,6 +115,8 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         { "COLOR",    0, 2, 0, 32, false },
     };
     renderer.m_terrainPipelineByBase.clear();
+    renderer.m_surfacePipelineByBase.clear();
+    renderer.m_fullPipelineBySurface.clear();
     renderer.m_materialShaderBuilders.clear();
     renderer.m_materialShaderPipelines.clear();
     renderer.m_materialShaderBytecode.clear();
@@ -114,7 +133,8 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         Read
     };
 
-    auto buildConfiguredMaterialPipeline = [pipelineFactory, layout, terrainLayout](
+    // format: Model::GpuVertexFormat (0 full, 1 terrain, 2 surface).
+    auto buildConfiguredMaterialPipeline = [pipelineFactory, layout, terrainLayout, surfaceLayout](
                                          const Engine::Graphics::IShader* vertex,
                                          const Engine::Graphics::IShader* pixel,
                                          bool doubleSided,
@@ -123,7 +143,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                          PortalStencilMode stencilMode,
                                          bool colorWriteEnabled,
                                          const char* description,
-                                         bool terrainFormat,
+                                         int format,
                                          bool overlay,
                                          const std::string& blendMode,
                                          bool depthClamp = false)
@@ -213,8 +233,8 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                 stencilMode == PortalStencilMode::Increment || blend || overlay
                     ? Engine::Graphics::Depth::CompareNearerOrEqual
                     : Engine::Graphics::Depth::CompareNearer)
-            .SetInputLayout(terrainFormat ? terrainLayout : layout,
-                terrainFormat ? 4u : 18u)
+            .SetInputLayout(format == 1 ? terrainLayout : format == 2 ? surfaceLayout : layout,
+                format == 1 ? 4u : format == 2 ? 6u : 18u)
             .SetPrimitiveTopology(
                 Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
             .SetRenderTargetFormat(10, 20)
@@ -231,14 +251,14 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                      PortalStencilMode stencilMode,
                                      bool colorWriteEnabled,
                                      const char* description,
-                                     bool terrainFormat,
+                                     int format,
                                      bool shadowPass = false)
     {
         auto pipeline = buildConfiguredMaterialPipeline(
-            terrainFormat ? terrainVsShader.get() : vsShader.get(),
+            format == 1 ? terrainVsShader.get() : format == 2 ? surfaceVsShader.get() : vsShader.get(),
             shadowPass ? shadowPsShader.get() : psShader.get(),
             doubleSided, blend, wireframe, stencilMode, colorWriteEnabled,
-            description, terrainFormat, false, "Auto",
+            description, format, false, "Auto",
             // Sun shadow casters past the light's near plane (towers above
             // the depth range) are flattened onto it, not cut off: their tops
             // kept their shadows only while the stepped cascade's depth
@@ -248,13 +268,13 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         if (colorWriteEnabled && !shadowPass)
             renderer.m_materialShaderBuilders.emplace(pipeline.get(),
                 [buildConfiguredMaterialPipeline, doubleSided, blend, wireframe,
-                 stencilMode, terrainFormat](const Engine::Graphics::IShader* vertex,
+                 stencilMode, format](const Engine::Graphics::IShader* vertex,
                     const Engine::Graphics::IShader* pixel, bool overlay,
                     const std::string& blendMode)
                 {
                     return buildConfiguredMaterialPipeline(vertex, pixel,
                         doubleSided, blend, wireframe, stencilMode, true,
-                        "material shader asset", terrainFormat, overlay, blendMode);
+                        "material shader asset", format, overlay, blendMode);
                 });
         return pipeline;
     };
@@ -267,12 +287,14 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                      bool shadowPass = false)
     {
         auto base = buildMaterialPipelineVariant(doubleSided, blend,
-            wireframe, stencilMode, colorWriteEnabled, description, false,
+            wireframe, stencilMode, colorWriteEnabled, description, 0,
             shadowPass);
         auto terrain = buildMaterialPipelineVariant(doubleSided, blend,
-            wireframe, stencilMode, colorWriteEnabled, description, true,
+            wireframe, stencilMode, colorWriteEnabled, description, 1,
             shadowPass);
         renderer.m_terrainPipelineByBase.emplace(base.get(), std::move(terrain));
+        renderer.AddSurfacePipeline(base.get(), buildMaterialPipelineVariant(doubleSided, blend,
+            wireframe, stencilMode, colorWriteEnabled, description, 2, shadowPass));
         return base;
     };
 
@@ -296,11 +318,16 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
             "VSTerrainVirtualTexture", Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
         auto vtPixel = shaderCompiler->CompileFromFile(shaderPath.c_str(),
             "PSTerrainVirtualTexture", Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
-        if (vtVertex && vtPixel)
-            if (auto vtBuilder = pipelineFactory->CreateBuilder())
-            {
-                const int formats[3] = {29, 28, 29}; // R8G8B8A8_UNORM_SRGB, _UNORM, _UNORM_SRGB
-                renderer.m_terrainVirtualTexturePipeline = vtBuilder->SetVertexShader(vtVertex.get())
+        auto vtSurfaceVertex = shaderCompiler->CompileFromFile(shaderPath.c_str(),
+            "VSTerrainVirtualTextureSurface", Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
+        const auto buildVirtualTexture = [&](const Engine::Graphics::IShader* vertex,
+            const Engine::Graphics::IPipelineStateBuilder::VertexElement* elements, uint32_t count)
+            -> std::unique_ptr<Engine::Graphics::IPipelineState>
+        {
+            auto vtBuilder = pipelineFactory->CreateBuilder();
+            if (!vtBuilder) return {};
+            const int formats[3] = {29, 28, 29}; // R8G8B8A8_UNORM_SRGB, _UNORM, _UNORM_SRGB
+            return vtBuilder->SetVertexShader(vertex)
                     .SetPixelShader(vtPixel.get())
                     .SetFillMode(false)
                     .SetCullMode(false)
@@ -312,32 +339,58 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                     .SetDepthEnable(true)
                     .SetDepthWriteEnable(true)
                     .SetDepthFunc(Engine::Graphics::Depth::CompareNearer)
-                    .SetInputLayout(layout, 18u)
+                    .SetInputLayout(elements, count)
                     .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
                     .SetRenderTargetFormats(formats, 3u, 20)
                     .Build();
-            }
+        };
+        if (vtVertex && vtPixel)
+        {
+            renderer.m_terrainVirtualTexturePipeline = buildVirtualTexture(vtVertex.get(), layout, 18u);
+            if (renderer.m_terrainVirtualTexturePipeline && vtSurfaceVertex)
+                renderer.AddSurfacePipeline(renderer.m_terrainVirtualTexturePipeline.get(),
+                    buildVirtualTexture(vtSurfaceVertex.get(), surfaceLayout, 6u));
+        }
     }
     catch (const std::exception&) { renderer.m_terrainVirtualTexturePipeline.reset(); }
     for (size_t sided = 0; sided < 2; ++sided)
     {
-        renderer.m_objectParallaxDepthPipelines[sided] = buildConfiguredMaterialPipeline(
-            vsShader.get(), parallaxDepthPsShader.get(), sided != 0, false, false,
-            PortalStencilMode::None, true, "parallax depth-offset material", false,
-            false, "Opaque");
-        renderer.m_foliageDepthPipelines[sided] = buildConfiguredMaterialPipeline(
-            vsShader.get(), shadowPsShader.get(), sided != 0, false, false,
-            PortalStencilMode::None, false, "foliage coverage depth", false, false, "Auto");
-        renderer.m_foliageEqualPipelines[sided] = buildConfiguredMaterialPipeline(
-            vsShader.get(), equalPsShader.get(), sided != 0, false, false,
-            PortalStencilMode::None, true, "foliage visible-surface lighting", false, false,
-            "DepthEqual");
+        // Each with its lean static twin (SceneRenderer::VertexFormatPipeline).
+        for (int format : {0, 2})
+        {
+            const auto* vertex = format == 2 ? surfaceVsShader.get() : vsShader.get();
+            auto parallax = buildConfiguredMaterialPipeline(
+                vertex, parallaxDepthPsShader.get(), sided != 0, false, false,
+                PortalStencilMode::None, true, "parallax depth-offset material", format,
+                false, "Opaque");
+            auto depth = buildConfiguredMaterialPipeline(
+                vertex, shadowPsShader.get(), sided != 0, false, false,
+                PortalStencilMode::None, false, "foliage coverage depth", format, false, "Auto");
+            auto equal = buildConfiguredMaterialPipeline(
+                vertex, equalPsShader.get(), sided != 0, false, false,
+                PortalStencilMode::None, true, "foliage visible-surface lighting", format, false,
+                "DepthEqual");
+            if (format == 0)
+            {
+                renderer.m_objectParallaxDepthPipelines[sided] = std::move(parallax);
+                renderer.m_foliageDepthPipelines[sided] = std::move(depth);
+                renderer.m_foliageEqualPipelines[sided] = std::move(equal);
+                continue;
+            }
+            renderer.AddSurfacePipeline(renderer.m_objectParallaxDepthPipelines[sided].get(), std::move(parallax));
+            renderer.AddSurfacePipeline(renderer.m_foliageDepthPipelines[sided].get(), std::move(depth));
+            renderer.AddSurfacePipeline(renderer.m_foliageEqualPipelines[sided].get(), std::move(equal));
+        }
         // The prepass with its placement ID target (R32_UINT): the foliage
         // depth pipeline's state, one uint colour target.
         renderer.m_foliageIdPipelines[sided].reset();
-        if (foliageIdPsShader)
-            if (auto idBuilder = pipelineFactory->CreateBuilder())
-                renderer.m_foliageIdPipelines[sided] = idBuilder->SetVertexShader(vsShader.get())
+        const auto buildFoliageId = [&](const Engine::Graphics::IShader* vertex,
+            const Engine::Graphics::IPipelineStateBuilder::VertexElement* elements, uint32_t count)
+            -> std::unique_ptr<Engine::Graphics::IPipelineState>
+        {
+            auto idBuilder = pipelineFactory->CreateBuilder();
+            if (!idBuilder) return {};
+            return idBuilder->SetVertexShader(vertex)
                     .SetPixelShader(foliageIdPsShader.get())
                     .SetFillMode(false)
                     .SetCullMode(sided == 0)
@@ -349,10 +402,18 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                     .SetDepthEnable(true)
                     .SetDepthWriteEnable(true)
                     .SetDepthFunc(Engine::Graphics::Depth::CompareNearer)
-                    .SetInputLayout(layout, 18u)
+                    .SetInputLayout(elements, count)
                     .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
                     .SetRenderTargetFormat(42, 20)   // R32_UINT, D32_FLOAT_S8X24_UINT
                     .Build();
+        };
+        if (foliageIdPsShader)
+        {
+            renderer.m_foliageIdPipelines[sided] = buildFoliageId(vsShader.get(), layout, 18u);
+            if (renderer.m_foliageIdPipelines[sided])
+                renderer.AddSurfacePipeline(renderer.m_foliageIdPipelines[sided].get(),
+                    buildFoliageId(surfaceVsShader.get(), surfaceLayout, 6u));
+        }
     }
     renderer.m_objectBlendDoubleSidedPipeline =
         buildMaterialPipeline(true, true, false, PortalStencilMode::None,
@@ -451,7 +512,10 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         layout,
         std::size(layout),
         terrainLayout,
-        std::size(terrainLayout));
+        std::size(terrainLayout),
+        surfaceVsShader.get(),
+        surfaceLayout,
+        std::size(surfaceLayout));
 }
 
 }

@@ -226,8 +226,11 @@ SharedPrefabPrototype::PreparedGeometry PrepareGeometry(std::vector<Mesh::Vertex
         : source->SetIndexedGeometry(std::move(vertices), std::move(indices));
     if (!valid)
         throw std::runtime_error("Invalid shared prefab geometry");
-    auto buffer = Engine::Rendering::PrepareMeshBuffer(source->GetVertices().data(),
-        source->GetVertices().size() * sizeof(Mesh::Vertex));
+    // Static parts upload the lean SurfaceVertex when they can (Mesh::PrepareGpuVertices).
+    bool surfaceFormat = false;
+    auto buffer = Mesh::PrepareGpuVertices(source->GetVertices(), !source->HasMorphTargets(), surfaceFormat);
+    const uint32_t vertexStride = surfaceFormat
+        ? uint32_t(sizeof(Engine::Model::SurfaceVertex)) : uint32_t(sizeof(Mesh::Vertex));
     Engine::Rendering::PreparedMeshBuffer indexBuffer;
     if (source->GetIndexCount())
         indexBuffer = Engine::Rendering::PrepareMeshBuffer(source->GetIndices().data(),
@@ -236,9 +239,7 @@ SharedPrefabPrototype::PreparedGeometry PrepareGeometry(std::vector<Mesh::Vertex
     if (createBufferOnWorker)
         graphicsBuffer = Engine::Rendering::AcquireMeshBuffer(bufferFactory,
             Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer,
-            source->GetVertices().data(),
-            source->GetVertices().size() * sizeof(Mesh::Vertex),
-            sizeof(Mesh::Vertex), &buffer);
+            buffer.bytes.data(), buffer.bytes.size(), vertexStride, &buffer);
     return SharedPrefabPrototype::PreparedGeometry{
         std::move(source), std::move(buffer), std::move(graphicsBuffer), std::move(indexBuffer)};
 }
@@ -1156,7 +1157,8 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                 if (uploadAvailable) *uploadAvailable = false;
                 if (prepared.graphicsBuffer)
                     prepared.mesh->InstallPreparedStaticVertexBuffer(
-                        std::move(prepared.graphicsBuffer), provider->GetBufferFactory(), &prepared.indexBuffer);
+                        std::move(prepared.graphicsBuffer), provider->GetBufferFactory(), &prepared.indexBuffer,
+                        prepared.buffer.surfaceFormat);
                 else
                     prepared.mesh->CreateBuffer(provider->GetBufferFactory(), &prepared.buffer, &prepared.indexBuffer);
             };

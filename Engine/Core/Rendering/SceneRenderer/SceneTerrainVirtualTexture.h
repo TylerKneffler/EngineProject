@@ -64,7 +64,9 @@ public:
     void Record(Graphics::IGraphicsContext* context, Graphics::IGraphicsProvider* provider,
         const std::vector<PreparedDraw>& draws, const glm::vec3& camera,
         Graphics::IPipelineState* pipeline, uint64_t frameSlot,
-        const std::function<void(const PreparedDraw&)>& submit);
+        const std::function<void(const PreparedDraw&)>& submit,
+        // For draws whose vertices are in the lean static format.
+        Graphics::IPipelineState* surfacePipeline = nullptr);
     // A terrain draw this texture is filled from (and that may sample it).
     static bool Fills(const PreparedDraw& draw);
     struct Statistics { uint32_t rectangles = 0, draws = 0, fullLevels = 0, newSources = 0; uint64_t texels = 0; };

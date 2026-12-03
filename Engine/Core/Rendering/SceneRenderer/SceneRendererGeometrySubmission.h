@@ -26,7 +26,8 @@ public:
 
     Engine::Graphics::IPipelineState* GeometryPipeline(
         const PreparedDraw& draw,
-        Engine::Graphics::IPipelineState* base) const;
+        Engine::Graphics::IPipelineState* base,
+        bool shadowGeometry = false) const;
     void SubmitGeometry(const PreparedDraw& draw, bool shadowGeometry = false,
         uint64_t selectedPlacementId = 0);
     void SubmitMaterialGeometry(

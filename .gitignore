@@ -20,6 +20,7 @@ build/
 !.local/tests/MeshBooleanTests.cpp
 !.local/tests/InstanceTilePreparationTests.cpp
 !.local/tests/IndexedInstanceGeometryTests.cpp
+!.local/tests/LeanVertexFormatTests.cpp
 !.local/tests/EditorLodPreviewTests.cpp
 !.local/tests/GameBackendPlayable.scene
 !.local/tests/TextureCompressionTests.cpp

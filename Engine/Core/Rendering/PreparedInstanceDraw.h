@@ -18,6 +18,9 @@ struct PreparedInstanceDraw
     // Prepass visibility culling: the visible list compacted to the
     // placements that won a prepass pixel (same layout); null when none.
     const Graphics::IGraphicsBuffer* compact = nullptr;
+    // `vertices` hold Model::SurfaceVertex: submit with the pipeline's surface
+    // variant (SceneRenderer::VertexFormatPipeline).
+    bool surfaceFormat = false;
 
     template<class Context>
     void Submit(Context& context, const Graphics::IPipelineState* pipeline,
