@@ -2364,7 +2364,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 ? renderItem->warpedVertexBuffer
                 : (useSoftSurface ? mesh->GetPosedVertexBuffer()
                     : mesh->GetGraphicsBuffer());
-            preparedDraw.vertexStride = mesh->GetVertexStride();
+            // A posed or warped buffer holds full vertices whatever the mesh's own is.
+            preparedDraw.surfaceFormat = mesh->UsesSurfaceVertexFormat() &&
+                preparedDraw.vertexBuffer == mesh->GetGraphicsBuffer();
+            preparedDraw.vertexStride = mesh->UsesSurfaceVertexFormat() && !preparedDraw.surfaceFormat
+                ? uint32_t(sizeof(Engine::Components::Mesh::Vertex)) : mesh->GetVertexStride();
             preparedDraw.vertexCount = mesh->GetVertexCount();
             preparedDraw.shadowMesh = mesh;
             if (!mesh->IsInstanced() && preparedDraw.gpuLod > 0 &&
@@ -2376,6 +2380,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             }
             preparedDraw.shadowVertexBuffer = preparedDraw.shadowMesh->GetGraphicsBuffer();
             preparedDraw.shadowVertexStride = preparedDraw.shadowMesh->GetVertexStride();
+            preparedDraw.shadowSurfaceFormat = preparedDraw.shadowMesh->UsesSurfaceVertexFormat();
             preparedDraw.shadowVertexCount = preparedDraw.shadowMesh->GetVertexCount();
             if (!useSourceChart && !renderItem->warpedVertexBuffer &&
                 mesh->GetIndexBuffer())
@@ -2745,6 +2750,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         ? m_objectDoubleSidedPipeline.get()
                         : m_objectPipeline.get());
         const auto pipelineResolveStart = RenderClock::now();
+        // The buffer BindObjectGeometry binds below (warped, posed or the
+        // mesh's own) decides the vertex format custom shaders are built for.
+        preparedDraw.surfaceFormat = !sprite && mesh && mesh->UsesSurfaceVertexFormat() &&
+            !(!useSourceChart && renderItem->warpedVertexBuffer) && !useSoftSurface;
         materialPipeline = SceneRendererMaterialShaders::ResolveObjectPipeline(
             *this, preparedDraw, mat, mesh, materialPipeline, isPreview,
             preparedDraw.blended, sprite != nullptr, wireframeMode, shadowOnly,
@@ -3223,6 +3232,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             for(int residentLod=0;residentLod<lodCount;++residentLod)
             {
             auto* sourceMesh=gpuLod ? representative.mesh->GetRuntimeLodMesh(residentLod):representative.mesh;
+            // Each level's own vertex format (the lean static one or full).
+            auto* const levelPipeline=VertexFormatPipeline(pipeline,sourceMesh->UsesSurfaceVertexFormat());
             for(size_t rangeIndex=0;rangeIndex<sourceMesh->GetInstanceRanges().size();++rangeIndex)
             {
                 const auto& sourceRange=sourceMesh->GetInstanceRanges()[rangeIndex];
@@ -3568,7 +3579,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static thread_local Engine::Rendering::PersistentInstanceBatches::Key key;
                 key.assign({
                     uintptr_t(cam),uintptr_t(shadowOnly),instanceViewOrdinal,objectBase/m_objectCapacity,
-                    uintptr_t(sourceMesh->GetGraphicsBuffer()),uintptr_t(pipeline),sourceRange.firstVertex,sourceRange.vertexCount,
+                    uintptr_t(sourceMesh->GetGraphicsBuffer()),uintptr_t(levelPipeline),sourceRange.firstVertex,sourceRange.vertexCount,
                     uintptr_t(residentLod) | (uintptr_t(representative.mesh->instanceLodBand+1)<<8),representative.drawData.flags,representative.drawData.lightCount,uintptr_t(representative.doubleSided),uintptr_t(representative.castsShadow)});
                 for(auto* texture:representative.textures) key.push_back(uintptr_t(texture));
                 if(indexed) key.push_back(uintptr_t(sourceIndexBuffer));
@@ -3737,6 +3748,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     sourceMesh->GetGraphicsBuffer(), sourceIndexBuffer,
                     sourceMesh->GetVertexStride(), sourceMesh->GetIndexCount(),
                     sourceRange.vertexCount, sourceRange.firstVertex, buffers.candidates, gpu};
+                instanceDraw.surfaceFormat = sourceMesh->UsesSurfaceVertexFormat();
                 if (prepassVisibility && gpu && !bladeField && buffers.output)
                 {
                     const uint64_t bytes = buffers.output->GetSize();
@@ -3758,7 +3770,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         (buffers.cold ? " cold" : "") + (buffers.membershipChanged ? " membership" : "") +
                         (buffers.metadataChanged ? " metadata" : "") + " allocations " + std::to_string(buffers.allocations));
                 if(!(bladeField && bladeDebug==1) && !deferCulls)
-                instanceDraw.Submit(*context, pipeline, m_emptyMorphDeltaBuffer.get(),
+                instanceDraw.Submit(*context, levelPipeline, m_emptyMorphDeltaBuffer.get(),
                     m_emptyMorphWeightBuffer.get());
                 if (instanceDrawCapture && !(bladeField && bladeDebug==1)) instanceDrawCapture->push_back(instanceDraw);
                 ++submitted.draws;
@@ -3861,7 +3873,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 shadowOnly,diagnosticViewIdentity);
         }
         ensureRecordsUploaded();
-        context->SetPipeline(pipeline);
+        context->SetPipeline(VertexFormatPipeline(pipeline,representative.surfaceFormat));
         context->SetConstantBuffer(0,buffers.draw.get());
         context->SetStructuredBuffer(45,buffers.output.get());
         context->SetStructuredBuffer(46,m_emptyMorphDeltaBuffer.get());
@@ -4319,7 +4331,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             m_terrainVirtualTexture->Record(context, m_graphicsProvider, preparedDraws, cameraPosition,
                 m_terrainVirtualTexturePipeline.get(),
                 m_graphicsProvider->GetContextFactory()->GetPreparedFrameSlot(),
-                [&](const PreparedDraw& draw) { geometrySubmission.SubmitGeometry(draw); });
+                [&](const PreparedDraw& draw) { geometrySubmission.SubmitGeometry(draw); },
+                VertexFormatPipeline(m_terrainVirtualTexturePipeline.get(), true) != m_terrainVirtualTexturePipeline.get()
+                    ? VertexFormatPipeline(m_terrainVirtualTexturePipeline.get(), true) : nullptr);
             static const bool vtLog = std::getenv("ENGINE_TERRAIN_VT_LOG") != nullptr;
             if (vtLog)
             {
@@ -4510,7 +4524,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 submitted = hoistedSubmitted[groupIndex];
                 foliageDepthDraws[groupIndex] = std::move(hoistedDraws[groupIndex]);
                 for (const auto& instanceDraw : foliageDepthDraws[groupIndex])
-                    instanceDraw.Submit(*context, depthPipeline, m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
+                    instanceDraw.Submit(*context, VertexFormatPipeline(depthPipeline, instanceDraw.surfaceFormat),
+                        m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
             }
             else
             {
@@ -4572,7 +4587,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             std::to_string(instanceDraw.visible ? instanceDraw.visible->GetSize() : 0));
                     auto replay = instanceDraw;
                     if (prepassIds && replay.indirect && replay.compact) replay.visible = replay.compact;
-                    replay.Submit(*context, m_foliageEqualPipelines[draw.doubleSided ? 1 : 0].get(),
+                    replay.Submit(*context, VertexFormatPipeline(
+                        m_foliageEqualPipelines[draw.doubleSided ? 1 : 0].get(), replay.surfaceFormat),
                         m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
                     ++PassOrdinaryDraws();
                     ++PassTimings().automaticBatches;
@@ -4587,7 +4603,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 auto* pipeline = geometrySubmission.GeometryPipeline(draw, draw.pipeline);
                 for (const auto& instanceDraw : hoistedDraws[draw.automaticGroup])
-                    instanceDraw.Submit(*context, pipeline, m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
+                    instanceDraw.Submit(*context, VertexFormatPipeline(pipeline, instanceDraw.surfaceFormat),
+                        m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
                 const auto& submitted = hoistedSubmitted[draw.automaticGroup];
                 PassOrdinaryDraws() += static_cast<uint32_t>(submitted.draws);
                 PassTimings().submittedInstances += submitted.instances;

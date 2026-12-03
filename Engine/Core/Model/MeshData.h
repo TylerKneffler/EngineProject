@@ -57,6 +57,12 @@ struct TerrainVertex : Vertex
     float color[4] { 1.f, 1.f, 1.f, 1.f };
 };
 
+// GPU vertex stream formats; each has its own vertex shader entry and
+// pipeline variants (Object.hlsl VSMain, VSTerrainMain, VSSurfaceMain).
+// Surface: a static mesh's SurfaceVertex (72 bytes) for an AnimationVertex
+// whose skin, SDEF and extra UV channels are all zero (Mesh::CreateBuffer).
+enum class GpuVertexFormat : int { Animation = 0, Terrain = 1, Surface = 2 };
+
 struct TerrainMeshData
 {
     std::vector<TerrainVertex> vertices;

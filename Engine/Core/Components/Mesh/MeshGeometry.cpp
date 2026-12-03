@@ -304,6 +304,7 @@ bool Mesh::ExchangeStaticGeometry(Mesh& other)
     swap(m_terrainVertices, other.m_terrainVertices);
     swap(m_indices, other.m_indices);
     swap(m_vertexBuffer, other.m_vertexBuffer);
+    swap(m_surfaceVertexBuffer, other.m_surfaceVertexBuffer);
     swap(m_sharedVertexBuffer, other.m_sharedVertexBuffer);
     swap(m_sharedIndexBuffer, other.m_sharedIndexBuffer);
     swap(m_indexBuffer, other.m_indexBuffer);

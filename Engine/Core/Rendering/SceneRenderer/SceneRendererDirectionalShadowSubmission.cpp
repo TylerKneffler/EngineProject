@@ -97,7 +97,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
             const auto bindStarted = scene.IsUpdateProfilingEnabled()
                 ? Clock::now() : Clock::time_point{};
             auto* resolvedPipeline = input.geometry.GeometryPipeline(
-                draw, shadowPipeline);
+                draw, shadowPipeline, true);
             context->SetPipeline(resolvedPipeline);
             const uint32_t recordIndex = cascade * renderer.m_objectCapacity +
                 draw.drawData.objectIndex;

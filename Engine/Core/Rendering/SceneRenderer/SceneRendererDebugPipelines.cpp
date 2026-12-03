@@ -13,8 +13,12 @@ void SceneRendererDebugPipelines::BuildObjectDebugPipelines(
     const Engine::Graphics::IPipelineStateBuilder::VertexElement* layout,
     size_t layoutCount,
     const Engine::Graphics::IPipelineStateBuilder::VertexElement* terrainLayout,
-    size_t terrainLayoutCount)
+    size_t terrainLayoutCount,
+    const Engine::Graphics::IShader* surfaceVsShader,
+    const Engine::Graphics::IPipelineStateBuilder::VertexElement* surfaceLayout,
+    size_t surfaceLayoutCount)
 {
+    (void)surfaceVsShader; // Object.hlsl's; the outline compiles its own VSSurfaceMain below
     auto* shaderCompiler = renderer.m_graphicsProvider ? renderer.m_graphicsProvider->GetShaderCompiler() : nullptr;
     auto* pipelineFactory = renderer.m_graphicsProvider ? renderer.m_graphicsProvider->GetPipelineStateFactory() : nullptr;
     if (!shaderCompiler || !pipelineFactory)
@@ -149,5 +153,32 @@ void SceneRendererDebugPipelines::BuildObjectDebugPipelines(
     if (!terrainOutline)
         throw std::runtime_error("Failed to build terrain outline pipeline: " + terrainOutlineBuilder->GetLastError());
     renderer.m_terrainPipelineByBase.emplace(renderer.m_objectOutlinePipeline.get(), std::move(terrainOutline));
+
+    auto surfaceOutlineVsShader = shaderCompiler->CompileFromFile(
+        outlineShaderPath.c_str(), "VSSurfaceMain",
+        Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
+    if (!surfaceOutlineVsShader)
+        throw std::runtime_error("Failed to compile surface outline vertex shader: " + shaderCompiler->GetLastError());
+    auto surfaceOutlineBuilder = pipelineFactory->CreateBuilder();
+    if (!surfaceOutlineBuilder)
+        throw std::runtime_error("Failed to create surface outline pipeline builder");
+    auto surfaceOutline = surfaceOutlineBuilder
+        ->SetVertexShader(surfaceOutlineVsShader.get())
+        .SetPixelShader(outlinePsShader.get())
+        .SetFillMode(true)
+        .SetCullMode(false)
+        .SetFrontCounterClockwise(false)
+        .SetDepthClipEnable(true)
+        .SetBlendEnable(false)
+        .SetDepthEnable(true)
+        .SetDepthWriteEnable(false)
+        .SetDepthFunc(Engine::Graphics::Depth::CompareNearerOrEqual)
+        .SetInputLayout(surfaceLayout, static_cast<uint32_t>(surfaceLayoutCount))
+        .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
+        .SetRenderTargetFormat(10, 20)
+        .Build();
+    if (!surfaceOutline)
+        throw std::runtime_error("Failed to build surface outline pipeline: " + surfaceOutlineBuilder->GetLastError());
+    renderer.AddSurfacePipeline(renderer.m_objectOutlinePipeline.get(), std::move(surfaceOutline));
 }
 }

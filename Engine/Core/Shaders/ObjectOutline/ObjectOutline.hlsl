@@ -154,6 +154,24 @@ void VSMain(
     oPos = mul(objectData.viewProjection, worldPosition);
 }
 
+// Lean static input (Model::SurfaceVertex; Object.hlsl VSSurfaceMain).
+void VSSurfaceMain(
+    float3 pos : POSITION,
+    float3 normal : NORMAL,
+    float2 uv : TEXCOORD,
+    float4 tangent : TANGENT,
+    float2 uv1 : TEXCOORD1,
+    float4 color : COLOR,
+    uint vertexId : SV_VertexID,
+    uint instanceId : SV_InstanceID,
+    out float4 oPos : SV_POSITION)
+{
+    const float4 none = 0.0;
+    VSMain(pos, normal, uv, tangent, uv1, color, none, none, none, none,
+        float4(uv, 0.0, 0.0), float4(uv1, 0.0, 0.0), none, none, none, none, none, none,
+        vertexId, instanceId, oPos);
+}
+
 void VSTerrainMain(
     float3 pos : POSITION,
     float3 normal : NORMAL,

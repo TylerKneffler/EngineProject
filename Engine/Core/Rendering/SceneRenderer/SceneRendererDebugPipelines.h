@@ -16,6 +16,9 @@ public:
         const Engine::Graphics::IPipelineStateBuilder::VertexElement* layout,
         size_t layoutCount,
         const Engine::Graphics::IPipelineStateBuilder::VertexElement* terrainLayout,
-        size_t terrainLayoutCount);
+        size_t terrainLayoutCount,
+        const Engine::Graphics::IShader* surfaceVsShader,
+        const Engine::Graphics::IPipelineStateBuilder::VertexElement* surfaceLayout,
+        size_t surfaceLayoutCount);
 };
 }

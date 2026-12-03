@@ -146,3 +146,36 @@ void VSMain(
     oUvChannels4 = 0.0;
     oInstanceLodDistance = -1.0;
 }
+
+// The carrier mesh in the lean static vertex format (Object.hlsl VSSurfaceMain).
+void VSSurfaceMain(
+    float3 pos : POSITION,
+    float3 normal : NORMAL,
+    float2 uv : TEXCOORD,
+    float4 tangent : TANGENT,
+    float2 uv1 : TEXCOORD1,
+    float4 color : COLOR,
+    uint vertexId : SV_VertexID,
+    uint instanceId : SV_InstanceID,
+    out float4 oPos : SV_POSITION,
+    out float3 oWorldPos : TEXCOORD2,
+    out float3 oNormal : NORMAL,
+    out float2 oUv : TEXCOORD,
+    out float2 oUv1 : TEXCOORD1,
+    out float4 oColor : COLOR,
+    out float4 oTangent : TANGENT,
+    out float4 oUvChannels0 : TEXCOORD3,
+    out float4 oUvChannels1 : TEXCOORD4,
+    out float4 oUvChannels2 : TEXCOORD5,
+    out float4 oUvChannels3 : TEXCOORD6,
+    out float4 oUvChannels4 : TEXCOORD7,
+    out nointerpolation uint oObjectIndex : TEXCOORD11,
+    out float oInstanceLodDistance : TEXCOORD12)
+{
+    const float4 none = 0.0;
+    VSMain(pos, normal, uv, tangent, uv1, color, none, none, none, none,
+        float4(uv, 0.0, 0.0), float4(uv1, 0.0, 0.0), none, none, none, none, none, none,
+        vertexId, instanceId, oPos, oWorldPos, oNormal, oUv, oUv1, oColor, oTangent,
+        oUvChannels0, oUvChannels1, oUvChannels2, oUvChannels3, oUvChannels4,
+        oObjectIndex, oInstanceLodDistance);
+}

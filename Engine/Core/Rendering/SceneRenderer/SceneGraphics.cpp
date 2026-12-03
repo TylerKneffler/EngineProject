@@ -192,9 +192,9 @@ void SceneRenderer::RenderParticles(IGraphicsContext* context,
 }
 
 SceneRenderer::MaterialShaderFuture SceneRenderer::QueueMaterialShaderBytecode(
-    const std::string& path, bool terrain, int64_t stamp)
+    const std::string& path, int vertexFormat, int64_t stamp)
 {
-    return Engine::Rendering::SceneRendererMaterialShaders::QueueMaterialShaderBytecode(*this, path, terrain, stamp);
+    return Engine::Rendering::SceneRendererMaterialShaders::QueueMaterialShaderBytecode(*this, path, vertexFormat, stamp);
 }
 
 const Engine::Rendering::ShaderSourceCache::Source& SceneRenderer::ResolveMaterialShaderSource(
@@ -204,9 +204,9 @@ const Engine::Rendering::ShaderSourceCache::Source& SceneRenderer::ResolveMateri
 }
 
 void SceneRenderer::PrewarmMaterialShaders(const Engine::Components::Material& material,
-    bool terrain)
+    int vertexFormat)
 {
-    Engine::Rendering::SceneRendererMaterialShaders::PrewarmMaterialShaders(*this, material, terrain);
+    Engine::Rendering::SceneRendererMaterialShaders::PrewarmMaterialShaders(*this, material, vertexFormat);
 }
 
 void SceneRenderer::PublishMaterialShaderPipelines(size_t maxPipelines)
@@ -215,11 +215,11 @@ void SceneRenderer::PublishMaterialShaderPipelines(size_t maxPipelines)
 }
 
 Scene::IPipelineState* SceneRenderer::ResolveMaterialShaderPipeline(
-    const Engine::Rendering::ShaderSourceCache::Source& requestedSource, IPipelineState* base, bool terrain,
+    const Engine::Rendering::ShaderSourceCache::Source& requestedSource, IPipelineState* base, int vertexFormat,
     bool overlay, const std::string& blendMode, std::string& error)
 {
     return Engine::Rendering::SceneRendererMaterialShaders::ResolveMaterialShaderPipeline(
-        *this, requestedSource, base, terrain, overlay, blendMode, error);
+        *this, requestedSource, base, vertexFormat, overlay, blendMode, error);
 }
 
 void SceneRenderer::BuildObjectPipeline()

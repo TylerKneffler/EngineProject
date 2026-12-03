@@ -51,6 +51,11 @@ struct PreparedDraw
     const Engine::Components::SpatialManipulator* spatialManipulator = nullptr;
     bool preview = false;
     bool terrain = false;
+    // vertexBuffer / shadowVertexBuffer hold Model::SurfaceVertex (the lean
+    // static format): drawn with the surface pipeline variants
+    // (SceneRendererGeometrySubmission::GeometryPipeline).
+    bool surfaceFormat = false;
+    bool shadowSurfaceFormat = false;
     bool terrainCell = false;
     bool blended = false;
     bool pmxOutline = false;

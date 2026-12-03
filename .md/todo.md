@@ -25,13 +25,6 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
 
-### Engine
-
-- [ ] A lean static mesh vertex (as `TerrainVertex` does) before kit facades multiply the geometry: every mesh
-  vertex is the 264-byte `AnimationVertex`.
-- [ ] Placement stretch: other meshes' normals lean slightly under an uneven stretch (instances transform
-  normals by the placement matrix in Object.hlsl; a cofactor transform would fix it).
-
 ### Stages
 
 - [ ] **10c. Roads everywhere as stitched mesh stamps** (plan in city_notes.md; steps 1, 3, most of 4, the

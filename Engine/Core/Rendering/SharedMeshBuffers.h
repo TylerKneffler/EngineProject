@@ -14,6 +14,8 @@ struct PreparedMeshBuffer
 {
     std::vector<unsigned char> bytes;
     uint64_t hash = 1469598103934665603ull;
+    // Vertex bytes as Model::SurfaceVertex (Mesh::PrepareGpuVertices).
+    bool surfaceFormat = false;
 };
 inline uint64_t HashMeshBuffer(const unsigned char* bytes, size_t size)
 {

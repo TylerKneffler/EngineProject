@@ -12,19 +12,21 @@ using Scene = Engine::Scene::Scene;
 SceneRenderer::MaterialShaderFuture SceneRendererMaterialShaders::QueueMaterialShaderBytecode(
     SceneRenderer& renderer,
     const std::string& path,
-    bool terrain,
+    int vertexFormat,
     int64_t stamp)
 {
-    const std::string key = path + "|" + (terrain ? "terrain|" : "mesh|") + std::to_string(stamp);
+    const std::string key = path + "|" + (vertexFormat == 1 ? "terrain|" : vertexFormat == 2 ? "surface|" : "mesh|") +
+        std::to_string(stamp);
     if (auto found = renderer.m_materialShaderBytecode.find(key);
         found != renderer.m_materialShaderBytecode.end())
         return found->second;
 
     auto compiler = renderer.m_graphicsProvider->GetShaderCompiler()->CreateWorkerCompiler();
     auto future = Engine::Rendering::RenderJobs::Get().Submit(
-        [path, terrain, compiler = std::move(compiler)]() mutable {
+        [path, vertexFormat, compiler = std::move(compiler)]() mutable {
             SceneRenderer::MaterialShaderBytecode result;
-            const char* vertexEntry = terrain ? "VSTerrainMain" : "VSMain";
+            const char* vertexEntry = vertexFormat == 1 ? "VSTerrainMain"
+                : vertexFormat == 2 ? "VSSurfaceMain" : "VSMain";
             auto vertex = compiler->CompileFromFile(path, vertexEntry,
                 Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
             if (!vertex) { result.error = path + ": " + compiler->GetLastError(); return result; }
@@ -58,19 +60,19 @@ const Engine::Rendering::ShaderSourceCache::Source& SceneRendererMaterialShaders
 void SceneRendererMaterialShaders::PrewarmMaterialShaders(
     SceneRenderer& renderer,
     const Engine::Components::Material& material,
-    bool terrain)
+    int vertexFormat)
 {
     if (!renderer.m_graphicsProvider || !renderer.m_graphicsProvider->GetShaderCompiler()) return;
     if (material.shader.empty()) return;
     ++renderer.m_lastPrepareTimings.itemShaderRequests;
-    const SceneRenderer::PreparedMaterialShaderKey key{ terrain, material.shader, material.GetFilePath() };
+    const SceneRenderer::PreparedMaterialShaderKey key{ vertexFormat, material.shader, material.GetFilePath() };
     auto& prepared = renderer.m_preparedMaterialShaderSources;
     const auto found = prepared.lower_bound(key);
     if (found != prepared.end() && !prepared.key_comp()(key, *found)) return;
-    prepared.insert(found, { terrain, material.shader, material.GetFilePath() });
+    prepared.insert(found, { vertexFormat, material.shader, material.GetFilePath() });
     const auto& source = ResolveMaterialShaderSource(renderer, material, material.shader);
     if (source.hlsl && source.exists)
-        QueueMaterialShaderBytecode(renderer, source.path, terrain, source.revision);
+        QueueMaterialShaderBytecode(renderer, source.path, vertexFormat, source.revision);
 }
 
 void SceneRendererMaterialShaders::PublishMaterialShaderPipelines(SceneRenderer& renderer, size_t maxPipelines)
@@ -105,7 +107,7 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
     SceneRenderer& renderer,
     const Engine::Rendering::ShaderSourceCache::Source& requestedSource,
     Scene::IPipelineState* base,
-    bool terrain,
+    int vertexFormat,
     bool overlay,
     const std::string& blendMode,
     std::string& error)
@@ -157,7 +159,7 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
         const auto builder = renderer.m_materialShaderBuilders.find(base);
         if (builder == renderer.m_materialShaderBuilders.end())
             throw std::runtime_error("Material shader is unsupported for this render pass");
-        cached.bytecode = QueueMaterialShaderBytecode(renderer, path, terrain, stamp);
+        cached.bytecode = QueueMaterialShaderBytecode(renderer, path, vertexFormat, stamp);
     }
     catch (const std::exception& exception)
     {
@@ -184,6 +186,10 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
     FoliagePipelineCache& foliagePipelines)
 {
     auto* pipeline = basePipeline;
+    // Custom surface shaders resolved here are drawn as is (not through
+    // GeometryPipeline's variant lookup), so build them for the bound
+    // buffer's format: the lean static one when the draw uses it.
+    const bool surface = draw.surfaceFormat && !terrain;
     if (!shadowOnly && !preview && !wireframe && !sprite && mesh &&
         !terrain && !terrainCell && !mesh->HasMorphTargets() &&
         !mesh->HasSurfaceOffsets() && !skinJointCount &&
@@ -193,12 +199,13 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
             // interiors on streamed kit buildings).
             (material && !material->shader.empty() && mesh->UsesInstanceBlocks())))
     {
+        auto* formatBase = renderer.VertexFormatPipeline(pipeline, surface);
         auto [entry, inserted] = foliagePipelines.try_emplace(
-            std::make_pair(pipeline, material->shader));
+            std::make_pair(formatBase, material->shader));
         if (inserted)
             entry->second.first = ResolveMaterialShaderPipeline(renderer,
                 ResolveMaterialShaderSource(renderer, *material, material->shader),
-                pipeline, false, false, "Auto", entry->second.second);
+                formatBase, surface ? 2 : 0, false, "Auto", entry->second.second);
         if (entry->second.first)
         {
             pipeline = entry->second.first;
@@ -212,7 +219,8 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
         std::string error;
         if (auto* equal = ResolveMaterialShaderPipeline(renderer,
             ResolveMaterialShaderSource(renderer, *material, material->shader),
-            pipeline, false, false, "DiagnosticDepthEqual", error))
+            renderer.VertexFormatPipeline(pipeline, surface), surface ? 2 : 0, false,
+            "DiagnosticDepthEqual", error))
         {
             pipeline = equal;
             draw.surfaceShaderResolved = true;

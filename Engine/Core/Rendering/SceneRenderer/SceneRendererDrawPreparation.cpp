@@ -141,8 +141,13 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
             ? item.warpedVertexBuffer
             : (mesh ? (useSoftSurface ? mesh->GetPosedVertexBuffer()
                 : mesh->GetGraphicsBuffer()) : nullptr));
+    // A posed or warped buffer holds full vertices whatever the mesh's own is.
+    draw.surfaceFormat = !sprite && mesh && mesh->UsesSurfaceVertexFormat() &&
+        draw.vertexBuffer == mesh->GetGraphicsBuffer();
     draw.vertexStride = sprite
-        ? sprite->GetVertexStride() : mesh->GetVertexStride();
+        ? sprite->GetVertexStride()
+        : (mesh->UsesSurfaceVertexFormat() && !draw.surfaceFormat
+            ? uint32_t(sizeof(Engine::Components::Mesh::Vertex)) : mesh->GetVertexStride());
     draw.vertexCount = sprite
         ? sprite->GetVertexCount() : mesh->GetVertexCount();
     draw.shadowMesh = mesh;
@@ -160,6 +165,8 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
         ? draw.vertexStride
         : (draw.shadowMesh ? draw.shadowMesh->GetVertexStride()
             : draw.vertexStride);
+    draw.shadowSurfaceFormat = !sprite && (draw.shadowMesh
+        ? draw.shadowMesh->UsesSurfaceVertexFormat() : draw.surfaceFormat);
     draw.shadowVertexCount = sprite
         ? draw.vertexCount
         : (draw.shadowMesh ? draw.shadowMesh->GetVertexCount()

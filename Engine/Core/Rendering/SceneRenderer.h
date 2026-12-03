@@ -607,6 +607,33 @@ private:
     std::unique_ptr<IPipelineState> m_directionalShadowDoubleSidedPipeline;
     std::unordered_map<const IPipelineState*, std::unique_ptr<IPipelineState>>
         m_terrainPipelineByBase;
+    // Lean static vertex twins (Mesh::UsesSurfaceVertexFormat): each full
+    // pipeline's surface-format variant, and back.
+    std::unordered_map<const IPipelineState*, std::unique_ptr<IPipelineState>>
+        m_surfacePipelineByBase;
+    std::unordered_map<const IPipelineState*, IPipelineState*> m_fullPipelineBySurface;
+    void AddSurfacePipeline(const IPipelineState* base, std::unique_ptr<IPipelineState> surface)
+    {
+        if (!base || !surface) return;
+        m_fullPipelineBySurface[surface.get()] = const_cast<IPipelineState*>(base);
+        m_surfacePipelineByBase[base] = std::move(surface);
+    }
+public:
+    // The variant of `pipeline` for vertex buffers in the surface (lean
+    // static) format or the full one; itself when it has none (terrain
+    // pipelines, material shader pipelines built for one format).
+    IPipelineState* VertexFormatPipeline(IPipelineState* pipeline, bool surface) const
+    {
+        if (!pipeline) return pipeline;
+        if (surface)
+        {
+            const auto found = m_surfacePipelineByBase.find(pipeline);
+            return found != m_surfacePipelineByBase.end() ? found->second.get() : pipeline;
+        }
+        const auto found = m_fullPipelineBySurface.find(pipeline);
+        return found != m_fullPipelineBySurface.end() ? found->second : pipeline;
+    }
+private:
     using MaterialShaderBuilder = std::function<std::unique_ptr<IPipelineState>(
         const Engine::Graphics::IShader*, const Engine::Graphics::IShader*,
         bool, const std::string&)>;
@@ -620,8 +647,9 @@ private:
     std::unordered_map<std::string, MaterialShaderFuture> m_materialShaderBytecode;
     // Bumped whenever m_materialShaderBytecode is cleared (pipeline rebuild).
     uint64_t m_materialShaderBytecodeEpoch = 0;
+    // vertexFormat: Model::GpuVertexFormat (0 full, 1 terrain, 2 surface).
     MaterialShaderFuture QueueMaterialShaderBytecode(const std::string& path,
-        bool terrain, int64_t stamp);
+        int vertexFormat, int64_t stamp);
     Engine::Rendering::ShaderSourceCache m_materialShaderSources;
     const Engine::Rendering::ShaderSourceCache::Source& ResolveMaterialShaderSource(
         const Engine::Components::Material& material, const std::string& path);
@@ -631,12 +659,12 @@ private:
     // allocates.
     struct PreparedMaterialShaderKey
     {
-        bool terrain = false;
+        int terrain = 0;   // the vertex format (Model::GpuVertexFormat)
         std::string_view shader, file;
     };
     struct PreparedMaterialShaderSource
     {
-        bool terrain = false;
+        int terrain = 0;
         std::string shader, file;
         PreparedMaterialShaderKey View() const { return { terrain, shader, file }; }
     };
@@ -655,7 +683,7 @@ private:
     };
     std::set<PreparedMaterialShaderSource, PreparedMaterialShaderLess> m_preparedMaterialShaderSources;
     void PrewarmMaterialShaders(const Engine::Components::Material& material,
-        bool terrain);
+        int vertexFormat);
     struct MaterialShaderPipeline
     {
         std::unique_ptr<IPipelineState> pipeline;
@@ -674,7 +702,7 @@ private:
     // Preserve pipelines referenced by earlier queued frames after source edits.
     std::vector<std::unique_ptr<IPipelineState>> m_retiredMaterialShaderPipelines;
     IPipelineState* ResolveMaterialShaderPipeline(const Engine::Rendering::ShaderSourceCache::Source& source,
-        IPipelineState* base, bool terrain, bool overlay,
+        IPipelineState* base, int vertexFormat, bool overlay,
         const std::string& blendMode, std::string& error);
     void PublishMaterialShaderPipelines(size_t maxPipelines = 2);
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_directionalShadowMap;

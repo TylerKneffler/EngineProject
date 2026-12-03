@@ -71,7 +71,10 @@ void SceneRendererFramePreparation::PrepareItemMaterial(SceneRenderer& renderer,
       item.material->PrepareTextures(renderer.m_graphicsProvider); }
     if (!validated || shadersNeeded)
     { PrepareItemTimer timer(renderer.m_lastPrepareTimings.itemShadersMs, scene.IsUpdateProfilingEnabled());
-      renderer.PrewarmMaterialShaders(*item.material, item.terrainSurface);
+      renderer.PrewarmMaterialShaders(*item.material, item.terrainSurface ? 1 : 0);
+      // Lean static meshes draw a custom shader through its VSSurfaceMain.
+      if (item.mesh && item.mesh->UsesSurfaceVertexFormat())
+          renderer.PrewarmMaterialShaders(*item.material, 2);
       if (renderer.m_graphicsProvider && renderer.m_graphicsProvider->GetShaderCompiler())
           item.material->MarkShaderPrewarmed(ShaderPrewarmEpoch(renderer), item.terrainSurface); }
     item.castsShadows = item.material->castsShadows;

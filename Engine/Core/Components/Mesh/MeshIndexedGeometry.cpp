@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <cstring>
+#include <cstdlib>
 #include <cstdio>
 #include <cmath>
 #include <chrono>
@@ -105,9 +106,68 @@ bool Mesh::SetPreparedIndexedGeometry(std::vector<Vertex> vertices,
 
 #pragma region DX12 buffer creation and rendering
 
+bool Mesh::SurfaceFormatEligible(const std::vector<Vertex>& vertices)
+{
+    static const bool disabled = [] {
+        const char* value = std::getenv("ENGINE_FULL_VERTICES");
+        return value && value[0] == '1';
+    }();
+    if (disabled || vertices.empty()) return false;
+    // What VSSurfaceMain passes for the fields past SurfaceVertex is zero, so
+    // each must be zero or unread. VSMain reads uvChannels[0] and [1] only
+    // as .zw (xy come from uv and uv1, which importers repeat there), except
+    // uvChannels[0].xy with uvChannels[3].w set (the geomorph), which is not
+    // zero then anyway. Skin and SDEF fields: all zero.
+    const auto zero = [](const float* values, int count)
+    {
+        for (int i = 0; i < count; ++i)
+            if (values[i] != 0.f) return false;
+        return true;
+    };
+    for (const auto& vertex : vertices)
+    {
+        if (!zero(vertex.joints0, 4) || !zero(vertex.weights0, 4) ||
+            !zero(vertex.joints1, 4) || !zero(vertex.weights1, 4) ||
+            !zero(vertex.uvChannels[0] + 2, 2) || !zero(vertex.uvChannels[1] + 2, 2) ||
+            !zero(vertex.uvChannels[2], 4) || !zero(vertex.uvChannels[3], 4) ||
+            !zero(vertex.uvChannels[4], 4) || !zero(vertex.sdefCenterAndMode, 4) ||
+            !zero(vertex.sdefRadius0, 4) || !zero(vertex.sdefRadius1, 4))
+            return false;
+    }
+    return true;
+}
+
+Engine::Rendering::PreparedMeshBuffer Mesh::PrepareGpuVertices(
+    const std::vector<Vertex>& vertices, bool allowSurface, bool& surfaceFormat)
+{
+    surfaceFormat = allowSurface && SurfaceFormatEligible(vertices);
+    if (!surfaceFormat)
+        return Engine::Rendering::PrepareMeshBuffer(vertices.data(), vertices.size() * sizeof(Vertex));
+    Engine::Rendering::PreparedMeshBuffer result;
+    result.surfaceFormat = true;
+    result.bytes.resize(vertices.size() * sizeof(Engine::Model::SurfaceVertex));
+    auto* out = result.bytes.data();
+    for (const auto& vertex : vertices)
+    {
+        std::memcpy(out, &vertex, sizeof(Engine::Model::SurfaceVertex));
+        out += sizeof(Engine::Model::SurfaceVertex);
+    }
+    result.hash = Engine::Rendering::HashMeshBuffer(result.bytes.data(), result.bytes.size());
+    return result;
+}
+
 void Mesh::MakeGeometryWritable()
 {
     if (!m_bufferFactory) return;
+    // Writers put full vertices in the buffer: a surface-format one goes
+    // back to the full format first (shared or not).
+    if (m_surfaceVertexBuffer && m_vertexBuffer && !m_vertices.empty())
+    {
+        ReplaceVertexBuffer(m_bufferFactory->CreateBuffer(IGraphicsBuffer::Usage::VertexBuffer,
+            IGraphicsBuffer::AccessMode::Upload, m_vertices.size() * uint64_t(sizeof(Vertex)),
+            m_vertices.data()));
+        m_sharedVertexBuffer = false;
+    }
     if (m_sharedVertexBuffer && m_vertexBuffer)
     {
         const void* data = UsesTerrainVertexFormat() ? static_cast<const void*>(m_terrainVertices.data()) : m_vertices.data();
@@ -145,11 +205,31 @@ void Mesh::CreateBuffer(IGraphicsBufferFactory* bufferFactory,
         m_ready = true;
         return;
     }
-    const uint64_t byteSize = m_vertices.size() * sizeof(Vertex);
+    // Prepared bytes (worker thread) carry their format; else decide here.
+    bool surface = false;
+    Engine::Rendering::PreparedMeshBuffer surfaceBytes;
+    // Stale surface bytes (vertex count changed) are rebuilt from m_vertices.
+    if (prepared && prepared->surfaceFormat &&
+        prepared->bytes.size() != m_vertices.size() * sizeof(Engine::Model::SurfaceVertex))
+        prepared = nullptr;
+    if (prepared && prepared->surfaceFormat)
+        surface = true;
+    else
+    {
+        if (!HasMorphTargets() && SurfaceFormatEligible(m_vertices))
+        {
+            surfaceBytes = PrepareGpuVertices(m_vertices, true, surface);
+            prepared = &surfaceBytes;
+        }
+    }
+    const uint32_t stride = surface ? uint32_t(sizeof(Engine::Model::SurfaceVertex)) : uint32_t(sizeof(Vertex));
+    const uint64_t byteSize = m_vertices.size() * uint64_t(stride);
 
     ReplaceVertexBuffer(Engine::Rendering::AcquireMeshBuffer(bufferFactory,
-        IGraphicsBuffer::Usage::VertexBuffer, m_vertices.data(), byteSize, sizeof(Vertex), prepared));
+        IGraphicsBuffer::Usage::VertexBuffer, surface ? static_cast<const void*>(prepared->bytes.data())
+            : static_cast<const void*>(m_vertices.data()), byteSize, stride, prepared));
     m_sharedVertexBuffer = true;
+    m_surfaceVertexBuffer = surface;
 
     if (!m_vertexBuffer)
         throw std::runtime_error("Failed to create vertex buffer");
@@ -197,7 +277,8 @@ void Mesh::InstallOwnTerrainBuffers(std::shared_ptr<IGraphicsBuffer> vertexBuffe
 
 void Mesh::InstallPreparedStaticVertexBuffer(
     std::shared_ptr<IGraphicsBuffer> buffer, IGraphicsBufferFactory* bufferFactory,
-    Engine::Rendering::PreparedMeshBuffer* preparedIndices)
+    Engine::Rendering::PreparedMeshBuffer* preparedIndices,
+    bool surfaceFormat)
 {
     if (!buffer || !bufferFactory || m_vertices.empty()) return;
     // Only vertex uploads are guaranteed worker-safe by the factory. Publish
@@ -214,6 +295,7 @@ void Mesh::InstallPreparedStaticVertexBuffer(
     ReplaceVertexBuffer(std::move(buffer));
     ReplaceIndexBuffer(std::move(indices));
     m_sharedVertexBuffer = true;
+    m_surfaceVertexBuffer = surfaceFormat;
     m_sharedIndexBuffer = !m_indices.empty();
     m_ready = true;
 }

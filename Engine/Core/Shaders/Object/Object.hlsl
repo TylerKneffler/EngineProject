@@ -622,8 +622,20 @@ void VSMain(
         }
         localPosition = float4(dot(instance.row0, localPosition),
             dot(instance.row1, localPosition), dot(instance.row2, localPosition), 1.0);
-        localNormal = float3(dot(instance.row0.xyz, localNormal),
-            dot(instance.row1.xyz, localNormal), dot(instance.row2.xyz, localNormal));
+        // Normals by the cofactor matrix (det * inverse transpose), so they stay
+        // perpendicular under a per-axis stretch; the sign of det keeps them
+        // outward under a mirror. Made unit length here (morph deltas add to it).
+        {
+            const float3 c0 = float3(instance.row0.x, instance.row1.x, instance.row2.x);
+            const float3 c1 = float3(instance.row0.y, instance.row1.y, instance.row2.y);
+            const float3 c2 = float3(instance.row0.z, instance.row1.z, instance.row2.z);
+            const float3 c12 = cross(c1, c2);
+            const float detSign = dot(c0, c12) < 0.0 ? -1.0 : 1.0;
+            localNormal = detSign * (c12 * localNormal.x + cross(c2, c0) * localNormal.y +
+                cross(c0, c1) * localNormal.z);
+            const float normalLengthSq = dot(localNormal, localNormal);
+            localNormal = normalLengthSq > 1e-20 ? localNormal * rsqrt(normalLengthSq) : localNormal;
+        }
         localTangent = float3(dot(instance.row0.xyz, localTangent),
             dot(instance.row1.xyz, localTangent), dot(instance.row2.xyz, localTangent));
     }
@@ -967,6 +979,45 @@ void VSMain(
     // Box facades: the bitangent runs down the image (increasing v), down the wall.
     oTangent = float4(normalize(worldTangent), facadeMapped ? -1.0 : tangent.w);
 }
+
+// Lean static input (Model::SurfaceVertex, 72 bytes; Mesh::CreateBuffer
+// uploads it for meshes whose skin, SDEF and extra UV channels are all zero):
+// VSMain with those inputs zero, so the result is identical. Shaders that
+// rename VSMain (GrassBlades.hlsl) define their own.
+#ifndef VSMain
+void VSSurfaceMain(
+    float3 pos : POSITION,
+    float3 normal : NORMAL,
+    float2 uv : TEXCOORD,
+    float4 tangent : TANGENT,
+    float2 uv1 : TEXCOORD1,
+    float4 color : COLOR,
+    uint vertexId : SV_VertexID,
+    uint instanceId : SV_InstanceID,
+    out float4 oPos : SV_POSITION,
+    out float3 oWorldPos : TEXCOORD2,
+    out float3 oNormal : NORMAL,
+    out float2 oUv : TEXCOORD,
+    out float2 oUv1 : TEXCOORD1,
+    out float4 oColor : COLOR,
+    out float4 oTangent : TANGENT,
+    out float4 oUvChannels0 : TEXCOORD3,
+    out float4 oUvChannels1 : TEXCOORD4,
+    out float4 oUvChannels2 : TEXCOORD5,
+    out float4 oUvChannels3 : TEXCOORD6,
+    out float4 oUvChannels4 : TEXCOORD7,
+    out nointerpolation uint oObjectIndex : TEXCOORD11,
+    out float oInstanceLodDistance : TEXCOORD12,
+    out nointerpolation uint oPlacement : TEXCOORD13)
+{
+    const float4 none = 0.0;
+    VSMain(pos, normal, uv, tangent, uv1, color, none, none, none, none,
+        float4(uv, 0.0, 0.0), float4(uv1, 0.0, 0.0), none, none, none, none, none, none,
+        vertexId, instanceId, oPos, oWorldPos, oNormal, oUv, oUv1, oColor, oTangent,
+        oUvChannels0, oUvChannels1, oUvChannels2, oUvChannels3, oUvChannels4,
+        oObjectIndex, oInstanceLodDistance, oPlacement);
+}
+#endif
 
 // Compact indexed terrain input. Terrain has no skin, morph target, secondary
 // UV, or authored tangent stream. Its UVs are planar X/Z coordinates, so
@@ -5457,6 +5508,29 @@ void VSTerrainVirtualTexture(
     const float2 v = (oWorldPos.xz - rect.xy) * rect.zw;
     oPos = float4(v.x * 2.0 - 1.0, 1.0 - v.y * 2.0,
         saturate((oWorldPos.y - draw.virtualTextureDepth.x) * draw.virtualTextureDepth.y), 1.0);
+}
+
+// The same for a terrain cell in the lean static format (VSSurfaceMain).
+void VSTerrainVirtualTextureSurface(
+    float3 pos : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD,
+    float4 tangent : TANGENT, float2 uv1 : TEXCOORD1, float4 color : COLOR,
+    uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID,
+    out float4 oPos : SV_POSITION, out float3 oWorldPos : TEXCOORD2,
+    out float3 oNormal : NORMAL, out float2 oUv : TEXCOORD, out float2 oUv1 : TEXCOORD1,
+    out float4 oColor : COLOR, out float4 oTangent : TANGENT,
+    out float4 oUvChannels0 : TEXCOORD3, out float4 oUvChannels1 : TEXCOORD4,
+    out float4 oUvChannels2 : TEXCOORD5, out float4 oUvChannels3 : TEXCOORD6,
+    out float4 oUvChannels4 : TEXCOORD7,
+    out nointerpolation uint oObjectIndex : TEXCOORD11,
+    out float oInstanceLodDistance : TEXCOORD12,
+    out nointerpolation uint oPlacement : TEXCOORD13)
+{
+    const float4 none = 0.0;
+    VSTerrainVirtualTexture(pos, normal, uv, tangent, uv1, color, none, none, none, none,
+        float4(uv, 0.0, 0.0), float4(uv1, 0.0, 0.0), none, none, none, none, none, none,
+        vertexId, instanceId, oPos, oWorldPos, oNormal, oUv, oUv1, oColor, oTangent,
+        oUvChannels0, oUvChannels1, oUvChannels2, oUvChannels3, oUvChannels4,
+        oObjectIndex, oInstanceLodDistance, oPlacement);
 }
 
 struct TerrainVirtualTextureOutput
