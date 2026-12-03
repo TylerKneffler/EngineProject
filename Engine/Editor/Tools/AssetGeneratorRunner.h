@@ -34,6 +34,7 @@ public:
         std::filesystem::path script;   // absolute path of the .py file
         std::string label;              // "Generate conifers"
         std::string summary;            // first line of the script's docstring
+        std::vector<std::string> arguments; // passed after the script, each quoted
     };
     struct Result
     {

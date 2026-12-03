@@ -136,8 +136,10 @@ distance a far block draws each tree as its hemi-octahedral impostor instead of 
 dither-crossfading at the switch (the far block layer gets the chain {`Tree.prefab#lodN`,
 `Impostors/Tree.prefab`} per asset). Impostor prefabs sit in `Prefabs/Woodland/<Family>/Impostors/`
 (one part: `<Tree>_Impostor.mesh` + `.material` with `impostorBillboard`, `<Tree>_Octa_{Color,Normal}`
-atlases, baked 2026-11-24 by the since-removed `tools/bake_octahedral_impostors.py`, restorable from
-git `5f914ec1^`). Never a level of the tree prefab: near and mid trees must not change picture as the
+atlases). Bake or rebake them in the editor: **Tools > Bake tree impostors...** (runs
+`tools/bake_octahedral_impostors.py` through the asset generator runner; ~40 s a tree at 8 x 8 views
+of 128 px; any prefab by path too). Rebake after a tree's LOD0 meshes, leaf textures or colour change,
+and for new species (without an impostor a far tree keeps its card crown). Never a level of the tree prefab: near and mid trees must not change picture as the
 camera moves round them. Shader flag: 1024 + 32 (1024 alone is `vertexAlphaMasksTextures`, opaque
 only). The landscape demo turns them on at 4 km with `farCanopyDistance` raised 2200 -> 8000 m so
 far trees reach that far. Not with "Far blocks draw meshes".
