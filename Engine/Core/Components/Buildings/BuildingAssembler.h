@@ -258,13 +258,21 @@ struct BuildingModulePlacement
     glm::mat4 Matrix() const;
 };
 
-// Lays the kit onto a rectangular building (building_kit.assemble /
-// assemble_tower, the Python reference): bays fitted to each face, the entrance
-// by the kit's rule, floors, crown, overlays, blind sides and windowed back (or
-// curtain wall on all four sides), roof slab and props, the chosen options and
-// extra, then the bay overrides.
+// Lays the kit onto a building's tiers (each outline's edges: bays fitted to each,
+// the entrance on the front edge by the kit's rule, floors, crown, overlays, plain
+// party walls, corners, roof and props, the interior), then the chosen options,
+// bay overrides and overlays. A building without tiers is its rectangle as tiers
+// (BuildingOutlineSpec): one path for both.
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& spec);
+// The rectangle (width, depth) as a four-edge outline: front (0, 0) -> (width, 0), right,
+// back, left, so its faces are 0-3 as before; the sides party walls unless `sideWindows`
+// opens them; with a podium (podiumFloors, setback) a second tier set back above it.
+// Empty for a degenerate rectangle.
+std::vector<BuildingTier> BuildingRectangleTiers(const BuildingAssemblySpec& spec);
+// The spec as the assembler takes it: its tiers, or its rectangle's (the set-back block's
+// old faces 4-7 in overrides and overlays moved to tier 1's, 100-103).
+BuildingAssemblySpec BuildingOutlineSpec(const BuildingAssemblySpec& spec);
 
 // The outline as the assembler walks it: closing and repeated points dropped,
 // straight-through points merged (their edges' kinds: the street's wins), turned

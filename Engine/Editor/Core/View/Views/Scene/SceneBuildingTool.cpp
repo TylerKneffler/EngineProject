@@ -68,7 +68,7 @@ std::string FaceName(int face, bool outline)
 {
     static const char* names[4] = {"Front", "Right", "Back", "Left"};
     if (face < 0) return "-";
-    if (!outline) return names[face % 4];
+    if (!outline && face < Engine::Components::BuildingTierFaces) return names[face % 4];
     const int tier = face / Engine::Components::BuildingTierFaces, edge = face % Engine::Components::BuildingTierFaces;
     return (edge == 0 && tier == 0 ? std::string("Front edge") : "Edge " + std::to_string(edge)) +
         (tier > 0 ? " (tier " + std::to_string(tier) + ")" : "");
@@ -97,6 +97,7 @@ void SceneBuildingTool::SetEnabled(bool enabled)
 {
     m_enabled = enabled;
     m_hasSelection = false;
+    m_outline.Reset();
 }
 
 std::vector<SceneBuildingTool::Key> SceneBuildingTool::SelectedBays(const BuildingAssembly& building) const
@@ -147,6 +148,11 @@ bool SceneBuildingTool::Apply(BuildingAssembly& building, const std::string* mod
 
 bool SceneBuildingTool::DeleteSelectedBays(Engine::Core::Object* selected)
 {
+    if (m_enabled && m_outlineMode)
+    {
+        auto* target = TargetBuilding(selected);
+        return target && m_outline.DeleteSelected(*target);
+    }
     auto* building = m_enabled && m_hasSelection ? TargetBuilding(selected) : nullptr;
     if (!building || !building->Owner || !building->Owner->GetScene() ||
         building->Owner->GetScene()->GetObjectId(building->Owner) != m_building)
@@ -167,10 +173,11 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
     {
         m_building = buildingId;
         m_hasSelection = false;
+        m_outline.Reset();
     }
     const ImGuiIO& io = ImGui::GetIO();
     if (input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_B, false)) SetEnabled(!m_enabled);
-    if (m_enabled && input.hovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if (m_enabled && !m_outlineMode && input.hovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
     {
         if (m_hasSelection) m_hasSelection = false;
         else SetEnabled(false);
@@ -188,6 +195,29 @@ SceneBuildingTool::Result SceneBuildingTool::Update(IEditorUi& ui, Engine::Scene
     if (!m_enabled)
     {
         result.consumedClick = overUi;
+        return result;
+    }
+    // Bays or outline: O, or the button over the tool's.
+    bool switchMode = input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_O, false);
+    ImGui::SetCursorScreenPos({input.screenMin.x + 10.f, input.screenMax.y - 64.f});
+    switchMode |= ImGui::Button(m_outlineMode ? "Bays (O)" : "Outline, floors, tiers (O)");
+    overUi = overUi || ImGui::IsItemHovered() || ImGui::IsItemActive();
+    ImGui::SetCursorScreenPos(cursor);
+    if (switchMode)
+    {
+        m_outlineMode = !m_outlineMode;
+        m_hasSelection = false;
+        m_outline.Reset();
+    }
+    if (m_outlineMode)
+    {
+        ui.DrawViewportText({14.f, input.available.y - 88.f},
+            "Outline: drag a point, drag an edge's middle to add one, click an edge to set its kind, Delete removes "
+            "the point; floors and tiers on the right; O back to bays, Esc ends", {.55f, .8f, 1.f, 1.f});
+        const auto outline = m_outline.Update(ui, scene, *building, input, allowEdit, overUi);
+        if (outline.done) SetEnabled(false);
+        result.consumedClick = overUi || outline.consumedClick;
+        result.editActive = outline.editActive;
         return result;
     }
     ui.DrawViewportText({14.f, input.available.y - 58.f},
