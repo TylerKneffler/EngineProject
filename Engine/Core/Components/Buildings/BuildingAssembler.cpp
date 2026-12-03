@@ -1103,4 +1103,101 @@ std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& 
         triangles.insert(triangles.end(), {ring[left[0]], ring[left[1]], ring[left[2]]});
     return triangles;
 }
+
+std::vector<glm::vec3> BuildingShadowProxyTriangles(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec, float inset, float topGap)
+{
+    std::vector<glm::vec3> triangles;
+    const int floors = std::max(1, spec.floors);
+    const auto level = [&](int f) { return f == 0 ? 0.f : kit.ground + float(f - 1) * kit.floor; };
+    // A tower's top is a louvered crown screen round an open roof: the sun
+    // crossed it through the slats on both sides, so the top block's proxy
+    // fills the screen's height too (a masonry parapet is solid).
+    const float crown = kit.IsTower() ? kit.crown : 0.f;
+    // One prism: the outer ring less the courts, y0 to y1.
+    const auto prism = [&](const std::vector<glm::vec2>& outer, const std::vector<std::vector<glm::vec2>>& courts,
+                           float y0, float y1) {
+        if (outer.size() < 3 || y1 - y0 < .5f) return;
+        const auto cap = TriangulateBuildingOutline(outer, courts);
+        if (cap.size() < 3) return;
+        for (size_t i = 0; i + 2 < cap.size(); i += 3)
+            for (const float y : {y0, y1})
+                for (size_t k = 0; k < 3; ++k) triangles.emplace_back(cap[i + k].x, y, cap[i + k].y);
+        const auto walls = [&](const std::vector<glm::vec2>& ring) {
+            for (size_t i = 0; i < ring.size(); ++i)
+            {
+                const glm::vec2 a = ring[i], b = ring[(i + 1) % ring.size()];
+                triangles.insert(triangles.end(), {{a.x, y0, a.y}, {b.x, y0, b.y}, {b.x, y1, b.y},
+                    {a.x, y0, a.y}, {b.x, y1, b.y}, {a.x, y1, a.y}});
+            }
+        };
+        walls(outer);
+        for (const auto& court : courts) walls(court);
+    };
+    // A ring moved in, or nothing when the inset leaves too little of it.
+    const auto inward = [&](const std::vector<glm::vec2>& ring) {
+        auto moved = InsetBuildingOutline(ring, inset);
+        float area = 0.f;
+        for (size_t i = 0; i < moved.size(); ++i)
+        {
+            const glm::vec2 a = moved[i], b = moved[(i + 1) % moved.size()];
+            area += a.x * b.y - b.x * a.y;
+        }
+        return std::abs(area) * .5f >= 1.f ? moved : std::vector<glm::vec2>{};
+    };
+    const auto rectangle = [](float x, float z, float width, float depth) {
+        return std::vector<glm::vec2>{{x, z}, {x + width, z}, {x + width, z - depth}, {x, z - depth}};
+    };
+
+    if (!spec.tiers.empty())
+    {
+        // Tiers from the ground up, at least a floor each (as AssembleOutline).
+        std::vector<const BuildingTier*> tiers;
+        for (const auto& tier : spec.tiers) tiers.push_back(&tier);
+        std::stable_sort(tiers.begin(), tiers.end(), [](const BuildingTier* a, const BuildingTier* b) {
+            return a->fromFloor < b->fromFloor;
+        });
+        std::vector<int> starts;
+        for (size_t t = 0; t < tiers.size(); ++t)
+        {
+            const int from = t == 0 ? 0 : std::max(starts.back() + 1, tiers[t]->fromFloor);
+            if (from >= floors) { tiers.resize(t); break; }
+            starts.push_back(from);
+        }
+        for (size_t t = 0; t < tiers.size(); ++t)
+        {
+            const int f0 = starts[t], f1 = t + 1 < tiers.size() ? starts[t + 1] : floors;
+            std::vector<int> kinds = tiers[t]->edges;
+            const auto outer = inward(CleanBuildingOutline(tiers[t]->outline, &kinds));
+            if (outer.empty()) continue;
+            std::vector<std::vector<glm::vec2>> courts;
+            for (const auto& court : tiers[t]->courts)
+            {
+                std::vector<int> courtKinds;
+                auto ring = InsetBuildingOutline(CleanBuildingOutline(court, &courtKinds, true), inset);
+                if (ring.size() >= 3) courts.push_back(std::move(ring));
+            }
+            prism(outer, courts, f0 == 0 ? 0.f : level(f0) - topGap,
+                level(f1) + (t + 1 == tiers.size() ? crown : 0.f) - topGap);
+        }
+        return triangles;
+    }
+    if (!(spec.width > .1f) || !(spec.depth > .1f) || !std::isfinite(spec.width) || !std::isfinite(spec.depth))
+        return triangles;
+    // A tower's podium and its set-back block (as AssembleTower), or the one block.
+    const bool podium = kit.IsTower() && spec.podiumFloors > 0 && spec.setback > 0.f && spec.podiumFloors < floors &&
+        spec.width > 2.f * spec.setback && spec.depth > 2.f * spec.setback;
+    if (podium)
+    {
+        const auto low = inward(CleanBuildingOutline(rectangle(0.f, 0.f, spec.width, spec.depth), nullptr));
+        if (!low.empty()) prism(low, {}, 0.f, level(spec.podiumFloors) - topGap);
+        const auto high = inward(CleanBuildingOutline(rectangle(spec.setback, -spec.setback,
+            spec.width - 2.f * spec.setback, spec.depth - 2.f * spec.setback), nullptr));
+        if (!high.empty()) prism(high, {}, level(spec.podiumFloors) - topGap, level(floors) + crown - topGap);
+        return triangles;
+    }
+    const auto block = inward(CleanBuildingOutline(rectangle(0.f, 0.f, spec.width, spec.depth), nullptr));
+    if (!block.empty()) prism(block, {}, 0.f, level(floors) + crown - topGap);
+    return triangles;
+}
 }

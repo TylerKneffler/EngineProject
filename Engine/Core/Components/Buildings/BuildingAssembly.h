@@ -52,6 +52,9 @@ public:
     // scene, the building gets colliders (shell, floors, stairs) when `colliders` is on.
     int interior = InteriorNone;
     bool colliders = true;
+    // A solid inside the shell drawn into the shadow maps only
+    // (BuildingShadowProxyTriangles), so sun does not cross the hollow building.
+    bool shadowProxy = true;
 
     BuildingAssemblySpec Spec() const;
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
@@ -86,10 +89,12 @@ private:
     void Clear();
     void Build(IGraphicsProvider* provider, bool shared);
 
+    void BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit);
     void BuildColliders(const BuildingKitDefinition& kit, const std::vector<BuildingModulePlacement>& placements);
 
     InstancedPartDraws m_draws;
     uint64_t m_collision = 0;   // the runtime collision object (0: none)
+    uint64_t m_shadowProxy = 0; // the runtime shadow proxy object (0: none)
     uint64_t m_built = 0;
     Statistics m_statistics;
     std::string m_error;

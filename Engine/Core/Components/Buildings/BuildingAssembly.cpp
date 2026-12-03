@@ -4,6 +4,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/InstancedPartDraws.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
+#include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/SharedPrefabParts.h"
 #include "Core/Inspection/IInspectorUi.h"
@@ -104,6 +105,9 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("colliders", colliders, "Interior");
     RegisterFieldTooltip("colliders", "With an interior, in a running scene: colliders for the walls, floors and "
         "stairs (one static triangle mesh).");
+    RegisterField("shadowProxy", shadowProxy, "Shadows");
+    RegisterFieldTooltip("shadowProxy", "A solid box inside the walls, drawn into the shadow maps only: the sun "
+        "cannot shine through the hollow building's seams and windows.");
     RegisterField("podiumFloors", podiumFloors, "Tower");
     RegisterFieldTooltip("podiumFloors", "Towers: floors of a podium on the whole lot (0: none).");
     RegisterField("setback", setback, "Tower");
@@ -212,6 +216,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixValue(hash, sideWindows);
     MixValue(hash, interior);
     MixValue(hash, colliders);
+    MixValue(hash, shadowProxy);
     for (const auto& [role, option] : choices)
     {
         MixText(hash, role);
@@ -267,6 +272,9 @@ void BuildingAssembly::Clear()
     if (m_collision && Owner && Owner->GetScene())
         if (auto* object = Owner->GetScene()->FindObjectById(m_collision)) Owner->GetScene()->RemoveObject(object);
     m_collision = 0;
+    if (m_shadowProxy && Owner && Owner->GetScene())
+        if (auto* object = Owner->GetScene()->FindObjectById(m_shadowProxy)) Owner->GetScene()->RemoveObject(object);
+    m_shadowProxy = 0;
     m_draws.Clear(Owner);
     m_statistics = {};
 }
@@ -368,6 +376,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
         draws.push_back({part.mesh, part.material, part.band, part.bands, part.distances, part.transforms});
     m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
     m_statistics.objects = m_draws.Count();
+    if (shadowProxy) BuildShadowProxy(provider, *kit);
     if (interior != InteriorNone && !tiers.empty() && colliders && Owner->GetScene()->HasStarted())
         BuildColliders(*kit, placements);
 }
@@ -402,6 +411,54 @@ std::shared_ptr<const std::vector<glm::vec3>> CollisionTriangles(const std::stri
     cache[path] = triangles;
     return triangles;
 }
+}
+
+void BuildingAssembly::BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit)
+{
+    static const std::string material = "Assets/Buildings/ShadowProxy/shadow_proxy.material";
+    const auto triangles = BuildingShadowProxyTriangles(kit, Spec());
+    if (triangles.size() < 3) return;
+    std::vector<Mesh::Vertex> vertices;
+    vertices.reserve(triangles.size());
+    for (size_t i = 0; i + 2 < triangles.size(); i += 3)
+    {
+        glm::vec3 normal = glm::cross(triangles[i + 1] - triangles[i], triangles[i + 2] - triangles[i]);
+        normal = glm::dot(normal, normal) > 0.f ? glm::normalize(normal) : glm::vec3(0.f, 1.f, 0.f);
+        for (size_t k = 0; k < 3; ++k)
+        {
+            Mesh::Vertex vertex{};
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                vertex.pos[axis] = triangles[i + k][axis];
+                vertex.normal[axis] = normal[axis];
+            }
+            vertex.tangent[0] = 1.f;
+            vertex.tangent[3] = 1.f;
+            for (float& channel : vertex.color) channel = 1.f;
+            vertices.push_back(vertex);
+        }
+    }
+    auto* scene = Owner->GetScene();
+    auto* object = scene->AddObject(Owner->name + " shadow proxy");
+    object->runtimeOnly = true;
+    scene->SetParentLocal(object, Owner);
+    std::vector<uint32_t> indices(vertices.size());
+    for (size_t i = 0; i < indices.size(); ++i) indices[i] = static_cast<uint32_t>(i);
+    auto* mesh = object->AddComponent<Mesh>();
+    if (!mesh->SetIndexedGeometry(std::move(vertices), std::move(indices)))
+    {
+        scene->RemoveObject(object);
+        return;
+    }
+    if (provider) mesh->CreateBuffer(provider->GetBufferFactory());
+    auto* shadowMaterial = object->AddComponent<Material>();
+    if (!shadowMaterial->LoadFromFile(material))
+    {
+        scene->RemoveObject(object);
+        return;
+    }
+    shadowMaterial->OnAfterDeserialize(provider);
+    m_shadowProxy = scene->GetObjectId(object);
 }
 
 void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
