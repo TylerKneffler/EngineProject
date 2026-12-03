@@ -1544,7 +1544,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="41" BuildingAssembly.seed="1024727" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="41" BuildingAssembly.seed="1024727" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 102.46 0 102.462 -1.25 107.162 -1.254 107.136 -13.905 119.836 -13.9 119.795 -30.18 97.145 -30.186 97.114 -46.176 90.114 -46.174 90.079 -59.245 2.299 -59.247 -0.725 -47.031 7.495 -47.031 7.508 -40.941 2.568 -41.007 -2.535 -38.383 -5.33 -34.316 -5.966 -28.617 -4.581 -24.735 -1.195 -21.141 2.623 -19.527 7.553 -19.601 7.566 -14.031 -5.834 -14.027 -8.628 -2.02 0.002 -2.02</outline>
@@ -1562,7 +1562,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="44" BuildingAssembly.seed="1076844" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="44" BuildingAssembly.seed="1076844" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 56.394 -0 56.29 -54.333 24.758 -54.336 24.743 -60.276 -11.05 -60.276 -10.984 -29.664 -0.054 -29.672</outline>
@@ -1580,7 +1580,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="38" BuildingAssembly.seed="1084667" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="38" BuildingAssembly.seed="1084667" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 71.48 -0 71.351 -58.89 0.011 -58.89 0.015 -53.83 -2.655 -53.828 -2.604 -28.938 -0.874 -28.939 -0.814 -4.779</outline>
@@ -1598,7 +1598,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="37" BuildingAssembly.seed="1024742" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="37" BuildingAssembly.seed="1024742" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 42.63 -0 45.822 -12.81 27.422 -12.81 27.388 -29.89 -0.062 -29.89</outline>
@@ -1616,7 +1616,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="34" BuildingAssembly.seed="1024795" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="34" BuildingAssembly.seed="1024795" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 48.25 0 48.348 -42.01 2.584 -43.348 2.549 -27.828 0.059 -27.83</outline>
@@ -1634,7 +1634,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="36" BuildingAssembly.seed="1085493" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="36" BuildingAssembly.seed="1085493" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 49.55 -0 49.563 -26.88 24.563 -26.946 24.564 -30.356 -13.016 -30.455 -13.114 -7.715 -11.349 -3.339 -7.719 -0.306 -3.892 0.647</outline>
@@ -1652,7 +1652,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="35" BuildingAssembly.seed="1076195" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="35" BuildingAssembly.seed="1076195" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Apartments/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 50.98 0 50.845 -60.75 0.855 -60.749 -2.306 -34.614 -0.998 -33.222 3.502 -33.225 3.532 -20.544 -0.978 -20.552 -4.801 -18.658 -6.181 -5.92 -4.736 -2.757 -2.629 -0.924</outline>
@@ -1670,7 +1670,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="33" BuildingAssembly.seed="1090733" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="33" BuildingAssembly.seed="1090733" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Apartments/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 40.834 0 40.276 -32.335 -0.338 -25.548</outline>
@@ -1706,7 +1706,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="31" BuildingAssembly.seed="1091592" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="31" BuildingAssembly.seed="1091592" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 47.38 0 47.33 -30.02 37.44 -30.17 37.41 -25.96 5.69 -26 5.65 -30.15 0.03 -30.19</outline>
@@ -1724,7 +1724,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="42" BuildingAssembly.seed="1022610" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="42" BuildingAssembly.seed="1022610" BuildingAssembly.groundRole="ground.window" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 43.627 -0 37.336 -39.107 0.947 -33.233 -0.36 -41.439 -24.438 -37.546 -19.052 -3.762 -1.059 -6.697</outline>
@@ -1742,7 +1742,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="23" BuildingAssembly.seed="1088760" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="23" BuildingAssembly.seed="1088760" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 96.14 -0 96.068 -30.46 53.388 -30.459 53.327 -59.079 37.887 -59.088 37.886 -60.918 19.426 -60.924 19.167 -59.084 -0.123 -59.08 -0.106 -49.06 -4.906 -49.056 -4.488 -38.337 -3.254 -32.668 -3.208 -10.328 -0.018 -10.32</outline>
@@ -1760,7 +1760,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassResidential/kit.json" BuildingAssembly.floors="27" BuildingAssembly.seed="1087187" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassResidential/kit.json" BuildingAssembly.floors="27" BuildingAssembly.seed="1087187" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 32.496 -0 27.158 -36.077 -4.627 -31.31</outline>
@@ -1778,7 +1778,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="19" BuildingAssembly.seed="1024757" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="19" BuildingAssembly.seed="1024757" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 40.501 0 40.509 -1.37 60.42 -1.367 60.451 -12.907 40.701 -17.899 9.002 -21.375 9.02 -27.455 0.059 -27.45</outline>
@@ -1796,7 +1796,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="16" BuildingAssembly.seed="1024805" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.floors="16" BuildingAssembly.seed="1024805" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Apartments/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 17.99 -0 17.95 -18.78 -0.04 -18.78</outline>
@@ -1814,7 +1814,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="23" BuildingAssembly.seed="1022699" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="23" BuildingAssembly.seed="1022699" BuildingAssembly.groundRole="ground.window" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 30.68 -0 30.617 -30.66 -0.06 -30.66</outline>
@@ -1832,7 +1832,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="15" BuildingAssembly.seed="1076192" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="15" BuildingAssembly.seed="1076192" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Apartments/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 65.66 0 65.601 -29.89 61.301 -29.895 61.233 -60.465 46.133 -60.466 46.2 -29.895 7.62 -29.895 7.553 -60.475 -0.117 -60.481</outline>
@@ -1850,7 +1850,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="13" BuildingAssembly.seed="1022661" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="13" BuildingAssembly.seed="1022661" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 36.43 -0 36.407 -11.97 61.407 -11.976 61.367 -30.526 -0.063 -30.52</outline>
@@ -1868,7 +1868,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="18" BuildingAssembly.seed="1022688" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="18" BuildingAssembly.seed="1022688" BuildingAssembly.groundRole="ground.window" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20.26 -0 20.22 -15.34 -0.04 -15.34</outline>
@@ -1886,7 +1886,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="14" BuildingAssembly.seed="1024793" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="14" BuildingAssembly.seed="1024793" BuildingAssembly.groundRole="ground.window" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 37.849 0 36.32 -34.016 6.103 -32.599 6.452 -24.887 -1.1 -24.535</outline>
@@ -1904,7 +1904,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="14" BuildingAssembly.seed="1024707" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="14" BuildingAssembly.seed="1024707" BuildingAssembly.groundRole="ground.window" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20.02 -0 19.965 -30.46 -0.055 -30.46</outline>
@@ -1922,7 +1922,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="13" BuildingAssembly.seed="1024743" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="13" BuildingAssembly.seed="1024743" BuildingAssembly.groundRole="ground.window" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 10.53 0 10.455 -29.89 -0.075 -29.89</outline>
@@ -1940,7 +1940,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="12" BuildingAssembly.seed="1083718" BuildingAssembly.groundRole="ground.window">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="12" BuildingAssembly.seed="1083718" BuildingAssembly.groundRole="ground.window" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 47.74 -0 47.672 -30.26 41.212 -30.257 41.225 -24.167 40.447 -25.678 37.557 -25.671 37.55 -28.671 38.96 -28.669 38.953 -31.879 -2.487 -31.873 -2.417 -2.493 -0.007 -2.49</outline>
@@ -1958,7 +1958,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="9" BuildingAssembly.seed="1087882" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="9" BuildingAssembly.seed="1087882" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 29.73 -0 29.655 -31.2 -0.075 -31.2</outline>
@@ -1976,7 +1976,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="8" BuildingAssembly.seed="1024739" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="8" BuildingAssembly.seed="1024739" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 39.42 -0 39.4 -5.9 42.267 -5.901 42.211 -30.571 -0.069 -30.58</outline>
@@ -1994,7 +1994,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1024779" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1024779" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 24.622 -0 26.804 -2.686 24.381 -19.108 7.082 -16.525 3.993 -37.479 -5.332 -36.078</outline>
@@ -2012,7 +2012,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1024728" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1024728" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 33.9 0 33.836 -30.32 -0.054 -30.32</outline>
@@ -2030,7 +2030,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1022690" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1022690" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.12 0 7.189 -30.677 0.069 -30.677</outline>
@@ -2048,7 +2048,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1080842" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1080842" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.76 0 27.753 -2.68 31.853 -2.676 31.796 -33.176 -2.514 -33.183 -2.458 -2.143 -1.879 -0.882</outline>
@@ -2066,7 +2066,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1080841" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="7" BuildingAssembly.seed="1080841" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.99 -0 30.211 -1.628 30.15 -27.548 -4.16 -27.543 -4.107 -3.953 -0.007 -3.95</outline>
@@ -2084,7 +2084,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024792" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024792" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.03 -0 27.006 -11.97 30.586 -11.971 30.56 -26.371 26.639 -29.95 11.279 -29.954 11.28 -27.144 -0.05 -27.14</outline>
@@ -2102,7 +2102,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024772" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024772" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 24.14 -0 24.07 -30.2 -0.06 -30.2</outline>
@@ -2120,7 +2120,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1022624" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1022624" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 73.97 0 73.901 -30.56 63.191 -30.555 63.132 -60.625 13.332 -60.632 5.339 -50.883 -2.406 -3.143</outline>
@@ -2156,7 +2156,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1083727" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1083727" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 30.364 -0 30.517 -13.829 3.709 -14.172</outline>
@@ -2174,7 +2174,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024803" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1024803" BuildingAssembly.groundRole="" BuildingAssembly.groundFloorKit="Assets/Buildings/FloorKits/Lobby/floorkit.json" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.14 0 6.11 -16.33 5.09 -17.43 5.09 -19.69 6.11 -20.45 6.1 -25.66 -0.05 -25.67 0.7 -14.98 1.71 -14.98 1.72 -10.95 0.7 -10.95 0.71 -6.73 -0.01 -6.03</outline>
@@ -2192,7 +2192,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1088568" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="1088568" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.526 -0 1.062 -26.019 -6.019 -24.244</outline>
@@ -2228,7 +2228,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022689" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022689" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.86 0 7.917 -30.677 0.057 -30.674</outline>
@@ -2246,7 +2246,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1089850" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1089850" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 23.73 -0 23.719 -7.42 -0.011 -7.42</outline>
@@ -2264,7 +2264,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022660" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022660" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 23.05 0 26.295 -5.817 24.241 -11.968 -0.03 -11.97</outline>
@@ -2282,7 +2282,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022653" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022653" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 31.522 -0 31.51 -7.45 -0.022 -7.46</outline>
@@ -2300,7 +2300,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1024802" BuildingAssembly.groundRole="">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1024802" BuildingAssembly.groundRole="" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Offices/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 38.87 -0 39.542 -14.99 15.352 -14.988 15.324 -30.388 -0.066 -30.39</outline>
@@ -2318,7 +2318,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022697" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1022697" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 5.51 0 5.496 -15.34 -0.004 -15.35</outline>
@@ -2336,7 +2336,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1024778" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1024778" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 15.68 0 15.674 -5.58 -0.016 -5.58</outline>
@@ -2354,7 +2354,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1080825" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="5" BuildingAssembly.seed="1080825" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 4.91 0 4.881 -15.35 -0.033 -15.35</outline>
@@ -2372,7 +2372,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024749" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024749" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.776 -0 1.924 -19.459 -4.457 -17.852</outline>
@@ -2390,7 +2390,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022686" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022686" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 8.07 0 8.128 -23.73 0.058 -23.73</outline>
@@ -2408,7 +2408,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024741" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024741" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20.154 -0 14.106 -24.234 -4.852 -19.459</outline>
@@ -2426,7 +2426,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024804" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024804" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.3 0 6.25 -30.39 -0.05 -30.4</outline>
@@ -2444,7 +2444,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024798" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024798" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 27.83 0 27.808 -12.42 -0.022 -12.42</outline>
@@ -2462,7 +2462,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022695" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022695" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.38 -0 6.353 -29.67 -0.03 -28.72</outline>
@@ -2480,7 +2480,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024786" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024786" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 5.5 0 5.482 -17.48 -0.008 -17.49</outline>
@@ -2498,7 +2498,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022698" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1022698" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 6.42 -0 6.338 -30.63 -0.074 -29.67</outline>
@@ -2516,7 +2516,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024799" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="1024799" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 15.52 -0 15.493 -14.91 -0.027 -14.91</outline>
@@ -2534,7 +2534,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="3" BuildingAssembly.seed="1024777" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="3" BuildingAssembly.seed="1024777" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 11.9 -0 11.93 -15.69 0.03 -15.686</outline>
@@ -2552,7 +2552,7 @@
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
-            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="3" BuildingAssembly.seed="1024801" BuildingAssembly.groundRole="ground.shop">
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="3" BuildingAssembly.seed="1024801" BuildingAssembly.groundRole="ground.shop" BuildingAssembly.floorKit="Assets/Buildings/FloorKits/Shop/floorkit.json">
               <BuildingAssembly.tiers>
                 <item from="0">
                   <outline _arrayEncoding="spaceSeparatedNumbers">0 0 7.848 -0 6.821 -22.577 -1.01 -22.197</outline>
