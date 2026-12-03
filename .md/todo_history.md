@@ -5260,6 +5260,11 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   (BuildingAssemblyTests `TestInteriorEdits`): numbering, remove, replace keeps the centre, move and turn,
   reset, added prop, an emptied room leaves the others unchanged, each kit type by hand, SetRoomType drops
   the room's edits, JSON and scene-file round trips.
+- [x] Scale check (2026-12-03; city_notes.md "Scale check"): travel lanes refitted to 2.9-3.6 m
+  (`city_streets.fit_lanes`, `tools/city_lane_widths.py` over the city and road test scenes: 1,250 roads);
+  tower curtain-wall pieces one bay wide (squeezed edges 2,262 -> 284, stretched 633 -> 219; the Kit row's
+  three tower prefabs rewritten); shared building props masked so the kit texture no longer covers them
+  (scaffold nets). Kits, furniture and line widths measured and left as they were.
 - [x] 6. The building tool on outlines (2026-12-03). One assembler path: a building without tiers is
   laid as its rectangle's four-edge outline (`BuildingRectangleTiers`, `BuildingOutlineSpec`: front street,
   sides party unless `sideWindows`, back rear; a podium and setback a second tier, the old set-back faces
