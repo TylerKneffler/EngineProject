@@ -13,8 +13,8 @@
 #include "Core/Rendering/Sprites/SpriteAnimationAsset.h"
 #include "Core/Rendering/Sprites/SpriteSheetAsset.h"
 #include "Core/Scene/Scene.h"
-#include "Core/Model/PoseAsset.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/PoseAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>

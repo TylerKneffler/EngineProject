@@ -1,4 +1,4 @@
-#include "Core/Rendering/AutoQuality.h"
+#include "Core/Rendering/Lod/AutoQuality.h"
 
 #include <cmath>
 #include <cstdio>

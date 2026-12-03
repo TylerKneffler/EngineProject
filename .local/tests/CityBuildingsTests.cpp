@@ -14,8 +14,8 @@
 //     (.local/city/blockout_before_stage4.scene, when present).
 // Run from the repository root.
 #include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/TerrainObjectArchive.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectArchive.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

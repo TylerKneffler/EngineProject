@@ -3,7 +3,7 @@
 #include "Core/Components/PropertyMacros.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
 #include "Core/Model/MeshData.h"
-#include "Core/Rendering/MeshLodSelection.h"
+#include "Core/Rendering/Lod/MeshLodSelection.h"
 #include <cstdint>
 #include <algorithm>
 #include <string>
@@ -133,7 +133,7 @@ public:
     bool dedicatedShadowProxy = false;
     bool shadowProxyOnly = false;
     glm::vec2 instanceLodDistances{0.f};
-    // LOD priority (Core/Rendering/LodPriority.h): object, then layer, then
+    // LOD priority (Core/Rendering/Lod/LodPriority.h): object, then layer, then
     // landscape, then scene; a level that sets nothing leaves the decision to
     // the next. On: this mesh's gpuLod1Distance / gpuLod2Distance are the
     // object's own and win over what places it (a terrain object layer's

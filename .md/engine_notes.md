@@ -157,7 +157,7 @@ merged into main, worktrees removed; their comparison images are in `.local/agen
    ranges are not a substitute: 2/3 of authored made no measurable difference (2026-11-21).
 5. **Far forest that reads as forest, and is ready at once.**
 6. **Level chosen by size on screen.** With 1 in place, every placement picks its level from its projected size
-   against a pixel-error target (`placementCoverageLod`, `Core/Rendering/ScreenCoverage.h`), the same for
+   against a pixel-error target (`placementCoverageLod`, `Core/Rendering/Lod/ScreenCoverage.h`), the same for
    trees, props and ground cover. The detail budget becomes an overload guard instead of the policy; as the
    policy it has sat at its floor (0.64 of authored distances) on every walk, which is why trees and props
    switch close to the camera.

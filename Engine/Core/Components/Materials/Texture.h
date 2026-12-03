@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "Core/Graphics/IGraphicsTexture.h"
-#include "Core/Rendering/TextureStreamingPolicy.h"
+#include "Core/Rendering/Textures/TextureStreamingPolicy.h"
 #include <array>
 #include <atomic>
 

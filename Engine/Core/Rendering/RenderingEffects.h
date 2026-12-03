@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Core/Model/RenderingEffectsSettings.h"
+#include "Core/Model/Settings/RenderingEffectsSettings.h"
 #include <mutex>
 
 namespace Engine::Rendering

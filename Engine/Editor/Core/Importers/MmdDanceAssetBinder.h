@@ -2,7 +2,7 @@
 
 #include "Core/Model/ImportedModel.h"
 #include "MmdPoseRetargeter.h"
-#include "Core/Model/AnimationPackAsset.h"
+#include "Core/Model/Animation/AnimationPackAsset.h"
 #include <string>
 #include <vector>
 

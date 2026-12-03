@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Core/Model/AnimationClip.h"
+#include "Core/Model/Animation/AnimationClip.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <algorithm>

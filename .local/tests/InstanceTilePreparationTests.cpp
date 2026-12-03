@@ -1,4 +1,4 @@
-#include "Core/Rendering/InstanceTilePreparation.h"
+#include "Core/Rendering/Instancing/InstanceTilePreparation.h"
 #include <cstdlib>
 #include <vector>
 using Engine::Rendering::InstanceTilePreparation;

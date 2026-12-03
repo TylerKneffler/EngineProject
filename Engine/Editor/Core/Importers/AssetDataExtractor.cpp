@@ -2,11 +2,11 @@
 #include "AssetJobControl.h"
 #include "ModelImporter.h"
 #include "Core/AssetRecord.h"
-#include "Core/Model/AnimationClipAsset.h"
-#include "Core/Model/AnimationPackAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationPackAsset.h"
 #include "Core/Model/MeshPackAsset.h"
-#include "Core/Model/PoseAsset.h"
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/PoseAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include <algorithm>
 #include <cctype>
 #include <set>

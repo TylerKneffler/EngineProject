@@ -5,7 +5,7 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include "SceneView.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
-#include "Core/Components/Terrain/RoadKit.h"
+#include "Core/Components/Terrain/Roads/RoadKit.h"
 #include <chrono>
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Component.h"
@@ -30,13 +30,13 @@
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/TerrainBrushShape.h"
-#include "Core/Components/Terrain/TerrainPlacementBrush.h"
-#include "Core/Components/Terrain/TerrainFoliageBrush.h"
+#include "Core/Components/Terrain/Editing/TerrainBrushShape.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementBrush.h"
+#include "Core/Components/Terrain/Editing/TerrainFoliageBrush.h"
 #include "Engine/Editor/Core/Paint/PaintInput.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/TerrainPlacementHandle.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include <set>
 #include <filesystem>
 #include <vector>

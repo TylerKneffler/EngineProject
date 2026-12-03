@@ -8,7 +8,7 @@
 #include <sstream>
 #include "Core/Renderers/GraphicsDebugLayer.h"
 #include "Core/Renderers/GpuFailureHook.h"
-#include "Core/Rendering/DebugDrawTags.h"
+#include "Core/Rendering/Diagnostics/DebugDrawTags.h"
 #include <cwchar>
 
 namespace Engine::Renderers

@@ -1,5 +1,5 @@
 #pragma once
-#include "Core/Model/AnimationClip.h"
+#include "Core/Model/Animation/AnimationClip.h"
 #include <algorithm>
 #include <cmath>
 #include <string>

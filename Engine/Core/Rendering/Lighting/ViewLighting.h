@@ -4,7 +4,7 @@
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Model/LightingData.h"
-#include "Core/Model/SceneSettings.h"
+#include "Core/Model/Settings/SceneSettings.h"
 
 #include <array>
 #include <cstdint>

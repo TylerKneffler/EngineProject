@@ -6,7 +6,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#include "Core/Rendering/RenderPerformance.h"
+#include "Core/Rendering/Diagnostics/RenderPerformance.h"
 #include "Core/Threading/CapturedText.h"
 #include "Core/Threading/AsyncTextWriter.h"
 

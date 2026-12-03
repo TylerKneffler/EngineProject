@@ -1,5 +1,5 @@
 #pragma once
-#include "Core/Model/TextureLodSettings.h"
+#include "Core/Model/Settings/TextureLodSettings.h"
 #include "Core/Components/Component.h"
 #include "Core/Components/PropertyMacros.h"
 #include <glm/glm.hpp>

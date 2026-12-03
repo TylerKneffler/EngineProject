@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Core/Model/AnimationData.h"
+#include "Core/Model/Animation/AnimationData.h"
 #include "Core/Model/MeshData.h"
 #include <cstddef>
 #include <glm/glm.hpp>

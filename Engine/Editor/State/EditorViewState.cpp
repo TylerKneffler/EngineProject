@@ -7,7 +7,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
-#include "Core/Components/Terrain/TerrainPlacementHandle.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>

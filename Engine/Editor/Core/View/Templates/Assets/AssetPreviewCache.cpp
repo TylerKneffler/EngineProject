@@ -10,7 +10,7 @@
 #include "Core/Memory/CacheStore.h"
 #include "Core/Threading/JobScheduler.h"
 #include <atomic>
-#include "Core/Model/RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

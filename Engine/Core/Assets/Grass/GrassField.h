@@ -5,8 +5,8 @@
 #include "Core/Components/PropertyMacros.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshInstanceLayerData.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
-#include "Core/Components/Terrain/TerrainFoliage.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainFoliage.h"
 #include "Grass/GrassPerformance.h"
 #include <chrono>
 #include <optional>

@@ -3,7 +3,7 @@
 #include "VulkanGraphicsTexture.h"
 #include "VulkanGraphicsBuffer.h"
 #include "VulkanQueueMutex.h"
-#include "Core/Rendering/MaterialCachePolicy.h"
+#include "Core/Rendering/Textures/MaterialCachePolicy.h"
 
 
 namespace Engine::Renderers

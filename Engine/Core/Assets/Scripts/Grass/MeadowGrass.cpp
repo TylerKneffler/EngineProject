@@ -1,8 +1,8 @@
 #include "Scripts/Grass/MeadowGrass.h"
 
 #include "Grass/GrassField.h"
-#include "Core/Components/Terrain/TerrainObjectLayer.h"
-#include "Core/Rendering/DetailBudget.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Scene/Object.h"
 #include "Core/Serialization/Json.h"
 
