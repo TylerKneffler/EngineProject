@@ -132,6 +132,15 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR")
     bool vertexAlphaMasksTextures { false };
 
+    // Hemi-octahedral tree impostor (tools/bake_octahedral_impostors.py): the
+    // mesh is three quads that Object.hlsl turns toward the camera (or the
+    // sun), each showing one of the three baked views nearest that direction,
+    // dither-blended. Far blocks draw them past
+    // TerrainManager::farImpostorDistance. Masked materials (shader flag
+    // 1024 + 32; 1024 alone is vertexAlphaMasksTextures, opaque only).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha")
+    bool impostorBillboard { false };
+
     // Weathering: world-space grime on facades, vertical rain streaks and
     // large blotches (Object.hlsl ApplyWeathering), darker and rougher. 0
     // disables; 1 is heavy. Opaque materials.

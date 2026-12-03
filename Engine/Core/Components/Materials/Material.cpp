@@ -47,6 +47,7 @@ Material::Material()
     RegisterField("foliageTranslucency", foliageTranslucency, "Alpha");
     RegisterField("foliageCrownScatter", foliageCrownScatter, "Alpha");
     RegisterField("foliageSpecular", foliageSpecular, "Alpha");
+    RegisterField("impostorBillboard", impostorBillboard, "Alpha");
     RegisterField("doubleSided", doubleSided, "Surface");
     RegisterField("shaderUsesTime", shaderUsesTime, "Surface");
     RegisterField("overrideTextureLod", overrideTextureLod, "Texture LOD");
@@ -351,6 +352,7 @@ bool Material::LoadFromFile(const std::string& path)
             ? std::clamp(root["foliageCrownScatter"].AsFloat(), 0.f, 1.f) : 1.f;
         foliageSpecular = root.Has("foliageSpecular")
             ? std::clamp(root["foliageSpecular"].AsFloat(), 0.f, 1.f) : 1.f;
+        impostorBillboard = root.Has("impostorBillboard") && root["impostorBillboard"].AsBool();
         if (root.Has("overrideTextureLod")) overrideTextureLod = root["overrideTextureLod"].AsBool();
         if (root.Has("textureLodEnabled")) textureLod.enabled = root["textureLodEnabled"].AsBool();
         if (root.Has("textureLodNearDistance")) textureLod.nearDistance = root["textureLodNearDistance"].AsFloat();
@@ -486,6 +488,7 @@ bool Material::SaveToFile(const std::string& path) const
         root.Set("foliageCrownScatter", JsonValue(foliageCrownScatter));
     if (foliageSpecular < 1.f)
         root.Set("foliageSpecular", JsonValue(foliageSpecular));
+    if (impostorBillboard) root.Set("impostorBillboard", JsonValue(true));
     root.Set("overrideTextureLod", JsonValue(overrideTextureLod));
     root.Set("textureLodEnabled", JsonValue(textureLod.enabled));
     root.Set("textureLodNearDistance", JsonValue(textureLod.nearDistance));

@@ -92,6 +92,16 @@ public:
     // so the near/far handover changes nothing (user, 2026-11-27; off the
     // same day: 40 ms a frame with full detail to 500 m). Off: last level only.
     bool farObjectMeshes = false;
+    // Far tree impostors (optional): past farImpostorDistance (m from the
+    // camera) a far block draws each tree as its hemi-octahedral impostor
+    // (Prefabs/.../Impostors/<Tree>.prefab, Material::impostorBillboard)
+    // instead of its far card crown, dither-crossfading at the switch. Only
+    // trees with an impostor prefab take part. Meant for very far out (3 km
+    // and beyond), where a view change as the camera moves is under a pixel;
+    // the far blocks must reach that far (farObjectRadius, farCanopyDistance).
+    // Not with farObjectMeshes (whole chains keep their own levels).
+    bool farImpostors = false;
+    float farImpostorDistance = 4000.f;
     // Near object blocks: the prefab placements of the loaded cells are drawn
     // by one layer per nearObjectBlockCells x nearObjectBlockCells cells (and
     // layer name) instead of one per cell. A prefab batch is a scene object
@@ -1065,6 +1075,8 @@ private:
     struct FarBlockBuilt
     {
         std::vector<TerrainObjectLayer::Placement> trees;
+        // The distinct assets of trees (far impostor chains).
+        std::vector<std::string> assets;
     };
     struct FarObjectBlock
     {
@@ -1076,6 +1088,8 @@ private:
         // instead of walking their cells again (UpdateFarObjects).
         std::vector<Cell> members;
         std::map<std::string, float> cullDistances;
+        // The distinct assets its installed placements draw.
+        std::vector<std::string> assets;
         bool membersValid = false;
         // Instances finished preparing since the last placement rebuild.
         // Latched: periodic source re-checks report "preparing" briefly.
@@ -1095,6 +1109,14 @@ private:
     };
     void UpdateFarObjects(int centerX, int centerY);
     void ClearFarObjects();
+    // Far impostor chains on a far block's layer (farImpostors): each asset
+    // with an impostor prefab draws it past impostorDistance; 0 removes them.
+    static void ApplyFarImpostorLods(TerrainObjectLayer& layer,
+        const std::vector<std::string>& assets, float impostorDistance);
+    // The farImpostorDistance the far blocks were last given (0: off).
+    float m_farImpostorApplied = 0.f;
+    float FarImpostorDistance() const
+    { return farImpostors && !farObjectMeshes && farImpostorDistance > 0.f ? farImpostorDistance : 0.f; }
     void InstallFarBlockPlacements(FarObjectBlock& block, FarBlockBuilt built,
         const std::map<std::string, float>& cullDistances, const std::set<std::string>& beyondCull,
         uint64_t membership);
