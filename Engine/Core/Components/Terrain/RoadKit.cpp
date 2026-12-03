@@ -153,6 +153,26 @@ void RoadKit::MixSections(uint64_t& hash) const
         MixValue(hash, section.sidewalk);
     }
     MixValue(hash, sections.size());
+    for (const auto& stretch : parking)
+    {
+        MixValue(hash, stretch.from);
+        MixValue(hash, stretch.to);
+        MixValue(hash, stretch.side);
+        MixValue(hash, stretch.stall);
+    }
+    MixValue(hash, parking.size());
+}
+
+std::vector<TerrainRoadSurface::Stalls> RoadKit::ParkingStalls() const
+{
+    std::vector<TerrainRoadSurface::Stalls> stalls;
+    for (const auto& stretch : parking)
+    {
+        if (stretch.to >= 0.f && !(stretch.to > stretch.from)) continue;
+        stalls.push_back({std::max(stretch.from, 0.f), stretch.to, std::clamp(stretch.side, -1, 1),
+            std::max(stretch.stall, 1.f)});
+    }
+    return stalls;
 }
 
 bool RoadKit::GetFrame(Frame& frame) const
@@ -531,6 +551,14 @@ JsonValue RoadKit::Serialize() const
                 .Set("side", JsonValue(section.side)).Set("sidewalk", JsonValue(section.sidewalk)));
         out.Set("sections", std::move(list));
     }
+    if (!parking.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(parking.size());
+        for (const auto& stretch : parking)
+            list.Push(JsonValue::MakeObject().Set("from", JsonValue(stretch.from)).Set("to", JsonValue(stretch.to))
+                .Set("side", JsonValue(stretch.side)).Set("stall", JsonValue(stretch.stall)));
+        out.Set("parking", std::move(list));
+    }
     if (!rows.empty())
     {
         JsonValue list = JsonValue::MakeArray(rows.size());
@@ -563,6 +591,14 @@ void RoadKit::Deserialize(const JsonValue& value)
         const auto& entry = sectionList.ArrayAt(i);
         sections.push_back({Number(entry, "from", 0.f), Number(entry, "to", 0.f),
             entry["side"].IsNumber() ? entry["side"].AsInt() : 0, Number(entry, "sidewalk", 0.f)});
+    }
+    parking.clear();
+    const auto& parkingList = value["parking"];
+    for (size_t i = 0; i < parkingList.ArraySize(); ++i)
+    {
+        const auto& entry = parkingList.ArrayAt(i);
+        parking.push_back({Number(entry, "from", 0.f), Number(entry, "to", -1.f),
+            entry["side"].IsNumber() ? entry["side"].AsInt() : 0, Number(entry, "stall", 6.1f)});
     }
     rows.clear();
     const auto& rowList = value["rows"];
@@ -662,6 +698,30 @@ bool RoadKit::DrawProperties(Engine::Core::IInspectorUi& ui)
             sections.push_back({0.f, length, 0, 0.f});
             changed = true;
         }
+    }
+    if (ui.CollapsingHeader("Parking stalls", true))
+    {
+        int remove = -1;
+        for (size_t i = 0; i < parking.size(); ++i)
+        {
+            auto& stretch = parking[i];
+            ui.PushId(static_cast<const void*>(&stretch));
+            ui.Separator();
+            changed |= ui.DragFloat("From (m)", &stretch.from, .5f, 0.f, 100000.f);
+            changed |= ui.DragFloat("To (m, -1 end)", &stretch.to, .5f, -1.f, 100000.f);
+            changed |= sideCombo("Side", stretch.side, true);
+            changed |= ui.DragFloat("Stall length (m)", &stretch.stall, .1f, 1.f, 20.f);
+            ui.Tooltip("Metres between the ticks across the parking lane (6.1 m: 20 ft, a parallel stall).");
+            if (ui.Button("Remove parking")) remove = int(i);
+            ui.PopId();
+        }
+        if (remove >= 0) { parking.erase(parking.begin() + remove); changed = true; }
+        if (ui.Button("Add parking stalls"))
+        {
+            parking.push_back({0.f, -1.f, 0, 6.1f});
+            changed = true;
+        }
+        ui.DisabledLabel("Marks the parking lane at the curb (P in the road's lanes) into stalls; none inside junctions.");
     }
     if (ui.CollapsingHeader("Rows", true))
     {

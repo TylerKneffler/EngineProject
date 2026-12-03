@@ -131,6 +131,31 @@ float TerrainRoadPaint(const TerrainRoadSurface& road, float length, float acros
         }
     }
     if (clearOfLines) return 0.f;
+    // Parking stalls: a line along the parking lane's traffic edge, a tick
+    // across it at every stall's end.
+    if (!road.stalls.empty())
+    {
+        const glm::vec2 parking = glm::mix(road.parking0, road.parking1, u);
+        const float half = road.stallLineWidth * .5f;
+        for (const auto& stalls : road.stalls)
+        {
+            const float to = stalls.to < 0.f ? length : stalls.to;
+            if (along < stalls.from - half || along > to + half) continue;
+            for (const int side : {-1, 1})
+            {
+                if (stalls.side != 0 && stalls.side != side) continue;
+                const float lane = side < 0 ? parking.x : parking.y;
+                if (lane < .5f) continue;
+                // Across from the curb inward.
+                const float fromCurb = halfWidth - across * float(side);
+                if (fromCurb < 0.f || fromCurb > lane + half) continue;
+                if (std::abs(fromCurb - lane) <= half) return 1.f;
+                const float period = std::max(stalls.length, 1.f);
+                const float x = along - stalls.from + half;
+                if (x - std::floor(x / period) * period <= 2.f * half || std::abs(along - to) <= half) return 1.f;
+            }
+        }
+    }
     for (const auto& line : road.lines)
     {
         const float offset = glm::mix(line.offset0, line.offset1, u);
@@ -180,8 +205,14 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                 road->crosswalkOffset, road->crosswalkDepth, road->barWidth, road->barSpacing, road->stopGap,
                 road->stopWidth, road->wear, road->forward0.x, road->forward0.y, road->forward1.x,
                 road->forward1.y, road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
-                road->crosswalks ? 1.f : 0.f, road->stopLines ? 1.f : 0.f, road->curbs ? 1.f : 0.f};
+                road->crosswalks ? 1.f : 0.f, road->stopLines ? 1.f : 0.f, road->curbs ? 1.f : 0.f,
+                road->parking0.x, road->parking0.y, road->parking1.x, road->parking1.y, road->stallLineWidth};
             Mix(hash, fields, sizeof(fields));
+            for (const auto& stalls : road->stalls)
+            {
+                const float stallFields[] = {stalls.from, stalls.to, float(stalls.side), stalls.length};
+                Mix(hash, stallFields, sizeof(stallFields));
+            }
             for (const auto& line : road->lines)
             {
                 const float lineFields[] = {line.offset0, line.offset1, line.width, line.dashed ? 1.f : 0.f,
@@ -692,7 +723,7 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
         if (const auto* road = m_trails[trail].road.get())
         {
             recordTexel[trail] = static_cast<uint32_t>(next);
-            next += RoadRecordTexels + road->lines.size();
+            next += RoadRecordTexels + road->lines.size() + road->stalls.size();
         }
     const size_t stationTexel = next;
     const size_t total = next + m_stations.size();
@@ -749,13 +780,20 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
             road->barWidth, road->barSpacing, road->stopGap, road->stopWidth,
             road->forward0.x, road->forward0.y, road->forward1.x, road->forward1.y,
             road->backward0.x, road->backward0.y, road->backward1.x, road->backward1.y,
-            road->dash, road->gap, 0.f, 0.f};
+            road->dash, road->gap, static_cast<float>(road->stalls.size()), road->stallLineWidth,
+            road->parking0.x, road->parking0.y, road->parking1.x, road->parking1.y};
         std::memcpy(out, record, sizeof(record));
         out += RoadRecordTexels * 4;
         for (const auto& line : road->lines)
         {
             out[0] = line.offset0; out[1] = line.offset1; out[2] = line.width;
             out[3] = (line.dashed ? 1.f : 0.f) + (line.yellow ? 2.f : 0.f);
+            out += 4;
+        }
+        for (const auto& stalls : road->stalls)
+        {
+            out[0] = stalls.from; out[1] = stalls.to < 0.f ? m_lengths[trail] : stalls.to;
+            out[2] = static_cast<float>(stalls.side); out[3] = std::max(stalls.length, 1.f);
             out += 4;
         }
     }

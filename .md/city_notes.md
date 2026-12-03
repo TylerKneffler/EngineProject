@@ -202,6 +202,13 @@ basket 0.6 x 0.85 m) and lane lines (12 cm) are about real. Fixed:
 Not a fault: kit materials are world-space triplanar, so stretched modules (plain walls, party walls) keep
 their texture's scale.
 
+## Parking stalls (2026-12-03)
+
+Most Manhattan curbside parking is unmarked (meters or signs only); marked stalls are for chosen stretches,
+set per road on its RoadKit (`parking`: from, to, side, stall length). Parallel stalls 6.1 m (20 ft) on the
+2.4 m P lane: a line along the lane's traffic edge, a tick at each stall end, cleared at junctions. The city
+export adds none; place them by hand in the editor (road kit tool K, "Parking stalls").
+
 ## Road system proposal (2026-11-30)
 
 Proposal as written 2026-11-30:

@@ -52,6 +52,9 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
 //             a side: none (a highway's stretch, a park drive), or a width;
 //             the road paints them (Road gives them to its trail as
 //             TerrainTrail::sidewalkSpans);
+//   parking   stretches where the parking lane at a curb (the profile's P
+//             lane) is marked into stalls: a line along its traffic edge and a
+//             tick every stall length (TerrainRoadSurface::stalls);
 //   rows      an item repeated along a stretch (street lights every 30 m),
 //             skipping the junctions;
 //   items     one item at a distance along the path, on a side;
@@ -70,6 +73,12 @@ public:
         float from = 0.f, to = 0.f;
         int side = 0;          // -1 left, 0 both, +1 right (looking along the path)
         float sidewalk = 0.f;  // metres there (0: none)
+    };
+    struct Parking
+    {
+        float from = 0.f, to = -1.f;   // to < 0: the road's end
+        int side = 0;                  // -1 left, 0 both, +1 right
+        float stall = 6.1f;            // stall length, metres (20 ft)
     };
     struct Row
     {
@@ -90,6 +99,7 @@ public:
 
     std::string kitAsset = "Assets/Roads/Kit/road_kit.json";
     std::vector<Section> sections;
+    std::vector<Parking> parking;
     std::vector<Row> rows;
     std::vector<Item> items;
     std::string junctions;   // a rule set of the kit ("": none)
@@ -97,6 +107,9 @@ public:
     std::shared_ptr<const RoadKitDefinition> Kit() const;
     // The sections as the trail's sidewalk spans (Road::CustomizeTrail).
     std::vector<TerrainTrail::SidewalkSpan> SidewalkSpans() const;
+    // The parking stretches as the road's stalls (Road::CustomizeTrail).
+    std::vector<TerrainRoadSurface::Stalls> ParkingStalls() const;
+    // Sections and parking: what the road's trail takes from the kit.
     void MixSections(uint64_t& hash) const;
 
     // A placed item: where the layout put it (the manager's space and the

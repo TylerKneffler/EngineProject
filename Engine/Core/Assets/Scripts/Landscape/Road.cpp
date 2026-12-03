@@ -137,7 +137,7 @@ void Road::MixSettings(uint64_t& hash) const
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
         gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer)};
     Mix(hash, fields, sizeof(fields));
-    // The road kit's sections change the sidewalks along it.
+    // The road kit's sections change the sidewalks along it, its parking the paint.
     if (Owner)
         if (const auto* kit = Owner->GetComponent<Engine::Components::RoadKit>()) kit->MixSections(hash);
 }
@@ -193,6 +193,22 @@ void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
     road->stopLines = stopLines;
     road->wear = std::clamp(wear, 0.f, 1.f);
     road->curbs = curbs;
+    // Parking lanes at the curbs (the first and last paved lanes), and the
+    // road kit's stalls painted on them.
+    const auto parkingWidths = [](const RoadProfile& profile) {
+        glm::vec2 widths{0.f};
+        const auto& lanes = profile.lanes;
+        size_t first = 0, last = lanes.size();
+        while (first < last && lanes[first].type == RoadLane::Type::Sidewalk) ++first;
+        while (last > first && lanes[last - 1].type == RoadLane::Type::Sidewalk) --last;
+        if (first < last && lanes[first].type == RoadLane::Type::Parking) widths.x = lanes[first].width;
+        if (last > first + 1 && lanes[last - 1].type == RoadLane::Type::Parking) widths.y = lanes[last - 1].width;
+        return widths;
+    };
+    road->parking0 = parkingWidths(start);
+    road->parking1 = parkingWidths(end);
+    if (Owner)
+        if (const auto* kit = Owner->GetComponent<Engine::Components::RoadKit>()) road->stalls = kit->ParkingStalls();
     trail.core = std::max(road->halfWidth0, road->halfWidth1);
     trail.edge = trail.core + std::max(softEdge, .01f);
     trail.road = std::move(road);

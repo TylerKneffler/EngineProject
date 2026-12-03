@@ -2113,7 +2113,7 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
     const float4 r2 = TerrainTrailTexel(record + 2u, width);  // bar width, spacing, stop gap, stop width
     const float4 forward = TerrainTrailTexel(record + 3u, width);
     const float4 backward = TerrainTrailTexel(record + 4u, width);
-    const float4 r5 = TerrainTrailTexel(record + 5u, width);  // dash, gap
+    const float4 r5 = TerrainTrailTexel(record + 5u, width);  // dash, gap, stall stretches, stall line width
     const uint flags = uint(r0.w);
     const float u = saturate(along / max(r0.x, 1e-3));
     const float halfWidth = lerp(r1.x, r1.y, u);
@@ -2159,7 +2159,7 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
         const uint lines = min(uint(r0.y), 16u);
         [loop] for (uint i = 0u; i < lines; ++i)
         {
-            const float4 marking = TerrainTrailTexel(record + 6u + i, width);
+            const float4 marking = TerrainTrailTexel(record + 7u + i, width);
             float coverage = RoadBand(across - lerp(marking.x, marking.y, u), 0.5 * marking.z, acrossFootprint);
             const uint kind = uint(marking.w);
             [branch] if ((kind & 1u) != 0u && coverage > 0.0)
@@ -2168,6 +2168,41 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
             {
                 paint = coverage;
                 colour = (kind & 2u) != 0u ? float3(0.6, 0.42, 0.06) : float3(0.62, 0.62, 0.6);
+            }
+        }
+        // Parking stalls: a line along the parking lane's traffic edge, a
+        // tick across it at every stall's end (white).
+        const uint stallCount = min(uint(r5.z), 16u);
+        [branch] if (stallCount > 0u)
+        {
+            const float4 r6 = TerrainTrailTexel(record + 6u, width);   // parking widths: left0, right0, left1, right1
+            const float2 parking = lerp(r6.xy, r6.zw, u);
+            const float half = 0.5 * r5.w;
+            float stallPaint = 0.0;
+            [loop] for (uint j = 0u; j < stallCount; ++j)
+            {
+                const float4 stalls = TerrainTrailTexel(record + 7u + uint(r0.y) + j, width);   // from, to, side, length
+                [branch] if (along < stalls.x - half - alongFootprint || along > stalls.y + half + alongFootprint) continue;
+                const float alongBand = RoadBand(along - 0.5 * (stalls.x + stalls.y), 0.5 * (stalls.y - stalls.x) + half,
+                    alongFootprint);
+                const float ticks = max(RoadPeriodic(along - stalls.x + half, max(stalls.w, 1.0), 2.0 * half, alongFootprint),
+                    RoadBand(along - stalls.y, half, alongFootprint));
+                [unroll] for (int k = 0; k < 2; ++k)
+                {
+                    const float side = k == 0 ? -1.0 : 1.0;
+                    [branch] if (stalls.z != 0.0 && stalls.z != side) continue;
+                    const float lane = k == 0 ? parking.x : parking.y;
+                    [branch] if (lane < 0.5) continue;
+                    const float fromCurb = halfWidth - across * side;
+                    const float edge = RoadBand(fromCurb - lane, half, acrossFootprint);
+                    const float tick = RoadBand(fromCurb - 0.5 * lane, 0.5 * lane, acrossFootprint) * ticks;
+                    stallPaint = max(stallPaint, max(edge, tick) * alongBand);
+                }
+            }
+            [branch] if (stallPaint > paint)
+            {
+                paint = stallPaint;
+                colour = float3(0.62, 0.62, 0.6);
             }
         }
     }
