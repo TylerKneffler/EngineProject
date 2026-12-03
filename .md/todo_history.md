@@ -5349,3 +5349,72 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   - Test scene: every road has curbs (`RoadCurbs` on "Road test terrain"); the roads moved onto the map (cells
     -2..2 cover -256..384 m; ends off it had held whole cells back). `RoadSystemTests` checks the lines (no curb
     inside a roadbed, the corner arc, straight through the T's far side, the bend joined).
+
+- [x] **3. Streets and parks (terrain from map data):** needs stage 2 (the island is a flat mesh today, not
+  a terrain). A bake writes ordinary terrain data (trails, paint, placements), editable by hand afterwards;
+  no runtime generation. See "Ground paint from map data" and "Roads, curbs and markings" below.
+  1. Roads as terrain trails (`TerrainTrails`): street centrelines with the asphalt layer, half-widths from
+     the centreline data's `streetwidth`, a small sink depth so roadbeds sit below the blocks. Trails are
+     shaded per pixel on every terrain level (sharp edges near and far), carved into cells as they load,
+     and kept clear of ground cover and placements.
+  2. Base paint for the rest from NYC Land Cover 2017: canopy and grass/shrub to grass, bare soil to soil,
+     other paved to concrete; edges sharpened with the planimetrics (sidewalks, plazas, parking lots, parks).
+  3. Curbs as stretched box placements of a curb prefab (15 cm, pivot at the base) along each straight run
+     of the planimetric curb lines, corner radii as short segments, in a "Streetscape" layer with streamed
+     colliders. Their vertical face hides the soft ramp the carved trail leaves and their colliders give
+     the step. No sidewalk slabs: block interiors stay at terrain level.
+  4. Lane markings and crosswalks: first test narrow trails (about 10 cm) on a road-paint layer (per-pixel,
+     nothing floats); fallback thin stretched quad strips 1-2 cm above the road with a short view distance
+     (~150 m). Lanes from the centreline data's `number_travel_lanes`; crosswalks at intersections between
+     the curb lines.
+  5. Park interiors from OpenStreetMap: paths, lawns, woods, water, ball fields (Central Park, riverside parks).
+  6. Street trees (Street Tree Census, with species and trunk size) as placements in a terrain object layer.
+  7. Weeds in cracked asphalt near parks and along curbs through the lushness channel; grass allowed back
+     onto chosen trails for overgrowth.
+
+     
+- [x] **5. City LOD and streaming:** the three rings in the table below; merging unique building shells per
+  block (TerrainManager's far blocks only merge copies of shared prefabs); a clean swap so a building's near
+  version hides its copy in the merged tile; skyline-only beyond ~6 km; lean static vertex format (see engine
+  requirements).
+
+  
+- [x] **6. Facade kits:** the 10-12 style kits below, assembled onto each building's real footprint and
+  height; per-building variation (brick or stone tint, cornice, shopfront type, window pattern); roof features
+  (water tanks, bulkheads, AC units) on low-rise. Placed as instanced terrain object layers. Research, module
+  grammar, asset layout and the tooling plan: `.md/buildings_notes.md`.
+  - [x] BuildingKit follow-ups: try the inspector by hand (drag one and several objects into layers, undo,
+    save and reload, a placed copy's override); every variation group is objects in the prefab (a building
+    with three window variations has three sets of bays: fine for objects, heavy for 45,000 buildings, where
+    the assembler should make only the chosen one); colour variations (dropped with the options: per-part
+    material slots or a tint property); a hidden child's enabled flag is also saved as an override of that
+    child (redundant with the choice).
+  - Open from the city look and performance pass (2026-12-01/02; done items in todo_history.md):
+    - [x] Lane lines inside junctions are cleared on every side now, but the crowded Times Square junction
+      still shows dashes in the box and broken crosswalk bars (overlapping roads drawing at once).
+    - [x] Remaining > 33 ms frames (~40 per 3.3 km on the Midtown loop) show no stage spike; several come
+      in pairs 10 frames apart (a periodic task, or driver work outside the timed stages: PSO compiles,
+      uploads).
+    - [x] Benchmarks: `--route` moves by time, so runs at different frame rates cover different distances;
+      compare by camera position (fly.py prints the end position).
+  - [x] BuildingAssembly follow-ups: try the inspector by hand (kit, options, bay overrides, undo, save and
+    reload, moving a building, picking it in the Scene View: its draws are runtime objects under it); footprints
+    are rectangles (the real footprint's edges as faces next); colliders (none yet); a running
+    building that moves keeps its shared draws where they were until its settings change.
+  - [x] Building tool follow-ups: outlines are still drawn on hidden bays (only hover and click respect
+    what is in front); a kit's own overlay rule (the generated fire escapes) cannot be switched off per bay.
+  - [x] Next: the piece plan's steps 5-7 ("Buildings: pieces, outlines and hollow shells" below; 1-4 done
+    2026-12-02: outline buildings, interiors, the records' buildings on their real outlines); then the
+    other seven kits, colour variants per area palette, a lean static vertex (wall textures are in: CC0
+    sets in world space, 2026-12-02).
+- [x] **8. Enterable buildings:** now part of the piece plan ("Buildings: pieces, outlines and hollow
+  shells" below): every assembled building is a hollow shell with real openings (done); its interior
+  option (floors and a stair core done 2026-12-02, with clear glass and colliders; modular interior pieces
+  to come) is to be built near the player only (~100-150 m, step 5), upper floors elsewhere keep stage 7's
+  fake rooms. "Extract building to prefab" (stage 9) remains for
+  hand-made hero interiors. First trial: one building on the Midtown loop.
+- [x] **9. Editor tools for buildings:** select one building in the scene (needs stage 4); "Extract
+  building to prefab"; snapping kit pieces (walls, floors, stairs) to a building grid, then drawing rooms and
+  walls (the building tool's palette extended to interior pieces, piece plan step 6); rename `tools/build_city_blockout.py` to `generate_city_blockout.py` so the editor's asset generator
+  runner lists it. Today the editor has general mesh editing (extrude, inset, bevel, loop cut, snapping),
+  prefabs with overrides and object placement, but nothing building-specific and no boolean cuts.
