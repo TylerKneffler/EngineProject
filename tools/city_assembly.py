@@ -16,7 +16,9 @@ For the buildings whose footprint centre lies in a box of the city frame:
     out, over PARTY_SHARE of it), street where a street centreline lies out in
     front of it (STREET_REACH), else rear; edge 0 (the front, the entrance) the
     longest street edge, else the one nearest a street;
-  - floors from the record's height (so the silhouette matches the box).
+  - floors from the record's height (so the silhouette matches the box);
+  - the floor kits of its use (floor_kits: MapPLUTO building class, else land use),
+    written only where they differ from the facade kit's own (kit.json "floorKits").
 Buildings that stay boxes keep the object archive's blockout boxes.
 
 Used by road_test_scene.py for the City excerpt (Times Square). The whole city
@@ -59,6 +61,57 @@ def kit_folder(record, mapping):
     if record.get("landUse", "") in ("2", "3", "4"):
         return "GlassResidential"
     return legacy.pick(TOWER_KITS[:2], record["bin"])
+
+
+# Floor kits (building_kit.FLOOR_KITS) by MapPLUTO building class, first letter (and the
+# classes "with stores"): (ground floor, floors above). Classes not listed go by land use.
+FLOOR_KITS_BY_CLASS = {
+    "A": ("Apartments", "Apartments"),     # one-family houses
+    "B": ("Apartments", "Apartments"),     # two-family houses
+    "C": ("Apartments", "Apartments"),     # walk-ups
+    "D": ("Lobby", "Apartments"),          # elevator apartments
+    "H": ("Lobby", "Apartments"),          # hotels (rooms off corridors)
+    "K": ("Shop", "Shop"),                 # store buildings, department stores
+    "L": ("Shop", "OpenOffice"),           # lofts
+    "O": ("Lobby", "Offices"),             # offices
+    "S": ("Shop", "Apartments"),           # residence, multiple use (stores below)
+}
+WITH_STORES = {"C7", "D6", "D7", "O8"}     # walk-ups / elevator apartments / offices with stores
+# Land use (MapPLUTO: 1 one- and two-family, 2 walk-ups, 3 elevator buildings, 4 mixed
+# residential and commercial, 5 commercial and office): the rest keep the kit's.
+FLOOR_KITS_BY_LAND_USE = {
+    "1": ("Apartments", "Apartments"),
+    "2": ("Apartments", "Apartments"),
+    "3": ("Lobby", "Apartments"),
+    "4": ("Shop", "Apartments"),
+    "5": ("Shop", "Offices"),
+}
+SMALL_OFFICE_FLOORS = 6    # office buildings lower than this: no lobby, offices from the street
+
+
+def floor_kits(record, floors):
+    """(ground, upper) floor kit folders for a record's use, or None (the facade kit's)."""
+    building_class = record.get("buildingClass", "")
+    kits = FLOOR_KITS_BY_CLASS.get(building_class[:1]) or FLOOR_KITS_BY_LAND_USE.get(record.get("landUse", ""))
+    if kits is None:
+        return None
+    ground, upper = kits
+    if building_class in WITH_STORES or (building_class[:1] in "CD" and record.get("landUse") == "4"):
+        ground = "Shop"
+    if building_class[:1] == "O" and floors < SMALL_OFFICE_FLOORS and ground == "Lobby":
+        ground = "Offices"
+    return ground, upper
+
+
+def floor_kit_settings(record, floors, kit):
+    """BuildingAssembly groundFloorKit, floorKit for a record: "" where the facade kit's own fits."""
+    import building_kit
+    kits = floor_kits(record, floors)
+    if kits is None:
+        return "", ""
+    own = kit.get("floorKits", {})
+    ground, upper = (building_kit.floor_kit_path(folder) for folder in kits)
+    return ("" if ground == own.get("ground") else ground), ("" if upper == own.get("upper") else upper)
 
 
 def floors_for(kit, height, tower):
@@ -287,12 +340,16 @@ def buildings(box, pad=200.0):
             q = np.array(p) - origin
             return (round(float(q @ e), 3), round(float(q @ n), 3))
         part = sum(1 for a in assembled if a["bin"] == record["bin"])
+        floors = floors_for(kit, height, tower)
+        ground_kit, upper_kit = floor_kit_settings(record, floors, kit)
         assembled.append({
             "bin": record["bin"] + (f"-{part + 1}" if count > 1 else ""), "kit": KITS.format(folder), "folder": folder,
             "origin": (float(origin[0]), float(origin[1])),
             # Building frame -> city frame: +x to e, +z (out of the front) to (-e.z, e.x).
             "yaw": math.atan2(-e[1], e[0]),
-            "floors": floors_for(kit, height, tower),
+            "floors": floors,
+            "groundFloorKit": ground_kit, "floorKit": upper_kit,
+            "use": floor_kits(record, floors),
             "base": float(record["base"]) + legacy.BASE_SINK,
             "groundRole": "" if tower else (mapping[1] or ""),
             "seed": int(record["bin"]) % 2147483647,
@@ -344,3 +401,5 @@ if __name__ == "__main__":
           len(specials), "special towers;", "edges street/rear/party", edges[0], edges[1], edges[2],
           "points", sum(len(b["tiers"][0][1]) for b in built), "courts", sum(len(b["tiers"][0][3]) for b in built),
           "non-rectangles", sum(1 for b in built if len(b["tiers"][0][1]) != 4))
+    print("floor kits (ground, upper):", Counter(b["use"] for b in built).most_common(),
+          "; own kits written:", sum(1 for b in built if b["groundFloorKit"] or b["floorKit"]))

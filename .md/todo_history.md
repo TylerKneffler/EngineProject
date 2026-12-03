@@ -5227,6 +5227,15 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   records' land use not yet mapped to floor kits (city_assembly.py), the building tool's palette for
   interior pieces, a room reached only through another (deep rooms) has no corridor of its own, and
   narrow pass-through rooms stay empty.
+- [x] 5b. The city's land use to floor kits (2026-12-03): `city_assembly.floor_kits` (MapPLUTO building
+  class, else land use; table in buildings_notes.md "Floor kits"), written to `groundFloorKit` /
+  `floorKit` only where they differ from the facade kit's own. All records: 40,733 mapped, 4,300
+  institutions, industry and transport left to their kit. City excerpt (Times Square, 57 buildings): 23
+  stores, 17 shops under offices, 8 office towers, 5 lobbies under apartments, 3 shops under apartments;
+  54 with their own kits written. Checked: a scratch copy of the road test with Times Square's
+  42-floor building 1022610 Modular furnishes its floors from Offices (its tenement kit's own would be
+  Apartments). Its colliders are 515k triangles: interiors near the player only (built and dropped by
+  distance) before the city gets interiors.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 - [x] **Phases 1-2 (2026-12-01):** data model and road paint.
