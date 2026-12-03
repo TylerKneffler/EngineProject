@@ -37,6 +37,7 @@ public:
         // Placements past this distance from the camera are not drawn (per
         // instance, on the GPU); 0: any distance.
         float cullDistance = 0.f;
+        float mergeCell = 0.f;       // shared parts: SharedPrefabParts::Part::mergeCell
     };
 
     // Replaces the draws. `keyPrefix` names the owner kind in shared part keys

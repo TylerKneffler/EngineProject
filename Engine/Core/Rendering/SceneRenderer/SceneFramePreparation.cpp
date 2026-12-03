@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <cstring>
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Materials/Material.h"
@@ -13,6 +14,8 @@
 #include "Core/Components/Terrain/RoadCurbs.h"
 #include "Core/Components/Buildings/BuildingKit.h"
 #include "Core/Components/Terrain/RoadKit.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/TerrainTrails.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
@@ -271,15 +274,51 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // Road kits (street furniture along roads): rebuilt when their road or its
     // junctions change, within ~2 ms a frame (a city has thousands; the rest
     // wait for the next frame).
+    // Each kit's quick check (RoadKit::Pending) hashes its road's network,
+    // the terrain and transforms: ~2.3 ms a frame over the city's 2,987 kits
+    // when nothing had changed (Midtown loop, 2026-12-02). Those inputs are
+    // hashed once here; the kits are visited only when one changed or some kit
+    // still waits (an unsettled network, the rebuild budget).
     {
-        const auto kitStart = std::chrono::steady_clock::now();
-        bool rebuilt = false;
-        for (auto* kit:m_scene.GetComponents<Engine::Components::RoadKit>())
+        const auto kits=m_scene.GetComponents<Engine::Components::RoadKit>();
+        uint64_t inputs=1469598103934665603ull;
+        const auto mix=[&](uint64_t value) { inputs=(inputs^value)*1099511628211ull; };
+        mix(Engine::Components::RoadKit::ChangeSerial());
+        mix(kits.size());
+        mix(m_scene.GetStructureRevision());
+        mix(uint64_t(m_scene.HasStarted()));
+        mix(uint64_t(uintptr_t(m_graphicsProvider)));
+        for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
         {
-            if (!kit->Pending(m_graphicsProvider)) continue;
-            if (rebuilt && std::chrono::steady_clock::now() - kitStart > std::chrono::milliseconds(2)) break;
-            kit->PrepareGeometry(m_graphicsProvider);
-            rebuilt = true;
+            mix(uint64_t(uintptr_t(manager)));
+            mix(manager->GetTrails()->Signature());
+            mix(manager->GetTerrainFieldRevision());
+            if (manager->Owner)
+            {
+                const glm::mat4 world=manager->Owner->transform.GetWorldMatrix();
+                for (int column=0; column<4; ++column)
+                    for (int row=0; row<4; ++row)
+                    {
+                        uint32_t bits; const float value=world[column][row];
+                        std::memcpy(&bits,&value,sizeof(bits)); mix(bits);
+                    }
+            }
+        }
+        if (inputs!=m_roadKitInputs || m_roadKitsWaiting)
+        {
+            m_roadKitInputs=inputs;
+            m_roadKitsWaiting=false;
+            const auto kitStart=std::chrono::steady_clock::now();
+            bool rebuilt=false;
+            for (auto* kit:kits)
+            {
+                bool waiting=false;
+                if (!kit->Pending(m_graphicsProvider,&waiting)) { m_roadKitsWaiting|=waiting; continue; }
+                if (rebuilt && std::chrono::steady_clock::now()-kitStart>std::chrono::milliseconds(2))
+                { m_roadKitsWaiting=true; break; }
+                kit->PrepareGeometry(m_graphicsProvider);
+                rebuilt=true;
+            }
         }
     }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();

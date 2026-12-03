@@ -4,11 +4,15 @@
 #include "Core/Components/Terrain/SharedPrefabParts.h"
 #include "Core/Components/Terrain/TerrainField.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/TerrainSurfaceSample.h"
 #include "Core/Components/Terrain/TerrainTrailSource.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/Json.h"
+
+#include <atomic>
+#include <limits>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -25,6 +29,8 @@ using Engine::Serialization::JsonValue;
 
 namespace
 {
+// Metres above the seed ground a placement's surface search starts.
+constexpr float SurfaceSearchAbove = 4.f;
 void Mix(uint64_t& hash, const void* data, size_t size)
 {
     for (size_t i = 0; i < size; ++i) hash = (hash ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
@@ -237,7 +243,26 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
         const glm::vec2 foot = centre + right * (float(side) * lateral);
         float height = 0.f;
         if (field)
-            if (const auto surface = field->SurfaceAt(foot.x, foot.y)) height = surface->height;
+        {
+            // The street surface lies near the seed ground: march down from
+            // just above it, not from the top of every volume edit on the
+            // line (a building's reaches tens of metres up, at .25 m steps
+            // over all its cell's edits: ~1.5 ms a placement in Manhattan).
+            // Nothing found there (raised ground): the whole line.
+            float from = std::numeric_limits<float>::infinity();
+            const auto& layout = field->Layout();
+            const auto cell = field->CellAt(foot.x, foot.y);
+            if (const auto seed = field->SeedHeights(cell))
+            {
+                float ground = 0.f;
+                if (SampleTerrainSurface(*seed, layout.cellsX, layout.cellsY, layout.cellWidth, layout.cellDepth,
+                        foot.x - cell.first * layout.SpanX(), foot.y - cell.second * layout.SpanZ(), ground))
+                    from = ground + SurfaceSearchAbove;
+            }
+            auto surface = field->SurfaceAt(foot.x, foot.y, from);
+            if (!surface && std::isfinite(from)) surface = field->SurfaceAt(foot.x, foot.y);
+            if (surface) height = surface->height;
+        }
         // +z toward the road, +x along it on the right-hand side (turned half round on the left).
         const glm::vec3 x3(direction.x * float(side), 0.f, direction.y * float(side));
         const glm::vec3 z3(-right.x * float(side), 0.f, -right.y * float(side));
@@ -306,8 +331,34 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
     return out;
 }
 
+namespace
+{
+// The terrain field's revision under a road (its polyline, widened past the
+// widest roadbed and sidewalk a kit places on): cells streaming in elsewhere
+// leave its furniture's heights alone.
+uint64_t FieldRevisionUnder(const TerrainManager& manager, const std::vector<glm::vec2>& polyline)
+{
+    if (polyline.empty()) return manager.GetTerrainFieldRevision();
+    glm::vec2 low = polyline.front(), high = polyline.front();
+    for (const auto& point : polyline) low = glm::min(low, point), high = glm::max(high, point);
+    constexpr float Reach = 50.f;
+    return manager.GetTerrainFieldRevision(low - glm::vec2(Reach), high + glm::vec2(Reach));
+}
+
+std::atomic<uint64_t>& KitChanges()
+{
+    static std::atomic<uint64_t> changes{1};
+    return changes;
+}
+}
+
+uint64_t RoadKit::ChangeSerial() { return KitChanges().load(std::memory_order_relaxed); }
+
+void RoadKit::Enabled() { ++KitChanges(); }
+
 void RoadKit::Changed()
 {
+    ++KitChanges();
     ++m_revision;
     MarkConfigurationDirty();
     // The sections are the road's sidewalks: its trail publishes again.
@@ -335,7 +386,7 @@ uint64_t RoadKit::QuickSignature(IGraphicsProvider* provider) const
     if (manager)
     {
         MixValue(signature, manager->GetTrails()->Signature());
-        MixValue(signature, manager->GetTerrainFieldRevision());
+        MixValue(signature, FieldRevisionUnder(*manager, source->GetTrailPolyline()));
         MixValue(signature, manager->Owner ? manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
     }
     MixValue(signature, Owner ? Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
@@ -353,7 +404,7 @@ uint64_t RoadKit::ContentSignature(const Frame& frame) const
     MixValue(hash, Kit().get());
     MixValue(hash, frame.managerToLocal);
     if (!frame.polyline.empty()) Mix(hash, frame.polyline.data(), frame.polyline.size() * sizeof(glm::vec2));
-    MixValue(hash, frame.manager ? frame.manager->GetTerrainFieldRevision() : 0ull);
+    MixValue(hash, frame.manager ? FieldRevisionUnder(*frame.manager, frame.polyline) : 0ull);
     if (const auto* trail = frame.trail)
     {
         MixValue(hash, trail->core);
@@ -383,8 +434,9 @@ uint64_t RoadKit::ContentSignature(const Frame& frame) const
     return hash;
 }
 
-bool RoadKit::Pending(IGraphicsProvider* provider)
+bool RoadKit::Pending(IGraphicsProvider* provider, bool* waiting)
 {
+    if (waiting) *waiting = false;
     if (!Owner || !Owner->GetScene() || !provider) return false;
     const uint64_t quick = QuickSignature(provider);
     if (quick == m_checked && !m_draws.Missing(*Owner)) return false;
@@ -398,7 +450,9 @@ bool RoadKit::Pending(IGraphicsProvider* provider)
         m_seenNetwork = network;
         m_networkChangedAt = now;
     }
-    return now - m_networkChangedAt >= SettleSeconds;
+    const bool settled = now - m_networkChangedAt >= SettleSeconds;
+    if (waiting) *waiting = !settled;
+    return settled;
 }
 
 void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
@@ -443,7 +497,9 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
         }
         std::vector<InstancedPartDraws::Part> parts;
         for (const auto& [mesh, transforms] : byMesh)
-            parts.push_back({mesh, kit->material, -1, 1, glm::vec2(0.f), &transforms, viewDistance[mesh]});
+            // One block per kit per mesh: merged per 512 m cell (thousands
+            // of roads would otherwise be thousands of blocks every pass walks).
+            parts.push_back({mesh, kit->material, -1, 1, glm::vec2(0.f), &transforms, viewDistance[mesh], 512.f});
         m_draws.Build(*Owner, provider, parts, shared, "RoadKit");
     }
     catch (const std::exception& failure)
@@ -453,10 +509,11 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
     }
 }
 
-void RoadKit::OnDestroy() { m_draws.Clear(Owner); }
+void RoadKit::OnDestroy() { ++KitChanges(); m_draws.Clear(Owner); }
 
 void RoadKit::Disabled()
 {
+    ++KitChanges();
     m_draws.Clear(Owner);
     m_built = 0;
 }
@@ -526,6 +583,7 @@ void RoadKit::Deserialize(const JsonValue& value)
             Number(entry, "yaw", 0.f)});
     }
     ++m_revision;
+    ++KitChanges();
     if (Owner)
         if (auto* source = Source()) source->RepublishTrail();
 }
