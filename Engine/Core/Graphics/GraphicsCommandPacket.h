@@ -146,6 +146,21 @@ public:
             case Op::EndGpuTiming: target.EndGpuTiming(static_cast<GpuTimingStage>(command.n[0])); break;
             case Op::DebugMarker: target.SetDebugMarker(command.n[0]); break;
             case Op::Transition: target.TransitionResource(command.mutablePointer, static_cast<ResourceState>(command.n[0]), static_cast<ResourceState>(command.n[1])); break;
+            case Op::TextureReadback: target.RequestTextureReadback(static_cast<const IGraphicsTexture*>(command.pointer)); break;
+            case Op::TakeTextureReadback:
+            {
+                std::vector<uint8_t> bytes;
+                uint32_t width = 0, height = 0, rowPitch = 0;
+                if (target.TakeTextureReadback(bytes, width, height, rowPitch))
+                {
+                    auto& slot = TextureReadbackSlot::Get();
+                    std::lock_guard lock(slot.mutex);
+                    slot.bytes = std::move(bytes);
+                    slot.width = width; slot.height = height; slot.rowPitch = rowPitch;
+                    slot.ready = true;
+                }
+                break;
+            }
             }
         }
         m_replayOcclusionCulled.store(occlusionCulled,
@@ -288,6 +303,22 @@ public:
     void SetDebugMarker(uint64_t tag) override { Add(Op::DebugMarker).n[0] = tag; }
     void TransitionResource(void* resource, ResourceState before, ResourceState after) override
     { auto& c = Add(Op::Transition); c.mutablePointer = resource; c.n[0] = static_cast<uint64_t>(before); c.n[1] = static_cast<uint64_t>(after); }
+    // Debug readback (IGraphicsContext): replayed on the backend; the bytes come
+    // back through TextureReadbackSlot once a replay has taken them.
+    bool RequestTextureReadback(const IGraphicsTexture* texture) override
+    { if (!texture) return false; Add(Op::TextureReadback).pointer = texture; return true; }
+    bool TakeTextureReadback(std::vector<uint8_t>& bytes, uint32_t& width, uint32_t& height,
+        uint32_t& rowPitch) override
+    {
+        Add(Op::TakeTextureReadback);
+        auto& slot = TextureReadbackSlot::Get();
+        std::lock_guard lock(slot.mutex);
+        if (!slot.ready) return false;
+        slot.ready = false;
+        bytes = std::move(slot.bytes);
+        width = slot.width; height = slot.height; rowPitch = slot.rowPitch;
+        return true;
+    }
     void* GetNativeHandle() const override { return nullptr; }
 
 private:
@@ -302,7 +333,7 @@ private:
         BeginColorPass, EndColorPass, ClearColorPassRectangle,
         Draw, DrawIndexed, BeginOcclusionFrame, OcclusionDecision,
         BeginOcclusionQuery, EndOcclusionQuery,
-        BeginGpuTiming, EndGpuTiming, Transition, DebugMarker
+        BeginGpuTiming, EndGpuTiming, Transition, DebugMarker, TextureReadback, TakeTextureReadback
     };
     struct Command
     {

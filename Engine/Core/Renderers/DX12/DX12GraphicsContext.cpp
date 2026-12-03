@@ -1271,3 +1271,99 @@ void D3D12GraphicsContextFactory::FinalizeFrame()
 Engine::Graphics::FrameTimingTelemetry D3D12GraphicsContextFactory::GetFrameTimingTelemetry() const
 { return m_gpuTimings ? m_gpuTimings->telemetry : Engine::Graphics::FrameTimingTelemetry{}; }
 }
+
+namespace Engine::Renderers
+{
+namespace
+{
+// One debug texture readback at a time (ENGINE_SHADOW_DUMP), shared by the
+// contexts: the copy is recorded on one frame's command list and mapped once
+// enough frames have passed that its fence has surely completed.
+struct TextureReadback
+{
+    Microsoft::WRL::ComPtr<ID3D12Resource> buffer;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    uint32_t width = 0, height = 0;
+    uint32_t waits = 0;
+    bool pending = false;
+};
+TextureReadback& Readback()
+{
+    static TextureReadback readback;
+    return readback;
+}
+}
+
+bool D3D12GraphicsContext::RequestTextureReadback(const Engine::Graphics::IGraphicsTexture* texture)
+{
+    auto& readback = Readback();
+    if (readback.pending || !texture || !m_cmdList) return false;
+    auto* resource = static_cast<ID3D12Resource*>(texture->GetNativeHandle());
+    if (!resource) return false;
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_cmdList->GetDevice(IID_PPV_ARGS(&device)))) return false;
+    const auto desc = resource->GetDesc();
+    UINT64 bytes = 0;
+    device->GetCopyableFootprints(&desc, 0, 1, 0, &readback.footprint, nullptr, nullptr, &bytes);
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = bytes;
+    buffer.Height = 1;
+    buffer.DepthOrArraySize = 1;
+    buffer.MipLevels = 1;
+    buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    readback.buffer.Reset();
+    if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
+            D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback.buffer))))
+        return false;
+    // Depth targets rest as shader resources between their passes.
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = resource;
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    m_cmdList->ResourceBarrier(1, &barrier);
+    D3D12_TEXTURE_COPY_LOCATION source{};
+    source.pResource = resource;
+    source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    source.SubresourceIndex = 0;
+    D3D12_TEXTURE_COPY_LOCATION destination{};
+    destination.pResource = readback.buffer.Get();
+    destination.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    destination.PlacedFootprint = readback.footprint;
+    m_cmdList->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+    std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+    m_cmdList->ResourceBarrier(1, &barrier);
+    readback.width = static_cast<uint32_t>(desc.Width);
+    readback.height = desc.Height;
+    readback.waits = 0;
+    readback.pending = true;
+    return true;
+}
+
+bool D3D12GraphicsContext::TakeTextureReadback(std::vector<uint8_t>& bytes, uint32_t& width,
+    uint32_t& height, uint32_t& rowPitch)
+{
+    auto& readback = Readback();
+    // Frames in flight are fenced well within eight frames.
+    if (!readback.pending || ++readback.waits < 8) return false;
+    readback.pending = false;
+    const auto& footprint = readback.footprint.Footprint;
+    const size_t size = size_t(footprint.RowPitch) * footprint.Height;
+    void* mapped = nullptr;
+    const D3D12_RANGE range{0, size};
+    if (FAILED(readback.buffer->Map(0, &range, &mapped)) || !mapped) return false;
+    bytes.assign(static_cast<const uint8_t*>(mapped), static_cast<const uint8_t*>(mapped) + size);
+    const D3D12_RANGE none{0, 0};
+    readback.buffer->Unmap(0, &none);
+    readback.buffer.Reset();
+    width = readback.width;
+    height = readback.height;
+    rowPitch = footprint.RowPitch;
+    return true;
+}
+}
