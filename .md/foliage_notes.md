@@ -130,19 +130,23 @@ Progress 2026-11-19 (landscape ForestEdge, DX12 1080p, single runs; frame / upda
 
 ### Foliage Phase 5: Trees
 
-**Far tree impostors (optional, 2026-12-03).** `TerrainManager::farImpostors` (Terrain manager >
-Far object distance > "Far tree impostors") with `farImpostorDistance` (default 4000 m): past that
-distance a far block draws each tree as its hemi-octahedral impostor instead of its FarCards crown,
-dither-crossfading at the switch (the far block layer gets the chain {`Tree.prefab#lodN`,
-`Impostors/Tree.prefab`} per asset). Impostor prefabs sit in `Prefabs/Woodland/<Family>/Impostors/`
-(one part: `<Tree>_Impostor.mesh` + `.material` with `impostorBillboard`, `<Tree>_Octa_{Color,Normal}`
-atlases). Bake or rebake them in the editor: **Tools > Bake tree impostors...** (runs
-`tools/bake_octahedral_impostors.py` through the asset generator runner; ~40 s a tree at 8 x 8 views
-of 128 px; any prefab by path too). Rebake after a tree's LOD0 meshes, leaf textures or colour change,
-and for new species (without an impostor a far tree keeps its card crown). Never a level of the tree prefab: near and mid trees must not change picture as the
-camera moves round them. Shader flag: 1024 + 32 (1024 alone is `vertexAlphaMasksTextures`, opaque
-only). The landscape demo turns them on at 4 km with `farCanopyDistance` raised 2200 -> 8000 m so
-far trees reach that far. Not with "Far blocks draw meshes".
+**Far impostors (per object layer, 2026-12-03).** Object layer settings (Terrain manager > Object
+layer settings, under "Far objects"): "Far impostors" + "Impostor distance (m)" (default 4000;
+`TerrainObjectLayer::farImpostors` / `farImpostorDistance`, also on the Settings the manager keeps per
+layer name, which win over a cell layer's own). Past that distance a far block draws the layer's
+placements as their hemi-octahedral impostors instead of their last level, dither-crossfading at the
+switch (each far cell records asset -> distance, the far block layer gets the chain {`Tree.prefab#lodN`,
+`Impostors/Tree.prefab`}). Placements without an impostor prefab keep their last level. Changing the
+setting recomputes the far cells. Impostor prefabs sit in `<prefab folder>/Impostors/` (one part:
+`<Tree>_Impostor.mesh` + `.material` with `impostorBillboard`, `<Tree>_Octa_{Color,Normal}`
+atlases). Bake or rebake them in the editor: **Tools > Bake tree impostors...** lists the prefabs
+the open scene's impostor layers place (runs `tools/bake_octahedral_impostors.py` through the asset
+generator runner; ~40 s a tree at 8 x 8 views of 128 px; any prefab by path too). Rebake after a
+tree's LOD0 meshes, leaf textures or colour change, and for new species. Never a level of the tree
+prefab: near and mid trees must not change picture as the camera moves round them. Shader flag:
+1024 + 32 (1024 alone is `vertexAlphaMasksTextures`, opaque only). The landscape demo turns them on
+for "Landscape forest" and "Landscape forest edge" at 4 km, with `farCanopyDistance` raised
+2200 -> 8000 m so far trees reach that far. Not with "Far blocks draw meshes".
 
 ### Foliage Phase 6: Air and camera
 

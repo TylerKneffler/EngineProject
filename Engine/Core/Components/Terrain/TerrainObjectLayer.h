@@ -80,6 +80,10 @@ public:
         float shadowDistance = 8.f, farShadowDistance = 0.f, shadowFadeWidth = 1.f;
         int shadowLod = -1;
         bool farObjects = true;
+        // Far blocks draw the layer's placements as their impostors past
+        // farImpostorDistance (see TerrainObjectLayer::farImpostors).
+        bool farImpostors = false;
+        float farImpostorDistance = 4000.f;
         // Follow the ground (-1: leave the layer's own, 0 off, 1 on).
         int snapToGround = -1, conformToGround = -1;
         // Project detail-budget layer of the layer's object (empty: the one
@@ -105,6 +109,7 @@ public:
                 screenLod2Pixels == o.screenLod2Pixels && shadowDistance == o.shadowDistance &&
                 farShadowDistance == o.farShadowDistance && shadowFadeWidth == o.shadowFadeWidth &&
                 shadowLod == o.shadowLod && farObjects == o.farObjects &&
+                farImpostors == o.farImpostors && farImpostorDistance == o.farImpostorDistance &&
                 snapToGround == o.snapToGround && conformToGround == o.conformToGround &&
                 detailLayer == o.detailLayer && ComponentsKey() == o.ComponentsKey();
         }
@@ -138,6 +143,17 @@ public:
     // their last detail level) beyond the loaded cells. Off for small things
     // that only matter near (a forest edge's shrubs, under the far trees).
     bool farObjects = true;
+    // Far impostors: beyond farImpostorDistance (m from the camera) the far
+    // blocks draw this layer's placements as their hemi-octahedral impostors
+    // (<prefab folder>/Impostors/<Name>.prefab, baked with Tools > Bake tree
+    // impostors) instead of their last detail level, dither-crossfading at
+    // the switch. Placements whose prefab has no impostor keep their last
+    // level. Meant for very far out (3 km and beyond), where an impostor's
+    // change of view as the camera moves is under a pixel; the far blocks
+    // must reach that far (TerrainManager::farObjectRadius,
+    // farCanopyDistance). Saved only when on.
+    bool farImpostors = false;
+    float farImpostorDistance = 4000.f;
     // Editor: a one-axis scale drag on a placement's handle stretches it
     // along that axis (Placement::stretch; building boxes). Off, the drag
     // scales the placement evenly, as trees and rocks want. Saved only when on.
