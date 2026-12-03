@@ -38,6 +38,7 @@ public:
     struct Batch
     {
         uint64_t serial=0;
+        uint64_t keepFrames=8;   // unused this many frames: retired (Acquire's keepFrames)
         bool gpu=false,metadataChanged=false;
         bool cold=false,membershipChanged=false,modeChanged=false;
         uint32_t candidates=0;
@@ -72,8 +73,16 @@ public:
     // Defined in VisibilityMonitor.cpp: compares a landed monitor readback.
     static void CompleteMonitorReadback(Batch& batch,const uint8_t* mapped);
 private:
+public:
     // A batch unused this many frames gives its buffers to the spare list.
     static constexpr uint64_t SpareAfterFrames=8;
+    // Shadow batches: their cascades redraw only every 8-120 frames (stepped)
+    // or 240-600 (the far tile). Retired after 8 frames, every redraw rebuilt
+    // all of them cold under the recording lock, and the camera pass waited
+    // on it: ~83,000 cold batches in a 3.3 km Midtown flight, frames of
+    // 20-180 ms (2026-12-02). Kept past the far tile's longest refresh.
+    static constexpr uint64_t ShadowKeepFrames=720;
+private:
     static constexpr size_t MaxSpareBatches=256;
     struct Slot { uint64_t serial=UINT64_MAX; std::map<Key,Batch> batches;
         std::vector<Batch> spare;
@@ -86,7 +95,8 @@ public:
     // (GPU grass blade carriers write blades, not placements).
     Batch& Acquire(Graphics::IGraphicsProvider* provider,const Key& key,bool gpu,
         const std::vector<InstanceTileRecord>& tiles,const void* drawData,
-        const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0)
+        const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0,
+        uint64_t keepFrames=SpareAfterFrames)
     {
         auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetPreparedFrameSlot(); const auto serial=contexts->GetPreparedFrameSerial();
         if(m_slots.size()<=index) m_slots.resize(size_t(index)+1);
@@ -128,7 +138,7 @@ public:
             // This slot's fence has passed, so buffers of batches it no longer
             // uses are idle. Park them for reuse by new keys (bounded).
             for(auto it=slot.batches.begin();it!=slot.batches.end();)
-                if(serial>it->second.serial && serial-it->second.serial>SpareAfterFrames)
+                if(serial>it->second.serial && serial-it->second.serial>it->second.keepFrames)
                 {
                     if(it->second.output && slot.spare.size()<MaxSpareBatches)
                     {
@@ -166,7 +176,7 @@ public:
         if(!batch.cold && !batch.membershipChanged)
             for(size_t i=0;i<tiles.size();++i)
                 if(batch.previous[i].range!=tiles[i].range) { batch.membershipChanged=true; break; }
-        batch.serial=serial; batch.metadataUploadBytes=0; batch.idUploadBytes=0; batch.allocations=0;
+        batch.serial=serial; batch.keepFrames=keepFrames; batch.metadataUploadBytes=0; batch.idUploadBytes=0; batch.allocations=0;
         const auto bytes=tiles.size()*sizeof(InstanceTileRecord);
         batch.metadataChanged=batch.cold || batch.gpu!=gpu || batch.previous.size()!=tiles.size() ||
             std::memcmp(batch.previous.data(),tiles.data(),bytes)!=0;
