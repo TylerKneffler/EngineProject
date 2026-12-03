@@ -38,6 +38,9 @@ Material::Material()
     RegisterField("alphaCoverageTransmission", alphaCoverageTransmission, "Alpha");
     RegisterField("alphaEdgeFade", alphaEdgeFade, "Alpha");
     RegisterField("triplanarScale", triplanarScale, "PBR");
+    RegisterField("facadeBays", facadeBays, "PBR");
+    RegisterField("facadeStoreys", facadeStoreys, "PBR");
+    RegisterField("facadeTintVariation", facadeTintVariation, "PBR");
     RegisterField("vertexAlphaMasksTextures", vertexAlphaMasksTextures, "PBR");
     RegisterField("weathering", weathering, "PBR");
     RegisterField("foliageColorVariation", foliageColorVariation, "Alpha");
@@ -334,6 +337,10 @@ bool Material::LoadFromFile(const std::string& path)
             ? root["alphaCoverageTransmission"].AsFloat() : 0.f;
         alphaEdgeFade = root.Has("alphaEdgeFade") ? root["alphaEdgeFade"].AsFloat() : 0.f;
         triplanarScale = root.Has("triplanarScale") ? std::max(0.f, root["triplanarScale"].AsFloat()) : 0.f;
+        facadeBays = root.Has("facadeBays") ? std::max(0.f, root["facadeBays"].AsFloat()) : 0.f;
+        facadeStoreys = root.Has("facadeStoreys") ? std::max(0.f, root["facadeStoreys"].AsFloat()) : 0.f;
+        facadeTintVariation = root.Has("facadeTintVariation")
+            ? std::clamp(root["facadeTintVariation"].AsFloat(), 0.f, .5f) : 0.f;
         vertexAlphaMasksTextures = root.Has("vertexAlphaMasksTextures") && root["vertexAlphaMasksTextures"].AsBool();
         weathering = root.Has("weathering") ? std::clamp(root["weathering"].AsFloat(), 0.f, 1.f) : 0.f;
         foliageColorVariation = root.Has("foliageColorVariation")
@@ -466,6 +473,9 @@ bool Material::SaveToFile(const std::string& path) const
         root.Set("alphaCoverageTransmission", JsonValue(alphaCoverageTransmission));
     if (alphaEdgeFade != 0.f) root.Set("alphaEdgeFade", JsonValue(alphaEdgeFade));
     if (triplanarScale > 0.f) root.Set("triplanarScale", JsonValue(triplanarScale));
+    if (facadeBays > 0.f) root.Set("facadeBays", JsonValue(facadeBays));
+    if (facadeStoreys > 0.f) root.Set("facadeStoreys", JsonValue(facadeStoreys));
+    if (facadeTintVariation > 0.f) root.Set("facadeTintVariation", JsonValue(facadeTintVariation));
     if (vertexAlphaMasksTextures) root.Set("vertexAlphaMasksTextures", JsonValue(true));
     if (weathering > 0.f) root.Set("weathering", JsonValue(weathering));
     if (foliageColorVariation > 0.f)

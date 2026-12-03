@@ -4,6 +4,8 @@
 #include "Core/Components/Terrain/TerrainSurfaceSample.h"
 #include "Core/Scene/Object.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -143,7 +145,8 @@ std::shared_ptr<const TerrainField> TerrainManager::GetTerrainField()
     }
     source->editedCells = m_editedProcedural;
     m_fieldSource = source;
-    ++m_terrainFieldRevision;
+    m_terrainFieldBaseRevision = ++m_terrainFieldRevision;
+    m_terrainFieldCellRevisions.clear();
     m_terrainField = std::make_shared<TerrainField>(source->layout,
         [source](Cell cell, std::vector<float>& heights) { return source->Heights(cell, heights); },
         [source](Cell cell, std::vector<TerrainVolumeEdit>& edits) {
@@ -172,7 +175,7 @@ void TerrainManager::SeedAuthoredCells()
             m_fieldSource->overrides[cell] = std::make_shared<const std::vector<float>>(terrain->heights);
         }
         m_terrainField->Invalidate(cell);
-        ++m_terrainFieldRevision;
+        m_terrainFieldCellRevisions[cell] = ++m_terrainFieldRevision;
     }
 }
 
@@ -186,7 +189,32 @@ void TerrainManager::InvalidateTerrainField(Cell cell, const std::vector<float>*
         m_fieldSource->editedCells.insert(cell);
     }
     m_terrainField->Invalidate(cell);
-    ++m_terrainFieldRevision;
+    m_terrainFieldCellRevisions[cell] = ++m_terrainFieldRevision;
+}
+
+uint64_t TerrainManager::GetTerrainFieldRevision(const glm::vec2& minimum, const glm::vec2& maximum) const
+{
+    const float spanX = cellsX * cellWidth, spanZ = cellsY * cellDepth;
+    if (!(spanX > 0.f) || !(spanZ > 0.f) || !(maximum.x >= minimum.x) || !(maximum.y >= minimum.y))
+        return m_terrainFieldRevision;
+    const int x0 = static_cast<int>(std::floor(minimum.x / spanX)) - 1;
+    const int x1 = static_cast<int>(std::floor(maximum.x / spanX)) + 1;
+    const int z0 = static_cast<int>(std::floor(minimum.y / spanZ)) - 1;
+    const int z1 = static_cast<int>(std::floor(maximum.y / spanZ)) + 1;
+    uint64_t revision = m_terrainFieldBaseRevision;
+    const size_t area = static_cast<size_t>(x1 - x0 + 1) * static_cast<size_t>(z1 - z0 + 1);
+    if (area > m_terrainFieldCellRevisions.size())
+    {
+        for (const auto& [cell, value] : m_terrainFieldCellRevisions)
+            if (cell.first >= x0 && cell.first <= x1 && cell.second >= z0 && cell.second <= z1)
+                revision = std::max(revision, value);
+    }
+    else
+        for (int z = z0; z <= z1; ++z)
+            for (int x = x0; x <= x1; ++x)
+                if (const auto found = m_terrainFieldCellRevisions.find({x, z}); found != m_terrainFieldCellRevisions.end())
+                    revision = std::max(revision, found->second);
+    return revision;
 }
 
 std::shared_ptr<const TerrainField> TerrainManager::EditedFieldFor(const Terrain& terrain,

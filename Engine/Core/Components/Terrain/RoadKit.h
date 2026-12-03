@@ -144,7 +144,14 @@ public:
     // transform changed). A network change waits until no trail has changed
     // for SettleSeconds (roads publish one by one while a scene loads or a
     // point is dragged), so thousands of kits do not lay out on every publish.
-    bool Pending(IGraphicsProvider* provider);
+    // waiting: set when the draws are out of date but the network has not
+    // settled yet (false is returned: try again on a later frame).
+    bool Pending(IGraphicsProvider* provider, bool* waiting = nullptr);
+    // Counts every change to any kit (created, loaded, edited, enabled,
+    // disabled, destroyed): with the scene's own inputs it tells the frame
+    // whether any kit's quick check could have changed (PrepareRenderFrame).
+    static uint64_t ChangeSerial();
+    void Enabled() override;
     // Rebuilds when its own road, junctions or settings changed (a content
     // signature: other roads' changes leave it alone). The caller spreads
     // these over frames (a time budget).

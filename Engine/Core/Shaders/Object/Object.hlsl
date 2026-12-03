@@ -507,6 +507,50 @@ float ReviewLodDistance(float position, float first, float second)
 
 float3 TerrainSkyAmbient(ObjectData objectData, float3 normal);   // below (environment SH)
 
+// Box facades (Material::facadeBays; texture flag 8388608, the grid in the
+// PMX sphere tint lane: metres per repeat, bays and storeys per repeat, tint
+// variation). The mesh is a unit box (pivot at its base centre) scaled per
+// placement: the facade is laid out in the placement's own frame, a whole
+// number of bays across each wall from its left corner and storeys up from
+// its base, so window columns end at the box's edges and floors at the
+// ground whatever the box's size or heading. Each building shifts the
+// pattern by whole bays and storeys and takes its own brightness, so
+// neighbours made from one texture differ.
+void BoxFacadeMapping(float4 grid, float3 position, float3 normal, InstanceTransform instance,
+    out float2 facadeUv, out float3 right, out float3 tint)
+{
+    const float3 scale = float3(length(float3(instance.row0.x, instance.row1.x, instance.row2.x)),
+        length(float3(instance.row0.y, instance.row1.y, instance.row2.y)),
+        length(float3(instance.row0.z, instance.row1.z, instance.row2.z)));
+    const float repeatMetres = max(grid.x, 0.01);
+    const float bays = max(grid.y, 1.0), storeys = max(grid.z > 0.0 ? grid.z : grid.y, 1.0);
+    // Per building, not per box: a building's boxes (its footprint split
+    // into rectangles, build_city_blockout.py) share their base and their
+    // height, which carries a per-building roof jitter, so three hashes of
+    // those give every part of one building the same variation.
+    const float2 building = float2(instance.row1.w, scale.y);
+    const float3 hash = frac(sin(float3(dot(building, float2(12.9898, 78.233)),
+        dot(building, float2(39.3468, 11.1351)), dot(building, float2(73.156, 52.235)))) * 43758.5453);
+    tint = 1.0 + (hash.z * 2.0 - 1.0) * grid.w;
+    if (abs(normal.y) > 0.5)
+    {
+        // Roof and floor: plain metres (the walls' vertex alpha masks the
+        // facade off them).
+        right = float3(1.0, 0.0, 0.0);
+        facadeUv = float2((position.x + 0.5) * scale.x, (position.z + 0.5) * scale.z) / repeatMetres;
+        return;
+    }
+    // Looking at the wall: right along it, up the box.
+    right = normalize(cross(float3(0.0, 1.0, 0.0), normal));
+    const float across = saturate(dot(position, right) + 0.5);
+    const float width = abs(right.x) * scale.x + abs(right.z) * scale.z;
+    const float wallBays = max(1.0, round(width / (repeatMetres / bays)));
+    const float u = (across * wallBays + floor(hash.x * bays)) / bays;
+    const float v = (position.y * scale.y / (repeatMetres / storeys) + floor(hash.y * storeys)) / storeys;
+    // Images run down from v = 0: up the wall is decreasing v.
+    facadeUv = float2(u, -v);
+}
+
 void VSMain(
     float3 pos : POSITION,
     float3 normal : NORMAL,
@@ -555,6 +599,9 @@ void VSMain(
     float3 grassRoot = float3(0, 0, 0);
     float3 grassUp = float3(0, 1, 0);
     float3 grassScaleRow = float3(1, 0, 0);
+    bool facadeMapped = false;
+    float2 facadeUv = 0.0;
+    float3 facadeTint = 1.0;
     [branch] if ((draw.drawFlags & 0x20000000u) != 0u)
     {
         InstanceTransform instance = meshInstances[(draw.drawFlags & 0x01000000u) != 0u ? instanceId * 2 + 1 :
@@ -568,6 +615,11 @@ void VSMain(
         grassRoot = float3(instance.row0.w, instance.row1.w, instance.row2.w);
         grassUp = float3(instance.row0.y, instance.row1.y, instance.row2.y);
         grassScaleRow = instance.row0.xyz;
+        [branch] if (((uint)objectData.materialParams.w & 8388608u) != 0u)
+        {
+            facadeMapped = true;
+            BoxFacadeMapping(objectData.pmxSphereTint, pos, normal, instance, facadeUv, localTangent, facadeTint);
+        }
         localPosition = float4(dot(instance.row0, localPosition),
             dot(instance.row1, localPosition), dot(instance.row2, localPosition), 1.0);
         localNormal = float3(dot(instance.row0.xyz, localNormal),
@@ -856,6 +908,12 @@ void VSMain(
     oUvChannels3 = fullUv3;
     oUvChannels4 = fullUv4;
     oColor = color;
+    if (facadeMapped)
+    {
+        oUv = facadeUv;
+        oUvChannels0.xy = facadeUv;
+        oColor.rgb *= facadeTint;
+    }
     // Shrubs and bushes: their range-edge opacity (see placementDissolve).
     // Ground-cover materials never sample UV set 4.
     if (placementDissolve)
@@ -906,7 +964,8 @@ void VSMain(
                     (weight - 0.6667) * 3.0));
         oColor = float4(heat, 1.0);
     }
-    oTangent = float4(normalize(worldTangent), tangent.w);
+    // Box facades: the bitangent runs down the image (increasing v), down the wall.
+    oTangent = float4(normalize(worldTangent), facadeMapped ? -1.0 : tangent.w);
 }
 
 // Compact indexed terrain input. Terrain has no skin, morph target, secondary

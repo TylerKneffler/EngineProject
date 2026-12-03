@@ -214,6 +214,11 @@ public:
     std::shared_ptr<const TerrainField> GetTerrainField();
     // Changes whenever the field (or any of its cells) changes.
     uint64_t GetTerrainFieldRevision() const { return m_terrainFieldRevision; }
+    // The same over a manager-space XZ box: changes only when the whole field
+    // is replaced or a cell under the box, or beside it (volume edits reach
+    // one cell across), is seeded or edited. Per-road builders (RoadKit) then
+    // ignore the authored cells that keep streaming in elsewhere.
+    uint64_t GetTerrainFieldRevision(const glm::vec2& minimum, const glm::vec2& maximum) const;
     // Changes whenever a cell loads or unloads (per-cell builders such as
     // RoadCurbs re-check their cells only then).
     uint64_t GetLoadedCellsRevision() const { return m_loadedRevision; }
@@ -1381,6 +1386,9 @@ private:
     std::shared_ptr<TerrainField> m_terrainField;
     uint64_t m_terrainFieldKey = 0;
     uint64_t m_terrainFieldRevision = 1;
+    // Since the field was last replaced: the revision each changed cell got.
+    uint64_t m_terrainFieldBaseRevision = 1;
+    std::map<Cell, uint64_t> m_terrainFieldCellRevisions;
     void InvalidateTerrainField(Cell cell, const std::vector<float>* heights = nullptr);
     void SeedAuthoredCells();
     // ENGINE_TERRAIN_FIELD_CHECK=1: once the loaded area is full, compare the
