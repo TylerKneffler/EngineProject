@@ -175,6 +175,8 @@ bool AssetGeneratorRunner::Start(const Generator& generator, std::string* error)
     for (const wchar_t* interpreter : { L"python", L"py -3" })
     {
         std::wstring command = std::wstring(interpreter) + L" -u \"" + generator.script.wstring() + L"\"";
+        for (const auto& argument : generator.arguments)
+            command += L" \"" + fs::path(argument).wstring() + L"\"";
         std::vector<wchar_t> buffer(command.begin(), command.end());
         buffer.push_back(L'\0');
         started = CreateProcessW(nullptr, buffer.data(), nullptr, nullptr, TRUE,
