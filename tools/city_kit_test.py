@@ -220,6 +220,39 @@ def building_prefab_text(name, kit, mods, plain_glass):
     return "<?xml version='1.0' encoding='utf-8'?>\n" + ET.tostring(root, encoding="unicode") + "\n"
 
 
+# Shadow proxies: a solid box inside each kit building, drawn into the shadow
+# maps only (Material::shadowCasterOnly). The kit buildings are hollow shells of
+# separate pieces: the sun crossed them through hairline seams (and windows) on
+# both sides and lit dashed rows and dots inside their shadows (city,
+# 2026-12-02). Inset behind the facade plane past any reveal or recess.
+PROXY = ASSETS / "Buildings/ShadowProxy"
+PROXY_INSET = 0.5          # m behind the facade plane, every side
+PROXY_TOP_GAP = 0.2        # m under the top floor line (the roof slab's underside)
+
+
+def write_shadow_proxy():
+    """The unit box (pivot at its base centre, closed) as a shadow-only prefab."""
+    mb = wa.MeshBuilder()
+    building_kit.box(mb, -0.5, 0.5, 0.0, 1.0, -0.5, 0.5, (1.0, 1.0, 1.0))
+    mesh = PROXY / "unit_box.mesh"
+    mesh.parent.mkdir(parents=True, exist_ok=True)
+    mb.write_native(mesh)
+    material = wa.write_material(PROXY / "shadow_proxy.material", useVertexColors=False,
+                                 shadowCasterOnly=True, doubleSided=True)
+    return wa.asset_path(wa.write_prefab(PROXY / "ShadowProxy.prefab", "Shadow proxy",
+                                         [{"mesh": wa.asset_path(mesh), "material": wa.engine_path(material)}]))
+
+
+def proxy_box(kit, width, depth, floors):
+    """The proxy's centre-base point (building frame) and its size, or None for a
+    lot too thin to hold one."""
+    w, d = width - 2 * PROXY_INSET, depth - 2 * PROXY_INSET
+    top = kit["ground"] + (floors - 1) * kit["floor"] - PROXY_TOP_GAP
+    if w < 0.5 or d < 0.5 or top < 1.0:
+        return None
+    return (width / 2, 0.0, -depth / 2), (w, top, d)
+
+
 def module_prefab_name(mesh):
     path = Path(mesh)
     return f"{path.parent.parent.name}_{path.stem}" if path.parent.name == "Modules" else path.stem
@@ -358,7 +391,8 @@ def main():
     all_lods = {mesh: chain for kit in kits.values() for mesh, chain in kit.get("lods", {}).items()}
 
     stats, kit_counts = {}, {}
-    module_kits, placements, buildings, removed, whole = {}, [], [], set(), []   # removed: box centres (cm) of replaced buildings
+    module_kits, placements, buildings, removed, whole = {}, [], [], set(), []
+    proxies = []   # (position, yaw, size) per kit building (write_shadow_proxy)   # removed: box centres (cm) of replaced buildings
 
     def count(key):
         stats[key] = stats.get(key, 0) + 1
@@ -470,6 +504,12 @@ def main():
             if glass:
                 module_kits.setdefault(glass, kit["glassMaterial"])
                 placements.append((glass, *where))
+        box = proxy_box(kit, width, depth, floors)
+        if box:
+            (px, py, pz), size = box
+            x = origin[0] + px * c + pz * s_
+            z = origin[1] - px * s_ + pz * c
+            proxies.append(((float(x), y0 + py, float(z)), math.degrees(yaw_b), tuple(float(v) for v in size)))
         buildings.append({"bin": record["bin"], "kit": folder, "origin": [float(origin[0]), y0, float(origin[1])],
                           "yaw": math.degrees(yaw_b), "width": width, "depth": depth, "floors": floors})
         drop_boxes(record)
@@ -477,6 +517,7 @@ def main():
     stats["kit buildings"] = len(buildings)
     stats["module placements"] = len(placements)
     stats["module prefabs"] = len(module_kits)
+    stats["shadow proxies"] = len(proxies)
     print(json.dumps({"stats": stats, "kits": kit_counts}, indent=2))
     if args.dry_run:
         return
@@ -501,6 +542,8 @@ def main():
         path.write_text(module_prefab_text(mesh, material, all_lods.get(mesh)), encoding="utf-8", newline="\n")
         prefab_of[mesh] = wa.asset_path(path)
     placements = [(prefab_of[mesh], *rest) for mesh, *rest in placements]
+    proxy_prefab = write_shadow_proxy()
+    placements += [(proxy_prefab, *proxy) for proxy in proxies]
     if args.whole_prefabs:
         folder = TEMPLATES / "Buildings"
         folder.mkdir(exist_ok=True)

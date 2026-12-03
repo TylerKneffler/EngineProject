@@ -867,6 +867,7 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 changed |= ui.Checkbox("Unlit", &material.unlit);
                 changed |= ui.Checkbox("Double Sided", &material.doubleSided);
                 changed |= ui.Checkbox("Cast Shadows", &material.castsShadows);
+                changed |= ui.Checkbox("Shadow Caster Only", &material.shadowCasterOnly);
                 static const char* alphaModes[] = { "Opaque", "Mask", "Blend" };
                 int alphaMode = material.GetAlphaMode() ==
                     Engine::Components::MaterialAlphaMode::Mask ? 1 :

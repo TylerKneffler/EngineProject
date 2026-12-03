@@ -1978,7 +1978,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             mesh->fixedShadowLodBand>=0;
         if (mesh)
         {
-            if (!shadowOnly && mesh->shadowProxyOnly) continue;
+            if (!shadowOnly && (mesh->shadowProxyOnly ||
+                (renderItem->material && renderItem->material->shadowCasterOnly))) continue;
             if (shadowOnly && mesh->dedicatedShadowProxy &&
                 !mesh->shadowProxyOnly) continue;
             if(fixedShadowBand && mesh->instanceLodBand>=0 &&
