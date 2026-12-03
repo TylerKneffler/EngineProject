@@ -460,41 +460,69 @@ def kit_row_items(force=False):
     return group
 
 
+# The City excerpt's assembled buildings, streamed with the terrain's cells as the city's are
+# (TerrainManager.buildingArchive), and the boxes they replace, drawn only beyond the loaded
+# cells and kept for their colliders (TerrainManager.objectArchive, layer "Assembled buildings").
+EXCERPT_BUILDINGS = "Assets/TerrainData/RoadTest/city_excerpt.buildings"
+EXCERPT_OBJECTS = "Assets/TerrainData/RoadTest/city_excerpt.objects"
+STAND_IN_LAYER = "Assembled buildings"
+
+
+def stand_in_template(buildings_template):
+    """The city's Buildings layer as the stand-in boxes' layer: drawn by the far blocks only."""
+    template = dict(buildings_template)
+    template["layerName"] = STAND_IN_LAYER
+    template["drawNear"] = False
+    return template
+
+
 def city_building_items():
     """The City excerpt's buildings (city_assembly.py): the records' buildings in
-    CITY_BOX as BuildingAssembly objects on their real footprints, facing their
-    streets; the ones that stay boxes as the city's blockout boxes; the special
-    towers as their own meshes. Moved as the excerpt's roads are, standing on
-    this scene's ground."""
+    CITY_BOX on their real footprints, facing their streets, assembled by the engine
+    from the excerpt's building archive as the terrain's cells load; the ones that
+    stay boxes as the city's blockout boxes; the special towers as their own meshes.
+    Moved as the excerpt's roads are, standing on this scene's ground."""
     import shapely
+    import building_archive
     import city_assembly
+    import terrain_object_archive as toa
     group = ET.Element("item", name="City excerpt buildings", enabled="true")
     group.append(transform((0, 0, 0)))
     ET.SubElement(group, "components")
     children = ET.SubElement(group, "children")
     if not CITY_SCENE.exists():
         return group
-    built, boxes, specials = city_assembly.buildings(shapely.box(*CITY_BOX))
+    built, boxes, specials, stand_ins = city_assembly.buildings(shapely.box(*CITY_BOX))
 
     def moved(x, z):
         return x - CITY_BOX[0] + CITY_AT[0], z - CITY_BOX[1] + CITY_AT[1]
 
     def base(x, z):
         return float(ground(x, z)) - 0.3   # the boxes' sink: no gap where the ground slopes
+    cells = {}
     for b in built:
         x, z = moved(*b["origin"])
-        item = ET.SubElement(children, "item", name=f"Building {b['bin']}", enabled="true")
-        item.append(transform((x, base(x, z), z), (0, b["yaw"], 0)))
-        comps = ET.SubElement(item, "components")
-        component = ET.SubElement(comps, f"{{{NS}}}BuildingAssembly", {
-            "BuildingAssembly.kit": b["kit"], "BuildingAssembly.floors": str(b["floors"]),
-            "BuildingAssembly.seed": str(b["seed"]), "BuildingAssembly.groundRole": b["groundRole"]})
-        # The floor kits of its use (where not the facade kit's own).
-        for key in ("groundFloorKit", "floorKit"):
-            if b[key]:
-                component.set(f"BuildingAssembly.{key}", b[key])
-        write_tiers(component, b["tiers"])
-        ET.SubElement(item, "children")
+        cell, _ = building_archive.cell_of(*building_archive.footprint_centre(b, x, z), SPAN, SPAN, EXTENT)
+        lx, lz = x - cell[0] * SPAN, z - cell[1] * SPAN
+        cells.setdefault(cell, []).append({
+            "name": f"Building {b['bin']}", "position": [round(lx, 3), round(base(x, z), 3), round(lz, 3)],
+            "yaw": b["yaw"], "building": building_archive.assembly_fields(b)})
+    size = building_archive.write(ASSETS / EXCERPT_BUILDINGS.removeprefix("Assets/"), EXTENT, CELLS, CELLS,
+                                  SPACING, SPACING, cells)
+    filed = sum(len(records) for records in cells.values())
+    assert filed == len(built), (filed, len(built))
+    print(f"{EXCERPT_BUILDINGS}: {filed} buildings in {len(cells)} cells, {size} bytes")
+    stand_in_cells = {}
+    for prefab, (x, _, z), yaw, scale in stand_ins:
+        x, z = moved(x, z)
+        cell, (lx, lz) = building_archive.cell_of(x, z, SPAN, SPAN, EXTENT)
+        stand_in_cells.setdefault(cell, []).append((prefab, (lx, base(x, z), lz), yaw, 1.0, tuple(scale)))
+    _, templates, _ = toa.read(city_assembly.legacy.ARCHIVE)
+    template = stand_in_template(dict(templates)["Buildings"])
+    size = toa.write(ASSETS / EXCERPT_OBJECTS.removeprefix("Assets/"), EXTENT, CELLS, CELLS, SPACING, SPACING,
+                     [(STAND_IN_LAYER, template)],
+                     {cell: [(STAND_IN_LAYER, placements, True)] for cell, placements in stand_in_cells.items()})
+    print(f"{EXCERPT_OBJECTS}: {len(stand_ins)} stand-in boxes, {size} bytes")
     for prefab, (x, _, z), yaw, scale in boxes:
         x, z = moved(x, z)
         item = ET.SubElement(children, "item", prefab=prefab, enabled="true")
@@ -512,7 +540,8 @@ def city_building_items():
         x, z = moved(x, z)
         position.text = vec((x, base(x, z), z))
         children.append(tower)
-    print(f"City excerpt buildings: {len(built)} assembled, {len(boxes)} boxes, {len(specials)} special towers")
+    print(f"City excerpt buildings: {len(built)} assembled (streamed), {len(boxes)} boxes, "
+          f"{len(specials)} special towers")
     return group
 
 
@@ -585,6 +614,11 @@ def main():
             manager.set("TerrainManager.heightArchive", "Assets/TerrainData/RoadTest/world.heights")
             manager.set("TerrainManager.paintArchive", "Assets/TerrainData/RoadTest/world.paint")
             manager.set("TerrainManager.cellDataDirectory", "Engine/Core/Assets/TerrainData/RoadTest")
+            manager.set("TerrainManager.objectArchive", EXCERPT_OBJECTS if CITY_SCENE.exists() else "")
+            manager.set("TerrainManager.buildingArchive", EXCERPT_BUILDINGS if CITY_SCENE.exists() else "")
+            # Far blocks beyond the loaded cells, as in the city: the stand-in boxes of the
+            # excerpt's buildings in cells not loaded.
+            manager.set("TerrainManager.farObjectRadius", str(EXTENT if CITY_SCENE.exists() else 0))
             manager.set("TerrainManager.cacheDirectory", ".local/cache/road_test")
             manager.set("TerrainManager.defaultPaintLayer", str(GRASS))
             manager.set("TerrainManager.farRadius", "4")

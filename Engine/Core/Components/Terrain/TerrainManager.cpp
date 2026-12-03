@@ -685,6 +685,7 @@ int TerrainManager::CommitPrepared(int centerX, int centerY, int radius,
         const auto layersInstalled = std::chrono::steady_clock::now();
         RestoreObjectLayers(cell, *object);
         SetObjectBaseline(cell, *object);
+        RestoreCellBuildings(cell, *object);
         const auto sceneInstalled = std::chrono::steady_clock::now();
         m_lastStreamingTiming.commitTerrainMs += std::chrono::duration<double, std::milli>(
             terrainInstalled - commitStart).count();
@@ -984,6 +985,7 @@ void TerrainManager::LoadCell(Cell cell, int lodStride)
     ++m_loadedRevision;
     RestoreObjectLayers(cell, *object);
     SetObjectBaseline(cell, *object);
+    RestoreCellBuildings(cell, *object);
     Stitch(cell);
     ConfigureCellPhysics(*object);
 }
@@ -1054,6 +1056,8 @@ void TerrainManager::UnloadCell(Cell cell)
         }
     }
     else if (object) CaptureObjectLayers(cell, *object);
+    if (object) SaveCellBuildings(cell, *object);
+    m_buildingBaseline.erase(cell);
     m_loaded.erase(found);
     ++m_loadedRevision;
     if (object && object->GetScene()) object->GetScene()->RemoveObject(object);

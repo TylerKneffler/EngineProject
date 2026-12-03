@@ -5246,6 +5246,30 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   closed, a 4 degree view does not reach the far one, turning round opens what comes into view, colliders
   only near). City scratch capture of building 1022610: colliders (515k triangles) at 40 m only, furnished
   at 250 m, fake-interior shell at 700 m; road test views unchanged inside.
+- [x] Assembled buildings stream with the terrain's cells (2026-12-03; old stage 5): `BuildingArchive`
+  (`Engine/Core/Components/Buildings`, `.buildings`: per cell, zlib JSON records of name, cell-local
+  position, yaw and the BuildingAssembly fields; `tools/building_archive.py` the same in Python) and
+  `TerrainManager::buildingArchive`: a cell's BuildingAssembly objects are made under it when it loads
+  and go with it when it unloads; in the editor a cell whose buildings changed writes
+  `<cellDataDirectory>/<x>_<z>.buildings`, which wins over the archive (play writes nothing).
+  `TerrainObjectLayer::drawNear` (inspector "Draw in loaded cells"): off, the loaded cells keep the layer's
+  colliders but do not draw it, the far blocks still do; the boxes of assembled buildings go to such a
+  layer, "Assembled buildings", so they stand in beyond the loaded cells and give the shell buildings
+  their colliders. City: `tools/city_building_archive.py` (city_assembly over 512 m tiles, 2 min;
+  city_assembly now reads its inputs once per process, `keep` leaves buildings as boxes) wrote
+  `City/Manhattan/Terrain/world.buildings` (37,641 buildings in 2,597 cells, median 11 a cell, at most
+  65; 3.9 MB, LFS), moved 63,619 boxes to "Assembled buildings" in world.objects (8,378 stay boxes) and
+  set the scene's archive; the skyline layer's towers (over 60 m) stay boxes. Road test: the City excerpt's 57
+  buildings come from `TerrainData/RoadTest/city_excerpt.buildings` and its 73 replaced boxes from
+  `city_excerpt.objects` (far blocks on, `farObjectRadius` 4); captures match the scene-object version
+  except buildings in cells not loaded, which show as their boxes. Buildings are filed by footprint centre
+  (three of the excerpt's had their first corner just off the road test terrain and were dropped at
+  first; the writers now refuse records outside the archive). Densest city window (7 x 7 cells around
+  cell (2, -48)): 1,825 buildings, 192k module placements, 50 ms CPU to assemble in all; drawn in a
+  scratch copy of the road test, frame median 53 ms on the dev PC (road test alone 31-36 ms), Times
+  Square's window 506 buildings, 45-50 ms. Tests (BuildingAssemblyTests `TestBuildingStreaming`,
+  `TestExcerptArchive`, `TestCityArchive`): archive round trip, cells load and drop their buildings,
+  editor edits written and read back, play writes none, drawNear saved, Python-written archives read.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 - [x] **Phases 1-2 (2026-12-01):** data model and road paint.
