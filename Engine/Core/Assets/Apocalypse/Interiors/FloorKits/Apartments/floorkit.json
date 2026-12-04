@@ -1,0 +1,1187 @@
+{
+  "name": "Apartments (furnished)",
+  "use": "residential",
+  "layout": "corridor",
+  "corridor": 1.5,
+  "roomWidth": 3.8,
+  "roomDepth": 6.5,
+  "minDepth": 2.4,
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "rooms": [
+    {
+      "name": "Bedroom",
+      "weight": 3,
+      "minWidth": 2.9,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "Bed_Double_Wood",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Nightstand_Classic",
+          "at": "back",
+          "along": 0.04
+        },
+        {
+          "prop": "Wardrobe_Wood",
+          "at": "left",
+          "along": 0.35
+        },
+        {
+          "prop": "Dresser_Oak",
+          "at": "front",
+          "along": 0.8
+        },
+        {
+          "prop": "FloorLamp_Pleated",
+          "at": "back",
+          "along": 0.98
+        }
+      ]
+    },
+    {
+      "name": "Small bedroom",
+      "weight": 2,
+      "minWidth": 2.2,
+      "minDepth": 2.8,
+      "props": [
+        {
+          "prop": "Bed_Single_Pine",
+          "at": "back",
+          "along": 0.15
+        },
+        {
+          "prop": "Nightstand_Painted",
+          "at": "back",
+          "along": 0.75
+        },
+        {
+          "prop": "Wardrobe_White",
+          "at": "left",
+          "along": 0.2
+        },
+        {
+          "prop": "Chest_Drawers_Vintage",
+          "at": "right",
+          "along": 0.3
+        }
+      ]
+    },
+    {
+      "name": "Bedroom, stripped",
+      "weight": 1,
+      "minWidth": 2.2,
+      "minDepth": 2.6,
+      "props": [
+        {
+          "prop": "Bed_Metal_Stained",
+          "at": "back",
+          "along": 0.3
+        },
+        {
+          "prop": "Dresser_Worn",
+          "at": "left",
+          "along": 0.4
+        },
+        {
+          "prop": "PaperCardboard_Pile",
+          "at": "front",
+          "along": 0.8
+        },
+        {
+          "prop": "Mattress_Bare",
+          "at": "right",
+          "along": 0.6
+        }
+      ]
+    },
+    {
+      "name": "Living room",
+      "weight": 3,
+      "minWidth": 3.0,
+      "minDepth": 3.2,
+      "props": [
+        {
+          "prop": "Sofa_Grey",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "CoffeeTable_Wood",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "TVSet_Retro",
+          "at": "front",
+          "along": 0.7
+        },
+        {
+          "prop": "Armchair_Classic",
+          "at": "right",
+          "along": 0.5
+        },
+        {
+          "prop": "Bookcase_Books",
+          "at": "left",
+          "along": 0.7
+        },
+        {
+          "prop": "FloorLamp_Iron",
+          "at": "back",
+          "along": 0.98
+        }
+      ]
+    },
+    {
+      "name": "Living room, leather",
+      "weight": 2,
+      "minWidth": 2.8,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "Sofa_Leather_Worn",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "CoffeeTable_Round",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "Console_Classic",
+          "at": "front",
+          "along": 0.7
+        },
+        {
+          "prop": "Armchair_Leather",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "Bookshelf_Worn",
+          "at": "right",
+          "along": 0.6
+        }
+      ]
+    },
+    {
+      "name": "Kitchen",
+      "weight": 2,
+      "minWidth": 2.6,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "Kitchen_Wall_Sink",
+          "at": "back",
+          "along": 0.0
+        },
+        {
+          "prop": "Fridge_Grey",
+          "at": "back",
+          "along": 1.0
+        },
+        {
+          "prop": "Stove_Gas_Rusty",
+          "at": "left",
+          "along": 0.7
+        },
+        {
+          "prop": "DiningSet_Cloth",
+          "at": "centre",
+          "along": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Kitchenette",
+      "weight": 2,
+      "minWidth": 2.2,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "Kitchen_Unit_Oven",
+          "at": "back",
+          "along": 0.0
+        },
+        {
+          "prop": "Fridge_Old_White",
+          "at": "back",
+          "along": 1.0
+        },
+        {
+          "prop": "DiningSet_Small",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "Bin_Pedal",
+          "at": "left",
+          "along": 0.9
+        }
+      ]
+    },
+    {
+      "name": "Bathroom",
+      "weight": 2,
+      "minWidth": 1.8,
+      "minDepth": 2.0,
+      "props": [
+        {
+          "prop": "Bathtub_Builtin",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Toilet_Clean",
+          "at": "left",
+          "along": 0.35
+        },
+        {
+          "prop": "Sink_Vanity_White",
+          "at": "right",
+          "along": 0.35
+        },
+        {
+          "prop": "Washer_Front",
+          "at": "front",
+          "along": 0.9
+        }
+      ]
+    },
+    {
+      "name": "Bathroom, worn",
+      "weight": 1,
+      "minWidth": 1.6,
+      "minDepth": 2.0,
+      "props": [
+        {
+          "prop": "ShowerCabin",
+          "at": "back",
+          "along": 0.0
+        },
+        {
+          "prop": "Toilet_Dirty",
+          "at": "left",
+          "along": 0.3
+        },
+        {
+          "prop": "Sink_Vanity_Wood",
+          "at": "right",
+          "along": 0.3
+        }
+      ]
+    }
+  ],
+  "props": {
+    "Armchair_Classic": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Armchair_Classic_Body_LOD0.mesh",
+      "size": [
+        0.89,
+        0.79
+      ],
+      "height": 1.06,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Armchair_Classic.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Armchair_Classic.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Armchair_Classic_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Armchair_Classic_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Armchair_Leather": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Armchair_Leather_Body_LOD0.mesh",
+      "size": [
+        0.99,
+        0.79
+      ],
+      "height": 0.81,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Armchair_Leather.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Armchair_Leather.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Armchair_Leather_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Armchair_Leather_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Bathtub_Builtin": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bathtub_Builtin_Body_LOD0.mesh",
+      "size": [
+        1.64,
+        0.82
+      ],
+      "height": 0.6,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bathtub_Builtin.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bathtub_Builtin.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bathtub_Builtin_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bathtub_Builtin_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "Bed_Double_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD0.mesh",
+      "size": [
+        1.69,
+        1.81
+      ],
+      "height": 0.82,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bed_Double_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bed_Double_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ]
+    },
+    "Bed_Metal_Stained": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Metal_Stained_Body_LOD0.mesh",
+      "size": [
+        0.94,
+        1.8
+      ],
+      "height": 0.99,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bed_Metal_Stained.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bed_Metal_Stained.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Metal_Stained_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Metal_Stained_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ]
+    },
+    "Bed_Single_Pine": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD0.mesh",
+      "size": [
+        1.02,
+        2.08
+      ],
+      "height": 0.9,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bed_Single_Pine.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bed_Single_Pine.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        29
+      ]
+    },
+    "Bin_Pedal": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bin_Pedal_Body_LOD0.mesh",
+      "size": [
+        0.37,
+        0.31
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bin_Pedal.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bin_Pedal.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bin_Pedal_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bin_Pedal_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Bookcase_Books": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bookcase_Books_Body_LOD0.mesh",
+      "size": [
+        1.1,
+        0.44
+      ],
+      "height": 1.9,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bookcase_Books.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bookcase_Books.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bookcase_Books_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bookcase_Books_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        27
+      ]
+    },
+    "Bookshelf_Worn": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD0.mesh",
+      "size": [
+        1.41,
+        0.6
+      ],
+      "height": 2.06,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bookshelf_Worn.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bookshelf_Worn.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        29
+      ]
+    },
+    "Chest_Drawers_Vintage": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Chest_Drawers_Vintage_Body_LOD0.mesh",
+      "size": [
+        1.76,
+        1.03
+      ],
+      "height": 1.09,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Chest_Drawers_Vintage.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Chest_Drawers_Vintage.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Chest_Drawers_Vintage_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Chest_Drawers_Vintage_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        24
+      ]
+    },
+    "CoffeeTable_Round": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/CoffeeTable_Round_Body_LOD0.mesh",
+      "size": [
+        1.34,
+        1.32
+      ],
+      "height": 0.49,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/CoffeeTable_Round.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/CoffeeTable_Round.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CoffeeTable_Round_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CoffeeTable_Round_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        18
+      ]
+    },
+    "CoffeeTable_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/CoffeeTable_Wood_Body_LOD0.mesh",
+      "size": [
+        1.58,
+        0.99
+      ],
+      "height": 0.52,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/CoffeeTable_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/CoffeeTable_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CoffeeTable_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CoffeeTable_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "Console_Classic": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Console_Classic_Body_LOD0.mesh",
+      "size": [
+        1.58,
+        0.61
+      ],
+      "height": 0.95,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Console_Classic.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Console_Classic.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Console_Classic_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Console_Classic_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "DiningSet_Cloth": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningTable_Plain_Body_LOD0.mesh",
+      "size": [
+        2.3,
+        2.22
+      ],
+      "parts": [
+        {
+          "prop": "DiningTable_Plain",
+          "offset": [
+            0.0,
+            0.0,
+            0.4
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningTable_Plain_Body_LOD0.mesh",
+          "height": 0.88,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningTable_Plain.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningTable_Plain.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningTable_Plain_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningTable_Plain_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            11,
+            32
+          ]
+        },
+        {
+          "prop": "DiningChair_Painted",
+          "offset": [
+            -0.5,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD0.mesh",
+          "height": 0.96,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Painted.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningChair_Painted.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "DiningChair_Wood",
+          "offset": [
+            0.5,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD0.mesh",
+          "height": 0.97,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Wood.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningChair_Wood.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "DiningChair_Wood",
+          "offset": [
+            -0.5,
+            0.0,
+            2.2
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD0.mesh",
+          "height": 0.97,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Wood.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningChair_Wood.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "DiningChair_Painted",
+          "offset": [
+            0.5,
+            0.0,
+            2.2
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD0.mesh",
+          "height": 0.96,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Painted.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningChair_Painted.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "DiningSet_Small": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Table_Trestle_White_Body_LOD0.mesh",
+      "size": [
+        1.54,
+        1.87
+      ],
+      "parts": [
+        {
+          "prop": "Table_Trestle_White",
+          "offset": [
+            0.0,
+            0.0,
+            0.42
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Table_Trestle_White_Body_LOD0.mesh",
+          "height": 0.75,
+          "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Table_Trestle_White.prefab",
+          "material": "Assets/Apocalypse/Interiors/Business/Materials/Table_Trestle_White.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Business/Meshes/Table_Trestle_White_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Business/Meshes/Table_Trestle_White_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            8,
+            21
+          ]
+        },
+        {
+          "prop": "DiningChair_Painted",
+          "offset": [
+            -0.3,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD0.mesh",
+          "height": 0.96,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Painted.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningChair_Painted.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Painted_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "DiningChair_Wood",
+          "offset": [
+            0.3,
+            0.0,
+            1.85
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD0.mesh",
+          "height": 0.97,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Wood.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningChair_Wood.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "Dresser_Oak": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Oak_Body_LOD0.mesh",
+      "size": [
+        1.44,
+        0.46
+      ],
+      "height": 0.81,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Dresser_Oak.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Dresser_Oak.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Oak_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Oak_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        20
+      ]
+    },
+    "Dresser_Worn": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Worn_Body_LOD0.mesh",
+      "size": [
+        0.8,
+        0.71
+      ],
+      "height": 0.85,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Dresser_Worn.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Dresser_Worn.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Worn_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Worn_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "FloorLamp_Iron": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/FloorLamp_Iron_Body_LOD0.mesh",
+      "size": [
+        0.67,
+        0.64
+      ],
+      "height": 1.6,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/FloorLamp_Iron.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/FloorLamp_Iron.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/FloorLamp_Iron_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/FloorLamp_Iron_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "FloorLamp_Pleated": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/FloorLamp_Pleated_Body_LOD0.mesh",
+      "size": [
+        0.68,
+        0.66
+      ],
+      "height": 1.6,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/FloorLamp_Pleated.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/FloorLamp_Pleated.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/FloorLamp_Pleated_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/FloorLamp_Pleated_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "Fridge_Grey": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_Grey_Body_LOD0.mesh",
+      "size": [
+        0.89,
+        0.75
+      ],
+      "height": 1.7,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Fridge_Grey.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Fridge_Grey.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_Grey_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_Grey_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        24
+      ]
+    },
+    "Fridge_Old_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_Old_White_Body_LOD0.mesh",
+      "size": [
+        1.01,
+        0.95
+      ],
+      "height": 1.45,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Fridge_Old_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Fridge_Old_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_Old_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_Old_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        20
+      ]
+    },
+    "Kitchen_Unit_Oven": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Unit_Oven_Body_LOD0.mesh",
+      "size": [
+        1.84,
+        0.71
+      ],
+      "height": 1.1,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Kitchen_Unit_Oven.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Kitchen_Unit_Oven.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Unit_Oven_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Unit_Oven_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ]
+    },
+    "Kitchen_Wall_Sink": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Wall_Sink_Body_LOD0.mesh",
+      "size": [
+        2.49,
+        0.82
+      ],
+      "height": 2.1,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Kitchen_Wall_Sink.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Kitchen_Wall_Sink.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Wall_Sink_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Wall_Sink_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        12,
+        34
+      ]
+    },
+    "Mattress_Bare": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Mattress_Bare_Body_LOD0.mesh",
+      "size": [
+        0.99,
+        1.87
+      ],
+      "height": 0.18,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Mattress_Bare.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Mattress_Bare.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Mattress_Bare_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Mattress_Bare_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        26
+      ]
+    },
+    "Nightstand_Classic": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Nightstand_Classic_Body_LOD0.mesh",
+      "size": [
+        0.61,
+        0.44
+      ],
+      "height": 0.7,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Nightstand_Classic.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Nightstand_Classic.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Nightstand_Classic_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Nightstand_Classic_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Nightstand_Painted": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Nightstand_Painted_Body_LOD0.mesh",
+      "size": [
+        0.55,
+        0.53
+      ],
+      "height": 0.62,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Nightstand_Painted.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Nightstand_Painted.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Nightstand_Painted_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Nightstand_Painted_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "PaperCardboard_Pile": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD0.mesh",
+      "size": [
+        1.64,
+        1.42
+      ],
+      "height": 0.92,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/PaperCardboard_Pile.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/PaperCardboard_Pile.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "ShowerCabin": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/ShowerCabin_Body_LOD0.mesh",
+      "size": [
+        1.25,
+        0.99
+      ],
+      "height": 2.1,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/ShowerCabin.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/ShowerCabin.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/ShowerCabin_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/ShowerCabin_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        29
+      ],
+      "glass": {
+        "triangles": [
+          12,
+          12,
+          12
+        ],
+        "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/ShowerCabin_Glass_LOD0.mesh",
+        "lods": [
+          "Assets/Apocalypse/Interiors/Housing/Meshes/ShowerCabin_Glass_LOD1.mesh",
+          "Assets/Apocalypse/Interiors/Housing/Meshes/ShowerCabin_Glass_LOD2.mesh"
+        ],
+        "material": "Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material"
+      }
+    },
+    "Sink_Vanity_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_White_Body_LOD0.mesh",
+      "size": [
+        0.64,
+        0.47
+      ],
+      "height": 0.94,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sink_Vanity_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Sink_Vanity_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Sink_Vanity_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_Wood_Body_LOD0.mesh",
+      "size": [
+        1.26,
+        0.62
+      ],
+      "height": 0.88,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sink_Vanity_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Sink_Vanity_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        17
+      ]
+    },
+    "Sofa_Grey": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Grey_Body_LOD0.mesh",
+      "size": [
+        2.24,
+        0.94
+      ],
+      "height": 0.72,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sofa_Grey.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Sofa_Grey.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Grey_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Grey_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        11,
+        31
+      ]
+    },
+    "Sofa_Leather_Worn": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Leather_Worn_Body_LOD0.mesh",
+      "size": [
+        1.84,
+        0.89
+      ],
+      "height": 0.86,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sofa_Leather_Worn.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Sofa_Leather_Worn.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Leather_Worn_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Leather_Worn_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ]
+    },
+    "Stove_Gas_Rusty": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Stove_Gas_Rusty_Body_LOD0.mesh",
+      "size": [
+        0.66,
+        0.68
+      ],
+      "height": 0.9,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Stove_Gas_Rusty.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Stove_Gas_Rusty.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Stove_Gas_Rusty_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Stove_Gas_Rusty_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "TVSet_Retro": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/TVStand_Retro_Body_LOD0.mesh",
+      "size": [
+        1.64,
+        0.5
+      ],
+      "parts": [
+        {
+          "prop": "TVStand_Retro",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/TVStand_Retro_Body_LOD0.mesh",
+          "height": 0.48,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/TVStand_Retro.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/TVStand_Retro.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/TVStand_Retro_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/TVStand_Retro_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            8,
+            22
+          ]
+        },
+        {
+          "prop": "Television_Wood",
+          "offset": [
+            0.0,
+            0.477,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Television_Wood_Body_LOD0.mesh",
+          "height": 0.46,
+          "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Television_Wood.prefab",
+          "material": "Assets/Apocalypse/Interiors/Housing/Materials/Television_Wood.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Housing/Meshes/Television_Wood_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Housing/Meshes/Television_Wood_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "Toilet_Clean": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Toilet_Clean_Body_LOD0.mesh",
+      "size": [
+        0.59,
+        0.72
+      ],
+      "height": 0.86,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Toilet_Clean.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Toilet_Clean.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Toilet_Clean_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Toilet_Clean_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Toilet_Dirty": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Toilet_Dirty_Body_LOD0.mesh",
+      "size": [
+        0.5,
+        0.74
+      ],
+      "height": 0.81,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Toilet_Dirty.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Toilet_Dirty.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Toilet_Dirty_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Toilet_Dirty_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Wardrobe_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_White_Body_LOD0.mesh",
+      "size": [
+        0.92,
+        0.57
+      ],
+      "height": 1.95,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Wardrobe_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Wardrobe_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        27
+      ]
+    },
+    "Wardrobe_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_Wood_Body_LOD0.mesh",
+      "size": [
+        1.6,
+        0.55
+      ],
+      "height": 2.1,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Wardrobe_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Wardrobe_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        29
+      ]
+    },
+    "Washer_Front": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Washer_Front_Body_LOD0.mesh",
+      "size": [
+        0.64,
+        0.58
+      ],
+      "height": 0.85,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Washer_Front.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Washer_Front.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Washer_Front_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Washer_Front_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    }
+  }
+}

@@ -15,7 +15,7 @@
         <components>
           <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
             <Mesh.lodMeshes>
-              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_A_Concrete_LOD1.mesh</item>
+              <item _valueType="string" />
               <item _valueType="string" />
             </Mesh.lodMeshes>
           </components:Mesh>
@@ -32,7 +32,7 @@
         <components>
           <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
             <Mesh.lodMeshes>
-              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_A_Break_LOD1.mesh</item>
+              <item _valueType="string" />
               <item _valueType="string" />
             </Mesh.lodMeshes>
           </components:Mesh>

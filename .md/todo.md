@@ -91,8 +91,20 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
 - [ ] Modelled kits (user, 2026-12-04: pieces modelled, not generated): the brick tenement first
   (`tools/blender/kit_tenement.py`, `tools/apocalypse_kit_tenement.py`, `Assets/Apocalypse/Kits/BrickTenement`;
   in progress), shown assembled in the test scene for a go-ahead, then the other kits.
-- [ ] NYC street models (`tools/apocalypse_street_models.py`, `Assets/Apocalypse/Street`) and their
-  placement from open map data (`tools/apocalypse_street_furniture.py`): in progress.
+- [ ] NYC street models (`tools/apocalypse_street_models.py`, `Assets/Apocalypse/Street`, 56 prefabs) and
+  their placement from open map data (`tools/apocalypse_street_furniture.py`, some 94k items in the city's
+  object archive; seen in the city at a junction on 2026-12-04). Open: the subway entrance is a canopy
+  model, not the classic stair with railings and globe lamps (to model; needs a hole in the sidewalk);
+  sidewalk sheds are dense (37k pieces); water tanks stand at the footprint's roof height (check).
+- [ ] Ruins (`tools/apocalypse_ruins.py`, `tools/blender/ruins.py`, `Assets/Apocalypse/Ruins`): 68 pieces
+  (rubble, chunks, slabs, reinforcing bars, beams, walls with holes, fallen floors) and four examples
+  (`Example_*`), in the test scene west of the pad (views "Ruins ..."). Open: place them in the city (which
+  buildings are ruined is a design decision: by hand in the editor, or a painted rule), and ruined
+  variants of the kit modules so a standing building can have a broken bay.
+- [ ] Interiors (`tools/apocalypse_interiors.py`, `tools/blender/interiors.py`, `Assets/Apocalypse/Interiors`):
+  221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
+  the test scene (views "Room ..."). Open: the buildings have no interiors to stand them in (the kits are
+  facades); the floor kits are drafts until the assembler can furnish a floor (decision for the user).
 - [ ] Performance: the avenue view measured 25 ms (40 fps) on 2026-12-04 with one-bay towers, 40 vehicle
   types and ivy, from 13 ms before them. Road kit rows trimmed to about twenty vehicle types; measure
   again, then the tower modules and the ivy sheets.

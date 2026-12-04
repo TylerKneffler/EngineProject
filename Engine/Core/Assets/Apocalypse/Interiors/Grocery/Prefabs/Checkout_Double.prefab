@@ -10,8 +10,8 @@
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Grocery/Materials/Checkout_Double.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.007848 1.019 3.355</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">5.272 2.02 6.609</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.001682 0.8021 2.343</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">3.768 1.592 4.685</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>

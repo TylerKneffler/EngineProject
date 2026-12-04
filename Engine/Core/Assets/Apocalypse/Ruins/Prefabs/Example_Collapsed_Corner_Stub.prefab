@@ -26,14 +26,14 @@
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/WallHole_Brick_A.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 -5.7</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 -6.05</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.5707963 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/WallEnd_Brick_L.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 3.3 -1.9</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 3.3 -2.25</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.5707963 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>

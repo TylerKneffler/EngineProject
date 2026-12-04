@@ -16,5 +16,7 @@
     "metallicRoughnessTexture": "Assets/Apocalypse/Interiors/Business/Textures/Vending_Snack_ORM.ktx2",
     "occlusionTexture": "Assets/Apocalypse/Interiors/Business/Textures/Vending_Snack_ORM.ktx2",
     "occlusionStrength": 0.6,
-    "useVertexColors": false
+    "useVertexColors": false,
+    "alphaMode": "Mask",
+    "alphaCutoff": 0.5
 }

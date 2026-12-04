@@ -179,6 +179,10 @@ while moving).
 
 ## Notes
 
+- **Sets added 2026-12-04:** `Street` (NYC street models, placed from map data), `Ruins` (rubble and broken
+  building pieces, example set pieces) and `Interiors` (furniture and fixtures by building use). Each has
+  its tool (`tools/apocalypse_<set>.py`), a `pieces.json` (sizes, categories, placement) and its own
+  ATTRIBUTION.md beside the assets. All three are shown in the test scene (`SET_ROWS`, `interior_rooms`).
 - **Vehicles, next (2026-12-03):** the generated set (`tools/apocalypse_vehicles.py`) is a stand-in. Each
   vehicle is to be modelled in Blender by script (.claude/rules/modelling-assets.md): the taxi first, shown in the
   test scene for the user's go-ahead, then the others; the road kit's items are swapped as they land.

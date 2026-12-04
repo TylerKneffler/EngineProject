@@ -1,0 +1,129 @@
+{
+  "name": "Barber shop",
+  "use": "service",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "CounterSet_Register",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.8
+      ]
+    },
+    {
+      "prop": "Bench_Wood",
+      "at": "front",
+      "spacing": [
+        3.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "BarberChair",
+      "at": "rows",
+      "spacing": [
+        2.2,
+        3.2
+      ]
+    }
+  ],
+  "props": {
+    "BarberChair": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/BarberChair_Body_LOD0.mesh",
+      "size": [
+        0.8,
+        1.35
+      ],
+      "height": 1.49,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/BarberChair.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/BarberChair.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/BarberChair_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/BarberChair_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        21
+      ]
+    },
+    "Bench_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Wood_Body_LOD0.mesh",
+      "size": [
+        1.21,
+        0.52
+      ],
+      "height": 0.89,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Bench_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "CounterSet_Register": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+      "size": [
+        1.78,
+        0.7
+      ],
+      "parts": [
+        {
+          "prop": "Counter_Rustic",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+          "height": 0.95,
+          "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Counter_Rustic.prefab",
+          "material": "Assets/Apocalypse/Interiors/Business/Materials/Counter_Rustic.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            9,
+            24
+          ]
+        },
+        {
+          "prop": "CashRegister",
+          "offset": [
+            0.4,
+            0.95,
+            0.66
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD0.mesh",
+          "height": 0.62,
+          "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/CashRegister.prefab",
+          "material": "Assets/Apocalypse/Interiors/Grocery/Materials/CashRegister.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    }
+  }
+}

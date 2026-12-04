@@ -64,9 +64,9 @@ HALF_BRICK = 0.105
 BRICK_REPEAT = 1.5
 # Linear albedo the vertex colours give each part (the concrete textures are divided by
 # their mean colour in the material, so this is the tone seen).
-TONE = {CONCRETE: (0.40, 0.39, 0.36), BREAK: (0.47, 0.45, 0.41), BRICK: (0.92, 0.9, 0.88),
-        PLASTER: (0.8, 0.78, 0.74), STEEL: (0.9, 0.85, 0.8), RUBBLE: (0.95, 0.93, 0.9), GLASS: (1, 1, 1)}
-DUST = (0.52, 0.49, 0.43)
+TONE = {CONCRETE: (0.30, 0.29, 0.27), BREAK: (0.34, 0.32, 0.29), BRICK: (0.92, 0.9, 0.88),
+        PLASTER: (0.8, 0.78, 0.74), STEEL: (0.9, 0.85, 0.8), RUBBLE: (0.62, 0.62, 0.64), GLASS: (1, 1, 1)}
+DUST = (0.40, 0.38, 0.34)
 RUST = (0.17, 0.075, 0.04)
 
 
@@ -1017,6 +1017,10 @@ def mound(bm, sx, sy, h, seed, cell, wall=False, centre=(0, 0)):
                     x, y, z = verts[c]
                     made[c] = bm.verts.new((x + centre[0], y + centre[1], z))
             face(bm, [made[c] for c in corners], RUBBLE, Vector((0, 0, 1)))
+            if wall and j == 0 and min(verts[(0, i)][2], verts[(0, i + 1)][2]) > -0.03:
+                a, b = made[(0, i)], made[(0, i + 1)]     # the pile's back, where the wall stood: closed
+                face(bm, [a, b, bm.verts.new((b.co.x, b.co.y, -0.07)), bm.verts.new((a.co.x, a.co.y, -0.07))],
+                     RUBBLE, Vector((0, -1, 0)))
 
 
 LIBRARY = {}
@@ -1030,8 +1034,8 @@ def library():
     rng = random.Random(5)
     for k in range(8):
         slab = k >= 5
-        size = (rng.uniform(0.7, 1.3), rng.uniform(0.6, 1.0), rng.uniform(0.12, 0.2)) if slab else \
-            (rng.uniform(0.5, 0.9), rng.uniform(0.4, 0.7), rng.uniform(0.3, 0.55))
+        size = (rng.uniform(0.5, 0.9), rng.uniform(0.4, 0.7), rng.uniform(0.1, 0.16)) if slab else \
+            (rng.uniform(0.3, 0.55), rng.uniform(0.25, 0.42), rng.uniform(0.16, 0.3))
         bm = block(size, formed={"+z", "-z"} if slab else {"+z"})
         half = Vector(size) / 2
         for _ in range(5 if slab else 6):
@@ -1073,9 +1077,9 @@ def strew(bm, height, area, rng, level, chunks=0, bricks=0, slabs=0, sizes=(0.25
         z = height(x, y)
         if z < -0.05:
             continue
-        if level == 1 and (kind == "brick" or scale < 0.45):
+        if level == 1 and (kind == "brick" or scale < 0.6):
             continue
-        if level == 2 and (kind == "brick" or scale < 0.8):
+        if level == 2 and (kind == "brick" or scale < 1.1):
             continue
         meshes = lib[kind]
         size = scale * (0.35 if kind != "brick" else 1.0)
@@ -1114,7 +1118,7 @@ def piece_rubble(seed, sx, sy, h, wall=False, chunks=300, bricks=300, slabs=20, 
     return make
 
 
-def raw_slab(seed, width, depth, thick, edge=0.35, cell=0.09):
+def raw_slab(seed, width, depth, thick, edge=0.35, cell=0.12):
     """A floor slab's broken panel as a flat plate (front up) about its centre, with the
     bars of its rim, before it is placed."""
     def make(level):
@@ -1123,7 +1127,7 @@ def raw_slab(seed, width, depth, thick, edge=0.35, cell=0.09):
         mask, cw, ch = grid_mask(width, depth, ragged(width, depth, seed, edge, 2), size)
         bm = plate(mask, cw, ch, thick, (CONCRETE, CONCRETE, CONCRETE, BREAK), smooth=3 if level < 2 else 1, seed=seed)
         if level == 0:
-            refine(bm, BREAK, 0.09)
+            refine(bm, BREAK, 0.16)
             roughen(bm, BREAK, 0.03, 5.0, seed)
         place = Matrix.Translation((-width / 2, depth / 2, thick / 2)) @ SLAB
         transform(bm, place)
@@ -1159,14 +1163,8 @@ def piece_pancake(seed, width, depth, floors, gap=0.55, thick=0.22):
             if level < 2:           # rubble caught between this floor and the next
                 lib = library()
                 for _ in range((26, 8)[level]):
-                    x, y = rng.uniform(-0.5, 0.5) * width, rng.uniform(-0.5, 0.5) * depth
-                    edge_bias = rng.choice((-1, 1)) * 0.5
-                    if rng.random() < 0.7:
-                        if rng.random() < 0.5:
-                            x = edge_bias * width * rng.uniform(0.75, 1.0)
-                        else:
-                            y = edge_bias * depth * rng.uniform(0.75, 1.0)
-                    scale = rng.uniform(0.35, 0.9)
+                    x, y = rng.uniform(-0.36, 0.36) * width, rng.uniform(-0.36, 0.36) * depth
+                    scale = rng.uniform(0.4, 1.0)
                     if level == 1 and scale < 0.6:
                         continue
                     stamp(bm, lib["chunk"][rng.randrange(0, 5)],
@@ -1178,7 +1176,7 @@ def piece_pancake(seed, width, depth, floors, gap=0.55, thick=0.22):
             a = rng.uniform(0, 2 * math.pi)
             r = rng.uniform(0.75, 1.2)
             return math.cos(a) * width * 0.6 * r, math.sin(a) * depth * 0.6 * r
-        strew(bm, height, area, rng, level, chunks=int(width * depth * 4), bricks=int(width * depth * 3), slabs=6,
+        strew(bm, height, area, rng, level, chunks=int(width * depth * 2.5), bricks=int(width * depth * 1.5), slabs=6,
               sizes=(0.3, 1.1))
         paint(bm, seed, dust=0.7, skip=(BRICK,))
         return bm, bars
@@ -1205,7 +1203,7 @@ def piece_corner(seed, length=2 * BAY, height=FLOOR, skirt=True):
         bm = stub(0)
         side = stub(3)
         # The side wall: mirrored so its plaster faces the inside, turned to run back from x = 0.
-        append(bm, side, Matrix(((0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
+        append(bm, side, Matrix(((0, -1, 0, 0), (-1, 0, 0, -WALL), (0, 0, 1, 0), (0, 0, 0, 1))))
         if not skirt:
             return bm, []
         pile = new_bm()
@@ -1401,9 +1399,9 @@ PIECES = {
     "Rubble_Mixed_S_A": (piece_rubble(63, 1.9, 1.6, 0.5, chunks=26, bricks=90, slabs=2, sizes=(0.2, 0.6)), "regen"),
     "Rubble_Mixed_S_B": (piece_rubble(64, 1.4, 1.3, 0.4, chunks=30, bricks=40, slabs=1, sizes=(0.2, 0.55)), "regen"),
     "Rubble_Mixed_M_C": (piece_rubble(57, 4.6, 3.8, 1.3, chunks=150, bricks=260, slabs=10, sizes=(0.25, 0.9)), "regen"),
-    "Rubble_Large_A": (piece_rubble(58, 10.5, 6.5, 2.6, wall=True, chunks=420, bricks=600, slabs=40, sizes=(0.3, 1.3),
+    "Rubble_Large_A": (piece_rubble(58, 10.5, 6.5, 2.6, wall=True, chunks=420, bricks=380, slabs=40, sizes=(0.3, 1.3),
                                     big=BIG_A), "regen"),
-    "Rubble_Large_B": (piece_rubble(59, 12.0, 8.5, 3.0, chunks=520, bricks=700, slabs=50, sizes=(0.3, 1.4),
+    "Rubble_Large_B": (piece_rubble(59, 12.0, 8.5, 3.0, chunks=520, bricks=420, slabs=50, sizes=(0.3, 1.4),
                                     big=BIG_B), "regen"),
     "Pancake_Stack_M_A": (piece_pancake(60, 3.8, 3.2, 3, 0.4, 0.2), "regen"),
     "Pancake_Stack_L_A": (piece_pancake(61, 7.6, 5.7, 4), "regen"),
@@ -1828,7 +1826,8 @@ def keep_model(job):
     activate(body)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.subdivide(number_cuts=job.get("cuts", 1))
+    if job.get("cuts", 0):
+        bpy.ops.mesh.subdivide(number_cuts=job["cuts"])
     bpy.ops.object.mode_set(mode="OBJECT")
     co = coordinates(body.data)
     half = (co.max(axis=0) - co.min(axis=0)) / 2
@@ -1904,6 +1903,7 @@ def engine_mesh(path, position, yaw, name):
     colour = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     colour.data.foreach_set("color", c[loops].reshape(-1))
     normals = (n @ turn.T)[:, [0, 2, 1]]
+    normals[np.linalg.norm(normals, axis=1) < 0.5] = (0.0, 0.0, 1.0)
     mesh.normals_split_custom_set_from_vertices(wa.normalize(normals).tolist())
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
@@ -2017,7 +2017,9 @@ def render(job):
         scene.view_settings.view_transform = "Standard"
         low, high = Vector((1e9,) * 3), Vector((-1e9,) * 3)
         for k, part in enumerate(item["parts"]):
-            obj = engine_mesh(part["mesh"], part.get("position", (0, 0, 0)), part.get("yaw", 0.0), f"part{k}")
+            position = list(part.get("position", (0, 0, 0)))
+            position[1] += item.get("lift", 0.0)
+            obj = engine_mesh(part["mesh"], position, part.get("yaw", 0.0), f"part{k}")
             obj.data.materials.append(render_material(part["material"]))
             for corner in obj.bound_box:
                 low, high = Vector(map(min, low, corner)), Vector(map(max, high, corner))

@@ -141,6 +141,26 @@ VIEWS = [
     ("Vignette sidewalk", (71, 1.7, 28.6), (84, 0.6, 31)),
     ("Vignette aerial", (62, 14, 22), (76, 0, 38)),
     ("Street far", (-40, 1.7, 41), (70, 1.0, 39)),
+    ("Street models", (-40, 14, 44), (-30, 0, 6)),
+    ("Street models west", (-96, 3.0, 30), (-80, 1.5, 12)),
+    ("Street models mid", (-40, 3.0, 30), (-25, 1.5, 12)),
+    ("Street models east", (30, 3.0, 30), (45, 1.5, 12)),
+    ("Kit junction", (135, 4, -75), (150, 2.5, -60)),
+    ("Ruins overview", (-56, 26, 150), (-56, 0, 100)),
+    ("Ruins collapsed corner", (-88, 6, 134), (-98, 5, 114)),
+    ("Ruins pancaked", (-76, 5, 130), (-84, 3.5, 114)),
+    ("Ruins street blocked", (-60, 4, 134), (-65, 3, 114)),
+    ("Ruins burnt wall", (-12, 4.5, 146), (-17, 5, 130)),
+    ("Room studio", (87, 2.6, 69.5), (87, 0.8, 61.5)),
+    ("Room office", (97.5, 2.6, 69.5), (97.5, 0.8, 61.5)),
+    ("Room grocery", (110, 3.2, 73), (110, 0.8, 63)),
+    ("Room grocery aisle", (106.5, 1.6, 67), (112, 1.0, 62)),
+    ("Tenement front", (64.75, 6.5, 146), (64.75, 8.5, 124)),
+    ("Tenement street", (56, 1.7, 138), (64, 6, 124)),
+    ("Tenement window", (64.2, 6.2, 128.5), (64.6, 6.2, 124)),
+    ("Tenement entrance", (64.5, 1.7, 130), (64.75, 1.9, 124)),
+    ("Tenement cornice", (60, 12.5, 132), (64.5, 16, 124)),
+    ("Tenement far", (64.75, 1.7, 240), (64.75, 8, 124)),
 ]
 
 
@@ -221,6 +241,128 @@ def prop_item(children, name, x, z, yaw=0.0, lift=0.0, folder=PROPS):
     item = ET.SubElement(children, "item", prefab=f"{folder}{name}.prefab", enabled="true")
     item.append(rt.transform((x, BASE + lift, z), (0, math.radians(yaw), 0)))
     return item
+
+
+MODULES = "Assets/Apocalypse/Kits/Modules/"
+# The modelled brick tenement (tools/apocalypse_kit_tenement.py), assembled by hand on the
+# kit's grid north of the pad, its front to the north: ground bays, then each floor's bays.
+TENEMENT_AT = (60.0, 124.0)        # x of the front's left end (seen from the north: its right), z of the front
+TENEMENT_GROUND = ["ground_shop", "ground_shop__gate", "ground_entrance", "ground_shop__door",
+                   "ground_shop__blue_sign"]
+TENEMENT_FLOORS = [["floor_window", "floor_window", "floor_window__white_sash", "floor_window", "floor_window"],
+                   ["floor_window__six_over_six"] * 5, ["floor_window"] * 5,
+                   ["floor_window__two_over_two", "floor_window", "floor_window", "floor_window__white_sash",
+                    "floor_window"]]
+TENEMENT_DEPTH_BAYS = 4
+
+
+def tenement(children):
+    """The sample tenement: the front from the kit's modules (each with its glass part),
+    blind side walls, the cornice, a fire escape over two bays, a roof tank."""
+    grid = json.loads((ASSETS / "Apocalypse" / "Kits" / "BrickTenement" / "manifest.json").read_text())["grid"]
+    bay, ground_height, floor_height = grid["bay"], grid["ground"], grid["floor"]
+    x0, z0 = TENEMENT_AT
+    folder = ASSETS / "Apocalypse" / "Kits" / "Modules"
+    count = 0
+
+    def module(name, x, y, z, yaw=0.0, scale=(1, 1, 1)):
+        nonlocal count
+        for stem in (f"BrickTenement_{name}", f"BrickTenement_{name}_glass"):
+            if (folder / f"{stem}.prefab").exists():
+                item = ET.SubElement(children, "item", prefab=f"{MODULES}{stem}.prefab", enabled="true")
+                item.append(rt.transform((x, BASE + y, z), (0, math.radians(yaw), 0)))
+                item.find("transform/Transform.scale").text = rt.vec(scale)
+                count += 1
+
+    width = bay * len(TENEMENT_GROUND)
+    depth = bay * TENEMENT_DEPTH_BAYS
+    rows = [(0.0, ground_height, TENEMENT_GROUND)] + [
+        (ground_height + k * floor_height, floor_height, names) for k, names in enumerate(TENEMENT_FLOORS)]
+    top = rows[-1][0] + floor_height
+    for y, height, names in rows:
+        for k, name in enumerate(names):
+            module(name, x0 + k * bay, y, z0)
+        # Side and back walls: blind bays (3.0 m modules, stretched for the ground floor).
+        tall = (1, height / floor_height, 1)
+        for k in range(TENEMENT_DEPTH_BAYS):
+            module("floor_blind", x0 + width, y, z0 - k * bay, 90, tall)                 # east side
+            module("floor_blind", x0, y, z0 - depth + k * bay, -90, tall)               # west side
+        for k in range(len(names)):
+            module("floor_blind", x0 + width - k * bay, y, z0 - depth, 180, tall)       # back
+    for k in range(len(TENEMENT_GROUND)):
+        module("crown_cornice", x0 + k * bay, top, z0)
+    for floor in range(1, len(TENEMENT_FLOORS) + 1):
+        module("overlay_fire_escape__ladder" if floor == 1 else "overlay_fire_escape", x0,
+               ground_height + (floor - 1) * floor_height, z0)
+    for stem in ("water_tank",):
+        if (folder / f"{stem}.prefab").exists():
+            item = ET.SubElement(children, "item", prefab=f"{MODULES}{stem}.prefab", enabled="true")
+            item.append(rt.transform((x0 + width * 0.6, BASE + top, z0 - depth * 0.55)))
+            count += 1
+    return count
+
+
+# Rows of everything a set's pieces.json lists (tools/apocalypse_street_models.py and its
+# kind: {category: [{prefab, width, height, depth}]}): set folder -> (x, z of the row's
+# start, the row's length before it wraps, metres between rows).
+# Ruins: on the grass west of the pad (the examples are up to 20 m wide and 15 m deep).
+SET_ROWS = {"Street": (-100.0, 14.0, 200.0, 9.0), "Ruins": (-108.0, 130.0, 104.0, 16.0)}
+
+
+def set_lineup(children, name):
+    """A set's prefabs in rows by category, fronts to the north."""
+    pieces = ASSETS / "Apocalypse" / name / "pieces.json"
+    if not pieces.exists():
+        return 0
+    x0, z, length, step = SET_ROWS[name]
+    x, deepest, count = x0, 0.0, 0
+    table = json.loads(pieces.read_text(encoding="utf-8"))
+    if all(isinstance(entry, dict) for entry in table.values()):
+        table = {"": list(table.values())}       # one entry per piece (Ruins), not lists by category
+    for entries in table.values():
+        for entry in entries:
+            width, depth = entry.get("width", 2.0), entry.get("depth", 2.0)
+            if x + width > x0 + length:
+                x, z, deepest = x0, z - max(step, deepest + 2.0), 0.0
+            item = ET.SubElement(children, "item", prefab=entry["prefab"], enabled="true")
+            item.append(rt.transform((x + width / 2, BASE, z)))
+            x += width + 1.5
+            deepest = max(deepest, depth)
+            count += 1
+    return count
+
+
+# The interior sets' sample rooms (tools/apocalypse_interiors.py ROOMS: a studio flat, an
+# office bay, a grocery aisle with checkout) laid out on the pad without walls, each at
+# its origin (x, z of the room's back left corner).
+ROOM_AT = {"studio": (84.0, 60.0), "office": (94.0, 60.0), "grocery": (105.0, 60.0)}
+
+
+def interior_rooms(children):
+    """The sample rooms' props as prefab instances; a group (desk with chair and computer)
+    is laid part by part."""
+    import apocalypse_interiors as interiors
+    pieces = json.loads((ASSETS / "Apocalypse" / "Interiors" / "pieces.json").read_text(encoding="utf-8"))["pieces"]
+    count = 0
+
+    def put(name, x, z, yaw, lift=0.0):
+        nonlocal count
+        if name in interiors.GROUPS:
+            turn = math.radians(yaw)
+            for part, dx, dz, part_yaw, *on in interiors.GROUPS[name]:
+                # A part's offset is in the group's frame; `on` names the piece it stands on.
+                up = pieces[on[0]]["size"][1] if on and on[0] in pieces else 0.0
+                put(part, x + dx * math.cos(turn) + dz * math.sin(turn),
+                    z - dx * math.sin(turn) + dz * math.cos(turn), yaw + part_yaw, lift + up)
+        elif name in pieces:
+            item = ET.SubElement(children, "item", prefab=pieces[name]["prefab"], enabled="true")
+            item.append(rt.transform((x, BASE + lift, z), (0, math.radians(yaw), 0)))
+            count += 1
+
+    for room, (x0, z0) in ROOM_AT.items():
+        for name, x, z, yaw, *lift in interiors.ROOMS[room]["props"]:
+            put(name, x0 + x, z0 + z, yaw, lift[0] if lift else 0.0)
+    return count
 
 
 def lineup(children):
@@ -316,6 +458,14 @@ def main():
         prop_item(vignette, name, x, z, yaw, lift)
     for name, x, z, yaw in VIGNETTE_VEHICLES:
         prop_item(vignette, name, x, z, yaw, 0, VEHICLES)
+    if (ASSETS / "Apocalypse" / "Kits" / "BrickTenement" / "manifest.json").exists():
+        import apocalypse_buildings
+        apocalypse_buildings.write_copies()      # the module prefabs, from the modelled kit's manifest
+        placed += tenement(group(objects, "Tenement sample"))
+    for name in SET_ROWS:
+        placed += set_lineup(group(objects, f"{name} lineup"), name)
+    if (ASSETS / "Apocalypse" / "Interiors" / "pieces.json").exists():
+        placed += interior_rooms(group(objects, "Interior rooms"))
     views = group(objects, "Views")
     for name, eye, target in VIEWS:
         views.append(rt.camera_item(f"{name} view", eye, target))

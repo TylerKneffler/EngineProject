@@ -1,0 +1,148 @@
+{
+  "name": "Laundromat",
+  "use": "service",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Workbench_Wood",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.8
+      ]
+    },
+    {
+      "prop": "Dryer_Front",
+      "at": "front",
+      "spacing": [
+        0.7,
+        0.0
+      ]
+    },
+    {
+      "prop": "Vending_Coffee",
+      "at": "rows",
+      "spacing": [
+        20.0,
+        20.0
+      ]
+    },
+    {
+      "prop": "Bench_Slat",
+      "at": "rows",
+      "spacing": [
+        6.0,
+        6.0
+      ]
+    },
+    {
+      "prop": "Washer_TopLoad_80s",
+      "at": "rows",
+      "spacing": [
+        0.75,
+        3.0
+      ]
+    }
+  ],
+  "props": {
+    "Bench_Slat": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD0.mesh",
+      "size": [
+        2.23,
+        0.69
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Bench_Slat.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Slat.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        11,
+        31
+      ]
+    },
+    "Dryer_Front": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Dryer_Front_Body_LOD0.mesh",
+      "size": [
+        0.69,
+        0.7
+      ],
+      "height": 0.85,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Dryer_Front.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Dryer_Front.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Dryer_Front_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Dryer_Front_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Vending_Coffee": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Coffee_Body_LOD0.mesh",
+      "size": [
+        0.63,
+        0.61
+      ],
+      "height": 1.75,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Vending_Coffee.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Vending_Coffee.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Coffee_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Coffee_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        24
+      ]
+    },
+    "Washer_TopLoad_80s": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Washer_TopLoad_80s_Body_LOD0.mesh",
+      "size": [
+        0.77,
+        0.74
+      ],
+      "height": 1.08,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Washer_TopLoad_80s.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Washer_TopLoad_80s.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Washer_TopLoad_80s_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Washer_TopLoad_80s_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Workbench_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Wood_Body_LOD0.mesh",
+      "size": [
+        1.9,
+        0.97
+      ],
+      "height": 0.85,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Workbench_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Workbench_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        26
+      ]
+    }
+  }
+}

@@ -1,0 +1,708 @@
+{
+  "name": "Offices (furnished)",
+  "use": "office",
+  "layout": "corridor",
+  "corridor": 1.8,
+  "roomWidth": 4.2,
+  "roomDepth": 7.0,
+  "minDepth": 2.6,
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "rooms": [
+    {
+      "name": "Office",
+      "weight": 4,
+      "minWidth": 2.6,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "DeskSet_Steel",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Bookshelf_Worn",
+          "at": "left",
+          "along": 0.3
+        },
+        {
+          "prop": "Filing_Grey",
+          "at": "front",
+          "along": 0.9
+        },
+        {
+          "prop": "Plant_Tall_White",
+          "at": "right",
+          "along": 0.9
+        },
+        {
+          "prop": "Chair_Visitor_Blue",
+          "at": "right",
+          "along": 0.3
+        }
+      ]
+    },
+    {
+      "name": "Office, old",
+      "weight": 2,
+      "minWidth": 2.6,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "DeskSet_Metal",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Filing_Rusty",
+          "at": "left",
+          "along": 0.2
+        },
+        {
+          "prop": "Filing_Dark",
+          "at": "left",
+          "along": 0.45
+        },
+        {
+          "prop": "Cabinet_Steel",
+          "at": "front",
+          "along": 0.85
+        },
+        {
+          "prop": "PaperCardboard_Pile",
+          "at": "right",
+          "along": 0.8
+        }
+      ]
+    },
+    {
+      "name": "Meeting room",
+      "weight": 2,
+      "minWidth": 3.6,
+      "minDepth": 3.8,
+      "props": [
+        {
+          "prop": "MeetingSet",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "Whiteboard_Mobile",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Plant_Red_Pot",
+          "at": "front",
+          "along": 0.95
+        }
+      ]
+    },
+    {
+      "name": "Copy room",
+      "weight": 1,
+      "minWidth": 2.2,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "Copier",
+          "at": "back",
+          "along": 0.25
+        },
+        {
+          "prop": "WaterCooler",
+          "at": "back",
+          "along": 0.9
+        },
+        {
+          "prop": "Filing_Grey",
+          "at": "left",
+          "along": 0.4
+        },
+        {
+          "prop": "Shelves_SteelFrame_A",
+          "at": "right",
+          "along": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Storage",
+      "weight": 1,
+      "minWidth": 2.0,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "Shelves_SteelFrame_B",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Rack_Metal_Worn",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "Locker_Numbered",
+          "at": "right",
+          "along": 0.5
+        }
+      ]
+    }
+  ],
+  "props": {
+    "Bookshelf_Worn": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD0.mesh",
+      "size": [
+        1.41,
+        0.6
+      ],
+      "height": 2.06,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bookshelf_Worn.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bookshelf_Worn.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        29
+      ]
+    },
+    "Cabinet_Steel": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Cabinet_Steel_Body_LOD0.mesh",
+      "size": [
+        1.06,
+        0.54
+      ],
+      "height": 1.8,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Cabinet_Steel.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Cabinet_Steel.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Cabinet_Steel_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Cabinet_Steel_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ]
+    },
+    "Chair_Visitor_Blue": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD0.mesh",
+      "size": [
+        0.58,
+        0.62
+      ],
+      "height": 0.82,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Visitor_Blue.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Visitor_Blue.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Copier": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Copier_Body_LOD0.mesh",
+      "size": [
+        1.06,
+        0.6
+      ],
+      "height": 1.15,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Copier.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Copier.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Copier_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Copier_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "DeskSet_Metal": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Metal_Old_Body_LOD0.mesh",
+      "size": [
+        1.73,
+        1.52
+      ],
+      "parts": [
+        {
+          "prop": "Desk_Metal_Old",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Metal_Old_Body_LOD0.mesh",
+          "height": 0.76,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Desk_Metal_Old.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Desk_Metal_Old.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Metal_Old_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Metal_Old_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            8,
+            24
+          ]
+        },
+        {
+          "prop": "Chair_Office_Worn",
+          "offset": [
+            0.1,
+            0.0,
+            1.5
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Worn_Body_LOD0.mesh",
+          "height": 0.98,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Office_Worn.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Office_Worn.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Worn_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Worn_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "Computer_CRT",
+          "offset": [
+            -0.3,
+            0.76,
+            0.08
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_CRT_Body_LOD0.mesh",
+          "height": 0.55,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_CRT.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_CRT.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_CRT_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_CRT_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "DeskSet_Steel": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD0.mesh",
+      "size": [
+        1.71,
+        1.72
+      ],
+      "parts": [
+        {
+          "prop": "Desk_Steel_Blue",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD0.mesh",
+          "height": 0.75,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Desk_Steel_Blue.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Desk_Steel_Blue.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            8,
+            23
+          ]
+        },
+        {
+          "prop": "Chair_Office_Grey",
+          "offset": [
+            0.0,
+            0.0,
+            1.7
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Grey_Body_LOD0.mesh",
+          "height": 1.0,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Office_Grey.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Office_Grey.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Grey_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Grey_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "Computer_Flat",
+          "offset": [
+            0.25,
+            0.75,
+            0.12
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD0.mesh",
+          "height": 0.37,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_Flat.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Flat.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "Filing_Dark": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD0.mesh",
+      "size": [
+        0.39,
+        0.62
+      ],
+      "height": 1.32,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Filing_Dark.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Filing_Dark.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        18
+      ]
+    },
+    "Filing_Grey": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD0.mesh",
+      "size": [
+        0.48,
+        0.53
+      ],
+      "height": 1.32,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Filing_Grey.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Filing_Grey.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        18
+      ]
+    },
+    "Filing_Rusty": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Rusty_Body_LOD0.mesh",
+      "size": [
+        0.42,
+        0.76
+      ],
+      "height": 1.32,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Filing_Rusty.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Filing_Rusty.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Rusty_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Rusty_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        18
+      ]
+    },
+    "Locker_Numbered": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Locker_Numbered_Body_LOD0.mesh",
+      "size": [
+        1.37,
+        0.34
+      ],
+      "height": 1.8,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Locker_Numbered.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Locker_Numbered.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Locker_Numbered_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Locker_Numbered_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ]
+    },
+    "MeetingSet": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/MeetingTable_Oval_Body_LOD0.mesh",
+      "size": [
+        2.04,
+        2.37
+      ],
+      "parts": [
+        {
+          "prop": "MeetingTable_Oval",
+          "offset": [
+            0.0,
+            0.0,
+            0.7
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/MeetingTable_Oval_Body_LOD0.mesh",
+          "height": 0.74,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/MeetingTable_Oval.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/MeetingTable_Oval.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/MeetingTable_Oval_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/MeetingTable_Oval_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            10,
+            28
+          ]
+        },
+        {
+          "prop": "Chair_Visitor_Blue",
+          "offset": [
+            -0.5,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD0.mesh",
+          "height": 0.82,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Visitor_Blue.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Visitor_Blue.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "Chair_Visitor_Blue",
+          "offset": [
+            0.5,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD0.mesh",
+          "height": 0.82,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Visitor_Blue.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Visitor_Blue.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "Chair_Visitor_Blue",
+          "offset": [
+            -0.5,
+            0.0,
+            2.35
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD0.mesh",
+          "height": 0.82,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Visitor_Blue.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Visitor_Blue.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "Chair_Visitor_Blue",
+          "offset": [
+            0.5,
+            0.0,
+            2.35
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD0.mesh",
+          "height": 0.82,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Visitor_Blue.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Visitor_Blue.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "PaperCardboard_Pile": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD0.mesh",
+      "size": [
+        1.64,
+        1.42
+      ],
+      "height": 0.92,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/PaperCardboard_Pile.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/PaperCardboard_Pile.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "Plant_Red_Pot": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Red_Pot_Body_LOD0.mesh",
+      "size": [
+        0.83,
+        0.81
+      ],
+      "height": 1.0,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Plant_Red_Pot.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Plant_Red_Pot.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Red_Pot_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Red_Pot_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Plant_Tall_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Tall_White_Body_LOD0.mesh",
+      "size": [
+        0.97,
+        0.99
+      ],
+      "height": 1.2,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Plant_Tall_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Plant_Tall_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Tall_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Tall_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        17
+      ]
+    },
+    "Rack_Metal_Worn": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Rack_Metal_Worn_Body_LOD0.mesh",
+      "size": [
+        0.96,
+        0.62
+      ],
+      "height": 1.9,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Rack_Metal_Worn.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Rack_Metal_Worn.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Rack_Metal_Worn_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Rack_Metal_Worn_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        27
+      ]
+    },
+    "Shelves_SteelFrame_A": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_A_Body_LOD0.mesh",
+      "size": [
+        1.12,
+        0.51
+      ],
+      "height": 2.1,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Shelves_SteelFrame_A.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Shelves_SteelFrame_A.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_A_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_A_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        29
+      ]
+    },
+    "Shelves_SteelFrame_B": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD0.mesh",
+      "size": [
+        2.39,
+        0.74
+      ],
+      "height": 2.31,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Shelves_SteelFrame_B.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Shelves_SteelFrame_B.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        12,
+        33
+      ]
+    },
+    "WaterCooler": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/WaterCooler_Body_LOD0.mesh",
+      "size": [
+        0.34,
+        0.35
+      ],
+      "height": 1.35,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/WaterCooler.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/WaterCooler.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/WaterCooler_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/WaterCooler_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        19
+      ]
+    },
+    "Whiteboard_Mobile": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD0.mesh",
+      "size": [
+        1.74,
+        0.61
+      ],
+      "height": 1.9,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Whiteboard_Mobile.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Whiteboard_Mobile.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        27
+      ]
+    }
+  }
+}
