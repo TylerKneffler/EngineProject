@@ -4,8 +4,8 @@
             "name": "Win32 x64 (CMake)",
             "includePath": [
                 "${workspaceFolder}/Engine",
-                "${workspaceFolder}/build/Debug/_deps/imgui-src",
-                "${workspaceFolder}/build/Debug/_deps/imgui-src/backends",
+                "${workspaceFolder}/build/_deps/imgui-src",
+                "${workspaceFolder}/build/_deps/imgui-src/backends",
                 "${workspaceFolder}/**"
             ],
             "defines": [

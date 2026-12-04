@@ -10,15 +10,13 @@
       "name": "debug",
       "displayName": "Visual Studio 2022 - Debug",
       "generator": "Visual Studio 17 2022",
-      "architecture": "x64",
-      "binaryDir": "${sourceDir}/build/Debug"
+      "binaryDir": "${sourceDir}/build"
     },
     {
       "name": "release",
       "displayName": "Visual Studio 2022 - Release",
       "generator": "Visual Studio 17 2022",
-      "architecture": "x64",
-      "binaryDir": "${sourceDir}/build/Release"
+      "binaryDir": "${sourceDir}/build"
     },
     {
       "name": "export",

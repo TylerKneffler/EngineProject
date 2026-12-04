@@ -26,7 +26,7 @@ Arguments: `$ARGUMENTS` (scene name, default `grass_test`; `ab` for a before/aft
    Shader edits also need `--target VulkanShaders`.
 3. **Run** in the background with a 10-minute limit, output under `.local/captures/<scene>-<label>`:
    ```
-   build/Debug/RelWithDebInfo/GameBackendCapture.exe --scene <path> --backend vulkan --width 1280 --height 720 --warmup 600 --frames 30 --out .local/captures/<scene>-<label>
+   build/RelWithDebInfo/GameBackendCapture.exe --scene <path> --backend vulkan --width 1280 --height 720 --warmup 600 --frames 30 --out .local/captures/<scene>-<label>
    ```
    grass_test needs `--warmup 600` (far trees are pale impostors until streamed). Exit code 2 means the
    capture's validity checks failed: read the log, don't trust the image.
@@ -41,3 +41,8 @@ Arguments: `$ARGUMENTS` (scene name, default `grass_test`; `ab` for a before/aft
 - `python tools/capture_view.py .local/captures/<scene>-before .local/captures/<scene>-after` writes
   `ab_side_by_side.png` and `ab_difference.png` and prints the difference numbers. Open both images.
 - Report: what changed and where, the difference numbers, and anything you could not check.
+
+## Clean up
+
+Once the PNGs exist, delete the raw `.ppm` frames in the capture folders (`rm .local/captures/<scene>-<label>/*.ppm`).
+Keep a "before" folder's frames only while an A/B against it is still pending. See "Scratch output" in `AGENTS.md`.

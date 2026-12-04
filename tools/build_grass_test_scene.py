@@ -13,7 +13,7 @@ the flying explorer are copied from landscape_demo.scene so the look matches.
 It loads in seconds, so grass changes (range fade, ground tint, LODs) can be
 checked without streaming the 24 km landscape:
 
-  build/Debug/RelWithDebInfo/GameBackendCapture.exe --backend dx11 \
+  build/RelWithDebInfo/GameBackendCapture.exe --backend dx11 \
     --scene Engine/Core/Assets/Scenes/terrain/grass_test.scene \
     --width 1280 --height 720 --warmup 120 --frames 10 --out .local/grass/test
 

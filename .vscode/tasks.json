@@ -46,10 +46,7 @@
             ],
             "dependsOn": "CMake: Configure (Debug)",
             "dependsOrder": "sequence",
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
+            "group": "build",
             "presentation": { "reveal": "always", "panel": "shared" },
             "problemMatcher": "$msCompile"
         },
@@ -121,13 +118,13 @@
             "problemMatcher": "$msCompile"
         },
         {
-            "label": "Engine: Start Editor (Debug)",
+            "label": "Engine: Start Editor",
             "type": "process",
-            "command": "${workspaceFolder}/build/Debug/Debug/Editor.exe",
+            "command": "${workspaceFolder}/build/RelWithDebInfo/Editor.exe",
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOn": "CMake: Build Editor Debug",
+            "dependsOn": "CMake: Build Editor Dev Optimized",
             "dependsOrder": "sequence",
             "group": "build",
             "presentation": {
@@ -140,12 +137,12 @@
         {
             "label": "Engine: Open Project Hub",
             "type": "process",
-            "command": "${workspaceFolder}/build/Debug/Debug/Editor.exe",
+            "command": "${workspaceFolder}/build/RelWithDebInfo/Editor.exe",
             "args": ["--project-hub"],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOn": "CMake: Build Editor Debug",
+            "dependsOn": "CMake: Build Editor Dev Optimized",
             "dependsOrder": "sequence",
             "presentation": {
                 "reveal": "always",
@@ -160,7 +157,7 @@
             "command": "cmake",
             "args": [
                 "--build",
-                "${workspaceFolder}/build/Debug",
+                "${workspaceFolder}/build",
                 "--config",
                 "Release",
                 "--target",
@@ -187,7 +184,10 @@
             ],
             "dependsOn": "CMake: Configure (Debug)",
             "dependsOrder": "sequence",
-            "group": "build",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
             "presentation": { "reveal": "always", "panel": "shared" },
             "problemMatcher": "$msCompile"
         }
