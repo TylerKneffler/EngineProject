@@ -2392,6 +2392,25 @@ float WeatheringGrime(float3 worldPos, float3 normal, float amount)
     return saturate(amount * (0.6 * streak + 0.4 * blotch));
 }
 
+// Decay (Material::weathering above 1, the part over 1): what years without
+// upkeep add to the grime. x: moss and algae, in large patches that favour
+// ledges and other upward faces and thin out on bare wall; y: heavy dark
+// staining, broad washes down the wall. World space, 0..1 each.
+float2 WeatheringDecay(float3 worldPos, float3 normal, float decay)
+{
+    const float along = abs(normal.x) > abs(normal.z) ? worldPos.z : worldPos.x;
+    const float2 face = float2(along, worldPos.y);
+    // Ledges and sills collect it; a flat roof (straight up) is not all moss.
+    const float ledge = smoothstep(0.25, 0.7, normal.y) * (1.0 - 0.75 * smoothstep(0.9, 0.99, normal.y));
+    float patch = CanopyValueNoise(face * 0.045 + worldPos.xz * 0.013) * 0.55 +
+        CanopyValueNoise(face * 0.21 + 11.3) * 0.3 + CanopyValueNoise(face * 1.3 + 4.7) * 0.15;
+    const float moss = smoothstep(0.5 - 0.2 * ledge, 0.66 - 0.2 * ledge, patch) * decay;
+    float wash = CanopyValueNoise(float2(along * 0.33, worldPos.y * 0.035) + 23.9) * 0.65 +
+        CanopyValueNoise(float2(along * 1.1, worldPos.y * 0.1) + 5.3) * 0.35;
+    const float stain = smoothstep(0.42, 0.78, wash) * decay * (1.0 - 0.6 * ledge);
+    return float2(moss, stain);
+}
+
 // Foliage colour variation (Material::foliageColorVariation, carried in
 // textureUvSets1.w): world-space noise at crown (~9 m) and stand (~70 m)
 // scales trades red against blue around the green (yellow-green to
@@ -5311,8 +5330,20 @@ float4 ObjectSurfacePS(
     float grime = 0.0;
     [branch] if ((flags & (32u | 2048u | 32768u)) == 0u && objectData.textureUvSets1.w < 0.0)
     {
-        grime = WeatheringGrime(worldPos, geometryNormal, -objectData.textureUvSets1.w);
+        const float weathering = -objectData.textureUvSets1.w;
+        grime = WeatheringGrime(worldPos, geometryNormal, min(weathering, 1.0));
         base.rgb *= lerp(float3(1.0, 1.0, 1.0), float3(0.6, 0.58, 0.54), grime);
+        [branch] if (weathering > 1.0)
+        {
+            const float decay = saturate(weathering - 1.0);
+            const float2 worn = WeatheringDecay(worldPos, geometryNormal, decay);
+            // Faded, then stained dark, then mossed over.
+            const float grey = dot(base.rgb, float3(0.3, 0.55, 0.15));
+            base.rgb = lerp(base.rgb, grey * float3(0.95, 0.92, 0.85), 0.35 * decay);
+            base.rgb *= lerp(float3(1.0, 1.0, 1.0), float3(0.2, 0.19, 0.18), worn.y);
+            base.rgb = lerp(base.rgb, float3(0.085, 0.135, 0.04) * (0.6 + 0.9 * grey), worn.x * 0.92);
+            grime = saturate(grime + 0.6 * max(worn.x, worn.y));
+        }
     }
     float subsurfaceThickness = objectData.subsurfaceRadiusThickness.w;
     if ((flags & 128u) && objectData.subsurfaceColorWeight.w > 0.0)

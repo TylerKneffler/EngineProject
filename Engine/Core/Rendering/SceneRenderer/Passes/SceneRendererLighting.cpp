@@ -212,6 +212,33 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         viewportWidth > 8192u || viewportHeight > 8192u)
     {
         renderer.m_ambientOcclusionReady = false;
+        // The GPU occlusion pyramid (BuildDepthPyramid) reads this depth
+        // copy too: without ambient occlusion (a low quality preset, the
+        // editor's) there was no copy, no pyramid and no occlusion culling,
+        // and a city drew every building behind the first row (2026-12-03).
+        static const char* occlusionOverride = std::getenv("ENGINE_GPU_OCCLUSION");
+        const bool occlusion = occlusionOverride ? occlusionOverride[0] != '0' : scene.settings.gpuOcclusionCulling;
+        if (!occlusion || scene.IsMode2D() || !context->SupportsSceneDepthCopy() || viewportWidth < 16u ||
+            viewportHeight < 16u || viewportWidth > 8192u || viewportHeight > 8192u)
+            return;
+        auto* depthBuffers = renderer.m_graphicsProvider ? renderer.m_graphicsProvider->GetBufferFactory() : nullptr;
+        if (!depthBuffers) return;
+        const uint64_t bytes = uint64_t(Engine::Graphics::SceneDepthRowPitch(viewportWidth)) *
+            viewportHeight * sizeof(float);
+        if (!renderer.m_ambientOcclusionDepth || renderer.m_ambientOcclusionDepthBytes < bytes)
+        {
+            const std::vector<uint8_t> zeros(size_t(bytes), 0u);
+            if (renderer.m_ambientOcclusionDepth)
+                renderer.RetireSceneBuffer(std::move(renderer.m_ambientOcclusionDepth));
+            renderer.m_ambientOcclusionDepth = depthBuffers->CreateBuffer(
+                Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, zeros.data(), sizeof(float));
+            renderer.m_ambientOcclusionDepthBytes = renderer.m_ambientOcclusionDepth ? bytes : 0;
+        }
+        if (!renderer.m_ambientOcclusionDepth || !context->BeginComputePass()) return;
+        context->CopySceneDepth(renderer.m_ambientOcclusionDepth.get(), viewportWidth, viewportHeight);
+        renderer.m_sceneDepthCopied = true;
+        context->EndComputePass();
         return;
     }
     auto* buffers = renderer.m_graphicsProvider

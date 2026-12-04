@@ -1134,6 +1134,8 @@ void Scene::PublishSceneSnapshot()
     const auto current = GetPublishedSceneSnapshot();
     if (!m_sceneSnapshotObjects)
     {
+        // Serialized component state kept for the object list.
+        if (!m_componentSnapshotCache.empty()) m_componentSnapshotCache.clear();
         if (!current || current->structureRevision != m_structureRevision ||
             !current->objects.empty())
         {

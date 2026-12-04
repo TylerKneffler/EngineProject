@@ -719,6 +719,26 @@ void ImGuiEditorUi::ScrollItemIntoView()
 }
 bool ImGuiEditorUi::TreeNode(const void*id,const char*l,bool s,bool leaf,bool d){ImGuiTreeNodeFlags f=ImGuiTreeNodeFlags_OpenOnArrow|ImGuiTreeNodeFlags_SpanAvailWidth|(s?ImGuiTreeNodeFlags_Selected:0)|(d?ImGuiTreeNodeFlags_DefaultOpen:0);if(leaf)f|=ImGuiTreeNodeFlags_Leaf|ImGuiTreeNodeFlags_NoTreePushOnOpen;return ImGui::TreeNodeEx(id,f,"%s",l);}
 void ImGuiEditorUi::TreePop(){ImGui::TreePop();}
+bool ImGuiEditorUi::SkipObjectTreeRowIfClipped(const void* id,bool leaf,bool expandForFilter,bool& open)
+{
+    open=false;
+    const float height=ImGui::GetFrameHeight();
+    if(ImGui::IsRectVisible(ImVec2(std::max(ImGui::GetContentRegionAvail().x,1.f),height))) return false;
+    // Open as ObjectTreeRow would draw it (rows with children start open).
+    if(!leaf){
+        const auto found=m_objectTreeOpen.find(id);
+        open=expandForFilter || found==m_objectTreeOpen.end() || found->second;
+    }
+    ImGui::Dummy(ImVec2(1.f,height));
+    if(open){
+        // As the drawn row: its ID and the tree's indent (ObjectTreePop pops).
+        ImGui::PushID(id);
+        ImGui::TreePush("##object");
+        ImGui::PopID();
+    }
+    return true;
+}
+
 EditorUiObjectRowResult ImGuiEditorUi::ObjectTreeRow(const void* id,
     EditorUiObjectIcon icon,char* name,size_t size,bool* enabled,bool selected,
     bool leaf,bool lockName,bool enabledInHierarchy,int hierarchyDepth,

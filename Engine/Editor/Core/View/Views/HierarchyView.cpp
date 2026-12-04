@@ -688,6 +688,22 @@ void HierarchyView::DrawObjectNode(
         return;
     }
     const bool hasChildren = !obj->Children.empty();
+    // Out of view: no row, only its height (and its open children, which may
+    // reach into view).
+    if (bool open = false; ui.SkipObjectTreeRowIfClipped(obj, !hasChildren, m_search[0] != '\0', open))
+    {
+        if (open && hasChildren)
+        {
+            uint64_t childGuideMask = ancestorGuideMask;
+            if (!lastSibling && depth < 64)
+                childGuideMask |= uint64_t{1} << depth;
+            for (size_t index = 0; index < obj->Children.size(); ++index)
+                DrawObjectNode(ui, obj->Children[index], depth + 1,
+                    index + 1 == obj->Children.size(), childGuideMask);
+            ui.ObjectTreePop();
+        }
+        return;
+    }
     Engine::Core::Object* prefabRoot = obj->GetPrefabInstanceRoot();
     char name[256]; strncpy_s(name, obj->name.c_str(), sizeof(name));
     bool enabled = obj->enabled;

@@ -343,7 +343,7 @@ bool Material::LoadFromFile(const std::string& path)
         facadeTintVariation = root.Has("facadeTintVariation")
             ? std::clamp(root["facadeTintVariation"].AsFloat(), 0.f, .5f) : 0.f;
         vertexAlphaMasksTextures = root.Has("vertexAlphaMasksTextures") && root["vertexAlphaMasksTextures"].AsBool();
-        weathering = root.Has("weathering") ? std::clamp(root["weathering"].AsFloat(), 0.f, 1.f) : 0.f;
+        weathering = root.Has("weathering") ? std::clamp(root["weathering"].AsFloat(), 0.f, 2.f) : 0.f;
         foliageColorVariation = root.Has("foliageColorVariation")
             ? std::clamp(root["foliageColorVariation"].AsFloat(), 0.f, 1.f) : 0.f;
         foliageTranslucency = root.Has("foliageTranslucency")

@@ -81,18 +81,48 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
     kit->path = path;
     kit->name = Text(json, "name");
     kit->material = Text(json, "material");
+    kit->mergeCell = std::max(Number(json, "mergeCell", kit->mergeCell), 0.f);
     const auto& items = json["items"];
     for (size_t i = 0; i < items.ObjectSize(); ++i)
     {
         const auto& entry = items.ObjectValue(i);
         RoadKitDefinition::Item item;
-        item.mesh = Text(entry, "mesh");
-        item.fromBuilding = Text(entry, "anchor", "curb") == "building";
+        if (const std::string mesh = Text(entry, "mesh"); !mesh.empty()) item.parts.push_back({kit->material, {mesh}});
+        const auto& parts = entry["parts"];
+        for (size_t k = 0; k < parts.ArraySize(); ++k)
+        {
+            RoadKitDefinition::Part part;
+            part.material = Text(parts.ArrayAt(k), "material", kit->material);
+            const auto& levels = parts.ArrayAt(k)["levels"];
+            for (size_t l = 0; l < levels.ArraySize(); ++l)
+                if (levels.ArrayAt(l).IsString() && !levels.ArrayAt(l).AsString().empty())
+                    part.levels.push_back(levels.ArrayAt(l).AsString());
+            if (!part.levels.empty()) item.parts.push_back(std::move(part));
+        }
+        if (const auto& distances = entry["lodDistances"]; distances.ArraySize() >= 2)
+            item.lodDistances = glm::vec2(distances.ArrayAt(0).AsFloat(), distances.ArrayAt(1).AsFloat());
+        const std::string anchor = Text(entry, "anchor", "curb");
+        item.anchor = anchor == "building" ? RoadKitDefinition::Anchor::Building
+            : anchor == "parking" ? RoadKitDefinition::Anchor::Parking
+            : anchor == "centre" ? RoadKitDefinition::Anchor::Centre : RoadKitDefinition::Anchor::Curb;
         item.offset = Number(entry, "offset", item.offset);
         item.yaw = Number(entry, "yaw", 0.f);
         item.spacing = Number(entry, "spacing", item.spacing);
         item.viewDistance = Number(entry, "viewDistance", 0.f);
-        if (!item.mesh.empty()) kit->items[items.ObjectKey(i)] = item;
+        if (!item.parts.empty()) kit->items[items.ObjectKey(i)] = item;
+    }
+    const auto& groups = json["groups"];
+    for (size_t i = 0; i < groups.ObjectSize(); ++i)
+    {
+        const auto& entry = groups.ObjectValue(i);
+        RoadKitDefinition::Group group;
+        group.spacing = Number(entry, "spacing", 0.f);
+        const auto& members = entry["items"];
+        for (size_t k = 0; k < members.ObjectSize(); ++k)
+            if (kit->items.count(members.ObjectKey(k)) && members.ObjectValue(k).IsNumber() &&
+                members.ObjectValue(k).AsFloat() > 0.f)
+                group.items.emplace_back(members.ObjectKey(k), members.ObjectValue(k).AsFloat());
+        if (!group.items.empty()) kit->groups[groups.ObjectKey(i)] = std::move(group);
     }
     const auto& junctions = json["junctions"];
     for (size_t i = 0; i < junctions.ObjectSize(); ++i)
@@ -248,7 +278,7 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
         return side > 0 ? right : left;
     };
     const auto place = [&](const std::string& name, float along, int side, float offset, float yaw, int kind,
-                           int index) {
+                           int index, float across = 0.f) {
         const auto found = kit->items.find(name);
         if (found == kit->items.end()) return;
         const auto& item = found->second;
@@ -259,7 +289,24 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
         const glm::vec2 right(direction.y, -direction.x);   // TerrainTrails.cpp Across
         const float half = halfWidthAt(along), walk = sidewalkAt(along, side);
         const float off = offset >= 0.f ? offset : item.offset;
-        const float lateral = item.fromBuilding && walk > 0.f ? half + std::max(walk - off, 0.f) : half + off;
+        float lateral = half + off;
+        using Anchor = RoadKitDefinition::Anchor;
+        if (item.anchor == Anchor::Building && walk > 0.f) lateral = half + std::max(walk - off, 0.f);
+        else if (item.anchor == Anchor::Centre) lateral = off;
+        else if (item.anchor == Anchor::Parking)
+        {
+            // The parking lane's middle; a road without one on this side: its curb lane's.
+            float lane = 0.f;
+            if (const auto* road = trail ? trail->road.get() : nullptr)
+            {
+                const glm::vec2 widths = glm::mix(road->parking0, road->parking1,
+                    networkLength > 0.f ? std::clamp(along / networkLength, 0.f, 1.f) : 0.f);
+                lane = side > 0 ? widths.y : widths.x;
+            }
+            if (lane <= 0.f) lane = std::min(2.4f, half);
+            lateral = std::max(half - lane * .5f - off, 0.f);
+        }
+        lateral += across;
         const glm::vec2 foot = centre + right * (float(side) * lateral);
         float height = 0.f;
         if (field)
@@ -294,7 +341,6 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
         manager = glm::rotate(manager, glm::radians(item.yaw + yaw), glm::vec3(0.f, 1.f, 0.f));
         Placement placement;
         placement.item = name;
-        placement.mesh = item.mesh;
         placement.along = along;
         placement.side = side;
         placement.local = frame.managerToLocal * manager;
@@ -321,18 +367,47 @@ std::vector<RoadKit::Placement> RoadKit::Layout() const
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const auto& row = rows[i];
-        const auto found = kit->items.find(row.item);
+        const auto group = kit->groups.find(row.item);
+        const RoadKitDefinition::Group* members = group != kit->groups.end() ? &group->second : nullptr;
+        const auto found = kit->items.find(members ? members->items.front().first : row.item);
         if (found == kit->items.end()) continue;
-        const float spacing = std::max(row.spacing > 0.f ? row.spacing : found->second.spacing, 1.f);
+        const float own = members && members->spacing > 0.f ? members->spacing : found->second.spacing;
+        const float spacing = std::max(row.spacing > 0.f ? row.spacing : own, 1.f);
         const float to = row.to < 0.f ? frame.length : std::min(row.to, frame.length);
-        for (float s = std::max(row.from, 0.f) + spacing * .5f; s <= to; s += spacing)
-        {
-            const bool inJunction = std::any_of(junctionList.begin(), junctionList.end(),
-                [&](const Junction& j) { return std::abs(s - j.s) < j.clear + 2.f; });
-            if (inJunction) continue;
+        float total = 0.f;
+        if (members) for (const auto& member : members->items) total += member.second;
+        // A slot's random numbers (0..1): the road (its first point), the row, the slot and the side.
+        const auto random = [&](int slot, int side, int which) {
+            uint64_t hash = 1469598103934665603ull;
+            MixValue(hash, frame.polyline.front());
+            MixValue(hash, i);
+            MixValue(hash, slot);
+            MixValue(hash, side);
+            MixValue(hash, which);
+            hash ^= hash >> 29; hash *= 0xbf58476d1ce4e5b9ull; hash ^= hash >> 32;
+            return float(hash & 0xffffffull) / float(0x1000000);
+        };
+        int slot = 0;
+        for (float s = std::max(row.from, 0.f) + spacing * .5f; s <= to; s += spacing, ++slot)
             for (const int side : {-1, 1})
-                if (row.side == 0 || row.side == side) place(row.item, s, side, row.offset, 0.f, 1, int(i));
-        }
+            {
+                if (row.side != 0 && row.side != side) continue;
+                if (row.chance < 1.f && random(slot, side, 0) >= row.chance) continue;
+                const float at = s + (random(slot, side, 1) * 2.f - 1.f) * row.jitter;
+                const bool inJunction = std::any_of(junctionList.begin(), junctionList.end(),
+                    [&](const Junction& j) { return std::abs(at - j.s) < j.clear + 2.f; });
+                if (inJunction || at < 0.f || at > frame.length) continue;
+                const std::string* name = &row.item;
+                if (members)
+                {
+                    float pick = random(slot, side, 2) * total;
+                    name = &members->items.back().first;
+                    for (const auto& member : members->items)
+                        if ((pick -= member.second) < 0.f) { name = &member.first; break; }
+                }
+                place(*name, at, side, row.offset, (random(slot, side, 3) * 2.f - 1.f) * row.yawJitter, 1, int(i),
+                    (random(slot, side, 4) * 2.f - 1.f) * row.across);
+            }
     }
     if (const auto rules = kit->junctions.find(junctions); !junctions.empty() && rules != kit->junctions.end())
         for (const auto& junction : junctionList)
@@ -509,19 +584,22 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
         m_error.clear();
         const auto placements = Layout();
         m_placementCount = placements.size();
-        std::map<std::string, std::vector<glm::mat4>> byMesh;
-        std::map<std::string, float> viewDistance;
-        for (const auto& placement : placements)
-        {
-            byMesh[placement.mesh].push_back(placement.local);
-            if (const auto item = kit->items.find(placement.item); item != kit->items.end())
-                viewDistance[placement.mesh] = item->second.viewDistance;
-        }
+        std::map<std::string, std::vector<glm::mat4>> byItem;
+        for (const auto& placement : placements) byItem[placement.item].push_back(placement.local);
         std::vector<InstancedPartDraws::Part> parts;
-        for (const auto& [mesh, transforms] : byMesh)
-            // One block per kit per mesh: merged per 512 m cell (thousands
-            // of roads would otherwise be thousands of blocks every pass walks).
-            parts.push_back({mesh, kit->material, -1, 1, glm::vec2(0.f), &transforms, viewDistance[mesh], 512.f});
+        for (const auto& [name, transforms] : byItem)
+        {
+            const auto& item = kit->items.at(name);
+            for (const auto& part : item.parts)
+            {
+                // One block per kit per mesh: merged per cell (thousands of
+                // roads would otherwise be thousands of blocks every pass walks).
+                const int bands = static_cast<int>(part.levels.size());
+                for (int band = 0; band < bands; ++band)
+                    parts.push_back({part.levels[size_t(band)], part.material, bands > 1 ? band : -1, bands,
+                        item.lodDistances, &transforms, item.viewDistance, kit->mergeCell});
+            }
+        }
         m_draws.Build(*Owner, provider, parts, shared, "RoadKit");
     }
     catch (const std::exception& failure)
@@ -567,7 +645,9 @@ JsonValue RoadKit::Serialize() const
         for (const auto& row : rows)
             list.Push(JsonValue::MakeObject().Set("item", JsonValue(row.item)).Set("from", JsonValue(row.from))
                 .Set("to", JsonValue(row.to)).Set("side", JsonValue(row.side)).Set("spacing", JsonValue(row.spacing))
-                .Set("offset", JsonValue(row.offset)));
+                .Set("offset", JsonValue(row.offset)).Set("chance", JsonValue(row.chance))
+                .Set("jitter", JsonValue(row.jitter)).Set("across", JsonValue(row.across))
+                .Set("yawJitter", JsonValue(row.yawJitter)));
         out.Set("rows", std::move(list));
     }
     if (!items.empty())
@@ -609,7 +689,8 @@ void RoadKit::Deserialize(const JsonValue& value)
         const auto& entry = rowList.ArrayAt(i);
         rows.push_back({Text(entry, "item"), Number(entry, "from", 0.f), Number(entry, "to", -1.f),
             entry["side"].IsNumber() ? entry["side"].AsInt() : 0, Number(entry, "spacing", 0.f),
-            Number(entry, "offset", -1.f)});
+            Number(entry, "offset", -1.f), Number(entry, "chance", 1.f), Number(entry, "jitter", 0.f),
+            Number(entry, "across", 0.f), Number(entry, "yawJitter", 0.f)});
     }
     items.clear();
     const auto& itemList = value["items"];
@@ -638,15 +719,19 @@ bool RoadKit::DrawProperties(Engine::Core::IInspectorUi& ui)
     }
     std::vector<std::string> itemNames;
     for (const auto& [name, item] : kit->items) itemNames.push_back(name);
-    std::vector<const char*> itemLabels;
-    for (const auto& name : itemNames) itemLabels.push_back(name.c_str());
-    const auto itemCombo = [&](const char* label, std::string& item) {
+    // Rows may also name a group.
+    std::vector<std::string> rowNames = itemNames;
+    for (const auto& [name, group] : kit->groups) rowNames.push_back(name);
+    const auto nameCombo = [&](const char* label, std::string& item, const std::vector<std::string>& names) {
+        std::vector<const char*> labels;
+        for (const auto& name : names) labels.push_back(name.c_str());
         int current = 0;
-        for (size_t i = 0; i < itemNames.size(); ++i) if (itemNames[i] == item) current = int(i);
-        if (!ui.Combo(label, &current, itemLabels.data(), int(itemLabels.size()))) return false;
-        item = itemNames[size_t(current)];
+        for (size_t i = 0; i < names.size(); ++i) if (names[i] == item) current = int(i);
+        if (!ui.Combo(label, &current, labels.data(), int(labels.size()))) return false;
+        item = names[size_t(current)];
         return true;
     };
+    const auto itemCombo = [&](const char* label, std::string& item) { return nameCombo(label, item, itemNames); };
     static const char* sideLabels[] = {"Left", "Both", "Right"};
     const auto sideCombo = [&](const char* label, int& side, bool allowBoth) {
         int current = side + 1;
@@ -733,11 +818,17 @@ bool RoadKit::DrawProperties(Engine::Core::IInspectorUi& ui)
             auto& row = rows[i];
             ui.PushId(static_cast<const void*>(&row));
             ui.Separator();
-            changed |= itemCombo("Item", row.item);
+            changed |= nameCombo("Item or group", row.item, rowNames);
             changed |= sideCombo("Side", row.side, true);
             changed |= ui.DragFloat("From (m)", &row.from, .5f, 0.f, 100000.f);
             changed |= ui.DragFloat("To (m, -1 end)", &row.to, .5f, -1.f, 100000.f);
             changed |= ui.DragFloat("Spacing (m, 0 item's)", &row.spacing, .5f, 0.f, 1000.f);
+            changed |= ui.DragFloat("Offset (m, -1 item's)", &row.offset, .05f, -1.f, 40.f);
+            changed |= ui.DragFloat("Chance", &row.chance, .01f, 0.f, 1.f);
+            ui.Tooltip("Share of the row's slots that are filled (1: every one).");
+            changed |= ui.DragFloat("Jitter along (m)", &row.jitter, .05f, 0.f, 100.f);
+            changed |= ui.DragFloat("Jitter across (m)", &row.across, .05f, 0.f, 20.f);
+            changed |= ui.DragFloat("Jitter yaw (degrees)", &row.yawJitter, .5f, 0.f, 180.f);
             if (ui.Button("Remove row")) remove = int(i);
             ui.PopId();
         }

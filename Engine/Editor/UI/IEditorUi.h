@@ -221,6 +221,12 @@ public:
         uint64_t ancestorGuideMask, bool expandForFilter = false,
         uint8_t* editorOverlays = nullptr, uint8_t extraOverlayOptions = 0) = 0;
     virtual void ObjectTreePop() = 0;
+    // A tree row scrolled out of view: reserves its height without drawing
+    // it and says whether it is open (its children follow, then
+    // ObjectTreePop as for a drawn row). False: draw it (ObjectTreeRow).
+    // The city's Play scene has hundreds of thousands of objects, and
+    // drawing every row cost the Hierarchy ~64 ms a frame (2026-12-03).
+    virtual bool SkipObjectTreeRowIfClipped(const void*, bool, bool, bool& open) { open = false; return false; }
     virtual EditorUiHierarchyDropResult HierarchyDropTarget(const char* type) = 0;
     virtual EditorUiHierarchyDropResult HierarchyBackgroundDropTarget(const char* type) = 0;
     virtual EditorUiObjectRowResult ObjectHeader(const void* id, char* name, size_t size,
