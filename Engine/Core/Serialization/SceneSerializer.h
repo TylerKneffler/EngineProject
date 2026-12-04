@@ -70,6 +70,7 @@ public:
         std::size_t nextTopLevelObject = 0;
         std::size_t completedTopLevelObjects = 0;
         bool topLevelObjectInProgress = false;
+        std::size_t restoredNodes = 0;   // objects restored so far (all levels)
         std::vector<PendingNode> pendingNodes;
     };
 

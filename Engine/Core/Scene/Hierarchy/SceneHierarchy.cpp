@@ -1113,12 +1113,14 @@ void Scene::BeginIncrementalRestore()
 {
     AssertOwnerThread();
     m_suppressSceneSnapshotPublication = true;
+    m_incrementalRestoreActive = true;
 }
 
 void Scene::EndIncrementalRestore()
 {
     AssertOwnerThread();
     m_suppressSceneSnapshotPublication = false;
+    m_incrementalRestoreActive = false;
     CommitPendingObjectChanges();
 }
 

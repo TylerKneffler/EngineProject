@@ -458,6 +458,7 @@ bool RoadKit::Pending(IGraphicsProvider* provider, bool* waiting)
 {
     if (waiting) *waiting = false;
     if (!Owner || !Owner->GetScene() || !provider) return false;
+    if (Owner->GetScene()->IsIncrementalRestoreActive()) return false;
     const uint64_t quick = QuickSignature(provider);
     if (quick == m_checked && !m_draws.Missing(*Owner)) return false;
     // Wait for the network to settle after a change.
@@ -478,6 +479,7 @@ bool RoadKit::Pending(IGraphicsProvider* provider, bool* waiting)
 void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
 {
     if (!Owner || !Owner->GetScene() || !provider) return;
+    if (Owner->GetScene()->IsIncrementalRestoreActive()) return;   // the editor restoring: wait for all roads
     m_checked = QuickSignature(provider);
     auto* source = Source();
     auto* manager = source ? source->GetTrailManager() : nullptr;

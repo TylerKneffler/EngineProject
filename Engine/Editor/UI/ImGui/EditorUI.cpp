@@ -2,6 +2,7 @@
 #include "Engine/Editor/UI/ImGui/EditorUI.h"
 #include "Engine/Editor/State/EditorState.h"
 #include "imgui.h"
+#include <algorithm>
 
 namespace Engine::Editor
 {
@@ -184,7 +185,15 @@ void EditorUI::Render(PlayState playState)
     if (m_state->IsLoadingOverlayVisible())
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const ImVec2 panelSize(470.0f, 58.0f);
+        // Wide enough for the message and, while a scene loads, Cancel at
+        // the right (the message grew an object count).
+        const char* overlayMessage = m_state->GetLoadingOverlayMessage().empty()
+            ? "Loading..." : m_state->GetLoadingOverlayMessage().c_str();
+        const bool cancellable = m_state->IsSceneLoadPending();
+        const float cancelWidth = cancellable ? ImGui::CalcTextSize("Cancel").x + 2.0f * ImGui::GetStyle().FramePadding.x : 0.0f;
+        const float panelWidth = std::clamp(52.0f + ImGui::CalcTextSize(overlayMessage).x + 16.0f +
+            (cancellable ? cancelWidth + 16.0f : 0.0f), 470.0f, viewport->WorkSize.x - 32.0f);
+        const ImVec2 panelSize(panelWidth, 58.0f);
         ImGui::SetNextWindowPos(ImVec2(
             viewport->WorkPos.x + (viewport->WorkSize.x - panelSize.x) * 0.5f,
             viewport->WorkPos.y + 16.0f), ImGuiCond_Always);
@@ -196,8 +205,7 @@ void EditorUI::Render(PlayState playState)
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
             ImGuiWindowFlags_NoFocusOnAppearing;
         ImGui::Begin("##editorLoading", nullptr, flags);
-        const char* message = m_state->GetLoadingOverlayMessage().empty()
-            ? "Loading..." : m_state->GetLoadingOverlayMessage().c_str();
+        const char* message = overlayMessage;
         const ImVec2 windowPos = ImGui::GetWindowPos();
         const ImVec2 center(windowPos.x + 29.0f, windowPos.y + 29.0f);
         ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -215,9 +223,9 @@ void EditorUI::Render(PlayState playState)
         ImGui::SetCursorPos({
             52.0f, (panelSize.y - ImGui::GetTextLineHeight()) * 0.5f });
         ImGui::TextUnformatted(message);
-        if (m_state->IsSceneLoadPending())
+        if (cancellable)
         {
-            ImGui::SetCursorPos({ 396.0f,
+            ImGui::SetCursorPos({ panelSize.x - cancelWidth - 16.0f,
                 (panelSize.y - ImGui::GetFrameHeight()) * 0.5f });
             if (ImGui::Button("Cancel"))
                 m_state->CancelPendingSceneLoad();

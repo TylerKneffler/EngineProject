@@ -521,7 +521,39 @@ RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float corne
             Piece piece;
             const float apron = .5f * (apronOf(a.trail) + apronOf(b.trail));
             const bool curbed = trails[a.trail].road->curbs && trails[b.trail].road->curbs;
-            if (alpha < glm::radians(8.f) || std::abs(Cross(a.u, b.u)) < 1.e-4f && alpha < glm::pi<float>())
+            // Each arm as it leaves the junction: the chord from the
+            // node to where it is past the other roads' beds and the
+            // corner, not the segment at the node (a centre line bending
+            // inside the junction laid the corner along the bend's short
+            // piece; city, 2026-12-03). Unchanged on a straight road.
+            const auto leaving = [&](const Arm& arm)
+            {
+                float others = 0.f;
+                for (const Arm& other : arms)
+                    if (other.trail != arm.trail) others = std::max(others, other.h);
+                const auto& line = *lines[arm.trail];
+                const float ahead = std::clamp(arm.s + float(arm.sign) * (others + radius + 1.f), 0.f, line.length);
+                Arm chord = arm;
+                if (std::abs(ahead - arm.s) < 1.f) return chord;
+                glm::vec2 p, unused;
+                line.At(ahead, p, unused);
+                chord.u = Unit(p - arm.origin, arm.u);
+                chord.angle = std::atan2(chord.u.y, chord.u.x);
+                return chord;
+            };
+            const Arm ca = leaving(a), cb = leaving(b);
+            const float chordAlpha = ccw(ca.u, cb.u);
+            // Same way by both the arms at the node and their chords: a road
+            // bending at the node read 5 degrees from a road leaving 20
+            // degrees off it, and the island between them lost its nose
+            // (city, 2026-12-03). Only where a road bends at the node (its
+            // chord off its segment).
+            const float bendCos = std::cos(glm::radians(5.f));
+            const bool bends = glm::dot(a.u, ca.u) < bendCos || glm::dot(b.u, cb.u) < bendCos;
+            const bool chordSameWay = !bends || chordAlpha < glm::radians(15.f) ||
+                chordAlpha > glm::two_pi<float>() - glm::radians(15.f);
+            if ((alpha < glm::radians(8.f) && chordSameWay) ||
+                std::abs(Cross(a.u, b.u)) < 1.e-4f && alpha < glm::pi<float>() && chordSameWay)
             {
                 // Two arms leaving the same way (overlapping roads): no
                 // sidewalk between them, no corner (its maths divides by zero).
@@ -535,32 +567,21 @@ RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float corne
             else if (alpha < glm::radians(170.f))
             {
                 float ta = 0.f, tb = 0.f;
-                // Each arm as it leaves the junction: the chord from the
-                // node to where it is past the other roads' beds and the
-                // corner, not the segment at the node (a centre line bending
-                // inside the junction laid the corner along the bend's short
-                // piece; city, 2026-12-03). Unchanged on a straight road.
-                const auto leaving = [&](const Arm& arm)
-                {
-                    float others = 0.f;
-                    for (const Arm& other : arms)
-                        if (other.trail != arm.trail) others = std::max(others, other.h);
-                    const auto& line = *lines[arm.trail];
-                    const float ahead = std::clamp(arm.s + float(arm.sign) * (others + radius + 1.f), 0.f, line.length);
-                    Arm chord = arm;
-                    if (std::abs(ahead - arm.s) < 1.f) return chord;
-                    glm::vec2 p, unused;
-                    line.At(ahead, p, unused);
-                    chord.u = Unit(p - arm.origin, arm.u);
-                    chord.angle = std::atan2(chord.u.y, chord.u.x);
-                    return chord;
-                };
-                const Arm ca = leaving(a), cb = leaving(b);
-                const float chordAlpha = ccw(ca.u, cb.u);
                 if (chordAlpha > glm::radians(1.f) && chordAlpha < glm::radians(170.f))
                     corner(corner, node, ca, cb, chordAlpha, 0, apron, piece, ta, tb);
-                else
+                else if (alpha > glm::radians(1.f))
                     corner(corner, node, a, b, alpha, 0, apron, piece, ta, tb);
+                // (Neither: parallel at the node, apart past it; no corner.)
+                // A corner made only because the chords part (the arms leave
+                // within 8 degrees) stands only if it fits before both roads'
+                // next junctions; else they leave the same way as before (a
+                // corner along a cross road to its next junction cut that
+                // stretch's curb).
+                if (alpha < glm::radians(8.f) && (ta > roomTo(a) || tb > roomTo(b)))
+                {
+                    piece = Piece{};
+                    ta = tb = 0.f;
+                }
                 stop(a, true, ta);
                 stop(b, false, tb);
             }
@@ -927,6 +948,8 @@ void RoadCurbs::PrepareGeometry(IGraphicsProvider* provider)
 {
     auto* manager = ResolveManager();
     if (!manager || !Owner || !Owner->GetScene()) return;
+    // The editor restoring a scene: wait for all its roads.
+    if (Owner->GetScene()->IsIncrementalRestoreActive()) return;
     // The roadbed fills each junction corner out to the curb's radius.
     manager->SetRoadJunctionRadius(cornerRadius);
     const auto network = manager->GetTrails();
