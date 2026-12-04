@@ -20,22 +20,6 @@
 
 namespace Engine::Renderers
 {
-namespace
-{
-bool HasEnvironmentVariable(const char* name)
-{
-#if defined(_MSC_VER)
-    char* value = nullptr;
-    size_t valueLength = 0;
-    const bool present = _dupenv_s(&value, &valueLength, name) == 0 && value;
-    std::free(value);
-    return present;
-#else
-    return std::getenv(name) != nullptr;
-#endif
-}
-}
-
 struct D3D12OcclusionQueryState
 {
     static constexpr uint32_t QueryCapacity = 16384;
@@ -148,6 +132,8 @@ struct D3D12GpuTimingState
         std::vector<Record> records;
         uint32_t used = 0;
         bool pending = false; bool overflow = false;
+        // Recorded with pipeline statistics (GpuWorkloadCountersEnabled).
+        bool workload = false;
     };
     D3D12GpuTimingState(ID3D12Device* value, ID3D12CommandQueue* queue)
         : device(value)
@@ -159,7 +145,7 @@ struct D3D12GpuTimingState
     {
         if (!device) return false;
         if (slots.size() <= index) slots.resize(index + 1u);
-        auto& slot = slots[index]; if (slot.heap && slot.mapped && (!collectWorkload || slot.statistics)) return true;
+        auto& slot = slots[index]; if (slot.heap && slot.mapped) return true;
         D3D12_QUERY_HEAP_DESC query{}; query.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP; query.Count = QueryCapacity;
         if (FAILED(device->CreateQueryHeap(&query, IID_PPV_ARGS(&slot.heap)))) return false;
         D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_READBACK;
@@ -171,16 +157,24 @@ struct D3D12GpuTimingState
             D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&slot.readback)))) return false;
         D3D12_RANGE range{0, static_cast<SIZE_T>(buffer.Width)};
         if (FAILED(slot.readback->Map(0, &range, reinterpret_cast<void**>(&slot.mapped)))) return false;
-        if (collectWorkload)
-        {
-            query.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS;
-            if (FAILED(device->CreateQueryHeap(&query, IID_PPV_ARGS(&slot.statisticsHeap)))) return false;
-            buffer.Width = uint64_t(QueryCapacity) * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS);
-            if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
-                D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&slot.statisticsReadback)))) return false;
-            range.End = static_cast<SIZE_T>(buffer.Width);
-            if (FAILED(slot.statisticsReadback->Map(0, &range, reinterpret_cast<void**>(&slot.statistics)))) return false;
-        }
+        return true;
+    }
+    // Created on first use: counters can be switched on at run time.
+    bool EnsureStatistics(FrameSlot& slot)
+    {
+        if (slot.statistics) return true;
+        D3D12_QUERY_HEAP_DESC query{}; query.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS; query.Count = QueryCapacity;
+        if (!slot.statisticsHeap && FAILED(device->CreateQueryHeap(&query, IID_PPV_ARGS(&slot.statisticsHeap)))) return false;
+        D3D12_HEAP_PROPERTIES heap{}; heap.Type = D3D12_HEAP_TYPE_READBACK;
+        D3D12_RESOURCE_DESC buffer{}; buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        buffer.Width = uint64_t(QueryCapacity) * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS); buffer.Height = 1;
+        buffer.DepthOrArraySize = 1; buffer.MipLevels = 1; buffer.SampleDesc.Count = 1;
+        buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (!slot.statisticsReadback && FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
+            D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&slot.statisticsReadback)))) return false;
+        D3D12_RANGE range{0, static_cast<SIZE_T>(buffer.Width)};
+        if (FAILED(slot.statisticsReadback->Map(0, &range, reinterpret_cast<void**>(&slot.statistics))))
+        { slot.statistics = nullptr; return false; }
         return true;
     }
     void Prepare(uint32_t index)
@@ -191,7 +185,7 @@ struct D3D12GpuTimingState
         {
             telemetry.gpuMilliseconds.fill(0.0);
             telemetry.gpuWorkload = {};
-            telemetry.gpuWorkloadValid = collectWorkload && slot.statistics;
+            telemetry.gpuWorkloadValid = slot.workload && slot.statistics;
             if (telemetry.gpuWorkloadValid)
                 for (size_t i = 0; i < slot.records.size(); ++i)
                 {
@@ -199,6 +193,8 @@ struct D3D12GpuTimingState
                     workload.vertices += slot.statistics[i].VSInvocations;
                     workload.primitives += slot.statistics[i].IAPrimitives;
                     workload.fragments += slot.statistics[i].PSInvocations;
+                    workload.clipInvocations += slot.statistics[i].CInvocations;
+                    workload.clipPrimitives += slot.statistics[i].CPrimitives;
                 }
             for (const auto& record : slot.records)
                 if (slot.mapped[record.end] >= slot.mapped[record.begin])
@@ -209,6 +205,7 @@ struct D3D12GpuTimingState
             ++telemetry.gpuSampleId;
         }
         slot.used = 0; slot.records.clear(); slot.pending = false; slot.overflow = false;
+        slot.workload = collectWorkload = Engine::Graphics::GpuWorkloadCountersEnabled() && EnsureStatistics(slot);
         currentSlot = index; active = UINT32_MAX; cpuStart = std::chrono::steady_clock::now();
     }
     void Begin(ID3D12GraphicsCommandList* list, Engine::Graphics::GpuTimingStage stage)
@@ -234,14 +231,15 @@ struct D3D12GpuTimingState
         if (active != UINT32_MAX) End(list, slot.records[active].stage);
         if (slot.used) list->ResolveQueryData(slot.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             0, slot.used, slot.readback.Get(), 0);
-        if (collectWorkload && !slot.records.empty())
+        if (slot.workload && !slot.records.empty())
             list->ResolveQueryData(slot.statisticsHeap.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS,
                 0, static_cast<UINT>(slot.records.size()), slot.statisticsReadback.Get(), 0);
         slot.pending = slot.used != 0;
         telemetry.cpuSubmissionMilliseconds = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - cpuStart).count();
     }
-    const bool collectWorkload = HasEnvironmentVariable("ENGINE_GPU_WORKLOAD_COUNTERS");
+    // The frame being recorded collects pipeline statistics.
+    bool collectWorkload = false;
     ID3D12Device* device = nullptr; uint64_t frequency = 0; std::vector<FrameSlot> slots;
     uint32_t currentSlot = UINT32_MAX, active = UINT32_MAX;
     Engine::Graphics::FrameTimingTelemetry telemetry{};

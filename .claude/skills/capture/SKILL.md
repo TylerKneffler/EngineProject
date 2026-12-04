@@ -9,8 +9,8 @@ Arguments: `$ARGUMENTS` (scene name, default `grass_test`; `ab` for a before/aft
 
 ## Rules
 
-- Only `grass_test`, `spin_test` or `road_test`. Never `landscape_demo` or `manhattan_blockout`, and **always pass
-  `--scene`**: without it GameBackendCapture loads landscape_demo, which freezes this PC.
+- Default to `grass_test`, `spin_test` or `road_test`, and **always pass `--scene`**: without it
+  GameBackendCapture loads landscape_demo.
 - Always `--backend vulkan` (DX11 recompiles shaders for minutes at startup).
 
 ## Steps

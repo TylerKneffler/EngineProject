@@ -30,6 +30,8 @@ public:
         int instanceLodDisplayOverride = -1);
 
     bool IsSelected(const PreparedDraw& draw, bool shadow = false) const;
+    // Past its mesh's final LOD cull distance (Mesh::cullAfterLastLod).
+    bool IsBeyondFinalLod(const PreparedDraw& draw) const;
     std::array<uint64_t, 3> SelectedGpuLodDraws(bool shadow) const;
     // Pixel-threshold LOD by projected screen size. detailScale is the
     // detail budget's layer scale (DetailBudget::LayerLodScale): a distance
@@ -51,6 +53,7 @@ private:
     const std::vector<PreparedDraw>* m_draws = nullptr;
     std::vector<uint8_t> m_selectedLods;
     std::vector<uint8_t> m_distanceSelectedLods;
+    std::vector<uint8_t> m_beyondFinalLod;
     std::map<uint64_t, std::vector<int>> m_screenPlacementLevels;
     Engine::Rendering::MeshLodView m_screenView{};
     uint64_t m_screenSerial = 0;

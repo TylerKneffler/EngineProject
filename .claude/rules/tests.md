@@ -19,8 +19,7 @@ paths:
   `cmake --build --preset devoptimized --target GameBackendCapture`. A stale binary paired with a newer
   shader once rendered garbage and froze the PC (layout mismatch); compare the exe timestamp to the last
   engine build if unsure.
-- Use `--backend vulkan` and a small scene (`grass_test`, `spin_test`, `road_test`); never `landscape_demo` or
-  `manhattan_blockout` (see AGENTS.md). Run with `--help` for flags.
+- Use `--backend vulkan` and a small scene (`grass_test`, `spin_test`, `road_test`). Run with `--help` for flags.
 - `grass_test`: `--warmup 600` (far trees show as pale impostors until streamed). For same-pose A/B
   comparisons use `--look-yaw N` without `--drive-forward`: turning is per frame, walking per second, so
   drives at different frame rates end in different places.

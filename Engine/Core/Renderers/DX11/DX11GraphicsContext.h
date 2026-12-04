@@ -103,6 +103,8 @@ struct D3D11GpuTimingState
         uint32_t regionCount = 0;
         bool pending = false;
         bool overflow = false;
+        // Recorded with pipeline statistics (GpuWorkloadCountersEnabled).
+        bool workload = false;
     };
     D3D11GpuTimingState(ID3D11Device*, ID3D11DeviceContext*);
     void PrepareFrame();
@@ -115,6 +117,7 @@ struct D3D11GpuTimingState
     uint32_t frameIndex = 0;
     uint32_t activeRegion = UINT32_MAX;
     bool recording = false;
+    // The frame being recorded collects pipeline statistics.
     bool collectWorkload = false;
     Engine::Graphics::FrameTimingTelemetry telemetry{};
     std::chrono::steady_clock::time_point cpuSubmissionStart{};
