@@ -353,6 +353,28 @@ bool DrawRendererCombo(IEditorUi& ui, const char* label, std::string& selectedAp
     selectedApi = options[selected].name;
     return true;
 }
+
+// Writes GameVsync and the GraphicsProfile node (read in ProjectLoader.cpp).
+void WriteGraphicsSettings(pugi::xml_node prop, const Engine::Model::ProjectSettings& settings)
+{
+    auto vsync = prop.child("GameVsync");
+    if (!vsync) vsync = prop.append_child("GameVsync");
+    vsync.text().set(settings.gameVsync);
+    auto node = prop.child("GraphicsProfile");
+    if (!node) node = prop.append_child("GraphicsProfile");
+    node.remove_attributes();
+    const auto& profile = settings.graphicsProfile;
+    node.append_attribute("Profile").set_value(profile.profile);
+    node.append_attribute("CustomAnisotropy").set_value(profile.customAnisotropy);
+    auto custom = profile.custom;
+    const auto channels = Engine::Model::GraphicsQualitySettings::Channels(custom);
+    for (size_t i = 0; i < channels.size(); ++i)
+    {
+        const std::string key = std::string("Custom_") +
+            Engine::Model::GraphicsQualitySettings::Keys[i];
+        node.append_attribute(key.c_str()).set_value(*channels[i]);
+    }
+}
 }
 
 // ---------------------------------------------------------------------------
@@ -1051,6 +1073,13 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
         NotifyChanged();
     ui.Tooltip("0 means unlimited. Applies to the standalone game.");
 
+    if (ui.Checkbox("Vsync", &m_settings.gameVsync))
+        NotifyChanged();
+    ui.Tooltip("The standalone game waits for the display's refresh before showing a frame: no tearing, "
+        "frame rate capped at the refresh rate. Read when the game starts. Benchmarks and captures run without it.");
+
+    DrawGraphicsProfile(ui);
+
     if (ui.Checkbox("Show performance overlay", &m_settings.showPerformanceOverlay))
         NotifyChanged();
     ui.Tooltip("Live frame, GPU and CPU timing graph in the top right of the standalone game. F3 toggles it while playing.");
@@ -1405,6 +1434,90 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
 // ---------------------------------------------------------------------------
 // DrawEffectsSection
 // ---------------------------------------------------------------------------
+void PreferencesView::DrawGraphicsProfile(IEditorUi& ui)
+{
+    using Quality = Engine::Model::GraphicsQualitySettings;
+    using Profile = Engine::Model::GraphicsProfileSettings;
+    auto& profile = m_settings.graphicsProfile;
+    ui.Separator();
+    ui.Label("Graphics Profile");
+
+    // Combo order (low to high, then the special profiles) -> profile value.
+    constexpr int order[] = {Profile::SceneProfile, 3, 2, 1, 0, Quality::AutoPreset, Quality::CustomPreset};
+    const char* labels[] = {"Scene (each scene's preset)", "Low", "Medium", "High",
+        "Reference (authored)", "Auto", "Custom"};
+    int selected = 0;
+    for (int i = 0; i < 7; ++i)
+        if (order[i] == profile.profile) selected = i;
+    if (ui.Combo("Profile", &selected, labels, 7))
+    {
+        profile.profile = order[std::clamp(selected, 0, 6)];
+        NotifyChanged();
+    }
+    ui.Tooltip("Applies to the game and the editor's views over every scene's own Graphics Quality preset "
+        "(a scene's channel overrides still apply). Scene keeps each scene's preset. Auto adjusts quality "
+        "to hold the frame-time target. Editing a value below switches to Custom.");
+
+    // A built-in profile shows its fixed values; editing one copies them into
+    // Custom first, as game options menus do.
+    const auto toCustom = [&]
+    {
+        if (profile.profile == Quality::CustomPreset) return;
+        if (profile.profile >= 0 && profile.profile < Quality::AutoPreset)
+        {
+            profile.custom = profile.Values();
+            profile.customAnisotropy = profile.Anisotropy();
+        }
+        profile.profile = Quality::CustomPreset;
+    };
+    bool changed = false;
+    auto values = profile.Values();
+    auto channels = Quality::Channels(values);
+    const char* channelLabels[] = {"Geometry", "Vegetation", "View Distance", "Textures",
+        "Materials", "Shadows", "Render Scale"};
+    for (size_t i = 0; i < channels.size(); ++i)
+    {
+        float value = *channels[i];
+        if (ui.SliderFloat(channelLabels[i], &value, Quality::ChannelMinimum(i), 1.f))
+        {
+            toCustom();
+            *Quality::Channels(profile.custom)[i] = std::clamp(value, Quality::ChannelMinimum(i), 1.f);
+            changed = true;
+        }
+    }
+    ui.Tooltip("Fractions of the authored budgets (1 = as authored). Render Scale is the internal "
+        "resolution, 0.5 to 1.");
+
+    const char* anisotropyLabels[] = {"Off", "2x", "4x", "8x", "16x"};
+    int anisotropyIndex = 0;
+    for (size_t i = 0; i < Profile::AnisotropyLevels.size(); ++i)
+        if (Profile::AnisotropyLevels[i] <= profile.Anisotropy()) anisotropyIndex = static_cast<int>(i);
+    if (ui.Combo("Texture Filtering", &anisotropyIndex, anisotropyLabels, 5))
+    {
+        toCustom();
+        profile.customAnisotropy = Profile::AnisotropyLevels[static_cast<size_t>(
+            std::clamp(anisotropyIndex, 0, 4))];
+        changed = true;
+    }
+    ui.Tooltip("Anisotropic filtering: keeps ground and walls sharp at grazing angles. "
+        "Takes effect after restarting the editor or game.");
+
+    if (ui.Button("Custom from Low")) { profile.custom = Quality::BuiltInValues(3);
+        profile.customAnisotropy = Quality::BuiltInAnisotropy(3); profile.profile = Quality::CustomPreset; changed = true; }
+    ui.SameLine();
+    if (ui.Button("Custom from Medium")) { profile.custom = Quality::BuiltInValues(2);
+        profile.customAnisotropy = Quality::BuiltInAnisotropy(2); profile.profile = Quality::CustomPreset; changed = true; }
+    ui.SameLine();
+    if (ui.Button("Custom from High")) { profile.custom = Quality::BuiltInValues(1);
+        profile.customAnisotropy = Quality::BuiltInAnisotropy(1); profile.profile = Quality::CustomPreset; changed = true; }
+    ui.Tooltip("Resets the Custom profile to a copy of a built-in one and selects it.");
+    if (changed)
+    {
+        profile.Normalize();
+        NotifyChanged();
+    }
+}
+
 void PreferencesView::DrawEffectsSection(IEditorUi& ui)
 {
     auto& effects = m_settings.renderingEffects;
@@ -1933,6 +2046,7 @@ bool PreferencesView::SaveSettings()
                 auto gameMaxFps = prop.child("GameMaxFPS");
                 if (!gameMaxFps) gameMaxFps = prop.append_child("GameMaxFPS");
                 gameMaxFps.text().set(m_settings.gameMaxFps);
+                WriteGraphicsSettings(prop, m_settings);
                 auto overlay = prop.child("ShowPerformanceOverlay");
                 if (!overlay) overlay = prop.append_child("ShowPerformanceOverlay");
                 overlay.text().set(m_settings.showPerformanceOverlay);
@@ -2217,6 +2331,7 @@ bool PreferencesView::SaveSettings()
             if (!prop) prop = projectNode.append_child("PropertyGroup");
             prop.append_child("EditorMaxFPS").text().set(m_settings.editorMaxFps);
             prop.append_child("GameMaxFPS").text().set(m_settings.gameMaxFps);
+            WriteGraphicsSettings(prop, m_settings);
             prop.append_child("ShowPerformanceOverlay").text().set(m_settings.showPerformanceOverlay);
             prop.append_child("CountGpuWork").text().set(m_settings.countGpuWorkload);
             prop.append_child("EditorCountGpuWork").text().set(m_settings.editorCountGpuWorkload);

@@ -5731,3 +5731,26 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   Frame, Pipelines, Passes, Portals; Model (35) into Animation, Settings. Left whole: tools/ (scripts import
   each other by name, the editor scans `tools/generate_*`), Animation, Editor Views, Importers and the Vulkan
   backend (one feature each).
+
+## 2026-12-04: graphics settings and quality profiles (first pass)
+
+- [x] **Profile data.** `GraphicsProfileSettings` in `Model/Settings/GraphicsQualitySettings.h`: profile Scene
+  (-1, default: each scene's preset as before), Reference, High, Medium, Low, Auto, Custom (new preset 5). The
+  built-in channel values and texture filtering are fixed tables (`BuiltInValues`, `BuiltInAnisotropy`: Low 4x,
+  Medium 8x, else 16x); Custom keeps its own channels and filtering. `Normalize` clamps every value to its
+  bounds (channels 0.05-1, render scale 0.5-1, filtering 1/2/4/8/16). `ApplyGraphicsProfile` makes it the
+  process-wide active profile (`SharedGraphicsProfile`); `GraphicsQualitySettings::Resolve` uses it over the
+  scene's preset (`EffectivePreset`), scene channel overrides still apply.
+- [x] **Saved in the project file** (`<GraphicsProfile Profile CustomAnisotropy Custom_<channel>>`,
+  `<GameVsync>`), read in `ProjectLoader.cpp`, written by both save branches in `PreferencesView.cpp`.
+- [x] **Preferences > Rendering:** Vsync, Graphics Profile (Scene, Low, Medium, High, Reference, Auto,
+  Custom), channel sliders, Texture Filtering; editing a value on a built-in profile copies it into Custom;
+  "Custom from Low/Medium/High". Applies live in the editor (filtering after restart). The scene inspector
+  says when the project profile replaces its preset.
+- [x] **Game:** profile precedence project < video profile preset < `ENGINE_QUALITY_PRESET` (now 0-5), set
+  before the renderer; Auto quality runs when the effective preset is Auto.
+- [x] **Vsync** (`IGameRenderer::SetVsync`, before Init): DX11/DX12 `Present(1, 0)`, Vulkan FIFO; off in
+  benchmarks and captures. Game only; the editor stays uncapped.
+- [x] **Anisotropic filtering** from the profile in the DX11 sampler, the DX12 static sampler and the Vulkan
+  sampler (Off = trilinear). Read at renderer creation.
+- Test: `GraphicsProfileTests` (resolve order, Custom, bounds, project-file load).

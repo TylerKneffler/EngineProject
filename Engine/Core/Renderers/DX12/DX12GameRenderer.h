@@ -84,6 +84,7 @@ public:
     // IRenderer interface
     bool Init(void* hwnd, uint32_t width, uint32_t height) override;
     void Resize(uint32_t width, uint32_t height) override;
+    void SetVsync(bool enabled) override { m_vsync = enabled; }
     uint32_t GetWidth() const override { return m_width; }
     uint32_t GetHeight() const override { return m_height; }
     const char* GetBackendName() const override { return "dx12"; }
@@ -260,6 +261,7 @@ private:
     // the frame rate in windowed mode — Present(0,0) alone isn't sufficient
     // because DWM can still throttle to the monitor refresh rate.
     bool m_tearingSupported = false;
+    bool m_vsync = false;
     Engine::Graphics::FrameTimingTelemetry m_frameTelemetry{};
     double m_lastQueueSubmissionMilliseconds = 0.0;
 

@@ -23,6 +23,7 @@ public:
     void Clear(float r, float g, float b, float a = 1.0f) override;
     Engine::Graphics::IGraphicsProvider* GetGraphicsProvider() override { return m_provider.get(); }
     void WaitIdle() override { m_core.WaitIdle(); }
+    void SetVsync(bool enabled) override { m_core.SetVsync(enabled); }
     void RequestSceneCapture() override { m_captureRequested = true; }
     bool ReadSceneCaptureRGBA(std::vector<uint8_t>& pixels, uint32_t& width,
         uint32_t& height) override;

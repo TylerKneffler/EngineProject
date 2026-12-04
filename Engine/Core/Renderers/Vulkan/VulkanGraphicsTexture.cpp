@@ -1,6 +1,7 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "VulkanGraphicsTexture.h"
+#include "Core/Model/Settings/GraphicsQualitySettings.h"
 #include "VulkanGraphicsBuffer.h"
 #include "VulkanQueueMutex.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
@@ -201,10 +202,12 @@ VulkanTextureSystem::VulkanTextureSystem(
         vkGetPhysicalDeviceFeatures(m_physicalDevice, &features);
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(m_physicalDevice, &properties);
-        if (features.samplerAnisotropy)
+        // Level from the graphics profile (1 = trilinear only).
+        const int anisotropy = std::clamp(Engine::Model::SharedGraphicsProfile().anisotropy.load(), 1, 16);
+        if (features.samplerAnisotropy && anisotropy > 1)
         {
             samplerInfo.anisotropyEnable = VK_TRUE;
-            samplerInfo.maxAnisotropy = std::min(16.0f,
+            samplerInfo.maxAnisotropy = std::min(static_cast<float>(anisotropy),
                 properties.limits.maxSamplerAnisotropy);
         }
     }

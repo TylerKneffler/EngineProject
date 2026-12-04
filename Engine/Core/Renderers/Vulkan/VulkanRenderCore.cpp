@@ -279,13 +279,14 @@ void VulkanRenderCore::CreateSwapchain()
         vkGetPhysicalDeviceSurfacePresentModesKHR(m_physicalDevice, m_surface,
             &presentModeCount, presentModes.data());
     // Mailbox and immediate modes allow the application to exceed display
-    // refresh. FIFO remains the required fallback on surfaces without either.
+    // refresh. FIFO remains the required fallback on surfaces without either,
+    // and is the vsync mode.
     createInfo.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-    if (std::find(presentModes.begin(), presentModes.end(),
-            VK_PRESENT_MODE_MAILBOX_KHR) != presentModes.end())
+    const auto supported = [&](VkPresentModeKHR mode)
+    { return std::find(presentModes.begin(), presentModes.end(), mode) != presentModes.end(); };
+    if (!m_vsync && supported(VK_PRESENT_MODE_MAILBOX_KHR))
         createInfo.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
-    else if (std::find(presentModes.begin(), presentModes.end(),
-            VK_PRESENT_MODE_IMMEDIATE_KHR) != presentModes.end())
+    else if (!m_vsync && supported(VK_PRESENT_MODE_IMMEDIATE_KHR))
         createInfo.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
     createInfo.clipped = VK_TRUE;
     VkCheck(vkCreateSwapchainKHR(m_device, &createInfo, nullptr, &m_swapchain), "vkCreateSwapchainKHR");

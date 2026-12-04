@@ -332,8 +332,9 @@ void DX11GameRenderer::EndFrame()
     else
     {
         const auto presentationStart = std::chrono::steady_clock::now();
-        ThrowIfFailed(m_swapChain->Present(0,
-            m_allowTearing ? DXGI_PRESENT_ALLOW_TEARING : 0));
+        // Tearing is only allowed with a sync interval of 0.
+        ThrowIfFailed(m_swapChain->Present(m_vsync ? 1u : 0u,
+            m_allowTearing && !m_vsync ? DXGI_PRESENT_ALLOW_TEARING : 0));
         m_frameTelemetry.cpuPresentationMilliseconds =
             std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - presentationStart).count();

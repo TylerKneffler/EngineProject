@@ -21,6 +21,7 @@ public:
     ~DX11GameRenderer() override;
     bool Init(void* hwnd, uint32_t width, uint32_t height) override;
     void Resize(uint32_t width, uint32_t height) override;
+    void SetVsync(bool enabled) override { m_vsync = enabled; }
     uint32_t GetWidth() const override { return m_width; }
     uint32_t GetHeight() const override { return m_height; }
     const char* GetBackendName() const override { return "dx11"; }
@@ -114,6 +115,7 @@ private:
     uint32_t m_temporalSamplesAccumulated = 0u;
     bool m_flipModelSwapChain = false;
     bool m_allowTearing = false;
+    bool m_vsync = false;
     UINT m_swapChainFlags = 0;
     Engine::Graphics::FrameTimingTelemetry m_frameTelemetry{};
     std::deque<std::pair<uint64_t, Microsoft::WRL::ComPtr<ID3D11Query>>>

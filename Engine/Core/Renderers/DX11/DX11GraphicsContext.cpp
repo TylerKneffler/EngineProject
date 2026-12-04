@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DX11GraphicsContext.h"
+#include "Core/Model/Settings/GraphicsQualitySettings.h"
 #include <d3dcompiler.h>
 #include <d3d11_2.h>
 #include "DX11GraphicsBuffer.h"
@@ -40,8 +41,10 @@ D3D11FrameResourceState::D3D11FrameResourceState(ID3D11Device* device,
     if (device)
     {
         D3D11_SAMPLER_DESC descriptor{};
-        descriptor.Filter = D3D11_FILTER_ANISOTROPIC;
-        descriptor.MaxAnisotropy = 16;
+        // The graphics profile's texture filtering (1 = trilinear only).
+        const int anisotropy = std::clamp(Engine::Model::SharedGraphicsProfile().anisotropy.load(), 1, 16);
+        descriptor.Filter = anisotropy > 1 ? D3D11_FILTER_ANISOTROPIC : D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        descriptor.MaxAnisotropy = static_cast<UINT>(anisotropy);
         descriptor.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
         descriptor.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
         descriptor.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;

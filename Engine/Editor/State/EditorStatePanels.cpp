@@ -141,6 +141,7 @@ void EditorState::InitializePanels()
             m_projectSettings.materialCache);
         Engine::Rendering::RenderingEffects::Get().Configure(
             m_projectSettings.renderingEffects);
+        Engine::Model::ApplyGraphicsProfile(m_projectSettings.graphicsProfile);
         if (m_primaryAssets)
             m_primaryAssets->SetCodeEditor(m_projectSettings.codeEditor);
         if (m_scene)

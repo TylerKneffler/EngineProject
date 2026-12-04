@@ -367,10 +367,11 @@ void DX12GameRenderer::EndFrame()
         std::chrono::steady_clock::now() - submissionStart).count();
 
     // Present — pass ALLOW_TEARING when supported so DWM does not throttle
-    // the frame rate to the monitor refresh rate in windowed mode.
-    const UINT presentFlags = m_tearingSupported ? DXGI_PRESENT_ALLOW_TEARING : 0u;
+    // the frame rate to the monitor refresh rate in windowed mode. Vsync
+    // waits one refresh instead (tearing needs a sync interval of 0).
+    const UINT presentFlags = m_tearingSupported && !m_vsync ? DXGI_PRESENT_ALLOW_TEARING : 0u;
     const auto presentationStart = std::chrono::steady_clock::now();
-    ThrowIfFailed(m_swapChain->Present(0, presentFlags));
+    ThrowIfFailed(m_swapChain->Present(m_vsync ? 1u : 0u, presentFlags));
     m_frameTelemetry.cpuPresentationMilliseconds =
         std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - presentationStart).count();

@@ -225,6 +225,8 @@ bool EditorState::Init()
 
     // Initialize renderer
     OutputDebugStringA("[EditorState] Creating renderer...\n");
+    // Before the renderer: its samplers read the profile's texture filtering.
+    Engine::Model::ApplyGraphicsProfile(m_projectSettings.graphicsProfile);
     try
     {
         m_renderer = ::Engine::Renderers::RendererFactory::CreateEditorRenderer(m_projectSettings);

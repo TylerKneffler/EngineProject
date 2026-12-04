@@ -526,6 +526,10 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             auto& quality = m_scene->settings.graphicsQuality;
             const char* presets[] = {"Reference (authored)", "High", "Medium", "Low", "Auto"};
             bool qualityChanged = ui.Combo("Preset", &quality.preset, presets, 5);
+            if (const int project = quality.EffectivePreset(); project != quality.preset)
+                ui.DisabledLabel((std::string("The project's graphics profile (") +
+                    Engine::Model::GraphicsQualitySettings::PresetNames[static_cast<size_t>(project)] +
+                    ") replaces this preset: Preferences > Rendering.").c_str());
             if (quality.preset == Engine::Model::GraphicsQualitySettings::AutoPreset)
                 ui.Tooltip("Auto adjusts shadows, vegetation, view distance, texture and material quality "
                     "while the game runs, for the best quality that holds the frame-time target "

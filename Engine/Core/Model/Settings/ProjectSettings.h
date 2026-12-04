@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Model/LightingData.h"
+#include "Core/Model/Settings/GraphicsQualitySettings.h"
 #include "Core/Model/Settings/MaterialCacheSettings.h"
 #include "Core/Model/Settings/ProjectLayers.h"
 #include "Core/Model/Settings/RenderingEffectsSettings.h"
@@ -51,6 +52,13 @@ struct ProjectSettings
     uint32_t targetFramerate = 60; // Default video export frame rate.
     uint32_t editorMaxFps = 0;    // 0 means unlimited.
     uint32_t gameMaxFps = 0;      // 0 means unlimited.
+    // Wait for the display's refresh before showing a frame (no tearing,
+    // frame rate capped at the refresh rate). Standalone game only; read at
+    // startup. Benchmarks and captures run without it.
+    bool gameVsync = false;
+    // Graphics profile (Low, Medium, High, Reference, Auto, Custom) applied
+    // over every scene's own preset; Scene keeps the scenes' presets.
+    Engine::Model::GraphicsProfileSettings graphicsProfile;
     // Live performance overlay (frame/GPU/CPU graph, top right) in the
     // standalone game; F3 toggles it while playing.
     bool showPerformanceOverlay = true;

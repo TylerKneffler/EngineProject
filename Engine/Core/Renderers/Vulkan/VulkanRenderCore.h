@@ -15,6 +15,9 @@ public:
     bool Init(HWND hwnd, uint32_t width, uint32_t height, bool mainDepth,
         const std::string& graphicsDevice = "Auto");
     void Resize(uint32_t width, uint32_t height);
+    // FIFO present mode (waits for the refresh); read when the swapchain is
+    // created, so set it before Init.
+    void SetVsync(bool enabled) { m_vsync = enabled; }
     VkCommandBuffer BeginFrame();
     void EndFrame();
     void SetPreFrameCommandBuffer(VkCommandBuffer command) { m_preFrameCommandBuffer = command; }
@@ -76,6 +79,7 @@ private:
     VkSurfaceFormatKHR m_surfaceFormat{};
     VkExtent2D m_extent{};
     uint32_t m_minImageCount = 2;
+    bool m_vsync = false;
     std::vector<VkImage> m_images;
     std::vector<VkImageView> m_imageViews;
     std::vector<VulkanImageResource> m_depthImages;
