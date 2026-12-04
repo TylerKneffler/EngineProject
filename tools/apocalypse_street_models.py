@@ -1,4 +1,4 @@
-"""The setting's street furniture from found models (.md/AGENTS.md "Modelling assets"):
+"""The setting's street furniture from found models (.claude/rules/modelling-assets.md):
 freely licensed models of what stands on a New York street (street lights, signals,
 signs, subway entrances, shelters, mailboxes, bins, benches, sheds, roof tanks) turned
 into engine prefabs under Assets/Apocalypse/Street.

@@ -1,5 +1,5 @@
-"""Interior furniture and fittings for the abandoned city's buildings (.md/AGENTS.md
-"Modelling assets", .md/buildings_notes.md "Floor kits"): found models turned into
+"""Interior furniture and fittings for the abandoned city's buildings (.claude/rules/modelling-assets.md,
+.md/buildings_notes.md "Floor kits"): found models turned into
 game-ready prefabs in the floor kits' prop frame, with draft floor kits that use them.
 
 Sources: Poly Haven models (CC0; the glTF and its 1K maps, into .local/polyhaven/<id>/gltf)

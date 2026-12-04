@@ -1,4 +1,4 @@
-"""The setting's vehicles from found models (.md/AGENTS.md "Modelling assets"): freely
+"""The setting's vehicles from found models (.claude/rules/modelling-assets.md): freely
 licensed vehicle models and scans (Sketchfab, CC Attribution; downloaded from the
 Objaverse mirror into .local/apocalypse/models/glb, see sources.md there) turned into
 engine prefabs.

@@ -131,8 +131,8 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   paving materials, dead trees, rubble.
 - [ ] Phase 5, atmosphere tuned against the look targets; performance pass on the Midtown loop.
 - [ ] Check by hand in the editor: the two scenes open; a prop and a vehicle prefab (levels, collider).
-- [ ] Vehicles modelled in Blender to real vehicles, with interiors and see-through glass (AGENTS.md
-  "Modelling assets"): the taxi first for the user's go-ahead, then sedan, compact, SUV, van, pickup, bus;
+- [ ] Vehicles modelled in Blender to real vehicles, with interiors and see-through glass (.claude/rules/modelling-assets.md):
+  the taxi first for the user's go-ahead, then sedan, compact, SUV, van, pickup, bus;
   they replace the generated stand-ins in the road kit. Taxi in progress (2026-12-03): `tools/blender/taxi.py`
   (helpers in `vehicle_lib.py`), references in `.local/reference-images/vehicles/taxi/`, renders and the
   `.blend` in `.local/apocalypse/blender/`. Done: body to the real dimensions, panel gaps, glass, lights,

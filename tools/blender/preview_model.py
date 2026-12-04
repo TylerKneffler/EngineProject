@@ -1,4 +1,4 @@
-"""Renders a downloaded model for a look before it is used (.md/AGENTS.md "Modelling assets").
+"""Renders a downloaded model for a look before it is used (.claude/rules/modelling-assets.md).
 
 Run: blender --background --python tools/blender/preview_model.py -- <model.glb> <out prefix>
 Prints its size, triangle count, materials and textures; writes <out prefix>_a.png (front
