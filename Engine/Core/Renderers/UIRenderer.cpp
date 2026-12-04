@@ -52,7 +52,10 @@ namespace
 constexpr int kFirstGlyph = 32;
 constexpr int kLastGlyph = 126;
 constexpr int kGlyphCount = kLastGlyph - kFirstGlyph + 1;
-constexpr int kAtlasSize = 2048;
+// Largest atlas side; each atlas starts at the smallest power of two its
+// glyphs fit (a 2048 side per size cost 16 MB, and sizes now follow the
+// window: the atlas is rasterized in output pixels).
+constexpr int kMaxAtlasSize = 4096;
 constexpr unsigned int kFontOversampling = 2;
 
 struct Glyph
@@ -276,6 +279,10 @@ struct UIRenderer::Impl
     Engine::Graphics::IGraphicsProvider* provider = nullptr;
     std::unique_ptr<Engine::Graphics::IPipelineState> imagePipeline;
     std::unique_ptr<Engine::Graphics::IPipelineState> fontPipeline;
+    // Presented-image variants (8-bit output after post-processing, colours
+    // sRGB-encoded in the shader): the game's UI overlay.
+    std::unique_ptr<Engine::Graphics::IPipelineState> outputImagePipeline;
+    std::unique_ptr<Engine::Graphics::IPipelineState> outputFontPipeline;
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> vertexBuffer;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> whiteTexture;
     std::size_t vertexCapacity = 0;
@@ -300,7 +307,7 @@ struct UIRenderer::Impl
         const std::filesystem::path& fontPath = resolved->second;
         if (fontPath.empty() || !provider || !provider->GetTextureFactory()) return nullptr;
         const int pixelHeight = std::clamp(
-            static_cast<int>(std::lround(requestedPixelHeight)), 8, 256);
+            static_cast<int>(std::lround(requestedPixelHeight)), 6, 256);
         const std::string key = fontPath.lexically_normal().generic_string() +
             "#" + std::to_string(pixelHeight);
         if (auto found = atlases.find(key); found != atlases.end()) return found->second.get();
@@ -313,20 +320,34 @@ struct UIRenderer::Impl
 
         auto atlas = std::make_unique<FontAtlas>();
         atlas->pixelHeight = static_cast<float>(pixelHeight);
-        std::vector<uint8_t> coverage(kAtlasSize * kAtlasSize, 0);
+        // Smallest power-of-two side that packs every glyph (estimate from
+        // the oversampled cell area, then grow until the pack succeeds).
+        int atlasSize = 64;
+        {
+            const double cell = (pixelHeight * double(kFontOversampling) + 2.0) *
+                (pixelHeight * double(kFontOversampling) * 0.7 + 2.0);
+            while (atlasSize < kMaxAtlasSize && double(atlasSize) * atlasSize < cell * kGlyphCount * 1.2)
+                atlasSize *= 2;
+        }
+        std::vector<uint8_t> coverage;
         std::array<stbtt_packedchar, kGlyphCount> packed{};
-        stbtt_pack_context packing{};
-        if (!stbtt_PackBegin(&packing, coverage.data(), kAtlasSize,
-            kAtlasSize, 0, 2, nullptr))
-            return nullptr;
-        stbtt_PackSetOversampling(&packing,
-            kFontOversampling, kFontOversampling);
-        const int packedSuccessfully = stbtt_PackFontRange(&packing,
-            fontData.data(), 0, static_cast<float>(pixelHeight),
-            kFirstGlyph, kGlyphCount, packed.data());
-        stbtt_PackEnd(&packing);
-        if (!packedSuccessfully)
-            return nullptr;
+        for (;; atlasSize *= 2)
+        {
+            if (atlasSize > kMaxAtlasSize) return nullptr;
+            coverage.assign(size_t(atlasSize) * atlasSize, 0);
+            stbtt_pack_context packing{};
+            if (!stbtt_PackBegin(&packing, coverage.data(), atlasSize,
+                atlasSize, 0, 2, nullptr))
+                return nullptr;
+            stbtt_PackSetOversampling(&packing,
+                kFontOversampling, kFontOversampling);
+            const int packedSuccessfully = stbtt_PackFontRange(&packing,
+                fontData.data(), 0, static_cast<float>(pixelHeight),
+                kFirstGlyph, kGlyphCount, packed.data());
+            stbtt_PackEnd(&packing);
+            if (packedSuccessfully) break;
+        }
+        const float atlasSide = static_cast<float>(atlasSize);
 
         const float fontScale = stbtt_ScaleForPixelHeight(
             &font, static_cast<float>(pixelHeight));
@@ -339,10 +360,10 @@ struct UIRenderer::Impl
         {
             Glyph& glyph = atlas->glyphs[codepoint - kFirstGlyph];
             const stbtt_packedchar& source = packed[codepoint - kFirstGlyph];
-            glyph.u0 = static_cast<float>(source.x0) / kAtlasSize;
-            glyph.v0 = static_cast<float>(source.y0) / kAtlasSize;
-            glyph.u1 = static_cast<float>(source.x1) / kAtlasSize;
-            glyph.v1 = static_cast<float>(source.y1) / kAtlasSize;
+            glyph.u0 = static_cast<float>(source.x0) / atlasSide;
+            glyph.v0 = static_cast<float>(source.y0) / atlasSide;
+            glyph.u1 = static_cast<float>(source.x1) / atlasSide;
+            glyph.v1 = static_cast<float>(source.y1) / atlasSide;
             glyph.xOffset = source.xoff;
             glyph.yOffset = source.yoff;
             glyph.width = source.xoff2 - source.xoff;
@@ -356,11 +377,11 @@ struct UIRenderer::Impl
                     (second - kFirstGlyph)] = fontScale *
                         stbtt_GetCodepointKernAdvance(&font, first, second);
 
-        std::vector<uint8_t> pixels(kAtlasSize * kAtlasSize * 4, 255);
+        std::vector<uint8_t> pixels(coverage.size() * 4, 255);
         for (std::size_t index = 0; index < coverage.size(); ++index)
             pixels[index * 4 + 3] = coverage[index];
         atlas->texture = provider->GetTextureFactory()->CreateTexture2D(
-            kAtlasSize, kAtlasSize, pixels.data(), 1, Engine::Graphics::GraphicsTextureFormat::Rgba8, false);
+            atlasSize, atlasSize, pixels.data(), 1, Engine::Graphics::GraphicsTextureFormat::Rgba8, false);
         if (!atlas->texture) return nullptr;
         FontAtlas* result = atlas.get();
         atlases.emplace(key, std::move(atlas));
@@ -409,6 +430,29 @@ void UIRenderer::Initialize(Engine::Graphics::IGraphicsProvider* graphicsProvide
     };
     m_impl->imagePipeline = buildPipeline(imagePixelShader.get());
     m_impl->fontPipeline = buildPipeline(fontPixelShader.get());
+    {
+        auto outputImageShader = compiler->CompileFromFile(shader.string().c_str(), "PSOutput",
+            Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
+        auto outputFontShader = compiler->CompileFromFile(fontShader.string().c_str(), "PSOutput",
+            Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
+        const auto buildOutputPipeline = [&](const Engine::Graphics::IShader* pixelShader)
+        {
+            auto builder = factory->CreateBuilder();
+            if (!builder || !pixelShader) return std::unique_ptr<Engine::Graphics::IPipelineState>{};
+            // Colour blends over the output; its alpha is left alone.
+            return builder->SetVertexShader(vertexShader.get())
+                .SetPixelShader(pixelShader).SetFillMode(false).SetCullMode(false)
+                .SetFrontCounterClockwise(false).SetDepthClipEnable(false).SetBlendEnable(true)
+                .SetSrcBlend(4).SetDestBlend(5).SetBlendOp(0)
+                .SetSrcBlendAlpha(0).SetDestBlendAlpha(1).SetBlendOpAlpha(0)
+                .SetDepthEnable(false).SetDepthWriteEnable(false).SetDepthFunc(7)
+                .SetInputLayout(layout, 3)
+                .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
+                .SetPresentationTarget().Build();
+        };
+        m_impl->outputImagePipeline = buildOutputPipeline(outputImageShader.get());
+        m_impl->outputFontPipeline = buildOutputPipeline(outputFontShader.get());
+    }
 
     auto* textureFactory = graphicsProvider->GetTextureFactory();
     if (textureFactory)
@@ -423,6 +467,11 @@ void UIRenderer::Initialize(Engine::Graphics::IGraphicsProvider* graphicsProvide
 bool UIRenderer::IsReady() const
 {
     return m_impl && m_impl->imagePipeline && m_impl->fontPipeline;
+}
+
+bool UIRenderer::SupportsPresentationTarget() const
+{
+    return m_impl && m_impl->outputImagePipeline && m_impl->outputFontPipeline;
 }
 
 void UIRenderer::SetPointerInput(float x, float y, float viewportWidth,
@@ -490,10 +539,12 @@ bool UIRenderer::CaptureEmbeddedPointer(Engine::Core::NativeInputSnapshot& input
 }
 
 void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
-    Engine::Graphics::IGraphicsContext* context, float viewportAspect)
+    Engine::Graphics::IGraphicsContext* context, float viewportAspect, float viewportPixelHeight,
+    bool presentationTarget)
 {
     Engine::Scene::Scene& scene = renderer.GetScene();
     if (!IsReady() || !context || !m_impl->provider) return;
+    if (presentationTarget && !SupportsPresentationTarget()) return;
     if(scene.GetComponents<Engine::Components::Canvas>().empty() &&
         scene.GetComponents<Engine::Components::UIText>().empty() &&
         scene.GetComponents<Engine::Components::UIImage>().empty() &&
@@ -818,9 +869,18 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
     for (const Engine::Model::UITextLayout& item : items)
     {
         if (!item.layout || !item.text || item.text->text.empty()) continue;
+        // Rasterize at the size the text covers in target pixels, not in
+        // canvas units: a 1080-unit canvas atlas was stretched by bilinear
+        // filtering on larger targets and squeezed on smaller ones (blurry
+        // text). Glyph origins snap to the pixel grid below.
+        const float pixelsPerUnit = viewportPixelHeight > 0.f && item.canvasSize.y > 0.f
+            ? viewportPixelHeight / item.canvasSize.y : 1.f;
+        const auto snap = [pixelsPerUnit](float value)
+        { return std::round(value * pixelsPerUnit) / pixelsPerUnit; };
         FontAtlas* atlas = m_impl->GetAtlas(
-            item.text->fontPath, item.text->fontSize);
+            item.text->fontPath, std::max(1.f, item.text->fontSize) * pixelsPerUnit);
         if (!atlas) continue;
+        // Canvas units per atlas pixel.
         const float scale = std::max(1.f, item.text->fontSize) /
             atlas->pixelHeight;
         const Engine::Model::UIRect& rect = item.layout->GetComputedRect();
@@ -856,7 +916,7 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
             float cursor = rect.x;
             if (item.text->horizontalAlignment == "Center") cursor += (rect.width - lineWidth) * 0.5f;
             else if (item.text->horizontalAlignment == "Right") cursor += rect.width - lineWidth;
-            const float baseline = top + lineIndex * lineHeight + atlas->ascent * scale;
+            const float baseline = snap(top + lineIndex * lineHeight + atlas->ascent * scale);
             int previous = -1;
             for (unsigned char character : lines[lineIndex])
             {
@@ -864,8 +924,8 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
                 if (previous >= 0)
                     cursor += atlas->Kerning(previous, codepoint) * scale;
                 const Glyph& glyph = atlas->glyphs[codepoint - kFirstGlyph];
-                float x0 = cursor + glyph.xOffset * scale;
-                float y0 = baseline + glyph.yOffset * scale;
+                float x0 = snap(cursor + glyph.xOffset * scale);
+                float y0 = snap(baseline + glyph.yOffset * scale);
                 float x1 = x0 + glyph.width * scale;
                 float y1 = y0 + glyph.height * scale;
                 float u0 = glyph.u0, v0 = glyph.v0, u1 = glyph.u1, v1 = glyph.v1;
@@ -946,8 +1006,9 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
         {
             activeFontPipeline = segment.fontSdf;
             hasActivePipeline = true;
-            context->SetPipeline(activeFontPipeline
-                ? m_impl->fontPipeline.get() : m_impl->imagePipeline.get());
+            context->SetPipeline(presentationTarget
+                ? (activeFontPipeline ? m_impl->outputFontPipeline.get() : m_impl->outputImagePipeline.get())
+                : (activeFontPipeline ? m_impl->fontPipeline.get() : m_impl->imagePipeline.get()));
         }
         context->SetTexture(0, segment.texture);
         context->DrawInstanced(segment.vertexCount, 1, segment.firstVertex, 0);

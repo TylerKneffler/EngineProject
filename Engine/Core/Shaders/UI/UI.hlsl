@@ -34,6 +34,22 @@ float4 PSImage(PSInput input) : SV_TARGET
     return fontAtlas.Sample(fontSampler, input.uv) * input.color;
 }
 
+// Presented-image overlay (UI drawn after post-processing, onto the 8-bit
+// output): UI colours are linear like the scene's, so encode them as the
+// composition pass encodes its output; no exposure or tone mapping.
+float3 UiLinearToSrgb(float3 color)
+{
+    color = saturate(color);
+    return lerp(color * 12.92, 1.055 * pow(color, 1.0 / 2.4) - 0.055,
+        step(0.0031308, color));
+}
+
+float4 PSOutput(PSInput input) : SV_TARGET
+{
+    const float4 color = PSImage(input);
+    return float4(UiLinearToSrgb(color.rgb), color.a);
+}
+
 // Offline Vulkan shader packaging expects the conventional entry point.
 float4 PSMain(PSInput input) : SV_TARGET
 {

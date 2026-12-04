@@ -29,6 +29,23 @@ PSInput VSMain(VSInput input)
     return output;
 }
 
+// Presented-image overlay (UI drawn after post-processing, onto the 8-bit
+// output): UI colours are linear like the scene's, so encode them as the
+// composition pass encodes its output; no exposure or tone mapping.
+float3 UiLinearToSrgb(float3 color)
+{
+    color = saturate(color);
+    return lerp(color * 12.92, 1.055 * pow(color, 1.0 / 2.4) - 0.055,
+        step(0.0031308, color));
+}
+
+float4 PSOutput(PSInput input) : SV_TARGET
+{
+    const float coverage = fontAtlas.Sample(fontSampler, input.uv).a;
+    clip(coverage - (1.0 / 255.0));
+    return float4(UiLinearToSrgb(input.color.rgb), input.color.a * coverage);
+}
+
 float4 PSMain(PSInput input) : SV_TARGET
 {
     // Atlases are oversampled grayscale coverage at the requested font size,

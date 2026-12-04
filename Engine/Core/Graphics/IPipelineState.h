@@ -102,6 +102,10 @@ public:
     // without multiple render targets keep the first.
     virtual IPipelineStateBuilder& SetRenderTargetFormats(const int* formats, uint32_t count, int depthFormat = -1)
     { return SetRenderTargetFormat(count ? formats[0] : 28, depthFormat); }
+    // Draws on the presented image after post-processing (IGameRenderer::
+    // SetOverlayCommands): the 8-bit output, one sample, no depth.
+    virtual IPipelineStateBuilder& SetPresentationTarget()
+    { return SetRenderTargetFormat(28 /* R8G8B8A8_UNORM */, 0 /* none */); }
 
     // Build the final pipeline state
     // Returns nullptr on error (call GetLastError)

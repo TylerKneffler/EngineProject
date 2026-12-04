@@ -28,6 +28,9 @@ public:
     // Sample count of the scene target bound on a command list by BindScene
     // or RebindScene (1 after Compose). Pipelines pick a matching variant.
     static uint32_t BoundSceneSamples(const ID3D12GraphicsCommandList* commandList);
+    // After Compose: the list now draws on the single-sample output.
+    static void ResetBoundSceneSamples(const ID3D12GraphicsCommandList* commandList)
+    { SetBoundSceneSamples(commandList, 1u); }
     void BindScene(ID3D12GraphicsCommandList* commandList,
         D3D12_CPU_DESCRIPTOR_HANDLE depth, const float clearColor[4]);
     void RebindScene(ID3D12GraphicsCommandList* commandList,

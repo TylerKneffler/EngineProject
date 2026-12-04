@@ -22,6 +22,8 @@ bool VulkanEditorRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
         m_provider = std::make_unique<VulkanGraphicsProvider>(
             m_core.GetPhysicalDevice(), m_core.GetDevice(), m_core.GetOffscreenRenderPass(),
             m_core.GetQueue(), m_core.GetQueueFamily(), m_core.PipelineStatisticsEnabled());
+        // Game view UI draws in the views' composition pass (VulkanView).
+        m_provider->SetPresentationRenderPass(m_core.GetCompositionRenderPass());
         for (uint32_t i = MAX_SRV_SLOTS - 1; i > 0; --i) m_freeSlots.push_back(i);
         return true;
     }

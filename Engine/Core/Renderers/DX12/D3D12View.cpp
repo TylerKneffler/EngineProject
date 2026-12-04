@@ -3,6 +3,7 @@
 #include "D3D12View.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include <algorithm>
+#include <cmath>
 
 namespace Engine::Renderers
 {
@@ -123,12 +124,15 @@ uint32_t D3D12View::DesiredSamples(ID3D12Device* device)
 void D3D12View::CreateDepthAndPostProcess(ID3D12Device* d3dDevice, uint32_t samples)
 {
     m_samples = samples;
+    m_renderScale = m_desiredRenderScale;
+    m_renderWidth = ScaledExtent(m_width);
+    m_renderHeight = ScaledExtent(m_height);
     D3D12_HEAP_PROPERTIES heapProps{};
     heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC depthDesc{};
     depthDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    depthDesc.Width = m_width;
-    depthDesc.Height = m_height;
+    depthDesc.Width = m_renderWidth;
+    depthDesc.Height = m_renderHeight;
     depthDesc.DepthOrArraySize = 1;
     depthDesc.MipLevels = 1;
     depthDesc.SampleDesc = { samples, 0 };
@@ -161,7 +165,7 @@ void D3D12View::CreateDepthAndPostProcess(ID3D12Device* d3dDevice, uint32_t samp
     d3dDevice->CreateDepthStencilView(
         m_depthBuffer.Get(), &dsvViewDesc,
         m_dsvHeap->GetCPUDescriptorHandleForHeapStart());
-    m_postProcess.Create(d3dDevice, m_width, m_height, samples);
+    m_postProcess.Create(d3dDevice, m_width, m_height, samples, m_renderWidth, m_renderHeight);
 }
 
 // ---------------------------------------------------------------------------
@@ -170,7 +174,8 @@ void D3D12View::CreateDepthAndPostProcess(ID3D12Device* d3dDevice, uint32_t samp
 void D3D12View::Render(void* cmdList,
                        void* mainRtv,
                        std::function<void(void*)> drawFn,
-                       std::function<void(void*)> preDrawFn)
+                       std::function<void(void*)> preDrawFn,
+                       std::function<void(void*)> overlayFn)
 {
     auto* d3dCmdList = static_cast<ID3D12GraphicsCommandList*>(cmdList);
     auto mainRtvHandle = *static_cast<D3D12_CPU_DESCRIPTOR_HANDLE*>(mainRtv);
@@ -182,7 +187,8 @@ void D3D12View::Render(void* cmdList,
     {
         ComPtr<ID3D12Device> device;
         if (SUCCEEDED(d3dCmdList->GetDevice(IID_PPV_ARGS(&device))) && m_depthBuffer)
-            if (const uint32_t samples = DesiredSamples(device.Get()); samples != m_samples)
+            if (const uint32_t samples = DesiredSamples(device.Get());
+                samples != m_samples || m_desiredRenderScale != m_renderScale)
             {
                 m_retired.push_back({ m_depthBuffer,
                     std::make_unique<DX12PostProcess>(std::move(m_postProcess)), 0u });
@@ -205,13 +211,18 @@ void D3D12View::Render(void* cmdList,
     D3D12_CPU_DESCRIPTOR_HANDLE sceneRtv = m_rtvHeap->GetCPUDescriptorHandleForHeapStart();
     D3D12_CPU_DESCRIPTOR_HANDLE dsv      = m_dsvHeap->GetCPUDescriptorHandleForHeapStart();
 
+    // The scene renders at the render size; the overlay at the view size.
     D3D12_VIEWPORT vp{ 0.f, 0.f,
         static_cast<float>(m_width), static_cast<float>(m_height), 0.f, 1.f };
     D3D12_RECT sr{ 0, 0,
         static_cast<LONG>(m_width), static_cast<LONG>(m_height) };
+    const D3D12_VIEWPORT sceneViewport{ 0.f, 0.f,
+        static_cast<float>(GetRenderWidth()), static_cast<float>(GetRenderHeight()), 0.f, 1.f };
+    const D3D12_RECT sceneScissor{ 0, 0,
+        static_cast<LONG>(GetRenderWidth()), static_cast<LONG>(GetRenderHeight()) };
 
-    d3dCmdList->RSSetViewports(1, &vp);
-    d3dCmdList->RSSetScissorRects(1, &sr);
+    d3dCmdList->RSSetViewports(1, &sceneViewport);
+    d3dCmdList->RSSetScissorRects(1, &sceneScissor);
     m_postProcess.BindScene(d3dCmdList, dsv, m_clearColor);
     d3dCmdList->ClearDepthStencilView(
         dsv, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
@@ -222,6 +233,15 @@ void D3D12View::Render(void* cmdList,
 
     m_postProcess.SetSceneDepth(m_depthBuffer.Get());
     m_postProcess.Compose(d3dCmdList, sceneRtv);
+    // Screen-space UI on the composed view, as the game draws it.
+    if (overlayFn)
+    {
+        d3dCmdList->OMSetRenderTargets(1, &sceneRtv, FALSE, nullptr);
+        DX12PostProcess::ResetBoundSceneSamples(d3dCmdList);
+        d3dCmdList->RSSetViewports(1, &vp);
+        d3dCmdList->RSSetScissorRects(1, &sr);
+        overlayFn(cmdList);
+    }
 
     D3D12_RESOURCE_BARRIER toSrv{};
     toSrv.Type                   = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;

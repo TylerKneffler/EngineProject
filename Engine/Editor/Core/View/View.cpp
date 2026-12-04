@@ -39,8 +39,15 @@ void View::Resize(void* device, uint32_t width, uint32_t height)
         height = m_fixedHeight;
     }
     const float scale = EffectiveRenderScale();
-    width = std::max(1u, static_cast<uint32_t>(std::lround(width * scale)));
-    height = std::max(1u, static_cast<uint32_t>(std::lround(height * scale)));
+    if (RendersLikeGame())
+    {
+        if (m_viewBackend) m_viewBackend->SetRenderScale(scale);
+    }
+    else
+    {
+        width = std::max(1u, static_cast<uint32_t>(std::lround(width * scale)));
+        height = std::max(1u, static_cast<uint32_t>(std::lround(height * scale)));
+    }
     if (m_viewBackend && (width != GetWidth() || height != GetHeight()))
         m_viewBackend->Resize(device, width, height);
 }
@@ -81,10 +88,11 @@ void View::ApplyRequestedRenderSize(void* device)
 // ---------------------------------------------------------------------------
 void View::Render(void* cmdList, void* mainRtv,
                   std::function<void(void*)> drawFn,
-                  std::function<void(void*)> preDrawFn)
+                  std::function<void(void*)> preDrawFn,
+                  std::function<void(void*)> overlayFn)
 {
     if (m_viewBackend)
-        m_viewBackend->Render(cmdList, mainRtv, drawFn, preDrawFn);
+        m_viewBackend->Render(cmdList, mainRtv, drawFn, preDrawFn, overlayFn);
 }
 
 void View::SetClearColor(float r, float g, float b, float a)
@@ -109,6 +117,16 @@ uint32_t View::GetWidth() const
 uint32_t View::GetHeight() const
 {
     return m_viewBackend ? m_viewBackend->GetHeight() : 0;
+}
+
+uint32_t View::GetRenderWidth() const
+{
+    return m_viewBackend ? m_viewBackend->GetRenderWidth() : 0;
+}
+
+uint32_t View::GetRenderHeight() const
+{
+    return m_viewBackend ? m_viewBackend->GetRenderHeight() : 0;
 }
 
 void* View::GetUiTextureHandle() const

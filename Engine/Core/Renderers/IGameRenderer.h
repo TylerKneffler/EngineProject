@@ -72,5 +72,22 @@ public:
         uint32_t& /*height*/, uint64_t& /*tag*/) { return false; }
     // Captures requested but not yet taken.
     virtual uint32_t PendingAsyncSceneCaptures() const { return 0; }
+
+    // Screen-space UI for the next EndFrame: replayed on the presented image
+    // right after post-processing composes it (before captures copy it), at
+    // the output size, so TAA, FXAA, bloom, tone mapping and render-scale
+    // upscaling never touch it. Its pipelines use SetPresentationTarget and
+    // it sets its own viewport. Cleared by EndFrame; the caller keeps the
+    // packet alive until the frame's GPU work completes.
+    void SetOverlayCommands(std::shared_ptr<const Engine::Graphics::GraphicsCommandPacket> commands)
+    { m_overlayCommands = std::move(commands); }
+
+protected:
+    // EndFrame: takes the overlay for this frame (empty when none was set).
+    std::shared_ptr<const Engine::Graphics::GraphicsCommandPacket> TakeOverlayCommands()
+    { return std::move(m_overlayCommands); }
+
+private:
+    std::shared_ptr<const Engine::Graphics::GraphicsCommandPacket> m_overlayCommands;
 };
 }
