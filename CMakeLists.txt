@@ -543,6 +543,10 @@ target_compile_definitions(Engine PUBLIC
 if(ENGINE_VULKAN_ENABLED)
     set(VULKAN_SHADER_DIR "${CMAKE_BINARY_DIR}/VulkanShaders")
     set(VULKAN_SHADER_OUTPUTS)
+    # Shared headers, including the Object/*.hlsli parts of Object.hlsl: an edit
+    # to any of them rebuilds the built-in shaders that may include it.
+    file(GLOB_RECURSE ENGINE_SHADER_HEADERS CONFIGURE_DEPENDS
+        "${ENGINE_ROOT}/Engine/Core/Shaders/*.hlsli")
     foreach(SHADER_NAME Grid Object ObjectOutline Particle Skybox Clouds UI UIFont PostProcess)
         foreach(STAGE VS PS)
             if(STAGE STREQUAL "VS")
@@ -561,8 +565,7 @@ if(ENGINE_VULKAN_ENABLED)
                 COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
                         -fvk-use-dx-layout -D VULKAN=1 -T ${SHADER_PROFILE}
                         -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-                DEPENDS "${SHADER_SOURCE}" "${ENGINE_ROOT}/Engine/Core/Shaders/SkinDeformation.hlsli"
-                    "${ENGINE_ROOT}/Engine/Core/Shaders/GrassWind.hlsli"
+                DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
                 VERBATIM
                 COMMENT "Compiling ${SHADER_NAME}.${STAGE} for Vulkan"
             )
@@ -754,7 +757,7 @@ if(ENGINE_VULKAN_ENABLED)
                     -fvk-use-dx-layout -fspv-entrypoint-name=VSMain
                     -D VULKAN=1 -T vs_6_0
                     -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" "${ENGINE_ROOT}/Engine/Core/Shaders/SkinDeformation.hlsli"
+            DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
             VERBATIM
             COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.VS for Vulkan"
         )
@@ -773,7 +776,7 @@ if(ENGINE_VULKAN_ENABLED)
                     -fvk-use-dx-layout -fspv-entrypoint-name=PSMain
                     -D VULKAN=1 -T ps_6_0
                     -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}"
+            DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
             VERBATIM
             COMMENT "Compiling Object.${SHADER_ENTRY}.PS for Vulkan"
         )
@@ -800,7 +803,7 @@ if(ENGINE_VULKAN_ENABLED)
                     -fvk-use-dx-layout -fspv-entrypoint-name=${SHADER_SPIRV_ENTRY}
                     -D VULKAN=1 -T ${SHADER_PROFILE}
                     -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" "${ENGINE_ROOT}/Engine/Core/Shaders/SkinDeformation.hlsli"
+            DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
             VERBATIM
             COMMENT "Compiling ObjectOutline.${SHADER_ENTRY} for Vulkan"
         )
