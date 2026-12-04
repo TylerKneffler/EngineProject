@@ -27,6 +27,7 @@ build/
 !.local/tests/TextureCookCopperSlate.cmake
 !.local/tests/OcclusionBufferTests.cpp
 !.local/tests/AutoQualityTests.cpp
+!.local/tests/GraphicsProfileTests.cpp
 !.local/tests/TerrainEditingToolsTests.cpp
 !.local/tests/AtmosphereFogSettingsTests.cpp
 !.local/tests/DetailBudgetTests.cpp

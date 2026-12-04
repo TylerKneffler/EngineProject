@@ -171,3 +171,34 @@ All four phases are done (2026-12-01; descriptions in todo_history.md). Open:
 - [ ] Normals are not recomputed after smooth, soft or symmetric moves (as with Transform).
 - [ ] Booleans: LOD levels are dropped (the report says so); no Hierarchy context entry; booleans inside
   mesh edit mode (selected faces as the cutter).
+
+## Graphics settings and quality profiles (2026-12-04)
+
+Goal: the options in graphics_settings_research.md as named profiles (Low, Medium, High, plus Reference and
+Auto) and one editable Custom profile, chosen in Preferences (project default) and in a bounded in-game
+options screen (per player), saved to a file. Research step numbers below refer to graphics_settings_research.md.
+
+Done 2026-12-04 (todo_history.md): project profile with Custom (`GraphicsProfileSettings`,
+`ApplyGraphicsProfile`), saved in the project file, Preferences > Rendering (profile, channel sliders, texture
+filtering, vsync), vsync in all three game renderers, anisotropic filtering from the profile.
+
+- [ ] **Player file.** Player choice + player Custom in `%LOCALAPPDATA%/<project>/graphics.json` (JSON,
+  versioned, unknown keys ignored, values clamped with `GraphicsProfileSettings::Normalize`). Resolve order:
+  player file, else project, else Scene. GameBackendCapture ignores the player file unless
+  `--graphics-profile <name|file>`, so captures stay reproducible.
+- [ ] **Scene setting becomes a cap.** The project profile now replaces `SceneSettings::graphicsQuality.preset`
+  outright (Scene profile keeps it). Turn the scene preset into an optional per-scene ceiling ("this scene
+  never above Medium shadows") instead.
+- [ ] **In-game options screen** (retained UI): same profile dropdown and sliders, bounded by the same limits,
+  grouped Display / Graphics / Accessibility; Apply / Revert / Reset; a mark on options needing a restart
+  (renderer, MSAA, texture filtering). Writes the player file.
+- [ ] **Live texture filtering:** samplers read the level at renderer creation; recreate them on change
+  (DX12's is a static sampler in the root signature, so it needs a rebuilt root signature or a heap sampler).
+- [ ] **More options into profiles, in research order:** display mode, frame cap, frames queued (step 2),
+  FOV, brightness (step 3), effect tiers for AO, clouds, fog, light shafts, particles (step 4). Each one: a
+  profile field with bounds, Low/Medium/High values, Preferences + in-game control, the hard-coded value replaced.
+- [ ] **Auto profile within limits:** Auto keeps holding the frame-time target but never raises a channel
+  above what the player capped.
+- [ ] **Check by hand in the editor:** Preferences > Rendering > Graphics Profile (pick each, edit a slider
+  -> Custom, Custom from Low, save and reopen the project); the scene inspector's "replaces this preset" note;
+  vsync in the standalone game on each backend (frame rate holds at the refresh rate).

@@ -290,6 +290,7 @@ std::unique_ptr<::Engine::Renderers::IGameRenderer> CreateRenderer(
             ::Engine::Renderers::RendererFactory::CreateGameRenderer(settings);
         if (!renderer)
             throw std::runtime_error("The renderer factory returned no renderer.");
+        renderer->SetVsync(settings.gameVsync);
         if (!renderer->Init(window.GetHWND(), window.GetWidth(), window.GetHeight()))
             throw std::runtime_error("Renderer initialization returned false.");
         return renderer;
@@ -1468,6 +1469,23 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     else if (!benchmark && !SelectStartupRenderer(settings))
         return 0;
 
+    // Graphics profile: the project's, then the video profile's preset, then
+    // ENGINE_QUALITY_PRESET (diagnostics: 0 Reference .. 3 Low, 4 Auto,
+    // 5 Custom, e.g. for captures). It applies over the scene's own preset.
+    // Set before the renderer, whose samplers read its texture filtering.
+    {
+        auto profile = settings.graphicsProfile;
+        if (videoProfile && videoProfile->qualityPreset >= 0)
+            profile.profile = videoProfile->qualityPreset;
+        if (const char* preset = std::getenv("ENGINE_QUALITY_PRESET"))
+            profile.profile = std::clamp(std::atoi(preset), 0,
+                Engine::Model::GraphicsQualitySettings::CustomPreset);
+        Engine::Model::ApplyGraphicsProfile(profile);
+    }
+    // Benchmarks and captures measure uncapped frames.
+    if (benchmark)
+        settings.gameVsync = false;
+
     const auto startupBackground =
         (std::filesystem::path(settings.assetsDirectory) / "Startup" / "Game.png").wstring();
     ::Engine::Core::StartupSplash splash(instance,
@@ -1631,14 +1649,6 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         camera->useTransformRotation = false;
         camera->SetWorldPose(benchmarkRoute->PoseAt(0.f));
     }
-    if (videoProfile && videoProfile->qualityPreset >= 0)
-        scene.settings.graphicsQuality.preset = videoProfile->qualityPreset;
-    // Diagnostics: ENGINE_QUALITY_PRESET selects the graphics quality preset
-    // (0 Reference .. 3 Low, 4 Auto) without editing the scene, e.g. for
-    // captures.
-    if (const char* preset = std::getenv("ENGINE_QUALITY_PRESET"))
-        scene.settings.graphicsQuality.preset = std::clamp(std::atoi(preset), 0,
-            Engine::Model::GraphicsQualitySettings::AutoPreset);
     // ENGINE_LOD_TRANSITION_SECONDS overrides SceneSettings::lodTransitionSeconds (A/B runs).
     if (const char* seconds = std::getenv("ENGINE_LOD_TRANSITION_SECONDS"))
         scene.settings.lodTransitionSeconds = std::clamp(static_cast<float>(std::atof(seconds)), 0.f, 2.f);
@@ -1760,7 +1770,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                 ? 1000.0 / settings.gameMaxFps : static_cast<double>(scene.settings.renderScaleTargetMs);
             const double workMs = std::max(0.0, (static_cast<double>(deltaTime) - gameFramePacer.LastWaitSeconds()) * 1000.0);
             Engine::Rendering::AutoQuality::Get().Update(
-                scene.settings.graphicsQuality.preset == Engine::Model::GraphicsQualitySettings::AutoPreset,
+                scene.settings.graphicsQuality.EffectivePreset() == Engine::Model::GraphicsQualitySettings::AutoPreset,
                 workMs, targetMs, deltaTime);
         }
         // Video profile hardware simulation: a slower CPU's extra frame time.

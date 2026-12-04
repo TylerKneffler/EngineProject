@@ -40,6 +40,9 @@ public:
     // size-dependent targets as needed; renderers without one ignore it.
     // Call with no frame in flight, as for Resize.
     virtual void ApplyRenderScale(float) {}
+    // Present on the display's refresh (no tearing) instead of uncapped.
+    // Call before Init: Vulkan chooses its present mode with the swapchain.
+    virtual void SetVsync(bool) {}
 
     // Create a graphics context bound to the renderer's current frame command
     // stream. Call after BeginFrame() and before EndFrame().

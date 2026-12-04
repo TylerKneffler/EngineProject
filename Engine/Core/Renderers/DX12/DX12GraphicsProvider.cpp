@@ -1,4 +1,5 @@
 #include "DX12GraphicsProvider.h"
+#include "Core/Model/Settings/GraphicsQualitySettings.h"
 
 
 namespace Engine::Renderers
@@ -131,8 +132,10 @@ CreateD3D12MaterialRootSignature(ID3D12Device* device)
 
     D3D12_STATIC_SAMPLER_DESC sampler{};
     // Anisotropic filtering keeps grazing-angle ground and wall materials sharp.
-    sampler.Filter = D3D12_FILTER_ANISOTROPIC;
-    sampler.MaxAnisotropy = 16;
+    // Level from the graphics profile (1 = trilinear only).
+    const int anisotropy = std::clamp(Engine::Model::SharedGraphicsProfile().anisotropy.load(), 1, 16);
+    sampler.Filter = anisotropy > 1 ? D3D12_FILTER_ANISOTROPIC : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler.MaxAnisotropy = static_cast<UINT>(anisotropy);
     sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;

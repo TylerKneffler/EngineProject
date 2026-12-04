@@ -243,6 +243,23 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             settings.editorMaxFps = editorMaxFps.text().as_uint();
         if (auto gameMaxFps = prop.child("GameMaxFPS"))
             settings.gameMaxFps = gameMaxFps.text().as_uint();
+        if (auto vsync = prop.child("GameVsync"))
+            settings.gameVsync = vsync.text().as_bool(false);
+        if (auto profileNode = prop.child("GraphicsProfile"))
+        {
+            auto& profile = settings.graphicsProfile;
+            profile.profile = profileNode.attribute("Profile").as_int(
+                Engine::Model::GraphicsProfileSettings::SceneProfile);
+            profile.customAnisotropy = profileNode.attribute("CustomAnisotropy").as_int(16);
+            auto channels = Engine::Model::GraphicsQualitySettings::Channels(profile.custom);
+            for (size_t i = 0; i < channels.size(); ++i)
+            {
+                const std::string key = std::string("Custom_") +
+                    Engine::Model::GraphicsQualitySettings::Keys[i];
+                *channels[i] = profileNode.attribute(key.c_str()).as_float(*channels[i]);
+            }
+            profile.Normalize();
+        }
         if (auto overlay = prop.child("ShowPerformanceOverlay"))
             settings.showPerformanceOverlay = overlay.text().as_bool(true);
         if (auto counters = prop.child("CountGpuWork"))
