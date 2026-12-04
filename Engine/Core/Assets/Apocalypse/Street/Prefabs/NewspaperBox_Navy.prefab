@@ -11,7 +11,7 @@
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Street/Materials/NewspaperBox_Navy.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.625 0</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.5172 1.25 0.554</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.554 1.25 0.5172</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>
