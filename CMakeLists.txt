@@ -2714,6 +2714,20 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GraphicsProfileTests.cpp")
+    enable_testing()
+    add_executable(GraphicsProfileTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/GraphicsProfileTests.cpp")
+    target_link_libraries(GraphicsProfileTests PRIVATE Engine)
+    target_include_directories(GraphicsProfileTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(GraphicsProfileTests PRIVATE NOMINMAX)
+    add_test(NAME GraphicsProfile COMMAND GraphicsProfileTests)
+    set_tests_properties(GraphicsProfile PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/D3DShaderCacheTests.cpp")
     enable_testing()
     add_executable(D3DShaderCacheTests EXCLUDE_FROM_ALL

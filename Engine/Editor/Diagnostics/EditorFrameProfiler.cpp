@@ -74,7 +74,7 @@ namespace Engine::Editor
             << ",\"temporal_upscaling\":" << (renderer->IsTemporalUpscalingEnabled() ? "true" : "false") << ',';
         auto effectiveQuality = scene->settings.graphicsQuality.Resolve();
         auto qualityChannels = Engine::Model::GraphicsQualitySettings::Channels(effectiveQuality);
-        output << "\"quality_preset\":" << scene->settings.graphicsQuality.preset << ',';
+        output << "\"quality_preset\":" << scene->settings.graphicsQuality.EffectivePreset() << ',';
         for (size_t i=0;i<qualityChannels.size();++i)
             output << "\"quality_" << Engine::Model::GraphicsQualitySettings::Keys[i] << "\":" << *qualityChannels[i] << ',';
         output << "\"simulation_time_seconds\":" << scene->GetElapsedTime() << ',';
