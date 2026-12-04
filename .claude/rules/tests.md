@@ -1,0 +1,32 @@
+---
+paths:
+  - ".local/tests/**"
+---
+
+# Tests and captures
+
+- Keep tests in `.local/tests`, with lowercase `tests`. Do not create `Engine/Tests`.
+- `CMakeLists.txt` uses `ENGINE_LOCAL_TEST_ROOT` for optional regression tests. Guard new test targets with a
+  source-file existence check so a checkout without ignored local tests still configures.
+- `.local` is generally ignored. Add a narrow `.gitignore` exception when a test must be committed with a
+  change.
+- Test targets are `EXCLUDE_FROM_ALL`: `cmake --build --preset devoptimized --target <Name>Tests`, then run
+  `build/Debug/RelWithDebInfo/<Name>Tests.exe`.
+
+## GameBackendCapture (rendered captures)
+
+- Always rebuild it before capturing after engine or shader changes:
+  `cmake --build --preset devoptimized --target GameBackendCapture`. A stale binary paired with a newer
+  shader once rendered garbage and froze the PC (layout mismatch); compare the exe timestamp to the last
+  engine build if unsure.
+- Use `--backend vulkan` and a small scene (`grass_test`, `spin_test`, `road_test`); never `landscape_demo` or
+  `manhattan_blockout` (see AGENTS.md). Run with `--help` for flags.
+- `grass_test`: `--warmup 600` (far trees show as pale impostors until streamed). For same-pose A/B
+  comparisons use `--look-yaw N` without `--drive-forward`: turning is per frame, walking per second, so
+  drives at different frame rates end in different places.
+- Run long captures in the background under a time limit, and look at the images before reporting.
+- Test scenes built from several terrain cells must merge them into one `Terrain`: separate Terrain
+  objects side by side are not seam-stitched (only TerrainManager stitches), so sky shows through the
+  cracks. GPU grass blades need a square Terrain (samplesX == samplesZ).
+- Whole city road network offline (never the city scene): `RoadSystemTests` with
+  `ROAD_CITY_ROADS=<file>` (roads exported as `lanes|x z ...` lines).

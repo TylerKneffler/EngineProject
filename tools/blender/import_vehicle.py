@@ -1,5 +1,5 @@
 """Turns a downloaded vehicle model into engine meshes and baked textures, inside Blender
-(.md/AGENTS.md "Modelling assets"). Driven by tools/apocalypse_vehicle_models.py, which
+(.claude/rules/modelling-assets.md). Driven by tools/apocalypse_vehicle_models.py, which
 holds the table of models and cooks what this writes.
 
 Run: blender --background --python tools/blender/import_vehicle.py -- <job.json>

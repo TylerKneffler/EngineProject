@@ -36,7 +36,7 @@ piece's front view baked into a second atlas for its far level. This tool then
   4. writes pieces.json and ATTRIBUTION.md, and renders previews of the cooked meshes
      on a brick wall (.local/apocalypse/ivy/work/preview_*.png) to look at.
 
-Needs Blender (.md/AGENTS.md "Modelling assets") and TextureCook:
+Needs Blender (.claude/rules/modelling-assets.md) and TextureCook:
   cmake --build build --config RelWithDebInfo --target TextureCook
 
 Usage: python tools/apocalypse_ivy.py [--no-build] [--no-preview]
@@ -103,7 +103,7 @@ def find_blender():
     found = sorted(folder.glob("Blender */blender.exe"), key=lambda p: [int(v) for v in p.parent.name.split()[1].split(".")])
     path = found[-1] if found else shutil.which("blender")
     if not path:
-        raise SystemExit("Blender is not installed (.md/AGENTS.md \"Modelling assets\")")
+        raise SystemExit("Blender is not installed (.claude/rules/modelling-assets.md)")
     return str(path)
 
 

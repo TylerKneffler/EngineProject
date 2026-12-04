@@ -374,7 +374,7 @@ def write_attribution():
 def run_blender(job, tag):
     blender = next((path for path in BLENDER if path.exists()), None)
     if blender is None:
-        raise SystemExit("Blender is not installed (see .md/AGENTS.md, Modelling assets)")
+        raise SystemExit("Blender is not installed (see .claude/rules/modelling-assets.md)")
     WORK.mkdir(parents=True, exist_ok=True)
     path = WORK / f"job_{tag}.json"
     path.write_text(json.dumps(job, indent=1), encoding="utf-8")

@@ -1,5 +1,5 @@
-"""Shared Blender helpers for modelling the setting's vehicles (.md/AGENTS.md "Modelling
-assets"). Run inside Blender (blender --background --python tools/blender/<vehicle>.py);
+"""Shared Blender helpers for modelling the setting's vehicles (.claude/rules/modelling-assets.md).
+Run inside Blender (blender --background --python tools/blender/<vehicle>.py);
 each vehicle script holds its own shapes and calls these for the common operations.
 
 Blender frame: X right, Y forward (the nose at +Y), Z up, metres, the ground at Z = 0.

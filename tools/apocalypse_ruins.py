@@ -1,4 +1,4 @@
-"""Ruins for the abandoned city (.md/apocalypse_notes.md, AGENTS.md "Modelling assets"):
+"""Ruins for the abandoned city (.md/apocalypse_notes.md, .claude/rules/modelling-assets.md):
 collapsed and damaged building pieces and what buildings break into, as prefabs under
 Engine/Core/Assets/Apocalypse/Ruins.
 
