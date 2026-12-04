@@ -1,4 +1,4 @@
-"""The abandoned city's taxi, modelled in Blender (.md/AGENTS.md "Modelling assets").
+"""The abandoned city's taxi, modelled in Blender (.claude/rules/modelling-assets.md).
 
 A full-size American sedan of the 1998-2011 pattern that made up most of New York's
 taxi fleet (after the Ford Crown Victoria: 5.39 m long, 1.96 m wide without mirrors,

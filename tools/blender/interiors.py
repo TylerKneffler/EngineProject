@@ -1,5 +1,5 @@
 """Interior furniture and fittings: found models turned into engine meshes and baked
-textures, inside Blender (.md/AGENTS.md "Modelling assets"). Driven by
+textures, inside Blender (.claude/rules/modelling-assets.md). Driven by
 tools/apocalypse_interiors.py, which holds the table of models and cooks what this writes.
 
 Run: blender --background --python tools/blender/interiors.py -- <job.json>

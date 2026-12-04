@@ -1,5 +1,5 @@
-"""Builds the facade ivy of the abandoned city inside Blender (.md/AGENTS.md "Modelling
-assets"). Driven by tools/apocalypse_ivy.py, which fetches the leaf photos, cooks what
+"""Builds the facade ivy of the abandoned city inside Blender (.claude/rules/modelling-assets.md).
+Driven by tools/apocalypse_ivy.py, which fetches the leaf photos, cooks what
 this writes and holds the table of pieces.
 
 Run: blender --background --python tools/blender/ivy.py -- build <leaf colour png> <leaf normal png> <work>

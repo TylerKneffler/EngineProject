@@ -180,7 +180,7 @@ while moving).
 ## Notes
 
 - **Vehicles, next (2026-12-03):** the generated set (`tools/apocalypse_vehicles.py`) is a stand-in. Each
-  vehicle is to be modelled in Blender by script (AGENTS.md "Modelling assets"): the taxi first, shown in the
+  vehicle is to be modelled in Blender by script (.claude/rules/modelling-assets.md): the taxi first, shown in the
   test scene for the user's go-ahead, then the others; the road kit's items are swapped as they land.
 - **Vehicles, stand-ins (2026-12-03):** no realistic CC0 vehicle models with usable licences were found (the free
   realistic ones are marketplace assets with their own licences; the CC0 packs are stylised low-poly), so

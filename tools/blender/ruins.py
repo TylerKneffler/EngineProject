@@ -1,4 +1,4 @@
-"""Ruins for the abandoned city, inside Blender (.md/AGENTS.md "Modelling assets"): the
+"""Ruins for the abandoned city, inside Blender (.claude/rules/modelling-assets.md): the
 pieces a collapsed building breaks into, and the scans of real rubble that go with them.
 Driven by tools/apocalypse_ruins.py, which holds the tables, cooks the textures and
 writes materials, prefabs and pieces.json.

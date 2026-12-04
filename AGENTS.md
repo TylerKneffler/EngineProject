@@ -1,0 +1,96 @@
+# Agent instructions
+
+C++17 game engine and editor for Windows x64 (DX11, DX12 and Vulkan renderers, scene editor, C++ scene
+scripts, terrain/foliage/grass systems, a Manhattan city scene). `README.md` covers the user-facing build;
+this file is what an agent needs on top of the code. Read the task guide that matches your task (bottom)
+before starting it.
+
+## Build
+
+- Configure once: `cmake --preset debug` (Visual Studio 2022, output in `build/Debug`).
+- Build with the **devoptimized** preset (RelWithDebInfo); the `debug` configuration fails on bc7enc:
+  `cmake --build --preset devoptimized --target Editor --parallel`
+  Binaries land in `build/Debug/RelWithDebInfo/`. Always pass `--target`; a bare build compiles everything.
+- Tests and tools are `EXCLUDE_FROM_ALL`: build each one by name (`--target DetailBudgetTests`). A preset
+  build leaves them stale.
+- Vulkan SPIR-V is compiled at build time (target `VulkanShaders`); DX11/DX12 compile HLSL at startup.
+- Python tools in `tools/` run with the system `python`; they build scenes and assets, see each script's
+  docstring.
+
+## Dev machine limits (this PC is low-spec; the game targets a stronger one)
+
+- Never run `Scenes/terrain/landscape_demo.scene` or `Scenes/City/manhattan_blockout.scene` here: they take
+  minutes to load and have frozen the PC. Not even after asking.
+- Check rendering changes in small scenes instead: `Scenes/terrain/grass_test.scene` (terrain, grass,
+  foliage; `tools/build_grass_test_scene.py`), `spin_test` (trees and impostors), `Scenes/Roads/road_test.scene`
+  view "City excerpt" (city roads, curbs, paint).
+- Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
+  point after a shader edit) and looks hung at "loading scene".
+- Don't spend turns on performance timing here; numbers from this PC are not representative. Size runtime
+  budgets (draw distances, densities) for the stronger target machine and say when a number was measured here.
+- When working through `.md/todo.md`, prefer implementable feature items over perf/profiling items.
+
+## Verifying a change
+
+- Build the touched targets and run the matching tests in `.local/tests` (see the tests guide).
+- Visual changes: capture with `GameBackendCapture` (rebuild it first, see the tests guide) on one of the
+  scenes above and look at the image. Say what you could not check.
+- Editor features: the property appears in the inspector, edits apply, undo and save round-trip it.
+
+## Git
+
+- Commit only when asked, directly on `main` (no feature branch unless the user asks). City work lives on
+  branch `city-scene`.
+- Batch: one commit when every requested stage is done, not one per step. Ask before pushing.
+- The working tree often carries the user's own uncommitted changes: never revert or reformat them; stage
+  only your files.
+
+## Notes and todo (`.md/`)
+
+- `todo.md`: open work as checkboxes. Finished items move to `todo_history.md` (an archive of 5,700+
+  lines: search it, never read it whole).
+- Topic notes: `engine_notes.md`, `landscape_notes.md`, `landscape_detail_process.md`, `foliage_notes.md`,
+  `grass_notes.md`, `city_notes.md`, `buildings_notes.md`, `apocalypse_notes.md`.
+- Research write-ups: `*_research.md`, `parallel_recording.md`. `ATTRIBUTION.md` is generated, do not edit.
+- Open only the file your task needs.
+
+## Components and scene scripts
+
+- Keep reusable mechanics in `Engine/Core/Components`. A component may appear in only one bundled scene and still be reusable; judge its behavior, not its use count.
+- Self-contained features built on the base systems (grass today) live in `Engine/Core/Assets/<Name>` (grass: `Engine/Core/Assets/Grass`; moved from `Engine/Core/Features` on 2026-11-18), with the feature's components, renderer helpers and stats together. Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (vegetation bend capsules, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
+- Content such as asset paths and tuned presets belongs to scene scripts, not engine code (for example `Scripts/Grass/MeadowGrass`, applied through `TerrainManager::SetObjectLayerSetup`).
+- Put scene-specific timing, animation-to-IK transitions, object choreography, and demo triggers in `Engine/Core/Assets/Scripts`, grouped by feature.
+- Portal and warp demo timing belongs in `Engine/Core/Assets/Scripts/Portals` and `Engine/Core/Assets/Scripts/Spatial`. Keep `SpatialManipulator` focused on reusable portal and warp mechanics.
+- Preserve compatibility components such as `CameraTrack` when they maintain serialized scene behavior, even if only one bundled asset uses them.
+
+## Editor-first content and settings (user rule, 2026-11-25)
+
+- Every change to content or a scene must be something a user could also make by hand in the editor. A script or
+  tool may do it today (e.g. `tools/build_landscape_demo.py`, a scene script), but the result is ordinary,
+  serialized scene data (objects, components, properties, assets) that the editor shows and edits, not state
+  that only exists while the script runs.
+- Every setting or tunable parameter (distances, densities, strengths, thresholds, toggles) is reachable as a
+  scene setting, a project setting or an object/component property, saved with the scene or project and shown
+  in the inspector. No magic numbers in code for things a user would tune; a code constant is fine only as the
+  property's default.
+- Environment variables (`ENGINE_*`) are for A/B runs, debugging and captures only. They may override a
+  property for a run, never be the only way to set it.
+- New terrain editing features go into brush settings (`.brush` sections), not standalone tools.
+
+## Terrain data is authored, not generated (user rule, 2026-11-25)
+
+- The terrain's saved data is the single source of truth. Height-derived data (distant colour map, canopy,
+  far grid, rock class) rebuilds from the sculpted/painted surface, so manual edits change it.
+- Forests and props are painted with the rule-based paint tool and saved as placements; nothing is generated
+  at load. A script may drive the same tool to simulate a user painting.
+- A script that changes terrain (heights, erosion, paint, objects, trails) is a one-off authoring step: check
+  its result meets the goal, bake it into the saved data (archive, cell files, scene objects), then remove the
+  runtime path that produced it.
+
+## Task guides (read the one that matches before starting)
+
+These files are plain Markdown; Claude Code also loads them automatically when matching files are touched.
+
+- Modelling meshes, props, vehicles, found models, Blender scripts: `.claude/rules/modelling-assets.md`
+- Shaders (`Engine/Core/Shaders`, material `.hlsl`), especially `Object.hlsl`: `.claude/rules/shaders.md`
+- Tests, `.local/tests`, `GameBackendCapture`: `.claude/rules/tests.md`
