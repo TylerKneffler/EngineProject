@@ -18,6 +18,8 @@ public:
         std::vector<SceneRenderer::ViewRenderItem> renderObjects;
         std::vector<uint8_t> terrainRejected;
         std::vector<uint8_t> solidRejected;
+        // Outside the view frustum (only tested without spatial candidates).
+        std::vector<uint8_t> outsideRejected;
         uint32_t terrainOcclusionCulled = 0u;
         uint32_t solidOcclusionCulled = 0u;
     };
@@ -53,7 +55,8 @@ public:
         const std::function<glm::mat4(const SceneRenderer::FrameRenderItem&)>& sourceChartWorld,
         std::vector<SceneRenderer::ViewRenderItem>& renderObjects,
         std::vector<uint8_t>* terrainRejected = nullptr,
-        std::vector<uint8_t>* solidRejected = nullptr);
+        std::vector<uint8_t>* solidRejected = nullptr,
+        std::vector<uint8_t>* outsideRejected = nullptr);
 
     static PreparedVisibility PrepareVisibleSet(
         const SceneRenderer& renderer,

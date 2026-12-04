@@ -186,7 +186,8 @@ void SceneRendererViewPreparation::PrepareVisibleItems(
     const std::function<glm::mat4(const SceneRenderer::FrameRenderItem&)>& sourceChartWorld,
     std::vector<SceneRenderer::ViewRenderItem>& renderObjects,
     std::vector<uint8_t>* terrainRejected,
-    std::vector<uint8_t>* solidRejected)
+    std::vector<uint8_t>* solidRejected,
+    std::vector<uint8_t>* outsideRejected)
 {
     const size_t candidateCount = useSpatialCandidates
         ? candidateFrameItems.size() : frameRenderItems.size();
@@ -195,7 +196,8 @@ void SceneRendererViewPreparation::PrepareVisibleItems(
     std::vector<SceneRenderer::ViewRenderItem> classified(candidateCount);
     std::vector<uint8_t> localAccepted(candidateCount, 0),
         localTerrainRejected(candidateCount, 0),
-        localSolidRejected(candidateCount, 0);
+        localSolidRejected(candidateCount, 0),
+        localOutsideRejected(candidateCount, 0);
 
     Engine::Rendering::RenderJobs::Get().For(candidateCount,
         cameraUsesSourceWarpChart ? SIZE_MAX : 128,
@@ -208,7 +210,7 @@ void SceneRendererViewPreparation::PrepareVisibleItems(
             if (item.belongsToPreview && !includeEditorVisuals) return;
             const auto world = useSourceChartMesh(item) ? sourceChartWorld(item) : item.world;
             if (!shadowOnly && !hasPortalViews && !useSpatialCandidates &&
-                outsideViewFrustum(item, world)) return;
+                outsideViewFrustum(item, world)) { localOutsideRejected[candidateIndex] = 1; return; }
             if (hiddenByTerrain(item)) { localTerrainRejected[candidateIndex] = 1; return; }
             if (hiddenBySolid(item)) { localSolidRejected[candidateIndex] = 1; return; }
             const auto delta = glm::vec3(world[3]) - cameraPosition;
@@ -221,6 +223,7 @@ void SceneRendererViewPreparation::PrepareVisibleItems(
 
     if (terrainRejected) terrainRejected->assign(candidateCount, 0);
     if (solidRejected) solidRejected->assign(candidateCount, 0);
+    if (outsideRejected) outsideRejected->assign(candidateCount, 0);
 
     for (size_t index = 0; index < classified.size(); ++index)
     {
@@ -228,6 +231,7 @@ void SceneRendererViewPreparation::PrepareVisibleItems(
             renderObjects.push_back(classified[index]);
         if (terrainRejected) (*terrainRejected)[index] = localTerrainRejected[index];
         if (solidRejected) (*solidRejected)[index] = localSolidRejected[index];
+        if (outsideRejected) (*outsideRejected)[index] = localOutsideRejected[index];
     }
 }
 
@@ -274,7 +278,8 @@ SceneRendererViewPreparation::PreparedVisibility SceneRendererViewPreparation::P
         sourceChartWorld,
         result.renderObjects,
         &result.terrainRejected,
-        &result.solidRejected);
+        &result.solidRejected,
+        &result.outsideRejected);
 
     for (size_t index = 0; index < result.terrainRejected.size(); ++index)
     {

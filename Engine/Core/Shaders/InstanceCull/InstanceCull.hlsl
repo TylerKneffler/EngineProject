@@ -1,6 +1,14 @@
 struct InstanceRecord { float4 sphere; uint4 meta; float4 lod; };
 struct PersistentInstance { float4 row0; float4 row1; float4 row2; uint4 identity; };
 struct OutputRecord { uint4 row0; uint4 row1; uint4 row2; };
+// Header record (outputInstances[0]): row0 + row1.x the indirect draw
+// arguments, row1.y the transition-band placements kept. Pool mode also
+// counts what it rejected, for the performance view's visibility funnel
+// (C++ PersistentInstanceBatches reads them back): row1.z past the draw
+// distance or reach, row1.w thinned, row2.x outside the view, row2.y hidden
+// by occlusion. A placement rejected before the level-band test counts only
+// in a dispatch whose band it belongs to, so it is counted once.
+groupshared uint g_rejected[4];
 struct CullConstants
 {
     float4x4 viewProjection;
@@ -186,6 +194,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
         float4 rows[4];
         [unroll] for(uint row=0;row<4;++row) rows[row]=constants.viewProjection[row];
         float4 planes[6]={rows[3]+rows[0],rows[3]-rows[0],rows[3]+rows[1],rows[3]-rows[1],rows[2],rows[3]-rows[2]};
+        if(thread.x<4u) g_rejected[thread.x]=0u;
+        GroupMemoryBarrierWithGroupSync();
         for(uint index=thread.x;index<bounds.meta.y;index+=64)
         {
             bool isTransitionPlacement=false;
@@ -201,7 +211,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
             const float nearestDistance=shadowPass
                 ? length(max(abs(worldCenter.xyz-constants.cameraPosition.xyz)-worldExtent,0.0))
                 : max(0.0,length(worldCenter.xyz-constants.cameraPosition.xyz)-radius);
-            if(lodData.lod.w>0.0 && nearestDistance>=lodData.lod.w) continue;
+            // 1: past the draw distance or reach, 2: thinned (g_rejected - 1).
+            uint rejectedBy=(lodData.lod.w>0.0 && nearestDistance>=lodData.lod.w) ? 1u:0u;
             // The placement's root (its translation) in world space.
             const float4 rootLocal=float4(placement.row0.w,placement.row1.w,placement.row2.w,1);
             const float3 root=float3(dot(world.sphere,rootLocal),dot(worldRow1,rootLocal),dot(world.lod,rootLocal));
@@ -213,11 +224,12 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
             if(reachBits!=0u)
             {
                 thin.xy*=(float)reachBits/1024.0;
-                if(constants.cameraPosition.w>0.0 &&
-                    length(root-constants.cameraPosition.xyz)>=constants.cameraPosition.w) continue;
+                if(rejectedBy==0u && constants.cameraPosition.w>0.0 &&
+                    length(root-constants.cameraPosition.xyz)>=constants.cameraPosition.w) rejectedBy=1u;
             }
             // Bit 26: the range is not thinned (shrubs, bushes; Mesh::InstanceRange::thinned).
-            if((constants.selection.w & (1<<26))==0 && IsThinnedAway(thin,root,constants.cameraPosition.xyz)) continue;
+            if(rejectedBy==0u && (constants.selection.w & (1<<26))==0 &&
+                IsThinnedAway(thin,root,constants.cameraPosition.xyz)) rejectedBy=2u;
             if(constants.selection.x>=0 && (constants.selection.w & 2)!=0)
             {
                 // Conservative per-placement bands. Shader dithering resolves the
@@ -270,6 +282,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
                     (constants.selection.x==1 && (farthest<lodData.lod.x-widthX || nearest>lodData.lod.y+widthY)) ||
                     (constants.selection.x==2 && farthest<lodData.lod.y-widthY))) continue;
             }
+            if(rejectedBy!=0u) { InterlockedAdd(g_rejected[rejectedBy-1u],1u); continue; }
             // Range culling is shadow-only. Keep boundary-crossing placements
             // for the per-fragment fade instead of dropping the whole tile.
             if((constants.selection.w & 1)!=0 && lodData.lod.z>0.0 &&
@@ -281,7 +294,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
                 if((!shadowPass || plane<5u) && dot(planes[plane],worldCenter)<-(shadowPass
                     ? dot(abs(planes[plane].xyz),worldExtent)
                     : radius*length(planes[plane].xyz))) visible=false;
-            if(!visible) continue;
+            if(!visible) { InterlockedAdd(g_rejected[2],1u); continue; }
             // Behind terrain (camera passes only; shadows still need it).
             // Debug (bit 8): keep it and mark it for the Detail view instead.
             uint occludedMark=0u;
@@ -294,13 +307,21 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
             }
             if(occludedTest)
             {
-                if((constants.selection.w & 8)==0) continue;
+                if((constants.selection.w & 8)==0) { InterlockedAdd(g_rejected[3],1u); continue; }
                 occludedMark=1u;
             }
             if (isTransitionPlacement) InterlockedAdd(outputInstances[0].row1.y,1);
             uint destination; InterlockedAdd(outputInstances[0].row0.y,1,destination);
             OutputRecord result; result.row0=uint4(bounds.meta.z,placementIndex,occludedMark,0); result.row1=placement.identity; result.row2=0;
             outputInstances[destination+1]=result;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(thread.x==0u)
+        {
+            if(g_rejected[0]!=0u) InterlockedAdd(outputInstances[0].row1.z,g_rejected[0]);
+            if(g_rejected[1]!=0u) InterlockedAdd(outputInstances[0].row1.w,g_rejected[1]);
+            if(g_rejected[2]!=0u) InterlockedAdd(outputInstances[0].row2.x,g_rejected[2]);
+            if(g_rejected[3]!=0u) InterlockedAdd(outputInstances[0].row2.y,g_rejected[3]);
         }
         return;
     }

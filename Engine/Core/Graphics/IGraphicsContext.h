@@ -2,7 +2,9 @@
 #include <memory>
 #include <cstdint>
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <mutex>
 #include <vector>
 #include "DepthConvention.h"
@@ -46,13 +48,34 @@ inline constexpr uint32_t SceneDepthRowPitch(uint32_t width)
     return (width + 63u) & ~63u;
 }
 
+// Pipeline-statistics queries per draw (FrameTimingTelemetry::gpuWorkload).
+// Off by default: a query around every draw costs CPU and GPU time. The
+// editor's Performance panel ("Count GPU work") and the project setting turn
+// them on at run time; ENGINE_GPU_WORKLOAD_COUNTERS forces them on (A/B runs).
+// Backends read it when they start recording a frame.
+inline std::atomic<bool>& GpuWorkloadCountersFlag()
+{
+    static std::atomic<bool> enabled{false};
+    return enabled;
+}
+inline void SetGpuWorkloadCounters(bool enabled) { GpuWorkloadCountersFlag().store(enabled, std::memory_order_relaxed); }
+inline bool GpuWorkloadCountersEnabled()
+{
+    static const bool forced = std::getenv("ENGINE_GPU_WORKLOAD_COUNTERS") != nullptr;
+    return forced || GpuWorkloadCountersFlag().load(std::memory_order_relaxed);
+}
+
 struct FrameTimingTelemetry
 {
     std::array<double, static_cast<size_t>(GpuTimingStage::Count)>
         gpuMilliseconds{};
     // Pipeline invocation counts, resolved with the same frame as timestamps.
     // They measure workload, never independent vertex/fragment elapsed time.
-    struct Workload { uint64_t vertices = 0, primitives = 0, fragments = 0; };
+    // clipInvocations: triangles that reached the clipper (after vertex
+    // shading); clipPrimitives: what left it, i.e. triangles at least partly
+    // on screen (back faces and sub-pixel triangles included, clipped ones
+    // can count more than once). fragments / screen pixels is the overdraw.
+    struct Workload { uint64_t vertices = 0, primitives = 0, fragments = 0, clipInvocations = 0, clipPrimitives = 0; };
     std::array<Workload, static_cast<size_t>(GpuTimingStage::Count)> gpuWorkload{};
     bool gpuWorkloadValid = false;
     double cpuSubmissionMilliseconds = 0.0;
@@ -89,6 +112,8 @@ struct FrameTimingTelemetry
             output << ",\"gpu_" << names[i] << "_vs_invocations\":" << gpuWorkload[index].vertices;
             output << ",\"gpu_" << names[i] << "_primitives\":" << gpuWorkload[index].primitives;
             output << ",\"gpu_" << names[i] << "_ps_invocations\":" << gpuWorkload[index].fragments;
+            output << ",\"gpu_" << names[i] << "_clip_invocations\":" << gpuWorkload[index].clipInvocations;
+            output << ",\"gpu_" << names[i] << "_clip_primitives\":" << gpuWorkload[index].clipPrimitives;
         }
     }
 };

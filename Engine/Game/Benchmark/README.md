@@ -60,8 +60,21 @@ cascade culling, record upload, and submission are reported separately.
 `command_record_ms` measures the enclosing command-recording operation.
 
 Opaque GPU diagnostics also expose bark, leaves, and foliage coverage-depth
-timings separately. Set `ENGINE_GPU_WORKLOAD_COUNTERS=1` to collect vertex,
-primitive, and pixel-shader invocation counts; check `gpu_workload_valid` first.
+timings separately. GPU work counters (vertex, primitive, clipper and
+pixel-shader invocations per stage: `gpu_<stage>_vs_invocations`, `_primitives`,
+`_clip_invocations`, `_clip_primitives` (triangles left on screen),
+`_ps_invocations`) are collected when the project setting "Count GPU work in the
+game" (`CountGpuWork`) is on, or for one run with `ENGINE_GPU_WORKLOAD_COUNTERS=1`;
+check `gpu_workload_valid` first. Overdraw is pixel-shader invocations divided by
+`width * height`.
+
+`funnel_*` fields count the camera view's content at each culling step, as
+`_objects` and `_triangles`: ordinary meshes (`funnel_mesh_total`, `_outside_view`,
+`_occluded`, `_beyond_distance`, `_query_hidden`, `_drawn`; full-detail LOD 0
+triangles) and instanced placements (`funnel_placement_total`, `_outside_view`,
+`_beyond_distance`, `_terrain_hidden`, `_thinned`, `_occluded`, `_drawn`; GPU
+counts from each batch's latest cull readback). See `RenderVisibilityFunnel` in
+`Core/Rendering/Diagnostics/RenderPerformance.h`.
 `gpu_opaque_ms` includes the coverage-depth pass, so moving work into that pass
 cannot appear as a false opaque-pass improvement. `foliage_depth_draws` counts
 its extra draws; submitted instances/triangles include both passes, while the

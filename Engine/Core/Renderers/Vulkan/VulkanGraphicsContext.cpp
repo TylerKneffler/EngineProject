@@ -146,9 +146,10 @@ struct VulkanGpuTimingState
     struct StatisticRecord { Engine::Graphics::GpuTimingStage stage; };
     struct FrameSlot { VkQueryPool statisticsPool = VK_NULL_HANDLE; std::vector<StatisticRecord> statisticsRecords;
         std::vector<uint64_t> statisticsResults; bool statisticsOverflow = false;
+        bool workload = false; // recorded with pipeline statistics (GpuWorkloadCountersEnabled)
         VkQueryPool pool = VK_NULL_HANDLE; std::vector<Record> records; std::vector<uint64_t> results; uint32_t used = 0; bool pending = false; bool overflow = false; };
     VulkanGpuTimingState(VkDevice value, float period, bool supported) : device(value), timestampPeriod(period),
-        collectWorkload(supported && std::getenv("ENGINE_GPU_WORKLOAD_COUNTERS") != nullptr) {}
+        statisticsSupported(supported) {}
     ~VulkanGpuTimingState()
     { if (device) for (auto& slot : slots) {
         if (slot.pool) vkDestroyQueryPool(device, slot.pool, nullptr);
@@ -162,18 +163,27 @@ struct VulkanGpuTimingState
         info.queryType = VK_QUERY_TYPE_TIMESTAMP; info.queryCount = QueryCapacity;
         if (vkCreateQueryPool(device, &info, nullptr, &slot.pool) != VK_SUCCESS) return false;
         slot.results.resize(QueryCapacity);
-        if (collectWorkload) {
-            info.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
-            info.queryCount = StatisticsCapacity;
-            info.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_PRIMITIVES_BIT |
-                VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT |
-                VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
-            if (vkCreateQueryPool(device, &info, nullptr, &slot.statisticsPool) != VK_SUCCESS) {
-                vkDestroyQueryPool(device, slot.pool, nullptr); slot.pool = VK_NULL_HANDLE;
-                return false;
-            }
-            slot.statisticsResults.resize(size_t(StatisticsCapacity) * 3);
-        }
+        return true;
+    }
+    // Counters per statistics query, in ascending statistic-bit order (how
+    // Vulkan returns them): input primitives, vertex shader invocations,
+    // clipping invocations, clipping primitives, fragment shader invocations.
+    static constexpr uint32_t StatisticsValues = 5;
+    // Created on first use: counters can be switched on at run time.
+    bool EnsureStatistics(FrameSlot& slot)
+    {
+        if (slot.statisticsPool) return true;
+        VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        info.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
+        info.queryCount = StatisticsCapacity;
+        info.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_INPUT_ASSEMBLY_PRIMITIVES_BIT |
+            VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT |
+            VK_QUERY_PIPELINE_STATISTIC_CLIPPING_INVOCATIONS_BIT |
+            VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT |
+            VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
+        if (vkCreateQueryPool(device, &info, nullptr, &slot.statisticsPool) != VK_SUCCESS)
+        { slot.statisticsPool = VK_NULL_HANDLE; return false; }
+        slot.statisticsResults.resize(size_t(StatisticsCapacity) * StatisticsValues);
         return true;
     }
     void Prepare(uint32_t index, VkCommandBuffer command)
@@ -188,18 +198,21 @@ struct VulkanGpuTimingState
             {
                 telemetry.gpuWorkload = {};
                 telemetry.gpuWorkloadValid = false;
-                if (collectWorkload && !slot.statisticsOverflow && !slot.statisticsRecords.empty()) {
+                if (slot.workload && !slot.statisticsOverflow && !slot.statisticsRecords.empty()) {
                     const auto count = static_cast<uint32_t>(slot.statisticsRecords.size());
+                    constexpr size_t stride = StatisticsValues;
                     const auto status = vkGetQueryPoolResults(device, slot.statisticsPool, 0, count,
-                        size_t(count) * 3 * sizeof(uint64_t), slot.statisticsResults.data(),
-                        3 * sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+                        size_t(count) * stride * sizeof(uint64_t), slot.statisticsResults.data(),
+                        stride * sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
                     telemetry.gpuWorkloadValid = status == VK_SUCCESS;
                     if (telemetry.gpuWorkloadValid) for (size_t i=0; i<count; ++i) {
                         auto& workload = telemetry.gpuWorkload[static_cast<size_t>(slot.statisticsRecords[i].stage)];
-                        // Vulkan returns counters in ascending statistic-bit order.
-                        workload.primitives += slot.statisticsResults[i*3];
-                        workload.vertices += slot.statisticsResults[i*3+1];
-                        workload.fragments += slot.statisticsResults[i*3+2];
+                        const uint64_t* values = slot.statisticsResults.data() + i * stride;
+                        workload.primitives += values[0];
+                        workload.vertices += values[1];
+                        workload.clipInvocations += values[2];
+                        workload.clipPrimitives += values[3];
+                        workload.fragments += values[4];
                     }
                 }
                 telemetry.gpuMilliseconds.fill(0.0);
@@ -216,6 +229,8 @@ struct VulkanGpuTimingState
         slot.used = 0; slot.records.clear(); slot.pending = false; slot.overflow = false;
         slot.statisticsRecords.clear(); slot.statisticsOverflow = false;
         vkCmdResetQueryPool(command, slot.pool, 0, QueryCapacity);
+        slot.workload = collectWorkload = statisticsSupported &&
+            Engine::Graphics::GpuWorkloadCountersEnabled() && EnsureStatistics(slot);
         if (collectWorkload) vkCmdResetQueryPool(command, slot.statisticsPool, 0, StatisticsCapacity);
         currentSlot = index; active = UINT32_MAX; cpuStart = std::chrono::steady_clock::now();
     }
@@ -259,7 +274,9 @@ struct VulkanGpuTimingState
         telemetry.cpuSubmissionMilliseconds = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - cpuStart).count();
     }
-    const bool collectWorkload;
+    const bool statisticsSupported;
+    // The frame being recorded collects pipeline statistics.
+    bool collectWorkload = false;
     VkDevice device = VK_NULL_HANDLE; float timestampPeriod = 0.f; std::vector<FrameSlot> slots;
     uint32_t currentSlot = UINT32_MAX, active = UINT32_MAX;
     Engine::Graphics::FrameTimingTelemetry telemetry{}; std::chrono::steady_clock::time_point cpuStart{};

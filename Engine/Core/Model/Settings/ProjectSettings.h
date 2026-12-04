@@ -54,6 +54,13 @@ struct ProjectSettings
     // Live performance overlay (frame/GPU/CPU graph, top right) in the
     // standalone game; F3 toggles it while playing.
     bool showPerformanceOverlay = true;
+    // GPU work counters (vertex, triangle, clipper and pixel counts per
+    // stage; Graphics::SetGpuWorkloadCounters). They cost GPU time, so both
+    // are off by default. The standalone game and GameBackendCapture apply
+    // countGpuWorkload; the editor's Performance panel ("Count GPU work")
+    // edits and saves editorCountGpuWorkload.
+    bool countGpuWorkload = false;
+    bool editorCountGpuWorkload = false;
     uint32_t physicsTargetMilliseconds = 30; // CPU budget per rendered frame.
     uint32_t physicsMaximumSubsteps = 6;     // Hard per-frame catch-up limit.
     Engine::Model::BakedLightingSettings bakedLighting;

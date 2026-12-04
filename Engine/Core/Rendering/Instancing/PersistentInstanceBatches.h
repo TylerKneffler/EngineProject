@@ -53,6 +53,9 @@ public:
         std::unique_ptr<Graphics::IGraphicsBuffer> visibilityReadback;
         bool visibilityReadbackPending=false;
         uint32_t completedGpuCandidates=0,completedTransitionCandidates=0,readbackLod=0;
+        // What the cull rejected (InstanceCull.hlsl header): past the draw
+        // distance or reach, thinned, outside the view, hidden by occlusion.
+        std::array<uint32_t,4> completedRejected{};
         bool completedReadback=false,readbackShadow=false;
         uint64_t readbackViewIdentity=0;
         // Visibility monitor (VisibilityMonitor.h): the placements the CPU
@@ -116,6 +119,8 @@ public:
                         sizeof(previous.completedGpuCandidates));
                     std::memcpy(&previous.completedTransitionCandidates, mapped + 20,
                         sizeof(previous.completedTransitionCandidates));
+                    std::memcpy(previous.completedRejected.data(), mapped + 24,
+                        sizeof(previous.completedRejected));
                     // Readback memory stays mapped (read after the slot's fence; an
                     // Unmap here made every batch map it again each frame).
                     previous.completedReadback = true;

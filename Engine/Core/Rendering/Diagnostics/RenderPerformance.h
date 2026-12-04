@@ -81,6 +81,72 @@ struct RenderVisibilityMetrics
         return *this;
     }
 };
+// Camera view: where the scene's content goes before it is drawn, as objects
+// and triangles at each step. Measures how well off-screen, distant and
+// hidden content is kept from the GPU.
+// Meshes (ordinary objects, not terrain or instanced placements) are culled
+// on the CPU; their triangles are full-detail (LOD 0) counts, so a culled
+// object shows what it would have cost up close. Occlusion-query hides count
+// the level that was about to draw.
+// Placements (instanced trees, rocks, ground cover) are first skipped by
+// whole blocks on the CPU (LOD 0 triangles), then culled one by one on the
+// GPU; GPU counts come from each batch's latest readback (a few frames old)
+// with the triangles of the level band that was tested, and a placement in
+// a level transition is counted in both bands.
+struct RenderVisibilityFunnel
+{
+    struct Count
+    {
+        uint64_t objects=0,triangles=0;
+        void Add(uint64_t objectCount,uint64_t triangleCount) { objects+=objectCount; triangles+=triangleCount; }
+        Count& operator+=(const Count& value) { objects+=value.objects; triangles+=value.triangles; return *this; }
+    };
+    Count meshTotal,meshOutsideView,meshOccluded,meshBeyondDistance,meshQueryHidden;
+    Count placementOutsideView,placementBeyondDistance,placementTerrainHidden,
+        placementThinned,placementOccluded,placementDrawn;
+    uint64_t placementReadbacks=0;
+    // Meshes left after every CPU test (sent to draw), never below zero.
+    Count MeshDrawn() const
+    {
+        const auto left=[](uint64_t total,uint64_t removed) { return total>removed ? total-removed:0; };
+        return {left(meshTotal.objects,meshOutsideView.objects+meshOccluded.objects+meshBeyondDistance.objects+meshQueryHidden.objects),
+            left(meshTotal.triangles,meshOutsideView.triangles+meshOccluded.triangles+meshBeyondDistance.triangles+meshQueryHidden.triangles)};
+    }
+    Count PlacementTotal() const
+    {
+        Count total;
+        for(const Count* count:{&placementOutsideView,&placementBeyondDistance,&placementTerrainHidden,
+            &placementThinned,&placementOccluded,&placementDrawn}) total+=*count;
+        return total;
+    }
+    RenderVisibilityFunnel& operator+=(const RenderVisibilityFunnel& value)
+    {
+        meshTotal+=value.meshTotal; meshOutsideView+=value.meshOutsideView; meshOccluded+=value.meshOccluded;
+        meshBeyondDistance+=value.meshBeyondDistance; meshQueryHidden+=value.meshQueryHidden;
+        placementOutsideView+=value.placementOutsideView; placementBeyondDistance+=value.placementBeyondDistance;
+        placementTerrainHidden+=value.placementTerrainHidden; placementThinned+=value.placementThinned;
+        placementOccluded+=value.placementOccluded; placementDrawn+=value.placementDrawn;
+        placementReadbacks+=value.placementReadbacks;
+        return *this;
+    }
+    // ,"funnel_<name>_objects":n,"funnel_<name>_triangles":n for every step.
+    template<class Stream> void WriteJson(Stream& output,const char* prefix="funnel_") const
+    {
+        const auto field=[&](const char* name,const Count& count)
+        {
+            output<<",\""<<prefix<<name<<"_objects\":"<<count.objects
+                <<",\""<<prefix<<name<<"_triangles\":"<<count.triangles;
+        };
+        field("mesh_total",meshTotal); field("mesh_outside_view",meshOutsideView);
+        field("mesh_occluded",meshOccluded); field("mesh_beyond_distance",meshBeyondDistance);
+        field("mesh_query_hidden",meshQueryHidden); field("mesh_drawn",MeshDrawn());
+        field("placement_total",PlacementTotal()); field("placement_outside_view",placementOutsideView);
+        field("placement_beyond_distance",placementBeyondDistance);
+        field("placement_terrain_hidden",placementTerrainHidden); field("placement_thinned",placementThinned);
+        field("placement_occluded",placementOccluded); field("placement_drawn",placementDrawn);
+        output<<",\""<<prefix<<"placement_readbacks\":"<<placementReadbacks;
+    }
+};
 struct RenderCpuTimings
 {
     InstanceStorageTimings instances;
@@ -140,9 +206,11 @@ struct RenderCpuTimings
     // What the GPU cull last kept of those batches, by source * 3 + LOD band.
     std::array<uint64_t,12> traceGpuSources{};
     uint64_t terrainOcclusionRejected=0, solidOcclusionRejected=0;
+    RenderVisibilityFunnel visibilityFunnel;
     RenderCpuTimings& operator+=(const RenderCpuTimings& value)
     {
         instances+=value.instances;
+        visibilityFunnel+=value.visibilityFunnel;
         cameraVisibility+=value.cameraVisibility;
         shadowVisibility+=value.shadowVisibility;
 #define ADD(field) field+=value.field
