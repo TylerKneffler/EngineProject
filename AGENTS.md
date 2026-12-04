@@ -22,8 +22,9 @@ before starting it.
 - Never run `Scenes/terrain/landscape_demo.scene` or `Scenes/City/manhattan_blockout.scene` here: they take
   minutes to load and have frozen the PC. Not even after asking.
 - Check rendering changes in small scenes instead: `Scenes/terrain/grass_test.scene` (terrain, grass,
-  foliage; `tools/build_grass_test_scene.py`), `spin_test` (trees and impostors), `Scenes/Roads/road_test.scene`
-  view "City excerpt" (city roads, curbs, paint).
+  foliage), `Scenes/terrain/spin_test.scene` (trees and impostors), `Scenes/Roads/road_test.scene` view
+  "City excerpt" (city roads, curbs, paint). grass_test and spin_test are generated: rebuild them with
+  `tools/build_grass_test_scene.py` / `tools/build_spin_test_scene.py` when missing.
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - Don't spend turns on performance timing here; numbers from this PC are not representative. Size runtime
@@ -34,7 +35,10 @@ before starting it.
 
 - Build the touched targets and run the matching tests in `.local/tests` (see the tests guide).
 - Visual changes: capture with `GameBackendCapture` (rebuild it first, see the tests guide) on one of the
-  scenes above and look at the image. Say what you could not check.
+  scenes above and look at the image (`tools/capture_view.py` converts it, and compares two runs). Say what
+  you could not check.
+- Shader refactors meant to keep behaviour: `tools/shader_hash_compare.py` before and after must report
+  IDENTICAL.
 - Editor features: the property appears in the inspector, edits apply, undo and save round-trip it.
 
 ## Git
@@ -94,3 +98,7 @@ These files are plain Markdown; Claude Code also loads them automatically when m
 - Modelling meshes, props, vehicles, found models, Blender scripts: `.claude/rules/modelling-assets.md`
 - Shaders (`Engine/Core/Shaders`, material `.hlsl`), especially `Object.hlsl`: `.claude/rules/shaders.md`
 - Tests, `.local/tests`, `GameBackendCapture`: `.claude/rules/tests.md`
+
+Step-by-step workflows (Claude Code runs them as `/capture`, `/shader-check`, `/todo-next`; other agents
+can read and follow them): `.claude/skills/capture/SKILL.md` (render and look, A/B),
+`.claude/skills/shader-check/SKILL.md`, `.claude/skills/todo-next/SKILL.md`.
