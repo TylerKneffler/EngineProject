@@ -339,6 +339,21 @@ void SceneRenderer::CaptureEmbeddedUiInput(Engine::Core::NativeInputSnapshot& in
     if (m_uiRenderer) m_uiRenderer->CaptureEmbeddedPointer(input);
 }
 
+bool SceneRenderer::SupportsUiOverlay() const
+{
+    return m_uiRenderer && m_uiRenderer->SupportsPresentationTarget();
+}
+
+bool SceneRenderer::RenderUiOverlay(IGraphicsContext* context, uint32_t outputWidth, uint32_t outputHeight)
+{
+    if (!context || !outputWidth || !outputHeight || !SupportsUiOverlay()) return false;
+    context->SetViewport({ 0.f, 0.f, float(outputWidth), float(outputHeight), 0.f, 1.f });
+    context->SetScissorRect({ 0, 0, int32_t(outputWidth), int32_t(outputHeight) });
+    m_uiRenderer->Render(*this, context, float(outputWidth) / float(outputHeight),
+        float(outputHeight), true);
+    return true;
+}
+
 void SceneRenderer::SetUiPointerInput(float x, float y, float viewportWidth,
     float viewportHeight, bool hovered, bool mouseDown)
 {
@@ -4879,8 +4894,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Screen-space retained UI is a game-view pass. The scene editor camera
     // should inspect UI objects in the scene without applying runtime
     // fullscreen composition that anchors to the active viewport.
-    if (m_uiRenderer && (!includeEditorVisuals || m_scene.settings.sceneViewUiOverlay))
-        m_uiRenderer->Render(*this, context, aspect);
+    if (m_uiRenderer && (!includeEditorVisuals || m_scene.settings.sceneViewUiOverlay) &&
+        !(m_uiDrawnAsOverlay && !includeEditorVisuals))
+        m_uiRenderer->Render(*this, context, aspect, static_cast<float>(viewportHeight));
     updatePortalShadowDebug();
     PassTimings().retainedUiMs=std::chrono::duration<double,std::milli>(RenderClock::now()-retainedUiStart).count();
 }

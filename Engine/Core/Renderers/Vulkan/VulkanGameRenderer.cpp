@@ -24,6 +24,8 @@ bool VulkanGameRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
         m_core.GetQueue(), m_core.GetQueueFamily(), m_core.PipelineStatisticsEnabled());
     m_postProcess.Init(m_core.GetPhysicalDevice(), m_core.GetDevice(),
         m_core.GetOffscreenRenderPass(), m_core.GetMainRenderPass(), width, height);
+    // The UI overlay draws inside the composition pass (EndFrame).
+    m_provider->SetPresentationRenderPass(m_core.GetMainRenderPass());
     for (uint32_t slot = 0; slot < 2; ++slot)
     {
         VkCommandPoolCreateInfo pool{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
@@ -95,6 +97,14 @@ void VulkanGameRenderer::EndFrame()
     const auto extent = m_core.GetExtent();
     m_postProcess.BeginComposition(m_commandBuffer,
         m_core.GetCurrentFramebuffer(), extent.width, extent.height, m_clearColor);
+    // Screen-space UI on the composed output, in the same render pass
+    // (IGameRenderer::SetOverlayCommands).
+    if (const auto overlay = TakeOverlayCommands(); overlay && m_provider)
+    {
+        auto* factory = m_provider->GetContextFactory();
+        factory->SetCommandBuffer(reinterpret_cast<void*>(m_commandBuffer));
+        if (auto context = factory->CreateContext()) overlay->Replay(*context);
+    }
     m_postProcess.EndComposition(m_commandBuffer);
     if (m_captureRequested) RecordSceneCapture();
     m_core.EndFrame();

@@ -47,7 +47,11 @@ public:
     // drawFn: callback function invoked between clear and transition operations
     virtual void Render(void* cmdList, void* mainRtv,
                         std::function<void(void*)> drawFn = nullptr,
-                        std::function<void(void*)> preDrawFn = nullptr) = 0;
+                        std::function<void(void*)> preDrawFn = nullptr,
+                        std::function<void(void*)> overlayFn = nullptr) = 0;
+    // overlayFn: draws on the composed 8-bit view image after post-
+    // processing (screen-space UI, as the game's IGameRenderer overlay): no
+    // depth, full view viewport; pipelines use SetPresentationTarget.
 
     // Configure the colour used when clearing this offscreen view.
     virtual void SetClearColor(float r, float g, float b, float a = 1.0f) = 0;
@@ -56,6 +60,13 @@ public:
     virtual float    GetAspect() const = 0;
     virtual uint32_t GetWidth()  const = 0;
     virtual uint32_t GetHeight() const = 0;
+    // Internal render scale (0.5-1), as the game renderer applies it: the
+    // view image keeps its size, the scene renders at GetRenderWidth/Height
+    // and post-processing upscales it. Backends without upscaling ignore it
+    // (their game renderers do too) and render at the full size.
+    virtual void SetRenderScale(float) {}
+    virtual uint32_t GetRenderWidth()  const { return GetWidth(); }
+    virtual uint32_t GetRenderHeight() const { return GetHeight(); }
 
     // Opaque texture handle consumable by the selected editor UI backend.
     virtual void* GetUiTextureHandle() const = 0;

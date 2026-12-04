@@ -107,6 +107,11 @@ public:
         uint64_t vramBudgetBytes = 0, vramUsageBytes = 0;
     };
     TextureBudgetStatus GetTextureBudgetStatus() const;
+    // Local video memory the OS grants this process and what it uses now
+    // (DXGI, high-performance adapter; every backend). Queried on each call,
+    // independent of the texture budget (performance overlay).
+    struct VideoMemoryUsage { uint64_t budgetBytes = 0, usageBytes = 0; };
+    static VideoMemoryUsage SampleVideoMemory();
 
 private:
     DetailBudget();

@@ -22,6 +22,7 @@ public:
     Engine::Graphics::IShaderCompiler* GetShaderCompiler() override { return &m_shaderCompiler; }
     Engine::Graphics::IGraphicsBufferFactory* GetBufferFactory() override { return m_bufferFactory.get(); }
     Engine::Graphics::IPipelineStateFactory* GetPipelineStateFactory() override { return m_pipelineFactory.get(); }
+    void SetPresentationRenderPass(VkRenderPass pass) { if (m_pipelineFactory) m_pipelineFactory->SetPresentationRenderPass(pass); }
     Engine::Graphics::IGraphicsContextFactory* GetContextFactory() override { return &m_contextFactory; }
     Engine::Graphics::IGraphicsTextureFactory* GetTextureFactory() override { return m_textureFactory.get(); }
 private:

@@ -1,15 +1,25 @@
 #include "Game/Application/PerformanceOverlay.h"
 
+#include "Core/Components/Materials/Texture.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIImage.h"
 #include "Core/Components/UI/UILineGraph.h"
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIText.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Scene/Object.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#include <psapi.h>
+#pragma comment(lib, "psapi.lib")
 
 namespace Engine::Game
 {
@@ -17,11 +27,17 @@ namespace
 {
 // Layout in canvas units (1080 high, y down: anchor y 0 is the top).
 constexpr float PanelWidth = 720.f, Margin = 16.f, Pad = 16.f;
-constexpr float HeaderHeight = 50.f, GraphHeight = 170.f, LegendHeight = 32.f;
+constexpr float HeaderHeight = 50.f, GraphHeight = 80.f, LegendHeight = 32.f;
 constexpr float CellLabelHeight = 24.f, CellValueHeight = 32.f, RowGap = 10.f;
 constexpr int CellsPerRow = 6;
+// Memory section: two columns, each two groups (header + two rows); a row is
+// a label and value line over a thin bar of used / budget.
+constexpr float GroupHeaderHeight = 24.f, MemoryLineHeight = 24.f, BarHeight = 5.f, MemoryRowGap = 6.f;
+constexpr float MemoryRowHeight = MemoryLineHeight + BarHeight + MemoryRowGap;
+constexpr float MemoryLabelWidth = 100.f, ColumnGap = 24.f;
+constexpr float MemoryHeight = 2.f * (GroupHeaderHeight + 2.f * MemoryRowHeight);
 constexpr float PanelHeight = Pad + HeaderHeight + 6.f + GraphHeight + 6.f + LegendHeight + RowGap +
-    2.f * (CellLabelHeight + CellValueHeight) + RowGap + Pad;
+    2.f * (CellLabelHeight + CellValueHeight) + RowGap + MemoryHeight + Pad;
 constexpr size_t GraphSamples = 300;
 
 const glm::vec3 White { 0.96f, 0.96f, 0.96f };
@@ -39,6 +55,46 @@ const char* const CellLabels[2][CellsPerRow] = {
     { "GPU TERRAIN", "GRASS", "CULL", "OPAQUE", "SHADOW", "SKY+CLOUD" },
     { "CPU PREPARE", "CAMERA REC", "SHADOW REC", "RENDER THR", "> 33 MS", "> 50 MS" },
 };
+
+// Memory groups, laid out column by column: SYSTEM, GPU | TERRAIN, STREAMING.
+struct MemoryGroup { const char* name; const char* rows[2]; };
+const MemoryGroup MemoryGroups[] = {
+    { "SYSTEM", { "RAM", "COMMIT" } },
+    { "GPU", { "VRAM", "TEXTURES" } },
+    { "TERRAIN", { "CPU", "GPU" } },
+    { "STREAMING", { "TERRAIN CACHE", "TEX STAGING" } },
+};
+enum MemoryRow : size_t { RamRow, CommitRow, VramRow, TextureRow, TerrainCpuRow, TerrainGpuRow,
+    TerrainCacheRow, StagingRow, MemoryRowCount };
+const glm::vec3 GroupColor { 0.55f, 0.78f, 1.f };
+const glm::vec3 BarTrack { 0.16f, 0.16f, 0.18f };
+
+std::string Bytes(uint64_t bytes)
+{
+    constexpr double MiB = 1024.0 * 1024.0;
+    const double mib = double(bytes) / MiB;
+    char buffer[32];
+    if (mib >= 1000.0) std::snprintf(buffer, sizeof(buffer), "%.1f GB", mib / 1024.0);
+    else std::snprintf(buffer, sizeof(buffer), "%.0f MB", mib);
+    return buffer;
+}
+
+// "used / budget"; the budget's unit only once when both share it.
+std::string UsedOf(uint64_t used, uint64_t budget)
+{
+    if (!budget) return Bytes(used);
+    std::string a = Bytes(used), b = Bytes(budget);
+    if (a.size() > 3 && b.size() > 3 && a.substr(a.size() - 3) == b.substr(b.size() - 3))
+        a.resize(a.size() - 3);
+    return a + " / " + b;
+}
+
+// Bar colour by fill: green, amber from 75 %, red from 90 %.
+glm::vec3 BarColor(float share)
+{
+    return share >= .9f ? glm::vec3(1.f, .32f, .28f)
+        : share >= .75f ? glm::vec3(1.f, .7f, .25f) : glm::vec3(.35f, .85f, .45f);
+}
 
 // Value text slots in m_valueIds.
 enum Slot : size_t { FpsSlot, FrameSlot, LegendSlot0, CellSlot0 = LegendSlot0 + 4, SlotCount = CellSlot0 + 2 * CellsPerRow };
@@ -89,6 +145,89 @@ std::string Number(const char* pattern, double value)
     std::snprintf(buffer, sizeof(buffer), pattern, value);
     return buffer;
 }
+}
+
+void PerformanceOverlay::UpdateMemory(Engine::Scene::Scene& scene)
+{
+    using namespace Engine::Components;
+    struct Row { std::string text; float share = 0.f; };
+    std::vector<Row> rows(MemoryRowCount);
+    const auto usedOf = [](uint64_t used, uint64_t budget) {
+        return Row{ UsedOf(used, budget), budget ? float(double(used) / double(budget)) : 0.f };
+    };
+
+    // System: the process's working set and private commit (its virtual
+    // memory), bars the whole system's RAM and commit charge against the
+    // physical memory and the commit limit.
+    MEMORYSTATUSEX system{};
+    system.dwLength = sizeof(system);
+    PROCESS_MEMORY_COUNTERS_EX process{};
+    process.cb = sizeof(process);
+    const bool haveSystem = GlobalMemoryStatusEx(&system) != FALSE;
+    const bool haveProcess = GetProcessMemoryInfo(GetCurrentProcess(),
+        reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&process), sizeof(process)) != FALSE;
+    if (haveSystem)
+    {
+        const uint64_t ramUsed = system.ullTotalPhys - system.ullAvailPhys;
+        const uint64_t commitUsed = system.ullTotalPageFile - system.ullAvailPageFile;
+        rows[RamRow] = usedOf(ramUsed, system.ullTotalPhys);
+        rows[CommitRow] = usedOf(commitUsed, system.ullTotalPageFile);
+        if (haveProcess)
+        {
+            rows[RamRow].text = Bytes(process.WorkingSetSize) + "  |  SYS " + rows[RamRow].text;
+            rows[CommitRow].text = Bytes(process.PrivateUsage) + "  |  SYS " + rows[CommitRow].text;
+        }
+    }
+
+    // GPU: local video memory against the OS budget; streamed textures
+    // against the texture budget (none when the budget is off).
+    const auto video = Engine::Rendering::DetailBudget::SampleVideoMemory();
+    rows[VramRow] = video.budgetBytes ? usedOf(video.usageBytes, video.budgetBytes) : Row{ "n/a" };
+    const auto streaming = Texture::GetStreamingSnapshot();
+    const auto textureBudget = Engine::Rendering::DetailBudget::Get().GetTextureBudgetStatus();
+    const uint64_t textureLimit = streaming.budgetBytes ? streaming.budgetBytes : textureBudget.budgetBytes;
+    rows[TextureRow] = usedOf(std::max(streaming.allocatedBytes, textureBudget.textureBytes), textureLimit);
+    if (!textureLimit) rows[TextureRow].text += "   NO BUDGET";
+    rows[StagingRow] = Row{ Bytes(streaming.stagingBytes + streaming.uploadBytes) };
+
+    // Terrain: the loaded cells against each manager's budgets (the distant
+    // quadtree is outside them), summed over managers.
+    TerrainManager::MemoryUsage terrain;
+    uint64_t cpuBudget = 0, gpuBudget = 0, cacheBudget = 0;
+    bool haveTerrain = false;
+    for (const auto& object : scene.GetObjects())
+        if (const auto* manager = object ? object->GetComponent<TerrainManager>() : nullptr)
+        {
+            const auto usage = manager->GetMemoryUsage();
+            terrain.cpuBytes += usage.CellCpuBytes();
+            terrain.gpuBytes += usage.CellGpuBytes();
+            terrain.cacheBytes += usage.cacheBytes;
+            cpuBudget += uint64_t(std::max(manager->cpuBudgetMiB, 0)) << 20;
+            gpuBudget += uint64_t(std::max(manager->gpuBudgetMiB, 0)) << 20;
+            cacheBudget += uint64_t(std::max(manager->cacheBudgetMiB, 0)) << 20;
+            haveTerrain = true;
+        }
+    if (haveTerrain)
+    {
+        rows[TerrainCpuRow] = usedOf(terrain.cpuBytes, cpuBudget);
+        rows[TerrainGpuRow] = usedOf(terrain.gpuBytes, gpuBudget);
+        rows[TerrainCacheRow] = usedOf(terrain.cacheBytes, cacheBudget);
+    }
+    else
+        rows[TerrainCpuRow].text = rows[TerrainGpuRow].text = rows[TerrainCacheRow].text = "-";
+
+    for (size_t row = 0; row < MemoryRowCount && row < m_memoryTextIds.size(); ++row)
+    {
+        if (auto* object = scene.FindObjectById(m_memoryTextIds[row]))
+            if (auto* text = object->GetComponent<UIText>(); text && text->text != rows[row].text)
+                text->text = rows[row].text;
+        if (auto* object = scene.FindObjectById(m_memoryBarIds[row]))
+            if (auto* image = object->GetComponent<UIImage>())
+            {
+                image->fillAmount = std::clamp(rows[row].share, 0.f, 1.f);
+                image->color = BarColor(rows[row].share);
+            }
+    }
 }
 
 void PerformanceOverlay::Push(const Sample& sample)
@@ -198,8 +337,43 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
             }
             y += CellLabelHeight + CellValueHeight + RowGap;
         }
+
+        // Memory: grouped rows, label left, value right, bar beneath.
+        m_memoryTextIds.assign(MemoryRowCount, 0);
+        m_memoryBarIds.assign(MemoryRowCount, 0);
+        const float columnWidth = (inner - ColumnGap) * .5f;
+        for (size_t group = 0; group < std::size(MemoryGroups); ++group)
+        {
+            const float x = Pad + (group < 2 ? 0.f : columnWidth + ColumnGap);
+            float rowY = y + (group % 2 ? GroupHeaderHeight + 2.f * MemoryRowHeight : 0.f);
+            auto* header = AddChild(scene, panel, "Performance memory group");
+            TopLeft(header, x, rowY, columnWidth, GroupHeaderHeight, 21);
+            Text(header, 17.f, GroupColor)->text = MemoryGroups[group].name;
+            rowY += GroupHeaderHeight;
+            for (size_t row = 0; row < 2; ++row, rowY += MemoryRowHeight)
+            {
+                const size_t index = group * 2 + row;
+                auto* label = AddChild(scene, panel, "Performance memory label");
+                TopLeft(label, x, rowY, MemoryLabelWidth + 40.f, MemoryLineHeight, 21);
+                Text(label, 17.f, Grey)->text = MemoryGroups[group].rows[row];
+                auto* value = AddChild(scene, panel, "Performance memory value");
+                TopLeft(value, x + MemoryLabelWidth, rowY, columnWidth - MemoryLabelWidth, MemoryLineHeight, 21);
+                Text(value, 19.f, White, "Right");
+                m_memoryTextIds[index] = scene.GetObjectId(value);
+                auto* track = AddChild(scene, panel, "Performance memory track");
+                TopLeft(track, x, rowY + MemoryLineHeight, columnWidth, BarHeight, 21);
+                auto* trackImage = track->AddComponent<UIImage>();
+                trackImage->color = BarTrack;
+                auto* fill = AddChild(scene, panel, "Performance memory bar");
+                TopLeft(fill, x, rowY + MemoryLineHeight, columnWidth, BarHeight, 22);
+                auto* fillImage = fill->AddComponent<UIImage>();
+                fillImage->fillAmount = 0.f;
+                fillImage->fillDirection = "LeftToRight";
+                m_memoryBarIds[index] = scene.GetObjectId(fill);
+            }
+        }
         m_rootId = scene.GetObjectId(root);
-        m_textAgeMs = 1.e9;
+        m_textAgeMs = m_memoryAgeMs = 1.e9;
     }
     if (!root->enabled) root->enabled = true;
 
@@ -224,6 +398,12 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         m_window.push_back(sample);
         if (m_window.size() > GraphSamples) m_window.pop_front();
         m_textAgeMs += sample.frameMs;
+        m_memoryAgeMs += sample.frameMs;
+    }
+    if (m_memoryAgeMs >= 1000.0)
+    {
+        m_memoryAgeMs = 0.0;
+        UpdateMemory(scene);
     }
 
     // Values four times a second (text layout is not free).

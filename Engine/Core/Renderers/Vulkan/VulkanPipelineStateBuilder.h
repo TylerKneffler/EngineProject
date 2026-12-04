@@ -47,8 +47,9 @@ public:
     VulkanPipelineStateBuilder(
         VkDevice device,
         VkRenderPass renderPass,
-        VkDescriptorSetLayout materialLayout)
-        : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout) {}
+        VkDescriptorSetLayout materialLayout, VkRenderPass presentationPass = VK_NULL_HANDLE)
+        : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout),
+          m_presentationPass(presentationPass) {}
     Engine::Graphics::IPipelineStateBuilder& SetVertexShader(const Engine::Graphics::IShader* shader) override;
     Engine::Graphics::IPipelineStateBuilder& SetPixelShader(const Engine::Graphics::IShader* shader) override;
     Engine::Graphics::IPipelineStateBuilder& SetFillMode(bool wireframe) override;
@@ -77,6 +78,10 @@ public:
     Engine::Graphics::IPipelineStateBuilder& SetInputLayout(const VertexElement* elements, uint32_t count) override;
     Engine::Graphics::IPipelineStateBuilder& SetPrimitiveTopology(PrimitiveTopology topology) override;
     Engine::Graphics::IPipelineStateBuilder& SetRenderTargetFormat(int format, int depthFormat = -1) override;
+    // The swap chain's render pass (the composition pass's), when the
+    // renderer registered one.
+    Engine::Graphics::IPipelineStateBuilder& SetPresentationTarget() override
+    { if (m_presentationPass) m_renderPass = m_presentationPass; return *this; }
     std::unique_ptr<Engine::Graphics::IPipelineState> Build() override;
     std::string GetLastError() const override { return m_lastError; }
 private:
@@ -87,6 +92,7 @@ private:
     VkDevice m_device;
     VkRenderPass m_renderPass;
     VkDescriptorSetLayout m_materialLayout;
+    VkRenderPass m_presentationPass = VK_NULL_HANDLE;
     std::vector<uint8_t> m_vs;
     std::vector<uint8_t> m_ps;
     std::vector<VkVertexInputBindingDescription> m_bindings;
@@ -128,14 +134,18 @@ public:
     std::unique_ptr<Engine::Graphics::IPipelineStateBuilder> CreateBuilder() override
     {
         return std::make_unique<VulkanPipelineStateBuilder>(
-            m_device, m_renderPass, m_materialLayout);
+            m_device, m_renderPass, m_materialLayout, m_presentationPass);
     }
+    // Render pass of the presented image (game renderer composition pass);
+    // SetPresentationTarget builds against it.
+    void SetPresentationRenderPass(VkRenderPass pass) { m_presentationPass = pass; }
     std::unique_ptr<Engine::Graphics::IPipelineState> CreateComputePipeline(
         const Engine::Graphics::IShader* shader) override;
 private:
     VkDevice m_device;
     VkRenderPass m_renderPass;
     VkDescriptorSetLayout m_materialLayout;
+    VkRenderPass m_presentationPass = VK_NULL_HANDLE;
 };
 }
 #endif

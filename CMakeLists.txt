@@ -571,6 +571,19 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     # Bloom mip-chain and auto exposure passes share PostProcess.hlsl with the
     # compose shader.
+    # UI drawn on the presented image after post-processing (sRGB-encoded).
+    foreach(SHADER_NAME UI UIFont)
+        set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/${SHADER_NAME}/${SHADER_NAME}.hlsl")
+        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.PSOutput.PS.spv")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+                -fvk-use-dx-layout -fspv-entrypoint-name=PSMain -D VULKAN=1 -T ps_6_0
+                -E PSOutput -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+            DEPENDS "${SHADER_SOURCE}" VERBATIM
+            COMMENT "Compiling ${SHADER_NAME}.PSOutput.PS for Vulkan")
+        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    endforeach()
     foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
         "ExposureLuminance:ExposureLuminancePS" "ExposureHistogram:ExposureHistogramPS"
         "ExposureAdapt:ExposureAdaptPS")

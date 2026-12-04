@@ -10,8 +10,9 @@ namespace Engine::Game
 {
 // Live performance overlay in the top right of the standalone game: a line
 // graph of frame time, GPU time, main-thread CPU time and update time, with
-// guide lines at 100 / 80 / 60 / 30 fps, and a text readout of fps, the GPU
-// stages and the CPU stages. Its UI is ordinary runtime-only scene objects
+// guide lines at 100 / 80 / 60 fps, a text readout of fps, the GPU stages and
+// the CPU stages, and memory banks against their budgets (system RAM and
+// commit, VRAM, textures, terrain, texture staging) as bars. Its UI is ordinary runtime-only scene objects
 // (Canvas, UIObject, UIImage, UIText, UILineGraph), so the same graph can be
 // built in the editor. Shown when the project setting
 // `showPerformanceOverlay` is on; F3 toggles it.
@@ -43,6 +44,9 @@ public:
     void Update(Engine::Scene::Scene& scene);
 
 private:
+    // Once a second: samples the memory banks into the memory rows.
+    void UpdateMemory(Engine::Scene::Scene& scene);
+
     std::atomic<bool> m_enabled{ false };
     std::mutex m_mutex;
     std::vector<Sample> m_pending;
@@ -51,7 +55,10 @@ private:
     Engine::Scene::Scene::ObjectId m_graphId{};
     // Value texts: header (fps, frame line), legend values, metric cells.
     std::vector<Engine::Scene::Scene::ObjectId> m_valueIds;
+    // Memory rows: value text and bar fill (UIImage fillAmount) per row.
+    std::vector<Engine::Scene::Scene::ObjectId> m_memoryTextIds, m_memoryBarIds;
     double m_textAgeMs = 1.e9;
+    double m_memoryAgeMs = 1.e9;
     float m_topOffset = 0.f;
     bool m_shown = false;
 };

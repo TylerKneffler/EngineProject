@@ -93,7 +93,8 @@ uint32_t D3D11View::DesiredSamples(ID3D11Device* device)
 
 void D3D11View::Render(void* contextHandle, void* mainRtvHandle,
                        std::function<void(void*)> drawFn,
-                       std::function<void(void*)> preDrawFn)
+                       std::function<void(void*)> preDrawFn,
+                       std::function<void(void*)> overlayFn)
 {
     auto* context = static_cast<ID3D11DeviceContext*>(contextHandle);
     auto* mainRtv = static_cast<ID3D11RenderTargetView*>(mainRtvHandle);
@@ -126,6 +127,14 @@ void D3D11View::Render(void* contextHandle, void* mainRtvHandle,
 
     m_postProcess.SetSceneDepth(m_depthSrv.Get());
     m_postProcess.Compose(context, target);
+    // Screen-space UI on the composed view, as the game draws it.
+    if (overlayFn)
+    {
+        context->OMSetRenderTargets(1, &target, nullptr);
+        context->RSSetViewports(1, &viewport);
+        context->RSSetScissorRects(1, &scissor);
+        overlayFn(context);
+    }
     context->OMSetRenderTargets(1, &mainRtv, nullptr);
 }
 }

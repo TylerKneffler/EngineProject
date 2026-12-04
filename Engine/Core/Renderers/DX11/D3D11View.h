@@ -14,7 +14,8 @@ public:
     void Resize(void* device, uint32_t width, uint32_t height) override;
     void Render(void* context, void* mainRtv,
                 std::function<void(void*)> drawFn = nullptr,
-                std::function<void(void*)> preDrawFn = nullptr) override;
+                std::function<void(void*)> preDrawFn = nullptr,
+                std::function<void(void*)> overlayFn = nullptr) override;
     void SetClearColor(float r, float g, float b, float a = 1.0f) override
     {
         m_clearColor[0] = r; m_clearColor[1] = g;

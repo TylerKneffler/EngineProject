@@ -74,7 +74,8 @@ void VulkanView::DestroyResources()
 
 void VulkanView::Render(void* commandBuffer, void*,
     std::function<void(void*)> drawFn,
-    std::function<void(void*)> preDrawFn)
+    std::function<void(void*)> preDrawFn,
+    std::function<void(void*)> overlayFn)
 {
     VkCommandBuffer command = reinterpret_cast<VkCommandBuffer>(commandBuffer);
     if (preDrawFn) preDrawFn(commandBuffer);
@@ -83,6 +84,9 @@ void VulkanView::Render(void* commandBuffer, void*,
     m_postProcess.EndScene(command);
     m_postProcess.BeginComposition(command, m_framebuffer,
         m_width, m_height, m_clearColor);
+    // Screen-space UI on the composed view, in the composition pass, as the
+    // game draws it.
+    if (overlayFn) overlayFn(commandBuffer);
     m_postProcess.EndComposition(command);
 }
 }
