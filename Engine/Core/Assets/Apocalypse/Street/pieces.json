@@ -8,18 +8,18 @@
    "depth": 3.014,
    "triangles": [
     3999,
-    1199,
-    349
+    1198,
+    350
    ],
    "min": [
-    -0.082,
+    -0.283,
     0.0,
-    -2.934
+    -0.08
    ],
    "max": [
-    0.283,
+    0.082,
     9.2,
-    0.08
+    2.934
    ],
    "collider": [
     0.3,
@@ -38,19 +38,19 @@
    "height": 10.0,
    "depth": 4.889,
    "triangles": [
-    4775,
+    4776,
     1432,
-    1197
+    1211
    ],
    "min": [
-    -0.22,
+    -0.224,
     0.0,
-    -4.76
+    -0.129
    ],
    "max": [
-    0.224,
+    0.22,
     10.0,
-    0.129
+    4.76
    ],
    "collider": [
     0.3,
@@ -65,23 +65,23 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/StreetLight_Bent.prefab",
    "name": "StreetLight_Bent",
-   "width": 2.151,
+   "width": 0.396,
    "height": 8.0,
-   "depth": 0.396,
+   "depth": 2.151,
    "triangles": [
     3999,
     1199,
     349
    ],
    "min": [
-    -2.03,
+    -0.18,
     0.0,
-    -0.18
+    -0.12
    ],
    "max": [
-    0.12,
+    0.216,
     8.0,
-    0.216
+    2.03
    ],
    "collider": [
     0.3,
@@ -98,23 +98,23 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/TrafficSignal_MastArm.prefab",
    "name": "TrafficSignal_MastArm",
-   "width": 8.546,
+   "width": 1.386,
    "height": 6.5,
-   "depth": 1.386,
+   "depth": 8.546,
    "triangles": [
-    8813,
-    2798,
+    8811,
+    2800,
     800
    ],
    "min": [
-    -8.045,
+    -1.086,
     0.0,
-    -1.086
+    -0.502
    ],
    "max": [
-    0.502,
+    0.3,
     6.5,
-    0.3
+    8.045
    ],
    "collider": [
     0.4,
@@ -135,17 +135,17 @@
    "triangles": [
     3999,
     1200,
-    349
+    350
    ],
    "min": [
     -0.375,
     0.0,
-    -1.005
+    -0.375
    ],
    "max": [
     0.375,
     4.2,
-    0.375
+    1.005
    ],
    "collider": [
     0.5,
@@ -160,23 +160,23 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/TrafficSignal_Pedestal.prefab",
    "name": "TrafficSignal_Pedestal",
-   "width": 0.772,
+   "width": 0.613,
    "height": 4.4,
-   "depth": 0.613,
+   "depth": 0.772,
    "triangles": [
     4000,
-    1199,
+    1200,
     350
    ],
    "min": [
-    -0.466,
+    -0.306,
     0.0,
     -0.306
    ],
    "max": [
     0.306,
     4.4,
-    0.306
+    0.466
    ],
    "collider": [
     0.5,
@@ -202,14 +202,14 @@
     150
    ],
    "min": [
-    -0.148,
+    -0.505,
     0.0,
-    -0.283
+    -0.148
    ],
    "max": [
-    0.505,
+    0.148,
     3.2,
-    0.148
+    0.283
    ],
    "collider": [
     0.3,
@@ -230,9 +230,9 @@
    "height": 2.7,
    "depth": 0.084,
    "triangles": [
-    1500,
-    916,
-    916
+    2500,
+    1200,
+    1200
    ],
    "min": [
     -0.45,
@@ -259,28 +259,28 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/Sign_OneWay.prefab",
    "name": "Sign_OneWay",
-   "width": 0.076,
+   "width": 1.084,
    "height": 2.8,
-   "depth": 1.084,
+   "depth": 0.076,
    "triangles": [
     22,
     22,
     22
    ],
    "min": [
-    -0.038,
+    -0.542,
     0.0,
-    -0.542
+    -0.038
    ],
    "max": [
-    0.038,
+    0.542,
     2.8,
-    0.542
+    0.038
    ],
    "collider": [
-    0.076,
+    1.084,
     2.8,
-    1.084
+    0.076
    ],
    "lod_distances": [
     17,
@@ -385,6 +385,40 @@
    ]
   }
  ],
+ "subway_entrance": [
+  {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/SubwayEntrance_Canopy.prefab",
+   "name": "SubwayEntrance_Canopy",
+   "width": 4.66,
+   "height": 8.512,
+   "depth": 14.703,
+   "triangles": [
+    5628,
+    2800,
+    800
+   ],
+   "min": [
+    -2.33,
+    0.0,
+    -11.424
+   ],
+   "max": [
+    2.33,
+    8.512,
+    3.279
+   ],
+   "collider": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "lod_distances": [
+    60,
+    180
+   ],
+   "note": "ground level at y = 0, escalators reach 5 m below it; no collider"
+  }
+ ],
  "bus_shelter": [
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/BusShelter_Abandoned.prefab",
@@ -394,8 +428,8 @@
    "depth": 2.346,
    "triangles": [
     3356,
-    1199,
-    350
+    1500,
+    700
    ],
    "min": [
     -1.897,
@@ -486,28 +520,28 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/NewspaperBox_Blue.prefab",
    "name": "NewspaperBox_Blue",
-   "width": 0.482,
+   "width": 0.555,
    "height": 1.25,
-   "depth": 0.555,
+   "depth": 0.482,
    "triangles": [
     872,
     498,
     150
    ],
    "min": [
-    -0.241,
+    -0.277,
     0.0,
-    -0.277
+    -0.241
    ],
    "max": [
-    0.241,
+    0.277,
     1.25,
-    0.277
+    0.241
    ],
    "collider": [
-    0.482,
+    0.555,
     1.25,
-    0.555
+    0.482
    ],
    "lod_distances": [
     12,
@@ -522,7 +556,7 @@
    "depth": 0.505,
    "triangles": [
     1208,
-    500,
+    499,
     149
    ],
    "min": [
@@ -548,28 +582,28 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/NewspaperBox_Navy.prefab",
    "name": "NewspaperBox_Navy",
-   "width": 0.517,
+   "width": 0.554,
    "height": 1.25,
-   "depth": 0.554,
+   "depth": 0.517,
    "triangles": [
     1319,
     499,
     150
    ],
    "min": [
-    -0.259,
+    -0.277,
     0.0,
-    -0.277
+    -0.259
    ],
    "max": [
-    0.259,
+    0.277,
     1.25,
-    0.277
+    0.259
    ],
    "collider": [
-    0.517,
+    0.554,
     1.25,
-    0.554
+    0.517
    ],
    "lod_distances": [
     12,
@@ -608,34 +642,65 @@
     19,
     58
    ]
+  },
+  {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/Newsstand_Graffiti.prefab",
+   "name": "Newsstand_Graffiti",
+   "width": 3.881,
+   "height": 2.702,
+   "depth": 2.657,
+   "triangles": [
+    7999,
+    2500,
+    800
+   ],
+   "min": [
+    -1.94,
+    0.0,
+    -1.328
+   ],
+   "max": [
+    1.94,
+    2.702,
+    1.328
+   ],
+   "collider": [
+    3.881,
+    2.702,
+    2.657
+   ],
+   "lod_distances": [
+    23,
+    70
+   ]
   }
  ],
  "food_cart": [
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/FoodCart_HotDog.prefab",
    "name": "FoodCart_HotDog",
-   "width": 1.596,
+   "width": 2.289,
    "height": 2.3,
-   "depth": 2.289,
+   "depth": 1.596,
    "triangles": [
-    3999,
-    1200,
-    350
+    4000,
+    1199,
+    349
    ],
    "min": [
-    -0.798,
+    -1.145,
     0.0,
-    -1.145
+    -0.798
    ],
    "max": [
-    0.798,
+    1.145,
     2.3,
-    1.145
+    0.798
    ],
    "collider": [
-    1.596,
+    2.289,
     2.3,
-    2.289
+    1.596
    ],
    "lod_distances": [
     14,
@@ -683,7 +748,7 @@
    "depth": 0.383,
    "triangles": [
     1500,
-    499,
+    498,
     149
    ],
    "min": [
@@ -709,6 +774,37 @@
  ],
  "litter_basket": [
   {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/LitterBasket_Wire.prefab",
+   "name": "LitterBasket_Wire",
+   "width": 0.73,
+   "height": 0.901,
+   "depth": 0.966,
+   "triangles": [
+    3999,
+    1500,
+    500
+   ],
+   "min": [
+    -0.365,
+    0.0,
+    -0.483
+   ],
+   "max": [
+    0.365,
+    0.901,
+    0.483
+   ],
+   "collider": [
+    0.73,
+    0.901,
+    0.966
+   ],
+   "lod_distances": [
+    12,
+    36
+   ]
+  },
+  {
    "prefab": "Assets/Apocalypse/Street/Prefabs/LitterBasket_Slatted.prefab",
    "name": "LitterBasket_Slatted",
    "width": 0.629,
@@ -716,8 +812,8 @@
    "depth": 0.629,
    "triangles": [
     3000,
-    1000,
-    250
+    1800,
+    1200
    ],
    "min": [
     -0.314,
@@ -747,8 +843,8 @@
    "depth": 0.691,
    "triangles": [
     2999,
-    999,
-    495
+    1799,
+    1200
    ],
    "min": [
     -0.346,
@@ -764,6 +860,70 @@
     0.691,
     1.05,
     0.691
+   ],
+   "lod_distances": [
+    12,
+    36
+   ]
+  }
+ ],
+ "planter": [
+  {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/Planter_Concrete.prefab",
+   "name": "Planter_Concrete",
+   "width": 1.557,
+   "height": 0.448,
+   "depth": 1.792,
+   "triangles": [
+    2999,
+    1000,
+    299
+   ],
+   "min": [
+    -0.779,
+    0.0,
+    -0.896
+   ],
+   "max": [
+    0.779,
+    0.448,
+    0.896
+   ],
+   "collider": [
+    1.557,
+    0.448,
+    1.792
+   ],
+   "lod_distances": [
+    12,
+    36
+   ]
+  },
+  {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/Planter_Overgrown.prefab",
+   "name": "Planter_Overgrown",
+   "width": 1.39,
+   "height": 0.739,
+   "depth": 1.032,
+   "triangles": [
+    6000,
+    1999,
+    600
+   ],
+   "min": [
+    -0.695,
+    0.0,
+    -0.516
+   ],
+   "max": [
+    0.695,
+    0.739,
+    0.516
+   ],
+   "collider": [
+    1.39,
+    0.739,
+    1.032
    ],
    "lod_distances": [
     12,
@@ -905,9 +1065,9 @@
    "height": 1.07,
    "depth": 0.458,
    "triangles": [
+    2999,
     1499,
-    577,
-    577
+    1499
    ],
    "min": [
     -0.252,
@@ -996,32 +1156,32 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/Bench_Park.prefab",
    "name": "Bench_Park",
-   "width": 2.899,
-   "height": 0.85,
-   "depth": 0.665,
+   "width": 2.729,
+   "height": 0.8,
+   "depth": 0.626,
    "triangles": [
     1500,
-    500,
-    158
+    800,
+    400
    ],
    "min": [
-    -1.45,
+    -1.364,
     0.0,
-    -0.332
+    -0.313
    ],
    "max": [
-    1.45,
-    0.85,
-    0.332
+    1.364,
+    0.8,
+    0.313
    ],
    "collider": [
-    2.899,
-    0.85,
-    0.665
+    2.729,
+    0.8,
+    0.626
    ],
    "lod_distances": [
-    17,
-    52
+    16,
+    49
    ]
   },
   {
@@ -1031,9 +1191,9 @@
    "height": 0.88,
    "depth": 0.59,
    "triangles": [
-    3999,
-    1199,
-    558
+    5999,
+    2999,
+    1800
    ],
    "min": [
     -0.929,
@@ -1096,8 +1256,8 @@
    "depth": 0.081,
    "triangles": [
     1500,
-    499,
-    150
+    800,
+    399
    ],
    "min": [
     -1.194,
@@ -1122,32 +1282,32 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/BikeRack_Hoops.prefab",
    "name": "BikeRack_Hoops",
-   "width": 3.322,
-   "height": 0.75,
-   "depth": 0.818,
+   "width": 2.658,
+   "height": 0.6,
+   "depth": 0.654,
    "triangles": [
     3000,
     998,
     300
    ],
    "min": [
-    -1.661,
+    -1.329,
     0.0,
-    -0.409
+    -0.327
    ],
    "max": [
-    1.661,
-    0.75,
-    0.409
+    1.329,
+    0.6,
+    0.327
    ],
    "collider": [
-    3.322,
-    0.75,
-    0.818
+    2.658,
+    0.6,
+    0.654
    ],
    "lod_distances": [
-    20,
-    60
+    16,
+    48
    ]
   }
  ],
@@ -1161,7 +1321,7 @@
    "triangles": [
     800,
     300,
-    100
+    150
    ],
    "min": [
     -0.112,
@@ -1354,8 +1514,8 @@
    "depth": 1.253,
    "triangles": [
     1500,
-    500,
-    149
+    600,
+    299
    ],
    "min": [
     -0.705,
@@ -1411,28 +1571,28 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/Barrier_Sawhorse.prefab",
    "name": "Barrier_Sawhorse",
-   "width": 1.23,
+   "width": 1.711,
    "height": 1.0,
-   "depth": 1.711,
+   "depth": 1.23,
    "triangles": [
     124,
     124,
     124
    ],
    "min": [
-    -0.615,
+    -0.856,
     0.0,
-    -0.856
+    -0.615
    ],
    "max": [
-    0.615,
+    0.856,
     1.0,
-    0.856
+    0.615
    ],
    "collider": [
-    1.23,
+    1.711,
     1.0,
-    1.711
+    1.23
    ],
    "lod_distances": [
     12,
@@ -1473,28 +1633,28 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/Barrier_Jersey_Tagged.prefab",
    "name": "Barrier_Jersey_Tagged",
-   "width": 0.573,
+   "width": 1.491,
    "height": 0.81,
-   "depth": 1.491,
+   "depth": 0.573,
    "triangles": [
     1500,
     499,
     150
    ],
    "min": [
-    -0.287,
+    -0.745,
     0.0,
-    -0.745
+    -0.287
    ],
    "max": [
-    0.287,
+    0.745,
     0.81,
-    0.745
+    0.287
    ],
    "collider": [
-    0.573,
+    1.491,
     0.81,
-    1.491
+    0.573
    ],
    "lod_distances": [
     12,
@@ -1545,8 +1705,8 @@
    "depth": 0.653,
    "triangles": [
     999,
-    349,
-    100
+    500,
+    249
    ],
    "min": [
     -0.326,
@@ -1577,9 +1737,9 @@
    "height": 9.0,
    "depth": 3.152,
    "triangles": [
-    8999,
-    2799,
-    1442
+    14999,
+    5999,
+    2799
    ],
    "min": [
     -1.576,
@@ -1604,15 +1764,77 @@
  ],
  "roof_ac": [
   {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/RoofAC_Unit.prefab",
+   "name": "RoofAC_Unit",
+   "width": 2.118,
+   "height": 1.3,
+   "depth": 1.154,
+   "triangles": [
+    4000,
+    1200,
+    349
+   ],
+   "min": [
+    -1.059,
+    0.0,
+    -0.577
+   ],
+   "max": [
+    1.059,
+    1.3,
+    0.577
+   ],
+   "collider": [
+    2.118,
+    1.3,
+    1.154
+   ],
+   "lod_distances": [
+    13,
+    38
+   ]
+  },
+  {
+   "prefab": "Assets/Apocalypse/Street/Prefabs/RoofAC_Condenser.prefab",
+   "name": "RoofAC_Condenser",
+   "width": 2.495,
+   "height": 1.0,
+   "depth": 1.34,
+   "triangles": [
+    1500,
+    499,
+    150
+   ],
+   "min": [
+    -1.247,
+    0.0,
+    -0.67
+   ],
+   "max": [
+    1.247,
+    1.0,
+    0.67
+   ],
+   "collider": [
+    2.495,
+    1.0,
+    1.34
+   ],
+   "lod_distances": [
+    15,
+    45
+   ]
+  },
+  {
    "prefab": "Assets/Apocalypse/Street/Prefabs/RoofAC_Cooler.prefab",
    "name": "RoofAC_Cooler",
    "width": 0.886,
    "height": 1.0,
    "depth": 1.161,
    "triangles": [
-    1500,
-    557,
-    557
+    5000,
+    2499,
+    1500
    ],
    "min": [
     -0.443,
