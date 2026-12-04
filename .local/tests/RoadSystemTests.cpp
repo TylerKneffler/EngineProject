@@ -772,6 +772,20 @@ void TestDowntownCurbs()
         trails.push_back(RoadTrail({{40.f, 60.f}, {40.f, 5.15f}}, "T3> T3>"));
         Require(openLines(trails) == 0);
     }
+    // A triangular island: a wide road (A) bending where a narrower one (B)
+    // ends on it, 5 degrees apart at the node but 21 degrees apart past it,
+    // and a link (C) across their far ends. Read as leaving the same way, the
+    // island had no nose and its curbs crossed.
+    {
+        std::vector<TrailData> trails;
+        const float bend = -2.f * std::tan(glm::radians(5.6f));
+        trails.push_back(RoadTrail({{100.f, 0.f}, {0.f, 0.f}, {-2.f, bend},
+            {-80.f, bend + 78.f * std::tan(glm::radians(10.4f))}}, "P2.4 T3.18< T3.18< T3.18< T3.18> T3.18> P2.4"));
+        trails.push_back(RoadTrail({{-80.f, -80.f * std::tan(glm::radians(10.5f))}, {0.f, 0.f}}, "T4.3> P2.4"));
+        trails.push_back(RoadTrail({{-80.f, bend + 78.f * std::tan(glm::radians(10.4f))},
+            {-80.f, -80.f * std::tan(glm::radians(10.5f))}}, "P2.4 T2.8> P2.4"));
+        Require(openLines(trails) == 0);
+    }
     // A road continued by an 18 m piece 1.3 degrees off line across a wide
     // avenue: no corner between the two (its tangent cut the road's curb
     // hundreds of metres back).

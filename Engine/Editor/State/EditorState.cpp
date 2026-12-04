@@ -784,10 +784,19 @@ void EditorState::ProcessPendingSceneLoad()
             return;
         const auto stepStarted = std::chrono::steady_clock::now();
         bool complete = false;
-        const bool succeeded =
-            Engine::Serialization::SceneSerializer::ContinueIncrementalLoadFromValue(
-                *m_scene, m_incrementalSceneDocument,
-                m_incrementalSceneState, 1, complete);
+        // Objects in batches until this frame's slice is spent: one object
+        // per frame took ~50,000 frames for the city's road groups (each a
+        // single top-level object), and the overlay's Cancel could only be
+        // clicked between frames.
+        constexpr double SliceMs = 12.0;
+        constexpr std::size_t Batch = 64;
+        bool succeeded = true;
+        do
+        {
+            succeeded = Engine::Serialization::SceneSerializer::ContinueIncrementalLoadFromValue(
+                *m_scene, m_incrementalSceneDocument, m_incrementalSceneState, Batch, complete);
+        } while (succeeded && !complete && std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - stepStarted).count() < SliceMs);
         const double stepMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - stepStarted).count();
         if (!succeeded)
@@ -816,7 +825,8 @@ void EditorState::ProcessPendingSceneLoad()
             m_sceneLoadingMessage = "Loading scene: " +
                 std::filesystem::path(m_incrementalScenePath).filename().string() +
                 " (" + std::to_string(m_incrementalSceneState.completedTopLevelObjects) + "/" +
-                std::to_string(objectCount) + " top-level objects)";
+                std::to_string(objectCount) + " top-level objects, " +
+                std::to_string(m_incrementalSceneState.restoredNodes) + " objects)";
             if (m_renderer) m_renderer->MarkDirty();
             return;
         }

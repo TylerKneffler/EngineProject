@@ -5652,6 +5652,28 @@ builds and unit tests only: no editor or game runs. Open items and the questions
     same lanes and one is under 25 m (Bond Street becoming East 2nd Street across the Bowery): 90 pieces into
     40 roads (2,945 roads). Test: `TestDowntownCurbs` (jog, Ts short and past, the 1.3-degree piece; checked
     to fail with the old threshold). Checked: City street view (DX12 capture), Midtown and Times Square plots.
+- [x] **Big overlapping junctions (2026-12-03 night):** open curb ends 685 -> 540; closed lines 3,087 ->
+  3,149; 3,037 roads.
+  - Triangular islands where a road bends at the node a narrower road ends on (5 degrees apart there, 21
+    past it): read as leaving the same way, the island had no nose and its curbs crossed. Arms within 8
+    degrees now leave the same way only if their chords agree too, when a road bends at the node (chord 5
+    degrees off its segment); such a corner stands only if it fits before both roads' next junctions (else
+    one ran along a cross road to its next junction and cut that curb). A zero-angle fallback corner gave
+    NaN curb points; guarded.
+  - `city_join_roads.py`: no join turning more than 60 degrees at the joint (a street's two roadways and its
+    U-turn piece chained into one road that ran through itself, no junctions between its legs: no curbs
+    along a divided avenue); roads still overlapping themselves (U-turns, teardrop loops in the data) are
+    split at the point farthest from their start, again while needed (52 splits).
+  - Tried and reverted: dropping edge curb inside another road's bed (open ends 540 -> 1,910).
+  - Test: `TestDowntownCurbs` triangular island (checked to fail without the fix). City roads rebuilt
+    (`city_streets.py --roads-only`).
+- [x] **Editor scene loads of the city (2026-12-03):** manhattan_kits.scene sat at "103/105 top-level
+  objects" for many minutes (the game loads it in ~10 s). The editor restored one object per frame, and the
+  road groups (Streets, Park paths) are single top-level objects of ~50,000 objects; each frame the road
+  network, curbs and kits rebuilt for the roads so far. Now: objects in batches of 64 until a 12 ms slice is
+  spent each frame; `Scene::IsIncrementalRestoreActive` holds the trail network (`GetTrails` returns the
+  last one), carving, `RoadCurbs` and `RoadKit` until the restore ends; the overlay counts objects as well as
+  top-level objects, and is wide enough for Cancel (which already rolled back to the previous scene).
 - [x] **No bake (phase 5; user, 2026-12-03: "drop the bake"):** the carve, paint and curbs stay derived from
   the Roads at load (the whole city's network and curbs ~190 ms); a baked copy would only go stale on edits.
 

@@ -226,6 +226,7 @@ bool SceneSerializer::ContinueIncrementalLoadFromValue(Scene& scene,
                     state.pendingNodes.push_back({ &children.ArrayAt(i - 1), object });
             }
             ++restoredNodes;
+            ++state.restoredNodes;
         }
 
         if (state.pendingNodes.empty() && state.topLevelObjectInProgress)
