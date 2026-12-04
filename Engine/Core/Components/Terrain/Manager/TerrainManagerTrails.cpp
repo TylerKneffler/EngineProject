@@ -76,6 +76,17 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::TrailState::Live()
 std::shared_ptr<const TerrainTrailNetwork> TerrainManager::GetTrails() const
 {
     std::lock_guard lock(m_trailState->mutex);
+    // While the editor restores a scene over many frames, the roads arrive a
+    // few per frame: the last network stands until the restore ends (each
+    // frame rebuilt the network, curbs and road kits for the roads so far,
+    // and the city's 3,000 roads took the editor tens of minutes; 2026-12-03).
+    const auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (m_trailState->dirty && scene && scene->IsIncrementalRestoreActive())
+    {
+        if (m_trailState->live) return m_trailState->live;
+        static const auto empty = TerrainTrailNetwork::Build({});
+        return empty;
+    }
     if (auto live = m_trailState->Live()) return live;
     static const auto empty = TerrainTrailNetwork::Build({});
     return empty;
@@ -84,7 +95,9 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::GetTrails() const
 int TerrainManager::GetTrailIndex(uint64_t key) const
 {
     std::lock_guard lock(m_trailState->mutex);
-    m_trailState->Live();   // the index is built with the network
+    const auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!(m_trailState->dirty && scene && scene->IsIncrementalRestoreActive()))
+        m_trailState->Live();   // the index is built with the network (as GetTrails holds it while restoring)
     const auto found = m_trailState->indexOf.find(key);
     return found == m_trailState->indexOf.end() ? -1 : found->second;
 }
@@ -192,6 +205,8 @@ void TerrainManager::ApplyTrailCarving()
 
 void TerrainManager::UpdateTrailCarving()
 {
+    // The editor restoring a scene: carve once its roads are all in.
+    if (const auto* scene = Owner ? Owner->GetScene() : nullptr; scene && scene->IsIncrementalRestoreActive()) return;
     FlushTrailCarving();
     if (m_trailCarvePending && std::chrono::steady_clock::now() - m_trailChangedAt >= CarveSettle)
         ApplyTrailCarving();

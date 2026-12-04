@@ -466,6 +466,10 @@ public:
     // document, then publish the completed graph once at the commit point.
     void BeginIncrementalRestore();
     void EndIncrementalRestore();
+    // While an editor restores a document over many frames: systems that
+    // rebuild from the whole scene (road networks, curbs, road kits) wait
+    // for the complete graph instead of rebuilding as each part arrives.
+    bool IsIncrementalRestoreActive() const { return m_incrementalRestoreActive; }
     // A worker must carry the generation captured when its scene work was
     // scheduled. The owner fences tracked jobs before replacing or destroying
     // objects, so no callback from a reloadable module survives that boundary.
@@ -660,6 +664,7 @@ private:
     std::vector<Engine::Threading::JobScheduler::Handle> m_sceneJobs;
     std::shared_ptr<const SceneSnapshot> m_publishedSceneSnapshot;
     bool m_suppressSceneSnapshotPublication = false;
+    bool m_incrementalRestoreActive = false;
     bool m_sceneSnapshotObjects = true;
     uint64_t m_snapshotGeneration = 0;
     double m_lastSnapshotPublishMs = 0;

@@ -41,6 +41,7 @@ C = f"{{{NS}}}"
 WIDTH_CHANGE = 0.2     # a run ends where the roadbed width leaves its median by more than this share
 NODE = 0.05            # m: ends this close meet
 SHORT_PIECE = 25.0     # m: a piece this short joins another street's piece it continues (same lanes)
+MAX_TURN = 60.0        # degrees: pieces turning more than this where they meet stay apart
 
 
 def tokens(spec):
@@ -100,6 +101,18 @@ def roads_of(root):
     return roads
 
 
+def turn_at(points_a, a_start, points_b, b_start):
+    """Degrees the way turns walking from piece a into piece b where they meet."""
+    pa = points_a if not a_start else list(reversed(points_a))     # walked toward the joint
+    pb = points_b if b_start else list(reversed(points_b))         # walked away from it
+    ax, az = pa[-1][0] - pa[-2][0], pa[-1][2] - pa[-2][2]
+    bx, bz = pb[1][0] - pb[0][0], pb[1][2] - pb[0][2]
+    la, lb = math.hypot(ax, az), math.hypot(bx, bz)
+    if la < 1e-6 or lb < 1e-6:
+        return 0.0
+    return math.degrees(math.acos(max(-1.0, min(1.0, (ax * bx + az * bz) / (la * lb)))))
+
+
 def chains(roads):
     """Chains of road indices, each with each piece's direction (True: as drawn)."""
     key = lambda p: (round(p[0] / NODE), round(p[2] / NODE))
@@ -138,6 +151,12 @@ def chains(roads):
                 continue
             (a, a_start), (b, b_start) = pair
             if a == b:
+                continue
+            # Not round a hairpin: a street's southbound roadway, the U-turn
+            # piece and its northbound roadway chained into one road that
+            # overlapped itself, with no junctions between its legs (no
+            # curbs along a divided avenue; 2026-12-03).
+            if turn_at(roads[a][3], a_start, roads[b][3], b_start) > MAX_TURN:
                 continue
             road_a, road_b = roads[a][2], roads[b][2]
             if road_a.get("Road.curbs") != road_b.get("Road.curbs") or has_kit(a) != has_kit(b):
@@ -229,6 +248,59 @@ def join(run, roads):
     return [index for index, _ in run[1:]]
 
 
+def overlaps_itself(points, half_width):
+    """Whether a road's centre line comes back within its own width of itself
+    (a U-turn, a teardrop loop): samples every 4 m, pairs far apart along it."""
+    step = 4.0
+    samples = [points[0][::2]]
+    for (ax, _, az), (bx, _, bz) in zip(points, points[1:]):
+        length = math.hypot(bx - ax, bz - az)
+        for k in range(1, int(length / step) + 1):
+            t = k * step / length
+            samples.append((ax + (bx - ax) * t, az + (bz - az) * t))
+        samples.append((bx, bz))
+    apart = int((3 * half_width + 10) / step) + 1
+    for i in range(len(samples)):
+        for j in range(i + apart, len(samples)):
+            if math.dist(samples[i], samples[j]) < 2 * half_width:
+                return True
+    return False
+
+
+def split_loops(roads):
+    """Splits each road overlapping itself at the point farthest from its
+    start (a U's bend, a loop's far end), again while a piece still overlaps
+    itself: curbs and junctions only form between different roads, and the
+    legs of one road ran through each other's beds (2026-12-03). Returns the
+    number of splits."""
+    splits = 0
+    queue = list(roads)
+    while queue:
+        item, parent, road, points = queue.pop()
+        half = width_of(paved(road.get("Road.lanes", ""))) / 2
+        if len(points) < 3 or not overlaps_itself(points, half):
+            continue
+        far = max(range(1, len(points) - 1), key=lambda k: math.dist(points[0][::2], points[k][::2]))
+        first, second = points[:far + 1], points[far:]
+        twin = copy.deepcopy(item)
+        twin.set("name", item.get("name", "Road") + " b")
+        for target, pts in ((item, first), (twin, second)):
+            children = target.find("children")
+            template = next(c for c in children if c.get("name", "").startswith("Point"))
+            for child in [c for c in children if c.get("name", "").startswith("Point")]:
+                children.remove(child)
+            for k, (x, y, z) in enumerate(pts):
+                point = copy.deepcopy(template)
+                point.set("name", f"Point {k + 1}")
+                point.find("transform/Transform.position").text = f"{x:.9g} {y:.9g} {z:.9g}"
+                children.append(point)
+        parent.insert(list(parent).index(item) + 1, twin)
+        splits += 1
+        queue.append((item, parent, item.find(f"components/{C}Road"), first))
+        queue.append((twin, parent, twin.find(f"components/{C}Road"), second))
+    return splits
+
+
 def apply(dry_run=False):
     ET.register_namespace("components", NS)
     tree = ET.parse(SCENE)
@@ -246,6 +318,7 @@ def apply(dry_run=False):
     for index in sorted(removed):
         item, parent = roads[index][0], roads[index][1]
         parent.remove(item)
+    summary["loops_split"] = split_loops(roads_of(tree.getroot()))
     ET.indent(tree.getroot(), "  ")
     text = '<?xml version="1.0"?>\n' + ET.tostring(tree.getroot(), encoding="unicode") + "\n"
     SCENE.write_text(text, encoding="utf-8", newline="\n")
