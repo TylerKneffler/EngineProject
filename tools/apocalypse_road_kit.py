@@ -1,0 +1,158 @@
+"""The setting's road kit (.md/apocalypse_notes.md, phase 2): what stands along the abandoned
+city's roads, laid out by the engine's RoadKit component (Engine/Core/Components/Terrain/
+Roads/RoadKit.h).
+
+Writes Engine/Core/Assets/Apocalypse/Roads/road_kit.json:
+  - the base city's street furniture (Assets/Roads/Kit/road_kit.json: lights, signals,
+    signs, hydrants), as it is;
+  - every vehicle of Assets/Apocalypse/Vehicles/Prefabs (tools/apocalypse_vehicle_models.py) twice: "<name>" parked (anchor
+    "parking": in the parking lane, along the curb) and "<name> lane" (anchor "centre":
+    a row's offset from the centre line puts it in a travel lane);
+  - street props of Assets/Apocalypse/Props/Prefabs on the sidewalk (anchor "curb");
+  - groups a row draws from by weight: "Parked cars", "Abandoned traffic", "Sidewalk
+    rubbish", "Wrecks";
+  - the base kit's junction rule sets.
+An item made from a prefab carries the prefab's parts: each part's material and the mesh
+of every detail level, and the prefab's level distances.
+
+rows(lanes, sidewalks) gives a road's rows for the setting from its lane spec: used by
+tools/build_apocalypse_city.py for the city's roads and tools/apocalypse_test_scene.py.
+The amounts are the ROWS table; every value is a RoadKit row property in the inspector.
+
+Usage: python tools/apocalypse_road_kit.py
+"""
+
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "Engine" / "Core" / "Assets"
+BASE_KIT = ASSETS / "Roads" / "Kit" / "road_kit.json"
+KIT = ASSETS / "Apocalypse" / "Roads" / "road_kit.json"
+KIT_ASSET = "Assets/Apocalypse/Roads/road_kit.json"
+VEHICLES = ASSETS / "Apocalypse" / "Vehicles" / "Prefabs"
+PROPS = ASSETS / "Apocalypse" / "Props" / "Prefabs"
+NS = "{urn:engine-components}"
+VEHICLE_VIEW = 450.0            # metres a vehicle is drawn to
+# Metres: the square the roads' placements of one part are merged over (RoadKitDefinition::
+# mergeCell). This kit has some 180 parts (vehicles by paint and level); at the base kit's
+# 512 m the city's blocks cost 10 ms of draw recording a frame (Times Square, 2026-12-03).
+MERGE_CELL = 2048.0
+
+# Sidewalk props: prefab -> (offset from the curb, view distance).
+SIDEWALK = {
+    "TrashBag": (1.0, 90), "CardboardBox": (1.2, 70), "TrashCan_Rusted": (0.6, 120), "Tyre_Old": (0.9, 80),
+    "Can_Rusted": (0.8, 40), "Crate_Wood": (1.4, 100), "Barrel_Rusted": (0.8, 120), "Barrel_Dented": (0.8, 120),
+    "Sofa_Dumped": (1.6, 140), "Television_Old": (1.3, 80), "PlasticChair": (1.2, 90), "CementBag": (1.0, 70),
+    "Wheelchair": (1.3, 110), "BedFrame_Old": (1.7, 140), "Jerrycan": (0.9, 60), "WheelRim_Rusted": (0.7, 60),
+}
+# Groups: name -> (spacing, {item: weight}).
+GROUPS = {
+    # About twenty vehicle types between the groups: every type is two parts at three
+    # levels, each a draw batch across the city (40 types cost 12 ms of draw recording a
+    # frame, 2026-12-04). The other vehicles stay kit items, to place by hand.
+    "Parked cars": (6.5, {
+        "Sedan_CrownVic": 4, "Sedan_Pack_A": 4, "Hatch_Pack_A": 4, "Hatch_95": 3, "SUV_Pack": 4, "SUV_Dusty": 3,
+        "Wagon_84": 3, "Minivan_Pack": 3, "Sedan_Rusty": 3, "Van_92": 2, "Pickup_Pack": 2, "Taxi_CrownVic": 2,
+        "Truck_Box_95": 0.7, "Police_Car": 0.4, "Wreck_Sedan_Red": 1.5, "Wreck_Rusted_Sedan": 1.5,
+        "Wreck_Burnt_A": 1, "Wreck_Burnt_B": 1, "Wreck_Burnt_SUV": 0.8}),
+    "Abandoned traffic": (9.0, {
+        "Taxi_CrownVic lane": 9, "Sedan_CrownVic lane": 3, "Sedan_Pack_A lane": 3, "Hatch_Pack_A lane": 3,
+        "Hatch_95 lane": 2, "SUV_Pack lane": 3, "SUV_Dusty lane": 2, "Wagon_84 lane": 2, "Minivan_Pack lane": 2,
+        "Van_92 lane": 2, "Sedan_Rusty lane": 2, "Pickup_Pack lane": 1.5, "Truck_Box_95 lane": 1.2,
+        "Bus_Transit lane": 1, "Police_Car lane": 0.7, "Wreck_Burnt_A lane": 1.5, "Wreck_Burnt_B lane": 1.5,
+        "Wreck_Burnt_SUV lane": 1, "Wreck_Rusted_Sedan lane": 0.7}),
+    "Wrecks": (14.0, {
+        "Wreck_Burnt_A lane": 4, "Wreck_Burnt_B lane": 4, "Wreck_Burnt_SUV lane": 3, "Wreck_Sedan_Red lane": 3,
+        "Wreck_Rusted_Sedan lane": 2.5, "Truck_Box_95 lane": 1, "Bus_Transit lane": 0.5, "Police_Car lane": 0.4}),
+    "Sidewalk rubbish": (9.0, {
+        "TrashBag": 8, "CardboardBox": 5, "TrashCan_Rusted": 3, "Tyre_Old": 2, "Can_Rusted": 3, "Crate_Wood": 1,
+        "Barrel_Rusted": 1, "Barrel_Dented": 1, "Sofa_Dumped": 1, "Television_Old": 1, "PlasticChair": 1,
+        "CementBag": 1, "Wheelchair": 0.3, "BedFrame_Old": 0.3, "Jerrycan": 0.5, "WheelRim_Rusted": 1}),
+}
+# A road's rows in the setting: group -> chance (share of slots filled), jitter along (m),
+# jitter across (m), yaw jitter (degrees). "lane" rows are one per travel lane.
+ROWS = {
+    "Parked cars": (0.35, 1.0, 0.15, 4.0),
+    "Abandoned traffic": (0.10, 3.0, 0.5, 22.0),
+    "Sidewalk rubbish": (0.30, 3.5, 0.8, 180.0),
+    "Wrecks": (0.12, 5.0, 0.8, 40.0),          # roads without sidewalks (highways), per lane
+}
+
+
+def prefab_item(path, anchor, offset, yaw, view):
+    """A kit item from a prefab: its parts' materials and detail levels."""
+    parts, distances = [], [40.0, 120.0]
+    for element in ET.parse(path).getroot().iter():
+        mesh = element.find(f"components/{NS}Mesh")
+        material = element.find(f"components/{NS}Material")
+        if mesh is None or material is None:
+            continue
+        levels = [mesh.get("Mesh.file")] + [item.text for item in mesh.findall("Mesh.lodMeshes/item") if item.text]
+        parts.append({"material": material.get("Material.materialAsset"), "levels": levels})
+        distances = [float(mesh.get("Mesh.gpuLod1Distance", 40)), float(mesh.get("Mesh.gpuLod2Distance", 120))]
+    return {"parts": parts, "lodDistances": distances, "anchor": anchor, "offset": offset, "yaw": yaw,
+            "spacing": 8.0, "viewDistance": view}
+
+
+def write():
+    kit = json.loads(BASE_KIT.read_text(encoding="utf-8"))
+    kit["name"] = "Abandoned city streets"
+    kit["mergeCell"] = MERGE_CELL
+    items = kit["items"]
+    for prefab in sorted(VEHICLES.glob("*.prefab")):
+        # A vehicle's +z is its nose: turned a quarter, it stands along the road.
+        yaw = 90.0
+        items[prefab.stem] = prefab_item(prefab, "parking", 0.0, yaw, VEHICLE_VIEW)
+        items[f"{prefab.stem} lane"] = prefab_item(prefab, "centre", 1.7, yaw, VEHICLE_VIEW)
+    for name, (offset, view) in SIDEWALK.items():
+        items[name] = prefab_item(PROPS / f"{name}.prefab", "curb", offset, 0.0, float(view))
+    for barrier in ("RoadBarrier_A", "RoadBarrier_B"):
+        items[barrier] = prefab_item(PROPS / f"{barrier}.prefab", "centre", 1.0, 90.0, 250.0)
+    kit["groups"] = {}
+    for name, (spacing, members) in GROUPS.items():
+        # A member whose prefab is not there (not imported yet) is left out, with a note.
+        missing = [member for member in members if member not in items]
+        if missing:
+            print(f"road kit: {name} without {', '.join(missing)} (no such prefab)")
+        present = {member: weight for member, weight in members.items() if member in items}
+        assert present, name
+        kit["groups"][name] = {"spacing": spacing, "items": present}
+    KIT.parent.mkdir(parents=True, exist_ok=True)
+    KIT.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return kit
+
+
+def travel_lanes(lanes):
+    """(side, metres from the roadbed's centre) of each travel lane of a lane spec
+    ("W3 P2.4 T3.3< T3.3> P2.4 W3": letter, width, direction)."""
+    bed = [(token[0], float(token[1:].rstrip("<>"))) for token in lanes.replace("&lt;", "<").replace("&gt;", ">").split()
+           if token[0] != "W"]
+    half = sum(width for _, width in bed) / 2
+    out, x = [], -half
+    for kind, width in bed:
+        if kind == "T":
+            centre = x + width / 2
+            out.append((1 if centre >= 0 else -1, abs(centre)))
+        x += width
+    return out
+
+
+def rows(lanes, sidewalks=True):
+    """The setting's rows for a road: attribute dicts of RoadKit.rows items."""
+    def row(group, side, offset=-1.0):
+        chance, jitter, across, yaw = ROWS[group]
+        return {"item": group, "from": "0", "to": "-1", "side": str(side), "spacing": "0", "offset": f"{offset:g}",
+                "chance": f"{chance:g}", "jitter": f"{jitter:g}", "across": f"{across:g}", "yawJitter": f"{yaw:g}"}
+    out = []
+    if sidewalks:
+        out += [row("Parked cars", 0), row("Sidewalk rubbish", 0)]
+    for side, offset in travel_lanes(lanes):
+        out.append(row("Abandoned traffic" if sidewalks else "Wrecks", side, round(offset, 2)))
+    return out
+
+
+if __name__ == "__main__":
+    kit = write()
+    print(f"{len(kit['items'])} items, {len(kit['groups'])} groups: {KIT.relative_to(ROOT)}")

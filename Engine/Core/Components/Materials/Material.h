@@ -142,9 +142,11 @@ public:
     bool impostorBillboard { false };
 
     // Weathering: world-space grime on facades, vertical rain streaks and
-    // large blotches (Object.hlsl ApplyWeathering), darker and rougher. 0
-    // disables; 1 is heavy. Opaque materials.
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 1.0")
+    // large blotches (Object.hlsl WeatheringGrime), darker and rougher. 0
+    // disables; 1 is heavy. Above 1 (to 2) adds decay on top of full grime
+    // (WeatheringDecay): the surface fades, broad dark washes stain it and
+    // moss grows in patches, most on ledges. Opaque materials.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 2.0")
     float weathering { 0.f };
 
     // Masked foliage: varies hue (yellow-green to blue-green) and value with

@@ -3125,6 +3125,37 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         materialGroupKeys.emplace(reinterpret_cast<uintptr_t>(draw.material),
             reinterpret_cast<uintptr_t>(draw.pipeline));
     drawViewStats.materialGroups += materialGroupKeys.size();
+    // ENGINE_DRAW_DUMP=<file>[,<frame>]: the camera view's prepared draws at
+    // that render frame (default 300), one tab-separated line each: object
+    // path, mesh file, material file, material pointer, triangles, whether
+    // it went into an automatic batch. Which objects are separate draws.
+    if (!shadowOnly)
+        if (static const char* dump = std::getenv("ENGINE_DRAW_DUMP"); dump && *dump)
+        {
+            static uint64_t frame = 0;
+            static const uint64_t at = [] {
+                const char* comma = std::strchr(std::getenv("ENGINE_DRAW_DUMP"), ',');
+                return comma ? uint64_t(std::strtoull(comma + 1, nullptr, 10)) : uint64_t(300);
+            }();
+            if (++frame == at)
+            {
+                std::string file(dump);
+                if (const auto comma = file.find(','); comma != std::string::npos) file.resize(comma);
+                if (FILE* out = std::fopen(file.c_str(), "w"))
+                {
+                    for (const auto& draw : preparedDraws)
+                    {
+                        std::string path;
+                        for (const auto* o = draw.object; o; o = o->Parent) path = o->name + (path.empty() ? "" : "/" + path);
+                        std::fprintf(out, "%s\t%s\t%s\t%p\t%u\n", path.c_str(),
+                            draw.mesh ? draw.mesh->GetFilePath().c_str() : "",
+                            draw.material ? draw.material->GetFilePath().c_str() : "",
+                            static_cast<const void*>(draw.material), draw.indexCount / 3u);
+                    }
+                    std::fclose(out);
+                }
+            }
+        }
 
     const auto ensureRecordsUploaded = [&recordUpload]()
     {
