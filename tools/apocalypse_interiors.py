@@ -90,7 +90,8 @@ def row(name, set_, category, source, size, anchor, cls="large", yaw=180, **opti
 
 # Every asset: prefab name, set, category, source id, real size, anchor, class, options
 # (yaw, and the importer's: names / drop / objects to take one thing out of a file,
-# rotate, crop, glass). Sizes are those of the real object the model shows.
+# rotate, crop, glass, cutout; levels and texture override the class's; cluster: the
+# further levels by vertex clustering). Sizes are those of the real object the model shows.
 ASSETS = [
     # --- Housing ---------------------------------------------------------------------
     row("Sofa_Fabric", "Housing", "sofa", "ph:Sofa_01", None, "back"),
@@ -174,8 +175,6 @@ ASSETS = [
     row("Bed_Single_Pine", "Housing", "bed_single", "sf:bed_single_sample:b547d81073b64d3e97200fd3ae9a74af",
         ("width", 0.98), "back"),
     row("Bed_Single_Plaid", "Housing", "bed_single", "sf:bed_single_plaid:81ada0e24e1647d8a0d6d0708a696f84",
-        ("width", 1.0), "back"),
-    row("Bed_Single_Low", "Housing", "bed_single", "sf:bed_single_wood:c7bea79b8c7a4b7c9ec5eadfa2529b9a",
         ("width", 1.0), "back"),
     row("Bed_Twin_Mattress", "Housing", "bed_single", "sf:bed_twin:88be8ad75f274c7b8da4a54fef3aaac9", ("width", 1.0),
         "back", "large", yaw=90),
@@ -266,7 +265,7 @@ ASSETS = [
     row("Bin_Pedal", "Housing", "wastebasket", "sf:bin_pedal:d4bed4900def46e7b2f098b0a9ec6209", ("height", 0.45),
         "free", "small"),
     row("PaperCardboard_Pile", "Housing", "clutter", "sf:paper_cardboard:72a4804f8a4d4de18e59abb60b81c54f",
-        ("width", 1.6), "floor"),
+        ("width", 1.6), "floor", "large", names="Object_2"),
     # Offices: Sketchfab
     row("Chair_Office_Leather", "Offices", "chair_office", "sf:chair_office_modern:675f34f7304e4d92812a41e9750539aa",
         ("height", 1.0), "free", "chair"),
@@ -287,14 +286,14 @@ ASSETS = [
     row("Cabinet_Steel", "Offices", "cabinet", "sf:cabinet_metal:d16736e243904210b938590a42c8ea88", ("height", 1.8),
         "back", "large", drop="Icosphere"),
     row("Desk_Metal_Old", "Offices", "desk_drawers", "sf:desk_metal_old:92a14c8d231b4812bc7b97d03da6ddd9",
-        ("width", 1.5), "free", "large", yaw=90),
-    row("Desk_Steel_Blue", "Offices", "desk_drawers", "sf:desk_blue:6378e0c1ca9a4a4aa2ed638419eb6fde", ("width", 1.5),
-        "free"),
+        ("height", 0.76), "free", "large", yaw=90),
+    row("Desk_Steel_Blue", "Offices", "desk_drawers", "sf:desk_blue:6378e0c1ca9a4a4aa2ed638419eb6fde",
+        ("height", 0.75), "free"),
     row("Desk_Wood_Drawers", "Offices", "desk_drawers", "sf:desk_wood_drawers:bf2f5c812068489c92188cde9932ef0d",
         ("width", 1.4), "free"),
     row("Desk_Plain", "Offices", "desk", "sf:desk_140:9262f311271c4c4390341e526d3fe103", ("width", 1.4), "free"),
     row("Reception_Curved", "Offices", "reception_desk", "sf:reception_curved:d23cfdf8128345d7b886ebb9affad2e8",
-        ("width", 2.6), "free", "large", yaw=-90),
+        ("height", 1.05), "free", "large", yaw=-90),
     row("Reception_White", "Offices", "reception_desk", "sf:reception_logo:042944a01116450193ee3b037038f81f",
         ("width", 2.0), "free", "large", yaw=-90),
     row("Cubicle_L", "Offices", "cubicle", "sf:cubicle_v2:7c176cd6bdec4a9ea5eafdb915b502c3", ("height", 1.5), "free",
@@ -319,17 +318,17 @@ ASSETS = [
     row("Whiteboard_Wall", "Offices", "whiteboard", "sf:whiteboard_written:d0b05bd140734a799666f0a29e1fe1bb",
         ("width", 1.8), "wall", "small", texture=1024),
     row("MeetingTable_Long", "Offices", "meeting_table", "sf:conf_table_rec:1ba845e95a964809a9437c2a92ac59ab",
-        ("width", 3.0), "free"),
+        ("height", 0.74), "free"),
     row("MeetingTable_Oval", "Offices", "meeting_table", "sf:conf_table_2000:ddd26ed5df3246d8bc842310fbb812be",
         ("width", 2.0), "free"),
     row("Locker_Blue_Triple", "Offices", "locker", "sf:locker_blue:41f55ae53fca41c3b861cebe5244b5dd", ("height", 1.8),
-        "back", "large", crop=dict(low=[0, 0, 0], high=[0.62, 1, 1])),
+        "back", "large", crop=dict(low=[0.38, 0, 0], high=[1, 1, 1])),
     row("Locker_Numbered", "Offices", "locker", "sf:locker_10:6ab96c76558f43a3b0e1442bc0065f68", ("height", 1.8),
         "back"),
     row("Locker_Orange", "Offices", "locker", "sf:locker_steel:7a3386def79e4c728f077907a9a27a71", ("height", 1.8),
         "back"),
-    row("Bench_Slat", "Offices", "bench", "sf:bench_locker:14a60c19ae654f7aaf75902fb6363029", ("width", 1.5), "back",
-        "small"),
+    row("Bench_Slat", "Offices", "bench", "sf:bench_locker:14a60c19ae654f7aaf75902fb6363029", ("height", 0.45),
+        "back", "small"),
     row("Plant_Tall_White", "Offices", "plant", "sf:plant_tall:9d67ee5efd7e414ebf81a3dcc6bf7ada", ("height", 1.2),
         "free", "chair", cutout=True),
     row("Plant_Red_Pot", "Offices", "plant", "sf:plant_13:1a68fc8877b847c6834ea29a7e65de7a", ("height", 1.0), "free",
@@ -362,11 +361,11 @@ ASSETS = [
     row("Freezer_Island_Worn", "Grocery", "freezer_chest", "sf:freezer_retro:02db5309fbb24c3888841b483c85f485",
         ("height", 0.85), "free"),
     row("Freezer_Chest", "Grocery", "freezer_chest", "sf:freezer_market:93231b2844174815b02705cde27f2abf",
-        ("height", 0.88), "free"),
+        ("height", 0.88), "free", "large", yaw=90),
     row("Freezer_Ice", "Grocery", "freezer_chest", "sf:freezer_ice:ef3e64b3f227470495fc836f1ff451e8", ("height", 1.6),
         "back"),
     row("Checkout_Double", "Grocery", "checkout", "sf:checkout_supermarket:e750d80c13be46dca46d1eb8412770b3",
-        ("width", 5.4), "free", "fixture", levels=(7000, 2500, 600)),
+        ("height", 1.6), "free", "fixture", levels=(16000, 4000, 900), cluster=True),
     row("Cart_Shopping", "Grocery", "shopping_cart", "sf:cart_shopping:b96f896453b240ae804d0399f1faf027",
         ("height", 1.0), "free", "fixture", levels=(2400, 1500, 700)),
     row("Basket_Rolling", "Grocery", "hand_basket", "sf:basket_rolling:760c06d6a8224eed895d55dfefed8f05", None,
@@ -374,7 +373,7 @@ ASSETS = [
     row("Pallet_Boxes", "Grocery", "pallet", "sf:pallet_boxes:8e6f2678753c4f4c9b20f273ce2872ba", ("width", 1.2),
         "free", "small", texture=1024),
     row("Pallet_Box_Single", "Grocery", "pallet", "sf:pallet_box:8d371a0afc9e40bf9f71f3b506c4d7f4", ("width", 1.2),
-        "free", "small", texture=1024),
+        "free", "small", texture=1024, yaw=90),
     row("Crate_Pears", "Grocery", "produce_crate", "sf:crate_pears:f4c3ab39ce8b429082a6f0f598e6b2cf", ("width", 0.5),
         "free", "small"),
     row("Crate_Peppers", "Grocery", "produce_crate", "sf:crate_pepper:690b5725419e4b05938f9a00ce818e78",
@@ -391,13 +390,13 @@ ASSETS = [
         "free", "small"),
     # Business: Sketchfab
     row("Diner_Booth_Red", "Business", "diner_booth", "sf:diner_booth_table:2f1e2720bfc3478a9378012d6f882197",
-        ("depth", 1.15), "back"),
+        ("depth", 1.1), "back"),
     row("Diner_Booth_Striped", "Business", "diner_booth", "sf:diner_booth:00110b996d944a658db8f24c6ccf36ec",
-        ("depth", 1.15), "back"),
+        ("depth", 1.1), "back"),
     row("Diner_Booth_Worn", "Business", "diner_booth", "sf:diner_booth4:c976b6f9406d4fc0af94a4fb60270ed6",
-        ("depth", 1.15), "back"),
+        ("height", 1.05), "back"),
     row("Diner_Seat", "Business", "diner_seat", "sf:diner_seat:5c66f61e9e5d45f6b0fc2a71b5c9dbcf", ("height", 1.05),
-        "back"),
+        "back", "large", yaw=-90),
     row("Table_Pedestal", "Business", "restaurant_table", "sf:table_pedestal:ebe332e891cc485eb79f15c6f49ab261",
         ("height", 0.75), "free", "small"),
     row("Table_HighTop", "Business", "restaurant_table", "sf:table_hightop:e49e5780b5724c4d9dc747b6f0b0ad0e",
@@ -431,17 +430,17 @@ ASSETS = [
     row("ATM_Grey", "Business", "atm", "sf:atm_1:22ca75eb5e0d4ee0a02c5b5100a55006", ("height", 1.6), "back"),
     row("ATM_Black", "Business", "atm", "sf:atm_6:b90a744d75e54dc194c592200a8d56f6", ("height", 1.6), "back"),
     row("Vending_Snack", "Business", "vending_machine", "sf:vending_90s:94c002a46f7f4ac498b294e69e4e62cf",
-        ("height", 1.83), "back"),
+        ("height", 1.83), "back", "large", cutout=True),
     row("Vending_Coffee", "Business", "vending_machine", "sf:vending_coffee:eb605bea59574e43a6abc4109798d36d",
         ("height", 1.75), "back"),
     row("Vending_Dark", "Business", "vending_machine", "sf:vending_dark:fb0516c9c6954e5dbeb420aaa48059c0",
         ("height", 1.83), "back", "large", yaw=0),
     row("Vending_ColdDrinks", "Business", "vending_machine", "sf:vending_cold:c217b91b31874729af7bbac5524c4b64",
-        ("height", 1.83), "back", "large", yaw=90),
+        ("height", 1.83), "back", "large", yaw=-90),
     row("Washer_TopLoad_80s", "Business", "laundry_washer", "sf:washer_top80:0c08beede3244763a0553ce50ecbc128",
         ("height", 1.08), "back", "large", yaw=90),
     row("Washer_TopLoad", "Business", "laundry_washer", "sf:washer_top:75879a749a554ec4803082bdcc1af670",
-        ("height", 1.08), "back", "large", yaw=90),
+        ("height", 1.08), "back"),
     row("Dryer_Front", "Business", "laundry_dryer", "sf:washer_dryer:8358b47f171d43e98f473083ce55b36e",
         ("height", 0.85), "back", "large", yaw=90),
     row("ClothesRack", "Business", "clothes_rack", "sf:clothes_rack:f797e187b19c45e89c87ce8826421f90",
@@ -453,9 +452,9 @@ ASSETS = [
     row("Workbench_Pegboard", "Business", "workbench", "sf:workbench_pegboard:9634d6a81a494925a909512c8048f446",
         ("height", 1.75), "back", "fixture"),
     row("Workbench_Old", "Business", "workbench", "sf:workbench_old:9fbc30ba31a546fe9370e6de2dcc0707",
-        ("height", 1.9), "back", "fixture"),
+        ("height", 1.9), "back", "fixture", yaw=90),
     row("Workbench_Wood", "Business", "folding_table", "sf:workbench_570:b43527005e6b4ae1b3e83663688a7531",
-        ("height", 0.85), "free", "small", texture=1024),
+        ("height", 0.85), "free", "small", texture=1024, yaw=90),
     row("Shelving_Metal_Empty", "Business", "shelf_store", "sf:shelf_empty_metal:e0298fb40d2947999f7341083ec2f06e",
         ("height", 1.8), "back"),
     row("Shelf_Factory", "Business", "shelf_store", "sf:shelf_factory:0d486c9016424c6e8688777a013e8205",
@@ -467,11 +466,11 @@ ASSETS = [
     row("HospitalBed", "Business", "exam_bed", "sf:hospital_bed25:96533ccd19084992959df08ec06424aa", ("width", 0.95),
         "back", "large", yaw=90),
     row("HospitalBed_Iron", "Business", "exam_bed", "sf:hospital_bed2:f2b3a71f48d040069fb144f76a1180d9",
-        ("width", 0.9), "back", "large", yaw=90),
+        ("depth", 1.95), "back", "large", yaw=90),
     row("Stretcher", "Business", "exam_bed", "sf:stretcher:a74239ec0dfe454a906c339071855d87", ("width", 1.9), "back",
         "large", yaw=0),
     row("ExamTable", "Business", "exam_bed", "sf:exam_table:e3544806eddf4c83867d0a32fd7090e3", ("width", 1.9), "back",
-        "small", yaw=0),
+        "small", yaw=90),
     row("Medicines", "Business", "clutter", "sf:pharmacy_medicines:1c9c9d66258a4ee9a0ec0cb2f4a164fa", ("width", 0.4),
         "counter", "small"),
 ]
@@ -489,7 +488,8 @@ FLOOR_KITS = {
         "rooms": [
             {"name": "Bedroom", "weight": 3, "minWidth": 2.9, "minDepth": 3.0,
              "props": [("Bed_Double_Wood", "back", 0.5), ("Nightstand_Classic", "back", 0.04),
-                       ("Wardrobe_Wood", "left", 0.35), ("Dresser_Oak", "front", 0.8), ("FloorLamp_Pleated", "back", 0.98)]},
+                       ("Wardrobe_Wood", "left", 0.35), ("Dresser_Oak", "front", 0.8),
+                       ("FloorLamp_Pleated", "back", 0.98)]},
             {"name": "Small bedroom", "weight": 2, "minWidth": 2.2, "minDepth": 2.8,
              "props": [("Bed_Single_Pine", "back", 0.15), ("Nightstand_Painted", "back", 0.75),
                        ("Wardrobe_White", "left", 0.2), ("Chest_Drawers_Vintage", "right", 0.3)]},
@@ -505,8 +505,9 @@ FLOOR_KITS = {
                        ("Console_Classic", "front", 0.7), ("Armchair_Leather", "left", 0.5),
                        ("Bookshelf_Worn", "right", 0.6)]},
             {"name": "Kitchen", "weight": 2, "minWidth": 2.6, "minDepth": 3.0,
-             "props": [("Kitchen_Wall_Sink", "back", 0.0), ("Fridge_Grey", "back", 1.0), ("Stove_Gas_Rusty", "left", 0.7),
-                       ("DiningSet_Checkered", "centre", 0.5)]},
+             "props": [("Kitchen_Wall_Sink", "back", 0.0), ("Fridge_Grey", "back", 1.0),
+                       ("Stove_Gas_Rusty", "left", 0.7),
+                       ("DiningSet_Cloth", "centre", 0.5)]},
             {"name": "Kitchenette", "weight": 2, "minWidth": 2.2, "minDepth": 2.4,
              "props": [("Kitchen_Unit_Oven", "back", 0.0), ("Fridge_Old_White", "back", 1.0),
                        ("DiningSet_Small", "centre", 0.5), ("Bin_Pedal", "left", 0.9)]},
@@ -514,7 +515,8 @@ FLOOR_KITS = {
              "props": [("Bathtub_Builtin", "back", 0.5), ("Toilet_Clean", "left", 0.35),
                        ("Sink_Vanity_White", "right", 0.35), ("Washer_Front", "front", 0.9)]},
             {"name": "Bathroom, worn", "weight": 1, "minWidth": 1.6, "minDepth": 2.0,
-             "props": [("ShowerCabin", "back", 0.0), ("Toilet_Dirty", "left", 0.3), ("Sink_Vanity_Wood", "right", 0.3)]},
+             "props": [("ShowerCabin", "back", 0.0), ("Toilet_Dirty", "left", 0.3),
+                       ("Sink_Vanity_Wood", "right", 0.3)]},
         ],
     },
     "Offices": {
@@ -596,13 +598,15 @@ FLOOR_KITS = {
              "props": [("Stretcher", "back", 0.5), ("Cabinet_Medical", "left", 0.3), ("DeskSet_Steel", "right", 0.6),
                        ("Stool_Metal", "centre", 0.3)]},
             {"name": "Ward", "weight": 2, "minWidth": 3.2, "minDepth": 3.0,
-             "props": [("HospitalBed", "back", 0.15), ("HospitalBed_Iron", "back", 0.85), ("Cabinet_Glass_Lab", "left", 0.8),
+             "props": [("HospitalBed", "back", 0.15), ("HospitalBed_Iron", "back", 0.85),
+                       ("Cabinet_Glass_Lab", "left", 0.8),
                        ("Chair_Visitor_Blue", "right", 0.8)]},
             {"name": "Waiting room", "weight": 2, "minWidth": 2.4, "minDepth": 2.6,
              "props": [("Bench_Slat", "back", 0.5), ("Bench_Wood", "left", 0.5), ("WaterCooler", "right", 0.2),
                        ("Plant_Clay_Pot", "front", 0.95)]},
             {"name": "Dispensary", "weight": 1, "minWidth": 2.0, "minDepth": 2.4,
-             "props": [("Cabinet_Medical", "back", 0.3), ("Cabinet_Glass_Lab", "back", 0.9), ("Filing_Grey", "left", 0.5),
+             "props": [("Cabinet_Medical", "back", 0.3), ("Cabinet_Glass_Lab", "back", 0.9),
+                       ("Filing_Grey", "left", 0.5),
                        ("Fridge_White", "right", 0.5)]},
         ],
     },
@@ -627,20 +631,22 @@ FLOOR_KITS = {
 # x and z are the piece's back's middle in the group's frame, yaw turns it (0: faces +z),
 # `on` stands it on that piece's top). A desk's sitter is on its +z side.
 GROUPS = {
-    "DeskSet_Steel": [("Desk_Steel_Blue", 0.0, 0.0, 0), ("Chair_Office_Grey", 0.0, 1.5, 180),
-                      ("Computer_Flat", 0.2, 0.1, 0, "Desk_Steel_Blue")],
+    "DeskSet_Steel": [("Desk_Steel_Blue", 0.0, 0.0, 0), ("Chair_Office_Grey", 0.0, 1.7, 180),
+                      ("Computer_Flat", 0.25, 0.12, 0, "Desk_Steel_Blue")],
     "DeskSet_Metal": [("Desk_Metal_Old", 0.0, 0.0, 0), ("Chair_Office_Worn", 0.1, 1.5, 180),
-                      ("Computer_CRT", -0.25, 0.08, 0, "Desk_Metal_Old")],
+                      ("Computer_CRT", -0.3, 0.08, 0, "Desk_Metal_Old")],
     "DeskSet_Wood": [("Desk_Wood_Drawers", 0.0, 0.0, 0), ("Chair_Office_Leather", 0.0, 1.5, 180),
-                     ("Computer_Tower_Set", 0.0, 0.08, 0, "Desk_Wood_Drawers")],
-    "MeetingSet": [("MeetingTable_Long", 0.0, 0.75, 0),
-                   ("Chair_Visitor_Blue", -0.9, 0.0, 0), ("Chair_Visitor_Blue", 0.0, 0.0, 0),
-                   ("Chair_Visitor_Blue", 0.9, 0.0, 0), ("Chair_Visitor_Blue", -0.9, 2.6, 180),
-                   ("Chair_Visitor_Blue", 0.0, 2.6, 180), ("Chair_Visitor_Blue", 0.9, 2.6, 180)],
-    "DiningSet_Small": [("DiningTable_Painted", 0.0, 0.5, 0), ("DiningChair_Painted", 0.0, 0.0, 0),
-                        ("DiningChair_Wood", 0.0, 1.9, 180)],
-    "TVSet_Retro": [("TVStand_Retro", 0.0, 0.0, 0), ("Television_Wood", 0.0, 0.04, 0, "TVStand_Retro")],
-    "CounterSet_Register": [("Counter_Rustic", 0.0, 0.0, 0), ("CashRegister", 0.35, 0.02, 180, "Counter_Rustic")],
+                     ("Computer_Tower_Set", 0.0, 0.0, 0, "Desk_Wood_Drawers")],
+    "MeetingSet": [("MeetingTable_Oval", 0.0, 0.7, 0),
+                   ("Chair_Visitor_Blue", -0.5, 0.0, 0), ("Chair_Visitor_Blue", 0.5, 0.0, 0),
+                   ("Chair_Visitor_Blue", -0.5, 2.35, 180), ("Chair_Visitor_Blue", 0.5, 2.35, 180)],
+    "DiningSet_Small": [("Table_Trestle_White", 0.0, 0.42, 0), ("DiningChair_Painted", -0.3, 0.0, 0),
+                        ("DiningChair_Wood", 0.3, 1.85, 180)],
+    "DiningSet_Cloth": [("DiningTable_Plain", 0.0, 0.4, 0),
+                        ("DiningChair_Painted", -0.5, 0.0, 0), ("DiningChair_Wood", 0.5, 0.0, 0),
+                        ("DiningChair_Wood", -0.5, 2.2, 180), ("DiningChair_Painted", 0.5, 2.2, 180)],
+    "TVSet_Retro": [("TVStand_Retro", 0.0, 0.0, 0), ("Television_Wood", 0.0, 0.0, 0, "TVStand_Retro")],
+    "CounterSet_Register": [("Counter_Rustic", 0.0, 0.0, 0), ("CashRegister", 0.4, 0.66, 180, "Counter_Rustic")],
 }
 
 
@@ -786,14 +792,16 @@ def cluster_level(source, target_path, target):
         _, group = np.unique(keys, axis=0, return_inverse=True)
         group = group.reshape(-1)
         groups = group.max() + 1
-        mean = np.stack([np.bincount(group, positions[:, k], groups) for k in range(3)], axis=1) /             np.bincount(group, minlength=groups)[:, None]
+        mean = np.stack([np.bincount(group, positions[:, k], groups) for k in range(3)], axis=1)
+        mean /= np.bincount(group, minlength=groups)[:, None]
         distance = np.linalg.norm(positions - mean[group], axis=1)
         order = np.lexsort((distance, group))            # per group, the nearest first
         first = np.ones(len(order), bool)
         first[1:] = group[order][1:] != group[order][:-1]
         representative = order[first]                    # one vertex per group, in group order
         triangles = group[indices]
-        keep = (triangles[:, 0] != triangles[:, 1]) & (triangles[:, 1] != triangles[:, 2]) &             (triangles[:, 0] != triangles[:, 2])
+        keep = (triangles[:, 0] != triangles[:, 1]) & (triangles[:, 1] != triangles[:, 2])
+        keep &= triangles[:, 0] != triangles[:, 2]
         triangles = triangles[keep]
         _, unique = np.unique(np.sort(triangles, axis=1), axis=0, return_index=True)
         return representative, triangles[np.sort(unique)]
@@ -858,9 +866,10 @@ def build(asset, force, glass_material):
             mesh = meshes / f"{name}_{part}_LOD{level}.mesh"
             shutil.copyfile(WORK / "meshes" / mesh.name, mesh)
             # A level the decimation left well above its target (a model of many separate
-            # pieces): vertex-clustered from the level before.
+            # pieces), and every further level of a `cluster` row (boxy models that edge
+            # collapse tears into shards): vertex-clustered from the level before.
             target = asset.get("levels", CLASSES[asset["cls"]][0])[level]
-            if part == "Body" and level and counts[level] > 1.6 * target:
+            if part == "Body" and level and (counts[level] > 1.6 * target or asset.get("cluster")):
                 counts[level] = cluster_level(meshes / f"{name}_{part}_LOD{level - 1}.mesh", mesh, target)
             levels.append(wa.asset_path(mesh))
         level_paths[part] = levels
@@ -1105,15 +1114,18 @@ def lineups(done):
 # on x = 0; yaw 0 faces +z (out of the back wall), 90 faces +x, -90 faces -x.
 ROOMS = {
     "studio": {
-        "room": [0.0, 0.0, 6.0, 5.0], "walls": "back,left,right", "figure": [3.2, 3.2],
+        "room": [0.0, 0.0, 6.0, 5.0], "walls": "back,left,right", "figure": [3.3, 3.9],
         "floor": (0.36, 0.27, 0.19),
         "props": [
-            ("Bed_Double_Wood", 1.1, 0.0, 0), ("Nightstand_Classic", 2.3, 0.0, 0), ("FloorLamp_Pleated", 2.95, 0.05, 0),
+            ("Bed_Double_Wood", 1.1, 0.0, 0), ("Nightstand_Classic", 2.3, 0.0, 0),
+            ("FloorLamp_Pleated", 2.95, 0.05, 0),
             ("Wardrobe_Wood", 0.0, 3.2, 90), ("Dresser_Oak", 0.0, 4.6, 90),
             ("Sofa_Grey", 4.6, 0.0, 0), ("Rug_Qashqai", 4.6, 0.75, 0), ("CoffeeTable_Round", 4.6, 1.05, 0),
             ("Armchair_Classic", 3.1, 1.6, 55),
-            ("Kitchen_Unit_Oven", 6.0, 3.3, -90), ("Fridge_Grey", 6.0, 4.6, -90), ("Microwave_Vintage", 5.95, 3.7, -90, 0.92),
-            ("DiningSet_Small", 2.6, 3.0, 90), ("CardboardBox_Open", 1.0, 4.4, 20), ("Suitcase_Vintage", 1.6, 2.2, 160),
+            ("Kitchen_Unit_Oven", 6.0, 3.3, -90), ("Fridge_Grey", 6.0, 4.6, -90),
+            ("Microwave_Vintage", 5.95, 3.7, -90, 0.92),
+            ("DiningSet_Small", 2.6, 3.0, 90), ("CardboardBox_Open", 1.0, 4.4, 20),
+            ("Suitcase_Vintage", 1.6, 2.2, 160),
             ("Bookcase_Books", 6.0, 1.3, -90),
         ],
         "views": [((3.2, 2.5, 9.6), (3.0, 0.9, 1.6)), ((0.5, 1.7, 4.8), (4.6, 0.8, 0.9))],
@@ -1127,7 +1139,7 @@ ROOMS = {
             ("Cabinet_Steel", 0.0, 2.6, 90), ("Copier", 0.0, 3.9, 90), ("WaterCooler", 7.0, 1.6, -90),
             ("Whiteboard_Wall", 7.0, 3.3, -90, 0.9), ("Plant_Tall_White", 6.5, 4.5, 0),
             ("Cubicle_L", 2.4, 4.9, 180), ("Chair_Visitor_Blue", 5.6, 2.2, -120), ("Bin_Pedal", 4.1, 0.3, 0),
-            ("PaperCardboard_Pile", 5.0, 3.3, 30),
+            ("PaperCardboard_Pile", 5.0, 3.0, 30),
         ],
         "views": [((3.6, 2.6, 9.8), (3.4, 0.9, 1.5)), ((6.4, 1.7, 4.6), (1.6, 0.8, 0.8))],
     },
@@ -1135,7 +1147,8 @@ ROOMS = {
         "room": [0.0, 0.0, 10.0, 8.0], "walls": "back,left", "figure": [5.6, 5.4],
         "floor": (0.5, 0.5, 0.47),
         "props": [
-            ("Fridge_Showcase", 1.6, 0.0, 0), ("Fridge_GlassDoor_Double", 4.0, 0.0, 0), ("Fridge_OpenChiller", 5.6, 0.0, 0),
+            ("Fridge_Showcase", 1.6, 0.0, 0), ("Fridge_GlassDoor_Double", 4.0, 0.0, 0),
+            ("Fridge_OpenChiller", 5.6, 0.0, 0),
             ("Shelving_Stocked", 7.4, 0.0, 0), ("Freezer_Chest", 9.0, 0.0, 0),
             ("Gondola_Green", 1.6, 2.2, 0), ("Gondola_Green", 2.6, 2.2, 0), ("Gondola_Green", 3.6, 2.2, 0),
             ("Gondola_Green", 4.6, 2.2, 0), ("Gondola_Dirty", 7.6, 2.2, 0),
@@ -1159,7 +1172,8 @@ def rooms(done):
             print(f"  room {name}: not built: {', '.join(sorted(set(missing)))}")
         for index, (eye, target) in enumerate(room["views"]):
             scenes.append({"out": str(RENDERS / f"room_{name}_{index + 1}.png"), "props": props,
-                           "figure": room.get("figure"), "room": room["room"], "walls": room.get("walls", "back,left"),
+                           "figure": room.get("figure"), "room": room["room"],
+                           "walls": room.get("walls", "back,left"),
                            "eye": eye, "target": target, "size": [1600, 900], "lens": room.get("lens", 24.0),
                            "floor": room.get("floor", (0.42, 0.4, 0.37))})
     return scenes
@@ -1167,7 +1181,8 @@ def rooms(done):
 
 def render(which, done):
     RENDERS.mkdir(parents=True, exist_ok=True)
-    scenes = (lineups(done) if which in ("all", "lineups") else []) + (rooms(done) if which in ("all", "rooms") else [])
+    scenes = lineups(done) if which in ("all", "lineups") else []
+    scenes += rooms(done) if which in ("all", "rooms") else []
     job_path = WORK / "job_render.json"
     job_path.write_text(json.dumps({"mode": "render", "scenes": scenes}, indent=1), encoding="utf-8")
     result = subprocess.run([str(blender()), "--background", "--python", str(SCRIPT), "--", str(job_path)],
@@ -1204,7 +1219,8 @@ def main():
     if not args.kits:
         wanted = set(args.only.split(",")) if args.only else None
         sets = set(args.sets.split(",")) if args.sets else None
-        todo = [asset for asset in ASSETS if (not wanted or asset["name"] in wanted) and (not sets or asset["set"] in sets)]
+        todo = [asset for asset in ASSETS
+                if (not wanted or asset["name"] in wanted) and (not sets or asset["set"] in sets)]
         glass = wa.write_material(INTERIORS / "Materials" / "interior_glass_dusty.material",
                                   baseColor=[0.2, 0.22, 0.2], metallic=0.0, roughness=0.2, baseColorAlpha=0.35,
                                   alphaMode="Blend", doubleSided=True, useVertexColors=False, castsShadows=False,

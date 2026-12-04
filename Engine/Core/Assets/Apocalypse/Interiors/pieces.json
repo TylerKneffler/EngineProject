@@ -364,7 +364,7 @@
    "triangles": [
     1200,
     400,
-    206
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/DiningChair_Wood.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/DiningChair_Wood_Body_LOD0.mesh",
@@ -607,7 +607,7 @@
    "triangles": [
     2499,
     800,
-    788
+    199
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Dresser_Drawers.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Drawers_Body_LOD0.mesh",
@@ -634,7 +634,7 @@
    "triangles": [
     2499,
     800,
-    468
+    199
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Cabinet_Vintage.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Cabinet_Vintage_Body_LOD0.mesh",
@@ -661,7 +661,7 @@
    "triangles": [
     2500,
     964,
-    964
+    200
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sideboard_Modern.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sideboard_Modern_Body_LOD0.mesh",
@@ -850,7 +850,7 @@
    "triangles": [
     1199,
     400,
-    333
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Microwave_Vintage.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Microwave_Vintage_Body_LOD0.mesh",
@@ -877,7 +877,7 @@
    "triangles": [
     2500,
     799,
-    714
+    193
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Stove_Electric.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Stove_Electric_Body_LOD0.mesh",
@@ -958,7 +958,7 @@
    "triangles": [
     1200,
     400,
-    382
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Suitcase_Vintage.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD0.mesh",
@@ -984,8 +984,8 @@
    ],
    "triangles": [
     1199,
-    1107,
-    1107
+    399,
+    98
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Books_Encyclopedia.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD0.mesh",
@@ -1174,7 +1174,7 @@
    "triangles": [
     2500,
     800,
-    600
+    181
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Rack_Metal_Worn.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Rack_Metal_Worn_Body_LOD0.mesh",
@@ -1201,7 +1201,7 @@
    "triangles": [
     1200,
     414,
-    414
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/WallClock.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/WallClock_Body_LOD0.mesh",
@@ -1228,7 +1228,7 @@
    "triangles": [
     1200,
     400,
-    392
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/DeskLamp_Arm.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/DeskLamp_Arm_Body_LOD0.mesh",
@@ -1255,7 +1255,7 @@
    "triangles": [
     1200,
     400,
-    222
+    95
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Laptop_Classic.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Laptop_Classic_Body_LOD0.mesh",
@@ -1363,7 +1363,7 @@
    "triangles": [
     1199,
     399,
-    187
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/CashRegister.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD0.mesh",
@@ -1389,8 +1389,8 @@
    ],
    "triangles": [
     2904,
-    2858,
-    2858
+    394,
+    99
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Crate_Plastic_A.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Crate_Plastic_A_Body_LOD0.mesh",
@@ -1579,7 +1579,7 @@
    "triangles": [
     1200,
     400,
-    236
+    96
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/BarStool_Round.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/BarStool_Round_Body_LOD0.mesh",
@@ -1606,7 +1606,7 @@
    "triangles": [
     1199,
     400,
-    211
+    96
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Stool_Metal.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Stool_Metal_Body_LOD0.mesh",
@@ -1633,7 +1633,7 @@
    "triangles": [
     2500,
     799,
-    668
+    196
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/ToolChest_Metal.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ToolChest_Metal_Body_LOD0.mesh",
@@ -1660,7 +1660,7 @@
    "triangles": [
     2500,
     817,
-    817
+    198
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/ToolCart.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ToolCart_Body_LOD0.mesh",
@@ -1714,7 +1714,7 @@
    "triangles": [
     1199,
     400,
-    200
+    99
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/MedicalBox.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/MedicalBox_Body_LOD0.mesh",
@@ -1897,13 +1897,13 @@
    "anchor": "back",
    "size": [
     1.0,
-    0.404,
-    0.504
+    0.803,
+    1.986
    ],
    "triangles": [
     2500,
     799,
-    220
+    221
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bed_Single_Plaid.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Plaid_Body_LOD0.mesh",
@@ -1913,37 +1913,10 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bed_Single_Plaid.material",
    "lodDistances": [
-    6,
-    16
+    10,
+    28
    ],
    "source": "sf:bed_single_plaid:81ada0e24e1647d8a0d6d0708a696f84"
-  },
-  "Bed_Single_Low": {
-   "set": "Housing",
-   "category": "bed_single",
-   "anchor": "back",
-   "size": [
-    1.0,
-    0.456,
-    1.577
-   ],
-   "triangles": [
-    2500,
-    800,
-    200
-   ],
-   "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bed_Single_Low.prefab",
-   "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Low_Body_LOD0.mesh",
-   "lods": [
-    "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Low_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Low_Body_LOD2.mesh"
-   ],
-   "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bed_Single_Low.material",
-   "lodDistances": [
-    8,
-    22
-   ],
-   "source": "sf:bed_single_wood:c7bea79b8c7a4b7c9ec5eadfa2529b9a"
   },
   "Bed_Twin_Mattress": {
    "set": "Housing",
@@ -2004,9 +1977,9 @@
    "category": "bed_single",
    "anchor": "back",
    "size": [
-    0.95,
-    1.076,
-    1.444
+    1.249,
+    1.414,
+    1.899
    ],
    "triangles": [
     2499,
@@ -2021,8 +1994,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bed_Iron_Old.material",
    "lodDistances": [
-    7,
-    20
+    9,
+    27
    ],
    "source": "sf:hospital_bed0:f8c13a19e84343e7b644c19f7b9488d3"
   },
@@ -2059,8 +2032,8 @@
    "anchor": "floor",
    "size": [
     0.95,
-    0.094,
-    0.487
+    0.184,
+    1.851
    ],
    "triangles": [
     2500,
@@ -2075,8 +2048,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Mattress_Bare.material",
    "lodDistances": [
-    6,
-    16
+    9,
+    26
    ],
    "source": "sf:mattress:c7e0c3672f314e29ae55f457e300d7cc"
   },
@@ -2139,8 +2112,8 @@
    "category": "toilet",
    "anchor": "back",
    "size": [
-    0.438,
-    0.724,
+    1.185,
+    1.191,
     0.72
    ],
    "triangles": [
@@ -2157,7 +2130,7 @@
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Toilet_Old.material",
    "lodDistances": [
     6,
-    16
+    17
    ],
    "source": "sf:toilet_old:868beb5a0e6840d7a1d647a42a5e5a8c"
   },
@@ -2167,8 +2140,8 @@
    "anchor": "back",
    "size": [
     1.6,
-    1.192,
-    3.386
+    0.563,
+    0.756
    ],
    "triangles": [
     2500,
@@ -2183,8 +2156,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Bathtub_Old.material",
    "lodDistances": [
-    14,
-    40
+    8,
+    22
    ],
    "source": "sf:bathtub_old:2f1706233a3248cf9a74586fc2e7120c"
   },
@@ -2220,14 +2193,14 @@
    "category": "bathtub",
    "anchor": "back",
    "size": [
-    0.924,
+    1.483,
     2.1,
-    1.483
+    0.924
    ],
    "triangles": [
     2500,
-    799,
-    332
+    800,
+    41
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Bathtub_Shower.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bathtub_Shower_Body_LOD0.mesh",
@@ -2395,14 +2368,14 @@
    "category": "kitchen_counter",
    "anchor": "back",
    "size": [
-    2.0,
-    1.715,
-    0.651
+    2.449,
+    2.1,
+    0.797
    ],
    "triangles": [
-    4000,
-    1200,
-    300
+    3999,
+    1199,
+    299
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Kitchen_Wall_Sink.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Kitchen_Wall_Sink_Body_LOD0.mesh",
@@ -2412,8 +2385,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Kitchen_Wall_Sink.material",
    "lodDistances": [
-    10,
-    28
+    12,
+    34
    ],
    "source": "sf:kitchen_cabinet13:bc547563aace4159bb24a5ddb30823d9"
   },
@@ -2564,7 +2537,7 @@
    "triangles": [
     2499,
     800,
-    540
+    198
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Wardrobe_White.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Wardrobe_White_Body_LOD0.mesh",
@@ -2645,7 +2618,7 @@
    "triangles": [
     2499,
     800,
-    397
+    200
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Dresser_Worn.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_Worn_Body_LOD0.mesh",
@@ -2672,7 +2645,7 @@
    "triangles": [
     2500,
     978,
-    978
+    197
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Dresser_White.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Dresser_White_Body_LOD0.mesh",
@@ -2692,14 +2665,14 @@
    "category": "bathroom_sink",
    "anchor": "back",
    "size": [
-    0.9,
-    0.65,
-    0.445
+    1.218,
+    0.88,
+    0.602
    ],
    "triangles": [
-    2499,
-    1174,
-    1174
+    2500,
+    1164,
+    198
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sink_Vanity_Wood.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sink_Vanity_Wood_Body_LOD0.mesh",
@@ -2710,7 +2683,7 @@
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/Sink_Vanity_Wood.material",
    "lodDistances": [
     6,
-    16
+    17
    ],
    "source": "sf:sink_cabinet:e5cf10304ffb4c11bc7841b584ccd706"
   },
@@ -2848,33 +2821,6 @@
     25
    ],
    "source": "sf:sofa_old_leather:3fe7ed15c42e48b8820792e8cef64f93"
-  },
-  "Sofa_Charcoal": {
-   "set": "Housing",
-   "category": "sofa",
-   "anchor": "back",
-   "size": [
-    1.999,
-    1.947,
-    4.102
-   ],
-   "triangles": [
-    2500,
-    800,
-    200
-   ],
-   "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Sofa_Charcoal.prefab",
-   "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Charcoal_Body_LOD0.mesh",
-   "lods": [
-    "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Charcoal_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Housing/Meshes/Sofa_Charcoal_Body_LOD2.mesh"
-   ],
-   "material": "Assets/Apocalypse/Interiors/Housing/Materials/Sofa_Charcoal.material",
-   "lodDistances": [
-    14,
-    40
-   ],
-   "source": "sf:sofa_dark:03550a3529c24611a12aa158747374e0"
   },
   "Armchair_Leather": {
    "set": "Housing",
@@ -3151,9 +3097,9 @@
    "category": "dining_set",
    "anchor": "free",
    "size": [
-    2.2,
-    0.665,
-    1.354
+    3.308,
+    1.0,
+    2.035
    ],
    "triangles": [
     4000,
@@ -3168,8 +3114,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/DiningSet_Checkered.material",
    "lodDistances": [
-    11,
-    31
+    14,
+    40
    ],
    "source": "sf:dining_set:5847113c458f4a2483aedd663376c7de"
   },
@@ -3206,13 +3152,13 @@
    "anchor": "floor",
    "size": [
     1.6,
-    0.776,
-    1.835
+    0.915,
+    1.399
    ],
    "triangles": [
     2500,
-    800,
-    200
+    799,
+    199
    ],
    "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/PaperCardboard_Pile.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD0.mesh",
@@ -3222,8 +3168,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Housing/Materials/PaperCardboard_Pile.material",
    "lodDistances": [
-    9,
-    26
+    8,
+    22
    ],
    "source": "sf:paper_cardboard:72a4804f8a4d4de18e59abb60b81c54f"
   },
@@ -3448,14 +3394,14 @@
    "category": "cabinet",
    "anchor": "back",
    "size": [
-    1.712,
+    1.021,
     1.8,
-    1.8
+    0.519
    ],
    "triangles": [
-    80,
-    80,
-    80
+    2499,
+    800,
+    284
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Cabinet_Steel.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Cabinet_Steel_Body_LOD0.mesh",
@@ -3475,9 +3421,9 @@
    "category": "desk_drawers",
    "anchor": "free",
    "size": [
-    1.5,
-    0.675,
-    0.754
+    1.688,
+    0.76,
+    0.849
    ],
    "triangles": [
     876,
@@ -3493,7 +3439,7 @@
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Desk_Metal_Old.material",
    "lodDistances": [
     8,
-    21
+    24
    ],
    "source": "sf:desk_metal_old:92a14c8d231b4812bc7b97d03da6ddd9"
   },
@@ -3502,9 +3448,9 @@
    "category": "desk_drawers",
    "anchor": "free",
    "size": [
-    1.5,
-    0.674,
-    0.783
+    1.668,
+    0.75,
+    0.871
    ],
    "triangles": [
     1070,
@@ -3520,7 +3466,7 @@
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Desk_Steel_Blue.material",
    "lodDistances": [
     8,
-    21
+    23
    ],
    "source": "sf:desk_blue:6378e0c1ca9a4a4aa2ed638419eb6fde"
   },
@@ -3583,9 +3529,9 @@
    "category": "reception_desk",
    "anchor": "free",
    "size": [
-    2.6,
-    0.824,
-    2.627
+    3.315,
+    1.05,
+    3.349
    ],
    "triangles": [
     600,
@@ -3600,8 +3546,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Reception_Curved.material",
    "lodDistances": [
-    13,
-    37
+    14,
+    40
    ],
    "source": "sf:reception_curved:d23cfdf8128345d7b886ebb9affad2e8"
   },
@@ -3610,9 +3556,9 @@
    "category": "reception_desk",
    "anchor": "free",
    "size": [
-    1.8,
-    2.612,
-    4.796
+    2.0,
+    1.089,
+    0.751
    ],
    "triangles": [
     114,
@@ -3627,8 +3573,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Reception_White.material",
    "lodDistances": [
-    14,
-    40
+    10,
+    28
    ],
    "source": "sf:reception_logo:042944a01116450193ee3b037038f81f"
   },
@@ -3644,7 +3590,7 @@
    "triangles": [
     3999,
     1199,
-    606
+    300
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Cubicle_L.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Cubicle_L_Body_LOD0.mesh",
@@ -3697,8 +3643,8 @@
    ],
    "triangles": [
     1426,
-    1402,
-    1402
+    395,
+    100
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Partition_Screen.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Partition_Screen_Body_LOD0.mesh",
@@ -3745,9 +3691,9 @@
    "category": "computer",
    "anchor": "counter",
    "size": [
-    0.951,
-    0.654,
-    1.38
+    0.95,
+    0.451,
+    0.654
    ],
    "triangles": [
     2499,
@@ -3762,8 +3708,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Tower_Set.material",
    "lodDistances": [
-    7,
-    19
+    6,
+    16
    ],
    "source": "sf:computer_set25:072e7111ef104bc4a62bd66dc9edf42d"
   },
@@ -3806,7 +3752,7 @@
    "triangles": [
     1199,
     399,
-    185
+    99
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_Tower.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Body_LOD0.mesh",
@@ -3880,9 +3826,9 @@
    "category": "whiteboard",
    "anchor": "free",
    "size": [
-    0.586,
+    1.696,
     1.9,
-    1.696
+    0.586
    ],
    "triangles": [
     628,
@@ -3934,9 +3880,9 @@
    "category": "meeting_table",
    "anchor": "free",
    "size": [
-    3.0,
-    0.501,
-    1.0
+    4.428,
+    0.74,
+    1.476
    ],
    "triangles": [
     640,
@@ -3968,7 +3914,7 @@
    "triangles": [
     2499,
     808,
-    808
+    198
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/MeetingTable_Oval.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/MeetingTable_Oval_Body_LOD0.mesh",
@@ -3988,13 +3934,13 @@
    "category": "locker",
    "anchor": "back",
    "size": [
-    0.994,
+    1.063,
     1.8,
-    0.475
+    0.465
    ],
    "triangles": [
-    753,
-    753,
+    1211,
+    800,
     200
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Locker_Blue_Triple.prefab",
@@ -4049,7 +3995,7 @@
    "triangles": [
     2340,
     800,
-    412
+    188
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Locker_Orange.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Locker_Orange_Body_LOD0.mesh",
@@ -4069,9 +4015,9 @@
    "category": "bench",
    "anchor": "back",
    "size": [
-    1.5,
-    0.308,
-    0.457
+    2.195,
+    0.45,
+    0.669
    ],
    "triangles": [
     484,
@@ -4086,8 +4032,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Slat.material",
    "lodDistances": [
-    8,
-    21
+    11,
+    31
    ],
    "source": "sf:bench_locker:14a60c19ae654f7aaf75902fb6363029"
   },
@@ -4177,9 +4123,9 @@
    "category": "shelf_gondola",
    "anchor": "back",
    "size": [
-    1.993,
-    1.8,
-    0.498
+    2.103,
+    1.9,
+    0.526
    ],
    "triangles": [
     1840,
@@ -4194,8 +4140,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Gondola_Single.material",
    "lodDistances": [
-    10,
-    28
+    11,
+    29
    ],
    "source": "sf:gondola_etagere:ef66dd1df6884157ad19f58c73de389a"
   },
@@ -4238,7 +4184,7 @@
    "triangles": [
     3999,
     1199,
-    554
+    295
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Gondola_Green.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Green_Body_LOD0.mesh",
@@ -4291,8 +4237,8 @@
    ],
    "triangles": [
     4000,
-    3135,
-    3135
+    1148,
+    288
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Shelving_Stocked.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelving_Stocked_Body_LOD0.mesh",
@@ -4318,8 +4264,8 @@
    ],
    "triangles": [
     4000,
-    3138,
-    3138
+    1198,
+    295
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Shelf_Stocked_Jars.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelf_Stocked_Jars_Body_LOD0.mesh",
@@ -4412,8 +4358,8 @@
    ],
    "triangles": [
     3991,
-    2201,
-    2201
+    1184,
+    278
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Fridge_GlassDoor_Double.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Body_LOD0.mesh",
@@ -4480,7 +4426,7 @@
    "triangles": [
     4000,
     1199,
-    1010
+    299
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Deli_Display_Worn.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Deli_Display_Worn_Body_LOD0.mesh",
@@ -4527,9 +4473,9 @@
    "category": "freezer_chest",
    "anchor": "free",
    "size": [
-    0.688,
+    1.319,
     0.88,
-    1.319
+    0.688
    ],
    "triangles": [
     462,
@@ -4581,14 +4527,14 @@
    "category": "checkout",
    "anchor": "free",
    "size": [
-    5.272,
-    2.02,
-    6.609
+    3.768,
+    1.592,
+    4.685
    ],
    "triangles": [
-    15857,
-    15778,
-    15778
+    16000,
+    2382,
+    899
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Checkout_Double.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD0.mesh",
@@ -4630,6 +4576,33 @@
    ],
    "source": "sf:cart_shopping:b96f896453b240ae804d0399f1faf027"
   },
+  "Basket_Rolling": {
+   "set": "Grocery",
+   "category": "hand_basket",
+   "anchor": "free",
+   "size": [
+    0.533,
+    0.54,
+    0.404
+   ],
+   "triangles": [
+    4946,
+    1198,
+    292
+   ],
+   "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Basket_Rolling.prefab",
+   "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Basket_Rolling_Body_LOD0.mesh",
+   "lods": [
+    "Assets/Apocalypse/Interiors/Grocery/Meshes/Basket_Rolling_Body_LOD1.mesh",
+    "Assets/Apocalypse/Interiors/Grocery/Meshes/Basket_Rolling_Body_LOD2.mesh"
+   ],
+   "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Basket_Rolling.material",
+   "lodDistances": [
+    6,
+    16
+   ],
+   "source": "sf:basket_rolling:760c06d6a8224eed895d55dfefed8f05"
+  },
   "Pallet_Boxes": {
    "set": "Grocery",
    "category": "pallet",
@@ -4663,13 +4636,13 @@
    "anchor": "free",
    "size": [
     1.2,
-    0.617,
-    1.808
+    0.409,
+    0.797
    ],
    "triangles": [
     576,
     400,
-    218
+    99
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Pallet_Box_Single.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Pallet_Box_Single_Body_LOD0.mesh",
@@ -4679,8 +4652,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Pallet_Box_Single.material",
    "lodDistances": [
-    9,
-    25
+    6,
+    17
    ],
    "source": "sf:pallet_box:8d371a0afc9e40bf9f71f3b506c4d7f4"
   },
@@ -4696,7 +4669,7 @@
    "triangles": [
     1200,
     400,
-    168
+    99
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Crate_Pears.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Crate_Pears_Body_LOD0.mesh",
@@ -4804,7 +4777,7 @@
    "triangles": [
     2499,
     799,
-    514
+    199
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/ProduceCrates_Pile.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD0.mesh",
@@ -4878,9 +4851,9 @@
    "category": "diner_booth",
    "anchor": "back",
    "size": [
-    2.366,
-    1.22,
-    1.15
+    2.263,
+    1.167,
+    1.1
    ],
    "triangles": [
     2496,
@@ -4895,8 +4868,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/Diner_Booth_Red.material",
    "lodDistances": [
-    12,
-    33
+    11,
+    32
    ],
    "source": "sf:diner_booth_table:2f1e2720bfc3478a9378012d6f882197"
   },
@@ -4905,9 +4878,9 @@
    "category": "diner_booth",
    "anchor": "back",
    "size": [
-    2.365,
-    1.227,
-    1.15
+    2.262,
+    1.173,
+    1.1
    ],
    "triangles": [
     2500,
@@ -4922,8 +4895,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/Diner_Booth_Striped.material",
    "lodDistances": [
-    12,
-    33
+    11,
+    32
    ],
    "source": "sf:diner_booth:00110b996d944a658db8f24c6ccf36ec"
   },
@@ -4932,13 +4905,13 @@
    "category": "diner_booth",
    "anchor": "back",
    "size": [
-    1.722,
-    0.763,
-    1.15
+    2.37,
+    1.05,
+    1.583
    ],
    "triangles": [
-    2500,
-    800,
+    2499,
+    799,
     200
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Diner_Booth_Worn.prefab",
@@ -4949,8 +4922,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/Diner_Booth_Worn.material",
    "lodDistances": [
-    9,
-    24
+    12,
+    33
    ],
    "source": "sf:diner_booth4:c976b6f9406d4fc0af94a4fb60270ed6"
   },
@@ -4959,9 +4932,9 @@
    "category": "diner_seat",
    "anchor": "back",
    "size": [
-    0.712,
+    1.688,
     1.05,
-    1.688
+    0.712
    ],
    "triangles": [
     1680,
@@ -5154,8 +5127,8 @@
    ],
    "triangles": [
     4000,
-    2002,
-    2002
+    1198,
+    296
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Bar_Counter_Pub.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Pub_Body_LOD0.mesh",
@@ -5169,6 +5142,33 @@
     40
    ],
    "source": "sf:pub_counter:e3fe5390541649a0bb4dee299e3b07e7"
+  },
+  "Bar_Counter_Panel": {
+   "set": "Business",
+   "category": "bar_counter",
+   "anchor": "free",
+   "size": [
+    2.534,
+    1.1,
+    0.814
+   ],
+   "triangles": [
+    916,
+    799,
+    199
+   ],
+   "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Bar_Counter_Panel.prefab",
+   "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Panel_Body_LOD0.mesh",
+   "lods": [
+    "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Panel_Body_LOD1.mesh",
+    "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Panel_Body_LOD2.mesh"
+   ],
+   "material": "Assets/Apocalypse/Interiors/Business/Materials/Bar_Counter_Panel.material",
+   "lodDistances": [
+    13,
+    35
+   ],
+   "source": "sf:bar_counter:1bf163160fa34a2bac8c9c6218675478"
   },
   "Bar_BackShelf": {
    "set": "Business",
@@ -5399,6 +5399,33 @@
    ],
    "source": "sf:atm_1:22ca75eb5e0d4ee0a02c5b5100a55006"
   },
+  "ATM_Black": {
+   "set": "Business",
+   "category": "atm",
+   "anchor": "back",
+   "size": [
+    0.827,
+    1.6,
+    0.717
+   ],
+   "triangles": [
+    2499,
+    800,
+    200
+   ],
+   "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/ATM_Black.prefab",
+   "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD0.mesh",
+   "lods": [
+    "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD1.mesh",
+    "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD2.mesh"
+   ],
+   "material": "Assets/Apocalypse/Interiors/Business/Materials/ATM_Black.material",
+   "lodDistances": [
+    8,
+    22
+   ],
+   "source": "sf:atm_6:b90a744d75e54dc194c592200a8d56f6"
+  },
   "Vending_Snack": {
    "set": "Business",
    "category": "vending_machine",
@@ -5539,9 +5566,9 @@
    "category": "laundry_washer",
    "anchor": "back",
    "size": [
-    0.679,
+    0.638,
     1.08,
-    0.638
+    0.679
    ],
    "triangles": [
     1988,
@@ -5701,14 +5728,14 @@
    "category": "workbench",
    "anchor": "back",
    "size": [
-    0.62,
-    1.902,
-    2.215
+    2.215,
+    1.901,
+    0.62
    ],
    "triangles": [
     3999,
-    1316,
-    1316
+    1300,
+    300
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Workbench_Old.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Old_Body_LOD0.mesh",
@@ -5728,14 +5755,14 @@
    "category": "folding_table",
    "anchor": "free",
    "size": [
-    0.948,
+    1.856,
     0.85,
-    1.856
+    0.948
    ],
    "triangles": [
     564,
     400,
-    162
+    98
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Workbench_Wood.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Wood_Body_LOD0.mesh",
@@ -5789,7 +5816,7 @@
    "triangles": [
     1020,
     970,
-    970
+    189
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Shelf_Factory.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Shelf_Factory_Body_LOD0.mesh",
@@ -5856,7 +5883,7 @@
    "triangles": [
     2487,
     914,
-    914
+    200
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Cabinet_Medical.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD0.mesh",
@@ -5916,9 +5943,9 @@
    "category": "exam_bed",
    "anchor": "back",
    "size": [
-    0.9,
-    0.482,
-    1.487
+    1.18,
+    0.632,
+    1.95
    ],
    "triangles": [
     2648,
@@ -5933,8 +5960,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/HospitalBed_Iron.material",
    "lodDistances": [
-    7,
-    21
+    10,
+    27
    ],
    "source": "sf:hospital_bed2:f2b3a71f48d040069fb144f76a1180d9"
   },
@@ -5971,8 +5998,8 @@
    "anchor": "back",
    "size": [
     1.9,
-    2.226,
-    4.379
+    0.966,
+    0.824
    ],
    "triangles": [
     192,
@@ -5987,8 +6014,8 @@
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/ExamTable.material",
    "lodDistances": [
-    14,
-    40
+    9,
+    27
    ],
    "source": "sf:exam_table:e3544806eddf4c83867d0a32fd7090e3"
   },

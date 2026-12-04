@@ -1,0 +1,176 @@
+{
+  "name": "Bank",
+  "use": "service",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Bank_Counter",
+      "at": "core",
+      "offset": [
+        -3.5,
+        2.0
+      ]
+    },
+    {
+      "prop": "ATM_Grey",
+      "at": "front",
+      "spacing": [
+        3.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "DeskSet_Wood",
+      "at": "rows",
+      "spacing": [
+        5.0,
+        5.0
+      ]
+    },
+    {
+      "prop": "Bench_Slat",
+      "at": "rows",
+      "spacing": [
+        7.0,
+        7.0
+      ]
+    }
+  ],
+  "props": {
+    "ATM_Grey": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD0.mesh",
+      "size": [
+        0.58,
+        0.61
+      ],
+      "height": 1.6,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/ATM_Grey.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/ATM_Grey.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "Bank_Counter": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Bank_Counter_Body_LOD0.mesh",
+      "size": [
+        2.34,
+        1.19
+      ],
+      "height": 1.0,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Bank_Counter.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Bank_Counter.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Bank_Counter_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Bank_Counter_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        12,
+        32
+      ]
+    },
+    "Bench_Slat": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD0.mesh",
+      "size": [
+        2.23,
+        0.69
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Bench_Slat.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Slat.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        11,
+        31
+      ]
+    },
+    "DeskSet_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Wood_Drawers_Body_LOD0.mesh",
+      "size": [
+        1.44,
+        1.52
+      ],
+      "parts": [
+        {
+          "prop": "Desk_Wood_Drawers",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Wood_Drawers_Body_LOD0.mesh",
+          "height": 0.8,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Desk_Wood_Drawers.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Desk_Wood_Drawers.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Wood_Drawers_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Wood_Drawers_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            7,
+            20
+          ]
+        },
+        {
+          "prop": "Chair_Office_Leather",
+          "offset": [
+            0.0,
+            0.0,
+            1.5
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Leather_Body_LOD0.mesh",
+          "height": 1.0,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Office_Leather.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Office_Leather.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Leather_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Leather_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        },
+        {
+          "prop": "Computer_Tower_Set",
+          "offset": [
+            0.0,
+            0.798,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD0.mesh",
+          "height": 0.45,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_Tower_Set.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Tower_Set.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    }
+  }
+}

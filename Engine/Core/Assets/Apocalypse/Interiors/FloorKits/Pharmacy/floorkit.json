@@ -1,0 +1,135 @@
+{
+  "name": "Pharmacy",
+  "use": "retail",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Counter_Display_Marble",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.8
+      ]
+    },
+    {
+      "prop": "Cabinet_Medical",
+      "at": "front",
+      "spacing": [
+        3.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "Shelving_Stocked",
+      "at": "rows",
+      "spacing": [
+        8.0,
+        4.8
+      ]
+    },
+    {
+      "prop": "Shelving_Metal_Empty",
+      "at": "rows",
+      "spacing": [
+        2.6,
+        2.4
+      ]
+    }
+  ],
+  "props": {
+    "Cabinet_Medical": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD0.mesh",
+      "size": [
+        1.02,
+        0.64
+      ],
+      "height": 1.8,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Cabinet_Medical.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Cabinet_Medical.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        25
+      ],
+      "glass": {
+        "triangles": [
+          12,
+          12,
+          12
+        ],
+        "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Glass_LOD0.mesh",
+        "lods": [
+          "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Glass_LOD1.mesh",
+          "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Glass_LOD2.mesh"
+        ],
+        "material": "Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material"
+      }
+    },
+    "Counter_Display_Marble": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Display_Marble_Body_LOD0.mesh",
+      "size": [
+        1.53,
+        0.67
+      ],
+      "height": 1.0,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Counter_Display_Marble.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Counter_Display_Marble.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Display_Marble_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Display_Marble_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        21
+      ]
+    },
+    "Shelving_Metal_Empty": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Shelving_Metal_Empty_Body_LOD0.mesh",
+      "size": [
+        2.96,
+        0.58
+      ],
+      "height": 1.8,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Shelving_Metal_Empty.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Shelving_Metal_Empty.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Shelving_Metal_Empty_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Shelving_Metal_Empty_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        14,
+        40
+      ]
+    },
+    "Shelving_Stocked": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelving_Stocked_Body_LOD0.mesh",
+      "size": [
+        1.61,
+        0.39
+      ],
+      "height": 2.0,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Shelving_Stocked.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Shelving_Stocked.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelving_Stocked_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelving_Stocked_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        28
+      ]
+    }
+  }
+}
