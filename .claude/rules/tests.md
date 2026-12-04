@@ -24,7 +24,11 @@ paths:
 - `grass_test`: `--warmup 600` (far trees show as pale impostors until streamed). For same-pose A/B
   comparisons use `--look-yaw N` without `--drive-forward`: turning is per frame, walking per second, so
   drives at different frame rates end in different places.
-- Run long captures in the background under a time limit, and look at the images before reporting.
+- Always pass `--scene`: without it the tool loads landscape_demo.
+- Run long captures in the background under a time limit, and look at the images before reporting. The
+  tool writes `capture.ppm`; `python tools/capture_view.py <dir> [<dir2>]` turns it into a PNG and, for
+  two runs, writes side-by-side and difference images with numbers. Full procedure:
+  `.claude/skills/capture/SKILL.md`.
 - Test scenes built from several terrain cells must merge them into one `Terrain`: separate Terrain
   objects side by side are not seam-stitched (only TerrainManager stitches), so sky shows through the
   cracks. GPU grass blades need a square Terrain (samplesX == samplesZ).
