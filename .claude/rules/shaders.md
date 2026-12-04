@@ -21,6 +21,6 @@ paths:
 - Compile check without running the engine: `build/Debug/_deps/dxc_spirv-src/bin/x64/dxc.exe` with
   `-spirv -fspv-target-env=vulkan1.1 -fvk-use-dx-layout -D VULKAN=1 -T ps_6_0 -E <entry> <file>` (and without
   the SPIR-V flags for DXIL). Then `cmake --build --preset devoptimized --target VulkanShaders`.
-- A pure refactor (moving code, splitting files) should compile to identical SPIR-V/DXIL: hash the outputs
-  of every entry point before and after.
+- A pure refactor (moving code, splitting files) must compile to identical SPIR-V/DXIL:
+  `tools/shader_hash_compare.py` before and after (`--against`), see `.claude/skills/shader-check`.
 - Test visually on Vulkan (`--backend vulkan`); see `.claude/rules/tests.md`.
