@@ -75,6 +75,9 @@ public:
     void SetScene(Engine::Scene::Scene* scene) { m_scene = scene; }
     void SetFrameTimings(const EditorFrameProfileSample& sample,
         Renderers::IEditorRenderer* renderer);
+    // "Count GPU work" was toggled in the panel since the last call: the
+    // owner saves it (ProjectSettings::editorCountGpuWorkload) and applies it.
+    bool TakeCountGpuWorkChange(bool& enabled);
 
 private:
     class Sampler;
@@ -85,6 +88,8 @@ private:
     void DrawHardware(IEditorUi& ui);
     void DrawShadows(IEditorUi& ui);
     void DrawTimings(IEditorUi& ui);
+    // Visibility funnel (RenderVisibilityFunnel) and GPU work counters.
+    void DrawVisibility(IEditorUi& ui);
     void DrawRecording(IEditorUi& ui);
     void RecordSnapshot(float frameRate);
     void StartRecording();
@@ -142,5 +147,11 @@ private:
     uint32_t m_gpuRegions=0;
     Engine::Graphics::NativeSubmissionTimings m_nativeTimings;
     bool m_nativeTimingRequested=false,m_nativeTimingChange=false;
+    // Latest resolved GPU work counters (FrameTimingTelemetry::gpuWorkload).
+    std::array<Engine::Graphics::FrameTimingTelemetry::Workload,
+        static_cast<size_t>(Engine::Graphics::GpuTimingStage::Count)> m_gpuWorkload{};
+    bool m_gpuWorkloadValid=false;
+    uint64_t m_viewPixels=0;
+    bool m_countGpuWork=false,m_countGpuWorkChange=false;
 };
 }

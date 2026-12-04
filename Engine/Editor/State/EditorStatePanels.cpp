@@ -5,6 +5,7 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
 #include "Core/Rendering/RenderingEffects.h"
+#include "Core/Graphics/IGraphicsContext.h"
 #include "pch.h"
 #include "Engine/Editor/State/EditorViewState.h"
 #include "Engine/Editor/State/EditorState.h"
@@ -130,8 +131,10 @@ void EditorState::InitializePanels()
     m_preferences->Init(m_projectSettings, m_projectFilePath);
     m_preferences->SetSpatialDebugVisuals(
         m_scene && m_scene->settings.portalDebugVisuals);
+    Engine::Graphics::SetGpuWorkloadCounters(m_projectSettings.editorCountGpuWorkload);
     m_preferences->OnSettingsChanged = [this]() {
         m_projectSettings = m_preferences->GetSettings();
+        Engine::Graphics::SetGpuWorkloadCounters(m_projectSettings.editorCountGpuWorkload);
         Engine::Rendering::DetailBudget::Get().Configure(
             m_projectSettings.layers, m_projectSettings.detailBudget);
         Engine::Rendering::MaterialCachePolicy::Get().SetProjectSettings(

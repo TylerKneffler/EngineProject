@@ -19,9 +19,7 @@ before starting it.
 
 ## Dev machine limits (this PC is low-spec; the game targets a stronger one)
 
-- Never run `Scenes/terrain/landscape_demo.scene` or `Scenes/City/manhattan_blockout.scene` here: they take
-  minutes to load and have frozen the PC. Not even after asking.
-- Check rendering changes in small scenes instead: `Scenes/terrain/grass_test.scene` (terrain, grass,
+- Check rendering changes in small scenes: `Scenes/terrain/grass_test.scene` (terrain, grass,
   foliage), `Scenes/terrain/spin_test.scene` (trees and impostors), `Scenes/Roads/road_test.scene` view
   "City excerpt" (city roads, curbs, paint). grass_test and spin_test are generated: rebuild them with
   `tools/build_grass_test_scene.py` / `tools/build_spin_test_scene.py` when missing.

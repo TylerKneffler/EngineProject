@@ -509,6 +509,8 @@ namespace Engine::Editor
             << ",\"automatic_instances\":" << renderCpu.automaticInstances
             << ",\"gpu_instance_batches\":" << renderCpu.gpuBatches
             << ",\"render_changed_upload_bytes\":" << renderCpu.changedUploadBytes;
+        // Visibility funnel (funnel_*): meshes and placements per culling step.
+        renderCpu.visibilityFunnel.WriteJson(output);
         Engine::Scene::WriteCountersJson(output, scene->GetCounters().Get());
         const auto writeViewIdentities = [&output](const char* field,
             const Engine::Rendering::RenderVisibilityMetrics& visibility)

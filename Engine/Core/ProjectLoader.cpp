@@ -245,6 +245,10 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             settings.gameMaxFps = gameMaxFps.text().as_uint();
         if (auto overlay = prop.child("ShowPerformanceOverlay"))
             settings.showPerformanceOverlay = overlay.text().as_bool(true);
+        if (auto counters = prop.child("CountGpuWork"))
+            settings.countGpuWorkload = counters.text().as_bool(false);
+        if (auto counters = prop.child("EditorCountGpuWork"))
+            settings.editorCountGpuWorkload = counters.text().as_bool(false);
         if (auto physicsTarget = prop.child("PhysicsTargetMilliseconds"))
             settings.physicsTargetMilliseconds = std::clamp(
                 physicsTarget.text().as_uint(), 1u, 100u);

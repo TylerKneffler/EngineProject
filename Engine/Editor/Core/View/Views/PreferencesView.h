@@ -46,6 +46,9 @@ public:
 
     // Save settings back to the project file
     bool SaveSettings();
+    // The Performance panel's "Count GPU work": sets it and saves just that
+    // property to the project file.
+    bool SetEditorCountGpuWorkload(bool enabled);
 
     // Callback fired when any setting is changed in the UI
     std::function<void()> OnSettingsChanged;

@@ -1709,6 +1709,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             : controller ? controller->enabled
             : prefabArgument.empty() && settings.showPerformanceOverlay);
     }
+    Engine::Graphics::SetGpuWorkloadCounters(settings.countGpuWorkload);
     RenderLoop renderLoop(*renderer, loadedScenePath, gameBenchmark.get(), benchmark);
     renderLoop.SetPerformanceOverlay(&performanceOverlay);
     scene.SetBeforeGpuResourceDestruction([&renderLoop] { renderLoop.WaitIdle(); });

@@ -491,6 +491,10 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"gpu_occlusion_used\":" << r.gpuOcclusionUsed << ",\"gpu_occlusion_margin\":" << r.gpuOcclusionMargin
         << ",\"terrain_hidden_blocks\":" << r.terrainHiddenBlocks << ",\"terrain_hidden_placements\":" << r.terrainHiddenPlacements
         << ",\"terrain_draws\":" << r.terrainDraws << ",\"terrain_triangles\":" << r.terrainTriangles
+        ;
+    // Visibility funnel (funnel_*): meshes and placements per culling step.
+    r.visibilityFunnel.WriteJson(m_log);
+    m_log
         << ",\"shadow_cpu_ms\":" << s.scene.shadow.totalMs
         << ",\"shadow_scene_prepare_ms\":" << s.scene.shadow.scenePreparationMs
         << ",\"shadow_culling_ms\":" << s.scene.shadow.cascadeCullingMs

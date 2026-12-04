@@ -461,6 +461,8 @@ void PerformanceView::SetFrameTimings(const EditorFrameProfileSample& sample,
         return std::chrono::duration<double, std::milli>(end - begin).count();
     };
     m_renderCpu=sample.renderCpu;
+    m_viewPixels=sample.renderedViewPixels;
+    if(!m_countGpuWorkChange) m_countGpuWork=Engine::Graphics::GpuWorkloadCountersEnabled();
     m_stageWork=sample.stages;
     m_frameLatencyMs=sample.updateIntervalMs;
     m_submissionRateValid = sample.submissionCountValid;
@@ -569,6 +571,8 @@ void PerformanceView::SetFrameTimings(const EditorFrameProfileSample& sample,
                 { "GPU presentation (CPU)", timing.cpuPresentationMilliseconds }
             };
             m_gpuTimingsValid = timing.gpuTimingsValid;
+            m_gpuWorkload = timing.gpuWorkload;
+            m_gpuWorkloadValid = timing.gpuWorkloadValid;
             m_gpuSampleId=timing.gpuSampleId; m_gpuRegions=timing.gpuRegionCount; m_gpuTotalMs=0;
             if(m_gpuTimingsValid) for(double value:timing.gpuMilliseconds) m_gpuTotalMs+=value;
             if (m_gpuTimingsValid)
@@ -939,6 +943,123 @@ void PerformanceView::DrawTimings(IEditorUi& ui)
     }
     if (!m_gpuQueryTimings.empty())
         drawGroup("GPU work (CPU)", m_gpuQueryTimings);
+}
+
+bool PerformanceView::TakeCountGpuWorkChange(bool& enabled)
+{
+    if(!m_countGpuWorkChange) return false;
+    m_countGpuWorkChange=false;
+    enabled=m_countGpuWork;
+    return true;
+}
+
+void PerformanceView::DrawVisibility(IEditorUi& ui)
+{
+    if (!m_hasFrameTimings)
+    {
+        ui.DisabledLabel("Waiting for a frame sample.");
+        return;
+    }
+    const auto count = [](uint64_t value)
+    {
+        char text[32];
+        if (value >= 10'000'000ull) snprintf(text, sizeof(text), "%.1f M", double(value) / 1.e6);
+        else if (value >= 10'000ull) snprintf(text, sizeof(text), "%.1f K", double(value) / 1.e3);
+        else snprintf(text, sizeof(text), "%llu", static_cast<unsigned long long>(value));
+        return std::string(text);
+    };
+    using Count = Engine::Rendering::RenderVisibilityFunnel::Count;
+    // objects / triangles, and the step's share of the total's triangles.
+    const auto row = [&](const char* label, const Count& value, const Count& total)
+    {
+        std::string text = count(value.objects) + " objects / " + count(value.triangles) + " triangles";
+        if (&value != &total && total.triangles)
+        {
+            char share[24];
+            snprintf(share, sizeof(share), "  (%.1f%%)", 100.0 * double(value.triangles) / double(total.triangles));
+            text += share;
+        }
+        ui.ValueLabel(label, text.c_str());
+    };
+    const auto& funnel = m_renderCpu.visibilityFunnel;
+    ui.Label("Meshes (camera view, culled on the CPU)");
+    ui.DisabledLabel("Ordinary objects, not terrain or instanced placements. Triangles are full-detail (LOD 0) "
+        "counts, so a culled object shows what it would have cost up close.");
+    const Count meshDrawn = funnel.MeshDrawn();
+    row("In the scene", funnel.meshTotal, funnel.meshTotal);
+    row("Outside the view", funnel.meshOutsideView, funnel.meshTotal);
+    row("Hidden behind other objects or terrain", funnel.meshOccluded, funnel.meshTotal);
+    row("Past their final LOD cull distance", funnel.meshBeyondDistance, funnel.meshTotal);
+    row("Hidden (occlusion queries)", funnel.meshQueryHidden, funnel.meshTotal);
+    row("Sent to draw", meshDrawn, funnel.meshTotal);
+    ui.Separator();
+    ui.Label("Instanced placements (trees, rocks, ground cover)");
+    ui.DisabledLabel("Skipped by whole blocks on the CPU, then culled one by one on the GPU. GPU counts come from each "
+        "batch's latest readback (a few frames old), with the triangles of the level that was tested; a placement "
+        "in a level transition counts in both levels.");
+    const Count placementTotal = funnel.PlacementTotal();
+    row("Considered", placementTotal, placementTotal);
+    row("Outside the view", funnel.placementOutsideView, placementTotal);
+    row("Past draw distance or reach", funnel.placementBeyondDistance, placementTotal);
+    row("Behind terrain (whole blocks)", funnel.placementTerrainHidden, placementTotal);
+    row("Thinned out (density falloff)", funnel.placementThinned, placementTotal);
+    row("Hidden by occlusion (depth pyramid)", funnel.placementOccluded, placementTotal);
+    row("Drawn", funnel.placementDrawn, placementTotal);
+    ui.ValueLabel("GPU cull readbacks this frame", std::to_string(funnel.placementReadbacks).c_str());
+    ui.Separator();
+    ui.ValueLabel("Terrain draws / triangles",
+        (count(m_renderCpu.terrainDraws) + " / " + count(m_renderCpu.terrainTriangles)).c_str());
+    ui.ValueLabel("Submitted triangles (CPU count, all passes)", count(m_renderCpu.submittedTriangles).c_str());
+    ui.DisabledLabel("Grass blades generated on the GPU are not part of these counts.");
+    ui.Separator();
+    ui.Label("GPU work (pipeline statistics)");
+    const bool forced = std::getenv("ENGINE_GPU_WORKLOAD_COUNTERS") != nullptr;
+    ui.BeginDisabled(forced);
+    if (ui.Checkbox("Count GPU work", &m_countGpuWork))
+        m_countGpuWorkChange = true;
+    ui.EndDisabled();
+    ui.Tooltip(forced ? "On for this run: ENGINE_GPU_WORKLOAD_COUNTERS is set."
+        : "Counts vertices, triangles, on-screen triangles and pixels per GPU stage. Costs some GPU time; "
+          "saved with the project's editor settings.");
+    if (!m_gpuWorkloadValid)
+    {
+        ui.DisabledLabel(m_countGpuWork || forced ? "Waiting for a resolved GPU sample."
+            : "Off. Turn on Count GPU work to see what the GPU actually processed.");
+        return;
+    }
+    using Stage = Engine::Graphics::GpuTimingStage;
+    static constexpr std::pair<const char*, Stage> stages[] = {
+        {"Shadow", Stage::Shadow}, {"Terrain", Stage::Terrain}, {"Grass", Stage::Grass},
+        {"Portal", Stage::Portal}, {"Other opaque", Stage::Opaque}, {"Tree bark", Stage::TreeBark},
+        {"Tree leaves/cards", Stage::TreeLeaves}, {"Foliage coverage depth", Stage::FoliageDepth},
+        {"Transparent", Stage::Transparent}, {"Sky", Stage::Sky}};
+    ui.DisabledLabel("Columns: triangles in / on screen (left the clipper; back faces included) / vertices shaded / pixels shaded.");
+    Engine::Graphics::FrameTimingTelemetry::Workload camera{};
+    for (const auto& [label, stage] : stages)
+    {
+        const auto& work = m_gpuWorkload[static_cast<size_t>(stage)];
+        if (!work.primitives && !work.fragments && !work.vertices) continue;
+        ui.ValueLabel(label, (count(work.primitives) + " / " + count(work.clipPrimitives) + " / " +
+            count(work.vertices) + " / " + count(work.fragments)).c_str());
+        if (stage == Stage::Shadow) continue;
+        camera.primitives += work.primitives; camera.clipPrimitives += work.clipPrimitives;
+        camera.vertices += work.vertices; camera.fragments += work.fragments;
+    }
+    ui.ValueLabel("Camera stages", (count(camera.primitives) + " / " + count(camera.clipPrimitives) + " / " +
+        count(camera.vertices) + " / " + count(camera.fragments)).c_str());
+    if (camera.primitives)
+    {
+        char share[48];
+        snprintf(share, sizeof(share), "%.1f%%", 100.0 * double(camera.clipPrimitives) / double(camera.primitives));
+        ui.ValueLabel("Triangles on screen (of those sent)", share);
+    }
+    if (m_viewPixels)
+    {
+        char overdraw[48];
+        snprintf(overdraw, sizeof(overdraw), "%.2f x", double(camera.fragments) / double(m_viewPixels));
+        ui.ValueLabel("Overdraw (camera pixels shaded / view pixels)", overdraw);
+    }
+    ui.DisabledLabel("Overdraw counts every view drawn this frame against the editor's rendered view pixels.");
 }
 
 void PerformanceView::Refresh(float frameRate)
@@ -1521,6 +1642,11 @@ void PerformanceView::DrawPanel(IEditorUi& ui)
         if (ui.BeginTab("Timings"))
         {
             DrawTimings(ui);
+            ui.EndTab();
+        }
+        if (ui.BeginTab("Visibility"))
+        {
+            DrawVisibility(ui);
             ui.EndTab();
         }
         if (ui.BeginTab("Logical cores"))

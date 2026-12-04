@@ -330,6 +330,21 @@ bool TreeWindEnabled()
     static const bool enabled = ReadEnvFlag("ENGINE_TREE_WIND", true);
     return enabled;
 }
+// The visibility funnel's ordinary meshes: not terrain, not instanced
+// placement carriers (the GPU cull counts those), and one entry per object
+// (LOD 0, not the previous level kept for a cross-fade).
+template<class FrameItem> bool IsFunnelMesh(const FrameItem& item)
+{
+    if (!item.mesh && !item.sprite) return false;
+    if (item.terrainSurface || item.terrainCell || item.gpuLod > 0 || item.previousLod) return false;
+    return !item.mesh || (!item.mesh->IsInstanced() && !item.mesh->UsesTerrainVertexFormat());
+}
+template<class FrameItem> uint64_t FunnelMeshTriangles(const FrameItem& item)
+{
+    if (!item.mesh) return 2;
+    const uint32_t indices = item.mesh->GetIndexCount();
+    return (indices ? indices : item.mesh->GetVertexCount()) / 3u;
+}
 }
 
 using Scene = Engine::Scene::Scene;
@@ -1815,6 +1830,33 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     renderObjects = std::move(visibilityState.renderObjects);
     PassTimings().visibilityAccepted += renderObjects.size();
     viewVisibility.acceptedItems += renderObjects.size();
+    // Visibility funnel (RenderVisibilityFunnel): ordinary meshes of the
+    // camera view, one count per object (its LOD 0 entry) at full detail.
+    if (!shadowOnly)
+    {
+        auto& funnel = PassTimings().visibilityFunnel;
+        const auto candidateCount = useSpatialCandidates
+            ? candidateFrameItems.size() : frameRenderItems.size();
+        for (const auto& item : frameRenderItems)
+            if (IsFunnelMesh(item)) funnel.meshTotal.Add(1, FunnelMeshTriangles(item));
+        // Left out by the spatial index: everything not a candidate.
+        RenderVisibilityFunnel::Count candidates;
+        for (size_t candidate = 0; candidate < candidateCount; ++candidate)
+        {
+            const auto& item = frameRenderItems[useSpatialCandidates
+                ? candidateFrameItems[candidate] : candidate];
+            if (!IsFunnelMesh(item)) continue;
+            const uint64_t triangles = FunnelMeshTriangles(item);
+            candidates.Add(1, triangles);
+            if (candidate < visibilityState.outsideRejected.size() && visibilityState.outsideRejected[candidate])
+                funnel.meshOutsideView.Add(1, triangles);
+            else if (candidate < visibilityState.solidRejected.size() && visibilityState.solidRejected[candidate])
+                funnel.meshOccluded.Add(1, triangles);
+        }
+        if (funnel.meshTotal.objects >= candidates.objects && funnel.meshTotal.triangles >= candidates.triangles)
+            funnel.meshOutsideView.Add(funnel.meshTotal.objects - candidates.objects,
+                funnel.meshTotal.triangles - candidates.triangles);
+    }
     static const bool traceLayer = TraceEnabled();
     if (traceLayer && !shadowOnly)
     {
@@ -3205,6 +3247,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         viewProjection, detailWidth, detailHeight, instanceViewOrdinal,
         shadowOnly, hasPortalViews, includeEditorVisuals,
         instanceLodDisplayOverride);
+    if (!shadowOnly)
+        for (const auto& draw : preparedDraws)
+            if (draw.frameItemIndex < frameRenderItems.size() && lodSelection.IsBeyondFinalLod(draw) &&
+                IsFunnelMesh(frameRenderItems[draw.frameItemIndex]))
+                PassTimings().visibilityFunnel.meshBeyondDistance.Add(1,
+                    FunnelMeshTriangles(frameRenderItems[draw.frameItemIndex]));
     const auto selectedLodDraws = lodSelection.SelectedGpuLodDraws(shadowOnly);
     auto& lodDrawMetrics = shadowOnly
         ? PassTimings().shadowSelectedLodDraws
@@ -3290,6 +3338,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 const auto& sourceRange=sourceMesh->GetInstanceRanges()[rangeIndex];
                 if(!sourceRange.vertexCount) continue;
+                // Visibility funnel: placements the CPU skips by whole blocks,
+                // counted once (level 0 pass; objects for the first range,
+                // triangles for every range).
+                const auto funnelSkip=[&](RenderVisibilityFunnel::Count& step,uint32_t placements,const PreparedDraw& skipped)
+                {
+                    if(shadowOnly || residentLod!=0 || skipped.mesh->instanceLodBand>0) return;
+                    step.Add(rangeIndex==0 ? placements:0u,uint64_t(placements)*(sourceRange.vertexCount/3u));
+                };
                 auto* sourceIndexBuffer=sourceMesh->GetIndexBuffer();
                 const bool indexed=sourceIndexBuffer!=nullptr;
                 // Scratch kept per recording thread (the shadow pass records on
@@ -3365,7 +3421,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                                 p.z>=0.f ? bounds.maximum.z:bounds.minimum.z);
                             outside=glm::dot(glm::vec3(p),corner)+p.w<0.f;
                         }
-                        if(outside) continue;
+                        if(outside) { funnelSkip(PassTimings().visibilityFunnel.placementOutsideView,tile.range.y,draw); continue; }
                         // Whole blocks every placement of which the cull would
                         // reject by distance (InstanceCull.hlsl, per-placement
                         // bands): past the cull distance (lod.w), or outside this
@@ -3396,6 +3452,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             {
                                 ++PassTimings().terrainHiddenBlocks;
                                 PassTimings().terrainHiddenPlacements+=tile.range.y;
+                                funnelSkip(PassTimings().visibilityFunnel.placementTerrainHidden,tile.range.y,draw);
                                 continue;
                             }
                         }
@@ -3407,7 +3464,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             const float blockFarthest=glm::length(glm::max(glm::abs(low-cameraPosition),glm::abs(high-cameraPosition)));
                             const float radius=glm::length(glm::vec3(tile.maximum-tile.minimum)*.5f)*blockData->maximumMatrixNorm;
                             const float closest=blockNearest-radius,furthest=blockFarthest+radius;
-                            if(tile.lod.w>0.f && closest>=tile.lod.w) continue;
+                            if(tile.lod.w>0.f && closest>=tile.lod.w)
+                            { funnelSkip(PassTimings().visibilityFunnel.placementBeyondDistance,tile.range.y,draw); continue; }
                             const int band=gpuLod ? residentLod:draw.gpuLod;
                             if(band>=0)
                             {
@@ -3434,7 +3492,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         const glm::vec2 distance=memberDistance(index);
                         // Past this range's reach (InstanceCull.hlsl, reachBits).
                         if(sourceRange.reachScale<.999f &&
-                            distance.x>draw.objectData.placementFade.y*sourceRange.reachScale) continue;
+                            distance.x>draw.objectData.placementFade.y*sourceRange.reachScale)
+                        { funnelSkip(PassTimings().visibilityFunnel.placementBeyondDistance,tile.range.y,draw); continue; }
                         // Per-plant levels (geometryFade.w 6): the same test as
                         // the cull's root-distance bands, on the tile's bounds.
                         if(!shadowOnly && draw.objectData.geometryFade.w>=5.5f)
@@ -3672,6 +3731,21 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     completed.gpuTransitionBandInstancesByLod[completedLod]+=buffers.completedTransitionCandidates;
                     ++completed.gpuReadbackSamples;
                     completed.gpuReadbackViewIdentity=buffers.readbackViewIdentity;
+                    if(!buffers.readbackShadow)
+                    {
+                        // Visibility funnel: what this batch's latest cull kept
+                        // and rejected (objects for the first range only).
+                        auto& funnel=PassTimings().visibilityFunnel;
+                        const uint64_t perPlacement=sourceRange.vertexCount/3u;
+                        const auto add=[&](RenderVisibilityFunnel::Count& step,uint32_t placements)
+                        { step.Add(rangeIndex==0 ? placements:0u,uint64_t(placements)*perPlacement); };
+                        add(funnel.placementDrawn,buffers.completedGpuCandidates);
+                        add(funnel.placementBeyondDistance,buffers.completedRejected[0]);
+                        add(funnel.placementThinned,buffers.completedRejected[1]);
+                        add(funnel.placementOutsideView,buffers.completedRejected[2]);
+                        add(funnel.placementOccluded,buffers.completedRejected[3]);
+                        ++funnel.placementReadbacks;
+                    }
                     buffers.completedReadback=false;
                 }
                 PassTimings().uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-uploadStart).count();
@@ -4681,6 +4755,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             context->IsOccluded(draw.occlusionId))
         {
             ++PassOcclusionCulled();
+            if (!shadowOnly && draw.frameItemIndex < frameRenderItems.size())
+            {
+                // Counted at the object's LOD 0, like the rest of the funnel.
+                const auto& item = frameRenderItems[draw.frameItemIndex];
+                if (!item.previousLod && (!draw.mesh || !draw.mesh->IsInstanced()) && !draw.terrain && !draw.terrainCell)
+                {
+                    const auto* policy = draw.object ? draw.object->GetComponent<Engine::Components::Mesh>() : nullptr;
+                    const auto* full = policy && policy->GetRuntimeLodMesh(0) ? policy->GetRuntimeLodMesh(0) : draw.mesh;
+                    const uint32_t elements = full ? (full->GetIndexCount() ? full->GetIndexCount() : full->GetVertexCount()) : 0u;
+                    PassTimings().visibilityFunnel.meshQueryHidden.Add(1, elements / 3u);
+                }
+            }
             continue;
         }
         ensureRecordsUploaded();

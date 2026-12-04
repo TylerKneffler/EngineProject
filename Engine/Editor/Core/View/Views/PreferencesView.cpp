@@ -1055,6 +1055,12 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
         NotifyChanged();
     ui.Tooltip("Live frame, GPU and CPU timing graph in the top right of the standalone game. F3 toggles it while playing.");
 
+    if (ui.Checkbox("Count GPU work in the game", &m_settings.countGpuWorkload))
+        NotifyChanged();
+    ui.Tooltip("Pipeline statistics in the standalone game and GameBackendCapture: vertex, triangle, on-screen (clipper) "
+        "triangle and pixel counts per stage, written to frames.jsonl. Costs some GPU time. "
+        "The editor's Performance panel has its own switch (Count GPU work).");
+
     if (ui.InputUInt("Physics Target (ms/frame)",
         &m_settings.physicsTargetMilliseconds))
     {
@@ -1800,6 +1806,33 @@ void PreferencesView::DrawAspectRatioSection(IEditorUi& ui)
 // ---------------------------------------------------------------------------
 // SaveSettings
 // ---------------------------------------------------------------------------
+bool PreferencesView::SetEditorCountGpuWorkload(bool enabled)
+{
+    m_settings.editorCountGpuWorkload = enabled;
+    NotifyChanged();
+    if (m_projFilePath.empty())
+        return false;
+    // Only this property is written: other unsaved preference edits stay
+    // unsaved until "Save Project Settings".
+    pugi::xml_document document;
+    if (!document.load_file(m_projFilePath.c_str()))
+        return false;
+    auto projectNode = document.child("Project");
+    if (!projectNode)
+        return false;
+    pugi::xml_node target;
+    for (auto prop : projectNode.children("PropertyGroup"))
+        if ((target = prop.child("EditorCountGpuWork"))) break;
+    if (!target)
+    {
+        auto prop = projectNode.child("PropertyGroup");
+        if (!prop) prop = projectNode.append_child("PropertyGroup");
+        target = prop.append_child("EditorCountGpuWork");
+    }
+    target.text().set(enabled);
+    return document.save_file(m_projFilePath.c_str());
+}
+
 bool PreferencesView::SaveSettings()
 {
     try
@@ -1903,6 +1936,12 @@ bool PreferencesView::SaveSettings()
                 auto overlay = prop.child("ShowPerformanceOverlay");
                 if (!overlay) overlay = prop.append_child("ShowPerformanceOverlay");
                 overlay.text().set(m_settings.showPerformanceOverlay);
+                auto counters = prop.child("CountGpuWork");
+                if (!counters) counters = prop.append_child("CountGpuWork");
+                counters.text().set(m_settings.countGpuWorkload);
+                auto editorCounters = prop.child("EditorCountGpuWork");
+                if (!editorCounters) editorCounters = prop.append_child("EditorCountGpuWork");
+                editorCounters.text().set(m_settings.editorCountGpuWorkload);
                 auto physicsTarget = prop.child("PhysicsTargetMilliseconds");
                 if (!physicsTarget) physicsTarget = prop.append_child("PhysicsTargetMilliseconds");
                 physicsTarget.text().set(m_settings.physicsTargetMilliseconds);
@@ -2179,6 +2218,8 @@ bool PreferencesView::SaveSettings()
             prop.append_child("EditorMaxFPS").text().set(m_settings.editorMaxFps);
             prop.append_child("GameMaxFPS").text().set(m_settings.gameMaxFps);
             prop.append_child("ShowPerformanceOverlay").text().set(m_settings.showPerformanceOverlay);
+            prop.append_child("CountGpuWork").text().set(m_settings.countGpuWorkload);
+            prop.append_child("EditorCountGpuWork").text().set(m_settings.editorCountGpuWorkload);
             prop.append_child("PhysicsTargetMilliseconds").text().set(
                 m_settings.physicsTargetMilliseconds);
             prop.append_child("PhysicsMaximumSubsteps").text().set(

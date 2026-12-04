@@ -30,6 +30,7 @@
 #include "Engine/Editor/Core/View/Views/SceneView.h"
 #include "Engine/Editor/Core/View/Views/GameView.h"
 #include "Engine/Editor/Core/View/Views/PerformanceView.h"
+#include "Engine/Editor/Core/View/Views/PreferencesView.h"
 #include "Engine/Editor/UI/IEditorUiBackend.h"
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
@@ -1293,7 +1294,18 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             for (const auto& panel : editorState->GetPanels())
                 if (auto* performance = dynamic_cast<Engine::Editor::PerformanceView*>(panel.get());
                     performance && (performance->IsOpen() || performance->IsRecording()))
+                {
                     performance->SetFrameTimings(sample, renderer);
+                    bool countGpuWork = false;
+                    if (performance->TakeCountGpuWorkChange(countGpuWork))
+                    {
+                        // Applied through OnSettingsChanged; saved to the project file.
+                        if (auto* preferences = editorState->GetPreferences())
+                            preferences->SetEditorCountGpuWorkload(countGpuWork);
+                        else
+                            Engine::Graphics::SetGpuWorkloadCounters(countGpuWork);
+                    }
+                }
         }
 
         // Avoid spinning the editor loop while idle. Window input wakes this

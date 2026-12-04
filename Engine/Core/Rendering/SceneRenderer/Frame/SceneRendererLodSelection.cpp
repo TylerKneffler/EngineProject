@@ -38,6 +38,7 @@ void SceneRendererLodSelection::Prepare(
     m_camera = camera;
     m_instanceViewOrdinal = instanceViewOrdinal;
     m_selectedLods.assign(draws.size(), 1);
+    m_beyondFinalLod.assign(draws.size(), 0);
     const auto isBeyondFinalLod = [&](const PreparedDraw& draw)
     {
         if (draw.mesh->IsInstanced()) return false;
@@ -71,6 +72,7 @@ void SceneRendererLodSelection::Prepare(
             if (!forceDisplayLod && isBeyondFinalLod(draw))
             {
                 m_selectedLods[index] = 0;
+                m_beyondFinalLod[index] = 1;
                 return;
             }
             if (forceDisplayLod)
@@ -168,6 +170,11 @@ bool SceneRendererLodSelection::IsSelected(
 {
     const auto& selected = shadow ? m_distanceSelectedLods : m_selectedLods;
     return selected[size_t(&draw - m_draws->data())] != 0;
+}
+
+bool SceneRendererLodSelection::IsBeyondFinalLod(const PreparedDraw& draw) const
+{
+    return m_beyondFinalLod[size_t(&draw - m_draws->data())] != 0;
 }
 
 std::array<uint64_t, 3> SceneRendererLodSelection::SelectedGpuLodDraws(

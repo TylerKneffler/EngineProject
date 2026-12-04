@@ -85,7 +85,6 @@ D3D11GpuTimingState::D3D11GpuTimingState(ID3D11Device* timingDevice,
     ID3D11DeviceContext* timingContext)
     : device(timingDevice), context(timingContext)
 {
-    collectWorkload = std::getenv("ENGINE_GPU_WORKLOAD_COUNTERS") != nullptr;
 }
 
 void D3D11GpuTimingState::PrepareFrame()
@@ -118,7 +117,7 @@ void D3D11GpuTimingState::PrepareFrame()
                 sizeof(begin), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
                 context->GetData(region.end.Get(), &end,
                 sizeof(end), D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
-            if (available && collectWorkload)
+            if (available && frame.workload)
             {
                 D3D11_QUERY_DATA_PIPELINE_STATISTICS statistics{};
                 available = context->GetData(region.statistics.Get(), &statistics,
@@ -129,6 +128,8 @@ void D3D11GpuTimingState::PrepareFrame()
                     counts.vertices += statistics.VSInvocations;
                     counts.primitives += statistics.IAPrimitives;
                     counts.fragments += statistics.PSInvocations;
+                    counts.clipInvocations += statistics.CInvocations;
+                    counts.clipPrimitives += statistics.CPrimitives;
                 }
             }
             if (available && end >= begin)
@@ -140,7 +141,7 @@ void D3D11GpuTimingState::PrepareFrame()
         {
             telemetry.gpuMilliseconds = completed;
             telemetry.gpuWorkload = workload;
-            telemetry.gpuWorkloadValid = collectWorkload && !frame.overflow;
+            telemetry.gpuWorkloadValid = frame.workload && !frame.overflow;
             ++telemetry.gpuSampleId;
             telemetry.gpuRegionCount = frame.regionCount;
             telemetry.gpuTimingsValid = !frame.overflow;
@@ -164,6 +165,7 @@ void D3D11GpuTimingState::PrepareFrame()
     }
     frame.regionCount = 0;
     frame.overflow = false;
+    frame.workload = collectWorkload = Engine::Graphics::GpuWorkloadCountersEnabled();
     activeRegion = UINT32_MAX;
     recording = true;
     cpuSubmissionStart = std::chrono::steady_clock::now();
@@ -202,14 +204,17 @@ void D3D11GpuTimingState::Begin(Engine::Graphics::GpuTimingStage stage)
         if (FAILED(device->CreateQuery(&descriptor, &region.begin)) ||
             FAILED(device->CreateQuery(&descriptor, &region.end)))
             return;
-        if (collectWorkload)
-        {
-            descriptor.Query = D3D11_QUERY_PIPELINE_STATISTICS;
-            if (FAILED(device->CreateQuery(&descriptor, &region.statistics))) return;
-        }
         frame.regions.push_back(std::move(region));
     }
     Region& region = frame.regions[frame.regionCount];
+    // Created on first use: counters can be switched on at run time.
+    if (collectWorkload && !region.statistics)
+    {
+        D3D11_QUERY_DESC descriptor{};
+        descriptor.Query = D3D11_QUERY_PIPELINE_STATISTICS;
+        if (FAILED(device->CreateQuery(&descriptor, &region.statistics)))
+            frame.workload = collectWorkload = false;
+    }
     region.stage = stage;
     activeRegion = frame.regionCount++;
     context->End(region.begin.Get());
