@@ -7,10 +7,11 @@ before starting it.
 
 ## Build
 
-- Configure once: `cmake --preset debug` (Visual Studio 2022, output in `build/Debug`).
+- Configure once: `cmake --preset debug` (Visual Studio 2022, one multi-config tree in `build/`).
 - Build with the **devoptimized** preset (RelWithDebInfo); the `debug` configuration fails on bc7enc:
   `cmake --build --preset devoptimized --target Editor --parallel`
-  Binaries land in `build/Debug/RelWithDebInfo/`. Always pass `--target`; a bare build compiles everything.
+  Binaries land in `build/RelWithDebInfo/` (Debug/Release configs in `build/Debug/`, `build/Release/`).
+  Always pass `--target`; a bare build compiles everything.
 - Tests and tools are `EXCLUDE_FROM_ALL`: build each one by name (`--target DetailBudgetTests`). A preset
   build leaves them stale.
 - Vulkan SPIR-V is compiled at build time (target `VulkanShaders`); DX11/DX12 compile HLSL at startup.
@@ -38,6 +39,30 @@ before starting it.
 - Shader refactors meant to keep behaviour: `tools/shader_hash_compare.py` before and after must report
   IDENTICAL.
 - Editor features: the property appears in the inspector, edits apply, undo and save round-trip it.
+
+## Scratch output (`.local`, logs, build trees)
+
+`.local` once reached 321 GB of forgotten run output (raw frames, profiler dumps, logs). Clean up after
+yourself as part of the task, not later:
+
+- Put run output in `.local/<topic>/<tag>/`. Nothing at the repository root (root logs end up in git) and no
+  loose files at the top of `.local/`.
+- Raw frames (`.ppm`, 6-25 MB each) are for looking at once: convert what you need to PNG
+  (`tools/capture_view.py`), then delete the `.ppm` files in the same step. Timing runs and flights capture
+  no frames unless the task needs images; keep `--capture-every`/`--capture-frames` to the few views you will
+  open.
+- Profiler output (`profile_sim.py` `dump.csv`, `ds/*.etl`, `.pkl`; 2-3 GB a run): write the findings into the
+  notes or todo, then delete the run folder. Keep at most the one run you are still comparing against.
+- Logs and `.jsonl` from runs: keep the numbers that matter in the notes, delete the files once a run is
+  superseded. Reuse a fixed `--tag` for repeated A/B runs instead of a new timestamp each time.
+- One build tree only: `build/` through the presets. Do not create extra build or temp trees (`build-temp`,
+  `.local/build-*`); install Python packages into the user site, not under `.local`.
+- Budget: `.local` stays under 20 GB. At the end of a task that captured, flew or profiled, run
+  `python tools/local_usage.py` (exit code 1 when over; `--prunable` lists what to delete) and remove your own
+  finished output.
+- Never delete: `.local/tests`, `reference-images`, `worktree-leftovers`, `tree-lod-oak-validation` (CTest
+  reference images), `cache`, `city/streets`, source models in `apocalypse` and `polyhaven`, and scripts
+  (`*.py`, `*.sh`). Ask before deleting anything else you did not create.
 
 ## Git
 
