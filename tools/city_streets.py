@@ -563,12 +563,16 @@ def tree_placements(trees, ground):
 def layer_templates():
     """Each streetscape layer's TerrainObjectLayer settings (the archive's
     template; the TerrainManager's objectLayerSettings mirror them)."""
-    common = {"type": "TerrainObjectLayer", "farObjects": False, "colliderCellSize": 128.0, "colliderCellRadius": 1}
+    # Trees as the landscape demo's forest (user, 2026-12-03: "city LODs and
+    # culling like landscape_demo"): near trees to 900 m, then far objects,
+    # impostors past 4 km; shadows of LOD 1 to 200 m, far shadows to 900 m.
+    common = {"type": "TerrainObjectLayer", "farObjects": True, "colliderCellSize": 128.0, "colliderCellRadius": 1,
+              "viewDistance": 900.0, "lod1Distance": 60.0, "lod2Distance": 300.0, "lodReferenceHeight": 20.0,
+              "shadowDistance": 200.0, "farShadowDistance": 900.0, "shadowFadeWidth": 100.0, "shadowLod": 1,
+              "farImpostors": True, "farImpostorDistance": 4000.0, "allowStretch": False}
     return {
-        TREE_LAYER: common | {"layerName": TREE_LAYER, "viewDistance": 1500.0, "lod1Distance": 60.0,
-                              "lod2Distance": 220.0, "shadowDistance": 400.0, "allowStretch": False},
-        PARK_TREE_LAYER: common | {"layerName": PARK_TREE_LAYER, "viewDistance": 2000.0, "lod1Distance": 60.0,
-                                   "lod2Distance": 220.0, "shadowDistance": 400.0, "allowStretch": False},
+        TREE_LAYER: common | {"layerName": TREE_LAYER},
+        PARK_TREE_LAYER: common | {"layerName": PARK_TREE_LAYER},
     }
 
 
@@ -610,12 +614,18 @@ def add_layer_settings(manager):
         if item.get("name") in STREETSCAPE_LAYERS + RETIRED_LAYERS:
             settings.remove(item)
     for name, template in layer_templates().items():
+        flag = lambda key: "true" if template.get(key, False) else "false"
         entry = ET.SubElement(ET.SubElement(settings, "item", name=name), "settings", {
             "viewDistance": f"{template['viewDistance']:g}", "lod1Distance": f"{template['lod1Distance']:g}",
-            "lod2Distance": f"{template['lod2Distance']:g}", "lodHysteresis": "0.75", "lodReferenceHeight": "0",
+            "lod2Distance": f"{template['lod2Distance']:g}", "lodHysteresis": "0.75",
+            "lodReferenceHeight": f"{template.get('lodReferenceHeight', 0):g}",
             "screenLodSelection": "false", "screenLod1Pixels": "300", "screenLod2Pixels": "80",
-            "shadowDistance": f"{template['shadowDistance']:g}", "farShadowDistance": "0",
-            "shadowFadeWidth": "1", "shadowLod": "-1", "farObjects": "false",
+            "shadowDistance": f"{template['shadowDistance']:g}",
+            "farShadowDistance": f"{template.get('farShadowDistance', 0):g}",
+            "shadowFadeWidth": f"{template.get('shadowFadeWidth', 1):g}",
+            "shadowLod": f"{template.get('shadowLod', -1):g}", "farObjects": flag("farObjects"),
+            "farImpostors": flag("farImpostors"),
+            "farImpostorDistance": f"{template.get('farImpostorDistance', 4000):g}",
             "snapToGround": "0", "conformToGround": "0",
             "detailLayer": "Trees" if name in (TREE_LAYER, PARK_TREE_LAYER) else "Props"})
         ET.SubElement(entry, "components", _arrayEncoding="spaceSeparatedNumbers")

@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Rebar_Tangle_A" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rebar_Tangle_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="12" Mesh.gpuLod2Distance="36">
+        <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Ruins/Meshes/Rebar_Tangle_A_Break_LOD1.mesh</item>
+          <item>Assets/Apocalypse/Ruins/Meshes/Rebar_Tangle_A_Break_LOD2.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

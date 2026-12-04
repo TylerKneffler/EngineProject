@@ -6,7 +6,8 @@
 //
 //   --list                 print every mesh node (index, name, triangles, size) and exit
 //   --split                one prop per mesh node (rock packs); default merges all nodes
-//   --only 3,7,12          with --split: keep these node indices (from --list)
+//   --only 3,7,12          keep these node indices (from --list): with --split one prop
+//                          each, without it merged into one prop
 //   --name <prefix>        output prefix (default: source stem); --split appends _NN
 //   --lods 3000,900,250    triangle targets for LOD0..n
 //   --scale <s>            extra uniform scale after conversion to metres
@@ -646,8 +647,13 @@ int main(int argc, char** argv)
     if (!prefabDir.empty()) fs::create_directories(prefabDir);
     if (!split)
     {
+        // Without --split, --only merges just the listed nodes (one variant of a
+        // model that ships several side by side).
         Geometry geometry{name, {}};
-        for (const auto* node : nodes) AppendNode(*node, geometry);
+        for (size_t i = 0; i < nodes.size(); ++i)
+            if (only.empty() || std::find(only.begin(), only.end(), int(i)) != only.end())
+                AppendNode(*nodes[i], geometry);
+        if (geometry.corners.empty()) return Fail("--only matched no nodes");
         return Cook(std::move(geometry), meshDir, name, lods, scale, sink, maxError, meshAsset,
             prefabDir, material) ? 0 : 1;
     }

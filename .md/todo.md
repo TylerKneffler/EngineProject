@@ -58,6 +58,93 @@ leaves room for them.
 - [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
 - [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).
 
+#### Setting: abandoned city (started 2026-12-03)
+
+Plan, decisions and where the assets live: apocalypse_notes.md. Everything of the setting is under
+`Assets/Apocalypse/` and `Scenes/Apocalypse/`.
+
+- [x] Phase 0, first content: 26 scanned props, 22 vehicle prefabs (generated: taxi, sedan, compact, SUV,
+  van, pickup, bus; paints and burnt shells), the test scene, the city scene with the setting's
+  atmosphere, road wear 0.6 and its own terrain copy.
+- [ ] Phase 1, decals (engine): confirm the mesh-decal design (apocalypse_notes.md), then the Decal
+  component and draw path, the terrain drape, the decal atlas tool, the test scene's decal row.
+- [x] Phase 2, RoadKit items with their own materials and detail levels (`parts`), `parking` and `centre`
+  anchors, weighted groups, scattered rows (chance, jitter along, across and in yaw), the kit's `mergeCell`;
+  the setting's road kit (`tools/apocalypse_road_kit.py`) on every road of the city scene: parked cars, lane
+  traffic, sidewalk rubbish, wrecks on highways. Times Square view 12.0 ms median. Open: colliders on kit
+  items (none, as before); a moving benchmark; the row properties checked by hand in the inspector.
+- [ ] Building fit faults (user, 2026-12-03; seen in the apocalypse scene, check the kit city too):
+  - windows cut through at the top and at the bottom of a building: the facade's storeys do not end on
+    the roof line or start at the ground (box facades: `facadeStoreys` against the box height; kit
+    buildings: the floor count from the record's height leaves a part floor);
+  - the bottoms of buildings cut by the terrain, the ground floor partly buried or the base on a slope;
+  - building heights that do not match the kit's sizing (ground floor + whole floors + crown): snap the
+    height to the kit's grid or stretch the crown;
+  - [x] towers drawn as vertical strips with sky between ("floating windows", walls missing): cause found
+    2026-12-03. `Scenes/City/manhattan_kits.scene` and `world_kits.objects` (written 2026-12-02) were older
+    than the kits: tower pieces became one bay wide on 2026-12-03, the archive still placed one piece per
+    four bays. The apocalypse scene now lays the kit buildings out afresh on every build
+    (`build_apocalypse_city.kit_city`). **The kit city itself is still stale: run
+    `python tools/city_kit_test.py` (it rewrites `manhattan_kits.scene`; user to decide).**
+  - one-bay tower pieces are about four times the tower modules: frame cost to measure once nothing else
+    is using the machine (29 ms on the avenue view while agents were baking in Blender; not a valid number).
+- [ ] Modelled kits (user, 2026-12-04: pieces modelled, not generated): the brick tenement first
+  (`tools/blender/kit_tenement.py`, `tools/apocalypse_kit_tenement.py`, `Assets/Apocalypse/Kits/BrickTenement`;
+  in progress), shown assembled in the test scene for a go-ahead, then the other kits.
+- [ ] NYC street models (`tools/apocalypse_street_models.py`, `Assets/Apocalypse/Street`) and their
+  placement from open map data (`tools/apocalypse_street_furniture.py`): in progress.
+- [ ] Performance: the avenue view measured 25 ms (40 fps) on 2026-12-04 with one-bay towers, 40 vehicle
+  types and ivy, from 13 ms before them. Road kit rows trimmed to about twenty vehicle types; measure
+  again, then the tower modules and the ivy sheets.
+- [ ] Remodelling in Blender beyond vehicles (apocalypse_notes.md "Remodelling in Blender", order to
+  confirm): street furniture, facade kit detail pieces, roof props and furniture, landmarks.
+- [ ] Phase 3, the setting's kits: ruined copies of the facade kits under `Assets/Apocalypse/Kits`,
+  overgrowth overlays, the setting's object archive pointed at them.
+- [ ] Phase 4, ground and overgrowth. Done 2026-12-03: overgrowth layers along every road
+  (`tools/apocalypse_overgrowth.py`: 102k trees, 274k bushes, 914k weed patches in the setting's object
+  archive); the setting's ground materials (`tools/apocalypse_ground.py`: cracked asphalt Asphalt021,
+  stained paving, weathered curb); dust haze through the height fog with light shafts (the physical sky's
+  aerial perspective off). Open: lushness paint, dead trees, rubble, ivy on facades (agent at work).
+- [x] Building decay, first step (2026-12-03): `Material::weathering` above 1 adds a decay tier in
+  `Object.hlsl` (`WeatheringDecay`: fade, dark washes, moss, most on ledges); the setting's own copies of
+  the building materials and prefabs use it (`tools/apocalypse_buildings.py`, `Assets/Apocalypse/Kits`),
+  glass dusty over dark rooms. Open: flat roofs come out almost all moss; broken and boarded windows.
+- [ ] Phase 5, atmosphere tuned against the look targets; performance pass on the Midtown loop.
+- [ ] Check by hand in the editor: the two scenes open; a prop and a vehicle prefab (levels, collider).
+- [ ] Vehicles from found models (CC Attribution, credits in `.md/ATTRIBUTION.md`;
+  `tools/apocalypse_vehicle_models.py` runs `tools/blender/import_vehicle.py`: real size, one baked 2K
+  atlas, glass as its own blended part, three detail levels). Done 2026-12-03: `Taxi_CrownVic` (33k / 9k /
+  2.2k triangles, interior), `Bus_Town` (40k / 10k / 2.5k, seats), `Wreck_Burnt_A` and `_B` (2k / 1.2k /
+  0.5k); in the test scene and the road kit's groups. Open: replace the generated stand-ins still used
+  (sedan, compact, SUV, van, pickup) from the downloads in `.local/apocalypse/models/` (seven more there,
+  not reviewed; dozens more candidates in `sketchfab_candidates.json`); the taxi's grille badge blanked;
+  abandoned variants (heavier dirt, broken glass, flat tyres); raw scans (1-2.5 M triangles) need a
+  high-to-low bake; textures are 1024 px from the mirror (the originals need a Sketchfab account).
+- [ ] The hand-built Blender taxi (`tools/blender/taxi.py`) was judged too far from the references (user,
+  2026-12-03) and is not used; kept as a starting point if an own version is wanted later (an own version
+  traced from a CC BY model still needs its credit).
+- [ ] Remodelling in Blender beyond vehicles (apocalypse_notes.md "Remodelling in Blender", order to
+  confirm): street furniture, facade kit detail pieces, roof props and furniture, landmarks.
+- [ ] Phase 3, the setting's kits: ruined copies of the facade kits under `Assets/Apocalypse/Kits`,
+  overgrowth overlays, the setting's object archive pointed at them.
+- [ ] Phase 4, ground and overgrowth on the setting's terrain copy: lushness, grass on roads, cracked
+  paving materials, dead trees, rubble.
+- [ ] Phase 5, atmosphere tuned against the look targets; performance pass on the Midtown loop.
+- [ ] Check by hand in the editor: the two scenes open; a prop and a vehicle prefab (levels, collider).
+- [ ] Vehicles modelled in Blender to real vehicles, with interiors and see-through glass (AGENTS.md
+  "Modelling assets"): the taxi first for the user's go-ahead, then sedan, compact, SUV, van, pickup, bus;
+  they replace the generated stand-ins in the road kit. Taxi in progress (2026-12-03): `tools/blender/taxi.py`
+  (helpers in `vehicle_lib.py`), references in `.local/reference-images/vehicles/taxi/`, renders and the
+  `.blend` in `.local/apocalypse/blender/`. Done: body to the real dimensions, panel gaps, glass, lights,
+  grille, bumpers, mirrors, handles, roof light, wheels and wells, interior (seats, dashboard, steering
+  wheel, partition); about 33,000 triangles. Open: nose and tail shapes, wheel design, wipers, wear and
+  texture bake, detail levels, export to the engine, wrecked variants.
+  The hand-built taxi was judged too far from the references (user, 2026-12-03). Found instead: CC
+  Attribution vehicle models and scans on Sketchfab, downloadable from the Objaverse mirror
+  (`.local/apocalypse/models/`: glb, `sources.md`, renders in `preview/`): a Crown Victoria taxi game prop
+  with interior (34k triangles), a town bus with seats, burned-out car scans (3.4k), wrecked and abandoned
+  car, van and truck scans. Waiting on the user: use these with author credits?
+
 ## Foliage and LOD (2026-12-03)
 
 Far impostors, the impostor bake tool and the LOD priority chain are done (todo_history.md).

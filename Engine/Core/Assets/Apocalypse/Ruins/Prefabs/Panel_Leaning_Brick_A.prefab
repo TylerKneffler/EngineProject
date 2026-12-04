@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Panel_Leaning_Brick_A" enabled="true">
+    <components>
+      <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.meshPath="Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Collision.mesh" MeshObjectCollider.convex="false" />
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children>
+      <item name="Brick" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Brick_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Brick_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_brick.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Plaster" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Plaster_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Panel_Leaning_Brick_A_Plaster_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_plaster.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

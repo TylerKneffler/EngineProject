@@ -5674,6 +5674,37 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   spent each frame; `Scene::IsIncrementalRestoreActive` holds the trail network (`GetTrails` returns the
   last one), carving, `RoadCurbs` and `RoadKit` until the restore ends; the overlay counts objects as well as
   top-level objects, and is wide enough for Cancel (which already rolled back to the previous scene).
+- [x] **Editor frame time in the city: scene snapshot object lists off (2026-12-03):** editor logs of
+  manhattan_kits.scene: ~130 ms frames, GPU ~5 ms, `prepare_object_commit_ms` ~35 ms every frame (3.6 in
+  Play). Each commit published a per-object scene snapshot (names, transforms, every component's serialized
+  state), comparing every object to tell whether anything changed and rebuilding the list when it had (curb
+  chunks switch on and off with the editor camera). Nothing reads those lists, editor included (the game
+  already turned them off). `Scene::m_sceneSnapshotObjects` now defaults off (`SetSceneSnapshotObjectsEnabled`
+  for a future reader); snapshots keep generation and structure revision. Play-only by design and unchanged:
+  shared prefab parts (the editor keeps per-layer objects for picking and gizmos), the prefab placement fast
+  path, streaming upload budgets.
+- [x] **Play in the editor drew the editor's prefab objects (2026-12-03):** Play in the editor at Times
+  Square (283.6, 18.5, -3260.7) ran ~39 ms a frame with ~3,670 draws in ~3,650 material groups; the game
+  from the same view and size 14.5 ms with 274 draws. Prefab layers built while editing (per-layer objects,
+  for picking) passed every rebuild check when Play started (placements, configuration and signature
+  unchanged), so they never switched to shared prefab parts. `PrefabInstances::sharedParts` records the
+  mode a layer was built in; a mode change clears its signature and the layer rebuilds (and back after
+  Play). Buildings (`BuildingAssembly`) and road kits already had the mode in their signatures.
+  `ENGINE_DRAW_DUMP=<file>[,<frame>]` writes a frame's prepared draws (object path, mesh, material,
+  triangles) for finding separate draws.
+- [x] **City in the editor: Hierarchy rows, occlusion without AO, tree layers (2026-12-03):** Play in the
+  editor at Times Square after the shared-parts fix: 253 draws (was ~3,670) but ~89 ms frames, the
+  Hierarchy panel ~64 ms of them (every row of hundreds of thousands of runtime objects drawn each frame;
+  shared prefab part objects sit at the root). Rows out of view now only reserve their height
+  (`IEditorUi::SkipObjectTreeRowIfClipped`). GPU occlusion (last frame's depth pyramid) read the scene depth
+  copy that only ambient occlusion made: with AO off (as in that editor run) nothing behind the front
+  buildings was culled. The copy is now made for GPU occlusion alone. Game captures at the same view
+  (2560x1369): 11.7 ms with AO, 12.0 ms without (occlusion used both ways); skyline view (200, 350, -4200)
+  8.9 ms. Street and park tree layers set as the landscape demo's forest (view 900 m, LOD 60/300 m,
+  reference height 20, shadows LOD 1 to 200 m, far shadows 900 m, far objects, impostors past 4 km;
+  `city_streets.py` templates and `add_layer_settings`, both city scenes patched): no measurable change
+  (trees are a small part of the city). Mesh occluders (`ENGINE_VISIBILITY_OCCLUSION_MESHES`) find none of
+  the city's shared parts; not needed while GPU occlusion runs.
 - [x] **No bake (phase 5; user, 2026-12-03: "drop the bake"):** the carve, paint and curbs stay derived from
   the Roads at load (the whole city's network and curbs ~190 ms); a baked copy would only go stale on edits.
 

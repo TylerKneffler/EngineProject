@@ -479,9 +479,12 @@ public:
     Engine::Threading::JobScheduler::Handle ScheduleSceneJob(
         std::function<void(SceneGeneration)> work);
     void FenceSceneGeneration();
-    // The standalone game has no reader for per-object snapshot contents
-    // (only the editor does). Disabling them publishes snapshots without the
-    // object list, saving a full-scene compare/rebuild every commit.
+    // Per-object snapshot contents (names, transforms, each component's
+    // serialized state): off unless a reader asks for them. Nothing reads them
+    // today, editor included; built, every editor commit compared every object
+    // and rebuilt the list on any change, ~35 ms a frame in the city scene
+    // (2026-12-03). Off, snapshots carry generation and structure revision
+    // only.
     void SetSceneSnapshotObjectsEnabled(bool enabled) { m_sceneSnapshotObjects = enabled; }
     std::shared_ptr<const SceneSnapshot> GetPublishedSceneSnapshot() const
     { return std::atomic_load_explicit(&m_publishedSceneSnapshot, std::memory_order_acquire); }
@@ -665,7 +668,7 @@ private:
     std::shared_ptr<const SceneSnapshot> m_publishedSceneSnapshot;
     bool m_suppressSceneSnapshotPublication = false;
     bool m_incrementalRestoreActive = false;
-    bool m_sceneSnapshotObjects = true;
+    bool m_sceneSnapshotObjects = false;
     uint64_t m_snapshotGeneration = 0;
     double m_lastSnapshotPublishMs = 0;
     bool m_isCommitting = false;

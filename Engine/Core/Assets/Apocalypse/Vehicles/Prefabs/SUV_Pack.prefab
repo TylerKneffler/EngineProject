@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="SUV_Pack" enabled="true">
+    <components>
+      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.9021 0</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.152 1.804 4.8</PrimitiveObjectCollider.size>
+      </components:PrimitiveObjectCollider>
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children>
+      <item name="Body" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_Pack.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Glass" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

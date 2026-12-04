@@ -393,6 +393,9 @@ struct TerrainObjectLayer::PrefabInstances
         return true;
     }
     std::vector<uint64_t> generated;
+    // Built as shared prefab parts (a running scene) or per-layer objects
+    // (the editor): a change of mode rebuilds (PreparePrefabInstances).
+    bool sharedParts = false;
     // Shared prefab parts mode: this layer's blocks in the scene's shared
     // part objects (released with the runtime), and world-space copies of the
     // current asset's placement blocks, shared by its parts.
@@ -544,6 +547,17 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     const auto now=std::chrono::steady_clock::now();
     if (deadline==std::chrono::steady_clock::time_point{})
         deadline=now+std::chrono::milliseconds(3);
+    // Built for the other mode: the editor's per-layer objects carried into
+    // Play (nothing else changed, so every check below passed), and the city
+    // drew ~3,600 separate draws there instead of shared parts (Play in the
+    // editor 39 ms a frame, the game 14 ms at the same view; 2026-12-03).
+    // A cleared signature fails every comparison and rebuilds.
+    if (m_prefabInstances && m_prefabInstances->sharedParts !=
+        (SharedPrefabParts::Enabled() && Owner->GetScene()->HasStarted()))
+    {
+        m_prefabInstances->signature=0;
+        m_prefabCheckedRevision=UINT64_MAX;
+    }
     const bool changed=m_prefabCheckedRevision!=GetConfigurationRevision() ||
         m_prefabCheckedData!=placements.data() || m_prefabCheckedCount!=placements.size();
     if (!changed && !m_prefabInstances && !m_prefabSourcePreparationPending)
@@ -902,6 +916,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     if (!resume)
     {
         runtime->provider=provider; runtime->signature=signature;
+        runtime->sharedParts=SharedPrefabParts::Enabled() && scene->HasStarted();
         runtime->nextPlacementSignatureCheck=now+std::chrono::milliseconds(100);
         runtime->previous=std::move(previous);
         runtime->StoreConfiguration(*this);

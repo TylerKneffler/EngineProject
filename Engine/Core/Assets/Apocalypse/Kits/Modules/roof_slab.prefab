@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="roof_slab" enabled="true">
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+    <components>
+      <components:Mesh Mesh.file="Assets/Buildings/Props/Roof/roof_slab.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120"><Mesh.lodMeshes><item>Assets/Buildings/Props/Roof/roof_slab.mesh</item><item>Assets/Buildings/Props/Roof/roof_slab.mesh</item></Mesh.lodMeshes></components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/Materials/kit_BrickTenement.material" />
+    </components>
+    <children />
+  </object>
+</Prefab>

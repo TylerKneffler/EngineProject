@@ -1057,12 +1057,12 @@
               </settings>
             </item>
             <item name="Street trees">
-              <settings viewDistance="1500" lod1Distance="60" lod2Distance="220" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="400" farShadowDistance="0" shadowFadeWidth="1" shadowLod="-1" farObjects="false" snapToGround="0" conformToGround="0" detailLayer="Trees">
+              <settings viewDistance="900" lod1Distance="60" lod2Distance="300" lodHysteresis="0.75" lodReferenceHeight="20" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="200" farShadowDistance="900" shadowFadeWidth="100" shadowLod="1" farObjects="true" snapToGround="0" conformToGround="0" detailLayer="Trees" farImpostors="true" farImpostorDistance="4000">
                 <components _arrayEncoding="spaceSeparatedNumbers" />
               </settings>
             </item>
             <item name="Park trees">
-              <settings viewDistance="2000" lod1Distance="60" lod2Distance="220" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="400" farShadowDistance="0" shadowFadeWidth="1" shadowLod="-1" farObjects="false" snapToGround="0" conformToGround="0" detailLayer="Trees">
+              <settings viewDistance="900" lod1Distance="60" lod2Distance="300" lodHysteresis="0.75" lodReferenceHeight="20" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="200" farShadowDistance="900" shadowFadeWidth="100" shadowLod="1" farObjects="true" snapToGround="0" conformToGround="0" detailLayer="Trees" farImpostors="true" farImpostorDistance="4000">
                 <components _arrayEncoding="spaceSeparatedNumbers" />
               </settings>
             </item>

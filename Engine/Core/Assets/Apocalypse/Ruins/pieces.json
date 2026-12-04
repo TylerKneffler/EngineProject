@@ -1,0 +1,350 @@
+{
+ "Bricks_Loose_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_A.prefab",
+  "category": "bricks",
+  "place": "ground",
+  "width": 1.769,
+  "height": 0.385,
+  "depth": 1.94,
+  "min": [
+   -0.8,
+   -0.047,
+   -1.074
+  ],
+  "max": [
+   0.969,
+   0.338,
+   0.866
+  ],
+  "triangles": [
+   540,
+   264,
+   108
+  ],
+  "lodDistances": [
+   10,
+   30
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "none"
+ },
+ "Chunk_Concrete_M_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_M_A.prefab",
+  "category": "chunk",
+  "place": "ground",
+  "width": 1.647,
+  "height": 0.437,
+  "depth": 1.123,
+  "min": [
+   -1.032,
+   -0.01,
+   -0.723
+  ],
+  "max": [
+   0.615,
+   0.427,
+   0.4
+  ],
+  "triangles": [
+   3838,
+   1368,
+   368
+  ],
+  "lodDistances": [
+   20,
+   60
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "box"
+ },
+ "Chunk_Concrete_Scan_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_Scan_A.prefab",
+  "category": "chunk",
+  "place": "ground",
+  "width": 0.377,
+  "height": 0.59,
+  "depth": 0.595,
+  "min": [
+   -0.188,
+   0.001,
+   -0.295
+  ],
+  "max": [
+   0.189,
+   0.59,
+   0.3
+  ],
+  "triangles": [
+   1500,
+   499,
+   120
+  ],
+  "lodDistances": [
+   10,
+   30
+  ],
+  "source": "scan: Set of 4 Concrete rubble chunks by matousekfoto (Sketchfab, CC Attribution)",
+  "collider": "box"
+ },
+ "Column_Stump_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Column_Stump_A.prefab",
+  "category": "column",
+  "place": "ground",
+  "width": 0.694,
+  "height": 2.093,
+  "depth": 1.454,
+  "min": [
+   -0.378,
+   0.0,
+   -0.45
+  ],
+  "max": [
+   0.316,
+   2.093,
+   1.003
+  ],
+  "triangles": [
+   1606,
+   714,
+   244
+  ],
+  "lodDistances": [
+   25,
+   75
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "box"
+ },
+ "Glass_Shards_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_A.prefab",
+  "category": "glass",
+  "place": "ground",
+  "width": 2.371,
+  "height": 0.219,
+  "depth": 2.053,
+  "min": [
+   -1.383,
+   0.004,
+   -0.979
+  ],
+  "max": [
+   0.988,
+   0.223,
+   1.075
+  ],
+  "triangles": [
+   69,
+   33,
+   7
+  ],
+  "lodDistances": [
+   8,
+   24
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "none"
+ },
+ "IBeam_Twisted_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/IBeam_Twisted_A.prefab",
+  "category": "steel",
+  "place": "ground",
+  "width": 4.826,
+  "height": 0.293,
+  "depth": 0.411,
+  "min": [
+   -2.411,
+   -0.005,
+   -0.137
+  ],
+  "max": [
+   2.414,
+   0.288,
+   0.274
+  ],
+  "triangles": [
+   966,
+   404,
+   164
+  ],
+  "lodDistances": [
+   25,
+   75
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "box"
+ },
+ "Pipe_CastIron_Broken_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Pipe_CastIron_Broken_A.prefab",
+  "category": "pipe",
+  "place": "ground",
+  "width": 2.395,
+  "height": 0.181,
+  "depth": 0.15,
+  "min": [
+   -1.201,
+   -0.004,
+   -0.075
+  ],
+  "max": [
+   1.194,
+   0.177,
+   0.075
+  ],
+  "triangles": [
+   768,
+   240,
+   72
+  ],
+  "lodDistances": [
+   15,
+   45
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "box"
+ },
+ "Rebar_Tangle_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rebar_Tangle_A.prefab",
+  "category": "rebar",
+  "place": "ground",
+  "width": 3.639,
+  "height": 1.368,
+  "depth": 2.094,
+  "min": [
+   -2.343,
+   0.0,
+   -1.097
+  ],
+  "max": [
+   1.296,
+   1.368,
+   0.997
+  ],
+  "triangles": [
+   2236,
+   980,
+   228
+  ],
+  "lodDistances": [
+   12,
+   36
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "none"
+ },
+ "Rubble_Mixed_M_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Mixed_M_A.prefab",
+  "category": "rubble_medium",
+  "place": "ground",
+  "width": 3.37,
+  "height": 1.369,
+  "depth": 4.4,
+  "min": [
+   -1.685,
+   0.0,
+   -2.2
+  ],
+  "max": [
+   1.685,
+   1.369,
+   2.2
+  ],
+  "triangles": [
+   10347,
+   4499,
+   1000
+  ],
+  "lodDistances": [
+   30,
+   90
+  ],
+  "source": "scan: Low Poly Heap of construction debris bricks by .arthur (Sketchfab, CC Attribution)",
+  "collider": "mesh"
+ },
+ "Slab_Broken_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/Slab_Broken_A.prefab",
+  "category": "slab",
+  "place": "ground",
+  "width": 4.245,
+  "height": 0.423,
+  "depth": 3.341,
+  "min": [
+   -2.151,
+   -0.006,
+   -1.698
+  ],
+  "max": [
+   2.094,
+   0.417,
+   1.642
+  ],
+  "triangles": [
+   8162,
+   3344,
+   480
+  ],
+  "lodDistances": [
+   25,
+   75
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "box"
+ },
+ "WallHole_Brick_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/WallHole_Brick_A.prefab",
+  "category": "wall_hole",
+  "place": "wall replacement",
+  "width": 5.7,
+  "height": 3.3,
+  "depth": 0.35,
+  "min": [
+   0.0,
+   0.0,
+   -0.35
+  ],
+  "max": [
+   5.7,
+   3.3,
+   0.0
+  ],
+  "triangles": [
+   2974,
+   1188,
+   356
+  ],
+  "lodDistances": [
+   40,
+   120
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "mesh"
+ },
+ "WallHole_Concrete_A": {
+  "prefab": "Assets/Apocalypse/Ruins/Prefabs/WallHole_Concrete_A.prefab",
+  "category": "wall_hole",
+  "place": "wall replacement",
+  "width": 5.7,
+  "height": 3.3,
+  "depth": 1.245,
+  "min": [
+   0.0,
+   0.0,
+   -1.029
+  ],
+  "max": [
+   5.7,
+   3.3,
+   0.216
+  ],
+  "triangles": [
+   14504,
+   5594,
+   1014
+  ],
+  "lodDistances": [
+   40,
+   120
+  ],
+  "source": "modelled (tools/blender/ruins.py)",
+  "collider": "mesh"
+ }
+}

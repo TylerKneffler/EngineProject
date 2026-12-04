@@ -1,0 +1,184 @@
+"""The abandoned city: Scenes/Apocalypse/manhattan_apocalypse.scene, the kit city
+(tools/city_kit_test.py on Scenes/City/manhattan_blockout.scene) under the setting (.md/todo.md "Later: the setting").
+
+The kit city's scene, changed as text so everything else stays as it is:
+  - the setting's atmosphere (apocalypse_test_scene.ENVIRONMENT: dust haze, heavier
+    cloud, muted grading) and a lower, warmer sun;
+  - road paint worn (Road.wear ROAD_WEAR on every road);
+  - every road's RoadKit on the setting's kit (tools/apocalypse_road_kit.py) with its
+    rows added after the street furniture's: parked cars, abandoned traffic in each
+    travel lane and sidewalk rubbish on streets, wrecks on roads without sidewalks;
+  - overgrowth along every road (tools/apocalypse_overgrowth.py): trees, bushes and weed
+    patches as three object layers in its own object archive;
+  - its own terrain data: Assets/Apocalypse/Terrain/Manhattan holds copies of the
+    city's height and paint archives (copied when missing or older than the city's;
+    --refresh copies again), its own object archive (the kit buildings laid out
+    afresh on every build, then this scene's layers), cell data directory and cache,
+    so paint, overgrowth and placements here never touch the intact city.
+  - its own decayed building materials and prefabs (tools/apocalypse_buildings.py:
+    Assets/Apocalypse/Kits), the archive and scene pointed at them.
+  - street and roof furniture at the city's surveyed locations (tools/apocalypse_street_
+    furniture.py: subway entrances, bus shelters, litter baskets, kiosks, benches, bike
+    racks, newsstands, meters, sidewalk sheds, roof tanks and cooling towers);
+  - its own ground materials (tools/apocalypse_ground.py: cracked asphalt, stained
+    sidewalk paving, weathered curbs).
+It still shares the kit city's building records, meshes and textures (read only).
+
+Re-running replaces the scene: changes made to it by hand in the editor are lost, so
+make lasting changes here or in the kit city.
+
+Usage: python tools/build_apocalypse_city.py [--refresh]
+Captures: GameBackendCapture --scene Engine/Core/Assets/Scenes/Apocalypse/manhattan_apocalypse.scene --viewpoint "Times Square street"
+"""
+
+import re
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import apocalypse_buildings   # noqa: E402
+import apocalypse_ground   # noqa: E402
+import apocalypse_overgrowth   # noqa: E402
+import apocalypse_road_kit   # noqa: E402
+import apocalypse_street_furniture   # noqa: E402
+from apocalypse_test_scene import ENVIRONMENT   # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+CITY = ROOT / "Engine" / "Core" / "Assets" / "Scenes" / "City"
+# The kit city this scene is made from is laid out afresh on every build (kit_city):
+# Scenes/City/manhattan_kits.scene and its archive are only as new as the last run of
+# tools/city_kit_test.py, and on 2026-12-03 they were older than the kits (tower pieces
+# had become one bay wide: every fourth bay drew, the rest was sky).
+SOURCE = ROOT / ".local" / "apocalypse" / "kit_city.scene"
+SCENE = CITY.parent / "Apocalypse" / "manhattan_apocalypse.scene"
+ROAD_WEAR = 0.6                 # share of the road paint worn away (the intact city: 0.1; 0.35 read broken)
+SUN = {"Light.intensity": "2.6"}
+SUN_COLOR = "1 0.9 0.76"
+CACHE = ".local/cache/manhattan_apocalypse"
+ASSETS = ROOT / "Engine" / "Core" / "Assets"
+TERRAIN = ASSETS / "Apocalypse" / "Terrain" / "Manhattan"
+CITY_TERRAIN = ASSETS / "City" / "Manhattan" / "Terrain"
+# TerrainManager attribute -> (the kit city's archive, this scene's copy)
+ARCHIVES = {"heightArchive": ("world.heights", "world.heights"), "paintArchive": ("world.paint", "world.paint")}
+
+
+def kit_city():
+    """Lays the kit buildings out with the kits as they are now (tools/city_kit_test.py,
+    its outputs sent here): the setting's object archive and the scene text to work from.
+    The kit city's own scene and archive are not touched."""
+    import city_kit_test
+    TERRAIN.mkdir(parents=True, exist_ok=True)
+    SOURCE.parent.mkdir(parents=True, exist_ok=True)
+    city_kit_test.ARCHIVE_OUT = TERRAIN / "world.objects"
+    city_kit_test.SCENE_OUT = SOURCE
+    arguments, sys.argv = sys.argv, sys.argv[:1]
+    try:
+        city_kit_test.main()
+    finally:
+        sys.argv = arguments
+
+
+def copy_terrain(refresh):
+    """This scene's archives: copies of the kit city's. A copy edited here (newer than
+    its source) is kept unless refresh."""
+    TERRAIN.mkdir(parents=True, exist_ok=True)
+    for source, target in ARCHIVES.values():
+        source, target = CITY_TERRAIN / source, TERRAIN / target
+        if refresh or not target.exists() or target.stat().st_mtime < source.stat().st_mtime:
+            shutil.copy2(source, target)
+            print(f"copied {source.name} -> {target.relative_to(ROOT)}")
+
+
+def set_attribute(text, element, name, value):
+    """Sets name="value" in the first <element ...> tag of text."""
+    tag = re.search(rf"<{re.escape(element)}\b[^>]*>", text)
+    assert tag, element
+    changed, count = re.subn(rf'\b{re.escape(name)}="[^"]*"', f'{name}="{value}"', tag.group(0), count=1)
+    assert count == 1, (element, name)
+    return text[:tag.start()] + changed + text[tag.end():]
+
+
+def set_text(text, element, value):
+    changed, count = re.subn(rf"(<{re.escape(element)}\b[^>]*>)[^<]*(</{re.escape(element)}>)",
+                             rf"\g<1>{value}\g<2>", text, count=1)
+    assert count == 1, element
+    return changed
+
+
+ROAD_WITH_KIT = re.compile(
+    r'(<components:Road [^>]*?Road\.lanes="([^"]*)"[^>]*>(?:(?!</components>).)*?'
+    r'<components:RoadKit RoadKit\.kit=")[^"]*("([^>]*)>(?:(?!</components:RoadKit>).)*?<RoadKit\.rows>.*?)'
+    r'(\n\s*)</RoadKit\.rows>', re.S)
+
+
+def road_kits(body):
+    """Each road's RoadKit on the setting's kit, the setting's rows after its own."""
+    def dress(match):
+        head, lanes, middle, attributes, indent = match.groups()
+        streets = "RoadKit.junctions=" in attributes      # city_road_kits.py: highways have no junction rules
+        added = "".join(f"{indent}  <item " + " ".join(f'{key}="{value}"' for key, value in row.items()) + " />"
+                        for row in apocalypse_road_kit.rows(lanes, streets))
+        return f"{head}{apocalypse_road_kit.KIT_ASSET}{middle}{added}{indent}</RoadKit.rows>"
+    return ROAD_WITH_KIT.subn(dress, body)
+
+
+def main():
+    kit_city()
+    text = SOURCE.read_text(encoding="utf-8")
+    split = text.index("<objects>")
+    head, body = text[:split], text[split:]
+    for name, value in ENVIRONMENT["settings"].items():
+        head = set_attribute(head, "settings", name, value)
+    for element in ("atmosphereFog", "volumetricClouds", "physicalSky"):
+        for name, value in ENVIRONMENT[element].items():
+            head = set_attribute(head, element, name, value)
+    head = set_text(head, "inscatterColor", ENVIRONMENT["inscatterColor"])
+    for element in ("gradingShadowTint", "gradingHighlightTint"):
+        head = set_text(head, element, ENVIRONMENT[element])
+    body, roads = re.subn(r'Road\.wear="[^"]*"', f'Road.wear="{ROAD_WEAR:g}"', body)
+    body, caches = re.subn(r'TerrainManager\.cacheDirectory="[^"]*"', f'TerrainManager.cacheDirectory="{CACHE}"', body)
+    assert roads and caches == 1, (roads, caches)
+    apocalypse_road_kit.write()
+    body, kits = road_kits(body)
+    assert kits == roads, (kits, roads)
+    copy_terrain("--refresh" in sys.argv)
+    body, count = re.subn(r'TerrainManager\.objectArchive="[^"]*"',
+                          'TerrainManager.objectArchive="Assets/Apocalypse/Terrain/Manhattan/world.objects"', body)
+    assert count == 1
+    for attribute, (_, target) in ARCHIVES.items():
+        body, count = re.subn(rf'TerrainManager\.{attribute}="[^"]*"',
+                              f'TerrainManager.{attribute}="Assets/Apocalypse/Terrain/Manhattan/{target}"', body)
+        assert count == 1, attribute
+    body, count = re.subn(r'TerrainManager\.cellDataDirectory="[^"]*"',
+                          'TerrainManager.cellDataDirectory="Engine/Core/Assets/Apocalypse/Terrain/Manhattan"', body)
+    assert count == 1
+    sun = body.index('<item name="Late afternoon sun"')
+    end = body.index("</item>", sun)
+    block = body[sun:end]
+    for name, value in SUN.items():
+        block = set_attribute(block, "components:Light", name, value)
+    block = set_text(block, "Light.color", SUN_COLOR)
+    body = body[:sun] + block + body[end:]
+    # Overgrowth along the roads, into this scene's own object archive.
+    body, grown = apocalypse_overgrowth.apply(body)
+    print("overgrowth: " + ", ".join(f"{count} {name.lower()}" for name, count in grown.items()))
+    # Street and roof furniture from the city's open location data (tools/apocalypse_street_furniture.py):
+    # only the categories that have a model (Assets/Apocalypse/Street/pieces.json).
+    if (ASSETS / "Apocalypse" / "Street" / "pieces.json").exists():
+        body, furniture = apocalypse_street_furniture.apply(body)
+        print("street furniture: " + apocalypse_street_furniture.summary(furniture))
+    else:
+        print("street furniture: none (no Assets/Apocalypse/Street/pieces.json yet)")
+    # The setting's own decayed building materials and prefabs (tools/apocalypse_buildings.py).
+    body, buildings = apocalypse_buildings.apply(body)
+    print("buildings: " + buildings)
+    # The setting's own ground: cracked asphalt, stained paving, weathered curbs (tools/apocalypse_ground.py).
+    body, ground = apocalypse_ground.apply(body)
+    print("ground: " + ground)
+    SCENE.write_text(head + body, encoding="utf-8", newline="\n")
+    print(f"{SCENE.relative_to(ROOT)}: {roads} roads at wear {ROAD_WEAR:g}, {SCENE.stat().st_size // 1_000_000} MB")
+
+
+if __name__ == "__main__":
+    main()

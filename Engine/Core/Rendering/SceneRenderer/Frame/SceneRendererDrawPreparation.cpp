@@ -415,7 +415,7 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         const float foliageVariation = std::clamp(mat->foliageColorVariation, 0.f, 1.f);
         data.textureUvSets1 = { float(mat->emissiveUvSet),
             float(mat->heightUvSet), mat->facadeBays > 0.f && !mat->interiorEnabled ? 0.f : std::max(0.f, mat->triplanarScale),
-            foliageVariation > 0.f ? foliageVariation : -std::clamp(mat->weathering, 0.f, 1.f) };
+            foliageVariation > 0.f ? foliageVariation : -std::clamp(mat->weathering, 0.f, 2.f) };
         cached.data.resize(sizeof(data));
         std::memcpy(cached.data.data(), &data, sizeof(data));
         cached.textures = textures;

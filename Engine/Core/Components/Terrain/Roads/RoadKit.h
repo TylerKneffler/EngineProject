@@ -23,11 +23,28 @@ class TerrainTrailSource;
 // furniture items, where each stands by default, and junction rule sets.
 struct RoadKitDefinition
 {
+    // Where an item stands across the road: on the sidewalk `offset` from the
+    // curb's face, or from the sidewalk's outer edge back toward the curb
+    // (building); in the middle of the parking lane at the curb (parking:
+    // `offset` moves it toward the road's centre; a road without that lane
+    // takes the curb lane's place); or `offset` from the road's centre line
+    // toward the side (centre: a travel lane, the median).
+    enum class Anchor { Curb, Building, Parking, Centre };
+    // One draw of an item: a material and the mesh of each detail level
+    // (one mesh: every distance).
+    struct Part
+    {
+        std::string material;
+        std::vector<std::string> levels;
+    };
     struct Item
     {
-        std::string mesh;
-        bool fromBuilding = false;   // anchor "building": offset back from the sidewalk's outer edge
-        float offset = .6f;          // metres from the anchor (the curb's face, or the sidewalk's edge)
+        // "mesh" (drawn with the kit's material), or "parts" (a prop's or a
+        // vehicle's own materials and detail levels, switched at lodDistances).
+        std::vector<Part> parts;
+        glm::vec2 lodDistances{40.f, 120.f};
+        Anchor anchor = Anchor::Curb;
+        float offset = .6f;          // metres from the anchor
         float yaw = 0.f;             // degrees about the foot
         float spacing = 30.f;        // a row's default spacing
         float viewDistance = 0.f;    // metres from the camera it is drawn to (0: any)
@@ -38,8 +55,22 @@ struct RoadKitDefinition
         bool corner = false;   // false: on the approach (traffic's right); true: both sides
         float back = 1.f;      // metres back from the junction's crosswalk
     };
+    // Items a row draws from by weight, one per slot ("Abandoned cars": taxis,
+    // sedans, a burnt shell now and then): a row names an item or a group.
+    struct Group
+    {
+        std::vector<std::pair<std::string, float>> items;
+        float spacing = 0.f;         // a row's default spacing (0: the first item's)
+    };
     std::string path, name, material;
+    // Metres ("mergeCell"): in a running scene the roads' placements of one
+    // part are merged into one block per square of this size. Every pass tests
+    // each block of each part, so a kit of many parts (vehicles in several
+    // paints and detail levels) takes larger squares; placements are still
+    // culled one by one on the GPU.
+    float mergeCell = 512.f;
     std::map<std::string, Item> items;
+    std::map<std::string, Group> groups;
     std::map<std::string, std::vector<JunctionItem>> junctions;
 };
 std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, std::string* error = nullptr,
@@ -56,7 +87,10 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
 //             lane) is marked into stalls: a line along its traffic edge and a
 //             tick every stall length (TerrainRoadSurface::stalls);
 //   rows      an item repeated along a stretch (street lights every 30 m),
-//             skipping the junctions;
+//             skipping the junctions; or one of the kit's groups, a slot
+//             drawing its item by weight, with a chance of standing empty and
+//             jitter along, across and in yaw (abandoned traffic), seeded by
+//             the road so it lays out the same every time;
 //   items     one item at a distance along the path, on a side;
 //   junctions a rule set of the kit applied where the road meets a junction
 //             (traffic signals on the approaches, name signs at the corners).
@@ -87,6 +121,11 @@ public:
         int side = 0;
         float spacing = 0.f;           // 0: the item's
         float offset = -1.f;           // < 0: the item's
+        // Scatter: the share of slots filled, and each placed item moved up
+        // to +-jitter metres along, +-across metres across and +-yawJitter
+        // degrees, by a hash of the road, the row and the slot.
+        float chance = 1.f;
+        float jitter = 0.f, across = 0.f, yawJitter = 0.f;
     };
     struct Item
     {
@@ -117,7 +156,7 @@ public:
     // index into items or rows).
     struct Placement
     {
-        std::string item, mesh;
+        std::string item;
         float along = 0.f;
         int side = 1;
         glm::mat4 local{1.f};       // the object's frame
