@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="BikeRack_Hoops" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/BikeRack_Hoops_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="20" Mesh.gpuLod2Distance="60">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/BikeRack_Hoops_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="16" Mesh.gpuLod2Distance="48">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Street/Meshes/BikeRack_Hoops_Body_LOD1.mesh</item>
           <item>Assets/Apocalypse/Street/Meshes/BikeRack_Hoops_Body_LOD2.mesh</item>
@@ -10,8 +10,8 @@
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Street/Materials/BikeRack_Hoops.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.375 0</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">3.322 0.75 0.818</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.3 0</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.658 0.6 0.6544</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>
