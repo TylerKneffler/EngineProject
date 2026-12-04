@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Chunk_Barrier_Broken_A" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="20" Mesh.gpuLod2Distance="60">
+        <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD1.mesh</item>
+          <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD2.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/Chunk_Barrier_Broken_A.material" />
+      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.00021 0.4579 -0.000325</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1.2 0.9159 0.7174</PrimitiveObjectCollider.size>
+      </components:PrimitiveObjectCollider>
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

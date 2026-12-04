@@ -1,0 +1,19 @@
+{
+    "version": 1,
+    "baseColor": [
+        1.0,
+        1.0,
+        1.0
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": true,
+    "normalScale": 1.0,
+    "baseColorTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Sheet_Corrugated_Bent_C_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Sheet_Corrugated_Bent_C_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Sheet_Corrugated_Bent_C_ORM.ktx2",
+    "useVertexColors": false,
+    "weathering": 0.3
+}
