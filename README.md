@@ -23,13 +23,13 @@ git clone https://github.com/TylerKneffler/EngineProject.git
 cd EngineProject
 cmake --preset debug
 cmake --build --preset debug --target Editor --parallel
-.\build\Debug\Debug\Editor.exe
+.\build\Debug\Editor.exe
 ```
 
 Opening the editor from the repository starts **Engine Sandbox** with `Engine/Core/Assets`. Use F5 to play the current scene. To open the Project Hub explicitly:
 
 ```powershell
-.\build\Debug\Debug\Editor.exe --project-hub
+.\build\Debug\Editor.exe --project-hub
 ```
 
 The Project Hub creates or opens a project and provides a shortcut in each generated project folder. That folder owns its `Assets/` content and `.proj` file. From a generated project folder, you can also build and run manually:
@@ -47,13 +47,13 @@ With VS Code and its Microsoft C/C++ extension installed, click **Code Editor** 
 
 For automatic attach, run the VS Code task **Engine: Install VS Code Auto Attach** once, then reopen the VS Code workspace. On editor startup, the editor opens that workspace and requests a debugger attach. Every Play requests attach again if needed and waits up to four seconds before running scene `Start()`, so breakpoints in `Start()` can bind. If VS Code is unavailable, Play continues after the wait. The bridge uses a local VSIX package from `Engine/Editor/VSCodeBridge`; it does not publish anything.
 
-For an editor already running, select **Attach to Editor (Debug)** or **Attach to <project name> Editor**, press VS Code **F5**, and choose that `Editor.exe` process. Save script changes and return focus to the editor to trigger hot reload. Wait for **Scripts compiled and loaded** in the Console before pressing Play; breakpoints in the rebuilt script DLL bind when the new module loads. Use a Debug build for source-level stepping.
+For an editor already running, select **Attach to Editor** or **Attach to <project name> Editor**, press VS Code **F5**, and choose that `Editor.exe` process. Save script changes and return focus to the editor to trigger hot reload. Wait for **Scripts compiled and loaded** in the Console before pressing Play; breakpoints in the rebuilt script DLL bind when the new module loads. Use a Debug build for source-level stepping.
 
 Set `-DENGINE_ENABLE_VULKAN=OFF` on the configure command if you only need DirectX. For a distributable game, use **File > Project Preferences > Export > Build Portable Export** in the project editor. Build output and startup diagnostics are written to `project-build.log` and `editor-startup.log` in the project folder.
 
 ### Faster incremental builds
 
-Keep the same `build/Debug` or `build/Release` directory between builds; CMake and MSBuild reuse unchanged objects and downloaded dependencies. Build only the executable you need, for example `cmake --build --preset debug --target Editor --parallel`. Building `Editor` also builds its `ProjectScripts` dependency. A build without `--target` compiles the other applications too.
+Keep the same `build` directory between builds (Debug, RelWithDebInfo and Release share it); CMake and MSBuild reuse unchanged objects and downloaded dependencies. Build only the executable you need, for example `cmake --build --preset debug --target Editor --parallel`. Building `Editor` also builds its `ProjectScripts` dependency. A build without `--target` compiles the other applications too.
 
 The engine, editor, game, and script targets use MSVC `/MP` to compile source files concurrently within each target. `--parallel` additionally runs independent targets concurrently. If a full build exhausts memory, limit target concurrency with `--parallel 2`.
 

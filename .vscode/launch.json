@@ -2,28 +2,11 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug x64",
-            "type": "cppvsdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/build/Debug/Debug/Editor.exe",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "environment": [],
-            "console": "internalConsole",
-            "preLaunchTask": "CMake: Build Editor Debug",
-            "symbolOptions": {
-                "searchPaths": [
-                    "${workspaceFolder}/build/Debug/lib/Debug",
-                    "${workspaceFolder}/build/Debug/.hotreload"
-                ]
-            }
-        },
-        {
+            // Default: optimized with symbols. Breakpoints and call stacks work; some locals may be optimized out.
             "name": "Dev Optimized x64 (fast + breakpoints)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/Debug/RelWithDebInfo/Editor.exe",
+            "program": "${workspaceFolder}/build/RelWithDebInfo/Editor.exe",
             "args": [],
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}",
@@ -33,8 +16,27 @@
             "preLaunchTask": "CMake: Build Editor Dev Optimized",
             "symbolOptions": {
                 "searchPaths": [
-                    "${workspaceFolder}/build/Debug/lib/RelWithDebInfo",
-                    "${workspaceFolder}/build/Debug/.hotreload"
+                    "${workspaceFolder}/build/lib/RelWithDebInfo",
+                    "${workspaceFolder}/build/.hotreload"
+                ]
+            }
+        },
+        {
+            // Unoptimized: every variable visible, but large scenes run far slower.
+            "name": "Debug x64",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/Debug/Editor.exe",
+            "args": [],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}",
+            "environment": [],
+            "console": "internalConsole",
+            "preLaunchTask": "CMake: Build Editor Debug",
+            "symbolOptions": {
+                "searchPaths": [
+                    "${workspaceFolder}/build/lib/Debug",
+                    "${workspaceFolder}/build/.hotreload"
                 ]
             }
         },
@@ -42,7 +44,7 @@
             "name": "Release x64 (performance)",
             "type": "cppvsdbg",
             "request": "launch",
-            "program": "${workspaceFolder}/build/Debug/Release/Editor.exe",
+            "program": "${workspaceFolder}/build/Release/Editor.exe",
             "args": [],
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}",
@@ -51,14 +53,15 @@
             "preLaunchTask": "CMake: Build Editor Release (performance)"
         },
         {
-            "name": "Attach to Editor (Debug)",
+            "name": "Attach to Editor",
             "type": "cppvsdbg",
             "request": "attach",
             "processId": "${command:pickProcess}",
             "symbolOptions": {
                 "searchPaths": [
-                    "${workspaceFolder}/build/Debug/lib/Debug",
-                    "${workspaceFolder}/build/Debug/.hotreload"
+                    "${workspaceFolder}/build/lib/RelWithDebInfo",
+                    "${workspaceFolder}/build/lib/Debug",
+                    "${workspaceFolder}/build/.hotreload"
                 ]
             }
         }

@@ -11,7 +11,7 @@ paths:
 - `.local` is generally ignored. Add a narrow `.gitignore` exception when a test must be committed with a
   change.
 - Test targets are `EXCLUDE_FROM_ALL`: `cmake --build --preset devoptimized --target <Name>Tests`, then run
-  `build/Debug/RelWithDebInfo/<Name>Tests.exe`.
+  `build/RelWithDebInfo/<Name>Tests.exe`.
 
 ## GameBackendCapture (rendered captures)
 

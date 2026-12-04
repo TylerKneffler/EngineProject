@@ -3,7 +3,7 @@
 Compiles every built-in Object.hlsl entry point and every material shader under Engine/Core/Assets and
 ProjectTemplate to SPIR-V (Vulkan) and DXIL (DX12), plus the preprocessed text without #line markers,
 and records a hash of each. Run it before the change, then after with --against: identical hashes mean
-identical compiled shaders. Needs the DXC that CMake downloads into build/Debug/_deps.
+identical compiled shaders. Needs the DXC that CMake downloads into build/_deps.
 
 Usage:
   python tools/shader_hash_compare.py <before.json>
@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DXC = ROOT / "build/Debug/_deps/dxc_spirv-src/bin/x64/dxc.exe"
+DXC = ROOT / "build/_deps/dxc_spirv-src/bin/x64/dxc.exe"
 OBJECT = ROOT / "Engine/Core/Shaders/Object/Object.hlsl"
 OBJECT_ENTRIES = {
     "VS": ["VSMain", "VSTerrainMain", "VSSurfaceMain", "VSTerrainVirtualTexture",
