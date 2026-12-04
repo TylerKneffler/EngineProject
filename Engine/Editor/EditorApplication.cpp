@@ -755,6 +755,9 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             Engine::Editor::View* view;
             std::shared_ptr<Engine::Graphics::GraphicsCommandPacket> shadow, color;
             uint32_t shadowDraws;
+            // Game view: screen-space UI drawn on the composed view (null
+            // when the view has none), as the standalone game draws it.
+            std::shared_ptr<Engine::Graphics::GraphicsCommandPacket> overlay;
             size_t profileIndex=0;
             // The view's post settings as its recording left them (TAA
             // jitter, reprojection, history). All views record before any
@@ -894,7 +897,12 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                         if (auto* sceneView = dynamic_cast<Engine::Editor::SceneView*>(view))
                             sceneView->RecordRenderCommands(*recorded.shadow, *recorded.color, drawPacket.get(), &viewRecordTimings);
                         else if (auto* gameView = dynamic_cast<Engine::Editor::GameView*>(view))
-                            gameView->RecordRenderCommands(*recorded.shadow, *recorded.color, drawPacket.get(), &viewRecordTimings);
+                        {
+                            recorded.overlay = playPipeline->AcquireCommands();
+                            gameView->RecordRenderCommands(*recorded.shadow, *recorded.color, drawPacket.get(),
+                                &viewRecordTimings, recorded.overlay.get());
+                            if (recorded.overlay->IsEmpty()) recorded.overlay.reset();
+                        }
                         else continue;
                         const double viewRecordMs=std::chrono::duration<double,std::milli>(Clock::now()-viewRecordStart).count();
                         pipelineViewRecordMs+=viewRecordMs;
@@ -909,6 +917,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                         recorded.profileIndex=viewRenders.size()-1;
                         frameCommands.push_back(recorded.shadow);
                         frameCommands.push_back(recorded.color);
+                        if (recorded.overlay) frameCommands.push_back(recorded.overlay);
                         recordedViews.push_back(std::move(recorded));
                     }
                 }
@@ -1037,6 +1046,13 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                             std::milli>(Clock::now() - begin).count();
                         shadowSubmitMilliseconds += elapsed;
                         if(recorded) shadowReplayMs=elapsed;
+                    },
+                    // Game view UI on the composed image (not post-processed).
+                    [&, view](void* cmd)
+                    {
+                        if (recorded) { if (recorded->overlay) replay(*recorded->overlay, cmd); }
+                        else if (auto* gameView = dynamic_cast<Engine::Editor::GameView*>(view))
+                            gameView->RenderOverlay3D(cmd);
                     });
                 if(recorded) {
                     auto& timings=viewRenders[recorded->profileIndex];

@@ -41,6 +41,12 @@ VideoMemory QueryVideoMemory()
 }
 }
 
+DetailBudget::VideoMemoryUsage DetailBudget::SampleVideoMemory()
+{
+    const VideoMemory memory = QueryVideoMemory();
+    return { memory.budget, memory.usage };
+}
+
 DetailBudget& DetailBudget::Get()
 {
     static DetailBudget budget;

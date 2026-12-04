@@ -44,9 +44,18 @@ public:
     // cmd: opaque graphics command list handle (cast internally to ID3D12GraphicsCommandList*)
     void Render3D(void* cmd) override;
     void RenderShadow3D(void* cmd) override;
+    // overlay: screen-space UI for the composed view (View::Render's
+    // overlayFn), as the standalone game records it; null keeps UI in color.
     void RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& shadow,
         Engine::Graphics::GraphicsCommandPacket& color,
-        const Engine::Rendering::SceneRenderer::NativeRenderPacket* packet, RecordingTimings* timings = nullptr);
+        const Engine::Rendering::SceneRenderer::NativeRenderPacket* packet, RecordingTimings* timings = nullptr,
+        Engine::Graphics::GraphicsCommandPacket* overlay = nullptr);
+    // Direct path: draws the UI on the composed view (View::Render overlayFn).
+    void RenderOverlay3D(void* cmd);
+    // UI after post-processing, as the game draws it (the renderer has the
+    // presentation-target UI pipelines).
+    bool DrawsUiAsOverlay() const;
+    bool RendersLikeGame() const override { return true; }
     void SetScene(Engine::Scene::Scene* scene) { m_scene = scene; }
 
     // Defines the Game panel showing the game-camera render output.

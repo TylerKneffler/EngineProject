@@ -35,6 +35,7 @@ public:
     { if (buffer) m_sharedBuffers.push_back(std::move(buffer)); }
     uint32_t GetReplayOcclusionCulledCount() const
     { return m_replayOcclusionCulled.load(std::memory_order_acquire); }
+    bool IsEmpty() const { return m_commandCount == 0; }
     void Replay(IGraphicsContext& target) const
     {
         unsigned skippedDepthPasses = 0;

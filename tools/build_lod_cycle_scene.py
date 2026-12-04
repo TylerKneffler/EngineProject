@@ -1,6 +1,7 @@
 """LOD cycle review scene: two landscape cells and a LodCycle script.
 
 usage: python tools/build_lod_cycle_scene.py [--cells "-1,-2;0,-2"]
+       python tools/build_lod_cycle_scene.py --far [--far-range 6000 --far-angle 35]
 
 Copies landscape_demo.scene's settings, sun, atmosphere, water and terrain
 manager into Scenes/terrain/lod_cycle_review.scene with:
@@ -12,6 +13,13 @@ manager into Scenes/terrain/lod_cycle_review.scene with:
   * a "LOD cycle" object whose LodCycle script, on Play, sweeps every object's
     LOD distances and the terrain level from full detail to the coarsest and
     back (P pauses).
+
+--far instead keeps landscape_demo's far terrain, far objects (far impostors
+past 4 km) and distant grass, and takes the cells in a wedge from the Vista
+viewpoint (463 m up, looking about 3 km over the landscape) out to
+--far-range metres, --far-angle degrees either side of the view: a far view
+at a few percent of the demo's cells, for distant shimmer and impostor
+checks. The LOD cycle starts off (Objects / Terrain buttons turn it on).
 """
 import argparse, re
 from pathlib import Path
@@ -21,10 +29,37 @@ SRC = ROOT / "Engine/Core/Assets/Scenes/terrain/landscape_demo.scene"
 OUT = SRC.with_name("lod_cycle_review.scene")
 p = argparse.ArgumentParser()
 p.add_argument("--cells", default="-1,-2;0,-2")
-p.add_argument("--eye", default="-70,6,-118")
-p.add_argument("--target", default="15,-28,-200")
+p.add_argument("--eye", default=None)
+p.add_argument("--target", default=None)
+p.add_argument("--far", action="store_true")
+p.add_argument("--far-range", type=float, default=6000.0)
+p.add_argument("--far-angle", type=float, default=35.0)
 a = p.parse_args()
+if a.eye is None: a.eye = "2304,463,-3072" if a.far else "-70,6,-118"
+if a.target is None: a.target = "283,254,-865" if a.far else "15,-28,-200"
 cells = [tuple(int(v) for v in c.split(",")) for c in a.cells.split(";")]
+CELL = 128.0  # TerrainManager cellsX * cellWidth
+
+
+def wedge_cells(eye, target, reach, half_angle_deg, near_cells=4):
+    """Cells whose centre lies within reach of the eye (horizontally) and
+    within half_angle of the view direction, plus a ring round the eye."""
+    import math
+    dx, dz = target[0] - eye[0], target[2] - eye[2]
+    heading = math.atan2(dz, dx)
+    cos_limit = math.cos(math.radians(half_angle_deg))
+    ex, ez = math.floor(eye[0] / CELL), math.floor(eye[2] / CELL)
+    span = int(reach / CELL) + 1
+    out = []
+    for cz in range(ez - span, ez + span + 1):
+        for cx in range(ex - span, ex + span + 1):
+            px, pz = (cx + 0.5) * CELL - eye[0], (cz + 0.5) * CELL - eye[2]
+            d = math.hypot(px, pz)
+            near = max(abs(cx - ex), abs(cz - ez)) <= near_cells
+            ahead = d <= reach and (d < 1e-3 or (px * math.cos(heading) + pz * math.sin(heading)) / d >= cos_limit)
+            if near or ahead:
+                out.append((cx, cz))
+    return out
 
 text = SRC.read_text(encoding="utf-8")
 head = text[:text.index("  <objects>")]
@@ -39,16 +74,35 @@ def attr(block, name, value):
     return new
 
 land = blocks["Landscape"]
-runs = "".join(f'            <item y="{z}" start="{x}" end="{x}" />\n' for x, z in cells)
+if a.far:
+    cells = wedge_cells([float(v) for v in a.eye.split(",")], [float(v) for v in a.target.split(",")],
+                        a.far_range, a.far_angle)
+rows = {}
+for x, z in cells:
+    rows.setdefault(z, []).append(x)
+runs = ""
+for z in sorted(rows):  # consecutive x in a row become one run
+    xs = sorted(rows[z])
+    start = prev = xs[0]
+    for x in xs[1:] + [None]:
+        if x is not None and x == prev + 1:
+            prev = x
+            continue
+        runs += f'            <item y="{z}" start="{start}" end="{prev}" />\n'
+        if x is not None:
+            start = prev = x
 land = re.sub(r"<TerrainManager.proceduralRuns>.*?</TerrainManager.proceduralRuns>",
               "<TerrainManager.proceduralRuns>\n" + runs + "          </TerrainManager.proceduralRuns>", land, flags=re.S)
-for name, value in {
+far_off = {} if a.far else {
     "TerrainManager.archiveFarTerrain": "false",
     "TerrainManager.farRadius": "0",
     "TerrainManager.farObjectRadius": "0",
     "TerrainManager.farObjectMeshes": "false",
     "TerrainManager.distantGrass": "false",
     "TerrainManager.farCanopyDistance": "0",
+}
+for name, value in {
+    **far_off,
     "TerrainManager.loadedRadius": "3",
     "TerrainManager.viewerObjectName": "Review camera",
     "TerrainManager.cacheDirectory": ".local/cache/lod_cycle_review",
@@ -158,9 +212,10 @@ ui = obj("Review UI",
            'LodReviewPanel.panelObjectName="Review: Panel" LodReviewPanel.startVisible="true" />',
          panel)
 
+cycling = "false" if a.far else "true"
 cycle = obj("LOD cycle", '<components:LodCycle LodCycle.sweepSeconds="24" LodCycle.holdSeconds="2" '
-            'LodCycle.cycleObjects="true" LodCycle.cycleTerrain="true" LodCycle.maxLevel="3" />')
+            f'LodCycle.cycleObjects="{cycling}" LodCycle.cycleTerrain="{cycling}" LodCycle.maxLevel="3" />')
 keep = [cam, blocks["Performance overlay"], cycle, ui, blocks["Late afternoon sun"], blocks["Atmosphere"],
         blocks["Lake water"], land]
 OUT.write_text(head + "  <objects>\n" + "".join(keep) + "  </objects>\n</Scene>\n", encoding="utf-8", newline="\n")
-print(f"wrote {OUT.relative_to(ROOT)}: cells {cells}, {OUT.stat().st_size // 1024} KiB")
+print(f"wrote {OUT.relative_to(ROOT)}: {len(cells)} cells{' (far wedge)' if a.far else ''}, {OUT.stat().st_size // 1024} KiB")

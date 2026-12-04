@@ -14,6 +14,14 @@ namespace Engine::Game
 struct GameBenchmarkOptions
 {
     std::filesystem::path scene;
+    // Prefab review: places this .prefab in the stage scene (`scene`, or the
+    // built-in Basics/default.scene: camera and sun) and frames the game
+    // camera on its bounds from prefabYaw / prefabPitch degrees (yaw 0 views
+    // the +Z face, the prefab's front; positive yaw orbits toward +X;
+    // positive pitch looks down from above). cameraPosition / cameraTarget /
+    // viewpoint still override the pose.
+    std::filesystem::path prefab;
+    float prefabYaw = 35.f, prefabPitch = 20.f;
     std::filesystem::path project;
     std::filesystem::path output;
     std::string backend = "dx11";

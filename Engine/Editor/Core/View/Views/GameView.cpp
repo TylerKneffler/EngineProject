@@ -102,6 +102,7 @@ void GameView::Render3D(void* cmd)
 {
     if (!m_scene)
         return;
+    ApplyInternalRenderScale();
 
     Engine::Components::Camera* gameCamera = m_scene->FindGameCamera();
     if (!gameCamera)
@@ -120,13 +121,35 @@ void GameView::Render3D(void* cmd)
     factory->SetCommandBuffer(cmd);
     auto ctx = factory->CreateContext();
     if (ctx)
-        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), m_aspect, gameCamera, false,
-            GetWidth(), GetHeight());
+    {
+        auto& renderSystem = Engine::Rendering::RenderSystem::For(*m_scene);
+        renderSystem.SetUiDrawnAsOverlay(DrawsUiAsOverlay());
+        renderSystem.Render(ctx.get(), m_aspect, gameCamera, false,
+            GetRenderWidth(), GetRenderHeight());
+        renderSystem.SetUiDrawnAsOverlay(false);
+    }
+}
+
+bool GameView::DrawsUiAsOverlay() const
+{
+    return m_scene && m_scene->GetGraphicsProvider() &&
+        Engine::Rendering::RenderSystem::For(*m_scene).SupportsUiOverlay();
+}
+
+void GameView::RenderOverlay3D(void* cmd)
+{
+    if (!m_scene || !DrawsUiAsOverlay()) return;
+    auto* factory = m_scene->GetGraphicsProvider()->GetContextFactory();
+    if (!factory) return;
+    factory->SetCommandBuffer(cmd);
+    if (auto ctx = factory->CreateContext())
+        Engine::Rendering::RenderSystem::For(*m_scene).RenderUiOverlay(ctx.get(), GetWidth(), GetHeight());
 }
 
 void GameView::RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& shadow,
     Engine::Graphics::GraphicsCommandPacket& color,
-    const Engine::Rendering::SceneRenderer::NativeRenderPacket* packet, RecordingTimings* timings)
+    const Engine::Rendering::SceneRenderer::NativeRenderPacket* packet, RecordingTimings* timings,
+    Engine::Graphics::GraphicsCommandPacket* overlay)
 {
     using Clock=std::chrono::steady_clock;
     const auto started=Clock::now();
@@ -135,10 +158,18 @@ void GameView::RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& sha
     if (!camera) camera = m_scene->editorCamera.GetComponent<Engine::Components::Camera>();
     if (!camera) return;
     m_scene->PrepareNativeUiLayout(m_aspect);
+    ApplyInternalRenderScale();
     const auto setupEnd=Clock::now();
-    Engine::Rendering::RenderSystem::For(*m_scene).Render(&shadow, m_aspect, camera, false, GetWidth(), GetHeight(), true, packet);
+    auto& renderSystem = Engine::Rendering::RenderSystem::For(*m_scene);
+    renderSystem.Render(&shadow, m_aspect, camera, false, GetRenderWidth(), GetRenderHeight(), true, packet);
     const auto shadowEnd=Clock::now();
-    Engine::Rendering::RenderSystem::For(*m_scene).Render(&color, m_aspect, camera, false, GetWidth(), GetHeight(), false, packet);
+    // As the standalone game: UI goes on the composed view, not into color.
+    const bool uiOverlay = overlay && DrawsUiAsOverlay();
+    renderSystem.SetUiDrawnAsOverlay(uiOverlay);
+    renderSystem.Render(&color, m_aspect, camera, false, GetRenderWidth(), GetRenderHeight(), false, packet);
+    renderSystem.SetUiDrawnAsOverlay(false);
+    if (uiOverlay)
+        renderSystem.RenderUiOverlay(overlay, GetWidth(), GetHeight());
     if(timings) {
         timings->setupMs=std::chrono::duration<double,std::milli>(setupEnd-started).count();
         timings->shadowMs=std::chrono::duration<double,std::milli>(shadowEnd-setupEnd).count();
@@ -158,7 +189,7 @@ void GameView::RenderShadow3D(void* cmd)
     auto ctx = factory->CreateContext();
     if (ctx)
         Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), m_aspect, camera, false,
-            GetWidth(), GetHeight(), true);
+            GetRenderWidth(), GetRenderHeight(), true);
 }
 
 // ---------------------------------------------------------------------------

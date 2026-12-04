@@ -73,6 +73,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
     Engine::Game::GameBenchmarkOptions options;
     options.scene = std::filesystem::path(ENGINE_ASSETS_PATH) / "Scenes/terrain/landscape_demo.scene";
     options.output = ".local/performance-logs";
+    bool sceneGiven = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string key = argv[i];
@@ -80,7 +81,10 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
             if (++i >= argc) throw std::runtime_error("missing value after " + key);
             return argv[i];
         };
-        if (key == "--scene") options.scene = value();
+        if (key == "--scene") { options.scene = value(); sceneGiven = true; }
+        else if (key == "--prefab") options.prefab = value();
+        else if (key == "--prefab-yaw") options.prefabYaw = std::stof(value());
+        else if (key == "--prefab-pitch") options.prefabPitch = std::stof(value());
         else if (key == "--project") options.project = value();
         else if (key == "--backend") options.backend = value();
         else if (key == "--device") options.device = value();
@@ -144,7 +148,8 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         else if (key == "--hang-report") g_hangReport = static_cast<int>(Number(value(), "hang report seconds", 3600));
         else if (key == "--help" || key == "-h")
         {
-            std::cout << "GameBackendCapture [--scene <file.scene>] [--project <file.proj>] "
+            std::cout << "GameBackendCapture [--scene <file.scene>] [--prefab <file.prefab> "
+                "[--prefab-yaw <deg, default 35>] [--prefab-pitch <deg, default 20>]] [--project <file.proj>] "
                 "[--backend dx11|dx12|vulkan] [--device <adapter>] [--width 1920 --height 1080] "
                 "[--warmup 120 --frames 300 --out .local/performance-logs] "
                 "[--require-terrain] [--require-streamed-cells] [--wait-for-residency <seconds>] "
@@ -152,6 +157,8 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
                 "[--disable-clustered-lighting] [--viewpoint <camera object>] [--camera-position x,y,z] [--camera-target x,y,z] "
                 "[--route <SplinePath object> [--route-speed <m/s, default 6>] [--route-look-ahead <m, default 12>]] "
                 "[--cpu-sample] [--foreground]\n"
+                "--prefab frames one prefab in a stage scene (--scene, default Basics/default.scene) "
+                "for review captures; quick look: --prefab X --warmup 30 --frames 1.\n"
                 "--route walks the game camera along a scene path (landscape demo: ForestTrailWalk, MeadowTrailWalk) "
                 "at a fixed routeSpeed/60 m per frame for --drive-forward frames (default: all measured frames but eight).\n"
                 "Defaults to terrain/landscape_demo.scene. Runs the standalone Game loop, writes frames.jsonl and capture.ppm, "
@@ -161,9 +168,21 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         }
         else throw std::runtime_error("unknown option: " + key);
     }
-    options.scene = std::filesystem::absolute(options.scene);
-    if (!std::filesystem::is_regular_file(options.scene))
-        throw std::runtime_error("scene file not found: " + options.scene.string());
+    if (!options.prefab.empty())
+    {
+        options.prefab = std::filesystem::absolute(options.prefab);
+        if (!std::filesystem::is_regular_file(options.prefab))
+            throw std::runtime_error("prefab file not found: " + options.prefab.string());
+    }
+    // A prefab review without --scene uses the built-in stage scene
+    // (GameApplication's fallback), not the landscape demo default.
+    if (!options.prefab.empty() && !sceneGiven) options.scene.clear();
+    else
+    {
+        options.scene = std::filesystem::absolute(options.scene);
+        if (!std::filesystem::is_regular_file(options.scene))
+            throw std::runtime_error("scene file not found: " + options.scene.string());
+    }
     if (!options.project.empty())
     {
         options.project = std::filesystem::absolute(options.project);

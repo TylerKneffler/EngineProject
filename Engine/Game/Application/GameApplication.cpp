@@ -24,6 +24,9 @@
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Lighting/Light.h"
+#include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIButton.h"
 #include "Core/Components/UI/UIObject.h"
@@ -35,7 +38,9 @@
 #include "Core/Time/FramePacer.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Rendering/RenderFramePlan.h"
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <condition_variable>
 #include <functional>
@@ -105,6 +110,105 @@ std::string CsvField(const std::string& value)
 // so a moment can be held and captured frame by frame (user, 2026-11-27).
 std::atomic<uint64_t> g_viewerCaptureStart{UINT64_MAX}, g_viewerCaptureEnd{0};
 constexpr uint64_t ViewerCaptureFrames = 10;
+
+// Prefab review (--prefab): world bounds of an object's meshes and particle
+// emitters, children included (as the editor's Focus frames an object);
+// falls back to the objects' origins when nothing has mesh bounds.
+struct ReviewBounds
+{
+    glm::vec3 minimum{0.f}, maximum{0.f};
+    bool valid = false;
+    void Include(const glm::vec3& point)
+    {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) return;
+        minimum = valid ? glm::min(minimum, point) : point;
+        maximum = valid ? glm::max(maximum, point) : point;
+        valid = true;
+    }
+};
+
+void IncludeReviewBounds(const Engine::Core::Object& object, ReviewBounds& meshes, ReviewBounds& origins)
+{
+    if (!object.enabled) return;
+    const glm::mat4 world = object.transform.GetWorldMatrix();
+    origins.Include(glm::vec3(world[3]));
+    if (const auto* mesh = object.GetComponent<Engine::Components::Mesh>(); mesh && mesh->HasBounds())
+    {
+        const glm::vec3 low = mesh->GetBoundsMin(), high = mesh->GetBoundsMax();
+        for (int corner = 0; corner < 8; ++corner)
+            meshes.Include(glm::vec3(world * glm::vec4(corner & 1 ? high.x : low.x,
+                corner & 2 ? high.y : low.y, corner & 4 ? high.z : low.z, 1.f)));
+    }
+    if (const auto* emitter = object.GetComponent<Engine::Components::ParticleEmitter>())
+        if (const auto bounds = emitter->GetWorldBounds(world); bounds.valid)
+        {
+            meshes.Include(bounds.minimum);
+            meshes.Include(bounds.maximum);
+        }
+    for (const Engine::Core::Object* child : object.Children)
+        if (child) IncludeReviewBounds(*child, meshes, origins);
+}
+
+// Instantiates the prefab into the stage scene and aims the game camera at
+// it so the whole bounding sphere fits the view from yaw / pitch degrees.
+void SetUpPrefabReview(Engine::Scene::Scene& scene, const std::filesystem::path& prefab,
+    float yawDegrees, float pitchDegrees, bool aimStageLights)
+{
+    auto* root = Engine::Serialization::SceneSerializer::InstantiatePrefab(
+        scene, prefab.string(), scene.GetGraphicsProvider());
+    if (!root) throw std::runtime_error("could not load prefab: " + prefab.string());
+    auto* camera = scene.FindGameCamera();
+    if (!camera || !camera->Owner)
+        throw std::runtime_error("prefab review stage scene needs a game camera");
+    // A stage camera that walks or follows a path would leave the framing.
+    for (const auto& object : scene.GetObjects())
+        if (auto* pathCamera = object ? object->GetComponent<PathCamera>() : nullptr)
+            pathCamera->suspended = true;
+
+    ReviewBounds meshes, origins;
+    IncludeReviewBounds(*root, meshes, origins);
+    const ReviewBounds& bounds = meshes.valid ? meshes : origins;
+    const glm::vec3 center = bounds.valid ? (bounds.minimum + bounds.maximum) * .5f
+        : root->transform.GetWorldPosition();
+    const float radius = std::max(bounds.valid
+        ? glm::length((bounds.maximum - bounds.minimum) * .5f) : 0.f, .25f);
+    // Camera::fov is vertical; landscape windows are wider, so it bounds the fit.
+    const float halfFov = glm::radians(std::clamp(camera->fov, 1.f, 179.f)) * .5f;
+    const float distance = radius * 1.15f / std::sin(halfFov);
+    const float yaw = glm::radians(yawDegrees), pitch = glm::radians(std::clamp(pitchDegrees, -89.f, 89.f));
+    // Yaw 0 looks at the +Z face (imported props face +Z, e.g. ATM_Grey).
+    const glm::vec3 direction(std::sin(yaw) * std::cos(pitch), std::sin(pitch),
+        std::cos(yaw) * std::cos(pitch));
+
+    camera->useTransformRotation = false;
+    camera->Owner->transform.position = glm::dvec3(center + direction * distance);
+    camera->Owner->transform.MarkDirty();
+    camera->target = center;
+    camera->up = glm::vec3(0.f, 1.f, 0.f);
+    camera->nearPlane = std::clamp(distance - radius, .01f, 1.f) * .1f;
+    camera->farPlane = std::max(camera->farPlane, (distance + radius) * 2.f);
+    // Built-in stage: key light over the camera's shoulder (40 degrees to its
+    // left, 50 up) so the faces in view are lit. A light shines along its
+    // +Z; Transform rotation is Rz * Ry * Rx, so +Z = (sin y cos x, -sin x,
+    // cos y cos x).
+    if (aimStageLights)
+    {
+        const float lightYaw = yaw - glm::radians(40.f), lightPitch = glm::radians(50.f);
+        const glm::vec3 ray = -glm::vec3(std::sin(lightYaw) * std::cos(lightPitch),
+            std::sin(lightPitch), std::cos(lightYaw) * std::cos(lightPitch));
+        for (const auto& object : scene.GetObjects())
+            if (const auto* light = object ? object->GetComponent<Engine::Components::Light>() : nullptr)
+                if (light->GetLightType() == Engine::Components::Light::Type::Directional)
+                {
+                    object->transform.rotation = glm::vec3(std::asin(-ray.y), std::atan2(ray.x, ray.z), 0.f);
+                    object->transform.MarkDirty();
+                }
+    }
+    std::printf("[PrefabReview] %s: bounds (%.2f %.2f %.2f)-(%.2f %.2f %.2f)%s, camera %.2f m away\n",
+        prefab.filename().string().c_str(), bounds.minimum.x, bounds.minimum.y, bounds.minimum.z,
+        bounds.maximum.x, bounds.maximum.y, bounds.maximum.z,
+        meshes.valid ? "" : " (no mesh bounds: object origins)", distance);
+}
 
 // GameBenchmarkOptions::route: the SplinePath sampled every Step metres at
 // constant speed, so a pose is a lookup (the scene belongs to the simulation
@@ -243,6 +347,8 @@ public:
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> computeCommands;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> shadowCommands;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> sceneCommands;
+        // Screen-space UI, drawn on the presented image after post-processing.
+        std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> overlayCommands;
         // Captured while recording sceneCommands; the render worker composes
         // on another thread, where the thread-local settings are not set.
         ::Engine::Graphics::PostProcessSettings postProcess;
@@ -352,6 +458,7 @@ public:
         result.retired = std::move(m_retired);
         result.shadowCommands = std::move(m_shadowCommands);
         result.sceneCommands = std::move(m_sceneCommands);
+        result.overlayCommands = std::move(m_overlayCommands);
         result.postProcess = m_postProcess;
         result.benchmarkScene = std::move(m_benchmarkScene);
         result.benchmarkCollectionMs = m_benchmarkCollectionMs;
@@ -429,6 +536,7 @@ private:
                     auto computeCommands = AcquireCommands(0);
                     auto shadowCommands = AcquireCommands(1);
                     auto sceneCommands = AcquireCommands(2);
+                    auto overlayCommands = AcquireCommands(3);
                     Engine::Rendering::RenderSystem::For(m_scene).RecordGpuParticleSimulation(computeCommands.get());
                     const auto packetPrepared = std::chrono::steady_clock::now();
                     m_timings.packetPreparationMs = std::chrono::duration<double,
@@ -444,6 +552,11 @@ private:
                                 m_renderHeight ? static_cast<float>(m_input.clientHeight) /
                                     static_cast<float>(m_renderHeight) : 1.f);
                             auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
+                            // UI goes on the presented image after post-
+                            // processing (no TAA / FXAA / bloom / upscale on
+                            // text), when the renderer has the pipelines.
+                            const bool uiOverlay = renderSystem.SupportsUiOverlay();
+                            renderSystem.SetUiDrawnAsOverlay(uiOverlay);
                             const auto renderShadow = [&] {
                                 renderSystem.Render(shadowCommands.get(), aspect,
                                     gameCamera, false, m_renderWidth,
@@ -454,6 +567,9 @@ private:
                                     gameCamera, false, m_renderWidth,
                                     m_renderHeight, false,
                                     drawPacket.get(), -1, g_benchmarkRenderMode);
+                                if (uiOverlay)
+                                    renderSystem.RenderUiOverlay(overlayCommands.get(),
+                                        m_input.clientWidth, m_input.clientHeight);
                             };
                             if (ParallelShadowRecording(m_scene))
                             {
@@ -531,6 +647,7 @@ private:
                     m_computeCommands = std::move(computeCommands);
                     m_shadowCommands = std::move(shadowCommands);
                     m_sceneCommands = std::move(sceneCommands);
+                    m_overlayCommands = overlayCommands->IsEmpty() ? nullptr : std::move(overlayCommands);
                 }
             }
             catch (...) { failure = std::current_exception(); }
@@ -619,10 +736,11 @@ private:
         if (!reuse) return std::make_shared<Commands>();
         return m_commandPools[stream].Acquire();
     }
-    std::array<::Engine::Graphics::GraphicsCommandPacketPool, 3> m_commandPools;
+    std::array<::Engine::Graphics::GraphicsCommandPacketPool, 4> m_commandPools;
     std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> m_computeCommands;
     std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> m_shadowCommands;
     std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> m_sceneCommands;
+    std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> m_overlayCommands;
     ::Engine::Graphics::PostProcessSettings m_postProcess;
     std::exception_ptr m_failure;
     float m_deltaTime = 0.f;
@@ -696,6 +814,7 @@ public:
         packet.computeCommands = std::move(tick.computeCommands);
         packet.shadowCommands = std::move(tick.shadowCommands);
         packet.sceneCommands = std::move(tick.sceneCommands);
+        packet.overlayCommands = std::move(tick.overlayCommands);
         packet.postProcess = tick.postProcess;
         packet.simulationTimings = tick.timings;
         packet.benchmarkScene = std::move(tick.benchmarkScene);
@@ -763,6 +882,7 @@ private:
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> computeCommands;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> shadowCommands;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> sceneCommands;
+        std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> overlayCommands;
         ::Engine::Graphics::PostProcessSettings postProcess;
         SimulationLoop::TickResult::Timings simulationTimings;
         GameBenchmarkSceneSample benchmarkScene;
@@ -926,6 +1046,7 @@ private:
                     uint64_t(m_benchmarkOptions->warmup) + m_benchmarkOptions->frames || sequenceFrame))
                     m_renderer.RequestSceneCapture();
                 ::Engine::Graphics::SetPostProcessSettings(packet.postProcess);
+                m_renderer.SetOverlayCommands(packet.overlayCommands);
                 m_renderer.EndFrame();
                 // ENGINE_GPU_SYNC_EACH_FRAME=1: wait for the GPU after every
                 // frame (one frame in flight), to test for races between the
@@ -1060,7 +1181,8 @@ private:
         // The packet owns mesh buffer references used by this submission.
         // Keep the packet and replaced scene resources until the GPU fence.
         m_retiredFrames.push_back({token, std::move(packet.retired),
-            packet.computeCommands, packet.shadowCommands, packet.sceneCommands});
+            packet.computeCommands, packet.shadowCommands, packet.sceneCommands,
+            packet.overlayCommands});
         RetireCompletedFrames();
     }
 
@@ -1202,6 +1324,7 @@ private:
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> computeCommands;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> shadowCommands;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> sceneCommands;
+        std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> overlayCommands;
     };
     std::deque<RetiredFrame> m_retiredFrames;
     std::deque<uint64_t> m_inFlightFrames;
@@ -1401,19 +1524,33 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     if (benchmark) g_benchmarkRenderMode = benchmark->renderMode;
     // `Game.exe --scene <path>` opens that scene instead of the project's
     // default (runs and manual tests; the project setting is unchanged).
+    // `Game.exe --prefab <file.prefab> [--prefab-yaw <deg>] [--prefab-pitch
+    // <deg>]` views one prefab, framed, in the built-in stage scene (or in
+    // --scene); see GameBenchmarkOptions::prefab.
     std::string sceneArgument;
+    std::filesystem::path prefabArgument = benchmark ? benchmark->prefab : std::filesystem::path{};
+    float prefabYaw = benchmark ? benchmark->prefabYaw : 35.f;
+    float prefabPitch = benchmark ? benchmark->prefabPitch : 20.f;
     {
         int count = 0;
         if (LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count))
         {
             for (int i = 1; i + 1 < count; ++i)
-                if (std::wstring(arguments[i]) == L"--scene")
+            {
+                const std::wstring key = arguments[i];
+                if (key == L"--scene")
                     sceneArgument = std::filesystem::path(arguments[i + 1]).string();
+                else if (benchmark) continue;
+                else if (key == L"--prefab") prefabArgument = std::filesystem::path(arguments[i + 1]);
+                else if (key == L"--prefab-yaw") prefabYaw = std::wcstof(arguments[i + 1], nullptr);
+                else if (key == L"--prefab-pitch") prefabPitch = std::wcstof(arguments[i + 1], nullptr);
+            }
             LocalFree(arguments);
         }
     }
-    const std::string defaultScene = benchmark ? benchmark->scene.string()
-        : !sceneArgument.empty() ? sceneArgument
+    const std::string defaultScene = benchmark && !benchmark->scene.empty() ? benchmark->scene.string()
+        : !benchmark && !sceneArgument.empty() ? sceneArgument
+        : !prefabArgument.empty() || benchmark ? GetFallbackScenePath()
         : settings.defaultScene.empty() ? GetFallbackScenePath() : settings.defaultScene;
     std::string loadedScenePath = defaultScene;
     if (!scene.Load(loadedScenePath))
@@ -1434,6 +1571,9 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             if (object && object->GetComponent<SplineFollower>())
                 if (auto* camera = object->GetComponent<Engine::Components::Camera>())
                     camera->active = false;
+    if (!prefabArgument.empty())
+        SetUpPrefabReview(scene, std::filesystem::absolute(prefabArgument), prefabYaw, prefabPitch,
+            loadedScenePath == GetFallbackScenePath());
     // A pose on the command line wins over a scene's path camera too
     // (PathCamera with takeOverOnPlay became the game camera once scripts
     // started, so --camera-position captured the route's start instead,
@@ -1566,7 +1706,8 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     {
         auto* controller = overlayObject();
         performanceOverlay.SetEnabled(overlayOverride ? overlayOverride[0] == '1'
-            : controller ? controller->enabled : settings.showPerformanceOverlay);
+            : controller ? controller->enabled
+            : prefabArgument.empty() && settings.showPerformanceOverlay);
     }
     RenderLoop renderLoop(*renderer, loadedScenePath, gameBenchmark.get(), benchmark);
     renderLoop.SetPerformanceOverlay(&performanceOverlay);

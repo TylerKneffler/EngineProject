@@ -267,6 +267,13 @@ void DX11GameRenderer::EndFrame()
     }
     m_postProcess.SetSceneDepth(m_depthSrv.Get());
     m_postProcess.Compose(m_context.Get(), output, temporalFrame);
+    // Screen-space UI on the composed output (IGameRenderer::SetOverlayCommands).
+    if (const auto overlay = TakeOverlayCommands(); overlay && m_graphicsProvider)
+    {
+        m_context->OMSetRenderTargets(1, &output, nullptr);
+        if (auto context = m_graphicsProvider->GetContextFactory()->CreateContext())
+            overlay->Replay(*context);
+    }
     if(m_sceneCaptureRequested)
     {
         m_sceneCaptureRequested=false;

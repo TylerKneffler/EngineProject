@@ -16,7 +16,14 @@ public:
 
     void Initialize(Engine::Graphics::IGraphicsProvider* graphicsProvider);
     // Draws the UI components of the renderer's scene.
-    void Render(Engine::Rendering::SceneRenderer& renderer, Engine::Graphics::IGraphicsContext* context, float viewportAspect);
+    // viewportPixelHeight: height of the target in pixels; text is rasterized
+    // and placed for it (0: canvas units, as before).
+    // presentationTarget: draws on the presented 8-bit image after
+    // post-processing (IGameRenderer::SetOverlayCommands) with the output
+    // pipelines; false draws into the HDR scene target.
+    void Render(Engine::Rendering::SceneRenderer& renderer, Engine::Graphics::IGraphicsContext* context,
+        float viewportAspect, float viewportPixelHeight = 0.f, bool presentationTarget = false);
+    bool SupportsPresentationTarget() const;
     // Native game button callbacks execute during the simulation tick.
     static void UpdateNativeInteraction(Engine::Scene::Scene& scene,
         const Engine::Core::NativeInputSnapshot& input);

@@ -33,7 +33,8 @@ public:
 
     void Render(void* cmdList, void* mainRtv,
                 std::function<void(void*)> drawFn = nullptr,
-                std::function<void(void*)> preDrawFn = nullptr) override;
+                std::function<void(void*)> preDrawFn = nullptr,
+                std::function<void(void*)> overlayFn = nullptr) override;
 
     void SetClearColor(float r, float g, float b, float a = 1.0f) override
     {
@@ -44,6 +45,12 @@ public:
     float    GetAspect() const override { return m_aspect; }
     uint32_t GetWidth()  const override { return m_width;  }
     uint32_t GetHeight() const override { return m_height; }
+    void SetRenderScale(float scale) override
+    { m_desiredRenderScale = scale > 0.f ? (scale < .5f ? .5f : scale > 1.f ? 1.f : scale) : 1.f; }
+    // For the requested scale: recording reads it before Render recreates
+    // the targets for a changed scale, and both must agree.
+    uint32_t GetRenderWidth()  const override { return ScaledExtent(m_width); }
+    uint32_t GetRenderHeight() const override { return ScaledExtent(m_height); }
     void* GetUiTextureHandle() const override { return reinterpret_cast<void*>(m_srvGpu.ptr); }
 
     uint32_t GetSrvSlotIndex() const override { return m_srvSlotIndex; }
@@ -53,6 +60,11 @@ public:
 
 private:
     void CreateResources(void* device, uint32_t width, uint32_t height);
+    uint32_t ScaledExtent(uint32_t extent) const
+    {
+        const auto scaled = static_cast<uint32_t>(double(extent) * m_desiredRenderScale + .5);
+        return scaled < 1u ? 1u : scaled > extent ? extent : scaled;
+    }
 
     ComPtr<ID3D12Resource>       m_texture;     // offscreen colour render target / SRV
     ComPtr<ID3D12DescriptorHeap> m_rtvHeap;     // 1-slot non-shader-visible RTV heap
@@ -80,6 +92,10 @@ private:
     uint32_t m_srvSlotIndex = 0;
     uint32_t m_width  = 0;
     uint32_t m_height = 0;
+    // Scene size under the internal render scale (SetRenderScale); depth
+    // and the post-process scene targets use it, the view image does not.
+    float    m_renderScale = 1.f, m_desiredRenderScale = 1.f;
+    uint32_t m_renderWidth = 0, m_renderHeight = 0;
     float    m_aspect = 1.0f;
     float    m_clearColor[4] = { 0.0f, 0.0f, 0.502f, 1.0f };
 };

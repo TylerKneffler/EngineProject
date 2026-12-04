@@ -324,6 +324,16 @@ void DX12GameRenderer::EndFrame()
 {
     m_postProcess.SetSceneDepth(m_depthStencil.Get());
     m_postProcess.Compose(m_commandList.Get(), GetCurrentRTV());
+    // Screen-space UI on the composed output (IGameRenderer::SetOverlayCommands).
+    if (const auto overlay = TakeOverlayCommands(); overlay && m_graphicsProvider)
+    {
+        const D3D12_CPU_DESCRIPTOR_HANDLE output = GetCurrentRTV();
+        m_commandList->OMSetRenderTargets(1, &output, FALSE, nullptr);
+        DX12PostProcess::ResetBoundSceneSamples(m_commandList.Get());
+        auto* factory = m_graphicsProvider->GetContextFactory();
+        factory->SetCommandBuffer(m_commandList.Get());
+        if (auto context = factory->CreateContext()) overlay->Replay(*context);
+    }
     if (m_captureRequested) RecordSceneCapture();
     if (m_asyncCaptureRequested) RecordAsyncSceneCapture();
     // This renderer submits directly through DX12. No interop overlay remains

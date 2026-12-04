@@ -62,9 +62,11 @@ public:
     // cmdList: opaque graphics command list handle
     // mainRtv: opaque main render target handle
     // drawFn: callback for scene rendering
+    // overlayFn: screen-space UI on the composed view (IView::Render).
     void Render(void* cmdList, void* mainRtv,
                 std::function<void(void*)> drawFn = nullptr,
-                std::function<void(void*)> preDrawFn = nullptr);
+                std::function<void(void*)> preDrawFn = nullptr,
+                std::function<void(void*)> overlayFn = nullptr);
 
     void SetClearColor(float r, float g, float b, float a = 1.0f);
 
@@ -72,6 +74,10 @@ public:
     float    GetAspect() const;
     uint32_t GetWidth()  const;
     uint32_t GetHeight() const;
+    // Scene size: GetWidth/Height under the backend's internal render scale
+    // (views that render like the game, RendersLikeGame).
+    uint32_t GetRenderWidth()  const;
+    uint32_t GetRenderHeight() const;
     void*    GetUiTextureHandle() const;
 
     // SRV slot index for resource cleanup
@@ -87,6 +93,16 @@ public:
 
 protected:
     virtual float EffectiveRenderScale() const { return 1.f; }
+    // True: the view renders as the standalone game does: the view image
+    // keeps the panel size, render scale is the backend's internal one
+    // (scene upscaled in post-processing, DX12 only, as in the game), and
+    // screen-space UI is drawn after post-processing. False: the whole view
+    // image shrinks with the render scale (editor views).
+    virtual bool RendersLikeGame() const { return false; }
+    // RendersLikeGame views: pass the current render scale to the backend
+    // (it changes with auto quality between resizes).
+    void ApplyInternalRenderScale()
+    { if (RendersLikeGame() && m_viewBackend) m_viewBackend->SetRenderScale(EffectiveRenderScale()); }
     void RequestRenderSize(float width, float height);
     void SetPanelVisible(bool visible)
     {

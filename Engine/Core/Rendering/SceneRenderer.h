@@ -326,6 +326,17 @@ public:
     // target, used to keep embedded-view UI hit bounds aligned.
     void SetUiPointerInput(float x, float y, float viewportWidth,
         float viewportHeight, bool hovered, bool mouseDown);
+    // Game: screen-space UI is drawn on the presented image after
+    // post-processing (RenderUiOverlay, IGameRenderer::SetOverlayCommands),
+    // so camera passes (includeEditorVisuals false) leave it out. TAA, FXAA,
+    // bloom, tone mapping and upscaling then never touch UI.
+    void SetUiDrawnAsOverlay(bool overlay) { m_uiDrawnAsOverlay = overlay; }
+    // Records the scene's UI for the presented image: full output viewport,
+    // text rasterized for outputHeight pixels. False when the renderer has
+    // no presentation-target UI pipelines (the caller should then not set
+    // SetUiDrawnAsOverlay).
+    bool RenderUiOverlay(IGraphicsContext* context, uint32_t outputWidth, uint32_t outputHeight);
+    bool SupportsUiOverlay() const;
     void CaptureEmbeddedUiInput(Engine::Core::NativeInputSnapshot& input) const;
     Engine::Model::BakeResult BakeLighting(
         const std::string& assetsDirectory = "Assets",
@@ -855,6 +866,7 @@ private:
         uint32_t clusterIndexCapacity = 0;
     };
     std::unique_ptr<Engine::Renderers::UIRenderer> m_uiRenderer;
+    bool m_uiDrawnAsOverlay = false;
     Engine::Rendering::RealtimeLightingPipeline m_realtimeLightingPipeline;
     Engine::Rendering::BakedLightingPipeline m_bakedLightingPipeline;
     std::string m_lightingBakeStatus = "Lighting has not been baked.";
