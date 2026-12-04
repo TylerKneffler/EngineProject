@@ -3,7 +3,20 @@
   "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
   "items": {
     "Street light": {
-      "mesh": "Assets/Roads/Kit/Props/street_light.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/StreetLight_Cobra.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        55.0,
+        166.0
+      ],
       "anchor": "curb",
       "offset": 0.6,
       "yaw": 0.0,
@@ -11,7 +24,20 @@
       "viewDistance": 600.0
     },
     "Traffic signal": {
-      "mesh": "Assets/Roads/Kit/Props/traffic_signal.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/TrafficSignal_MastArm.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/TrafficSignal_MastArm_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/TrafficSignal_MastArm_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/TrafficSignal_MastArm_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        51.0,
+        154.0
+      ],
       "anchor": "curb",
       "offset": 0.7,
       "yaw": 0.0,
@@ -19,15 +45,41 @@
       "viewDistance": 400.0
     },
     "Stop sign": {
-      "mesh": "Assets/Roads/Kit/Props/stop_sign.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_Stop.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        16.0,
+        49.0
+      ],
       "anchor": "curb",
       "offset": 0.5,
-      "yaw": 0.0,
+      "yaw": -90.0,
       "spacing": 0.0,
       "viewDistance": 250.0
     },
     "Street name sign": {
-      "mesh": "Assets/Roads/Kit/Props/street_name_sign.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_StreetName.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        20.0,
+        61.0
+      ],
       "anchor": "curb",
       "offset": 0.6,
       "yaw": 0.0,
@@ -35,7 +87,20 @@
       "viewDistance": 250.0
     },
     "Hydrant": {
-      "mesh": "Assets/Roads/Kit/Props/hydrant.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Hydrant_Aged.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        20.0,
+        60.0
+      ],
       "anchor": "curb",
       "offset": 0.5,
       "yaw": 0.0,
@@ -43,7 +108,20 @@
       "viewDistance": 150.0
     },
     "Litter basket": {
-      "mesh": "Assets/Roads/Kit/Props/litter_basket.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/LitterBasket_Slatted.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        12.0,
+        36.0
+      ],
       "anchor": "curb",
       "offset": 0.7,
       "yaw": 0.0,
@@ -51,10 +129,23 @@
       "viewDistance": 150.0
     },
     "Bus stop sign": {
-      "mesh": "Assets/Roads/Kit/Props/bus_stop_sign.mesh",
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_Parking_A.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        15.0,
+        45.0
+      ],
       "anchor": "curb",
       "offset": 0.5,
-      "yaw": 0.0,
+      "yaw": -90.0,
       "spacing": 0.0,
       "viewDistance": 250.0
     },

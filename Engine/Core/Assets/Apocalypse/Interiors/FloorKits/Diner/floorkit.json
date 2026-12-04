@@ -1,0 +1,148 @@
+{
+  "name": "Diner",
+  "use": "food",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Bar_Counter_Panel",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.6
+      ]
+    },
+    {
+      "prop": "Diner_Booth_Red",
+      "at": "front",
+      "spacing": [
+        2.4,
+        0.0
+      ]
+    },
+    {
+      "prop": "Range_Commercial_Rusted",
+      "at": "rows",
+      "spacing": [
+        30.0,
+        30.0
+      ]
+    },
+    {
+      "prop": "Diner_Booth_Worn",
+      "at": "rows",
+      "spacing": [
+        4.0,
+        6.0
+      ]
+    },
+    {
+      "prop": "Table_Pedestal",
+      "at": "rows",
+      "spacing": [
+        2.4,
+        2.4
+      ]
+    }
+  ],
+  "props": {
+    "Bar_Counter_Panel": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Panel_Body_LOD0.mesh",
+      "size": [
+        2.57,
+        0.83
+      ],
+      "height": 1.1,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Bar_Counter_Panel.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Bar_Counter_Panel.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Panel_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Bar_Counter_Panel_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        13,
+        35
+      ]
+    },
+    "Diner_Booth_Red": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Red_Body_LOD0.mesh",
+      "size": [
+        2.3,
+        1.12
+      ],
+      "height": 1.17,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Diner_Booth_Red.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Diner_Booth_Red.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Red_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Red_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        11,
+        32
+      ]
+    },
+    "Diner_Booth_Worn": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Worn_Body_LOD0.mesh",
+      "size": [
+        2.41,
+        1.6
+      ],
+      "height": 1.05,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Diner_Booth_Worn.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Diner_Booth_Worn.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Worn_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Worn_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        12,
+        33
+      ]
+    },
+    "Range_Commercial_Rusted": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Range_Commercial_Rusted_Body_LOD0.mesh",
+      "size": [
+        1.54,
+        1.02
+      ],
+      "height": 1.42,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Range_Commercial_Rusted.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Range_Commercial_Rusted.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Range_Commercial_Rusted_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Range_Commercial_Rusted_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        21
+      ]
+    },
+    "Table_Pedestal": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Table_Pedestal_Body_LOD0.mesh",
+      "size": [
+        0.84,
+        0.82
+      ],
+      "height": 0.75,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Table_Pedestal.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Table_Pedestal.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Table_Pedestal_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Table_Pedestal_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    }
+  }
+}

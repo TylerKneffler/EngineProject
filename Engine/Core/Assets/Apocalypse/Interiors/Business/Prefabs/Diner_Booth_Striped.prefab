@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Diner_Booth_Striped" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Striped_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="12" Mesh.gpuLod2Distance="33">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Striped_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="11" Mesh.gpuLod2Distance="32">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Striped_Body_LOD1.mesh</item>
           <item>Assets/Apocalypse/Interiors/Business/Meshes/Diner_Booth_Striped_Body_LOD2.mesh</item>
@@ -10,8 +10,8 @@
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Business/Materials/Diner_Booth_Striped.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.6133 0.575</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.365 1.227 1.15</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.5867 0.55</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.262 1.173 1.1</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>

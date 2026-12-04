@@ -43,7 +43,7 @@ MESHES, TEXTURES, MATERIALS, PREFABS = (STREET / "Meshes", STREET / "Textures", 
 LICENCES = dict(vehicles.LICENCES)
 LICENCES["CC0 Public Domain"] = ("CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/")
 IMPORT_KEYS = ("height", "width", "length", "objects", "cluster", "align", "solid", "scan", "names", "drop",
-               "rotate", "crop", "origin", "glass", "shape_keys")
+               "rotate", "crop", "origin", "glass", "shape_keys", "sink")
 
 # prefab name -> category (a pieces.json key), the download (glb stem) and its Sketchfab
 # id, the real size to scale to (height, width or length, metres), the yaw (degrees) that
@@ -103,7 +103,7 @@ MODELS = {
                               names="^group2$", levels=SMALL, glass=False),
     "NewspaperBox_Navy": model("newspaper_box", "news_withmat", "e4dd34bb4e384dee82d80889fa3742b9", height=1.25,
                                yaw=90, levels=SMALL, glass=False),
-    "Kiosk_Rusty": model("newsstand", "kiosk_rusty", "882bfc1b677f48eb82d6dc9f7516c299", height=2.9, yaw=180,
+    "Kiosk_Rusty": model("newsstand", "kiosk_rusty", "882bfc1b677f48eb82d6dc9f7516c299", height=2.9, yaw=-90,
                          texture=2048),
     "FoodCart_HotDog": model("food_cart", "cart_hotdog_ny", "d363905ab6db442789acf06e031e2b21", height=2.3, yaw=90,
                              glass=False),
@@ -114,10 +114,6 @@ MODELS = {
     # Photogrammetry scans of the real things (`scan`: ground cut away, re-baked).
     "Newsstand_Graffiti": model("newsstand", "kiosk_nyc_scan", "371f674635104444825c7c43ed9afef8", height=2.7,
                                 yaw=0, scan=dict(cut=0.03, rough=0.85), levels=(8000, 2500, 800), texture=2048),
-    "LitterBasket_Wire": model("litter_basket", "litter_wire_scan", "2698b78a79204ad59f802f1b00f26174", height=0.9,
-                               yaw=0, scan=dict(cut=0.06, rough=0.8), levels=(4000, 1500, 500)),
-    "Planter_Concrete": model("planter", "planter_flower", "01ac23f6a167474e83d654c0b92e51ab", height=0.45, yaw=0,
-                              scan=dict(cut=0.06, rough=0.9), levels=(3000, 1000, 300)),
     "Planter_Overgrown": model("planter", "planter_brutal", "bb5479d56cb849728eb3af77046571e6", height=0.75, yaw=0,
                                scan=dict(cut=0.12, rough=0.9), levels=(6000, 2000, 600)),
     # Bins.
@@ -180,7 +176,7 @@ MODELS = {
                          drop="^Icosphere$"),
     "RoofAC_Condenser": model("roof_ac", "ac_industrial", "82797367c2b94fb1981e556577a3c898", height=1.0, yaw=0,
                               drop="^Icosphere$",
-                              levels=SMALL),
+                              levels=(1500, 700, 400)),
     "RoofAC_Cooler": model("roof_ac", "ac_old", "dd16906812c243efb345fb9953cd084b", height=1.0, yaw=0,
                            levels=(5000, 2500, 1500)),
 }

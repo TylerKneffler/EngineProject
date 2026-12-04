@@ -10,8 +10,8 @@
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Offices/Materials/MeetingTable_Long.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.2507 0.5</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">3 0.5013 1</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.37 0.738</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">4.428 0.74 1.476</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>

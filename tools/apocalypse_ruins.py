@@ -127,15 +127,16 @@ SCANS = {
     "Rubble_Mixed_M_B": dict(source="ruin_bricks_shenmi", uid="d8e45eed50b0404f97719fd32d581c5d", size=3.6, cut=0.06,
                              levels=M, texture=2048, category="rubble_medium", distances=(30, 90), collider="mesh"),
     "Rubble_Concrete_M_A": dict(source="ruin_rubble_greenall", uid="be4004fb62df4f6ab4869e1f7c339867", size=3.2,
-                                cut=0.07, levels=M, texture=2048, category="rubble_medium", distances=(30, 90),
+                                cut=0.14, levels=M, texture=2048, category="rubble_medium", distances=(30, 90),
                                 collider="mesh"),
-    "Rubble_Slabs_M_A": dict(source="ruin_rubble_joeshu", uid="73bf27415ba141aa951a79c6f0782b7b", size=5.5, cut=0.05,
+    "Rubble_Slabs_M_A": dict(source="ruin_rubble_joeshu", uid="73bf27415ba141aa951a79c6f0782b7b", size=5.0, cut=0.05,
+                             crop=dict(low=[0, 0, 0], high=[1, 0.6, 1]),
                              levels=M, texture=2048, category="rubble_medium", distances=(30, 90), collider="mesh"),
     "Rubble_Debris_Field_A": dict(source="ruin_interior_debris", uid="26a39af97df845f49b4a16e33a5fa06a", size=8.0,
                                   cut=None, levels=L, texture=2048, category="rubble_medium", distances=(30, 90),
                                   collider="none", sink=0.03),
     "Rubble_Pavers_S_A": dict(source="ruin_brickpile_randomscan", uid="f6e69df7b0a1473498e551a81a942d81", size=1.7,
-                              cut=0.1, levels=S, texture=1024, category="rubble_small", distances=(15, 45),
+                              cut=0.22, levels=S, texture=1024, category="rubble_small", distances=(15, 45),
                               collider="box"),
     "Bricks_Pile_A": dict(source="ruin_brickpile_red", uid="a61ea99ff8da40c8998741afb8a57a84", size=2.3, cut=None,
                           levels=S, texture=1024, category="bricks", distances=(15, 45), collider="mesh"),
@@ -183,7 +184,7 @@ EXAMPLES = {
         "collapsed corner building stub, three floors, with a rubble spill into the street (about 12 x 10 m)", [
             ("Wall_Burnt_Shell_A", 0, 0, 0, 0), ("WallEnd_Brick_Tall_R", W3, 0, 0, 0),
             ("Corner_Stub_Brick_A", 0, 2 * F, 0, 0),
-            ("WallHole_Brick_A", 0, 0, -W3, -90), ("WallEnd_Brick_L", 0, F, -1.9, -90),
+            ("WallHole_Brick_A", 0, 0, -W3 - 0.35, -90), ("WallEnd_Brick_L", 0, F, -1.9 - 0.35, -90),
             ("SlabEdge_Hanging_A", W3, F, -0.35, 180), ("SlabEdge_Hanging_B", W3, 2 * F, -0.35, 180),
             ("Rubble_Large_A", 4.2, 0, 0.1, 0), ("Rubble_Skirt_B", 0.4, 0, -0.5, 180),
             ("Rubble_Mixed_M_C", 2.6, 0, -3.2, 40), ("Column_Stump_A", 5.4, 0, -3.0, 20),
@@ -239,13 +240,13 @@ def blender():
     raise SystemExit("Blender is not installed: install it (blender.org) or point PATH at it. Nothing was modelled.")
 
 
-def run_blender(job, name, done):
+def run_blender(job, name, done, count=1):
     WORK.mkdir(parents=True, exist_ok=True)
     job_path = WORK / f"job_{name}.json"
     job_path.write_text(json.dumps(job, indent=1), encoding="utf-8")
     result = subprocess.run([str(blender()), "--background", "--python", str(SCRIPT), "--", str(job_path)],
                             capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if done not in result.stdout:
+    if result.stdout.count(done) < count:
         raise SystemExit(f"{name}: Blender failed\n{result.stdout[-4000:]}\n{result.stderr[-3000:]}")
     return result.stdout
 
@@ -594,9 +595,12 @@ def render(pieces, names):
             item["views"] = [(-60, 0.42), (115, 0.3)]
         elif piece["category"] in ("wall_hole", "wall_end", "corner", "panel", "slab_edge"):
             item["views"] = [(62, 0.25), (-118, 0.3)]
+            if piece["category"] == "slab_edge":
+                item["lift"] = 3.3
         items.append(item)
     for start in range(0, len(items), 12):
-        run_blender({"mode": "render", "items": items[start:start + 12], "samples": 40}, "render", "RENDERED")
+        run_blender({"mode": "render", "items": items[start:start + 12], "samples": 40}, "render", "RENDERED",
+                    len(items[start:start + 12]))
         print(f"rendered {min(start + 12, len(items))} / {len(items)}")
     from PIL import Image, ImageDraw
     files = sorted(RENDERS.glob("*.png"))

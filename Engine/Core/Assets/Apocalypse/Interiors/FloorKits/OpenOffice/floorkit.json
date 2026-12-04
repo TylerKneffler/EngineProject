@@ -1,0 +1,122 @@
+{
+  "name": "Open office (furnished)",
+  "use": "office",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Reception_Curved",
+      "at": "core",
+      "offset": [
+        4.2,
+        2.6
+      ]
+    },
+    {
+      "prop": "Plant_Tall_White",
+      "at": "front",
+      "spacing": [
+        6.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "Copier",
+      "at": "rows",
+      "spacing": [
+        14.0,
+        7.2
+      ]
+    },
+    {
+      "prop": "Cubicle_L",
+      "at": "rows",
+      "spacing": [
+        2.2,
+        3.6
+      ]
+    }
+  ],
+  "props": {
+    "Copier": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Copier_Body_LOD0.mesh",
+      "size": [
+        1.06,
+        0.6
+      ],
+      "height": 1.15,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Copier.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Copier.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Copier_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Copier_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Cubicle_L": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Cubicle_L_Body_LOD0.mesh",
+      "size": [
+        1.87,
+        1.84
+      ],
+      "height": 1.5,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Cubicle_L.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Cubicle_L.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Cubicle_L_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Cubicle_L_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        26
+      ]
+    },
+    "Plant_Tall_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Tall_White_Body_LOD0.mesh",
+      "size": [
+        0.97,
+        0.99
+      ],
+      "height": 1.2,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Plant_Tall_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Plant_Tall_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Tall_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Tall_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        17
+      ]
+    },
+    "Reception_Curved": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Reception_Curved_Body_LOD0.mesh",
+      "size": [
+        3.35,
+        3.37
+      ],
+      "height": 1.05,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Reception_Curved.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Reception_Curved.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Reception_Curved_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Reception_Curved_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        14,
+        40
+      ]
+    }
+  }
+}

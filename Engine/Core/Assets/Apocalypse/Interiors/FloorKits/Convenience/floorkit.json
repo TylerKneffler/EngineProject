@@ -1,0 +1,194 @@
+{
+  "name": "Convenience store",
+  "use": "retail",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "CounterSet_Register",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.8
+      ]
+    },
+    {
+      "prop": "Vending_ColdDrinks",
+      "at": "front",
+      "spacing": [
+        6.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "Fridge_GlassDoor_Double",
+      "at": "rows",
+      "spacing": [
+        7.0,
+        6.0
+      ]
+    },
+    {
+      "prop": "Shelf_Stocked_Jars",
+      "at": "rows",
+      "spacing": [
+        5.0,
+        4.8
+      ]
+    },
+    {
+      "prop": "Gondola_Dirty",
+      "at": "rows",
+      "spacing": [
+        4.0,
+        2.4
+      ]
+    }
+  ],
+  "props": {
+    "CounterSet_Register": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+      "size": [
+        1.78,
+        0.7
+      ],
+      "parts": [
+        {
+          "prop": "Counter_Rustic",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+          "height": 0.95,
+          "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Counter_Rustic.prefab",
+          "material": "Assets/Apocalypse/Interiors/Business/Materials/Counter_Rustic.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            9,
+            24
+          ]
+        },
+        {
+          "prop": "CashRegister",
+          "offset": [
+            0.4,
+            0.95,
+            0.66
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD0.mesh",
+          "height": 0.62,
+          "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/CashRegister.prefab",
+          "material": "Assets/Apocalypse/Interiors/Grocery/Materials/CashRegister.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "Fridge_GlassDoor_Double": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Body_LOD0.mesh",
+      "size": [
+        1.32,
+        0.83
+      ],
+      "height": 2.0,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Fridge_GlassDoor_Double.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Fridge_GlassDoor_Double.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        28
+      ],
+      "glass": {
+        "triangles": [
+          8,
+          8,
+          8
+        ],
+        "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Glass_LOD0.mesh",
+        "lods": [
+          "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Glass_LOD1.mesh",
+          "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_GlassDoor_Double_Glass_LOD2.mesh"
+        ],
+        "material": "Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material"
+      }
+    },
+    "Gondola_Dirty": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD0.mesh",
+      "size": [
+        3.86,
+        1.09
+      ],
+      "height": 1.5,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Gondola_Dirty.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Gondola_Dirty.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        14,
+        40
+      ]
+    },
+    "Shelf_Stocked_Jars": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelf_Stocked_Jars_Body_LOD0.mesh",
+      "size": [
+        1.96,
+        0.52
+      ],
+      "height": 1.78,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Shelf_Stocked_Jars.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Shelf_Stocked_Jars.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelf_Stocked_Jars_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Shelf_Stocked_Jars_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        27
+      ]
+    },
+    "Vending_ColdDrinks": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Vending_ColdDrinks_Body_LOD0.mesh",
+      "size": [
+        0.91,
+        0.54
+      ],
+      "height": 1.83,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Vending_ColdDrinks.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Vending_ColdDrinks.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Vending_ColdDrinks_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Vending_ColdDrinks_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        26
+      ]
+    }
+  }
+}

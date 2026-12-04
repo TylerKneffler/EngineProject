@@ -1,0 +1,187 @@
+{
+  "name": "Grocery",
+  "use": "retail",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Checkout_Double",
+      "at": "core",
+      "offset": [
+        -4.5,
+        2.6
+      ]
+    },
+    {
+      "prop": "ProduceCrates_Pile",
+      "at": "front",
+      "spacing": [
+        7.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "Cart_Shopping",
+      "at": "front",
+      "spacing": [
+        5.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "Freezer_Chest",
+      "at": "rows",
+      "spacing": [
+        9.0,
+        7.2
+      ]
+    },
+    {
+      "prop": "Fridge_Showcase",
+      "at": "rows",
+      "spacing": [
+        12.0,
+        9.6
+      ]
+    },
+    {
+      "prop": "Gondola_Green",
+      "at": "rows",
+      "spacing": [
+        1.2,
+        2.4
+      ]
+    }
+  ],
+  "props": {
+    "Cart_Shopping": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Cart_Shopping_Body_LOD0.mesh",
+      "size": [
+        0.68,
+        1.05
+      ],
+      "height": 1.0,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Cart_Shopping.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Cart_Shopping.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Cart_Shopping_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Cart_Shopping_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Checkout_Double": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD0.mesh",
+      "size": [
+        3.81,
+        4.7
+      ],
+      "height": 1.59,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Checkout_Double.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Checkout_Double.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        14,
+        40
+      ]
+    },
+    "Freezer_Chest": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Freezer_Chest_Body_LOD0.mesh",
+      "size": [
+        1.36,
+        0.71
+      ],
+      "height": 0.88,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Freezer_Chest.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Freezer_Chest.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Freezer_Chest_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Freezer_Chest_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        18
+      ]
+    },
+    "Fridge_Showcase": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD0.mesh",
+      "size": [
+        2.92,
+        0.84
+      ],
+      "height": 2.0,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Fridge_Showcase.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Fridge_Showcase.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        14,
+        40
+      ],
+      "glass": {
+        "triangles": [
+          144,
+          44,
+          24
+        ],
+        "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD0.mesh",
+        "lods": [
+          "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD1.mesh",
+          "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD2.mesh"
+        ],
+        "material": "Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material"
+      }
+    },
+    "Gondola_Green": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Green_Body_LOD0.mesh",
+      "size": [
+        1.01,
+        0.77
+      ],
+      "height": 1.4,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Gondola_Green.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Gondola_Green.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Green_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Green_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        20
+      ]
+    },
+    "ProduceCrates_Pile": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD0.mesh",
+      "size": [
+        2.44,
+        1.83
+      ],
+      "height": 0.57,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/ProduceCrates_Pile.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/ProduceCrates_Pile.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        12,
+        34
+      ]
+    }
+  }
+}

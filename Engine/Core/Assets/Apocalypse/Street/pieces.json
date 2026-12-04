@@ -399,12 +399,12 @@
    ],
    "min": [
     -2.33,
-    0.0,
+    -4.96,
     -11.424
    ],
    "max": [
     2.33,
-    8.512,
+    3.552,
     3.279
    ],
    "collider": [
@@ -615,28 +615,28 @@
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/Kiosk_Rusty.prefab",
    "name": "Kiosk_Rusty",
-   "width": 3.207,
+   "width": 2.825,
    "height": 2.9,
-   "depth": 2.825,
+   "depth": 3.207,
    "triangles": [
     289,
     289,
     289
    ],
    "min": [
-    -1.604,
+    -1.412,
     0.0,
-    -1.412
+    -1.604
    ],
    "max": [
-    1.604,
+    1.412,
     2.9,
-    1.412
+    1.604
    ],
    "collider": [
-    3.207,
+    2.825,
     2.9,
-    2.825
+    3.207
    ],
    "lod_distances": [
     19,
@@ -772,38 +772,40 @@
    ]
   }
  ],
- "litter_basket": [
+ "planter": [
   {
-   "prefab": "Assets/Apocalypse/Street/Prefabs/LitterBasket_Wire.prefab",
-   "name": "LitterBasket_Wire",
-   "width": 0.73,
-   "height": 0.901,
-   "depth": 0.966,
+   "prefab": "Assets/Apocalypse/Street/Prefabs/Planter_Overgrown.prefab",
+   "name": "Planter_Overgrown",
+   "width": 1.39,
+   "height": 0.739,
+   "depth": 1.032,
    "triangles": [
-    3999,
-    1500,
-    500
+    6000,
+    1999,
+    600
    ],
    "min": [
-    -0.365,
+    -0.695,
     0.0,
-    -0.483
+    -0.516
    ],
    "max": [
-    0.365,
-    0.901,
-    0.483
+    0.695,
+    0.739,
+    0.516
    ],
    "collider": [
-    0.73,
-    0.901,
-    0.966
+    1.39,
+    0.739,
+    1.032
    ],
    "lod_distances": [
     12,
     36
    ]
-  },
+  }
+ ],
+ "litter_basket": [
   {
    "prefab": "Assets/Apocalypse/Street/Prefabs/LitterBasket_Slatted.prefab",
    "name": "LitterBasket_Slatted",
@@ -860,70 +862,6 @@
     0.691,
     1.05,
     0.691
-   ],
-   "lod_distances": [
-    12,
-    36
-   ]
-  }
- ],
- "planter": [
-  {
-   "prefab": "Assets/Apocalypse/Street/Prefabs/Planter_Concrete.prefab",
-   "name": "Planter_Concrete",
-   "width": 1.557,
-   "height": 0.448,
-   "depth": 1.792,
-   "triangles": [
-    2999,
-    1000,
-    299
-   ],
-   "min": [
-    -0.779,
-    0.0,
-    -0.896
-   ],
-   "max": [
-    0.779,
-    0.448,
-    0.896
-   ],
-   "collider": [
-    1.557,
-    0.448,
-    1.792
-   ],
-   "lod_distances": [
-    12,
-    36
-   ]
-  },
-  {
-   "prefab": "Assets/Apocalypse/Street/Prefabs/Planter_Overgrown.prefab",
-   "name": "Planter_Overgrown",
-   "width": 1.39,
-   "height": 0.739,
-   "depth": 1.032,
-   "triangles": [
-    6000,
-    1999,
-    600
-   ],
-   "min": [
-    -0.695,
-    0.0,
-    -0.516
-   ],
-   "max": [
-    0.695,
-    0.739,
-    0.516
-   ],
-   "collider": [
-    1.39,
-    0.739,
-    1.032
    ],
    "lod_distances": [
     12,
@@ -1802,8 +1740,8 @@
    "depth": 1.34,
    "triangles": [
     1500,
-    499,
-    150
+    700,
+    399
    ],
    "min": [
     -1.247,

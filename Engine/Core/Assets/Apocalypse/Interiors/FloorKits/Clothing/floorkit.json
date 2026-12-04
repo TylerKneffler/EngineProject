@@ -1,0 +1,155 @@
+{
+  "name": "Clothing shop",
+  "use": "retail",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "CounterSet_Register",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.8
+      ]
+    },
+    {
+      "prop": "Mannequin_Torso",
+      "at": "front",
+      "spacing": [
+        2.5,
+        0.0
+      ]
+    },
+    {
+      "prop": "ProduceTable",
+      "at": "rows",
+      "spacing": [
+        6.0,
+        4.4
+      ]
+    },
+    {
+      "prop": "ClothesRack",
+      "at": "rows",
+      "spacing": [
+        2.2,
+        2.2
+      ]
+    }
+  ],
+  "props": {
+    "ClothesRack": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ClothesRack_Body_LOD0.mesh",
+      "size": [
+        1.75,
+        0.3
+      ],
+      "height": 1.6,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/ClothesRack.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/ClothesRack.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/ClothesRack_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/ClothesRack_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        24
+      ]
+    },
+    "CounterSet_Register": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+      "size": [
+        1.78,
+        0.7
+      ],
+      "parts": [
+        {
+          "prop": "Counter_Rustic",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+          "height": 0.95,
+          "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Counter_Rustic.prefab",
+          "material": "Assets/Apocalypse/Interiors/Business/Materials/Counter_Rustic.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            9,
+            24
+          ]
+        },
+        {
+          "prop": "CashRegister",
+          "offset": [
+            0.4,
+            0.95,
+            0.66
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD0.mesh",
+          "height": 0.62,
+          "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/CashRegister.prefab",
+          "material": "Assets/Apocalypse/Interiors/Grocery/Materials/CashRegister.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "Mannequin_Torso": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Mannequin_Torso_Body_LOD0.mesh",
+      "size": [
+        0.46,
+        0.27
+      ],
+      "height": 1.6,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Mannequin_Torso.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Mannequin_Torso.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Mannequin_Torso_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Mannequin_Torso_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        8,
+        22
+      ]
+    },
+    "ProduceTable": {
+      "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceTable_Body_LOD0.mesh",
+      "size": [
+        1.54,
+        0.69
+      ],
+      "height": 1.04,
+      "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/ProduceTable.prefab",
+      "material": "Assets/Apocalypse/Interiors/Grocery/Materials/ProduceTable.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceTable_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceTable_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        7,
+        21
+      ]
+    }
+  }
+}

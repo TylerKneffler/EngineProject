@@ -1,0 +1,155 @@
+{
+  "name": "Hardware store",
+  "use": "retail",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "CounterSet_Register",
+      "at": "core",
+      "offset": [
+        -3.0,
+        1.8
+      ]
+    },
+    {
+      "prop": "Workbench_Pegboard",
+      "at": "front",
+      "spacing": [
+        5.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "ToolCart",
+      "at": "rows",
+      "spacing": [
+        9.0,
+        4.8
+      ]
+    },
+    {
+      "prop": "Shelf_Factory",
+      "at": "rows",
+      "spacing": [
+        2.6,
+        2.4
+      ]
+    }
+  ],
+  "props": {
+    "CounterSet_Register": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+      "size": [
+        1.78,
+        0.7
+      ],
+      "parts": [
+        {
+          "prop": "Counter_Rustic",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD0.mesh",
+          "height": 0.95,
+          "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Counter_Rustic.prefab",
+          "material": "Assets/Apocalypse/Interiors/Business/Materials/Counter_Rustic.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Business/Meshes/Counter_Rustic_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            9,
+            24
+          ]
+        },
+        {
+          "prop": "CashRegister",
+          "offset": [
+            0.4,
+            0.95,
+            0.66
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD0.mesh",
+          "height": 0.62,
+          "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/CashRegister.prefab",
+          "material": "Assets/Apocalypse/Interiors/Grocery/Materials/CashRegister.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Grocery/Meshes/CashRegister_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            6,
+            16
+          ]
+        }
+      ]
+    },
+    "Shelf_Factory": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Shelf_Factory_Body_LOD0.mesh",
+      "size": [
+        1.6,
+        0.36
+      ],
+      "height": 2.0,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Shelf_Factory.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Shelf_Factory.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Shelf_Factory_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Shelf_Factory_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        28
+      ]
+    },
+    "ToolCart": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ToolCart_Body_LOD0.mesh",
+      "size": [
+        1.32,
+        0.78
+      ],
+      "height": 0.97,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/ToolCart.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/ToolCart.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/ToolCart_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/ToolCart_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        18
+      ]
+    },
+    "Workbench_Pegboard": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Pegboard_Body_LOD0.mesh",
+      "size": [
+        3.76,
+        0.75
+      ],
+      "height": 1.75,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Workbench_Pegboard.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Workbench_Pegboard.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Pegboard_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Workbench_Pegboard_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        14,
+        40
+      ]
+    }
+  }
+}

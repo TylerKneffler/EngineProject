@@ -1,0 +1,122 @@
+{
+  "name": "Lobby (furnished)",
+  "use": "lobby",
+  "layout": "open",
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "items": [
+    {
+      "prop": "Reception_White",
+      "at": "core",
+      "offset": [
+        4.0,
+        3.0
+      ]
+    },
+    {
+      "prop": "Bench_Slat",
+      "at": "front",
+      "spacing": [
+        4.5,
+        0.0
+      ]
+    },
+    {
+      "prop": "Vending_Snack",
+      "at": "front",
+      "spacing": [
+        9.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "Plant_Red_Pot",
+      "at": "rows",
+      "spacing": [
+        9.0,
+        8.0
+      ]
+    }
+  ],
+  "props": {
+    "Bench_Slat": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD0.mesh",
+      "size": [
+        2.23,
+        0.69
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Bench_Slat.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Slat.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        11,
+        31
+      ]
+    },
+    "Plant_Red_Pot": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Red_Pot_Body_LOD0.mesh",
+      "size": [
+        0.83,
+        0.81
+      ],
+      "height": 1.0,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Plant_Red_Pot.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Plant_Red_Pot.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Red_Pot_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Red_Pot_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        6,
+        16
+      ]
+    },
+    "Reception_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD0.mesh",
+      "size": [
+        2.04,
+        0.77
+      ],
+      "height": 1.09,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Reception_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Reception_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        10,
+        28
+      ]
+    },
+    "Vending_Snack": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD0.mesh",
+      "size": [
+        0.96,
+        0.81
+      ],
+      "height": 1.83,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Vending_Snack.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Vending_Snack.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        9,
+        26
+      ]
+    }
+  }
+}

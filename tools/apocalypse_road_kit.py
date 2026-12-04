@@ -40,6 +40,17 @@ VEHICLE_VIEW = 450.0            # metres a vehicle is drawn to
 # 512 m the city's blocks cost 10 ms of draw recording a frame (Times Square, 2026-12-03).
 MERGE_CELL = 2048.0
 
+STREET = ASSETS / "Apocalypse" / "Street" / "Prefabs"
+# Base kit item -> (prefab folder, prefab, yaw) of the model that replaces its blockout mesh.
+FURNITURE = {
+    "Street light": (STREET, "StreetLight_Cobra", 0.0),
+    "Traffic signal": (STREET, "TrafficSignal_MastArm", 0.0),
+    "Stop sign": (STREET, "Sign_Stop", -90.0),
+    "Street name sign": (STREET, "Sign_StreetName", 0.0),
+    "Hydrant": (PROPS, "Hydrant_Aged", 0.0),
+    "Litter basket": (STREET, "LitterBasket_Slatted", 0.0),
+    "Bus stop sign": (STREET, "Sign_Parking_A", -90.0),
+}
 # Sidewalk props: prefab -> (offset from the curb, view distance).
 SIDEWALK = {
     "TrashBag": (1.0, 90), "CardboardBox": (1.2, 70), "TrashCan_Rusted": (0.6, 120), "Tyre_Old": (0.9, 80),
@@ -108,6 +119,16 @@ def write():
         items[f"{prefab.stem} lane"] = prefab_item(prefab, "centre", 1.7, yaw, VEHICLE_VIEW)
     for name, (offset, view) in SIDEWALK.items():
         items[name] = prefab_item(PROPS / f"{name}.prefab", "curb", offset, 0.0, float(view))
+    # The base kit's blockout furniture, replaced by the found street models where there is
+    # one (tools/apocalypse_street_models.py): the item keeps its name, anchor, offset and
+    # spacing, so the roads' rows and junction rules stay as they are. yaw: the models face
+    # +z (toward the road); signs and signal heads turn to meet traffic coming along +x.
+    for name, (folder, prefab, yaw) in FURNITURE.items():
+        path = folder / f"{prefab}.prefab"
+        if name in items and path.exists():
+            base = items[name]
+            items[name] = prefab_item(path, base["anchor"], base["offset"], yaw, base["viewDistance"]) | {
+                "spacing": base["spacing"]}
     for barrier in ("RoadBarrier_A", "RoadBarrier_B"):
         items[barrier] = prefab_item(PROPS / f"{barrier}.prefab", "centre", 1.0, 90.0, 250.0)
     kit["groups"] = {}
