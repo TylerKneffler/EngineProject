@@ -630,7 +630,10 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
         const auto& placement = placements[i];
         if (drawnOwn[i]) continue;
         const bool split = inside[placement.mesh] && counts[placement.mesh] >= SplitFrom;
-        byMesh[{placement.mesh, split ? floorOf(placement.position.y) : -1}].push_back(placement.Matrix());
+        // Basement windows (below the ground floor, nothing behind them): their own block, so
+        // their glass keeps the kit's fake rooms when the floors above show real ones.
+        const int block = placement.role == "basement.window" ? -2 : split ? floorOf(placement.position.y) : -1;
+        byMesh[{placement.mesh, block}].push_back(placement.Matrix());
     }
     // The floor kits' own parts, by part (its mesh and material), split by floor like the rest.
     std::map<const BuildingFloorKitDefinition::Part*, size_t> ownCounts;
@@ -671,7 +674,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
             addLevels(trim->second, kit->trimMaterial.empty() ? kit->material : kit->trimMaterial, transforms,
                 shadows);
         // With an interior the glass is clear (the real floors show), else its fake rooms.
-        const std::string& glassMaterial = BuiltInterior() != InteriorNone &&
+        const std::string& glassMaterial = key.second != -2 && BuiltInterior() != InteriorNone &&
             !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
         if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
             parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,

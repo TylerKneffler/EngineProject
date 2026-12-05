@@ -1502,6 +1502,58 @@ void TestRectangleAsOutline()
     }
 }
 
+// The base course (kit "plinth", the setting's kits): under every wall of the lowest tier,
+// party walls included; a deep foundation on a masonry kit gets basement storeys of floor windows
+// on its outside walls, the plinth under them; steps down from a raised entrance.
+void TestBaseCourse()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/BrickTenement/kit.json");
+    Require(kit != nullptr);
+    if (!kit || kit->plinth.mesh.empty()) { Require(kit && !kit->plinth.mesh.empty()); return; }
+    BuildingAssemblySpec spec;   // 4 edges: street, party, rear, party
+    spec.width = 7.6f;
+    spec.depth = 22.f;
+    spec.floors = 5;
+    spec.seed = 1;
+    const auto shallow = AssembleBuilding(*kit, spec);
+    Require(Count(shallow, "plinth") == 4);
+    Require(Count(shallow, "basement.window") == 0);
+    Require(Count(shallow, "plinth.steps") == 0);
+    for (const auto& placement : shallow)
+        if (placement.role == "plinth")
+            Require(Near(placement.position.y, -kit->plinth.depth));
+
+    // 8 m down: (8 - 1.5) / 3 = 2 basement storeys on the street and rear walls (not the party
+    // walls), the plinth below them reaching the foundation's foot.
+    spec.foundation = 8.f;
+    const auto deep = AssembleBuilding(*kit, spec);
+    const int storeys = int(std::floor((8.f - kit->plinth.depth) / kit->floor));
+    Require(storeys == 2);
+    size_t bays = 0;
+    for (const auto& placement : deep)
+        if (placement.role == "floor.window" && placement.floor == 1) ++bays;   // street + rear
+    Require(Count(deep, "basement.window") > 0);
+    Require(Count(deep, "basement.window") % size_t(storeys) == 0);
+    Require(Count(deep, "basement.window") <= size_t(storeys) * 2 * bays);
+    float lowest = 0.f;
+    for (const auto& placement : deep)
+    {
+        if (placement.role == "basement.window")
+        {
+            Require(placement.floor < 0 && placement.floor >= -storeys);
+            Require(Near(placement.position.y, float(placement.floor) * kit->floor));
+            lowest = std::min(lowest, placement.position.y);
+        }
+        if (placement.role == "plinth") Require(Near(placement.position.y, -8.f));
+    }
+    Require(Near(lowest, -float(storeys) * kit->floor));
+
+    spec.foundation = 0.f;
+    spec.entranceDrop = 0.9f;
+    const auto raised = AssembleBuilding(*kit, spec);
+    Require(Count(raised, "plinth.steps") == 1 + size_t(std::ceil(0.9f / 0.18f)));
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -1519,6 +1571,7 @@ int main()
     TestCityArchive();
     TestInteriorEdits();
     TestRectangleAsOutline();
+    TestBaseCourse();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

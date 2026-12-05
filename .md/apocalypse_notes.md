@@ -272,8 +272,15 @@ while moving).
   `RAISED`), and ivy is laid out from the setting's raised archive. The data in place was settled once
   on 2026-12-05 (17,289 roof items, 604 ruin pieces, ivy laid out again). Interiors, stair cores and
   doors are the assembler's and move with the building. Checked 2026-12-05 by capture: a Brownstone
-  stoop (steps down to the sidewalk), a 25 m cliffside base in upper Manhattan (grounded; reads as a
-  tall blank plinth, extra basement storeys would look better), the stair core hall (no terrain).
+  stoop (steps down to the sidewalk), a 25 m cliffside base in upper Manhattan (grounded), the stair
+  core hall (no terrain).
+  Later the same day: the base course runs under party walls too (a party wall stood over open ground
+  where the neighbour was raised less or the lot beside is open; seen beside the Park Avenue
+  viaduct, which turned out to be painted terrain, not a road deck), and a foundation deeper than a
+  storey plus the kit's plinth depth carries basement storeys on a masonry kit's outside walls
+  (`basement.window`: its floor windows, floors -1, -2 ..., fake-room glass since nothing is behind
+  them), the plinth under them; the glass kits keep the plain base. The cliffside tenements read as
+  hillside buildings now. BuildingAssemblyTests `TestBaseCourse`.
 - **Fit of the distant boxes (2026-12-05):** about 70 % of the box buildings ended in a part storey
   (windows cut by the roof): the box facades now fit whole storeys to the box height
   (`BoxFacadeMapping`). The assembled buildings' stand-in boxes are fitted to their building's roof
