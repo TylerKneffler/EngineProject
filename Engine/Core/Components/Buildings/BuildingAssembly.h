@@ -52,6 +52,9 @@ public:
     // How far below the ground floor the street in front of the entrance lies (m): the entrance
     // gets concrete steps down to it (set by tools/apocalypse_ground_rule.py). 0: none.
     float entranceDrop = 0.f;
+    // Share of a ruined (damaged or partly collapsed) masonry building's upper bays broken out,
+    // in clusters; -1: by its ruin.
+    float ruinOpenings = -1.f;
     // Option per role (-1 or missing: by seed).
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;

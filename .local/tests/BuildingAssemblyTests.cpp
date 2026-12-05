@@ -728,7 +728,14 @@ void TestInteriors()
         towerSpec.tiers.push_back({0, {{0, 0}, {40, 0}, {40, -30}, {0, -30}}, {}, {}});
         towerSpec.tiers.push_back({8, {{5, -5}, {35, -5}, {35, -25}, {5, -25}}, {}, {}});
         const auto placements = AssembleBuilding(*tower, towerSpec);
-        Require(Count(placements, "core.stair") + Count(placements, "core.top") == 20);
+        // One flight a floor; the tall ground floor in whole flights of about a floor's height.
+        const int groundFlights = tower->Module("core.flight").empty() ? 1
+            : std::max(1, int(std::lround(tower->ground / tower->floor)));
+        Require(groundFlights >= 1);
+        Require(Count(placements, "core.stair") + Count(placements, "core.top") == size_t(19 + groundFlights));
+        for (const auto& placement : placements)
+            if (placement.role == "core.stair" && placement.position.y < tower->ground - 1e-3f)
+                Require(Near(placement.scale.y, tower->ground / float(groundFlights) / tower->floor));
         // The slabs: the inside less the shaft, triangles never over the shaft.
         const float towerInside = -Area(InsetBuildingOutline({{0, 0}, {40, 0}, {40, -30}, {0, -30}}, tower->pieces.wall));
         const float towerShaft = tower->pieces.core.x * tower->pieces.core.y;
@@ -1548,10 +1555,82 @@ void TestBaseCourse()
     }
     Require(Near(lowest, -float(storeys) * kit->floor));
 
+    // A tall ground floor (5.4 m on 3.2 m floors, the setting's Brownstone): two flights of the
+    // core, the upper one without a doorway (core.flight), not one stretched flight.
+    if (const auto brownstone = LoadBuildingKit("Assets/Apocalypse/Kits/Brownstone/kit.json"))
+    {
+        Require(!brownstone->Module("core.flight").empty());
+        BuildingAssemblySpec cored;
+        cored.width = 7.6f;
+        cored.depth = 22.f;
+        cored.floors = 4;
+        cored.interior = InteriorFloorsCore;
+        std::vector<const BuildingModulePlacement*> ground;
+        const auto laid = AssembleBuilding(*brownstone, cored);
+        for (const auto& placement : laid)
+            if (placement.role == "core.stair" && placement.position.y < brownstone->ground - 1e-3f)
+                ground.push_back(&placement);
+        Require(ground.size() == 2);
+        if (ground.size() == 2)
+        {
+            Require(ground[0]->mesh == brownstone->Module("core.stair"));
+            Require(ground[1]->mesh == brownstone->Module("core.flight"));
+            Require(Near(ground[1]->position.y, brownstone->ground / 2.f));
+            Require(Near(ground[0]->scale.y, brownstone->ground / 2.f / brownstone->floor));
+        }
+    }
+
     spec.foundation = 0.f;
     spec.entranceDrop = 0.9f;
     const auto raised = AssembleBuilding(*kit, spec);
     Require(Count(raised, "plinth.steps") == 1 + size_t(std::ceil(0.9f / 0.18f)));
+}
+
+// Ruined facades (BuildingAssemblySpec::ruinOpenings): a damaged masonry building loses clusters
+// of upper bays, a partly collapsed one more and part of its top floor; seeded (the same twice),
+// never the ground floor; 0 leaves the facade whole.
+void TestRuinOpenings()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/BrickTenement/kit.json");
+    Require(kit != nullptr);
+    if (!kit) return;
+    BuildingAssemblySpec spec;
+    spec.width = 15.2f;
+    spec.depth = 22.f;
+    spec.floors = 6;
+    spec.seed = 7;
+    const auto bays = [](const std::vector<BuildingModulePlacement>& placements, int floor) {
+        size_t n = 0;
+        for (const auto& placement : placements)
+            if (!placement.overlay && placement.role.rfind("floor.", 0) == 0 && placement.size.x > 0.f &&
+                (floor < 0 ? placement.floor >= 1 : placement.floor == floor))
+                ++n;
+        return n;
+    };
+    const auto whole = AssembleBuilding(*kit, spec);
+    const size_t upper = bays(whole, -1);
+    Require(upper > 20);
+    spec.ruin = RuinDamaged;
+    const auto damaged = AssembleBuilding(*kit, spec);
+    const size_t lost = upper - bays(damaged, -1);
+    Require(lost >= size_t(std::lround(.06 * double(upper))) && lost < upper / 4);
+    Require(Count(damaged, "ground.window") + Count(damaged, "ground.shop") + Count(damaged, "ground.entrance") ==
+            Count(whole, "ground.window") + Count(whole, "ground.shop") + Count(whole, "ground.entrance"));
+    Require(AssembleBuilding(*kit, spec).size() == damaged.size());
+    // Jagged stubs (kit "ruin") against the intact bays beside the openings, on the openings' floors.
+    Require(!kit->ruin.endLeft.empty() && Count(damaged, "ruin.edge") > 0);
+    for (const auto& placement : damaged)
+        if (placement.role == "ruin.edge")
+            Require((placement.mesh == kit->ruin.endLeft || placement.mesh == kit->ruin.endRight) &&
+                    placement.floor >= 1);
+    spec.ruin = RuinPartlyCollapsed;
+    const auto partly = AssembleBuilding(*kit, spec);
+    Require(upper - bays(partly, -1) > lost);
+    Require(bays(partly, spec.floors - 1) < bays(whole, spec.floors - 1));
+    spec.ruinOpenings = 0.f;
+    spec.ruin = RuinDamaged;
+    Require(bays(AssembleBuilding(*kit, spec), -1) == upper);
+    Require(Count(AssembleBuilding(*kit, spec), "ruin.edge") == 0);
 }
 
 int main()
@@ -1572,6 +1651,7 @@ int main()
     TestInteriorEdits();
     TestRectangleAsOutline();
     TestBaseCourse();
+    TestRuinOpenings();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

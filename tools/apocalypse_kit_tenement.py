@@ -561,6 +561,88 @@ FLOOR_KITS = {"BrickTenement": ("Convenience", "Apartments"), "Brownstone": ("Ap
               "GlassTowerModernist": ("Lobby", "Offices"), "GlassTowerContemporary": ("Lobby", "OpenOffice")}
 
 
+_RUIN_MESHES = "Assets/Apocalypse/Ruins/Meshes/"
+# The ruin set's wall ends (tools/apocalypse_ruins.py): the brick part drawn on the kit's wall material,
+# the plaster inside face on the set's plaster. Kit-specific broken pieces are to come (user, 2026-12-05).
+RUIN = {
+    "endLeft": _RUIN_MESHES + "WallEnd_Brick_L_Brick_LOD0.mesh",
+    "endRight": _RUIN_MESHES + "WallEnd_Brick_R_Brick_LOD0.mesh",
+    "size": [1.9, 3.3],
+    "share": 0.45,
+    "inner": {_RUIN_MESHES + "WallEnd_Brick_L_Brick_LOD0.mesh": _RUIN_MESHES + "WallEnd_Brick_L_Plaster_LOD0.mesh",
+              _RUIN_MESHES + "WallEnd_Brick_R_Brick_LOD0.mesh": _RUIN_MESHES + "WallEnd_Brick_R_Plaster_LOD0.mesh"},
+    "innerMaterial": "Assets/Apocalypse/Ruins/Materials/ruin_plaster.material",
+}
+def ruin_for(kit):
+    """RUIN for a kit: the wall ends copied beside its modules (ruin_end_L/R.mesh) in the colour of
+    its own walls (the kit material tints its texture by vertex colour: the set's grey made pale
+    brick), their inside faces the set's plaster."""
+    import numpy as np
+    assets = ROOT / "Engine" / "Core" / "Assets"
+    blind = (kit.get("modules") or {}).get("floor.blind")
+    if not blind:
+        return RUIN
+    source = assets / blind.removeprefix("Assets/")
+    _, _, _, colours, _ = wa.read_native_mesh(source)
+    walls = colours[colours[:, 3] > 0.5]
+    if not len(walls):
+        return RUIN
+    values, counts = np.unique(walls.round(3), axis=0, return_counts=True)
+    colour = tuple(float(v) for v in values[counts.argmax()])
+    section = dict(RUIN, inner={})
+    for key, side in (("endLeft", "L"), ("endRight", "R")):
+        positions, normals, uvs, _, triangles = wa.read_native_mesh(assets / RUIN[key].removeprefix("Assets/"))
+        builder = wa.MeshBuilder()
+        for p, n, uv in zip(positions, normals, uvs):
+            builder.vertex(tuple(p[:3]), tuple(n[:3]), tuple(uv[:2]), colour)
+        for a, b, c in triangles:
+            builder.tri(int(a), int(b), int(c))
+        out = source.with_name(f"ruin_end_{side}.mesh")
+        builder.write_native(out)
+        mesh = blind.replace(source.name, out.name)
+        section[key] = mesh
+        section["inner"][mesh] = RUIN["inner"][RUIN[key]]
+    return section
+
+
+CORE_DOOR = (0.55, 2.1, 0.15)   # kit_tenement.core(): half the doorway's width, its height, the wall
+
+
+def closed_core(kit):
+    """The kit's stair core module (core.stair) with its doorway filled in the wall's own colour
+    (core_flight.mesh beside it): a tall ground floor climbs in two flights, and the upper one's
+    doorway would open in mid-air. Returns its asset path, or None without a core."""
+    module = (kit.get("modules") or {}).get("core.stair")
+    if not module:
+        return None
+    source = ROOT / "Engine" / "Core" / "Assets" / module.removeprefix("Assets/")
+    if not source.exists():
+        return None
+    positions, normals, uvs, colours, triangles = wa.read_native_mesh(source)
+    builder = wa.MeshBuilder()
+    for p, n, uv, c in zip(positions, normals, uvs, colours):
+        builder.vertex(tuple(p[:3]), tuple(n[:3]), tuple(uv[:2]), tuple(c))
+    for a, b, c in triangles:
+        builder.tri(int(a), int(b), int(c))
+    width = float(positions[:, 0].max())
+    front = (abs(positions[:, 2]) < 1e-3) & (normals[:, 2] > 0.9)
+    colour = tuple(colours[front][0]) if front.any() else (0.74, 0.73, 0.7, 0.0)
+    half, height, wall = CORE_DOOR
+    x0, x1 = width / 2 - half, width / 2 + half
+    for z, nz in ((0.0, 1.0), (-wall, -1.0)):
+        corners = [(x0, 0.0, z), (x1, 0.0, z), (x1, height, z), (x0, height, z)]
+        if nz < 0:
+            corners = corners[::-1]
+        first = None
+        for x, y, zz in corners:
+            index = builder.vertex((x, y, zz), (0.0, 0.0, nz), (x if nz > 0 else -x, y), colour)
+            first = index if first is None else first
+        builder.quad(first, first + 1, first + 2, first + 3)
+    out = source.with_name(source.stem.replace("core_stair", "core_flight") + source.suffix)
+    builder.write_native(out)
+    return module.replace(source.name, out.name)
+
+
 def write_kit_json(out, generated):
     """out/kit.json: the generated kit's kit.json (generated: its path) with the modules and
     options pointed at the modelled kit's meshes (the wall part; a module without a wall body:
@@ -640,6 +722,12 @@ def write_kit_json(out, generated):
     # The concrete base course the buildings stand on (tools/apocalypse_ground_rule.py).
     import apocalypse_ground_rule
     kit["plinth"] = apocalypse_ground_rule.plinth_for(kit)
+    # Broken wall stubs round a ruined facade's openings, on the kit's own wall material (BuildingKitDefinition::Ruin).
+    kit["ruin"] = ruin_for(kit)
+    # The core's flight without a doorway, for a tall ground floor's upper flights (core.flight).
+    flight = closed_core(kit)
+    if flight:
+        kit["modules"]["core.flight"] = flight
     if out.name in FLOOR_KITS:
         kit["floorKits"] = {level: f"Assets/Apocalypse/Interiors/FloorKits/{name}/floorkit.json"
                             for level, name in zip(("ground", "upper"), FLOOR_KITS[out.name])}

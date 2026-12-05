@@ -41,7 +41,8 @@
     "corner.inner": "Assets/Apocalypse/Kits/GlassTowerContemporary/Modules/corner_inner.mesh",
     "crown.corner": "Assets/Apocalypse/Kits/GlassTowerContemporary/Modules/crown_corner.mesh",
     "core.stair": "Assets/Apocalypse/Kits/GlassTowerContemporary/Modules/core_stair.mesh",
-    "core.top": "Assets/Apocalypse/Kits/GlassTowerContemporary/Modules/core_top.mesh"
+    "core.top": "Assets/Apocalypse/Kits/GlassTowerContemporary/Modules/core_top.mesh",
+    "core.flight": "Assets/Apocalypse/Kits/GlassTowerContemporary/Modules/core_flight.mesh"
   },
   "options": {
     "crown.screen": [

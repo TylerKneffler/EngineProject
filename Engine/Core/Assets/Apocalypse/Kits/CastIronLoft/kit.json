@@ -38,7 +38,8 @@
     "corner.outer": "Assets/Apocalypse/Kits/CastIronLoft/Modules/corner_outer.mesh",
     "corner.inner": "Assets/Apocalypse/Kits/CastIronLoft/Modules/corner_inner.mesh",
     "core.stair": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_stair.mesh",
-    "core.top": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_top.mesh"
+    "core.top": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_top.mesh",
+    "core.flight": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_flight.mesh"
   },
   "options": {
     "floor.window": [
@@ -354,5 +355,19 @@
       3.0,
       1.22
     ]
+  },
+  "ruin": {
+    "endLeft": "Assets/Apocalypse/Kits/CastIronLoft/Modules/ruin_end_L.mesh",
+    "endRight": "Assets/Apocalypse/Kits/CastIronLoft/Modules/ruin_end_R.mesh",
+    "size": [
+      1.9,
+      3.3
+    ],
+    "share": 0.45,
+    "inner": {
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ruin_end_L.mesh": "Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Plaster_LOD0.mesh",
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ruin_end_R.mesh": "Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_R_Plaster_LOD0.mesh"
+    },
+    "innerMaterial": "Assets/Apocalypse/Ruins/Materials/ruin_plaster.material"
   }
 }

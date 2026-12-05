@@ -281,6 +281,19 @@ while moving).
   (`basement.window`: its floor windows, floors -1, -2 ..., fake-room glass since nothing is behind
   them), the plinth under them; the glass kits keep the plain base. The cliffside tenements read as
   hillside buildings now. BuildingAssemblyTests `TestBaseCourse`.
+- **Ruined facades and tall ground floors (2026-12-05):** a damaged or partly collapsed masonry
+  building loses clusters of upper bays (`BreakOpenings` in BuildingAssembler.cpp, after the assembly;
+  the module, its overlays and props on that bay go; `BuildingAssembly.ruinOpenings`, -1: 0.06 damaged,
+  0.14 partly collapsed), and a partly collapsed one a ragged top (runs of its top floor's bays, sometimes
+  the floor under). Seeded by the building; never the ground floor; glass kits untouched. Each opening has
+  jagged wall stubs against the intact bays beside it (kit.json "ruin", `BuildingKitDefinition::Ruin`:
+  the ruin set's WallEnd_Brick_L/R copied per kit as `Modules/ruin_end_L/R.mesh` in the colour of the
+  kit's walls, drawn on the kit's wall material (triplanar), their inside faces on the set's plaster;
+  `apocalypse_kit_tenement.ruin_for`). Kit-specific broken pieces are to come (user). The ivy does not
+  know the openings yet. A tall ground floor's stair core climbs in whole
+  flights (Brownstone 2 x 2.7 m, glass towers 2 x 3.5 m) instead of one stretched flight; the upper ones
+  are `core.flight`, the core without its doorway (`apocalypse_kit_tenement.closed_core`, written beside
+  each kit's core_stair.mesh). BuildingAssemblyTests `TestRuinOpenings`, `TestBaseCourse`.
 - **Fit of the distant boxes (2026-12-05):** about 70 % of the box buildings ended in a part storey
   (windows cut by the roof): the box facades now fit whole storeys to the box height
   (`BoxFacadeMapping`). The assembled buildings' stand-in boxes are fitted to their building's roof

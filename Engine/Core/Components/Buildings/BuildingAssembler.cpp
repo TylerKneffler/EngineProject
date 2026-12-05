@@ -13,7 +13,10 @@
 #include <filesystem>
 #include <functional>
 #include <limits>
+#include <map>
 #include <mutex>
+#include <set>
+#include <tuple>
 
 namespace Engine::Components
 {
@@ -242,6 +245,14 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     if (plinth["stoop"].ArraySize() >= 3)
         kit->plinth.stoop = {plinth["stoop"].ArrayAt(0).AsFloat(), plinth["stoop"].ArrayAt(1).AsFloat(),
             std::max(0.f, plinth["stoop"].ArrayAt(2).AsFloat())};
+    const auto& ruin = json["ruin"];
+    kit->ruin.endLeft = Text(ruin, "endLeft");
+    kit->ruin.endRight = Text(ruin, "endRight");
+    kit->ruin.innerMaterial = Text(ruin, "innerMaterial");
+    kit->ruin.inner = TextMap(ruin["inner"]);
+    kit->ruin.share = std::clamp(Number(ruin, "share", kit->ruin.share), .05f, 1.f);
+    if (ruin["size"].ArraySize() >= 2)
+        kit->ruin.size = {std::max(.1f, ruin["size"].ArrayAt(0).AsFloat()), std::max(.1f, ruin["size"].ArrayAt(1).AsFloat())};
     kit->groundFloorKit = Text(json["floorKits"], "ground");
     kit->upperFloorKit = Text(json["floorKits"], "upper");
     if (kit->modules.empty())
@@ -1512,10 +1523,19 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 const float yaw = std::atan2(-core.u.y, core.u.x);
                 for (int f = f0; f < f1; ++f)
                 {
-                    lastCore = out.size();
-                    Put(out, kit.Module("core.stair"), "core.stair", {core.origin.x, level(f), core.origin.y}, yaw,
-                        {1.f, f == 0 ? G / F : 1.f, 1.f});
-                    if (lastCore == out.size()) lastCore = size_t(-1);   // the kit has no core
+                    // A tall ground floor climbs in as many whole flights as fit its height (each
+                    // a little taller or shorter than a floor's), not one flight stretched to it;
+                    // the flights over the first have no doorway (core.flight) when the kit has one.
+                    const std::string& flight = kit.Module("core.flight");
+                    const int flights = f == 0 && !flight.empty() ? std::max(1, static_cast<int>(std::lround(G / F))) : 1;
+                    const float rise = f == 0 ? G / float(flights) : F;
+                    for (int k = 0; k < flights; ++k)
+                    {
+                        lastCore = out.size();
+                        Put(out, k == 0 ? kit.Module("core.stair") : flight, "core.stair",
+                            {core.origin.x, level(f) + float(k) * rise, core.origin.y}, yaw, {1.f, rise / F, 1.f});
+                        if (lastCore == out.size()) lastCore = size_t(-1);   // the kit has no core
+                    }
                 }
             }
             const auto floorTriangles = TriangulateBuildingOutline(inside, holes);
@@ -1684,6 +1704,90 @@ std::string BuildingKitDoorKey(int face, int column, int floor, int leaf)
         std::to_string(leaf);
 }
 
+// A ruined masonry building's facade (spec.ruinOpenings): clusters of upper bays broken out
+// (the module and its overlays gone, the floors behind showing), and on a partly collapsed one a
+// ragged top, its top floor's bays gone in runs along each wall. Seeded by the building.
+void BreakOpenings(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, Placements& out)
+{
+    if (kit.IsTower()) return;
+    const bool partly = spec.ruin == RuinPartlyCollapsed;
+    const float share = spec.ruinOpenings >= 0.f ? spec.ruinOpenings : partly ? .14f : .06f;
+    using Bay = std::tuple<int, int, int>;   // face, column, floor
+    std::set<Bay> bays, broken;
+    int top = 0;
+    for (const auto& placement : out)
+        if (!placement.overlay && placement.face >= 0 && placement.column >= 0 && placement.floor >= 1 &&
+            placement.size.x > 0.f && placement.role.rfind("floor.", 0) == 0)
+        {
+            bays.insert({placement.face, placement.column, placement.floor});
+            top = std::max(top, placement.floor);
+        }
+    if (bays.empty()) return;
+    Random random(uint64_t(spec.seed) * 0x2545F4914F6CDD1Dull + 0x7A11ull);
+    if (partly && top >= 2)
+    {
+        // The ragged top: along each wall, runs of the top floor's bays gone (a walk that
+        // switches every few bays), sometimes the floor under them too.
+        std::map<int, std::vector<int>> columns;
+        for (const auto& [face, column, floor] : bays)
+            if (floor == top) columns[face].push_back(column);
+        for (auto& [face, list] : columns)
+        {
+            std::sort(list.begin(), list.end());
+            bool gone = random.Next() < .5;
+            for (const int column : list)
+            {
+                if (random.Next() < .3) gone = !gone;
+                if (!gone) continue;
+                broken.insert({face, column, top});
+                if (random.Next() < .25 && bays.count({face, column, top - 1})) broken.insert({face, column, top - 1});
+            }
+        }
+    }
+    // Clusters of about three bays: a seed bay and some of its neighbours on the same wall.
+    const std::vector<Bay> all(bays.begin(), bays.end());
+    const int wanted = static_cast<int>(std::lround(share * double(all.size())));
+    for (int guard = 0; int(broken.size()) < wanted && guard < 4 * wanted + 8; ++guard)
+    {
+        const auto [face, column, floor] = all[size_t(random.Next() * double(all.size())) % all.size()];
+        broken.insert({face, column, floor});
+        const Bay around[4] = {{face, column - 1, floor}, {face, column + 1, floor}, {face, column, floor - 1},
+                               {face, column, floor + 1}};
+        for (const auto& next : around)
+            if (bays.count(next) && random.Next() < .45) broken.insert(next);
+    }
+    // Jagged stubs against the intact bays beside each opening (kit "ruin"), on the opening's floor.
+    Placements stubs;
+    if (!kit.ruin.endLeft.empty() && !kit.ruin.endRight.empty())
+        for (const auto& placement : out)
+        {
+            if (placement.overlay || placement.size.x <= 0.f || placement.role.rfind("floor.", 0) != 0) continue;
+            const Bay bay{placement.face, placement.column, placement.floor};
+            if (!broken.count(bay)) continue;
+            const glm::vec3 along(std::cos(placement.yaw), 0.f, -std::sin(placement.yaw));
+            const float width = placement.size.x * kit.ruin.share;
+            const glm::vec3 scale(width / kit.ruin.size.x, placement.size.y / kit.ruin.size.y,
+                kit.pieces.wall / .35f);
+            const auto intact = [&](int column) {
+                const Bay next{placement.face, column, placement.floor};
+                return bays.count(next) && !broken.count(next);
+            };
+            // Intact on the left: a stub broken at its right end from the opening's left side.
+            if (intact(placement.column - 1))
+                Put(stubs, kit.ruin.endRight, "ruin.edge", placement.position, placement.yaw, scale, placement.face,
+                    placement.column, placement.floor);
+            if (intact(placement.column + 1))
+                Put(stubs, kit.ruin.endLeft, "ruin.edge", placement.position + along * (placement.size.x - width),
+                    placement.yaw, scale, placement.face, placement.column, placement.floor);
+        }
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const BuildingModulePlacement& placement) {
+        return placement.face >= 0 && placement.floor >= 1 &&
+            (placement.overlay || placement.role.rfind("floor.", 0) == 0 || placement.role.rfind("prop.", 0) == 0) &&
+            broken.count({placement.face, placement.column, placement.floor});
+    }), out.end());
+    out.insert(out.end(), stubs.begin(), stubs.end());
+}
+
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& given)
 {
@@ -1704,6 +1808,7 @@ std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinitio
             return false;
         }), out.end());
     }
+    if (spec.ruin == RuinDamaged || spec.ruin == RuinPartlyCollapsed) BreakOpenings(kit, spec, out);
     // Options: every placement of a role's base module shows the chosen one.
     for (const auto& [role, options] : kit.options)
     {
