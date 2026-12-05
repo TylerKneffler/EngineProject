@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Newsstand_Graffiti" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/Newsstand_Graffiti_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="23" Mesh.gpuLod2Distance="70">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/Newsstand_Graffiti_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="97" Mesh.gpuLod2Distance="291.1">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Street/Meshes/Newsstand_Graffiti_Body_LOD1.mesh</item>
           <item>Assets/Apocalypse/Street/Meshes/Newsstand_Graffiti_Body_LOD2.mesh</item>

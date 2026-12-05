@@ -53,6 +53,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
 
 ROOT = wa.ROOT
@@ -875,6 +876,8 @@ def build(asset, force, glass_material):
         level_paths[part] = levels
         parts.append(dict(name=part, mesh=levels[0], lods=levels[1:], lod1=distances[0], lod2=distances[1],
                           material=wa.engine_path(glass_material if part == "Glass" else material)))
+    kept, distances = lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
+    level_paths = {part["name"]: [part["mesh"]] + part["lods"] for part in parts}
     prefab = wa.write_prefab(prefabs / f"{name}.prefab", name, parts, collider(report["low"], report["high"]))
     entry = {
         "set": asset["set"], "category": asset["category"], "anchor": asset["anchor"],
@@ -913,6 +916,102 @@ def write_pieces(done):
     (INTERIORS / "pieces.json").write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
+# --- interior doors, the door frame, wrecked floors -------------------------------------
+
+DOORS = INTERIORS / "Doors"
+DOOR_SCRIPT = ROOT / "tools" / "blender" / "kit_doors.py"
+DOOR_TRIM = "Engine/Core/Assets/Apocalypse/Kits/Doors/Materials/door_trim.material"   # the kits' trim sheet
+# Interior door leaves (tools/blender/kit_doors.py types), modelled to fit the floor kits' frame
+# (1.0 x 2.1 m outside, 0.05 m posts): name, type, width, height, hinge.
+INTERIOR_DOORS = [("PanelInteriorCream_89x204_L", "PanelInteriorCream", 0.89, 2.04, "left"),
+                  ("PanelInteriorBrown_89x204_L", "PanelInteriorBrown", 0.89, 2.04, "left"),
+                  ("FlushInteriorOak_89x204_L", "FlushInteriorOak", 0.89, 2.04, "left")]
+# A floor kit's door leaf by its use (residential: painted four-panel doors; offices and clinics:
+# flush oak; shops' back rooms: dark four-panel).
+DOOR_BY_USE = {"residential": "PanelInteriorCream_89x204_L", "office": "FlushInteriorOak_89x204_L",
+               "medical": "FlushInteriorOak_89x204_L"}
+DOOR_DEFAULT = "PanelInteriorBrown_89x204_L"
+# The leaf's hinge in the frame (x: the post's inner face and a gap, z: the leaf centred in the
+# partition) and its swing (negative: into the room the frame faces, +z).
+DOOR_HINGE, DOOR_SWING = [0.055, 0.0, 0.02], -90.0
+FRAME = "Assets/Apocalypse/Interiors/Pieces/door_frame.mesh"
+# Wrecked floors (BuildingAssembly.ruin 1 damaged, 2 partly collapsed; the engine's WreckFloor):
+# shares of props removed, knocked over, pushed; partitions broken out; leaves gone; debris per
+# 10 m2 of floor.
+DAMAGE = {"damaged": {"removed": 0.15, "tipped": 0.2, "shifted": 0.35, "walls": 0.04, "doors": 0.2, "debris": 0.6,
+                      "shift": 0.6},
+          "partlyCollapsed": {"removed": 0.3, "tipped": 0.3, "shifted": 0.3, "walls": 0.2, "doors": 0.45,
+                              "debris": 1.6, "shift": 0.9}}
+# Debris strewn over a wrecked floor: the ruin set's small pieces and interior clutter.
+DEBRIS_RUINS = ["Bricks_Loose_A", "Bricks_Loose_B", "Chunk_Concrete_S_A", "Chunk_Concrete_S_B", "Chunk_Concrete_S_C",
+                "Glass_Shards_A", "Glass_Shards_B", "CinderBlock_A"]
+DEBRIS_CLUTTER = ["PaperCardboard_Pile", "CardboardBox_Open", "Books_Encyclopedia", "Pillows", "Suitcase_Vintage"]
+
+
+def write_interior_doors():
+    """The interior door leaves (INTERIOR_DOORS), modelled in Blender by tools/blender/kit_doors.py
+    (the facade kits' door script, its interior types) into Assets/Apocalypse/Interiors/Doors:
+    meshes, doors.json and a prefab each (pivot on the hinge at the leaf's foot, closed, a box
+    collider). Returns doors.json."""
+    import apocalypse_kit_tenement as kit
+    specs = [{"name": name, "type": kind, "width": w, "height": h, "hinge": hinge}
+             for name, kind, w, h, hinge in INTERIOR_DOORS]
+    kit.run_blender({"mode": "doors", "out": str(DOORS), "work": str(WORK / "doors"), "sheet": kit.SHEET,
+                     "doors": specs}, "interior_doors", DOOR_SCRIPT, WORK / "doors")
+    report = json.loads((DOORS / "doors.json").read_text(encoding="utf-8"))
+    for name, door in report.items():
+        width, height = door["width"], door["height"]
+        low, high = np.array([0.0, 0.0, -0.045]), np.array([width, height, 0.0])
+        near, far = door["lodDistances"]
+        parts = [dict(name=part["part"], mesh=part["mesh"], lods=part["lods"], material=DOOR_TRIM, lod1=near, lod2=far)
+                 for part in door["parts"]]
+        wa.write_prefab(DOORS / f"{name}.prefab", name, parts,
+                        extra_root_components=kit.box_collider((low + high) / 2, high - low))
+    (DOORS / "ATTRIBUTION.md").write_text(
+        "# Interior door leaves: sources\n\nModelled by script in Blender (`tools/blender/kit_doors.py`, interior "
+        "types, run by `tools/apocalypse_interiors.py --doors`) to the common sizes of New York interior doors "
+        "(four-panel painted doors of walk-ups, flush office doors); no found model is used. Textures: the kits' "
+        "shared trim sheet (`Assets/Apocalypse/Kits/BrickTenement/Textures`, CC0 sets from ambientCG, credited in "
+        "`../../Kits/BrickTenement/ATTRIBUTION.md`).\n", encoding="utf-8", newline="\n")
+    return report
+
+
+def write_door_frame():
+    """The floor kits' door frame (Pieces/door_frame.mesh): a painted casing round a 1.0 x 2.1 m
+    opening in a partition's thickness, no leaf (the leaf is an object of its own)."""
+    import building_kit as bk
+    mb = wa.MeshBuilder()
+    t, f, w, h = 0.06 + 0.012, 0.05, 1.0, 2.1
+    bk.box(mb, 0.0, f, 0.0, h, -t, t, bk.FRAME_WHITE, skip={"-y"})
+    bk.box(mb, w - f, w, 0.0, h, -t, t, bk.FRAME_WHITE, skip={"-y"})
+    bk.box(mb, f, w - f, h - f, h, -t, t, bk.FRAME_WHITE)
+    for z0, z1 in ((t, t + 0.015), (-t - 0.015, -t)):   # casing on both faces
+        bk.box(mb, -0.07, f, 0.0, h + 0.07, z0, z1, bk.FRAME_WHITE, skip={"-y"})
+        bk.box(mb, w - f, w + 0.07, 0.0, h + 0.07, z0, z1, bk.FRAME_WHITE, skip={"-y"})
+        bk.box(mb, f, w - f, h - f, h + 0.07, z0, z1, bk.FRAME_WHITE)
+    path = wa.ASSETS / FRAME.removeprefix("Assets/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    bk.mask_textured(mb, ())
+    mb.write_native(path)
+
+
+def prefab_parts(prefab):
+    """A prefab's drawn parts as the floor kits list them: mesh, lods, material, lodDistances."""
+    import re
+    text = (wa.ASSETS / prefab.removeprefix("Assets/")).read_text(encoding="utf-8")
+    parts = []
+    for match in re.finditer(r'<components:Mesh Mesh\.file="([^"]+)"[^>]*?Mesh\.gpuLod1Distance="([^"]+)" '
+                             r'Mesh\.gpuLod2Distance="([^"]+)"\s*(/>|>(.*?)</components:Mesh>)\s*'
+                             r'<components:Material Material\.materialAsset="([^"]+)"', text, re.S):
+        mesh, near, far, _, levels, material = match.groups()
+        lods = re.findall(r"<item>([^<]+)</item>", levels or "")
+        while lods and lods[-1] == (lods[-2] if len(lods) > 1 else mesh):   # a level repeating the one before
+            lods.pop()
+        parts.append({"mesh": mesh, "lods": lods, "material": material.removeprefix("Engine/Core/"),
+                      "lodDistances": [float(near), float(far)]})
+    return parts
+
+
 def write_floor_kits(done):
     """FloorKits/<Kit>/floorkit.json in the schema LoadBuildingFloorKit reads (name, use,
     layout, corridor, roomWidth, roomDepth, minDepth, partition, door, modules, rooms or
@@ -931,7 +1030,11 @@ def write_floor_kits(done):
     written = []
     for folder, spec in FLOOR_KITS.items():
         kit = {key: value for key, value in spec.items() if key not in ("rooms", "items")}
-        kit.update({"partition": 0.12, "door": [1.0, 2.1], "modules": pieces})
+        kit.update({"partition": 0.12, "door": [1.0, 2.1], "modules": dict(pieces, door=FRAME)})
+        leaf = DOOR_BY_USE.get(spec.get("use"), DOOR_DEFAULT)
+        kit["doorLeaf"] = {"prefab": f"Assets/Apocalypse/Interiors/Doors/{leaf}.prefab",
+                           "parts": prefab_parts(f"Assets/Apocalypse/Interiors/Doors/{leaf}.prefab"),
+                           "hinge": DOOR_HINGE, "swing": DOOR_SWING}
         used, missing = [], set()
 
         def use(prop):
@@ -960,8 +1063,10 @@ def write_floor_kits(done):
         kit["props"] = {}
 
         def describe(entry):
+            # Levels switch by size on screen (tools/lod_policy.py), never nearer than its floor.
             out = {"mesh": entry["mesh"], "height": round(entry["size"][1], 2), "prefab": entry["prefab"],
-                   "material": entry["material"], "lods": entry["lods"], "lodDistances": entry["lodDistances"]}
+                   "material": entry["material"], "lods": entry["lods"],
+                   "lodDistances": [round(v, 1) for v in lod_policy.distances(max(entry["size"]))]}
             if "glass" in entry:
                 out["glass"] = entry["glass"]
             return out
@@ -980,6 +1085,28 @@ def write_floor_kits(done):
             kit["props"][prop] = {"mesh": entry["mesh"],
                                   "size": [round(entry["size"][0] + 0.04, 2), round(entry["size"][2] + 0.02, 2)],
                                   **{key: value for key, value in describe(entry).items() if key != "mesh"}}
+        # Wrecked floors: the damage shares and the debris (ruin set pieces and clutter) as props.
+        ruins = json.loads((wa.ASSETS / "Apocalypse" / "Ruins" / "pieces.json").read_text(encoding="utf-8"))
+        debris = []
+        for name in DEBRIS_RUINS:
+            piece = ruins.get(name)
+            if not piece:
+                continue
+            parts = prefab_parts(piece["prefab"])
+            if not parts:
+                continue
+            kit["props"][name] = {"mesh": parts[0]["mesh"], "size": [round(piece["width"], 2), round(piece["depth"], 2)],
+                                  "height": round(piece["height"], 2), "prefab": piece["prefab"], "parts": parts}
+            debris.append(name)
+        for name in DEBRIS_CLUTTER:
+            if name in done and name not in GROUPS:
+                if name not in kit["props"]:
+                    entry = done[name]
+                    kit["props"][name] = {"mesh": entry["mesh"],
+                                          "size": [round(entry["size"][0] + 0.04, 2), round(entry["size"][2] + 0.02, 2)],
+                                          **{key: value for key, value in describe(entry).items() if key != "mesh"}}
+                debris.append(name)
+        kit["damage"] = dict(DAMAGE, props=debris)
         if missing:
             print(f"  floor kit {folder}: not built, left out: {', '.join(sorted(missing))}")
         out = INTERIORS / "FloorKits" / folder / "floorkit.json"
@@ -1204,6 +1331,8 @@ def main():
     parser.add_argument("--force", action="store_true", help="run the Blender import again")
     parser.add_argument("--jobs", type=int, default=4, help="Blender imports at a time")
     parser.add_argument("--kits", action="store_true", help="pieces.json, floor kits and credits only")
+    parser.add_argument("--doors", action="store_true", help="model the interior door leaves and the door frame "
+                        "(Blender), then the floor kits")
     parser.add_argument("--render", nargs="?", const="all", choices=("all", "lineups", "rooms"),
                         help="render the built prefabs (lineups by set, furnished rooms) and stop")
     args = parser.parse_args()
@@ -1216,7 +1345,11 @@ def main():
     names = [asset["name"] for asset in ASSETS]
     if len(set(names)) != len(names):
         raise SystemExit("ASSETS: a prefab name is used twice")
-    if not args.kits:
+    if args.doors:
+        report = write_interior_doors()
+        write_door_frame()
+        print(f"interior doors: {', '.join(report)}; frame {FRAME}")
+    if not args.kits and not args.doors:
         wanted = set(args.only.split(",")) if args.only else None
         sets = set(args.sets.split(",")) if args.sets else None
         todo = [asset for asset in ASSETS

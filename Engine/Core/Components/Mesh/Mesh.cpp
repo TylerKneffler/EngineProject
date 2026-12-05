@@ -157,11 +157,117 @@ std::string Mesh::ResolveFilePath(const std::string& path)
     return resolved;
 }
 
+// The GPU buffers of one decoded native mesh file, for every Mesh loaded from it
+// (see InstallFileBuffers). Weak: the meshes own them.
+struct Mesh::FileBuffers
+{
+    std::mutex mutex;
+    IGraphicsBufferFactory* factory = nullptr;
+    std::weak_ptr<IGraphicsBuffer> vertex, index;
+    bool surface = false;
+};
+
 namespace
 {
 constexpr uint32_t kNativeMeshMagic = 0x4853454d; // "MESH"
 constexpr uint32_t kNativeMeshVersion = 7;
 constexpr float kPi = 3.14159265358979323846f;
+
+// Decoded native meshes by resolved path. A city cell loads the same door,
+// furniture and LOD files for every instance (each object's own LoadFromFile
+// and its authored levels): reading and validating them again was ~25 % of the
+// simulation thread while cells streamed in (2026-12-04). An entry is checked
+// against the file's write time at most once a second, so a re-exported file
+// loads anew; the least recently used entries go past the byte limit.
+struct NativeMeshGeometry
+{
+    std::vector<Mesh::Vertex> vertices;
+    std::vector<uint32_t> indices;
+    // Its buffers once a mesh made them: the copies skip conversion, hashing and the
+    // byte comparison of AcquireMeshBuffer (~10 % of the simulation thread in the city).
+    std::shared_ptr<Mesh::FileBuffers> buffers = std::make_shared<Mesh::FileBuffers>();
+};
+class NativeMeshCache
+{
+public:
+    static NativeMeshCache& Get() { static NativeMeshCache cache; return cache; }
+
+    std::shared_ptr<const NativeMeshGeometry> Find(const std::filesystem::path& path)
+    {        const std::string key = path.generic_string();
+        const auto now = std::chrono::steady_clock::now();
+        std::unique_lock lock(m_mutex);
+        const auto found = m_entries.find(key);
+        if (found == m_entries.end()) return {};
+        if (now - found->second.checked >= std::chrono::seconds(1))
+        {
+            const auto written = found->second.written;
+            lock.unlock();
+            const auto current = WriteTime(path);
+            lock.lock();
+            const auto again = m_entries.find(key);
+            if (again == m_entries.end()) return {};
+            if (current != written) { Erase(again); return {}; }
+            again->second.checked = now;
+        }
+        auto& entry = m_entries.find(key)->second;
+        entry.used = ++m_clock;
+        return entry.geometry;
+    }
+
+    void Store(const std::filesystem::path& path, std::shared_ptr<const NativeMeshGeometry> geometry)
+    {
+        const size_t bytes = geometry->vertices.size() * sizeof(Mesh::Vertex) +
+            geometry->indices.size() * sizeof(uint32_t);
+        if (bytes > kLimit / 8) return;   // a huge one-off mesh is not worth holding
+        const auto written = WriteTime(path);
+        std::lock_guard lock(m_mutex);
+        const std::string key = path.generic_string();
+        if (const auto old = m_entries.find(key); old != m_entries.end()) Erase(old);
+        m_entries[key] = Entry{std::move(geometry), bytes, written, std::chrono::steady_clock::now(), ++m_clock};
+        m_bytes += bytes;
+        while (m_bytes > kLimit && !m_entries.empty())
+        {
+            auto oldest = m_entries.begin();
+            for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+                if (it->second.used < oldest->second.used) oldest = it;
+            Erase(oldest);
+        }
+    }
+
+    void Clear()
+    {
+        std::lock_guard lock(m_mutex);
+        m_entries.clear();
+        m_bytes = 0;
+    }
+
+private:
+    // Engine-internal memory bound, not a look or behaviour setting.
+    static constexpr size_t kLimit = size_t(512) << 20;
+    struct Entry
+    {
+        std::shared_ptr<const NativeMeshGeometry> geometry;
+        size_t bytes = 0;
+        std::filesystem::file_time_type written{};
+        std::chrono::steady_clock::time_point checked{};
+        uint64_t used = 0;
+    };
+    static std::filesystem::file_time_type WriteTime(const std::filesystem::path& path)
+    {
+        std::error_code error;   // a mesh inside a .meshpack has no file of its own
+        const auto time = std::filesystem::last_write_time(path, error);
+        return error ? std::filesystem::file_time_type{} : time;
+    }
+    void Erase(std::unordered_map<std::string, Entry>::iterator it)
+    {
+        m_bytes -= it->second.bytes;
+        m_entries.erase(it);
+    }
+    std::mutex m_mutex;
+    std::unordered_map<std::string, Entry> m_entries;
+    size_t m_bytes = 0;
+    uint64_t m_clock = 0;
+};
 struct LegacyVertexV2
 {
     float pos[3], normal[3], uv[2], tangent[4];
@@ -406,6 +512,47 @@ void Mesh::ReplaceMorphWeightBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
     m_morphWeightBuffer = std::move(buffer);
 }
 
+void Mesh::ForgetLoadedFiles()
+{
+    NativeMeshCache::Get().Clear();
+}
+
+bool Mesh::InstallFileBuffers(IGraphicsBufferFactory* bufferFactory)
+{    if (!m_fileBuffers || m_fileBuffersRevision != GetConfigurationRevision() ||
+        HasMorphTargets() || !m_terrainVertices.empty() || m_vertices.empty())
+        return false;
+    std::shared_ptr<IGraphicsBuffer> vertex, index;
+    bool surface = false;
+    {
+        std::lock_guard lock(m_fileBuffers->mutex);
+        if (m_fileBuffers->factory != bufferFactory) return false;
+        vertex = m_fileBuffers->vertex.lock();
+        index = m_fileBuffers->index.lock();
+        surface = m_fileBuffers->surface;
+    }
+    if (!vertex || (!m_indices.empty() && !index)) return false;
+    const uint64_t stride = surface ? sizeof(Engine::Model::SurfaceVertex) : sizeof(Vertex);
+    if (vertex->GetSize() < m_vertices.size() * stride) return false;   // not this geometry
+    ReplaceVertexBuffer(std::move(vertex));
+    m_sharedVertexBuffer = true;
+    m_surfaceVertexBuffer = surface;
+    if (m_indices.empty()) ReplaceIndexBuffer({});
+    else { ReplaceIndexBuffer(std::move(index)); m_sharedIndexBuffer = true; }
+    m_ready = true;
+    return true;
+}
+
+void Mesh::KeepFileBuffers(IGraphicsBufferFactory* bufferFactory)
+{
+    if (!m_fileBuffers || m_fileBuffersRevision != GetConfigurationRevision() ||
+        HasMorphTargets() || !m_vertexBuffer || !m_sharedVertexBuffer) return;
+    std::lock_guard lock(m_fileBuffers->mutex);
+    m_fileBuffers->factory = bufferFactory;
+    m_fileBuffers->vertex = m_vertexBuffer;
+    m_fileBuffers->index = m_indexBuffer;
+    m_fileBuffers->surface = m_surfaceVertexBuffer;
+}
+
 void Mesh::LoadFromFile(const std::string& path)
 {
     m_preparedMorphDeltas.clear();
@@ -413,6 +560,7 @@ void Mesh::LoadFromFile(const std::string& path)
     ClearRuntimeLods();
     ClearSurfaceOffsets();
     MarkConfigurationDirty();
+    m_fileBuffers.reset();
     ++m_authoredGeometryRevision;
     m_terrainVertices.clear();
     m_indices.clear();
@@ -431,6 +579,16 @@ void Mesh::LoadFromFile(const std::string& path)
     }
     if (resolvedPath.extension() == ".mesh")
     {
+        if (const auto cached = NativeMeshCache::Get().Find(resolvedPath))
+        {
+            m_vertices = cached->vertices;
+            m_indices = cached->indices;
+            m_fileBuffers = cached->buffers;
+            m_fileBuffersRevision = GetConfigurationRevision();
+            UpdateBounds();
+            m_ready = false;
+            return;
+        }
         auto nativeFile = Engine::Model::MeshPackAsset::Open(resolvedPath);
         if (!nativeFile)
             throw std::runtime_error("Mesh: failed to open native mesh: " + path);
@@ -509,6 +667,14 @@ void Mesh::LoadFromFile(const std::string& path)
             throw std::runtime_error("Mesh: truncated native mesh: " + path);
         if (!ValidateAuthoredGeometry(m_vertices, m_indices))
             throw std::runtime_error("Mesh: invalid native mesh geometry: " + path);
+        {
+            auto geometry = std::make_shared<NativeMeshGeometry>();
+            geometry->vertices = m_vertices;
+            geometry->indices = m_indices;
+            m_fileBuffers = geometry->buffers;
+            m_fileBuffersRevision = GetConfigurationRevision();
+            NativeMeshCache::Get().Store(resolvedPath, std::move(geometry));
+        }
         UpdateBounds();
         m_ready = false;
         return;

@@ -78,6 +78,17 @@ bool TerrainManager::GetSavedCellBuildings(Cell cell, JsonValue& records) const
     return archive && archive->ReadCellJson(cell, records) && records.ArraySize() > 0;
 }
 
+bool TerrainManager::FarStandInsReplaced(const Terrain& terrain) const
+{
+    // The cell's buildings (RestoreCellBuildings: children of the cell object) have built
+    // their draws; a cell with none has nothing to wait for.
+    if (!terrain.Owner) return false;
+    for (const auto* child : terrain.Owner->Children)
+        if (const auto* building = child ? child->GetComponent<BuildingAssembly>() : nullptr)
+            if (child->IsEnabledInHierarchy() && !building->IsBuilt()) return false;
+    return true;
+}
+
 TerrainManager::JsonValue TerrainManager::CollectCellBuildings(const Engine::Core::Object& cellObject)
 {
     JsonValue records = JsonValue::MakeArray();

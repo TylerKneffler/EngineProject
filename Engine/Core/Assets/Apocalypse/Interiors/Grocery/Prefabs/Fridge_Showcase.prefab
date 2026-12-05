@@ -16,10 +16,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="14" Mesh.gpuLod2Distance="40">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="71.9" Mesh.gpuLod2Distance="215.8">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD2.mesh</item>
+              <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Grocery/Materials/Fridge_Showcase.material" />
@@ -33,10 +33,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="14" Mesh.gpuLod2Distance="40">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="71.9" Mesh.gpuLod2Distance="215.8">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD2.mesh</item>
+              <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Glass_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material" />

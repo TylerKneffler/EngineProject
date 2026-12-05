@@ -21,13 +21,17 @@ The kit city's scene, changed as text so everything else stays as it is:
     furniture.py: subway entrances, bus shelters, litter baskets, kiosks, benches, bike
     racks, newsstands, meters, sidewalk sheds, roof tanks and cooling towers);
   - its own ground materials (tools/apocalypse_ground.py: cracked asphalt, stained
-    sidewalk paving, weathered curbs).
+    sidewalk paving, weathered curbs);
+  - ruined buildings (tools/apocalypse_ruin_rule.py, settings in Assets/Apocalypse/Ruins/
+    ruin_rule.json): seeded district noise and a per-building hash pick kit buildings
+    to stand damaged, lose their top floors or collapse, and lay ruin pieces on them in
+    two object layers ("Ruins", "Ruin debris"); two viewpoints look at ruins.
 It still shares the kit city's building records, meshes and textures (read only).
 
 Re-running replaces the scene: changes made to it by hand in the editor are lost, so
 make lasting changes here or in the kit city.
 
-Usage: python tools/build_apocalypse_city.py [--refresh]
+Usage: python tools/build_apocalypse_city.py [--refresh] [--no-ruins]
 Captures: GameBackendCapture --scene Engine/Core/Assets/Scenes/Apocalypse/manhattan_apocalypse.scene --viewpoint "Times Square street"
 """
 
@@ -41,6 +45,7 @@ import apocalypse_buildings   # noqa: E402
 import apocalypse_ground   # noqa: E402
 import apocalypse_overgrowth   # noqa: E402
 import apocalypse_road_kit   # noqa: E402
+import apocalypse_ruin_rule   # noqa: E402
 import apocalypse_street_furniture   # noqa: E402
 from apocalypse_test_scene import ENVIRONMENT   # noqa: E402
 
@@ -124,7 +129,15 @@ def road_kits(body):
 
 
 def main():
-    kit_city()
+    ruins = "--no-ruins" not in sys.argv
+    if ruins:
+        apocalypse_ruin_rule.install()      # city_kit_test's hooks: ruined buildings lower or left out
+    try:
+        kit_city()
+    finally:
+        apocalypse_ruin_rule.uninstall()
+    if ruins:
+        apocalypse_ruin_rule.save_states()
     text = SOURCE.read_text(encoding="utf-8")
     split = text.index("<objects>")
     head, body = text[:split], text[split:]
@@ -170,6 +183,10 @@ def main():
         print("street furniture: " + apocalypse_street_furniture.summary(furniture))
     else:
         print("street furniture: none (no Assets/Apocalypse/Street/pieces.json yet)")
+    # Ruin pieces on the ruined buildings (after the roof furniture: a collapsed lot's goes).
+    if ruins:
+        body, report = apocalypse_ruin_rule.apply(body)
+        print("ruins: " + apocalypse_ruin_rule.summary(report))
     # The setting's own decayed building materials and prefabs (tools/apocalypse_buildings.py).
     body, buildings = apocalypse_buildings.apply(body)
     print("buildings: " + buildings)

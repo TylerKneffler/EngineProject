@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Wreck_Rusted_Sedan" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="111.2" Mesh.gpuLod2Distance="333.6">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD1.mesh</item>
           <item>Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD2.mesh</item>

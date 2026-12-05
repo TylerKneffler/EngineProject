@@ -44,6 +44,13 @@ public:
         glm::vec3 boundsMinimum{ 0.f }, boundsMaximum{ 0.f };
         bool hasBounds = false;
         float minimumPixels = 2.f;
+        // Only the triangles facing away from the camera (counter-clockwise
+        // faces turned outward): a closed hollow solid such as a building
+        // with windows then hides what stands behind it, never what is inside
+        // it (the far side is the nearest depth it writes). Skipped while the
+        // camera is within its bounds, where its far side would hide the view
+        // out of the windows. Needs hasBounds.
+        bool backFacesOnly = false;
         // Changes whenever the geometry behind the pointers changes; part of
         // the reuse key (OcclusionBufferCache).
         uint64_t revision = 0;

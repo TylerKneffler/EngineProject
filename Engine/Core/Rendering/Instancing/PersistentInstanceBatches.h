@@ -50,6 +50,10 @@ public:
         // Prepass visibility culling: output keeping only the placements
         // that won a prepass pixel (PrepassVisibility.hlsl CSCompact).
         std::unique_ptr<Graphics::IGraphicsBuffer> compact;
+        // Two-phase occlusion (Acquire retest): the output's second half holds
+        // the placements last frame's depth hid (InstanceCull.hlsl bit 27), and
+        // this list what this frame's depth then shows (mode 3), drawn second.
+        std::unique_ptr<Graphics::IGraphicsBuffer> retest;
         std::unique_ptr<Graphics::IGraphicsBuffer> visibilityReadback;
         bool visibilityReadbackPending=false;
         uint32_t completedGpuCandidates=0,completedTransitionCandidates=0,readbackLod=0;
@@ -99,7 +103,7 @@ public:
     Batch& Acquire(Graphics::IGraphicsProvider* provider,const Key& key,bool gpu,
         const std::vector<InstanceTileRecord>& tiles,const void* drawData,
         const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0,
-        uint64_t keepFrames=SpareAfterFrames)
+        uint64_t keepFrames=SpareAfterFrames,bool retest=false)
     {
         auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetPreparedFrameSlot(); const auto serial=contexts->GetPreparedFrameSerial();
         if(m_slots.size()<=index) m_slots.resize(size_t(index)+1);
@@ -171,7 +175,7 @@ public:
             auto& spare=slot.spare.back();
             batch.input=std::move(spare.input); batch.output=std::move(spare.output);
             batch.draw=std::move(spare.draw); batch.visibilityReadback=std::move(spare.visibilityReadback);
-            batch.compact=std::move(spare.compact);
+            batch.compact=std::move(spare.compact); batch.retest=std::move(spare.retest);
             batch.gpu=spare.gpu; batch.constants=spare.constants;
             slot.spare.pop_back();
         }
@@ -211,13 +215,23 @@ public:
             batch.metadataUploadBytes=bytes; uploadBytes+=bytes;
         }
         const size_t outputBytes=size_t(batch.candidates+1)*sizeof(VisibleInstanceRecord);
-        if(!batch.output || batch.gpu!=gpu || batch.output->GetSize()<outputBytes)
+        // Retest: room for every placement twice (visible, then hidden by last frame's depth).
+        const size_t outputNeeded=gpu && retest ? size_t(2*size_t(batch.candidates)+1)*sizeof(VisibleInstanceRecord) : outputBytes;
+        if(!batch.output || batch.gpu!=gpu || batch.output->GetSize()<outputNeeded)
         {
-            size_t capacity=48*64; while(capacity<outputBytes) capacity*=2;
+            size_t capacity=48*64; while(capacity<outputNeeded) capacity*=2;
             if (batch.output) slot.retired.push_back(std::move(batch.output));
             batch.output=factory->CreateBuffer(gpu ? Graphics::IGraphicsBuffer::Usage::StorageBuffer:Graphics::IGraphicsBuffer::Usage::ShaderResource,
                 gpu ? Graphics::IGraphicsBuffer::AccessMode::Default:Graphics::IGraphicsBuffer::AccessMode::Upload,capacity,nullptr,48);
             ++batch.allocations; batch.metadataChanged=true;
+        }
+        if(gpu && retest && (!batch.retest || batch.retest->GetSize()<outputBytes))
+        {
+            size_t capacity=48*64; while(capacity<outputBytes) capacity*=2;
+            if (batch.retest) slot.retired.push_back(std::move(batch.retest));
+            batch.retest=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                Graphics::IGraphicsBuffer::AccessMode::Default,capacity,nullptr,48);
+            ++batch.allocations;
         }
         if(!gpu && batch.metadataChanged)
         {

@@ -1,0 +1,31 @@
+{
+    "version": 1,
+    "baseColor": [
+        1.0,
+        1.0,
+        1.0
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": true,
+    "baseColorTexture": "Assets/Apocalypse/Kits/Brownstone/Textures/Plaster003_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Kits/Brownstone/Textures/Plaster003_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Kits/Brownstone/Textures/Plaster003_ORM.ktx2",
+    "triplanarScale": 2.4,
+    "weathering": 0.7,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
+    "baseColorTextureTint": [
+        1.469,
+        1.5228,
+        1.5761
+    ],
+    "vertexAlphaMasksTextures": true
+}

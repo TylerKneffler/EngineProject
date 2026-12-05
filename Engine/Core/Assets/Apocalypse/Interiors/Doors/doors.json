@@ -1,0 +1,113 @@
+{
+ "PanelInteriorCream_89x204_L": {
+  "type": "PanelInteriorCream",
+  "width": 0.89,
+  "height": 2.04,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorCream_89x204_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorCream_89x204_L_trim.mesh",
+     "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorCream_89x204_L_trim.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.103
+   ],
+   "max": [
+    0.89,
+    2.04,
+    0.068
+   ]
+  },
+  "trianglesPerLevel": [
+   666,
+   666,
+   666
+  ],
+  "lodDistances": [
+   51.0,
+   153.0
+  ]
+ },
+ "PanelInteriorBrown_89x204_L": {
+  "type": "PanelInteriorBrown",
+  "width": 0.89,
+  "height": 2.04,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorBrown_89x204_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorBrown_89x204_L_trim.mesh",
+     "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorBrown_89x204_L_trim.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.103
+   ],
+   "max": [
+    0.89,
+    2.04,
+    0.068
+   ]
+  },
+  "trianglesPerLevel": [
+   666,
+   666,
+   666
+  ],
+  "lodDistances": [
+   51.0,
+   153.0
+  ]
+ },
+ "FlushInteriorOak_89x204_L": {
+  "type": "FlushInteriorOak",
+  "width": 0.89,
+  "height": 2.04,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Interiors/Doors/Meshes/FlushInteriorOak_89x204_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Interiors/Doors/Meshes/FlushInteriorOak_89x204_L_trim.mesh",
+     "Assets/Apocalypse/Interiors/Doors/Meshes/FlushInteriorOak_89x204_L_trim.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.109
+   ],
+   "max": [
+    0.89,
+    2.04,
+    0.065
+   ]
+  },
+  "trianglesPerLevel": [
+   128,
+   128,
+   128
+  ],
+  "lodDistances": [
+   51.0,
+   153.0
+  ]
+ }
+}

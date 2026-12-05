@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Bed_Double_Wood" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="9" Mesh.gpuLod2Distance="25">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="44.8" Mesh.gpuLod2Distance="134.5">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Double_Wood_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Housing/Materials/Bed_Double_Wood.material" />

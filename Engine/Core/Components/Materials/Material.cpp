@@ -165,12 +165,11 @@ namespace
             v.ArrayAt(2).AsFloat(), v.ArrayAt(3).AsFloat() };
     }
 
-    std::string ResolveTexturePath(
+    std::string ResolveTexturePathUncached(
         const std::string& materialPath,
-        const std::string& texturePath)
+        const std::string& texturePath, bool& found)
     {
-        if (texturePath.empty())
-            return {};
+        found = true;
         const std::filesystem::path requested(texturePath);
         const std::string resolved = Mesh::ResolveFilePath(texturePath);
         if (std::filesystem::exists(resolved))
@@ -191,7 +190,37 @@ namespace
             std::filesystem::path(materialPath).parent_path() / requested;
         if (std::filesystem::exists(besideMaterial))
             return besideMaterial.lexically_normal().generic_string();
+        found = false;
         return requested.lexically_normal().generic_string();
+    }
+
+    // Cached like Mesh::ResolveFilePath: every material of every prefab instance resolves its
+    // textures, each asking the filesystem up to four times (~8 % of the simulation thread
+    // while city cells streamed in, 2026-12-04). A path that found its file keeps its answer;
+    // one that did not is asked again after a second.
+    std::string ResolveTexturePath(
+        const std::string& materialPath,
+        const std::string& texturePath)
+    {
+        if (texturePath.empty())
+            return {};
+        struct Entry { std::string resolved; bool found = false; std::chrono::steady_clock::time_point checked{}; };
+        static std::mutex mutex;
+        static std::unordered_map<std::string, Entry> cache;
+        // Only a relative path that misses elsewhere depends on the material's folder.
+        const std::string key = std::filesystem::path(materialPath).parent_path().generic_string() + '|' + texturePath;
+        const auto now = std::chrono::steady_clock::now();
+        {
+            std::lock_guard lock(mutex);
+            const auto hit = cache.find(key);
+            if (hit != cache.end() && (hit->second.found || now - hit->second.checked < std::chrono::seconds(1)))
+                return hit->second.resolved;
+        }
+        bool found = false;
+        std::string resolved = ResolveTexturePathUncached(materialPath, texturePath, found);
+        std::lock_guard lock(mutex);
+        cache[key] = Entry{resolved, found, now};
+        return resolved;
     }
 
     std::string ResolveTexturePath(const std::string& texturePath)

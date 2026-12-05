@@ -2,12 +2,8 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Gondola_Dirty" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="14" Mesh.gpuLod2Distance="40">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Dirty_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="95.5" Mesh.gpuLod2Distance="286.6">
+        </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Grocery/Materials/Gondola_Dirty.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.75 0.5339</PrimitiveObjectCollider.center>

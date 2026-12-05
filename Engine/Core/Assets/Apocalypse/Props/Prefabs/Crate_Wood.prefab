@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Crate_Wood" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="20" Mesh.gpuLod2Distance="60">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Props/Materials/Crate_Wood.material" />

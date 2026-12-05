@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="DressForm" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/DressForm_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="8" Mesh.gpuLod2Distance="22">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/DressForm_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Business/Meshes/DressForm_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Business/Meshes/DressForm_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Business/Meshes/DressForm_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Business/Materials/DressForm.material" />

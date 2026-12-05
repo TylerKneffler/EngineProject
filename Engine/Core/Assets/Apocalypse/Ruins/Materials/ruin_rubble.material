@@ -13,9 +13,9 @@
     "normalScale": 1,
     "useVertexColors": true,
     "weathering": 0.0,
-    "baseColorTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Ground107/Ground107_Color.ktx2",
-    "normalTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Ground107/Ground107_Normal.ktx2",
-    "metallicRoughnessTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Ground107/Ground107_ORM.ktx2",
-    "occlusionTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Ground107/Ground107_ORM.ktx2",
-    "triplanarScale": 2.0
+    "baseColorTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Gravel040/Gravel040_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Gravel040/Gravel040_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Gravel040/Gravel040_ORM.ktx2",
+    "occlusionTexture": "Assets/Apocalypse/Ruins/Textures/PBR/Gravel040/Gravel040_ORM.ktx2",
+    "triplanarScale": 1.6
 }

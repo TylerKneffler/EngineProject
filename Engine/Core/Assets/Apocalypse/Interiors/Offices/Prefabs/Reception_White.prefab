@@ -2,12 +2,8 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Reception_White" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="10" Mesh.gpuLod2Distance="28">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Reception_White_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+        </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Offices/Materials/Reception_White.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.5446 0.3753</PrimitiveObjectCollider.center>

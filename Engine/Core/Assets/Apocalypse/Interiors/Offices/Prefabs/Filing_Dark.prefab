@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Filing_Dark" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="7" Mesh.gpuLod2Distance="18">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Offices/Materials/Filing_Dark.material" />

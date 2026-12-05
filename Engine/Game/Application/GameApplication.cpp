@@ -1040,14 +1040,17 @@ private:
                 // Sequence frames go through the async ring with captureAsync
                 // (no wait for the GPU); the final capture stays synchronous.
                 const bool sequenceFrame = m_gameBenchmark && !MovingCaptureName(packet.benchmarkFrame).empty();
+                bool captured = false;
                 if (sequenceFrame && m_benchmarkOptions->captureAsync &&
                     m_renderer.RequestAsyncSceneCapture(packet.benchmarkFrame))
-                    m_asyncCaptureFrame = packet.benchmarkFrame;
+                    m_asyncCaptureFrame = packet.benchmarkFrame, captured = true;
                 else if (m_gameBenchmark && (packet.benchmarkFrame ==
                     uint64_t(m_benchmarkOptions->warmup) + m_benchmarkOptions->frames || sequenceFrame))
-                    m_renderer.RequestSceneCapture();
+                    m_renderer.RequestSceneCapture(), captured = true;
                 ::Engine::Graphics::SetPostProcessSettings(packet.postProcess);
-                m_renderer.SetOverlayCommands(packet.overlayCommands);
+                // A captured frame leaves the UI overlay (performance overlay,
+                // flag) out of the image; the window shows it on every other frame.
+                m_renderer.SetOverlayCommands(captured ? nullptr : packet.overlayCommands);
                 m_renderer.EndFrame();
                 // ENGINE_GPU_SYNC_EACH_FRAME=1: wait for the GPU after every
                 // frame (one frame in flight), to test for races between the

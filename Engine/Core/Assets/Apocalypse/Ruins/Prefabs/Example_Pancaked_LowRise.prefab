@@ -12,49 +12,49 @@
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/Rubble_Skirt_A.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.85 0 3</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.85 0 3.45</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/Rubble_Skirt_A.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">2.85 0 -3</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">2.85 0 -3.95</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.1415927 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/Rubble_Skirt_B.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">-4.9 0 1.9</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.45 0 1.9</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.5707963 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/Rubble_Skirt_B.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.9 0 -1.9</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.55 0 -1.9</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.5707963 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/Corner_Stub_Brick_A.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.4 0 3.4</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.45 0 3.45</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/WallEnd_Brick_R.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.5 0 3.4</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.65 0 3.45</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
       </item>
       <item prefab="Assets/Apocalypse/Ruins/Prefabs/WallEnd_Brick_L.prefab" enabled="true">
         <transform>
-          <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.4 0 -3.4</Transform.position>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.55 0 -3.95</Transform.position>
           <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.1415927 0</Transform.rotation>
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>

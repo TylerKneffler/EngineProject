@@ -2,16 +2,11 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Chunk_Concrete_Scan_B" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_Scan_B_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="10" Mesh.gpuLod2Distance="30">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_Scan_B_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_Scan_B_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_Scan_B_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120" />
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/Chunk_Concrete_Scan_B.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.00087 0.2041 -0.000455</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.4956 0.4082 0.4991</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.00087 0.2041 -0.001285</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.4956 0.4082 0.4974</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>

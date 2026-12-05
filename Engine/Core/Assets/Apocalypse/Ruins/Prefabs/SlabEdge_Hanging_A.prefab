@@ -13,10 +13,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="95.0065" Mesh.gpuLod2Distance="285.019">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Concrete_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Concrete_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
@@ -30,13 +29,28 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="95.0065" Mesh.gpuLod2Distance="285.019">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Break_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Break_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Rebar" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Rebar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="95.0065" Mesh.gpuLod2Distance="285.019">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/SlabEdge_Hanging_A_Rebar_LOD1.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rebar.material" />
         </components>
         <children />
       </item>

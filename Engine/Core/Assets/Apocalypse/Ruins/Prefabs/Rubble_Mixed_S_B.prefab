@@ -13,10 +13,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="46.5008" Mesh.gpuLod2Distance="139.502">
             <Mesh.lodMeshes>
-              <item _valueType="string" />
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Concrete_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
@@ -30,10 +29,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="46.5008" Mesh.gpuLod2Distance="139.502">
             <Mesh.lodMeshes>
-              <item _valueType="string" />
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Break_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
@@ -47,10 +45,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="46.5008" Mesh.gpuLod2Distance="139.502">
             <Mesh.lodMeshes>
-              <item _valueType="string" />
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Brick_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_brick.material" />
@@ -64,10 +61,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="46.5008" Mesh.gpuLod2Distance="139.502">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Rubble_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Mixed_S_B_Rubble_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rubble.material" />

@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="ProduceCrates_Pile" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="12" Mesh.gpuLod2Distance="34">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="60" Mesh.gpuLod2Distance="180">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Grocery/Materials/ProduceCrates_Pile.material" />

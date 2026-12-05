@@ -1,7 +1,9 @@
 #include "Core/Components/Buildings/BuildingAssembler.h"
 
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Transform.h"
 #include "Core/Serialization/Json.h"
+#include "Core/Serialization/SceneSerializer.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -9,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <mutex>
 
@@ -137,10 +140,56 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     for (size_t i = 0; i < overlays.ObjectSize(); ++i)
         if (overlays.ObjectValue(i).IsNumber())
             kit->overlays.emplace_back(overlays.ObjectKey(i), std::max(1, overlays.ObjectValue(i).AsInt()));
+    const auto& overlayRules = json["overlayRules"];
+    for (size_t i = 0; i < overlayRules.ObjectSize(); ++i)
+    {
+        BuildingKitDefinition::OverlayRule rule;
+        rule.chance = std::clamp(Number(overlayRules.ObjectValue(i), "chance", rule.chance), 0.f, 1.f);
+        rule.front = std::clamp(Number(overlayRules.ObjectValue(i), "front", rule.front), 0.f, 1.f);
+        kit->overlayRules[overlayRules.ObjectKey(i)] = rule;
+    }
     kit->modules = TextMap(json["modules"]);
     kit->slotNames = TextMap(json["slots"]);
     kit->props = TextMap(json["props"]);
     kit->glassParts = TextMap(json["glassParts"]);
+    kit->trimParts = TextMap(json["trimParts"]);
+    for (size_t i = 0; i < json["trimOnly"].ArraySize(); ++i)
+        if (json["trimOnly"].ArrayAt(i).IsString()) kit->trimOnly.insert(json["trimOnly"].ArrayAt(i).AsString());
+    const auto& doors = json["doors"];
+    for (size_t i = 0; i < doors.ObjectSize(); ++i)
+    {
+        const auto& entries = doors.ObjectValue(i);
+        for (size_t k = 0; k < entries.ArraySize(); ++k)
+        {
+            const auto& entry = entries.ArrayAt(k);
+            BuildingKitDefinition::Door door;
+            door.prefab = Text(entry, "prefab");
+            if (entry["position"].ArraySize() >= 3)
+                door.position = {entry["position"].ArrayAt(0).AsFloat(), entry["position"].ArrayAt(1).AsFloat(),
+                    entry["position"].ArrayAt(2).AsFloat()};
+            door.yaw = glm::radians(Number(entry, "yaw", 0.f));
+            const std::string hinge = Text(entry, "hinge");
+            door.swing = Number(entry, "swing", hinge == "left" ? 90.f : hinge == "right" ? -90.f : 0.f);
+            if (hinge == "up")
+                door.lift = Number(entry, "lift", entry["size"].ArraySize() >= 2 ? entry["size"].ArrayAt(1).AsFloat() : 2.5f);
+            for (size_t p = 0; p < entry["parts"].ArraySize(); ++p)
+            {
+                const auto& source = entry["parts"].ArrayAt(p);
+                BuildingKitDefinition::DoorPart part;
+                part.mesh = Text(source, "mesh");
+                part.material = Text(source, "material");
+                glm::vec3 offset(0.f);
+                if (source["offset"].ArraySize() >= 3)
+                    offset = {source["offset"].ArrayAt(0).AsFloat(), source["offset"].ArrayAt(1).AsFloat(),
+                        source["offset"].ArrayAt(2).AsFloat()};
+                part.local = glm::rotate(glm::translate(glm::mat4(1.f), offset),
+                    glm::radians(Number(source, "yaw", 0.f)), {0.f, 1.f, 0.f});
+                if (!part.mesh.empty()) door.parts.push_back(std::move(part));
+            }
+            if (door.parts.empty() && !door.prefab.empty()) door.parts = BuildingKitDoorParts(door.prefab);
+            if (!door.prefab.empty()) kit->doors[doors.ObjectKey(i)].push_back(door);
+        }
+    }
     const auto& options = json["options"];
     for (size_t i = 0; i < options.ObjectSize(); ++i)
     {
@@ -176,6 +225,7 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     }
     kit->material = Text(json, "material");
     kit->glassMaterial = Text(json, "glassMaterial");
+    kit->trimMaterial = Text(json, "trimMaterial");
     const auto& pieces = json["pieces"];
     kit->pieces.wall = std::max(.01f, Number(pieces, "wall", kit->pieces.wall));
     kit->pieces.crownDepth = std::max(0.f, Number(pieces, "crownDepth", kit->pieces.crownDepth));
@@ -183,6 +233,15 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     if (pieces["core"].ArraySize() >= 2)
         kit->pieces.core = {std::max(1.f, pieces["core"].ArrayAt(0).AsFloat()), std::max(1.f, pieces["core"].ArrayAt(1).AsFloat())};
     kit->clearGlassMaterial = Text(json, "clearGlassMaterial");
+    const auto& plinth = json["plinth"];
+    kit->plinth.mesh = Text(plinth, "mesh");
+    kit->plinth.material = Text(plinth, "material");
+    kit->plinth.height = std::max(0.f, Number(plinth, "height", kit->plinth.height));
+    kit->plinth.depth = std::max(0.f, Number(plinth, "depth", kit->plinth.depth));
+    kit->plinth.proud = std::max(0.f, Number(plinth, "proud", kit->plinth.proud));
+    if (plinth["stoop"].ArraySize() >= 3)
+        kit->plinth.stoop = {plinth["stoop"].ArrayAt(0).AsFloat(), plinth["stoop"].ArrayAt(1).AsFloat(),
+            std::max(0.f, plinth["stoop"].ArrayAt(2).AsFloat())};
     kit->groundFloorKit = Text(json["floorKits"], "ground");
     kit->upperFloorKit = Text(json["floorKits"], "upper");
     if (kit->modules.empty())
@@ -245,12 +304,71 @@ std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std
     kit->door = glm::max(pair(json["door"], kit->door), glm::vec2(.5f, 1.8f));
     kit->partitionMesh = Text(json["modules"], "partition");
     kit->doorMesh = Text(json["modules"], "door");
+    // A drawn part: mesh, material, levels, glass (floorkit.json, as tools/apocalypse_interiors.py
+    // writes a prop or a group's piece).
+    const auto readPart = [&](const JsonValue& entry) {
+        BuildingFloorKitDefinition::Part part;
+        part.mesh = Text(entry, "mesh");
+        part.material = Text(entry, "material");
+        for (size_t k = 0; k < entry["lods"].ArraySize(); ++k)
+            if (entry["lods"].ArrayAt(k).IsString()) part.lods.push_back(entry["lods"].ArrayAt(k).AsString());
+        part.lodDistances = pair(entry["lodDistances"], part.lodDistances);
+        const auto& glass = entry["glass"];
+        part.glassMesh = Text(glass, "mesh");
+        part.glassMaterial = Text(glass, "material");
+        for (size_t k = 0; k < glass["lods"].ArraySize(); ++k)
+            if (glass["lods"].ArrayAt(k).IsString()) part.glassLods.push_back(glass["lods"].ArrayAt(k).AsString());
+        if (entry["offset"].ArraySize() >= 3)
+            part.offset = {entry["offset"].ArrayAt(0).AsFloat(), entry["offset"].ArrayAt(1).AsFloat(),
+                entry["offset"].ArrayAt(2).AsFloat()};
+        part.yaw = glm::radians(Number(entry, "yaw", 0.f));
+        return part;
+    };
     const auto& props = json["props"];
     for (size_t i = 0; i < props.ObjectSize(); ++i)
     {
         const auto& entry = props.ObjectValue(i);
-        kit->props[props.ObjectKey(i)] = {Text(entry, "mesh"), glm::max(pair(entry["size"], glm::vec2(1.f)), glm::vec2(.05f))};
+        BuildingFloorKitDefinition::Prop prop;
+        prop.mesh = Text(entry, "mesh");
+        prop.size = glm::max(pair(entry["size"], glm::vec2(1.f)), glm::vec2(.05f));
+        prop.height = std::max(.05f, Number(entry, "height", 1.f));
+        if (entry["parts"].ArraySize() > 0)
+            for (size_t k = 0; k < entry["parts"].ArraySize(); ++k)
+            {
+                auto part = readPart(entry["parts"].ArrayAt(k));
+                if (!part.mesh.empty()) prop.parts.push_back(std::move(part));
+            }
+        else if (!Text(entry, "material").empty())
+            prop.parts.push_back(readPart(entry));
+        kit->props[props.ObjectKey(i)] = std::move(prop);
     }
+    const auto& leaf = json["doorLeaf"];
+    kit->doorLeaf.prefab = Text(leaf, "prefab");
+    for (size_t k = 0; k < leaf["parts"].ArraySize(); ++k)
+    {
+        auto part = readPart(leaf["parts"].ArrayAt(k));
+        if (!part.mesh.empty()) kit->doorLeaf.parts.push_back(std::move(part));
+    }
+    if (leaf["hinge"].ArraySize() >= 3)
+        kit->doorLeaf.hinge = {leaf["hinge"].ArrayAt(0).AsFloat(), leaf["hinge"].ArrayAt(1).AsFloat(),
+            leaf["hinge"].ArrayAt(2).AsFloat()};
+    kit->doorLeaf.swing = Number(leaf, "swing", kit->doorLeaf.swing);
+    const auto& damage = json["damage"];
+    for (int level = 0; level < 2; ++level)
+    {
+        const auto& entry = damage[level == 0 ? "damaged" : "partlyCollapsed"];
+        auto& out = kit->damage[level];
+        const auto share = [&](const char* key) { return std::clamp(Number(entry, key, 0.f), 0.f, 1.f); };
+        out.removed = share("removed");
+        out.tipped = share("tipped");
+        out.shifted = share("shifted");
+        out.walls = share("walls");
+        out.doors = share("doors");
+        out.debris = std::max(0.f, Number(entry, "debris", 0.f));
+        out.shift = std::max(0.f, Number(entry, "shift", out.shift));
+    }
+    for (size_t k = 0; k < damage["props"].ArraySize(); ++k)
+        if (damage["props"].ArrayAt(k).IsString()) kit->debris.push_back(damage["props"].ArrayAt(k).AsString());
     const auto& rooms = json["rooms"];
     for (size_t i = 0; i < rooms.ArraySize(); ++i)
     {
@@ -548,6 +666,109 @@ void EditFloor(Placements& out, size_t first, const BuildingFloorKitDefinition& 
         placement.piece = -2 - int(i);
         placement.overridden = true;
         out.push_back(std::move(placement));
+    }
+}
+
+// A wrecked floor (BuildingAssemblySpec::ruin 1 or 2; the floor kit's damage for it): after the
+// layout and the hand's edits, by seed, props removed, knocked over (face down or on their side)
+// or pushed off their place, partitions broken out, door leaves gone, debris strewn. The pieces
+// keep their numbers (edits still find them in an intact copy of the building).
+void WreckFloor(Placements& out, size_t first, const BuildingFloorKitDefinition& kit, int level, int floor, float y,
+    const std::vector<glm::vec2>& inside, const std::vector<std::vector<glm::vec2>>& holes, uint64_t seed)
+{
+    const auto& damage = kit.damage[std::clamp(level, 0, 1)];
+    Random random(seed);
+    std::vector<size_t> removed;
+    // Whether a prop, as placed, stays on the floor: every corner of its box (footprint x centred,
+    // z 0..depth, its height up) over the floor and clear of its holes. A shove or a fall that
+    // would take it through a wall (out of the building) is smaller or does not happen.
+    const std::string prefix = "interior.prop.";
+    const auto staysInside = [&](const BuildingModulePlacement& placement) {
+        const auto* prop = kit.FindProp(placement.role.substr(prefix.size()));
+        if (!prop || inside.size() < 3) return true;
+        const float w = placement.size.x * .5f, d = placement.size.y, h = prop->height;
+        const glm::mat4 matrix = placement.Matrix();
+        for (const glm::vec3 corner : {glm::vec3(-w, 0, 0), glm::vec3(w, 0, 0), glm::vec3(w, 0, d), glm::vec3(-w, 0, d),
+                 glm::vec3(-w, h, 0), glm::vec3(w, h, 0), glm::vec3(w, h, d), glm::vec3(-w, h, d)})
+        {
+            const glm::vec3 p(matrix * glm::vec4(corner, 1.f));
+            const glm::vec2 q(p.x, p.z);
+            if (!InRing(q, inside) || std::any_of(holes.begin(), holes.end(), [&](const auto& hole) { return InRing(q, hole); }))
+                return false;
+        }
+        return true;
+    };
+    for (size_t i = first; i < out.size(); ++i)
+    {
+        auto& placement = out[i];
+        if (placement.floor != floor) continue;
+        const double roll = random.Next(), other = random.Next(), third = random.Next();
+        if (placement.role == "interior.partition")
+        {
+            if (roll < damage.walls) removed.push_back(i);
+            continue;
+        }
+        if (placement.role == "interior.door")
+        {
+            placement.noLeaf = roll < damage.doors;
+            continue;
+        }
+        if (placement.role.rfind(prefix, 0) != 0 || placement.hasMatrix) continue;
+        if (roll < damage.removed) removed.push_back(i);
+        else if (roll < damage.removed + damage.tipped)
+        {
+            // Over on its face (rotated about its x at the front's foot) or on its side (about its z).
+            glm::mat4 matrix = placement.Matrix();
+            if (other < .5)
+                matrix = glm::rotate(glm::translate(matrix, {0.f, placement.size.y, 0.f}), Pi * .5f, {1.f, 0.f, 0.f});
+            else
+            {
+                const float sign = third < .5 ? 1.f : -1.f;
+                matrix = glm::rotate(glm::translate(matrix, {0.f, placement.size.x * .5f, 0.f}), sign * Pi * .5f,
+                    {0.f, 0.f, 1.f});
+            }
+            const auto before = placement;
+            placement.hasMatrix = true;
+            placement.matrix = matrix;
+            if (!staysInside(placement)) placement = before;   // it would fall through the wall: it stands
+        }
+        else if (roll < damage.removed + damage.tipped + damage.shifted)
+        {
+            const float angle = float(other) * 2.f * Pi, distance = float(third) * damage.shift;
+            const float turn = (float(random.Next()) - .5f) * glm::radians(70.f);
+            // Pushed as far as the walls let it: the full shove, half of it, else it stays put.
+            const auto before = placement;
+            for (const float share : {1.f, .5f})
+            {
+                placement = before;
+                placement.position += glm::vec3(std::cos(angle) * distance, 0.f, std::sin(angle) * distance) * share;
+                placement.yaw += turn * share;
+                if (staysInside(placement)) break;
+                placement = before;
+            }
+        }
+    }
+    std::sort(removed.rbegin(), removed.rend());
+    for (const size_t i : removed) out.erase(out.begin() + std::ptrdiff_t(i));
+    // Debris over the floor: points drawn in the floor's box, kept inside it and clear of its holes.
+    std::vector<const BuildingFloorKitDefinition::Prop*> pieces;
+    std::vector<std::string> names;
+    for (const auto& name : kit.debris)
+        if (const auto* prop = kit.FindProp(name)) { pieces.push_back(prop); names.push_back(name); }
+    if (pieces.empty() || !(damage.debris > 0.f) || inside.size() < 3) return;
+    glm::vec2 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+    for (const auto& p : inside) { low = glm::min(low, p); high = glm::max(high, p); }
+    const int count = std::min(400, int(std::abs(SignedArea(inside)) / 10.f * damage.debris + .5f));
+    for (int k = 0, tries = 0; k < count && tries < count * 4; ++tries)
+    {
+        const glm::vec2 p = low + (high - low) * glm::vec2(float(random.Next()), float(random.Next()));
+        const size_t which = std::min(pieces.size() - 1, size_t(random.Next() * double(pieces.size())));
+        const float yaw = float(random.Next()) * 2.f * Pi;
+        if (!InRing(p, inside) || std::any_of(holes.begin(), holes.end(), [&](const auto& hole) { return InRing(p, hole); }))
+            continue;
+        ++k;
+        Put(out, pieces[which]->mesh, "interior.debris." + names[which], {p.x, y, p.y}, yaw, glm::vec3(1.f), FaceNone,
+            -1, floor, false, pieces[which]->size);
     }
 }
 
@@ -913,6 +1134,19 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
         starts.push_back(from);
     }
     Random random(spec.seed);
+    // Overlays (fire escapes): whether this building has one and on which wall (OverlayRule),
+    // from a sequence of their own so the other choices stay as they were.
+    struct OverlayPick { bool on = false, front = false, placed = false; double column = 0.0; };
+    std::map<std::string, OverlayPick> overlayPicks;
+    for (const auto& overlay : kit.overlays)
+    {
+        Random pick(HashText(uint64_t(spec.seed) * 0x9E3779B97F4A7C15ull + 0x5BD1E995ull, overlay.first));
+        const auto rule = kit.RuleOf(overlay.first);
+        auto& choice = overlayPicks[overlay.first];
+        choice.on = pick.Next() < rule.chance;
+        choice.front = pick.Next() < rule.front;
+        choice.column = pick.Next();
+    }
     // The stair core (Floors + core): a rectangle along tier 0's front edge, placed where it
     // fits nearest the middle of the plan, up through every tier it fits in.
     struct Core { bool active = false, ended = false; glm::vec2 origin{0.f}, u{1.f, 0.f}, n{0.f, 1.f}; } core;
@@ -923,11 +1157,14 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
     std::shared_ptr<const BuildingFloorKitDefinition> floorKits[2];
     if (spec.interior == InteriorModular)
     {
-        floorKits[0] = LoadBuildingFloorKit(spec.groundFloorKit.empty() ? kit.groundFloorKit : spec.groundFloorKit);
-        floorKits[1] = LoadBuildingFloorKit(spec.floorKit.empty() ? kit.upperFloorKit : spec.floorKit);
+        floorKits[0] = BuildingGroundFloorKit(kit, spec);
+        floorKits[1] = BuildingUpperFloorKit(kit, spec);
     }
     bool hasEntrance = false;
     glm::vec2 entrancePoint(0.f);
+    // The entrance bay: its start on the front's outside face, along the front, into the building.
+    glm::vec2 entranceStart(0.f), entranceAlong(1.f, 0.f), entranceIn(0.f, -1.f);
+    float entranceWidth = 0.f;
     std::vector<glm::vec2> frontGrid;
     const auto coreQuad = [&](float margin) {
         const glm::vec2 o = core.origin - core.u * margin + core.n * margin;
@@ -990,6 +1227,17 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 const auto at = [&](float along, float y) {
                     return glm::vec3(edge.a.x + edge.d.x * along, y, edge.a.y + edge.d.y * along);
                 };
+                // The base course: under the lowest tier's outside walls, `proud` out from the
+                // facade and past both ends (the corners close), through the wall.
+                if (t == 0 && edge.kind != EdgeParty && !kit.plinth.mesh.empty())
+                {
+                    const float proud = kit.plinth.proud;
+                    const float down = spec.foundation > 0.f ? spec.foundation : kit.plinth.depth;
+                    const glm::vec2 start = edge.a - edge.d * proud + edge.n * proud;
+                    Put(out, kit.plinth.mesh, "plinth", glm::vec3(start.x, base - down, start.y), yaw,
+                        {L + 2.f * proud, down + kit.plinth.height, proud + kit.pieces.wall * .9f},
+                        edge.face, -1, f0);
+                }
                 int columns = 0;
                 float sx = 1.f, margin = 0.f;
                 if (tower)
@@ -1036,6 +1284,34 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     {
                         hasEntrance = true;
                         entrancePoint = edge.a + edge.d * (margin + (entrance + .5f) * bay);
+                        entranceStart = edge.a + edge.d * (margin + entrance * bay);
+                        entranceAlong = edge.d;
+                        entranceIn = -edge.n;
+                        entranceWidth = bay;
+                        // Steps down to the street where the ground in front lies below the ground
+                        // floor (spec.entranceDrop: a building raised onto sloping ground): a solid
+                        // base under the entrance's own steps (kit plinth "stoop": their span along the
+                        // bay and how far out they reach, at the module's size), then plinth-box steps
+                        // on from their foot, 0.18 m risers at most, 0.28 m treads, their feet buried.
+                        if (spec.entranceDrop > .05f && !kit.plinth.mesh.empty())
+                        {
+                            const float scale = bay / std::max(W, .01f);
+                            float x0 = kit.plinth.stoop.x * scale, x1 = kit.plinth.stoop.y * scale;
+                            if (x1 - x0 < .5f) { x0 = .05f * bay; x1 = .95f * bay; }
+                            const float reach = kit.plinth.stoop.z, drop = spec.entranceDrop, run = .28f;
+                            const int risers = std::max(1, int(std::ceil(drop / .18f)));
+                            const float rise = drop / float(risers), foot = drop + .3f;
+                            const float stepYaw = std::atan2(-edge.d.y, edge.d.x);
+                            // A box from `near` to `far` out from the facade, from -foot up to `top`.
+                            const auto block = [&](float nearOut, float farOut, float top) {
+                                const glm::vec2 at = entranceStart + edge.d * x0 + edge.n * farOut;
+                                Put(out, kit.plinth.mesh, "plinth.steps", {at.x, base - foot, at.y}, stepYaw,
+                                    {x1 - x0, top + foot, farOut - nearOut}, edge.face, entrance, f0);
+                            };
+                            if (reach > .01f) block(0.f, reach, 0.f);
+                            for (int k = 0; k < risers; ++k)
+                                block(reach + float(k) * run, reach + float(k + 1) * run, -float(k + 1) * rise);
+                        }
                     }
                 }
                 for (int c = 0; c < columns; ++c)
@@ -1073,17 +1349,24 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                             Put(out, kit.Prop("scaffold_bay"), "prop.scaffold_bay", at(x, level(f)), yaw,
                                 {bay / 2.f, (f == 0 ? G : F) / 3.f, 1.f}, edge.face, c, f, true);
                 }
-                if (!tower && edge.front && columns > 0)
-                {
-                    // Overlays (fire escapes) beside the entrance, every floor above the ground.
+                // Overlays (fire escapes), every floor above the ground: on the front clear of the
+                // entrance, or on the first rear wall of the lowest tier wide enough, at a column by seed.
+                if (!tower && columns > 0 && t == 0 && r == 0)
                     for (const auto& [role, spanBays] : kit.overlays)
                     {
-                        if (columns < spanBays + 1) continue;
-                        const int start = entrance >= spanBays ? 0 : columns - spanBays;
+                        auto& pick = overlayPicks[role];
+                        if (!pick.on || pick.placed) continue;
+                        if (pick.front ? !edge.front : edge.kind != EdgeRear) continue;
+                        if (columns < spanBays + (edge.front ? 1 : 0)) continue;
+                        const int start = edge.front ? (entrance >= spanBays ? 0 : columns - spanBays)
+                            : std::min(columns - spanBays, int(pick.column * double(columns - spanBays + 1)));
                         for (int f = std::max(1, f0); f < f1; ++f)
                             Put(out, kit.Module(role), role, at(margin + start * bay, level(f)), yaw, {sx, 1.f, 1.f},
                                 edge.face, start, f, true);
+                        pick.placed = true;
                     }
+                if (!tower && edge.front && columns > 0)
+                {
                     if (spec.extra == "Wall lamps")
                         for (int k = 0; k < 2; ++k)
                             Put(out, kit.Prop("wall_lamp"), "prop.wall_lamp",
@@ -1233,6 +1516,24 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     PutSheared(out, floorTriangle, "interior.floor", {a.x, y - thickness, a.y}, c - a, b - a, thickness);
                 }
             }
+            // A raised entrance (a stoop: the kit's firstFloorRaise) gets a landing inside its door and
+            // steps down to the ground floor (unit roof slabs, 0.18 m risers, 0.28 m treads).
+            if (f0 == 0 && hasEntrance && !tower && kit.firstFloorRaise > .05f)
+            {
+                const std::string& slab = kit.Prop("roof_slab");
+                const float raise = kit.firstFloorRaise, width = entranceWidth - .1f, landing = 1.2f, run = .28f;
+                const int risers = std::max(1, int(std::ceil(raise / .18f)));
+                const float rise = raise / float(risers);
+                const glm::vec2 origin = entranceStart + entranceAlong * .05f + entranceIn * (wall - .02f);
+                const float yaw = std::atan2(-entranceAlong.y, entranceAlong.x);
+                Put(out, slab, "interior.landing", {origin.x, 0.f, origin.y}, yaw, {width, raise, landing}, FaceNone, 0, 0);
+                for (int k = 1; k < risers; ++k)
+                {
+                    const glm::vec2 at = origin + entranceIn * (landing + float(k - 1) * run);
+                    Put(out, slab, "interior.landing", {at.x, 0.f, at.y}, yaw, {width, raise - float(k) * rise, run},
+                        FaceNone, 0, 0);
+                }
+            }
             // Modular: each floor furnished from its floor kit (rooms round the core).
             if (spec.interior == InteriorModular)
             {
@@ -1265,6 +1566,9 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     FloorFurnisher(*floorKit, plan, out,
                         uint64_t(spec.seed) * 1000003ull + uint64_t(f) * 7919ull + 17ull).Furnish();
                     EditFloor(out, first, *floorKit, floorKits[f == 0 ? 1 : 0].get(), spec, f, plan.y);
+                    if (spec.ruin == RuinDamaged || spec.ruin == RuinPartlyCollapsed)
+                        WreckFloor(out, first, *floorKit, spec.ruin - 1, f, plan.y, inside, holes,
+                            uint64_t(spec.seed) * 2654435761ull + uint64_t(f) * 40503ull + 99ull);
                 }
             }
         }
@@ -1342,14 +1646,49 @@ BuildingAssemblySpec BuildingOutlineSpec(const BuildingAssemblySpec& spec)
     return out;
 }
 
+std::shared_ptr<const BuildingFloorKitDefinition> BuildingGroundFloorKit(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec)
+{
+    return LoadBuildingFloorKit(spec.groundFloorKit.empty() ? kit.groundFloorKit : spec.groundFloorKit);
+}
+
+std::shared_ptr<const BuildingFloorKitDefinition> BuildingUpperFloorKit(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec)
+{
+    return LoadBuildingFloorKit(spec.floorKit.empty() ? kit.upperFloorKit : spec.floorKit);
+}
+
+std::string BuildingInteriorDoorKey(int floor, int room, int piece)
+{
+    return "i." + std::to_string(floor) + "." + std::to_string(room) + "." + std::to_string(piece);
+}
+
+std::string BuildingKitDoorKey(int face, int column, int floor, int leaf)
+{
+    return "k." + std::to_string(face) + "." + std::to_string(column) + "." + std::to_string(floor) + "." +
+        std::to_string(leaf);
+}
+
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& given)
 {
     Placements out;
     // One path: a rectangle is a four-edge outline (two tiers with a podium).
     const BuildingAssemblySpec spec = BuildingOutlineSpec(given);
-    if (spec.tiers.empty()) return out;
+    if (spec.tiers.empty() || spec.ruin == RuinCollapsed) return out;
     AssembleOutline(kit, spec, out);
+    if (spec.ruin == RuinPartlyCollapsed)
+    {
+        // The top is broken off: no crown (cornice, parapet, screen, crown corners) and nothing on
+        // the roof, but the roof slab stays (seen from above it is the floor the rubble lies on).
+        out.erase(std::remove_if(out.begin(), out.end(), [&kit](const BuildingModulePlacement& placement) {
+            const auto& role = placement.role;
+            if (role.rfind("crown.", 0) == 0 || role == "prop.antenna" || role == "prop.rooftop_plant") return true;
+            for (const auto& prop : kit.roof)
+                if (role == "prop." + prop) return true;
+            return false;
+        }), out.end());
+    }
     // Options: every placement of a role's base module shows the chosen one.
     for (const auto& [role, options] : kit.options)
     {
@@ -1463,6 +1802,49 @@ std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& input,
     return points;
 }
 
+std::vector<BuildingKitDefinition::DoorPart> BuildingKitDoorParts(const std::string& prefab)
+{
+    static std::mutex mutex;
+    static std::map<std::string, std::vector<BuildingKitDefinition::DoorPart>> cache;
+    std::lock_guard lock(mutex);
+    if (const auto found = cache.find(prefab); found != cache.end()) return found->second;
+    std::vector<BuildingKitDefinition::DoorPart> parts;
+    try
+    {
+        const auto document = Engine::Serialization::SceneSerializer::ReadPrefabFile(prefab);
+        // Each object's Mesh file on its Material asset, in the prefab's frame (the root's own
+        // transform is where the door is placed, so it is left out).
+        const std::function<void(const JsonValue&, const glm::mat4&)> visit = [&](const JsonValue& node,
+                                                                                const glm::mat4& frame) {
+            std::string mesh, material;
+            const auto& components = node["components"];
+            for (size_t i = 0; i < components.ArraySize(); ++i)
+            {
+                const auto& component = components.ArrayAt(i);
+                const std::string type = component["type"].IsString() ? component["type"].AsString() : std::string{};
+                if (type == "Mesh") mesh = Text(component, "file");
+                else if (type == "Material") material = Text(component, "materialAsset");
+            }
+            if (!mesh.empty() && !material.empty()) parts.push_back({mesh, material, frame});
+            const auto& children = node["children"];
+            for (size_t i = 0; i < children.ArraySize(); ++i)
+            {
+                const auto& child = children.ArrayAt(i);
+                Transform transform;
+                if (child["transform"].IsObject()) transform.Deserialize(child["transform"]);
+                visit(child, frame * transform.GetLocalMatrix());
+            }
+        };
+        visit(document["object"], glm::mat4(1.f));
+    }
+    catch (const std::exception&)
+    {
+        parts.clear();
+    }
+    cache[prefab] = parts;
+    return parts;
+}
+
 std::vector<glm::vec2> InsetBuildingOutline(const std::vector<glm::vec2>& ring, float distance)
 {
     const size_t n = ring.size();
@@ -1477,7 +1859,7 @@ std::vector<glm::vec2> InsetBuildingOutline(const std::vector<glm::vec2>& ring, 
         // The point `distance` in from both edges' lines (q . n1 = q . n2 = -distance).
         glm::vec2 q = std::abs(det) < 1e-3f ? -distance * n1
             : glm::vec2(-distance * (n2.y - n1.y), -distance * (n1.x - n2.x)) / det;
-        if (glm::length(q) > 4.f * distance) q *= 4.f * distance / glm::length(q);
+        if (glm::length(q) > 4.f * std::abs(distance)) q *= 4.f * std::abs(distance) / glm::length(q);
         out.push_back(v + q);
     }
     return out;

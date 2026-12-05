@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Dumpster_Graffiti" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/Dumpster_Graffiti_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="12" Mesh.gpuLod2Distance="36">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/Dumpster_Graffiti_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="49.1" Mesh.gpuLod2Distance="147.4">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Street/Meshes/Dumpster_Graffiti_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Street/Meshes/Dumpster_Graffiti_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Street/Meshes/Dumpster_Graffiti_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Street/Materials/Dumpster_Graffiti.material" />

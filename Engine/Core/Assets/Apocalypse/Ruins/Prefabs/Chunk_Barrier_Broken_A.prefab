@@ -2,10 +2,9 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Chunk_Barrier_Broken_A" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="20" Mesh.gpuLod2Distance="60">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Barrier_Broken_A_LOD2.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/Chunk_Barrier_Broken_A.material" />

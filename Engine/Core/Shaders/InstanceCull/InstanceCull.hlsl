@@ -15,9 +15,13 @@ struct CullConstants
     float4 cameraPosition;
     uint4 counts; // instance count, vertex/index count, indexed, reset phase
     int4 selection; // target LOD, mode, LOD fade extra width (float bits; pool mode), flags (1 shadow, 2 per-placement bands,
-                    // 4 occlusion, 8/16 occlusion debug, 32 placement-scaled band distances)
+                    // 4 occlusion, 8/16 occlusion debug, 32 placement-scaled band distances,
+                    // 1<<27 two-phase: keep what occlusion rejects for the retest, below)
+                    // mode (selection.y) 3: the retest (two-phase occlusion, RetestHidden)
     float4 occlusion; // x: margin (m), how far the camera moved since the pyramid's frame;
-                      // yzw: the occlusion probe's centre x, z and radius (selection.w bit 28)
+                      // yzw: the occlusion probe's centre x, z and radius (selection.w bit 28);
+                      // y with bit 27 or mode 3: where the output's second half starts (uint bits;
+                      // DX12 binds root descriptors, which have no size for GetDimensions)
 };
 #ifdef VULKAN
 [[vk::push_constant]] CullConstants constants;
@@ -171,6 +175,24 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
         }
         return;
     }
+    if(constants.selection.y == 3)
+    {
+        // Retest (two-phase occlusion): inputInstances is a mode-2 output
+        // whose second half lists what last frame's depth hid; the pyramid is
+        // now this frame's. What shows after all is listed for a second draw.
+        const uint half=asuint(constants.occlusion.y);
+        const uint count=min(asuint(inputInstances[0].lod.z),half);
+        if(id.x>=count) return;
+        const InstanceRecord hidden=inputInstances[1u+half+id.x];
+        const float3 extent=float3(hidden.sphere.w,hidden.lod.w,hidden.sphere.w);
+        if(IsBoxOccluded(hidden.lod.xyz,extent)) return;
+        uint destination; InterlockedAdd(outputInstances[0].row0.y,1,destination);
+        OutputRecord result;
+        result.row0=uint4(asuint(hidden.sphere.x),asuint(hidden.sphere.y),0u,0u);
+        result.row1=hidden.meta; result.row2=0;
+        outputInstances[destination+1]=result;
+        return;
+    }
     if(constants.selection.y == 2)
     {
         if(group.x >= constants.counts.x) return;
@@ -307,7 +329,29 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
             }
             if(occludedTest)
             {
-                if((constants.selection.w & 8)==0) { InterlockedAdd(g_rejected[3],1u); continue; }
+                if((constants.selection.w & 8)==0)
+                {
+                    InterlockedAdd(g_rejected[3],1u);
+                    // Two-phase occlusion: last frame's depth hid it. Kept in
+                    // the output's second half (count in the header's row2.z)
+                    // for the retest against this frame's depth. The box
+                    // rides along: centre (row2.xyz), half extents x/z
+                    // (row0.w, their larger) and y (row2.w).
+                    if((constants.selection.w & (1<<27))!=0)
+                    {
+                        const uint half=asuint(constants.occlusion.y);
+                        uint slot; InterlockedAdd(outputInstances[0].row2.z,1u,slot);
+                        if(slot<half)
+                        {
+                            OutputRecord hidden;
+                            hidden.row0=uint4(bounds.meta.z,placementIndex,0u,asuint(max(worldExtent.x,worldExtent.z)));
+                            hidden.row1=placement.identity;
+                            hidden.row2=uint4(asuint(worldCenter.xyz),asuint(worldExtent.y));
+                            outputInstances[1u+half+slot]=hidden;
+                        }
+                    }
+                    continue;
+                }
                 occludedMark=1u;
             }
             if (isTransitionPlacement) InterlockedAdd(outputInstances[0].row1.y,1);

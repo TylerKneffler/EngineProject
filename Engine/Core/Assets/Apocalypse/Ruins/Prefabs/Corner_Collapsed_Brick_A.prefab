@@ -13,10 +13,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="175.033" Mesh.gpuLod2Distance="525.098">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Concrete_LOD1.mesh</item>
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Concrete_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
@@ -30,10 +30,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="175.033" Mesh.gpuLod2Distance="525.098">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Break_LOD1.mesh</item>
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Break_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
@@ -47,7 +47,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="175.033" Mesh.gpuLod2Distance="525.098">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Brick_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Brick_LOD2.mesh</item>
@@ -64,7 +64,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="175.033" Mesh.gpuLod2Distance="525.098">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Plaster_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Plaster_LOD2.mesh</item>
@@ -81,7 +81,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="175.033" Mesh.gpuLod2Distance="525.098">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Rubble_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Corner_Collapsed_Brick_A_Rubble_LOD2.mesh</item>

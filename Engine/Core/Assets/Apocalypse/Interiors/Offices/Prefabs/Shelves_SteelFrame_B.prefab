@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Shelves_SteelFrame_B" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="12" Mesh.gpuLod2Distance="33">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="58.8" Mesh.gpuLod2Distance="176.3">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_B_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Offices/Materials/Shelves_SteelFrame_B.material" />

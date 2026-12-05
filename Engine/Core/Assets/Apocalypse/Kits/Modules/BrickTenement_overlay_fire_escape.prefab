@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="BrickTenement_overlay_fire_escape" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="97.1" Mesh.gpuLod2Distance="291.2">
         <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh</item>
           <item>Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-          <item>Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape_lod2.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material" />

@@ -11,10 +11,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="90" Mesh.gpuLod2Distance="270">
             <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh</item>
               <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_lod1.mesh</item>
-              <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_lod2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material" />
@@ -28,10 +28,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="90" Mesh.gpuLod2Distance="270">
             <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh</item>
               <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim_lod1.mesh</item>
-              <item _valueType="string" />
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material" />

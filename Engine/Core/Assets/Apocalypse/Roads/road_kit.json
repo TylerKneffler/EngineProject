@@ -9,13 +9,13 @@
           "levels": [
             "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD0.mesh",
             "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD1.mesh",
-            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD2.mesh"
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        55.0,
-        166.0
+        230.0,
+        690.0
       ],
       "anchor": "curb",
       "offset": 0.6,
@@ -35,8 +35,8 @@
         }
       ],
       "lodDistances": [
-        51.0,
-        154.0
+        213.7,
+        641.0
       ],
       "anchor": "curb",
       "offset": 0.7,
@@ -51,13 +51,13 @@
           "levels": [
             "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD0.mesh",
             "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD1.mesh",
-            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD2.mesh"
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        16.0,
-        49.0
+        67.5,
+        202.5
       ],
       "anchor": "curb",
       "offset": 0.5,
@@ -70,15 +70,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_StreetName.material",
           "levels": [
-            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD0.mesh",
-            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD1.mesh",
-            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD2.mesh"
+            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        61.0
+        85.0,
+        255.0
       ],
       "anchor": "curb",
       "offset": 0.6,
@@ -93,13 +91,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.5,
@@ -114,13 +112,13 @@
           "levels": [
             "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD0.mesh",
             "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD1.mesh",
-            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD2.mesh"
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        12.0,
-        36.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.7,
@@ -135,13 +133,13 @@
           "levels": [
             "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD0.mesh",
             "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD1.mesh",
-            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD2.mesh"
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        15.0,
-        45.0
+        62.5,
+        187.4
       ],
       "anchor": "curb",
       "offset": 0.5,
@@ -169,8 +167,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        172.5,
+        517.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -198,8 +196,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        172.5,
+        517.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -227,8 +225,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        200.0,
+        600.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -256,8 +254,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        200.0,
+        600.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -285,8 +283,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        265.0,
+        795.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -314,8 +312,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        265.0,
+        795.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -343,8 +341,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        265.0,
+        795.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -372,8 +370,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        265.0,
+        795.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -401,8 +399,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        107.5,
+        322.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -430,8 +428,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        107.5,
+        322.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -459,8 +457,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        97.5,
+        292.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -488,8 +486,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        97.5,
+        292.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -517,8 +515,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        92.5,
+        277.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -546,8 +544,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        92.5,
+        277.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -575,8 +573,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        102.5,
+        307.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -604,8 +602,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        102.5,
+        307.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -633,8 +631,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        100.0,
+        300.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -662,8 +660,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        100.0,
+        300.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -691,8 +689,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        120.0,
+        360.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -720,8 +718,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        120.0,
+        360.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -749,8 +747,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        118.8,
+        356.2
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -778,8 +776,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        118.8,
+        356.2
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -807,8 +805,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        132.5,
+        397.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -836,8 +834,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        132.5,
+        397.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -857,8 +855,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        127.5,
+        382.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -878,8 +876,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        127.5,
+        382.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -894,13 +892,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        102.5,
+        307.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -915,13 +913,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        102.5,
+        307.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -949,8 +947,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        135.0,
+        405.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -978,8 +976,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        135.0,
+        405.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1007,8 +1005,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        134.6,
+        403.9
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1036,8 +1034,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        134.6,
+        403.9
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1065,8 +1063,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        115.0,
+        345.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1094,8 +1092,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        115.0,
+        345.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1110,13 +1108,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.0,
+        336.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1131,13 +1129,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.0,
+        336.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1165,8 +1163,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        115.0,
+        345.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1194,8 +1192,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        115.0,
+        345.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1210,13 +1208,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        106.0,
+        318.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1231,13 +1229,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        106.0,
+        318.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1265,8 +1263,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        120.0,
+        360.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1294,8 +1292,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        120.0,
+        360.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1310,7 +1308,7 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh"
           ]
         },
         {
@@ -1318,13 +1316,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        134.6,
+        403.9
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1339,7 +1337,7 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh"
           ]
         },
         {
@@ -1347,13 +1345,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        134.6,
+        403.9
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1381,8 +1379,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        132.5,
+        397.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1410,8 +1408,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        132.5,
+        397.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1439,8 +1437,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        170.0,
+        510.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1468,8 +1466,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        170.0,
+        510.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1497,8 +1495,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        160.0,
+        480.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1526,8 +1524,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        160.0,
+        480.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1555,8 +1553,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        215.0,
+        645.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1584,8 +1582,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        215.0,
+        645.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1613,8 +1611,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        195.0,
+        585.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1642,8 +1640,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        195.0,
+        585.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1671,8 +1669,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        140.0,
+        420.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1700,8 +1698,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        140.0,
+        420.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1729,8 +1727,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        175.0,
+        525.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1758,8 +1756,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        175.0,
+        525.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1787,8 +1785,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        130.0,
+        390.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1816,8 +1814,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        130.0,
+        390.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1845,8 +1843,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        135.0,
+        405.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1874,8 +1872,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        135.0,
+        405.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1895,8 +1893,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.5,
+        337.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1916,8 +1914,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.5,
+        337.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -1945,8 +1943,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        125.0,
+        375.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -1974,8 +1972,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        125.0,
+        375.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2003,8 +2001,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        115.0,
+        345.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2032,8 +2030,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        115.0,
+        345.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2048,13 +2046,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.5,
+        337.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2069,13 +2067,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.5,
+        337.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2088,15 +2086,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_B.material",
           "levels": [
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD0.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.5,
+        337.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2109,15 +2105,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_B.material",
           "levels": [
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD0.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        112.5,
+        337.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2132,13 +2126,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        127.2,
+        381.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2153,13 +2147,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        127.2,
+        381.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2179,8 +2173,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        111.2,
+        333.6
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2200,8 +2194,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        111.2,
+        333.6
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2216,13 +2210,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        120.0,
+        360.0
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2237,13 +2231,13 @@
           "levels": [
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD0.mesh",
             "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh",
-            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD2.mesh"
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        120.0,
+        360.0
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2263,8 +2257,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        107.5,
+        322.5
       ],
       "anchor": "parking",
       "offset": 0.0,
@@ -2284,8 +2278,8 @@
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        107.5,
+        322.5
       ],
       "anchor": "centre",
       "offset": 1.7,
@@ -2298,15 +2292,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/TrashBag.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/TrashBag_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/TrashBag_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/TrashBag_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/TrashBag_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.0,
@@ -2319,15 +2311,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/CardboardBox.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/CardboardBox_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/CardboardBox_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/CardboardBox_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/CardboardBox_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.2,
@@ -2342,13 +2332,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.6,
@@ -2361,15 +2351,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Tyre_Old.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/Tyre_Old_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/Tyre_Old_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Tyre_Old_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Tyre_Old_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.9,
@@ -2382,15 +2370,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Can_Rusted.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/Can_Rusted_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/Can_Rusted_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Can_Rusted_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Can_Rusted_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.8,
@@ -2405,13 +2391,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.4,
@@ -2426,13 +2412,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.8,
@@ -2445,15 +2431,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Barrel_Dented.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/Barrel_Dented_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/Barrel_Dented_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Barrel_Dented_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Barrel_Dented_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.8,
@@ -2468,13 +2452,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        45.2,
+        135.5
       ],
       "anchor": "curb",
       "offset": 1.6,
@@ -2487,15 +2471,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Television_Old.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/Television_Old_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/Television_Old_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Television_Old_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Television_Old_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.3,
@@ -2508,15 +2490,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/PlasticChair.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/PlasticChair_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/PlasticChair_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/PlasticChair_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/PlasticChair_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.2,
@@ -2529,15 +2509,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/CementBag.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/CementBag_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/CementBag_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/CementBag_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/CementBag_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.0,
@@ -2550,15 +2528,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Wheelchair.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/Wheelchair_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/Wheelchair_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Wheelchair_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Wheelchair_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 1.3,
@@ -2571,15 +2547,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/BedFrame_Old.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        20.0,
-        60.0
+        49.9,
+        149.6
       ],
       "anchor": "curb",
       "offset": 1.7,
@@ -2592,15 +2566,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Jerrycan.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/Jerrycan_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/Jerrycan_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/Jerrycan_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/Jerrycan_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.9,
@@ -2613,15 +2585,13 @@
         {
           "material": "Engine/Core/Assets/Apocalypse/Props/Materials/WheelRim_Rusted.material",
           "levels": [
-            "Assets/Apocalypse/Props/Meshes/WheelRim_Rusted_LOD0.mesh",
-            "Assets/Apocalypse/Props/Meshes/WheelRim_Rusted_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/WheelRim_Rusted_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/WheelRim_Rusted_LOD0.mesh"
           ]
         }
       ],
       "lodDistances": [
-        10.0,
-        30.0
+        40.0,
+        120.0
       ],
       "anchor": "curb",
       "offset": 0.7,
@@ -2636,13 +2606,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        40.0,
+        120.0
       ],
       "anchor": "centre",
       "offset": 1.0,
@@ -2657,13 +2627,13 @@
           "levels": [
             "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD0.mesh",
             "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD1.mesh",
-            "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD2.mesh"
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD1.mesh"
           ]
         }
       ],
       "lodDistances": [
-        30.0,
-        90.0
+        40.0,
+        120.0
       ],
       "anchor": "centre",
       "offset": 1.0,

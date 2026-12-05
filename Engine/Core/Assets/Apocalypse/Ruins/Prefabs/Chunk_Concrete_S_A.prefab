@@ -3,8 +3,8 @@
   <object name="Chunk_Concrete_S_A" enabled="true">
     <components>
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.006045 0.1233 -0.02586</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.5112 0.2467 0.3288</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.01013 0.1247 -0.01696</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.5419 0.2494 0.3478</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>
@@ -16,10 +16,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="10" Mesh.gpuLod2Distance="30">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
@@ -33,10 +32,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="10" Mesh.gpuLod2Distance="30">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />

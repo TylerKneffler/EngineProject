@@ -13,7 +13,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="142.5" Mesh.gpuLod2Distance="427.5">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Brick_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Brick_LOD2.mesh</item>
@@ -30,7 +30,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="142.5" Mesh.gpuLod2Distance="427.5">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Plaster_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Wall_Burnt_Shell_A_Plaster_LOD2.mesh</item>

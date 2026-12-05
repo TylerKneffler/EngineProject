@@ -9,7 +9,27 @@
   ],
   "modules": {
     "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
-    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+    "door": "Assets/Apocalypse/Interiors/Pieces/door_frame.mesh"
+  },
+  "doorLeaf": {
+    "prefab": "Assets/Apocalypse/Interiors/Doors/PanelInteriorBrown_89x204_L.prefab",
+    "parts": [
+      {
+        "mesh": "Assets/Apocalypse/Interiors/Doors/Meshes/PanelInteriorBrown_89x204_L_trim.mesh",
+        "lods": [],
+        "material": "Assets/Apocalypse/Kits/Doors/Materials/door_trim.material",
+        "lodDistances": [
+          51.0,
+          153.0
+        ]
+      }
+    ],
+    "hinge": [
+      0.055,
+      0.0,
+      0.02
+    ],
+    "swing": -90.0
   },
   "items": [
     {
@@ -76,8 +96,8 @@
         "Assets/Apocalypse/Interiors/Grocery/Meshes/Cart_Shopping_Body_LOD2.mesh"
       ],
       "lodDistances": [
-        6,
-        16
+        40.0,
+        120.0
       ]
     },
     "Checkout_Double": {
@@ -94,8 +114,8 @@
         "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD2.mesh"
       ],
       "lodDistances": [
-        14,
-        40
+        117.1,
+        351.4
       ]
     },
     "Freezer_Chest": {
@@ -112,8 +132,8 @@
         "Assets/Apocalypse/Interiors/Grocery/Meshes/Freezer_Chest_Body_LOD2.mesh"
       ],
       "lodDistances": [
-        7,
-        18
+        40.0,
+        120.0
       ]
     },
     "Fridge_Showcase": {
@@ -130,8 +150,8 @@
         "Assets/Apocalypse/Interiors/Grocery/Meshes/Fridge_Showcase_Body_LOD2.mesh"
       ],
       "lodDistances": [
-        14,
-        40
+        71.9,
+        215.8
       ],
       "glass": {
         "triangles": [
@@ -161,8 +181,8 @@
         "Assets/Apocalypse/Interiors/Grocery/Meshes/Gondola_Green_Body_LOD2.mesh"
       ],
       "lodDistances": [
-        7,
-        20
+        40.0,
+        120.0
       ]
     },
     "ProduceCrates_Pile": {
@@ -179,9 +199,344 @@
         "Assets/Apocalypse/Interiors/Grocery/Meshes/ProduceCrates_Pile_Body_LOD2.mesh"
       ],
       "lodDistances": [
-        12,
-        34
+        60.0,
+        180.0
+      ]
+    },
+    "Bricks_Loose_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_A_Brick_LOD0.mesh",
+      "size": [
+        1.54,
+        1.5
+      ],
+      "height": 0.43,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_A_Brick_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_brick.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Bricks_Loose_B": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_B_Brick_LOD0.mesh",
+      "size": [
+        2.47,
+        3.17
+      ],
+      "height": 0.47,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_B.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_B_Brick_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_brick.material",
+          "lodDistances": [
+            79.1215,
+            237.364
+          ]
+        }
+      ]
+    },
+    "Chunk_Concrete_S_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD0.mesh",
+      "size": [
+        0.54,
+        0.35
+      ],
+      "height": 0.26,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_concrete.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_break.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Chunk_Concrete_S_B": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Concrete_LOD0.mesh",
+      "size": [
+        0.42,
+        0.36
+      ],
+      "height": 0.31,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_B.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Concrete_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Concrete_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_concrete.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Break_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Break_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_break.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Chunk_Concrete_S_C": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Concrete_LOD0.mesh",
+      "size": [
+        0.62,
+        0.59
+      ],
+      "height": 0.19,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_C.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Concrete_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Concrete_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_concrete.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Break_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Break_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_break.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Rebar_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Rebar_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_rebar.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Glass_Shards_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_A_Glass_LOD0.mesh",
+      "size": [
+        1.57,
+        2.02
+      ],
+      "height": 0.16,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_A_Glass_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_glass.material",
+          "lodDistances": [
+            50.6187,
+            151.856
+          ]
+        }
+      ]
+    },
+    "Glass_Shards_B": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_B_Glass_LOD0.mesh",
+      "size": [
+        2.78,
+        3.4
+      ],
+      "height": 0.27,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_B.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_B_Glass_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_glass.material",
+          "lodDistances": [
+            85.0697,
+            255.209
+          ]
+        }
+      ]
+    },
+    "CinderBlock_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/CinderBlock_A_LOD0.mesh",
+      "size": [
+        0.39,
+        0.21
+      ],
+      "height": 0.19,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/CinderBlock_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/CinderBlock_A_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/CinderBlock_A.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "PaperCardboard_Pile": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD0.mesh",
+      "size": [
+        1.64,
+        1.42
+      ],
+      "height": 0.92,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/PaperCardboard_Pile.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/PaperCardboard_Pile.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "CardboardBox_Open": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/CardboardBox_Open_Body_LOD0.mesh",
+      "size": [
+        0.43,
+        0.54
+      ],
+      "height": 0.34,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/CardboardBox_Open.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/CardboardBox_Open.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CardboardBox_Open_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CardboardBox_Open_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Books_Encyclopedia": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD0.mesh",
+      "size": [
+        0.59,
+        0.2
+      ],
+      "height": 0.24,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Books_Encyclopedia.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Books_Encyclopedia.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Pillows": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Pillows_Body_LOD0.mesh",
+      "size": [
+        0.98,
+        0.47
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Pillows.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Pillows.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Pillows_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Pillows_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Suitcase_Vintage": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD0.mesh",
+      "size": [
+        1.65,
+        0.26
+      ],
+      "height": 0.57,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Suitcase_Vintage.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Suitcase_Vintage.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.2,
+        120.5
       ]
     }
+  },
+  "damage": {
+    "damaged": {
+      "removed": 0.15,
+      "tipped": 0.2,
+      "shifted": 0.35,
+      "walls": 0.04,
+      "doors": 0.2,
+      "debris": 0.6,
+      "shift": 0.6
+    },
+    "partlyCollapsed": {
+      "removed": 0.3,
+      "tipped": 0.3,
+      "shifted": 0.3,
+      "walls": 0.2,
+      "doors": 0.45,
+      "debris": 1.6,
+      "shift": 0.9
+    },
+    "props": [
+      "Bricks_Loose_A",
+      "Bricks_Loose_B",
+      "Chunk_Concrete_S_A",
+      "Chunk_Concrete_S_B",
+      "Chunk_Concrete_S_C",
+      "Glass_Shards_A",
+      "Glass_Shards_B",
+      "CinderBlock_A",
+      "PaperCardboard_Pile",
+      "CardboardBox_Open",
+      "Books_Encyclopedia",
+      "Pillows",
+      "Suitcase_Vintage"
+    ]
   }
 }

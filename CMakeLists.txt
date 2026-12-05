@@ -1080,6 +1080,13 @@ set_target_properties(Game PROPERTIES
 # separate executable so a video export cannot alter normal Game.exe behavior.
 # ---------------------------------------------------------------------------
 # The landscape generator from the command line (Engine/Tools/LandscapeGenerate.cpp).
+# Every archived building assembled by the engine, written as world placements for the far
+# layers (tools/building_far_layer.py).
+add_executable(BuildingFarLayout EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/BuildingFarLayout.cpp")
+target_link_libraries(BuildingFarLayout PRIVATE Engine)
+target_include_directories(BuildingFarLayout PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+target_compile_definitions(BuildingFarLayout PRIVATE NOMINMAX)
+
 add_executable(LandscapeGenerate EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/LandscapeGenerate.cpp")
 target_link_libraries(LandscapeGenerate PRIVATE Engine)
 target_include_directories(LandscapeGenerate PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")

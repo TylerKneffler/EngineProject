@@ -38,6 +38,7 @@ public:
         // instance, on the GPU); 0: any distance.
         float cullDistance = 0.f;
         float mergeCell = 0.f;       // shared parts: SharedPrefabParts::Part::mergeCell
+        bool castShadows = true;     // false: no sun shadows (pieces inside a closed shell)
     };
 
     // Replaces the draws. `keyPrefix` names the owner kind in shared part keys

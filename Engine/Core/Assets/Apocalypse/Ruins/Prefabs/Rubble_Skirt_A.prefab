@@ -13,10 +13,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="166.885" Mesh.gpuLod2Distance="500.656">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Concrete_LOD1.mesh</item>
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Concrete_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
@@ -30,10 +30,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="166.885" Mesh.gpuLod2Distance="500.656">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Break_LOD1.mesh</item>
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Break_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
@@ -47,10 +47,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="166.885" Mesh.gpuLod2Distance="500.656">
             <Mesh.lodMeshes>
-              <item _valueType="string" />
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Brick_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Brick_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_brick.material" />
@@ -64,7 +64,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="166.885" Mesh.gpuLod2Distance="500.656">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Rubble_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Skirt_A_Rubble_LOD2.mesh</item>

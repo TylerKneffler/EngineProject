@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Vending_Snack" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="9" Mesh.gpuLod2Distance="26">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="45.8" Mesh.gpuLod2Distance="137.3">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Business/Meshes/Vending_Snack_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Business/Materials/Vending_Snack.material" />

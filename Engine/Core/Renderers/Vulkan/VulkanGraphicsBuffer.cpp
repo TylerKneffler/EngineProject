@@ -11,11 +11,343 @@ VulkanGraphicsBuffer::VulkanGraphicsBuffer(VkDevice device, VkBuffer buffer, VkD
     : m_device(device), m_buffer(buffer), m_memory(memory), m_usage(usage),
       m_access(access), m_size(size), m_mapped(mapped) {}
 
+VulkanMemoryArena::~VulkanMemoryArena()
+{
+    std::lock_guard lock(m_mutex);
+    for (auto& block : m_blocks)
+    {
+        if (block.mapped) vkUnmapMemory(m_device, block.memory);
+        if (block.memory) vkFreeMemory(m_device, block.memory, nullptr);
+    }
+    m_blocks.clear();
+}
+
+bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDeviceSize alignment, Range& range,
+    bool mapped)
+{
+    if (size == 0 || size > LargestRange) return false;
+    alignment = std::max<VkDeviceSize>(alignment, 1);
+    std::lock_guard lock(m_mutex);
+    const auto carve = [&](size_t index) {
+        auto& block = m_blocks[index];
+        if (block.largest < size) return false;
+        VkDeviceSize largest = 0;
+        for (auto it = block.free.begin(); it != block.free.end(); ++it)
+        {
+            const VkDeviceSize start = it->first, end = it->first + it->second;
+            const VkDeviceSize aligned = (start + alignment - 1) / alignment * alignment;
+            largest = std::max(largest, it->second);
+            if (aligned + size > end) continue;
+            block.free.erase(it);
+            if (aligned > start) block.free[start] = aligned - start;
+            if (aligned + size < end) block.free[aligned + size] = end - aligned - size;
+            block.used += size;
+            range = {block.memory, aligned, size, index,
+                block.mapped ? static_cast<void*>(static_cast<char*>(block.mapped) + aligned) : nullptr};
+            return true;   // `largest` stays an upper bound
+        }
+        block.largest = largest;   // searched it all: exact
+        return false;
+    };
+    for (size_t index = 0; index < m_blocks.size(); ++index)
+        if (m_blocks[index].memory && m_blocks[index].type == memoryType &&
+            (m_blocks[index].mapped != nullptr) == mapped && carve(index)) return true;
+    // A new block (in a freed slot if there is one).
+    VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocation.allocationSize = BlockSize;
+    allocation.memoryTypeIndex = memoryType;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    if (vkAllocateMemory(m_device, &allocation, nullptr, &memory) != VK_SUCCESS) return false;
+    void* base = nullptr;
+    if (mapped && vkMapMemory(m_device, memory, 0, VK_WHOLE_SIZE, 0, &base) != VK_SUCCESS)
+    {
+        vkFreeMemory(m_device, memory, nullptr);
+        return false;
+    }
+    size_t index = m_blocks.size();
+    for (size_t i = 0; i < m_blocks.size(); ++i)
+        if (!m_blocks[i].memory) { index = i; break; }
+    if (index == m_blocks.size()) m_blocks.emplace_back();
+    auto& block = m_blocks[index];
+    block.memory = memory;
+    block.type = memoryType;
+    block.mapped = base;
+    block.used = 0;
+    block.largest = BlockSize;
+    block.free.clear();
+    block.free[0] = BlockSize;
+    return carve(index);
+}
+
+void VulkanMemoryArena::Free(const Range& range)
+{
+    std::lock_guard lock(m_mutex);
+    if (range.block >= m_blocks.size()) return;
+    auto& block = m_blocks[range.block];
+    if (block.memory != range.memory) return;
+    // Back into the free list, merged with its neighbours.
+    VkDeviceSize start = range.offset, size = range.size;
+    auto next = block.free.lower_bound(start);
+    if (next != block.free.begin())
+    {
+        auto previous = std::prev(next);
+        if (previous->first + previous->second == start)
+        {
+            start = previous->first;
+            size += previous->second;
+            block.free.erase(previous);
+        }
+    }
+    if (next != block.free.end() && start + size == next->first)
+    {
+        size += next->second;
+        block.free.erase(next);
+    }
+    block.free[start] = size;
+    block.largest = std::max(block.largest, size);
+    block.used -= std::min(block.used, range.size);
+    if (block.used > 0) return;
+    // Empty: kept as the one spare of its type, else given back.
+    const bool spare = std::none_of(m_blocks.begin(), m_blocks.end(), [&](const Block& other) {
+        return &other != &block && other.memory && other.type == block.type &&
+            (other.mapped != nullptr) == (block.mapped != nullptr) && other.used == 0;
+    });
+    if (spare) return;
+    if (block.mapped) vkUnmapMemory(m_device, block.memory);
+    vkFreeMemory(m_device, block.memory, nullptr);
+    block.memory = VK_NULL_HANDLE;
+    block.mapped = nullptr;
+    block.free.clear();
+}
+
+VulkanUploadRecycler::~VulkanUploadRecycler()
+{
+    std::lock_guard lock(m_mutex);
+    for (auto& slot : m_free) Destroy(slot);
+    m_free.clear();
+}
+
+void VulkanUploadRecycler::Destroy(VulkanUploadSlot& slot) const
+{
+    slot.staging.reset();
+    if (slot.fence) vkDestroyFence(m_device, slot.fence, nullptr);
+    if (slot.pool) vkDestroyCommandPool(m_device, slot.pool, nullptr);   // frees its command buffer
+    slot = {};
+}
+
+bool VulkanUploadRecycler::Take(uint64_t size, VulkanUploadSlot& slot)
+{
+    std::lock_guard lock(m_mutex);
+    if (m_free.empty()) return false;
+    // The smallest staging that holds it, else the largest (its staging replaced).
+    size_t best = m_free.size();
+    for (size_t i = 0; i < m_free.size(); ++i)
+        if (m_free[i].capacity >= size && (best == m_free.size() || m_free[i].capacity < m_free[best].capacity))
+            best = i;
+    if (best == m_free.size())
+        best = size_t(std::max_element(m_free.begin(), m_free.end(), [](const auto& a, const auto& b) {
+            return a.capacity < b.capacity; }) - m_free.begin());
+    m_keptBytes -= m_free[best].capacity;
+    slot = std::move(m_free[best]);
+    m_free.erase(m_free.begin() + std::ptrdiff_t(best));
+    return true;
+}
+
+void VulkanUploadRecycler::Give(VulkanUploadSlot slot)
+{
+    vkResetFences(m_device, 1, &slot.fence);
+    vkResetCommandPool(m_device, slot.pool, 0);
+    if (slot.capacity > MaximumKeptStaging)
+    {
+        slot.staging.reset();   // a one-off large upload keeps its pool and fence only
+        slot.capacity = 0;
+    }
+    std::lock_guard lock(m_mutex);
+    if (m_free.size() >= MaximumSlots || m_keptBytes + slot.capacity > MaximumKeptBytes)
+    {
+        Destroy(slot);
+        return;
+    }
+    m_keptBytes += slot.capacity;
+    m_free.push_back(std::move(slot));
+}
+
+bool VulkanPendingUpload::Poll()
+{
+    if (!m_submitted.load()) return false;
+    std::lock_guard lock(m_mutex);
+    if (!m_done && vkGetFenceStatus(m_device, m_slot.fence) == VK_SUCCESS) Release();
+    return m_done;
+}
+
+void VulkanPendingUpload::Wait()
+{
+    // Still recording or full but not sent: send it first, or its fence never signals.
+    if (!m_submitted.load())
+    {
+        if (const auto batcher = m_batcher.lock()) batcher->Submit();
+        if (!m_submitted.load())
+        {
+            // No batcher left to send it (never recorded): nothing runs on the GPU.
+            std::lock_guard lock(m_mutex);
+            if (!m_done) Release();
+            return;
+        }
+    }
+    std::lock_guard lock(m_mutex);
+    if (m_done) return;
+    vkWaitForFences(m_device, 1, &m_slot.fence, VK_TRUE, UINT64_MAX);
+    Release();
+}
+
+void VulkanPendingUpload::Release()
+{
+    m_extraStaging.clear();
+    if (m_slot.pool)
+    {
+        if (m_submitted.load()) m_recycler->Give(std::move(m_slot));
+        else m_recycler->Destroy(m_slot);   // never submitted: its fence is unsignalled, Give would keep it so
+    }
+    m_slot = {};
+    m_done = true;
+}
+
+std::shared_ptr<VulkanPendingUpload> VulkanUploadBatcher::NewBatch(const std::shared_ptr<VulkanUploadBatcher>& self)
+{
+    using Buffer = Engine::Graphics::IGraphicsBuffer;
+    // A recycled slot (pool, command buffer, fence, staging), else a new one; destroyed on failure.
+    struct SlotGuard {
+        VulkanUploadRecycler& recycler; VulkanUploadSlot slot;
+        ~SlotGuard() { recycler.Destroy(slot); }
+    } upload{*m_recycler};
+    if (!m_recycler->Take(BatchStaging, upload.slot))
+    {
+        VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; poolInfo.queueFamilyIndex = m_queueFamily;
+        VkCheck(vkCreateCommandPool(m_device, &poolInfo, nullptr, &upload.slot.pool), "vkCreateCommandPool(static geometry)");
+        VkCommandBufferAllocateInfo allocate{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        allocate.commandPool = upload.slot.pool; allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY; allocate.commandBufferCount = 1;
+        VkCheck(vkAllocateCommandBuffers(m_device, &allocate, &upload.slot.commands), "vkAllocateCommandBuffers(static geometry)");
+        VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VkCheck(vkCreateFence(m_device, &fenceInfo, nullptr, &upload.slot.fence), "vkCreateFence(static geometry)");
+    }
+    if (!upload.slot.staging || upload.slot.capacity < BatchStaging)
+    {
+        upload.slot.staging.reset();
+        upload.slot.staging = m_makeStaging(BatchStaging);
+        upload.slot.capacity = BatchStaging;
+    }
+    auto batch = std::make_shared<VulkanPendingUpload>(m_device, std::move(upload.slot), m_recycler, self);
+    upload.slot = {};
+    return batch;
+}
+
+std::shared_ptr<VulkanPendingUpload> VulkanUploadBatcher::Record(const std::shared_ptr<VulkanUploadBatcher>& self,
+    VkBuffer destination, const void* data, uint64_t size)
+{
+    bool submit = false;
+    std::shared_ptr<VulkanPendingUpload> batch;
+    {
+        std::lock_guard lock(m_mutex);
+        const uint64_t offset = m_open ? (m_open->m_used + 15) & ~uint64_t(15) : 0;
+        // A copy that does not fit closes the batch (one larger than a whole batch's staging
+        // gets a staging buffer of its own in the open batch).
+        if (m_open && size <= BatchStaging && offset + size > BatchStaging)
+        {
+            m_full.push_back(std::move(m_open));
+            submit = true;
+        }
+        if (!m_open) m_open = NewBatch(self);
+        batch = m_open;
+        VkBuffer source = VK_NULL_HANDLE;
+        uint64_t at = 0;
+        if (size > BatchStaging)
+        {
+            batch->m_extraStaging.push_back(m_makeStaging(size));
+            std::memcpy(batch->m_extraStaging.back()->Map(), data, size_t(size));
+            source = static_cast<VulkanGraphicsBuffer*>(batch->m_extraStaging.back().get())->GetBuffer();
+        }
+        else
+        {
+            at = (batch->m_used + 15) & ~uint64_t(15);
+            std::memcpy(static_cast<uint8_t*>(batch->m_slot.staging->Map()) + at, data, size_t(size));
+            batch->m_used = at + size;
+            source = static_cast<VulkanGraphicsBuffer*>(batch->m_slot.staging.get())->GetBuffer();
+        }
+        VkCommandBuffer commands = batch->m_slot.commands;
+        if (batch->m_copies++ == 0)
+        {
+            VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            VkCheck(vkBeginCommandBuffer(commands, &begin), "vkBeginCommandBuffer(static geometry)");
+        }
+        const VkBufferCopy copy{at, 0, size};
+        vkCmdCopyBuffer(commands, source, destination, 1, &copy);
+    }
+    if (submit) Submit();
+    return batch;
+}
+
+void VulkanUploadBatcher::Submit()
+{
+    std::lock_guard queueLock(VulkanQueueMutex());
+    SubmitHoldingQueue();
+}
+
+void VulkanUploadBatcher::SubmitHoldingQueue()
+{
+    std::lock_guard lock(m_mutex);
+    if (m_open && m_open->m_copies) m_full.push_back(std::move(m_open));
+    for (auto& batch : m_full)
+    {
+        VkCommandBuffer commands = batch->m_slot.commands;
+        // One barrier for the whole batch: its copies before vertex input of everything
+        // submitted after it (the frames).
+        VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
+        vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0,
+            1, &barrier, 0, nullptr, 0, nullptr);
+        VkCheck(vkEndCommandBuffer(commands), "vkEndCommandBuffer(static geometry)");
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.commandBufferCount = 1; submit.pCommandBuffers = &commands;
+        VkCheck(vkQueueSubmit(m_queue, 1, &submit, batch->m_slot.fence), "vkQueueSubmit(static geometry)");
+        batch->m_submitted.store(true);
+        m_running.push_back(std::move(batch));
+    }
+    m_full.clear();
+}
+
+void VulkanUploadBatcher::Reap()
+{
+    std::lock_guard lock(m_mutex);
+    m_running.erase(std::remove_if(m_running.begin(), m_running.end(),
+        [](const std::shared_ptr<VulkanPendingUpload>& batch) { return batch->Poll(); }), m_running.end());
+}
+
+void VulkanUploadBatcher::WaitAll()
+{
+    Submit();
+    std::vector<std::shared_ptr<VulkanPendingUpload>> running;
+    {
+        std::lock_guard lock(m_mutex);
+        running.swap(m_running);
+    }
+    for (auto& batch : running) batch->Wait();
+}
+
+VulkanBufferFactory::~VulkanBufferFactory()
+{
+    VulkanRemoveSubmitHook(this);
+    if (m_batcher) m_batcher->WaitAll();
+}
+
 VulkanGraphicsBuffer::~VulkanGraphicsBuffer()
 {
-    if (m_mapped) vkUnmapMemory(m_device, m_memory);
+    if (m_upload) m_upload->Wait();   // the GPU may still be copying into it
+    if (m_mapped && m_memory) vkUnmapMemory(m_device, m_memory);   // an arena range's block stays mapped
     if (m_buffer) vkDestroyBuffer(m_device, m_buffer, nullptr);
     if (m_memory) vkFreeMemory(m_device, m_memory, nullptr);
+    if (m_arena) m_arena->Free(m_range);
 }
 
 std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateBuffer(
@@ -39,18 +371,35 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateBu
     VkCheck(vkCreateBuffer(m_device, &bufferInfo, nullptr, &buffer), "vkCreateBuffer");
     VkMemoryRequirements requirements{};
     vkGetBufferMemoryRequirements(m_device, buffer, &requirements);
-    VkMemoryAllocateInfo allocation{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
-    allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = VulkanFindMemoryType(m_physicalDevice, requirements.memoryTypeBits,
+    const uint32_t memoryType = VulkanFindMemoryType(m_physicalDevice, requirements.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    // A range of a mapped arena block, or (too large, or no block to be had) its own memory.
+    VulkanMemoryArena::Range range;
     VkDeviceMemory memory = VK_NULL_HANDLE;
-    VkCheck(vkAllocateMemory(m_device, &allocation, nullptr, &memory), "vkAllocateMemory(buffer)");
-    VkCheck(vkBindBufferMemory(m_device, buffer, memory, 0), "vkBindBufferMemory");
     void* mapped = nullptr;
-    VkCheck(vkMapMemory(m_device, memory, 0, sizeBytes, 0, &mapped), "vkMapMemory");
+    if (m_arena->Allocate(memoryType, requirements.size, requirements.alignment, range, true))
+    {
+        if (vkBindBufferMemory(m_device, buffer, range.memory, range.offset) != VK_SUCCESS)
+        {
+            m_arena->Free(range);
+            vkDestroyBuffer(m_device, buffer, nullptr);
+            VkCheck(VK_ERROR_INITIALIZATION_FAILED, "vkBindBufferMemory(arena)");
+        }
+        mapped = range.mapped;
+    }
+    else
+    {
+        VkMemoryAllocateInfo allocation{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        allocation.allocationSize = requirements.size;
+        allocation.memoryTypeIndex = memoryType;
+        VkCheck(vkAllocateMemory(m_device, &allocation, nullptr, &memory), "vkAllocateMemory(buffer)");
+        VkCheck(vkBindBufferMemory(m_device, buffer, memory, 0), "vkBindBufferMemory");
+        VkCheck(vkMapMemory(m_device, memory, 0, sizeBytes, 0, &mapped), "vkMapMemory");
+    }
     if (initialData) std::memcpy(mapped, initialData, static_cast<size_t>(sizeBytes));
     auto result = std::make_unique<VulkanGraphicsBuffer>(
         m_device, buffer, memory, usage, access, sizeBytes, mapped);
+    if (!memory) result->SetArenaRange(m_arena, range);
     result->SetElementStride(elementStride);
     return result;
 }
@@ -61,62 +410,55 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateSt
     using Buffer=Engine::Graphics::IGraphicsBuffer;
     if(!m_queue || !initialData || !sizeBytes)
         return IGraphicsBufferFactory::CreateStaticVertexBuffer(sizeBytes,initialData);
-    auto staging=CreateBuffer(Buffer::Usage::VertexBuffer,Buffer::AccessMode::Upload,sizeBytes,initialData);
+    {
+        std::lock_guard lock(m_batcherMutex);
+        if(!m_batcher)
+        {
+            m_batcher=std::make_shared<VulkanUploadBatcher>(m_device,m_queue,m_queueFamily,m_recycler,
+                [this](uint64_t size){ return CreateBuffer(Buffer::Usage::VertexBuffer,Buffer::AccessMode::Upload,size,nullptr); });
+            // The open batch reaches the queue before each frame (VulkanRenderCore::EndFrame).
+            VulkanAddSubmitHook(this,[batcher=m_batcher]{ batcher->SubmitHoldingQueue(); });
+        }
+    }
+    // Finished batches give back their staging memory.
+    m_batcher->Reap();
     VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     info.size=sizeBytes;
     info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer=VK_NULL_HANDLE;
     VkCheck(vkCreateBuffer(m_device,&info,nullptr,&buffer),"vkCreateBuffer(static geometry)");
+    // Its memory: a range of an arena block, or (too large, or no block to be had) its own.
     VkDeviceMemory memory=VK_NULL_HANDLE;
+    VulkanMemoryArena::Range range;
+    bool arenaRange=false;
     try {
         VkMemoryRequirements requirements{}; vkGetBufferMemoryRequirements(m_device,buffer,&requirements);
-        VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        allocation.allocationSize=requirements.size;
-        allocation.memoryTypeIndex=VulkanFindMemoryType(m_physicalDevice,requirements.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        VkCheck(vkAllocateMemory(m_device,&allocation,nullptr,&memory),"vkAllocateMemory(static geometry)");
-        VkCheck(vkBindBufferMemory(m_device,buffer,memory,0),"vkBindBufferMemory(static geometry)");
+        const uint32_t memoryType=VulkanFindMemoryType(m_physicalDevice,requirements.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        arenaRange=m_arena->Allocate(memoryType,requirements.size,requirements.alignment,range);
+        if(arenaRange)
+            VkCheck(vkBindBufferMemory(m_device,buffer,range.memory,range.offset),"vkBindBufferMemory(static geometry)");
+        else
+        {
+            VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            allocation.allocationSize=requirements.size;
+            allocation.memoryTypeIndex=memoryType;
+            VkCheck(vkAllocateMemory(m_device,&allocation,nullptr,&memory),"vkAllocateMemory(static geometry)");
+            VkCheck(vkBindBufferMemory(m_device,buffer,memory,0),"vkBindBufferMemory(static geometry)");
+        }
     } catch(...) {
         vkDestroyBuffer(m_device,buffer,nullptr);
         if(memory) vkFreeMemory(m_device,memory,nullptr);
+        if(arenaRange) m_arena->Free(range);
         throw;
     }
     auto destination=std::make_unique<VulkanGraphicsBuffer>(m_device,buffer,memory,
         Buffer::Usage::VertexBuffer,Buffer::AccessMode::Default,sizeBytes,nullptr);
-    struct UploadCommands {
-        VkDevice device; VkCommandPool pool=VK_NULL_HANDLE; VkFence fence=VK_NULL_HANDLE;
-        ~UploadCommands() {
-            if(fence) vkDestroyFence(device,fence,nullptr);
-            if(pool) vkDestroyCommandPool(device,pool,nullptr);
-        }
-    } upload{m_device};
-    VkCommandPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-    poolInfo.flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; poolInfo.queueFamilyIndex=m_queueFamily;
-    VkCheck(vkCreateCommandPool(m_device,&poolInfo,nullptr,&upload.pool),"vkCreateCommandPool(static geometry)");
-    VkCommandBufferAllocateInfo allocate{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-    allocate.commandPool=upload.pool; allocate.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY; allocate.commandBufferCount=1;
-    VkCommandBuffer commands=VK_NULL_HANDLE;
-    VkCheck(vkAllocateCommandBuffers(m_device,&allocate,&commands),"vkAllocateCommandBuffers(static geometry)");
-    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    VkCheck(vkBeginCommandBuffer(commands,&begin),"vkBeginCommandBuffer(static geometry)");
-    VkBufferCopy copy{0,0,sizeBytes};
-    vkCmdCopyBuffer(commands,static_cast<VulkanGraphicsBuffer*>(staging.get())->GetBuffer(),buffer,1,&copy);
-    VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-    barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT; barrier.dstAccessMask=VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
-    barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-    barrier.buffer=buffer; barrier.size=sizeBytes;
-    vkCmdPipelineBarrier(commands,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,0,
-        0,nullptr,1,&barrier,0,nullptr);
-    VkCheck(vkEndCommandBuffer(commands),"vkEndCommandBuffer(static geometry)");
-    VkFenceCreateInfo fenceInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    VkCheck(vkCreateFence(m_device,&fenceInfo,nullptr,&upload.fence),"vkCreateFence(static geometry)");
-    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.commandBufferCount=1; submit.pCommandBuffers=&commands;
-    {
-        std::lock_guard queueLock(VulkanQueueMutex());
-        VkCheck(vkQueueSubmit(m_queue,1,&submit,upload.fence),"vkQueueSubmit(static geometry)");
-    }
-    // Staging and command storage stay alive until the GPU copy completes.
-    VkCheck(vkWaitForFences(m_device,1,&upload.fence,VK_TRUE,UINT64_MAX),"vkWaitForFences(static geometry)");
+    if(arenaRange) destination->SetArenaRange(m_arena,range);
+    // Batched: recorded with the other static buffers' copies and submitted when the batch is full
+    // or before the next frame (VulkanUploadBatcher), not waited for: the frames' queue runs it
+    // ahead of any draw that reads the buffer. Destroying the buffer waits for its batch.
+    destination->SetPendingUpload(m_batcher->Record(m_batcher,buffer,initialData,sizeBytes));
     return destination;
 }
 

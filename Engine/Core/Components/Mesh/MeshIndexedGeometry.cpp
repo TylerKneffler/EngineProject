@@ -188,6 +188,7 @@ void Mesh::CreateBuffer(IGraphicsBufferFactory* bufferFactory,
         return;
 
     m_bufferFactory = bufferFactory;
+    if (InstallFileBuffers(bufferFactory)) return;
     if (!m_terrainVertices.empty())
     {
         const uint64_t vertexBytes = static_cast<uint64_t>(
@@ -247,6 +248,7 @@ void Mesh::CreateBuffer(IGraphicsBufferFactory* bufferFactory,
     }
     else ReplaceIndexBuffer({});
     m_ready = true;
+    KeepFileBuffers(bufferFactory);
 }
 
 void Mesh::InstallOwnBuffers(std::shared_ptr<IGraphicsBuffer> vertexBuffer,

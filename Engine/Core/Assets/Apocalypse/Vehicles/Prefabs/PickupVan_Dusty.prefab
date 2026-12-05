@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="PickupVan_Dusty" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="102.5" Mesh.gpuLod2Distance="307.5">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Vehicles/Materials/PickupVan_Dusty.material" />

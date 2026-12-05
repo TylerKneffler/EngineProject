@@ -323,6 +323,13 @@ struct SceneSettings
     // degrees without the margin: sprint flight lost occlusion every frame.
     float gpuOcclusionMaxCameraMove = 10.f;
     float gpuOcclusionMaxTurnDegrees = 45.f;
+    // Two-phase GPU occlusion for placement pools (buildings, interiors, trees): what last
+    // frame's depth hid is tested again against this frame's own depth once the opaque
+    // geometry is drawn, and drawn before the transparent geometry if it shows. Nothing
+    // newly in view is ever missing, so the pools use last frame's depth at any move or
+    // turn (the limits above then hold only for single objects).
+    // ENGINE_GPU_OCCLUSION_TWO_PHASE=0/1 overrides.
+    bool gpuOcclusionTwoPhase = true;
     // Width of the pyramid's finest level in cells (height follows the
     // view's aspect): finer hides more behind thin trunks and gaps, coarser
     // costs less to build and test. 128 to 1024.
@@ -356,6 +363,11 @@ struct SceneSettings
     // the work over more frames; the far blocks keep drawing until a cell's
     // own layers are ready, so nothing disappears meanwhile.
     float prefabBuildBudgetMs = 3.f;
+    // Object layers that may upload new mesh geometry (main-thread buffer creation) per
+    // frame while playing. Each distinct mesh uploads once, so a cell full of new prefabs
+    // takes about one frame per mesh to hand over at 1. While Play waits for the world
+    // (waitForWorldBeforePlay) only the build budget limits uploads.
+    int prefabUploadsPerFrame = 1;
     // Instanced LOD cross-fades (trees, shrubs, rocks) last about this long
     // whatever the camera's speed: the dissolve band either side of a switch
     // distance widens with the camera's (smoothed) speed, up to 12 % of

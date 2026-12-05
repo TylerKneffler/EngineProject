@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Bricks_Pile_L_A" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_L_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_L_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="104.712" Mesh.gpuLod2Distance="314.135">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_L_A_LOD1.mesh</item>
           <item>Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_L_A_LOD2.mesh</item>

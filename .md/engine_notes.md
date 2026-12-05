@@ -169,6 +169,140 @@ merged into main, worktrees removed; their comparison images are in `.local/agen
 
 **Tuning, after 1-3** (settings, not structure; revisit once the frame has slack):
 
+## Far stand-ins leave with the buildings (2026-12-04)
+
+A cell's far placements of layers not drawn near (`drawNear` off: the city's "Assembled buildings"
+boxes) are kept apart (`FarObjectCell::standIns`) and leave the far block as soon as the loaded cell's
+`BuildingAssembly` objects are built (`m_farStandInsReleased`, `FarStandInsReplaced`). Before, they
+left only with the whole-cell handover, which waits for every layer of the cell; in the city the
+ruins, ivy and kit-test layers take over 1500 frames on this PC, so the box drew over the
+building (a second facade, rooms hidden behind it) for minutes. `ENGINE_TRACK_TREES=x,z` now also
+prints what a loaded cell waits for and whether its stand-ins are released.
+Why the city's cells take so long to hand over (measured here, `ENGINE_PREFAB_LOAD_PROFILE=1`,
+Ruins view, 300 frames): ~800 object layers (7x7 loaded cells x ~15 layers, plus near blocks); the
+near blocks do not churn (all 456 rebuilds in the first 50 frames). The layer builds themselves
+total ~1.9 s, almost all `mesh_buffer_backend_create`, and one buffer upload is allowed a frame
+across all layers (`prefabUploadAvailable`), so with hundreds of distinct meshes the handover is
+bound by frame count: minutes at this PC's ~120 ms frames, roughly 5-10 s at the target's frame rate
+(estimate, not measured). Changed: while Play waits for the world only the build budget limits
+uploads, and `SceneSettings::prefabUploadsPerFrame` (Properties, default 1) sets the allowance while
+playing. That did not make the city's world wait finish: of its 30 s, 26 s go to terrain cells
+streaming in at all ("cell not loaded"), and the cells around the camera keep arriving after play
+starts (pending layers 88 at the first frame, ~500 fifty frames later). Next to look at: what a city
+cell's load costs (its ~15 object layers, BuildingAssembly builds and colliders; one building made
+284,702 collider triangles).
+
+### City cell load profile (2026-12-04)
+
+Profiled with VSDiagnostics CPU sampling + xperf (method of `.local/routes/profile_sim.py`), Ruins view,
+`manhattan_apocalypse.scene`, start to 150 measured frames. Summaries in
+`.local/apocalypse/profile/city{1,2,3}/profile.txt`. Simulation thread, this PC:
+
+| run | sim samples | sim thread ends | change |
+| --- | --- | --- | --- |
+| city1 | 126,818 | 50.4 s | before |
+| city2 | 81,130 | 35.8 s | kit doors drawn instanced beyond `doorDistance` |
+| city3 | 70,369 | 32.8 s | + decoded `.mesh` cache, texture path cache |
+| city4 | 66,982 | 31.4 s | + meshes from one file share its GPU buffers |
+| city5 | 65,302 | 31.2 s | (rerun for the BuildingAssembly breakdown) |
+| city6 | 70,905 | 30.5 s | + Vulkan static uploads not waited for, welded indexed colliders |
+| city7 | 70,909 | 28.8 s | + upload slots (staging, pool, fence) recycled |
+| city8 | - | 26.7 s | + device-local memory arena (64 MB blocks) |
+| city9 | - | 25.4 s | + host-visible buffers in mapped arena blocks |
+| city10 | - | 25.2 s | + arena free-list search bounded per block |
+
+Sample counts include the frames after loading, so the end time is the better measure. With city7 the
+captures at 400 warmup frames show the ruin, ivy and overgrowth layers that earlier runs had not
+handed over by then (same data files).
+
+- **Door objects** were the top cost (SpawnDoors → InstantiatePrefab 20.7 %): every kit door of every
+  building was a prefab instance. `BuildingAssembly::doorDistance` (default 60 m, was 0) keeps them
+  objects only near the camera; further out `Build` draws the kit's door parts with the modules, posed
+  at their state. The parts come from the kit's door `"parts"` (mesh, material, offset, yaw) or else from
+  the door prefab's Mesh/Material components (`BuildingKitDoorParts`, cached). A door state change
+  rebuilds the drawn doors. Left: 4.9 % for the doors within 60 m (interior doors with the colliders).
+- **The same mesh files read again per instance** (Mesh::LoadFromFile 22.6 %, of it
+  ValidateAuthoredGeometry 9 %): each object's own load and each of its authored LOD levels
+  (`PrepareAuthoredLods`) opened, read and validated the file. `Mesh.cpp` `NativeMeshCache` keeps
+  decoded `.mesh` geometry by resolved path (512 MB, least recently used out; write time rechecked at
+  most once a second; `SaveNativeFile` clears it). Now 6.9 %, the copies.
+- **Buffers per copy** (Mesh::CreateBuffer 9.6 %): the GPU buffers were already shared by content
+  (`AcquireMeshBuffer`), but every copy (each object and each of its authored LOD levels) still converted
+  its vertices to the surface format, hashed them and compared every byte to find the shared buffer. A
+  mesh loaded from a cached file now takes the buffers the first mesh made from it
+  (`Mesh::FileBuffers`, weak, per factory), while its configuration revision is the one it had at
+  `LoadFromFile` (any later change, geometry or not, goes the normal way). Now 6.2 %, left: generated
+  geometry (shadow proxies, curbs, far terrain, first loads of shared parts). A/B captures with the
+  sharing and the mesh cache off were identical.
+- **Vulkan static buffer creation** (`VulkanBufferFactory::CreateStaticVertexBuffer`, behind every
+  `mesh_buffer_backend_create`, so also the prefab layers' handover): each buffer made a staging buffer,
+  a command pool and a fence, submitted the copy and waited for the GPU, then freed them all. The copy is
+  no longer waited for (same queue as the frames; its barrier orders it before later vertex reads;
+  `VulkanPendingUpload`, and destroying a buffer waits for its copy), and finished slots are reused
+  (`VulkanUploadRecycler`: 32 slots, 128 MB staging kept). 2,933 -> 1,827 samples; left: the driver's
+  device-memory allocation per buffer. `VulkanMemoryArena` now binds static (device-local) and
+  host-visible buffers at offsets in 64 MB blocks per memory type (first fit, neighbours merged on free,
+  one empty block kept; host-visible blocks mapped once; ranges over 16 MB get their own allocation):
+  1,827 -> 683 samples, 28.8 -> 25.2 s. Validation layer: no new errors. DX11/DX12 unchanged.
+- **Vulkan upload batching (2026-12-05):** static buffer copies no longer submit one by one.
+  `VulkanUploadBatcher` (VulkanGraphicsBuffer.cpp, one per buffer factory, made with its first static
+  buffer) records each copy into the open batch: one command buffer and 8 MB of staging per batch
+  (copies 16-byte aligned; a buffer over 8 MB gets staging of its own), one transfer -> vertex-input
+  barrier at the end. A batch is submitted when it is full and otherwise just before the frame's own
+  submit: `VulkanQueueMutex.h` has before-submit hooks (`VulkanAddSubmitHook`/`VulkanRunSubmitHooks`),
+  run under the queue mutex in `VulkanRenderCore::EndFrame` and `WaitIdle`, so the copies land on the
+  queue ahead of the frame that draws them. Lock order: queue -> hooks -> batcher. A `VulkanPendingUpload`
+  is now its batch (slot, fence); waiting on one never yet submitted submits it first. Validation layer:
+  no new errors (the pre-existing polygonMode-01507, CopyBuffer-renderpass and PipelineBarrier-07889 ones
+  remain); captures unchanged. Load time not measured cleanly yet.
+- **BuildingAssembly::Build breakdown** (city5, 15.8k samples): InstancedPartDraws::Build 31 % (mostly
+  first loads of distinct kit meshes and levels: genuine, would need loading off the simulation thread),
+  BuildDoors 21 % (door objects within 60 m), BuildColliders 14 %, Assemble 13 %, BuildShadowProxy 11 %
+  (its buffer creation). Colliders now weld each source mesh's corners once (cached per file) and build
+  one indexed mesh: 2,205 -> 387 samples. Assemble lays out every room's furniture and drops it when the
+  building is not furnished; skipping it would shift the furnisher's and WreckFloor's random sequences
+  (doors and collapsed partitions would move when a building opens), so it stays (~2 %).
+- **Texture paths** (`Material.cpp` ResolveTexturePath) asked the filesystem up to four times per texture
+  per material load; cached like `Mesh::ResolveFilePath`.
+- Left on the simulation thread: BuildingAssembly::Build 23.7 % (InstancedPartDraws::Build 10 %),
+  RoadKit::PrepareGeometry 6.9 %, prefab path stats in
+  `PreparedPrefab::Load` (worker). Main thread: `Scene::Load` far terrain colours (`ComputeFarColors` →
+  `ReadBakedPaint`, ~15 % of it), and shutdown (`~Scene`) is slow on huge vertex vectors.
+
+## City culling (2026-12-04, for interiors in every building)
+
+Four steps so that real interiors everywhere stay cheap (most are behind walls):
+
+1. **Furnishings cast no sun shadows.** `InstancedPartDraws::Part::castShadows`; `BuildingAssembly::Build`
+   clears it for meshes placed only with `interior.prop.`/`interior.debris.` roles. Changed the same day:
+   the interior structure (floors, partitions, stairs) casts, and a building with an interior gets no solid
+   shadow proxy, because the proxy sat inside the walls and leaked sun along them. Shadow passes have no
+   occlusion culling, so furnishings were the big part.
+2. **Buildings occlude.** `BuildingAssembly::occluder` (on by default, Culling section): the outline prism
+   0.3 m outside the walls and above the roof, on the shadow proxy object as `occluderIndices`, with
+   `Mesh::cameraOccluderBackFaces`. The CPU occlusion buffer rasterizes only its far side
+   (`OcclusionBuffer::Occluder::backFacesOnly`), so it hides what is behind the building, never its own
+   rooms seen through windows, and is skipped while the camera is inside its bounds. The buffer also feeds
+   the GPU instance cull and whole-block culling. Needs the scene setting `cpuOcclusionCulling` (the city
+   scenes had it off; on now in the apocalypse scenes via `apocalypse_test_scene.ENVIRONMENT`;
+   `manhattan_kits.scene` is the user's and still has it off). Assembly test: 1 building occluder hid 294
+   draw items behind it, the shop interior still visible.
+3. **Interiors culled per floor.** Interior meshes with 8+ placements are split into one placement block
+   per floor; the renderer culls whole blocks (frustum, distance, CPU occlusion) before any placement test.
+4. **Two-phase GPU occlusion** (`SceneSettings::gpuOcclusionTwoPhase`, on; `ENGINE_GPU_OCCLUSION_TWO_PHASE`):
+   hoisted pool culls test last frame's pyramid at any move or turn and keep what it hid in the output's
+   second half (InstanceCull.hlsl bit 27); before the first transparent draw the pyramid is rebuilt from this
+   frame's depth (`SceneRendererLighting::BuildCurrentDepthPyramid`) and mode 3 re-tests that list into
+   `Batch::retest`, drawn second. Single objects and GPU grass keep the move/turn limits (past them: the CPU
+   buffer). `ENGINE_TWO_PHASE_TEST=1` makes phase 1 hide everything it tests (the image must not change);
+   `=2` also skips the retest (the control: the image must lose things). Checked 2026-12-04 on the assembled
+   tenement ("Assembly back"): Vulkan stress = normal (max diff 21), control lost the back wall and fire
+   escape (53,500 px); DX12 stress = normal. Only pool batches (shared building parts, terrain layers) get
+   the retest; prefab objects placed one by one (the apocalypse test scene's sets) are automatic batches.
+   The split point of the output travels in `occlusion.y` (DX12 root descriptors have no size for
+   GetDimensions), so two-phase is off while the occlusion probe runs.
+   Costs a second depth copy and pyramid build per camera frame, and doubles pool output buffers.
+
 ## Did not work / reverted
 
 - Foliage depth pre-pass off (2026-11-21, to free GPU time): leaves went 1.0 → 4.8 ms on the field walk and

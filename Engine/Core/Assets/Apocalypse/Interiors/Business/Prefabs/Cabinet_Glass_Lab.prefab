@@ -16,12 +16,8 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="9" Mesh.gpuLod2Distance="25">
-            <Mesh.lodMeshes>
-              <item>Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD2.mesh</item>
-            </Mesh.lodMeshes>
-          </components:Mesh>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="45" Mesh.gpuLod2Distance="135">
+            </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Business/Materials/Cabinet_Glass_Lab.material" />
         </components>
         <children />
@@ -33,12 +29,8 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="9" Mesh.gpuLod2Distance="25">
-            <Mesh.lodMeshes>
-              <item>Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD2.mesh</item>
-            </Mesh.lodMeshes>
-          </components:Mesh>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="45" Mesh.gpuLod2Distance="135">
+            </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material" />
         </components>
         <children />

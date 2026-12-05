@@ -3,27 +3,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Beam_Broken_A.prefab",
   "category": "beam",
   "place": "ground",
-  "width": 4.928,
-  "height": 0.628,
-  "depth": 0.914,
+  "width": 4.515,
+  "height": 0.864,
+  "depth": 1.271,
   "min": [
-   -2.425,
+   -2.354,
    -0.01,
-   -0.472
+   -0.744
   ],
   "max": [
-   2.503,
-   0.618,
-   0.442
+   2.16,
+   0.854,
+   0.526
   ],
   "triangles": [
-   2492,
-   946,
-   328
+   2660,
+   1326
   ],
   "lodDistances": [
-   25,
-   75
+   112.86800000000001,
+   338.60400000000004
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -32,27 +31,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_A.prefab",
   "category": "bricks",
   "place": "ground",
-  "width": 1.769,
-  "height": 0.385,
-  "depth": 1.94,
+  "width": 1.537,
+  "height": 0.428,
+  "depth": 1.496,
   "min": [
-   -0.8,
-   -0.047,
-   -1.074
+   -0.852,
+   -0.045,
+   -0.758
   ],
   "max": [
-   0.969,
-   0.338,
-   0.866
+   0.685,
+   0.383,
+   0.738
   ],
   "triangles": [
-   540,
-   264,
-   108
+   540
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -61,27 +58,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_B.prefab",
   "category": "bricks",
   "place": "ground",
-  "width": 2.783,
-  "height": 0.48,
-  "depth": 2.757,
+  "width": 2.474,
+  "height": 0.466,
+  "depth": 3.165,
   "min": [
-   -1.34,
-   -0.073,
-   -1.651
+   -1.324,
+   -0.068,
+   -1.317
   ],
   "max": [
-   1.443,
-   0.407,
-   1.106
+   1.15,
+   0.398,
+   1.847
   ],
   "triangles": [
-   1080,
-   540,
-   216
+   1080
   ],
   "lodDistances": [
-   10,
-   30
+   79.1215,
+   237.3645
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -105,12 +100,11 @@
   ],
   "triangles": [
    4820,
-   1599,
-   399
+   2409
   ],
   "lodDistances": [
-   15,
-   45
+   57.49999999999999,
+   172.5
   ],
   "source": "scan: Red Brick Pile Rubble Debris by 3dwalkabout (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -134,12 +128,12 @@
   ],
   "triangles": [
    14000,
-   4500,
-   2075
+   6999,
+   2800
   ],
   "lodDistances": [
-   30,
-   90
+   104.71175000000001,
+   314.13525000000004
   ],
   "source": "scan: Pavement floor tiles pile by matousekfoto (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -163,12 +157,11 @@
   ],
   "triangles": [
    2999,
-   1000,
-   250
+   1498
   ],
   "lodDistances": [
-   20,
-   60
+   40.0,
+   120.0
   ],
   "source": "scan: Broken Barrier 01 by RandomScan (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -177,27 +170,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_L_A.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 2.736,
-  "height": 0.916,
-  "depth": 2.475,
+  "width": 2.454,
+  "height": 0.81,
+  "depth": 1.638,
   "min": [
-   -1.125,
+   -1.213,
    -0.01,
-   -1.203
+   -0.675
   ],
   "max": [
-   1.611,
-   0.906,
-   1.272
+   1.24,
+   0.8,
+   0.962
   ],
   "triangles": [
-   5208,
-   1618,
-   396
+   7830,
+   3932,
+   1454
   ],
   "lodDistances": [
-   30,
-   90
+   61.340250000000005,
+   184.02075000000002
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -206,27 +199,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_L_B.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 2.198,
-  "height": 1.374,
-  "depth": 1.898,
+  "width": 2.216,
+  "height": 1.223,
+  "depth": 2.085,
   "min": [
-   -1.068,
+   -1.09,
    -0.01,
-   -0.883
+   -0.91
   ],
   "max": [
-   1.13,
-   1.364,
-   1.016
+   1.127,
+   1.213,
+   1.174
   ],
   "triangles": [
-   8796,
-   2692,
-   690
+   10520,
+   5254,
+   2014
   ],
   "lodDistances": [
-   30,
-   90
+   55.40825,
+   166.22475
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -235,27 +228,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_M_A.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 1.707,
-  "height": 0.437,
-  "depth": 1.143,
+  "width": 1.244,
+  "height": 0.439,
+  "depth": 1.237,
   "min": [
-   -1.093,
+   -0.615,
    -0.01,
-   -0.744
+   -0.844
   ],
   "max": [
-   0.615,
-   0.427,
-   0.4
+   0.629,
+   0.429,
+   0.393
   ],
   "triangles": [
-   3798,
-   1352,
-   368
+   5480,
+   2754
   ],
   "lodDistances": [
-   20,
-   60
+   40.0,
+   120.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -264,27 +256,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_M_B.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 1.335,
-  "height": 0.311,
-  "depth": 1.938,
+  "width": 1.346,
+  "height": 0.327,
+  "depth": 1.424,
   "min": [
-   -0.604,
+   -0.609,
    -0.01,
-   -0.911
+   -0.946
   ],
   "max": [
-   0.731,
-   0.301,
-   1.027
+   0.737,
+   0.317,
+   0.479
   ],
   "triangles": [
-   2402,
-   876,
-   224
+   4252,
+   2158
   ],
   "lodDistances": [
-   20,
-   60
+   40.0,
+   120.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -293,27 +284,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_A.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 0.511,
-  "height": 0.257,
-  "depth": 0.329,
+  "width": 0.542,
+  "height": 0.259,
+  "depth": 0.348,
   "min": [
-   -0.262,
+   -0.281,
    -0.01,
-   -0.19
+   -0.191
   ],
   "max": [
-   0.25,
-   0.247,
-   0.139
+   0.261,
+   0.249,
+   0.157
   ],
   "triangles": [
-   1672,
-   668,
-   200
+   2126,
+   1062
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -322,27 +312,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_B.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 0.417,
-  "height": 0.311,
-  "depth": 0.365,
+  "width": 0.422,
+  "height": 0.306,
+  "depth": 0.357,
   "min": [
-   -0.211,
+   -0.213,
    -0.01,
-   -0.181
+   -0.187
   ],
   "max": [
-   0.206,
-   0.301,
-   0.183
+   0.209,
+   0.296,
+   0.17
   ],
   "triangles": [
-   2050,
-   820,
-   246
+   2264,
+   1132
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -351,27 +340,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_C.prefab",
   "category": "chunk",
   "place": "ground",
-  "width": 0.608,
-  "height": 0.186,
-  "depth": 0.828,
+  "width": 0.618,
+  "height": 0.188,
+  "depth": 0.589,
   "min": [
-   -0.355,
+   -0.37,
    -0.01,
-   -0.237
+   -0.235
   ],
   "max": [
-   0.253,
-   0.176,
-   0.591
+   0.248,
+   0.178,
+   0.354
   ],
   "triangles": [
-   1634,
-   660,
-   188
+   2206,
+   1110
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -394,13 +382,11 @@
    0.3
   ],
   "triangles": [
-   1500,
-   499,
-   120
+   1399
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "scan: Set of 4 Concrete rubble chunks by matousekfoto (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -411,7 +397,7 @@
   "place": "ground",
   "width": 0.496,
   "height": 0.409,
-  "depth": 0.499,
+  "depth": 0.497,
   "min": [
    -0.249,
    -0.001,
@@ -420,16 +406,14 @@
   "max": [
    0.247,
    0.408,
-   0.249
+   0.247
   ],
   "triangles": [
-   1500,
-   499,
-   120
+   1399
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "scan: Set of 4 Concrete rubble chunks by matousekfoto (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -440,7 +424,7 @@
   "place": "ground",
   "width": 0.398,
   "height": 0.42,
-  "depth": 0.38,
+  "depth": 0.381,
   "min": [
    -0.2,
    0.001,
@@ -449,16 +433,14 @@
   "max": [
    0.198,
    0.421,
-   0.19
+   0.191
   ],
   "triangles": [
-   1500,
-   500,
-   119
+   1400
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "scan: Set of 4 Concrete rubble chunks by matousekfoto (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -481,13 +463,11 @@
    0.314
   ],
   "triangles": [
-   1499,
-   499,
-   120
+   1399
   ],
   "lodDistances": [
-   10,
-   30
+   40.0,
+   120.0
   ],
   "source": "scan: Set of 4 Concrete rubble chunks by matousekfoto (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -510,13 +490,11 @@
    0.104
   ],
   "triangles": [
-   900,
-   300,
-   80
+   900
   ],
   "lodDistances": [
-   8,
-   24
+   40.0,
+   120.0
   ],
   "source": "scan: Cinder Block by dexstrobe (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -525,27 +503,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Column_Fallen_A.prefab",
   "category": "column",
   "place": "ground",
-  "width": 4.564,
-  "height": 0.62,
-  "depth": 0.642,
+  "width": 4.602,
+  "height": 0.58,
+  "depth": 0.834,
   "min": [
    -2.257,
    -0.01,
-   -0.315
+   -0.367
   ],
   "max": [
-   2.307,
-   0.61,
-   0.327
+   2.345,
+   0.57,
+   0.466
   ],
   "triangles": [
-   3712,
-   1446,
-   464
+   4014,
+   2054
   ],
   "lodDistances": [
-   25,
-   75
+   115.0435,
+   345.1305
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -554,27 +531,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Column_Stump_A.prefab",
   "category": "column",
   "place": "ground",
-  "width": 1.276,
-  "height": 2.019,
-  "depth": 1.13,
+  "width": 1.5,
+  "height": 2.118,
+  "depth": 1.321,
   "min": [
-   -0.783,
+   -0.903,
    0.0,
-   -0.628
+   -0.778
   ],
   "max": [
-   0.493,
-   2.019,
-   0.503
+   0.596,
+   2.118,
+   0.542
   ],
   "triangles": [
-   1556,
-   738,
-   250
+   2482,
+   1306
   ],
   "lodDistances": [
-   25,
-   75
+   52.93925,
+   158.81775000000002
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -583,27 +559,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Corner_Collapsed_Brick_A.prefab",
   "category": "corner",
   "place": "ground",
-  "width": 5.964,
-  "height": 3.459,
-  "depth": 6.405,
+  "width": 6.584,
+  "height": 3.718,
+  "depth": 7.001,
   "min": [
-   -1.541,
-   -0.159,
-   -4.643
+   -2.065,
+   -0.418,
+   -4.994
   ],
   "max": [
-   4.422,
+   4.519,
    3.3,
-   1.762
+   2.007
   ],
   "triangles": [
-   10720,
-   3424,
-   3102
+   37122,
+   21262,
+   8504
   ],
   "lodDistances": [
-   40,
-   120
+   175.03275,
+   525.09825
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -626,13 +602,12 @@
    0.0
   ],
   "triangles": [
-   3022,
-   1208,
-   362
+   2874,
+   1436
   ],
   "lodDistances": [
-   40,
-   120
+   103.75000000000001,
+   311.25
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -641,27 +616,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Duct_Crushed_A.prefab",
   "category": "pipe",
   "place": "ground",
-  "width": 2.468,
-  "height": 0.425,
-  "depth": 0.753,
+  "width": 2.469,
+  "height": 0.448,
+  "depth": 0.884,
   "min": [
-   -1.234,
+   -1.255,
    -0.004,
-   -0.328
+   -0.435
   ],
   "max": [
-   1.234,
-   0.421,
-   0.425
+   1.214,
+   0.444,
+   0.449
   ],
   "triangles": [
-   176,
-   96,
-   48
+   5412,
+   2705
   ],
   "lodDistances": [
-   15,
-   45
+   61.7325,
+   185.1975
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -671,22 +645,20 @@
   "category": "example",
   "place": "ground",
   "width": 14.989,
-  "height": 6.785,
-  "depth": 8.106,
+  "height": 6.976,
+  "depth": 8.431,
   "min": [
    -1.9,
-   -0.185,
-   -3.678
+   -0.376,
+   -3.984
   ],
   "max": [
    13.089,
    6.6,
-   4.428
+   4.447
   ],
   "triangles": [
-   44797,
-   12000,
-   3644
+   88202
   ],
   "source": "a burnt shell wall with window holes, 13 m long and two floors high, its ends torn, rubble banked at its foot",
   "collider": "children",
@@ -832,23 +804,21 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Example_Collapsed_Corner_Stub.prefab",
   "category": "example",
   "place": "ground",
-  "width": 14.442,
-  "height": 10.17,
-  "depth": 14.193,
+  "width": 14.307,
+  "height": 10.207,
+  "depth": 15.23,
   "min": [
-   -3.696,
-   -0.27,
-   -6.427
+   -3.861,
+   -0.307,
+   -6.738
   ],
   "max": [
-   10.746,
+   10.446,
    9.9,
-   7.766
+   8.492
   ],
   "triangles": [
-   93881,
-   32196,
-   10008
+   124308
   ],
   "source": "collapsed corner building stub, three floors, with a rubble spill into the street (about 12 x 10 m)",
   "collider": "children",
@@ -1021,23 +991,21 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Example_Pancaked_LowRise.prefab",
   "category": "example",
   "place": "ground",
-  "width": 15.162,
-  "height": 4.038,
-  "depth": 12.849,
+  "width": 16.374,
+  "height": 3.741,
+  "depth": 13.15,
   "min": [
-   -7.935,
-   -0.24,
-   -5.951
+   -8.137,
+   -0.441,
+   -6.433
   ],
   "max": [
-   7.227,
-   3.798,
-   6.898
+   8.237,
+   3.3,
+   6.717
   ],
   "triangles": [
-   98072,
-   33303,
-   4150
+   132902
   ],
   "source": "a low-rise pancaked onto its own footprint (about 13 x 9 m): the stack of floors, wall remnants at two corners, column stumps, rubble banked round it",
   "collider": "children",
@@ -1056,7 +1024,7 @@
     "position": [
      -2.85,
      0,
-     3.0
+     3.45
     ],
     "yaw": 0
    },
@@ -1065,14 +1033,14 @@
     "position": [
      2.85,
      0,
-     -3.0
+     -3.95
     ],
     "yaw": 180
    },
    {
     "prefab": "Rubble_Skirt_B",
     "position": [
-     -4.9,
+     -5.45,
      0,
      1.9
     ],
@@ -1081,7 +1049,7 @@
    {
     "prefab": "Rubble_Skirt_B",
     "position": [
-     4.9,
+     5.55,
      0,
      -1.9
     ],
@@ -1090,27 +1058,27 @@
    {
     "prefab": "Corner_Stub_Brick_A",
     "position": [
-     -5.4,
+     -5.45,
      0,
-     3.4
+     3.45
     ],
     "yaw": 0
    },
    {
     "prefab": "WallEnd_Brick_R",
     "position": [
-     3.5,
+     3.65,
      0,
-     3.4
+     3.45
     ],
     "yaw": 0
    },
    {
     "prefab": "WallEnd_Brick_L",
     "position": [
-     5.4,
+     5.55,
      0,
-     -3.4
+     -3.95
     ],
     "yaw": 180
    },
@@ -1210,23 +1178,21 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Example_Street_Blocked.prefab",
   "category": "example",
   "place": "ground",
-  "width": 20.058,
-  "height": 4.535,
-  "depth": 15.006,
+  "width": 20.711,
+  "height": 3.493,
+  "depth": 15.032,
   "min": [
-   -10.708,
-   -0.322,
-   -7.158
+   -11.361,
+   -0.383,
+   -7.157
   ],
   "max": [
    9.35,
-   4.213,
-   7.848
+   3.11,
+   7.875
   ],
   "triangles": [
-   149963,
-   56311,
-   14657
+   171422
   ],
   "source": "a street blocked from curb to curb by a building's collapse (about 16 m across, 3 m high)",
   "collider": "children",
@@ -1390,27 +1356,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_A.prefab",
   "category": "glass",
   "place": "ground",
-  "width": 2.284,
-  "height": 0.155,
-  "depth": 2.027,
+  "width": 1.569,
+  "height": 0.156,
+  "depth": 2.025,
   "min": [
-   -1.178,
+   -0.464,
    0.004,
-   -1.103
+   -1.102
   ],
   "max": [
-   1.106,
-   0.159,
-   0.924
+   1.105,
+   0.16,
+   0.923
   ],
   "triangles": [
-   109,
-   48,
-   15
+   102
   ],
   "lodDistances": [
-   8,
-   24
+   50.61875,
+   151.85625000000002
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -1419,27 +1383,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_B.prefab",
   "category": "glass",
   "place": "ground",
-  "width": 2.285,
-  "height": 0.147,
-  "depth": 2.997,
+  "width": 2.779,
+  "height": 0.27,
+  "depth": 3.403,
   "min": [
-   -1.055,
+   -0.989,
    0.004,
-   -1.531
+   -1.481
   ],
   "max": [
-   1.23,
-   0.151,
-   1.466
+   1.79,
+   0.274,
+   1.922
   ],
   "triangles": [
-   195,
-   98,
-   32
+   198
   ],
   "lodDistances": [
-   8,
-   24
+   85.06975,
+   255.20925
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -1462,13 +1424,12 @@
    0.407
   ],
   "triangles": [
-   960,
-   408,
-   168
+   1652,
+   544
   ],
   "lodDistances": [
-   25,
-   75
+   103.467,
+   310.401
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1491,13 +1452,11 @@
    0.673
   ],
   "triangles": [
-   952,
-   408,
-   168
+   1416
   ],
   "lodDistances": [
-   25,
-   75
+   87.47075,
+   262.41225
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1520,13 +1479,12 @@
    0.133
   ],
   "triangles": [
-   216,
-   120,
-   72
+   1836,
+   608
   ],
   "lodDistances": [
-   25,
-   75
+   113.85174999999998,
+   341.55524999999994
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1541,7 +1499,7 @@
   "min": [
    -2.411,
    -0.005,
-   -0.137
+   -0.136
   ],
   "max": [
    2.414,
@@ -1549,13 +1507,12 @@
    0.274
   ],
   "triangles": [
-   966,
-   404,
-   164
+   1948,
+   668
   ],
   "lodDistances": [
-   25,
-   75
+   120.64599999999999,
+   361.938
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1564,27 +1521,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Pancake_Stack_L_A.prefab",
   "category": "rubble_large",
   "place": "ground",
-  "width": 9.593,
-  "height": 3.4,
-  "depth": 7.573,
+  "width": 10.75,
+  "height": 3.236,
+  "depth": 8.642,
   "min": [
-   -4.637,
-   -0.314,
-   -3.66
+   -5.282,
+   -0.437,
+   -4.459
   ],
   "max": [
-   4.956,
-   3.087,
-   3.913
+   5.468,
+   2.8,
+   4.183
   ],
   "triangles": [
-   32882,
-   12840,
-   594
+   35218,
+   16398,
+   6140
   ],
   "lodDistances": [
-   50,
-   150
+   268.7375,
+   806.2125000000001
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -1593,27 +1550,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Pancake_Stack_L_B.prefab",
   "category": "rubble_large",
   "place": "ground",
-  "width": 12.948,
-  "height": 4.039,
-  "depth": 8.212,
+  "width": 14.331,
+  "height": 3.55,
+  "depth": 9.403,
   "min": [
-   -6.601,
-   -0.24,
-   -4.418
+   -7.342,
+   -0.441,
+   -4.845
   ],
   "max": [
-   6.347,
-   3.798,
-   3.794
+   6.989,
+   3.109,
+   4.558
   ],
   "triangles": [
-   50226,
-   21324,
-   972
+   50536,
+   27640,
+   8937
   ],
   "lodDistances": [
-   50,
-   150
+   358.27375000000006,
+   1074.8212500000002
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -1623,26 +1580,26 @@
   "category": "rubble_medium",
   "place": "ground",
   "width": 5.378,
-  "height": 2.2,
-  "depth": 4.71,
+  "height": 2.436,
+  "depth": 4.711,
   "min": [
    -2.689,
-   -0.168,
-   -2.219
+   -0.383,
+   -2.335
   ],
   "max": [
    2.689,
-   2.032,
-   2.491
+   2.053,
+   2.376
   ],
   "triangles": [
-   13986,
-   5494,
-   248
+   14076,
+   7254,
+   1847
   ],
   "lodDistances": [
-   30,
-   90
+   134.44549999999998,
+   403.3365
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -1651,27 +1608,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Panel_Fallen_Concrete_A.prefab",
   "category": "panel",
   "place": "ground",
-  "width": 3.85,
-  "height": 0.436,
-  "depth": 3.252,
+  "width": 3.965,
+  "height": 0.477,
+  "depth": 3.269,
   "min": [
-   -2.021,
+   -1.86,
    -0.01,
-   -1.654
+   -1.699
   ],
   "max": [
-   1.829,
-   0.426,
-   1.598
+   2.105,
+   0.467,
+   1.57
   ],
   "triangles": [
-   9214,
-   1436,
-   240
+   9992,
+   4990,
+   1604
   ],
   "lodDistances": [
-   30,
-   90
+   99.13574999999999,
+   297.40725
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1694,13 +1651,12 @@
    1.692
   ],
   "triangles": [
-   1698,
-   678,
-   202
+   1704,
+   852
   ],
   "lodDistances": [
-   30,
-   90
+   95.0,
+   285.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -1723,13 +1679,12 @@
    0.075
   ],
   "triangles": [
-   768,
-   240,
-   72
+   1536,
+   768
   ],
   "lodDistances": [
-   15,
-   45
+   59.88100000000001,
+   179.64300000000003
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1738,7 +1693,7 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Pipe_Steel_Bent_A.prefab",
   "category": "pipe",
   "place": "ground",
-  "width": 2.079,
+  "width": 2.08,
   "height": 0.156,
   "depth": 1.519,
   "min": [
@@ -1752,13 +1707,12 @@
    1.489
   ],
   "triangles": [
-   1968,
-   672,
-   220
+   2352,
+   672
   ],
   "lodDistances": [
-   15,
-   45
+   51.988,
+   155.964
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -1767,27 +1721,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rebar_Bundle_A.prefab",
   "category": "rebar",
   "place": "ground",
-  "width": 3.568,
-  "height": 0.099,
-  "depth": 0.984,
+  "width": 3.89,
+  "height": 0.179,
+  "depth": 1.254,
   "min": [
-   -1.938,
-   0.001,
-   -0.412
+   -1.92,
+   0.0,
+   -0.255
   ],
   "max": [
-   1.631,
-   0.1,
-   0.572
+   1.97,
+   0.179,
+   1.0
   ],
   "triangles": [
-   784,
-   584,
-   206
+   1036
   ],
   "lodDistances": [
-   12,
-   36
+   97.25475,
+   291.76425
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -1796,27 +1748,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rebar_Mat_A.prefab",
   "category": "rebar",
   "place": "ground",
-  "width": 2.266,
-  "height": 0.491,
+  "width": 2.265,
+  "height": 0.493,
   "depth": 2.315,
   "min": [
-   -1.158,
-   0.001,
+   -1.157,
+   0.0,
    -1.159
   ],
   "max": [
-   1.108,
-   0.491,
-   1.157
+   1.107,
+   0.493,
+   1.156
   ],
   "triangles": [
-   3804,
-   1528,
-   288
+   5592,
+   2200
   ],
   "lodDistances": [
-   12,
-   36
+   57.864000000000004,
+   173.592
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -1825,27 +1776,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rebar_Tangle_A.prefab",
   "category": "rebar",
   "place": "ground",
-  "width": 2.236,
-  "height": 1.311,
-  "depth": 2.578,
+  "width": 3.413,
+  "height": 0.977,
+  "depth": 3.309,
   "min": [
-   -0.922,
+   -1.664,
    0.0,
-   -1.283
+   -1.497
   ],
   "max": [
-   1.314,
-   1.311,
-   1.295
+   1.749,
+   0.977,
+   1.812
   ],
   "triangles": [
-   2016,
-   876,
-   198
+   1072
   ],
   "lodDistances": [
-   12,
-   36
+   85.33475,
+   256.00425
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -1854,27 +1803,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rebar_Tangle_B.prefab",
   "category": "rebar",
   "place": "ground",
-  "width": 1.67,
-  "height": 1.224,
-  "depth": 1.744,
+  "width": 1.914,
+  "height": 0.433,
+  "depth": 3.151,
   "min": [
-   -0.937,
-   0.001,
-   -0.974
+   -0.301,
+   0.0,
+   -1.597
   ],
   "max": [
-   0.734,
-   1.225,
-   0.77
+   1.613,
+   0.433,
+   1.555
   ],
   "triangles": [
-   1062,
-   532,
-   140
+   656
   ],
   "lodDistances": [
-   12,
-   36
+   78.7835,
+   236.3505
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "none"
@@ -1898,12 +1845,12 @@
   ],
   "triangles": [
    13999,
-   4499,
-   999
+   6998,
+   2798
   ],
   "lodDistances": [
-   30,
-   90
+   79.98275,
+   239.94824999999997
   ],
   "source": "scan: RUBBLE PILE - SCAN by Colin.Greenall (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -1912,27 +1859,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Debris_Field_A.prefab",
   "category": "rubble_medium",
   "place": "ground",
-  "width": 7.996,
-  "height": 0.8,
-  "depth": 6.282,
+  "width": 6.682,
+  "height": 0.62,
+  "depth": 4.764,
   "min": [
-   -3.997,
-   -0.015,
-   -3.141
+   -3.111,
+   -0.032,
+   -2.334
   ],
   "max": [
-   4.0,
-   0.785,
-   3.141
+   3.571,
+   0.587,
+   2.43
   ],
   "triangles": [
-   24000,
-   7000,
-   1499
+   23999,
+   11998,
+   4799
   ],
   "lodDistances": [
-   30,
-   90
+   167.05675,
+   501.17025
   ],
   "source": "scan: Interior Debris Scan by commonspence (Sketchfab, CC Attribution)",
   "collider": "none"
@@ -1941,27 +1888,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Large_A.prefab",
   "category": "rubble_large",
   "place": "against wall",
-  "width": 10.676,
-  "height": 3.934,
-  "depth": 7.363,
+  "width": 12.107,
+  "height": 3.122,
+  "depth": 8.74,
   "min": [
-   -5.208,
-   -0.27,
-   -0.287
+   -5.861,
+   -0.307,
+   -0.349
   ],
   "max": [
-   5.468,
-   3.665,
-   7.077
+   6.246,
+   2.815,
+   8.392
   ],
   "triangles": [
-   30770,
-   12616,
-   4548
+   33520,
+   21618,
+   9408
   ],
   "lodDistances": [
-   50,
-   150
+   302.67425000000003,
+   908.0227500000001
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -1970,27 +1917,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Large_B.prefab",
   "category": "rubble_large",
   "place": "ground",
-  "width": 13.222,
-  "height": 4.535,
-  "depth": 9.087,
+  "width": 14.292,
+  "height": 3.441,
+  "depth": 9.941,
   "min": [
-   -6.377,
-   -0.322,
-   -4.668
+   -6.635,
+   -0.331,
+   -4.953
   ],
   "max": [
-   6.845,
-   4.213,
-   4.42
+   7.657,
+   3.11,
+   4.987
   ],
   "triangles": [
-   37780,
-   15196,
-   4700
+   42178,
+   25162,
+   7766
   ],
   "lodDistances": [
-   50,
-   150
+   357.303,
+   1071.909
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2014,12 +1961,12 @@
   ],
   "triangles": [
    10347,
-   4499,
-   1000
+   5172,
+   2069
   ],
   "lodDistances": [
-   30,
-   90
+   110.00000000000001,
+   330.0
   ],
   "source": "scan: Low Poly Heap of construction debris bricks by .arthur (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -2043,12 +1990,12 @@
   ],
   "triangles": [
    13999,
-   4499,
-   998
+   6998,
+   2799
   ],
   "lodDistances": [
-   30,
-   90
+   89.9985,
+   269.9955
   ],
   "source": "scan: Bricks by shenmi (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -2057,27 +2004,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Mixed_M_C.prefab",
   "category": "rubble_medium",
   "place": "ground",
-  "width": 4.916,
-  "height": 1.668,
-  "depth": 4.039,
+  "width": 5.834,
+  "height": 1.595,
+  "depth": 4.207,
   "min": [
-   -2.436,
-   -0.201,
-   -2.132
+   -2.827,
+   -0.26,
+   -2.094
   ],
   "max": [
-   2.48,
-   1.468,
-   1.907
+   3.008,
+   1.336,
+   2.113
   ],
   "triangles": [
-   8864,
-   1420,
-   54
+   5430,
+   3118
   ],
   "lodDistances": [
-   30,
-   90
+   145.86,
+   437.58000000000004
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2086,27 +2032,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Mixed_S_A.prefab",
   "category": "rubble_small",
   "place": "ground",
-  "width": 2.356,
-  "height": 0.801,
+  "width": 2.508,
+  "height": 0.622,
   "depth": 1.984,
   "min": [
    -1.178,
-   -0.14,
+   -0.152,
    -0.992
   ],
   "max": [
-   1.178,
-   0.661,
+   1.33,
+   0.47,
    0.992
   ],
   "triangles": [
-   2088,
-   40,
-   8
+   10966,
+   6928,
+   2770
   ],
   "lodDistances": [
-   15,
-   45
+   62.708,
+   188.124
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2115,27 +2061,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Mixed_S_B.prefab",
   "category": "rubble_small",
   "place": "ground",
-  "width": 1.736,
-  "height": 0.659,
+  "width": 1.86,
+  "height": 0.68,
   "depth": 1.612,
   "min": [
-   -0.868,
-   -0.117,
+   -0.888,
+   -0.264,
    -0.806
   ],
   "max": [
-   0.868,
-   0.542,
+   0.973,
+   0.416,
    0.806
   ],
   "triangles": [
-   1546,
-   18,
-   8
+   5714,
+   2298
   ],
   "lodDistances": [
-   15,
-   45
+   46.500750000000004,
+   139.50225
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2159,12 +2104,11 @@
   ],
   "triangles": [
    3607,
-   1600,
-   399
+   1803
   ],
   "lodDistances": [
-   15,
-   45
+   42.5,
+   127.5
   ],
   "source": "scan: Bricks Pile 02 by RandomScan (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -2173,27 +2117,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Skirt_A.prefab",
   "category": "rubble_medium",
   "place": "against wall",
-  "width": 5.856,
-  "height": 1.171,
-  "depth": 1.8,
+  "width": 6.675,
+  "height": 1.201,
+  "depth": 2.262,
   "min": [
-   -0.078,
-   -0.185,
-   0.0
+   -0.686,
+   -0.376,
+   -0.273
   ],
   "max": [
-   5.778,
-   0.986,
-   1.8
+   5.99,
+   0.825,
+   1.989
   ],
   "triangles": [
-   5288,
-   472,
-   38
+   12558,
+   6912,
+   2706
   ],
   "lodDistances": [
-   30,
-   90
+   166.88525,
+   500.65575
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2202,27 +2146,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Rubble_Skirt_B.prefab",
   "category": "rubble_medium",
   "place": "against wall",
-  "width": 4.097,
-  "height": 1.49,
-  "depth": 2.331,
+  "width": 4.474,
+  "height": 1.396,
+  "depth": 2.911,
   "min": [
-   -0.046,
-   -0.17,
-   -0.004
+   -0.214,
+   -0.175,
+   -0.225
   ],
   "max": [
-   4.051,
-   1.321,
-   2.327
+   4.261,
+   1.221,
+   2.687
   ],
   "triangles": [
-   5792,
-   532,
-   32
+   11954,
+   5616,
+   1776
   ],
   "lodDistances": [
-   30,
-   90
+   111.85999999999999,
+   335.5799999999999
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2246,12 +2190,12 @@
   ],
   "triangles": [
    14000,
-   4499,
-   1000
+   7000,
+   2799
   ],
   "lodDistances": [
-   30,
-   90
+   124.87425,
+   374.62275000000005
   ],
   "source": "scan: concrete rubble pile 01 by joeshu (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -2275,12 +2219,12 @@
   ],
   "triangles": [
    24000,
-   7000,
-   1500
+   11999,
+   4800
   ],
   "lodDistances": [
-   40,
-   120
+   187.47050000000002,
+   562.4115
   ],
   "source": "scan: Quarry House Debris Scan by commonspence (Sketchfab, CC Attribution)",
   "collider": "mesh"
@@ -2304,12 +2248,11 @@
   ],
   "triangles": [
    3132,
-   1252,
-   374
+   1566
   ],
   "lodDistances": [
-   20,
-   60
+   46.501999999999995,
+   139.506
   ],
   "source": "model: Rusted corrugated panels by sousinho (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -2333,12 +2276,11 @@
   ],
   "triangles": [
    2796,
-   1117,
-   335
+   1398
   ],
   "lodDistances": [
-   20,
-   60
+   65.0,
+   195.0
   ],
   "source": "model: Rusted corrugated panels by sousinho (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -2347,27 +2289,25 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Sheet_Corrugated_Bent_C.prefab",
   "category": "sheet",
   "place": "ground",
-  "width": 0.377,
-  "height": 0.838,
-  "depth": 2.131,
+  "width": 2.048,
+  "height": 0.906,
+  "depth": 2.187,
   "min": [
-   -0.189,
+   -1.024,
    0.004,
-   -1.065
+   -1.093
   ],
   "max": [
-   0.189,
-   0.842,
-   1.065
+   1.024,
+   0.91,
+   1.093
   ],
   "triangles": [
-   804,
-   321,
-   96
+   804
   ],
   "lodDistances": [
-   20,
-   60
+   54.6705,
+   164.0115
   ],
   "source": "model: Rusted corrugated panels by sousinho (Sketchfab, CC Attribution)",
   "collider": "box"
@@ -2376,27 +2316,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/SlabEdge_Hanging_A.prefab",
   "category": "slab_edge",
   "place": "floor edge",
-  "width": 3.937,
-  "height": 1.264,
-  "depth": 2.257,
+  "width": 3.8,
+  "height": 1.455,
+  "depth": 2.105,
   "min": [
-   -0.065,
-   -1.24,
+   0.0,
+   -1.455,
    0.0
   ],
   "max": [
-   3.871,
-   0.024,
-   2.257
+   3.8,
+   0.0,
+   2.105
   ],
   "triangles": [
-   6122,
-   1842,
-   864
+   5382,
+   1678
   ],
   "lodDistances": [
-   30,
-   90
+   95.0065,
+   285.0195
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2405,27 +2344,27 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/SlabEdge_Hanging_B.prefab",
   "category": "slab_edge",
   "place": "floor edge",
-  "width": 6.495,
-  "height": 1.232,
-  "depth": 1.969,
+  "width": 5.702,
+  "height": 1.45,
+  "depth": 1.222,
   "min": [
-   -0.524,
-   -1.184,
+   -0.002,
+   -1.45,
    0.0
   ],
   "max": [
-   5.972,
-   0.048,
-   1.969
+   5.7,
+   0.0,
+   1.222
   ],
   "triangles": [
-   9124,
-   2574,
-   1004
+   6750,
+   3480,
+   1034
   ],
   "lodDistances": [
-   30,
-   90
+   142.55425,
+   427.66274999999996
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2434,27 +2373,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Slab_Broken_A.prefab",
   "category": "slab",
   "place": "ground",
-  "width": 4.264,
-  "height": 0.54,
-  "depth": 3.305,
+  "width": 3.827,
+  "height": 0.421,
+  "depth": 2.912,
   "min": [
-   -2.183,
+   -1.77,
    -0.006,
-   -1.597
+   -1.371
   ],
   "max": [
-   2.081,
-   0.534,
-   1.708
+   2.057,
+   0.415,
+   1.541
   ],
   "triangles": [
-   7942,
-   3428,
-   480
+   8580,
+   4406
   ],
   "lodDistances": [
-   25,
-   75
+   95.67625,
+   287.02875
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -2463,27 +2401,26 @@
   "prefab": "Assets/Apocalypse/Ruins/Prefabs/Slab_Broken_B.prefab",
   "category": "slab",
   "place": "ground",
-  "width": 3.109,
-  "height": 0.604,
-  "depth": 2.754,
+  "width": 2.586,
+  "height": 0.567,
+  "depth": 2.131,
   "min": [
-   -1.598,
+   -1.272,
    -0.001,
-   -1.424
+   -1.147
   ],
   "max": [
-   1.511,
-   0.602,
-   1.33
+   1.314,
+   0.566,
+   0.984
   ],
   "triangles": [
-   5074,
-   2258,
-   284
+   4526,
+   2316
   ],
   "lodDistances": [
-   25,
-   75
+   64.64975,
+   193.94924999999998
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "box"
@@ -2506,13 +2443,11 @@
    0.0
   ],
   "triangles": [
-   910,
-   364,
-   108
+   886
   ],
   "lodDistances": [
-   40,
-   120
+   82.5,
+   247.5
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2535,13 +2470,11 @@
    0.0
   ],
   "triangles": [
-   810,
-   324,
-   96
+   798
   ],
   "lodDistances": [
-   40,
-   120
+   82.5,
+   247.5
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2564,13 +2497,12 @@
    0.0
   ],
   "triangles": [
-   2186,
-   874,
-   262
+   2098,
+   1048
   ],
   "lodDistances": [
-   40,
-   120
+   165.0,
+   495.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2593,13 +2525,12 @@
    0.0
   ],
   "triangles": [
-   2082,
-   832,
-   248
+   1956,
+   978
   ],
   "lodDistances": [
-   40,
-   120
+   165.0,
+   495.0
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2622,13 +2553,12 @@
    0.0
   ],
   "triangles": [
-   2974,
-   1188,
-   356
+   3310,
+   1654
   ],
   "lodDistances": [
-   40,
-   120
+   142.5,
+   427.5
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2638,26 +2568,26 @@
   "category": "wall_hole",
   "place": "wall replacement",
   "width": 5.7,
-  "height": 3.376,
-  "depth": 1.086,
+  "height": 3.3,
+  "depth": 0.965,
   "min": [
    0.0,
    0.0,
-   -1.004
+   -0.803
   ],
   "max": [
    5.7,
-   3.376,
-   0.081
+   3.3,
+   0.162
   ],
   "triangles": [
-   13896,
-   5594,
-   1014
+   13370,
+   6826,
+   2030
   ],
   "lodDistances": [
-   40,
-   120
+   142.5,
+   427.5
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"
@@ -2680,13 +2610,13 @@
    0.0
   ],
   "triangles": [
-   4334,
-   1732,
-   520
+   27926,
+   10652,
+   3444
   ],
   "lodDistances": [
-   50,
-   150
+   142.5,
+   427.5
   ],
   "source": "modelled (tools/blender/ruins.py)",
   "collider": "mesh"

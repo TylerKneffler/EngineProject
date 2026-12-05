@@ -2,16 +2,15 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="IBeam_Twisted_A" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/IBeam_Twisted_A_Steel_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="25" Mesh.gpuLod2Distance="75">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/IBeam_Twisted_A_Steel_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="120.646" Mesh.gpuLod2Distance="361.938">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Ruins/Meshes/IBeam_Twisted_A_Steel_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Ruins/Meshes/IBeam_Twisted_A_Steel_LOD2.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_steel.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.00154 0.1442 0.06898</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">4.826 0.2883 0.411</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.00153 0.1442 0.06896</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">4.826 0.2883 0.4109</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>

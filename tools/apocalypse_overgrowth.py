@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import apocalypse_footprints  # noqa: E402
 import terrain_object_archive as toa  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -177,18 +178,26 @@ def lay_out(lanes, points, rng):
     return out
 
 
-def walls(cells, span, text):
+def walls(cells, span, text, assembled=None):
     """(face centre x, base y, face centre z, yaw, length, height) of every building wall:
-    the blockout boxes of the archive's Buildings layer and of the scene's skyline layer,
-    and the kit buildings. yaw (degrees) turns a piece's +z to the wall's outward side
+    the assembled buildings' tier walls (apocalypse_footprints), and where no building is
+    assembled the blockout boxes of the archive's Buildings layer and of the scene's skyline
+    layer, and the kit buildings. yaw (degrees) turns a piece's +z to the wall's outward side
     (its +x then runs along the wall)."""
     import json
     import city_kit_test
+    if assembled is not None:
+        yield from assembled.walls()
+    # The old boxes and kit-test buildings of an assembled lot: the ivy hung on walls that
+    # are no longer there, inside the building or in front of its facade.
+    replaced = (lambda x, z: assembled is not None and bool(assembled.at(x, z)))
     solids = []     # centre x, base y, centre z, yaw, size x, height, size z
     for (cx, cz), entries in cells.items():
         for layer, placements, _ in entries:
             if layer == "Buildings":
                 for _, (x, y, z), yaw, _, (sx, sy, sz), *_ in placements:
+                    if replaced(cx * span + x, cz * span + z):
+                        continue
                     solids.append((cx * span + x, y + BOX_SINK, cz * span + z, yaw, sx, sy - BOX_SINK, sz))
     at = text.index('TerrainObjectLayer.layerName="Skyline buildings"')
     packed = re.compile(r'placementsPacked="([0-9a-f]+)"').search(text, at)
@@ -203,6 +212,8 @@ def walls(cells, span, text):
             x, y, z = building["origin"]     # the front's left end; the building lies behind it (-z)
             x += math.cos(yaw) * width / 2 - math.sin(yaw) * depth / 2
             z += -math.sin(yaw) * width / 2 - math.cos(yaw) * depth / 2
+            if replaced(x, z):
+                continue
             solids.append((x, y, z, building["yaw"], width, height, depth))
     for x, y, z, yaw, sx, height, sz in solids:
         for turn, out, length in ((0, sz / 2, sx), (180, sz / 2, sx), (90, sx / 2, sz), (-90, sx / 2, sz)):
@@ -210,7 +221,7 @@ def walls(cells, span, text):
             yield (x + math.sin(facing) * out, y, z + math.cos(facing) * out, yaw + turn, length, height)
 
 
-def ivy(cells, span, text, street_roads):
+def ivy(cells, span, text, street_roads, assembled=None):
     """Ivy placements (city frame) on the walls that face a street."""
     import json
     pieces = json.loads(IVY_PIECES.read_text(encoding="utf-8"))
@@ -227,7 +238,7 @@ def ivy(cells, span, text, street_roads):
                 near.add((math.floor((a[0] + (b[0] - a[0]) * t) / STREET_REACH),
                           math.floor((a[2] + (b[2] - a[2]) * t) / STREET_REACH)))
     out = []
-    for x, y, z, yaw, length, height in walls(cells, span, text):
+    for x, y, z, yaw, length, height in walls(cells, span, text, assembled):
         if length < 3.0 or height < 3.0:
             continue
         facing = math.radians(yaw)
@@ -294,9 +305,16 @@ def apply(text):
     ours = set(templates())
     kept = {cell: [entry for entry in entries if entry[0] not in ours] for cell, entries in cells.items()}
     counts = dict.fromkeys(ours, 0)
+    counts["inside buildings (left out)"] = 0
     per_cell = {}
     scene_roads = roads(text)
-    for asset, (x, y, z), yaw, scale, stretch in ivy(cells, span_x, text, scene_roads):
+    # The assembled buildings (the setting's building archive): ivy grows on their walls, and
+    # nothing grows inside them (the roads' layout knows only the street, not the lots).
+    assembled = None
+    if apocalypse_footprints.SETTING_BUILDINGS.exists():
+        import shapely
+        assembled = apocalypse_footprints.Index(apocalypse_footprints.tiers(span_x, span_z, shapely), shapely)
+    for asset, (x, y, z), yaw, scale, stretch in ivy(cells, span_x, text, scene_roads, assembled):
         cx, cz = math.floor(x / span_x), math.floor(z / span_z)
         if max(abs(cx), abs(cz)) <= header["extent"]:
             per_cell.setdefault((cx, cz), {}).setdefault(IVY, []).append(
@@ -308,6 +326,9 @@ def apply(text):
             for asset, (x, y, z), yaw, scale, stretch in placements:
                 cx, cz = math.floor(x / span_x), math.floor(z / span_z)
                 if max(abs(cx), abs(cz)) > header["extent"]:
+                    continue
+                if assembled is not None and assembled.inside(x, z, y):
+                    counts["inside buildings (left out)"] += 1
                     continue
                 per_cell.setdefault((cx, cz), {}).setdefault(layer, []).append(
                     (asset, (x - cx * span_x, y, z - cz * span_z), yaw, scale, stretch))

@@ -1,15 +1,20 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
-  <object name="crown_screen__glass_parapet_glass" enabled="true">
+  <object name="GlassTowerModernist_crown_screen__glass_parapet_glass" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_glass.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="113.5" Mesh.gpuLod2Distance="340.5">
+        <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_glass.mesh</item>
+          <item>Assets/Apocalypse/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_glass.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/GlassTowerModernist/Materials/glass_bronze.material" />
+    </components>
+    <children />
     <transform>
       <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
       <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
       <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
     </transform>
-    <components>
-      <components:Mesh Mesh.file="Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_glass.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120"><Mesh.lodMeshes><item>Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_glass.mesh</item><item>Assets/Buildings/Kits/GlassTowerModernist/Modules/crown_screen__glass_parapet_glass.mesh</item></Mesh.lodMeshes></components:Mesh>
-      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/Materials/glass_bronze.material" />
-    </components>
-    <children />
   </object>
 </Prefab>

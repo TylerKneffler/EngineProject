@@ -80,6 +80,10 @@ public:
     // With occluderIndices: they use only the first occluderVertexCount
     // vertices (0 = all), so the buffer transforms no more than those.
     size_t occluderVertexCount = 0;
+    // Not instanced: the mesh (occluderIndices when set) is a closed solid that
+    // occludes for the camera by its far side only (OcclusionBuffer::Occluder::
+    // backFacesOnly): a building's box hides what is behind it, not its rooms.
+    bool cameraOccluderBackFaces = false;
     float placementFadeStart = 0.f;
     float placementFadeEnd = 0.f;
     // Transient distance thinning for instanced ground cover (GrassField):
@@ -155,6 +159,11 @@ public:
     void LoadFromFile(const std::string& path);
     // Resolves portable Assets/... paths against bundled sandbox assets.
     static std::string ResolveFilePath(const std::string& path);
+    // Drops the decoded native meshes LoadFromFile keeps (SaveNativeFile does: a file
+    // rewritten within the cache's recheck second loads anew).
+    static void ForgetLoadedFiles();
+    // The GPU buffers shared by the meshes loaded from one native file (Mesh.cpp).
+    struct FileBuffers;
     static bool SaveNativeFile(const std::string& path, const std::vector<Vertex>& vertices);
     static bool SaveNativeFile(const std::string& path,
         const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices);
@@ -629,6 +638,14 @@ private:
     // m_vertexBuffer holds SurfaceVertex; reset by every ReplaceVertexBuffer.
     bool m_surfaceVertexBuffer = false;
     void MakeGeometryWritable();
+    // The native file this geometry was loaded from (LoadFromFile), while the mesh is unchanged
+    // since: m_fileBuffersRevision is its configuration revision then, and any change moves it.
+    std::shared_ptr<FileBuffers> m_fileBuffers;
+    uint64_t m_fileBuffersRevision = 0;
+    // CreateBuffer: installs the buffers another mesh made from the same file (true), or keeps
+    // the ones just made for the next.
+    bool InstallFileBuffers(IGraphicsBufferFactory* bufferFactory);
+    void KeepFileBuffers(IGraphicsBufferFactory* bufferFactory);
     std::unique_ptr<IGraphicsBuffer> m_posedVertexBuffer;
     std::vector<glm::vec3> m_surfaceOffsets;
     uint64_t m_surfaceOffsetsRevision = 1;

@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="BusShelter_Abandoned" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/BusShelter_Abandoned_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="23" Mesh.gpuLod2Distance="68">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/BusShelter_Abandoned_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="94.8" Mesh.gpuLod2Distance="284.5">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Street/Meshes/BusShelter_Abandoned_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Street/Meshes/BusShelter_Abandoned_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Street/Meshes/BusShelter_Abandoned_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Street/Materials/BusShelter_Abandoned.material" />

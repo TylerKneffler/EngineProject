@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="SubwayEntrance_Canopy" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/SubwayEntrance_Canopy_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="60" Mesh.gpuLod2Distance="180">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/SubwayEntrance_Canopy_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="367.6" Mesh.gpuLod2Distance="1102.7">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Street/Meshes/SubwayEntrance_Canopy_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Street/Meshes/SubwayEntrance_Canopy_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Street/Meshes/SubwayEntrance_Canopy_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Street/Materials/SubwayEntrance_Canopy.material" />

@@ -118,7 +118,8 @@ struct FarCellInput
 std::vector<TerrainObjectLayer::Placement> FarPlacements(
     const FarObjectInputs& inputs, const FarCellInput& input,
     std::map<std::string, float>* cullDistances = nullptr,
-    std::map<std::string, float>* impostorDistances = nullptr)
+    std::map<std::string, float>* impostorDistances = nullptr,
+    std::vector<TerrainObjectLayer::Placement>* standIns = nullptr)
 {
     std::vector<TerrainObjectLayer::Placement> result;
     Engine::Core::Object terrainObject;
@@ -178,6 +179,9 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
             impostorDistance = found->second;
         // Whole chains (keepMeshes) keep their own levels.
         if (inputs.keepMeshes) impostorDistance = 0.f;
+        // Layers not drawn in loaded cells stand in for something the cell makes when it
+        // loads (assembled buildings): kept apart, so they leave with it (FarObjectCell).
+        auto& out = !layer->drawNear && standIns ? *standIns : result;
         for (const auto& placement : layer->placements)
         {
             const auto profile = layer->GetObjectLodProfile(placement.asset);
@@ -208,11 +212,14 @@ std::vector<TerrainObjectLayer::Placement> FarPlacements(
                 const auto [entry, added] = impostorDistances->try_emplace(distant.asset, impostorDistance);
                 if (!added) entry->second = std::min(entry->second, impostorDistance);
             }
-            result.push_back(std::move(distant));
+            out.push_back(std::move(distant));
         }
     }
     if (inputs.snapToFarSurface)
+    {
         SnapToFarSurface(*terrain, result);
+        if (standIns) SnapToFarSurface(*terrain, *standIns);
+    }
     return result;
 }
 
@@ -511,6 +518,33 @@ void TerrainManager::TrackTrees()
         }
         const auto loaded = m_loaded.find(cell);
         const bool ready = loaded != m_loaded.end() && loaded->second && NearObjectsReady(cell, *loaded->second);
+        // What holds a loaded cell back from taking over (the far block keeps it until then):
+        // layers still preparing, near blocks missing, unprepared or without the cell.
+        if (loaded != m_loaded.end() && loaded->second && loaded->second->Owner &&
+            (!ready || !m_farNearCovered.count(cell)) && scene->GetFrameIndex() % 60 == 0)
+        {
+            const int nearCells = m_editorStreaming ? 1 : ForcedNearObjectBlocks()
+                ? ForcedNearObjectBlocks() : std::clamp(nearObjectBlockCells, 1, 8);
+            const Cell nearKey{floorDiv(cell.first, nearCells), floorDiv(cell.second, nearCells)};
+            std::string waiting;
+            for (const auto* child : loaded->second->Owner->Children)
+            {
+                const auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+                if (!layer) continue;
+                if (!layer->IsPrefabPreparationComplete(scene->GetGraphicsProvider()))
+                    waiting += " [" + layer->layerName + ": preparing]";
+                if (!layer->suppressPrefabRendering || !layer->drawNear) continue;
+                const auto found = m_nearObjectBlocks.find({nearKey, layer->layerName});
+                if (found == m_nearObjectBlocks.end()) waiting += " [" + layer->layerName + ": no near block]";
+                else if (!found->second.prepared) waiting += " [" + layer->layerName + ": near block preparing]";
+                else if (std::find(found->second.members.begin(), found->second.members.end(), cell) ==
+                    found->second.members.end()) waiting += " [" + layer->layerName + ": not in near block]";
+            }
+            std::printf("[Track] f%llu t%zu stand-ins %s, waiting for%s\n",
+                static_cast<unsigned long long>(scene->GetFrameIndex()), i,
+                m_farStandInsReleased.count(cell) ? "released" : "kept",
+                waiting.empty() ? " nothing (handover pending)" : waiting.c_str());
+        }
         char handover[24] = "-";
         if (const auto started = m_handoverStart.find(cell); started != m_handoverStart.end())
         {
@@ -723,6 +757,7 @@ void TerrainManager::ClearFarObjects()
     m_farUrgentBlocks.clear();
     m_handoverStart.clear();
     m_handoverAwaitBlock.clear();
+    m_farStandInsReleased.clear();
 }
 
 // Rendering/CellHandover.h: the cells mid-handover, nearest first: fading
@@ -1053,8 +1088,13 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                         FarObjectCell data;
                         try
                         {
+                            std::vector<TerrainObjectLayer::Placement> standIns;
                             data.placements = std::make_shared<const std::vector<TerrainObjectLayer::Placement>>(
-                                FarPlacements(inputs, input, &data.cullDistances, &data.impostorDistances));
+                                FarPlacements(inputs, input, &data.cullDistances, &data.impostorDistances,
+                                    &standIns));
+                            if (!standIns.empty())
+                                data.standIns = std::make_shared<const std::vector<TerrainObjectLayer::Placement>>(
+                                    std::move(standIns));
                         }
                         catch (...) {}
                         cells.emplace_back(input.cell, std::move(data));
@@ -1159,6 +1199,28 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     }
     for (auto it = m_handoverStart.begin(); it != m_handoverStart.end(); )
         it = m_loaded.count(it->first) ? std::next(it) : m_handoverStart.erase(it);
+    // Far stand-ins (building boxes) leave a loaded cell once its buildings are built, not
+    // when the whole cell hands over: that waits for every layer, and the box covered the
+    // real building (and its rooms) for minutes while the ruins and ivy prepared. They
+    // come back when the cell unloads. Changes apply this frame (sync), so there is no hole.
+    for (auto it = m_farStandInsReleased.begin(); it != m_farStandInsReleased.end(); )
+    {
+        const auto found = m_loaded.find(*it);
+        if (found != m_loaded.end() && found->second && found->second->Owner) { ++it; continue; }
+        m_farUrgentBlocks.insert(blockOf(*it));
+        m_farSyncBlocks.insert(blockOf(*it));
+        it = m_farStandInsReleased.erase(it);
+    }
+    for (const auto& [cell, terrain] : m_loaded)
+    {
+        if (!terrain || !terrain->Owner || m_farStandInsReleased.count(cell)) continue;
+        const auto farCell = m_farObjectCells.find(cell);
+        if (farCell == m_farObjectCells.end() || !farCell->second.standIns) continue;
+        if (!FarStandInsReplaced(*terrain)) continue;
+        m_farStandInsReleased.insert(cell);
+        m_farUrgentBlocks.insert(blockOf(cell));
+        m_farSyncBlocks.insert(blockOf(cell));
+    }
     TerrainEvents::handoverActive = static_cast<uint32_t>(m_handoverStart.size());
 
     // Re-evaluate changed blocks: a block shows its cells that are inside the
@@ -1186,8 +1248,14 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         {
             members = cachedBlock->second.members;
             for (const Cell cell : members)
+            {
+                const auto found = m_farObjectCells.find(cell);
+                const bool standIns = found != m_farObjectCells.end() && found->second.standIns &&
+                    !m_farStandInsReleased.count(cell);
                 membership = (membership ^ (static_cast<uint64_t>(cell.first - key.first * blockCells) |
-                    static_cast<uint64_t>(cell.second - key.second * blockCells) << 8)) * 1099511628211ull;
+                    static_cast<uint64_t>(cell.second - key.second * blockCells) << 8 |
+                    static_cast<uint64_t>(standIns ? 1 : 0) << 16)) * 1099511628211ull;
+            }
         }
         else
         for (int y = key.second * blockCells; y < (key.second + 1) * blockCells; ++y)
@@ -1200,10 +1268,12 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                     outstanding = outstanding || HasCell(x, y);
                     continue;
                 }
-                if (!found->second.placements || found->second.placements->empty()) continue;
+                const bool standIns = found->second.standIns && !m_farStandInsReleased.count({x, y});
+                if ((!found->second.placements || found->second.placements->empty()) && !standIns) continue;
                 members.emplace_back(x, y);
                 membership = (membership ^ (static_cast<uint64_t>(x - key.first * blockCells) |
-                    static_cast<uint64_t>(y - key.second * blockCells) << 8)) * 1099511628211ull;
+                    static_cast<uint64_t>(y - key.second * blockCells) << 8 |
+                    static_cast<uint64_t>(standIns ? 1 : 0) << 16)) * 1099511628211ull;
             }
         // New data waits for the rest of the block; coverage and radius
         // changes apply at once so near and far never overlap or leave holes.
@@ -1320,10 +1390,13 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         BlockSources sources;
         sources.reserve(members.size());
         for (const Cell& cell : members)
-            if (const auto& shared = m_farObjectCells[cell].placements)
-                sources.push_back({glm::vec3(
-                    static_cast<float>((cell.first - key.first * blockCells) * spanX), 0.f,
-                    static_cast<float>((cell.second - key.second * blockCells) * spanZ)), shared});
+        {
+            const auto& farCell = m_farObjectCells[cell];
+            const glm::vec3 offset(static_cast<float>((cell.first - key.first * blockCells) * spanX), 0.f,
+                static_cast<float>((cell.second - key.second * blockCells) * spanZ));
+            if (farCell.placements && !farCell.placements->empty()) sources.push_back({offset, farCell.placements});
+            if (farCell.standIns && !m_farStandInsReleased.count(cell)) sources.push_back({offset, farCell.standIns});
+        }
         // On the main thread only when a coverage change needs this frame
         // (m_farSyncBlocks); before handover fades every block next to the
         // loaded cells did (the camera's block rebuilt ~1 frame in 5 at 250 m/s).

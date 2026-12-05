@@ -13,8 +13,7 @@
     "normalScale": 1,
     "useVertexColors": true,
     "weathering": 0.9,
-    "baseColorTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster006/PaintedPlaster006_Color.ktx2",
-    "normalTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster006/PaintedPlaster006_Normal.ktx2",
-    "metallicRoughnessTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster006/PaintedPlaster006_ORM.ktx2",
-    "occlusionTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster006/PaintedPlaster006_ORM.ktx2"
+    "baseColorTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster017/PaintedPlaster017_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster017/PaintedPlaster017_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Ruins/Textures/PBR/PaintedPlaster017/PaintedPlaster017_ORM.ktx2"
 }

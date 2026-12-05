@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apocalypse_props  # noqa: E402
 import apocalypse_vehicle_models as vehicles  # noqa: E402
+import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
 
 ROOT = wa.ROOT
@@ -352,6 +353,7 @@ def main():
             centre, box = (0.0, box[1] / 2, 0.0), box
         else:
             centre, box = [(a + b) / 2 for a, b in zip(low, high)], size
+        _, distances = lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
         wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, collider(centre, box) if any(box) else "")
         report.update(low=low, high=high, collider=list(box), distances=distances)
         (WORK / f"{name}.done.json").write_text(json.dumps(report, indent=1), encoding="utf-8")

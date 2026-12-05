@@ -13,7 +13,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="357.303" Mesh.gpuLod2Distance="1071.91">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Concrete_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Concrete_LOD2.mesh</item>
@@ -30,7 +30,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="357.303" Mesh.gpuLod2Distance="1071.91">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Break_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Break_LOD2.mesh</item>
@@ -47,10 +47,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="357.303" Mesh.gpuLod2Distance="1071.91">
             <Mesh.lodMeshes>
-              <item _valueType="string" />
-              <item _valueType="string" />
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Brick_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Brick_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_brick.material" />
@@ -64,7 +64,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Steel_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Steel_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="357.303" Mesh.gpuLod2Distance="1071.91">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Steel_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Steel_LOD2.mesh</item>
@@ -81,13 +81,30 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="150">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="357.303" Mesh.gpuLod2Distance="1071.91">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rubble_LOD1.mesh</item>
               <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rubble_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rubble.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Rebar" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rebar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="357.303" Mesh.gpuLod2Distance="1071.91">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rebar_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Rubble_Large_B_Rebar_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rebar.material" />
         </components>
         <children />
       </item>

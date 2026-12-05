@@ -13,12 +13,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
-            <Mesh.lodMeshes>
-              <item>Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Brick_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Brick_LOD2.mesh</item>
-            </Mesh.lodMeshes>
-          </components:Mesh>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="82.5" Mesh.gpuLod2Distance="247.5" />
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_brick.material" />
         </components>
         <children />
@@ -30,12 +25,7 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
-            <Mesh.lodMeshes>
-              <item>Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Plaster_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Plaster_LOD2.mesh</item>
-            </Mesh.lodMeshes>
-          </components:Mesh>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Plaster_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="82.5" Mesh.gpuLod2Distance="247.5" />
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_plaster.material" />
         </components>
         <children />

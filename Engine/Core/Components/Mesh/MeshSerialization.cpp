@@ -149,6 +149,7 @@ bool Mesh::SaveNativeFile(const std::string& path,
     const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices)
 {
     if (!ValidateAuthoredGeometry(vertices, indices)) return false;
+    ForgetLoadedFiles();
     const std::filesystem::path target(path);
     const std::filesystem::path temporary = target.string() + ".tmp." +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -189,6 +190,7 @@ bool Mesh::SaveNativeFile(const std::string& path,
         std::error_code removeError;
         std::filesystem::remove(temporary, removeError);
     }
+    ForgetLoadedFiles();   // again: a load while writing may have kept the old file
     return replaced;
 }
 

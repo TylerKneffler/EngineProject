@@ -3,8 +3,8 @@
   <object name="Slab_Broken_B" enabled="true">
     <components>
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.0431 0.3011 -0.04671</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">3.109 0.6022 2.754</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.0208 0.2829 -0.08145</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.586 0.5658 2.131</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>
@@ -16,10 +16,9 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="25" Mesh.gpuLod2Distance="75">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="64.6497" Mesh.gpuLod2Distance="193.949">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Concrete_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Concrete_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
@@ -33,13 +32,28 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="25" Mesh.gpuLod2Distance="75">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="64.6497" Mesh.gpuLod2Distance="193.949">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Break_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Break_LOD2.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Rebar" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Rebar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="64.6497" Mesh.gpuLod2Distance="193.949">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Slab_Broken_B_Rebar_LOD1.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rebar.material" />
         </components>
         <children />
       </item>
