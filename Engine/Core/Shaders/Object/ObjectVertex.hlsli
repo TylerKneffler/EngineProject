@@ -59,9 +59,9 @@ float3 TerrainSkyAmbient(ObjectData objectData, float3 normal);   // below (envi
 // PMX sphere tint lane: metres per repeat, bays and storeys per repeat, tint
 // variation). The mesh is a unit box (pivot at its base centre) scaled per
 // placement: the facade is laid out in the placement's own frame, a whole
-// number of bays across each wall from its left corner and storeys up from
-// its base, so window columns end at the box's edges and floors at the
-// ground whatever the box's size or heading. Each building shifts the
+// number of bays across each wall from its left corner and a whole number of
+// storeys up from its base, so window columns end at the box's edges and
+// floors at the ground and the roof whatever the box's size or heading. Each building shifts the
 // pattern by whole bays and storeys and takes its own brightness, so
 // neighbours made from one texture differ.
 void BoxFacadeMapping(float4 grid, float3 position, float3 normal, InstanceTransform instance,
@@ -93,8 +93,11 @@ void BoxFacadeMapping(float4 grid, float3 position, float3 normal, InstanceTrans
     const float across = saturate(dot(position, right) + 0.5);
     const float width = abs(right.x) * scale.x + abs(right.z) * scale.z;
     const float wallBays = max(1.0, round(width / (repeatMetres / bays)));
+    // Whole storeys up the box too (each a little taller or shorter than the
+    // texture's), so the top row of windows ends at the roof, not cut through.
+    const float boxStoreys = max(1.0, round(scale.y / (repeatMetres / storeys)));
     const float u = (across * wallBays + floor(hash.x * bays)) / bays;
-    const float v = (position.y * scale.y / (repeatMetres / storeys) + floor(hash.y * storeys)) / storeys;
+    const float v = (position.y * boxStoreys + floor(hash.y * storeys)) / storeys;
     // Images run down from v = 0: up the wall is decreasing v.
     facadeUv = float2(u, -v);
 }

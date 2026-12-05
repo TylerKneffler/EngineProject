@@ -847,6 +847,32 @@ def seat_roof_items(cells, span_x, span_z, shapely):
     return {"roof items moved onto assembled roofs": moved, "roof items already on them": kept_level}
 
 
+STAND_IN_LAYER = "Assembled buildings"
+
+
+def fit_stand_ins(cells, span_x, span_z, shapely):
+    """The assembled buildings' stand-in boxes (drawn beyond the loaded cells) end at their
+    building's roof: their heights were the city's blockout boxes', not the kit's floors, and
+    the buildings were raised onto the ground since, so the roofline jumped when a cell loaded."""
+    import apocalypse_footprints as footprints
+    index = footprints.Index(footprints.tiers(span_x, span_z, shapely), shapely)
+    fitted = 0
+    for (cx, cz), entries in cells.items():
+        for i, (name, placements, exact) in enumerate(entries):
+            if name != STAND_IN_LAYER:
+                continue
+            out = []
+            for p in placements:
+                tier = index.roof_tier(cx * span_x + p[1][0], cz * span_z + p[1][2])
+                stretch = p[4] if len(p) > 4 else None
+                if tier is not None and stretch and tier.roof - p[1][1] > 1.0 and abs(tier.roof - p[1][1] - stretch[1]) > 0.01:
+                    p = (*p[:4], (stretch[0], round(tier.roof - p[1][1], 3), stretch[2]), *p[5:])
+                    fitted += 1
+                out.append(p)
+            entries[i] = (name, out, exact)
+    return {"stand-in boxes fitted to their building's roof": fitted}
+
+
 def apply(text, states=None, rule=None):
     """Lays the ruin pieces into the archive for the states the hooks recorded (or the given
     ones); returns the scene text (layer settings, ruin viewpoints) and a summary."""
@@ -898,6 +924,7 @@ def apply(text, states=None, rule=None):
     text, assembled = building_archive(text, states)
     seated = seat_roof_items(kept, span_x, span_z, shapely) if source and source.group(1) else {}
     seated |= raise_ruin_pieces(kept, span_x, span_z, shapely) if source and source.group(1) else {}
+    seated |= fit_stand_ins(kept, span_x, span_z, shapely) if source and source.group(1) else {}
     toa.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
               header["cell_depth"], layer_templates, kept)
     text = add_views(layer_settings(text), layout, ruins, states)

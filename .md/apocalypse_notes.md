@@ -227,8 +227,8 @@ while moving).
     building per kit plus the tenement damaged and partly collapsed; views "<name> street/hall/floor
     2/window/room").
   Open: interior walls and ceilings are plain grey (no plaster/wallpaper materials); the four-panel doors'
-  trim texture is harsh up close; the stair core's ground floor shows the terrain under the stair and is
-  stretched on tall ground floors; no floor holes for ruins (debris only); Door edits on a spawned door
+  trim texture is harsh up close; the stair core is stretched on tall ground floors (the terrain under
+  it is gone since the buildings stand on their base course, 2026-12-05); no floor holes for ruins (debris only); Door edits on a spawned door
   do not go through the editor's undo; no reference photos were collected for the interior doors.
   Streaming (user, 2026-12-04): rooms, partitions, landings, stairs and doors are always built; only the
   furnishings (`interior.prop.*`, `interior.debris.*` and their colliders) wait for `interiorDistance`
@@ -271,7 +271,14 @@ while moving).
   `raise_ruin_pieces` lifts the ruin pieces on a raised building by its raise (from the buildings'
   `RAISED`), and ivy is laid out from the setting's raised archive. The data in place was settled once
   on 2026-12-05 (17,289 roof items, 604 ruin pieces, ivy laid out again). Interiors, stair cores and
-  doors are the assembler's and move with the building.
+  doors are the assembler's and move with the building. Checked 2026-12-05 by capture: a Brownstone
+  stoop (steps down to the sidewalk), a 25 m cliffside base in upper Manhattan (grounded; reads as a
+  tall blank plinth, extra basement storeys would look better), the stair core hall (no terrain).
+- **Fit of the distant boxes (2026-12-05):** about 70 % of the box buildings ended in a part storey
+  (windows cut by the roof): the box facades now fit whole storeys to the box height
+  (`BoxFacadeMapping`). The assembled buildings' stand-in boxes are fitted to their building's roof
+  (`fit_stand_ins`, run after the archive is written), so the roofline no longer jumps when a cell
+  loads.
 - **Vehicles, next (2026-12-03):** the generated set (`tools/apocalypse_vehicles.py`) is a stand-in. Each
   vehicle is to be modelled in Blender by script (.claude/rules/modelling-assets.md): the taxi first, shown in the
   test scene for the user's go-ahead, then the others; the road kit's items are swapped as they land.

@@ -79,14 +79,17 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   traffic, sidewalk rubbish, wrecks on highways. Times Square view 12.0 ms median. Open: colliders on kit
   items (none, as before); a moving benchmark; the row properties checked by hand in the inspector.
 - [ ] Building fit faults (user, 2026-12-03; seen in the apocalypse scene, check the kit city too):
-  - windows cut through at the top and at the bottom of a building: the facade's storeys do not end on
-    the roof line or start at the ground (box facades: `facadeStoreys` against the box height; kit
-    buildings: the floor count from the record's height leaves a part floor);
+  - [x] windows cut through at the top and at the bottom of a building: done 2026-12-05. Box facades
+    fit whole storeys to the box height as they did bays to the wall (`BoxFacadeMapping`,
+    ObjectVertex.hlsli); kit buildings round to whole floors with the crown on top (city_kit_test), and
+    their bottoms are on the base course now;
   - [x] the bottoms of buildings cut by the terrain, the ground floor partly buried or the base on a slope:
     done 2026-12-05, buildings raised onto a concrete base course with entrance steps
     (apocalypse_notes.md "Buildings on the ground"); the kit city itself is not changed;
-  - building heights that do not match the kit's sizing (ground floor + whole floors + crown): snap the
-    height to the kit's grid or stretch the crown;
+  - [x] building heights that do not match the kit's sizing: done 2026-12-05. The assembled buildings
+    are whole floors by construction; their distant stand-in boxes ("Assembled buildings" layer) kept the
+    blockout heights and now end at their building's roof (`apocalypse_ruin_rule.fit_stand_ins`, 63,037
+    boxes). The intact kit city's stand-ins are not changed;
   - [x] towers drawn as vertical strips with sky between ("floating windows", walls missing): cause found
     2026-12-03. `Scenes/City/manhattan_kits.scene` and `world_kits.objects` (written 2026-12-02) were older
     than the kits: tower pieces became one bay wide on 2026-12-03, the archive still placed one piece per
