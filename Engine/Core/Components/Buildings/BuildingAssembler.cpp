@@ -1171,6 +1171,10 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
         const glm::vec2 x = core.u * (coreWidth + 2.f * margin), z = core.n * (coreDepth + 2.f * margin);
         return std::array<glm::vec2, 4>{o, o + x, o + x - z, o - z};
     };
+    // Basement storeys under the ground floor (see the walls): masonry kits with a floor window.
+    const int basementStoreys = tower || kit.Module("floor.window").empty() || kit.plinth.mesh.empty() ||
+        spec.foundation <= kit.plinth.depth ? 0
+        : std::max(0, static_cast<int>(std::floor((spec.foundation - kit.plinth.depth) / std::max(F, .5f))));
     for (size_t t = 0; t < tiers.size(); ++t)
     {
         const BuildingTier& tier = *tiers[t];
@@ -1227,14 +1231,22 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 const auto at = [&](float along, float y) {
                     return glm::vec3(edge.a.x + edge.d.x * along, y, edge.a.y + edge.d.y * along);
                 };
-                // The base course: under the lowest tier's outside walls, `proud` out from the
-                // facade and past both ends (the corners close), through the wall.
-                if (t == 0 && edge.kind != EdgeParty && !kit.plinth.mesh.empty())
+                // The base course: under the lowest tier's walls, `proud` out from the facade and
+                // past both ends (the corners close), through the wall. Party walls too: the
+                // neighbour is raised by its own ground (or the lot beside is open), so a party
+                // wall can stand over open ground; against a neighbour it is hidden.
+                // Basement storeys: where the base course runs deeper than a storey plus the kit's
+                // own plinth depth (a building on a slope, BuildingAssembly.foundation), the outside
+                // walls of a masonry kit carry rows of its floor windows below the ground floor
+                // down to the plinth (a hillside building's lower floors), the plinth under them.
+                const int basement = t == 0 && edge.kind != EdgeParty ? basementStoreys : 0;
+                const float low = base - float(basement) * F;
+                if (t == 0 && !kit.plinth.mesh.empty())
                 {
                     const float proud = kit.plinth.proud;
-                    const float down = spec.foundation > 0.f ? spec.foundation : kit.plinth.depth;
+                    const float down = (spec.foundation > 0.f ? spec.foundation : kit.plinth.depth) - (base - low);
                     const glm::vec2 start = edge.a - edge.d * proud + edge.n * proud;
-                    Put(out, kit.plinth.mesh, "plinth", glm::vec3(start.x, base - down, start.y), yaw,
+                    Put(out, kit.plinth.mesh, "plinth", glm::vec3(start.x, low - down, start.y), yaw,
                         {L + 2.f * proud, down + kit.plinth.height, proud + kit.pieces.wall * .9f},
                         edge.face, -1, f0);
                 }
@@ -1262,13 +1274,13 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         Put(out, blind, "floor.blind", at(along, y), yaw, {length / W, height / F, 1.f}, edge.face, -1,
                             floor);
                     };
-                    if (columns == 0) plain(0.f, base, L, wallTop - base, f0);
+                    if (columns == 0) plain(0.f, low, L, wallTop - low, f0);
                     else
                     {
                         if (margin > .01f)
                         {
-                            plain(0.f, base, margin, wallTop - base, f0);
-                            plain(L - margin, base, margin, wallTop - base, f0);
+                            plain(0.f, low, margin, wallTop - low, f0);
+                            plain(L - margin, low, margin, wallTop - low, f0);
                         }
                         if (edge.kind != EdgeStreet)   // the plain parapet over the windows
                             plain(margin, top, L - 2.f * margin, parapet, f1);
@@ -1337,6 +1349,9 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         put(topTier ? "crown.screen" : "crown.parapet", f1, {sx, 1.f, 1.f}, crownHeight);
                         continue;
                     }
+                    for (int k = 1; k <= basement; ++k)
+                        Put(out, kit.Module("floor.window"), "basement.window", at(x, base - float(k) * F), yaw,
+                            {sx, 1.f, 1.f}, edge.face, c, -k, false, {bay, F});
                     for (int f = f0; f < f1; ++f)
                     {
                         if (f > 0) put("floor.window", f, {sx, 1.f, 1.f}, F);
