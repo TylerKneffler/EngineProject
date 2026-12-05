@@ -70,7 +70,10 @@ VEHICLE_ROW = 100.0   # z of the vehicles' row
 # The setting's atmosphere: scene settings changed from the template's. Dust haze that
 # closes a street canyon within about a kilometre, light shafts, warm grey inscatter, more cloud, muted colour.
 ENVIRONMENT = {
-    "settings": {"gradingSaturation": "0.78", "gradingContrast": "1.05", "bloomIntensity": "0.06"},
+    # cpuOcclusionCulling: buildings occlude by their boxes (BuildingAssembly occluder), so the
+    # CPU buffer pays in streets; the template turned it off when it held terrain only.
+    "settings": {"gradingSaturation": "0.78", "gradingContrast": "1.05", "bloomIntensity": "0.06",
+                 "cpuOcclusionCulling": "true"},
     "atmosphereFog": {"density": "0.003", "heightFalloff": "0.0022", "sunGlowStrength": "0.6", "lightShafts": "true",
                       "lightShaftStrength": "1.2"},
     "inscatterColor": "0.74 0.66 0.5",
@@ -161,6 +164,24 @@ VIEWS = [
     ("Tenement entrance", (64.5, 1.7, 130), (64.75, 1.9, 124)),
     ("Tenement cornice", (60, 12.5, 132), (64.5, 16, 124)),
     ("Tenement far", (64.75, 1.7, 240), (64.75, 8, 124)),
+    ("Brownstone front", (83.45, 8.0, 158), (83.45, 8.0, 124)),
+    ("Brownstone street", (70.5, 1.7, 133.5), (80, 4.5, 124)),
+    ("Brownstone stoop", (76.0, 1.7, 129.8), (75.3, 3.4, 124)),
+    ("Brownstone doorway", (75.05, 3.3, 128.6), (75.05, 3.6, 124)),
+    ("Brownstone cornice", (79.0, 11.5, 130.5), (82.0, 15.5, 124)),
+    ("Brownstone shops", (89.0, 1.7, 131.5), (89.3, 3.0, 124)),
+    ("Cast iron front", (106.0, 13.0, 168), (106.0, 13.0, 124)),
+    ("Cast iron street", (93.0, 1.7, 134.0), (104, 8.0, 124)),
+    ("Cast iron ground", (101.5, 1.7, 132.0), (101.5, 2.8, 124)),
+    ("Cast iron bay", (104.5, 8.0, 131.0), (104.5, 7.5, 124)),
+    ("Cast iron cornice", (100.0, 24.0, 133.0), (103.0, 27.0, 124)),
+    ("Glass towers", (143.0, 20.0, 205), (143.0, 22.0, 124)),
+    ("Glass modernist", (118.0, 1.7, 140.0), (126.0, 14.0, 124)),
+    ("Glass modernist entrance", (125.3, 1.7, 133.5), (125.3, 3.2, 124)),
+    ("Glass contemporary", (135.0, 1.7, 140.0), (143.0, 16.0, 124)),
+    ("Glass contemporary entrance", (142.3, 1.7, 133.5), (142.3, 3.5, 124)),
+    ("Glass residential", (152.0, 1.7, 140.0), (160.0, 12.0, 124)),
+    ("Glass residential entrance", (159.3, 1.7, 133.5), (159.3, 3.2, 124)),
 ]
 
 
@@ -265,6 +286,8 @@ def tenement(children):
     folder = ASSETS / "Apocalypse" / "Kits" / "Modules"
     count = 0
 
+    manifest = json.loads((ASSETS / "Apocalypse" / "Kits" / "BrickTenement" / "manifest.json").read_text())
+
     def module(name, x, y, z, yaw=0.0, scale=(1, 1, 1)):
         nonlocal count
         for stem in (f"BrickTenement_{name}", f"BrickTenement_{name}_glass"):
@@ -273,6 +296,7 @@ def tenement(children):
                 item.append(rt.transform((x, BASE + y, z), (0, math.radians(yaw), 0)))
                 item.find("transform/Transform.scale").text = rt.vec(scale)
                 count += 1
+        count += place_doors(children, manifest["modules"].get(name, {}), x, y, z, yaw)
 
     width = bay * len(TENEMENT_GROUND)
     depth = bay * TENEMENT_DEPTH_BAYS
@@ -299,6 +323,123 @@ def tenement(children):
             item = ET.SubElement(children, "item", prefab=f"{MODULES}{stem}.prefab", enabled="true")
             item.append(rt.transform((x0 + width * 0.6, BASE + top, z0 - depth * 0.55)))
             count += 1
+    return count
+
+
+def place_doors(children, entry, x, y, z, yaw=0.0):
+    """A module's door leaves (its manifest entry's "doors": their own objects, pivot on the
+    hinge) at the module placed at (x, y, z) turned by yaw (degrees)."""
+    turn = math.radians(yaw)
+    placed = 0
+    for door in entry.get("doors", []):
+        px, py, pz = door["position"]
+        item = ET.SubElement(children, "item", prefab=door["prefab"], enabled="true")
+        item.append(rt.transform((x + px * math.cos(turn) + pz * math.sin(turn), BASE + y + py,
+                                  z - px * math.sin(turn) + pz * math.cos(turn)),
+                                 (0, math.radians(yaw + door["yaw"]), 0)))
+        placed += 1
+    return placed
+
+
+# The other modelled kits (tools/apocalypse_kits.py), each a sample row assembled by hand east of
+# the tenement, fronts to the north: kit -> (x of the row's left end, z of the front, bays deep,
+# buildings: (ground bays, upper floors' bays (one list per floor), crown module)).
+KIT_SAMPLES = {
+    "Brownstone": (74.0, 124.0, 3, [
+        (["ground_entrance", "ground_window", "ground_window"],
+         [["floor_window"] * 3] * 3, "crown_cornice"),
+        (["ground_entrance", "ground_window", "ground_window"],
+         [["floor_window__plain_lintel"] * 3, ["floor_window__plain_lintel", "floor_window__white_sash",
+                                                "floor_window__plain_lintel"], ["floor_window__plain_lintel"] * 3],
+         "crown_cornice__black"),
+        (["ground_shop", "ground_shop__door", "ground_shop__gate"],
+         [["floor_window"] * 3] * 3, "crown_cornice"),
+    ]),
+    "CastIronLoft": (97.0, 124.0, 3, [
+        (["ground_shop", "ground_shop__gate", "ground_entrance"],
+         [["floor_window"] * 3] * 5, "crown_cornice"),
+        (["ground_shop__door", "ground_shop__grey", "ground_shop"],
+         [["floor_window__three_lights"] * 3] * 2 + [["floor_window__grey"] * 3] * 3, "crown_cornice__grey"),
+    ]),
+    # The towers: a slab 8 bays (12.2 m) wide and 6 deep, its entrance in the middle, two
+    # four-storey blocks and a storey, the crown.
+    "GlassTowerModernist": (120.0, 124.0, 6, [
+        (["ground_lobby"] * 3 + ["ground_entrance"] + ["ground_lobby"] * 4,
+         [["floor_block4"] * 8] * 2 + [["floor_block1"] * 8], "crown_screen"),
+    ]),
+    "GlassTowerContemporary": (137.0, 124.0, 6, [
+        (["ground_lobby"] * 3 + ["ground_entrance"] + ["ground_lobby"] * 4,
+         [["floor_block4"] * 8] * 2 + [["floor_block1"] * 8], "crown_screen__glass_parapet"),
+    ]),
+    "GlassResidential": (154.0, 124.0, 6, [
+        (["ground_lobby"] * 3 + ["ground_entrance"] + ["ground_lobby"] * 4,
+         [["floor_block4"] * 8] * 2 + [["floor_block1"] * 8], "crown_screen"),
+    ]),
+}
+
+
+def kit_sample(children, kit):
+    """A kit's sample row: each building's front from the kit's module prefabs, its doors, the
+    row's blind ends and back, the crown."""
+    manifest_path = ASSETS / "Apocalypse" / "Kits" / kit / "manifest.json"
+    if kit not in KIT_SAMPLES or not manifest_path.exists():
+        return 0
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    grid = manifest["grid"]
+    bay, ground_height, floor_height = grid["bay"], grid["ground"], grid["floor"]
+    x0, z0, depth_bays, buildings = KIT_SAMPLES[kit]
+    folder = ASSETS / "Apocalypse" / "Kits" / "Modules"
+    count = 0
+
+    def module(name, x, y, z, yaw=0.0, scale=(1, 1, 1)):
+        nonlocal count
+        for stem in (f"{kit}_{name}", f"{kit}_{name}_glass"):
+            if (folder / f"{stem}.prefab").exists():
+                item = ET.SubElement(children, "item", prefab=f"{MODULES}{stem}.prefab", enabled="true")
+                item.append(rt.transform((x, BASE + y, z), (0, math.radians(yaw), 0)))
+                item.find("transform/Transform.scale").text = rt.vec(scale)
+                count += 1
+        count += place_doors(children, manifest["modules"].get(name, {}), x, y, z, yaw)
+
+    depth = bay * depth_bays
+    # A kit without a blind wall (the glass towers) wraps its sides and back in the row's own
+    # curtain wall (the lobby at the ground), corner piers at the four edges; a block module
+    # (floor_block4) is four storeys.
+    blind = "floor_blind" in manifest["modules"]
+    x = x0
+    for ground, floors, crown in buildings:
+        rows, y = [(0.0, ground_height, ground)], ground_height
+        for names in floors:
+            storeys = 4 if any("block4" in name for name in names) else 1
+            rows.append((y, floor_height * storeys, names))
+            y += floor_height * storeys
+        top = y
+        width = bay * len(ground)
+        for y, height, names in rows:
+            for k, name in enumerate(names):
+                module(name, x + k * bay, y, z0)
+            side, tall = ("floor_blind", (1, height / floor_height, 1)) if blind else (
+                "ground_lobby" if y == 0.0 else names[0], (1, 1, 1))
+            for k in range(len(names)):
+                module(side, x + width - k * bay, y, z0 - depth, 180, tall)
+            if x == x0:
+                for k in range(depth_bays):
+                    module(side, x, y, z0 - depth + k * bay, -90, tall)
+            if (ground, floors, crown) == buildings[-1]:
+                for k in range(depth_bays):
+                    module(side, x + width, y, z0 - k * bay, 90, tall)
+        for k in range(len(ground)):
+            module(crown, x + k * bay, top, z0)
+        if not blind:
+            for k in range(len(ground)):
+                module(crown, x + width - k * bay, top, z0 - depth, 180)
+            for k in range(depth_bays):
+                module(crown, x, top, z0 - depth + k * bay, -90)
+                module(crown, x + width, top, z0 - k * bay, 90)
+            crown_height = grid["crown"]
+            for cx, cz in ((x, z0), (x + width, z0), (x, z0 - depth), (x + width, z0 - depth)):
+                module("corner_outer", cx, 0.0, cz, 0.0, (1, top + crown_height, 1))
+        x += width
     return count
 
 
@@ -462,6 +603,8 @@ def main():
         import apocalypse_buildings
         apocalypse_buildings.write_copies()      # the module prefabs, from the modelled kit's manifest
         placed += tenement(group(objects, "Tenement sample"))
+        for kit in KIT_SAMPLES:
+            placed += kit_sample(group(objects, f"{kit} sample"), kit)
     for name in SET_ROWS:
         placed += set_lineup(group(objects, f"{name} lineup"), name)
     if (ASSETS / "Apocalypse" / "Interiors" / "pieces.json").exists():

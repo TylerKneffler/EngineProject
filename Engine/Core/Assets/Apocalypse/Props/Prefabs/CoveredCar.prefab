@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="CoveredCar" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/CoveredCar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/CoveredCar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="109.5" Mesh.gpuLod2Distance="328.5">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Props/Meshes/CoveredCar_LOD1.mesh</item>
           <item>Assets/Apocalypse/Props/Meshes/CoveredCar_LOD2.mesh</item>

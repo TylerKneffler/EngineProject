@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="BrickTenement_ground_shop__red_sign_glass" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="90" Mesh.gpuLod2Distance="270">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh</item>
           <item>Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh</item>

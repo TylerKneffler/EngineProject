@@ -669,6 +669,10 @@ CONCRETE = (0.78, 0.77, 0.74)
 # Curtain-wall pieces are one bay wide (were 4, 6.1 m: an edge took whole blocks, so short
 # edges squeezed a block to a sixth and others stretched it half again; 2026-12-03).
 BLOCK_BAYS = 1
+# An overlay's (fire escape's) placement when the kit has no overlayRules entry for it: the
+# share of buildings that get one, and of those the share on the street front (the default
+# of BuildingKitDefinition::OverlayRule).
+OVERLAY_RULE = {"chance": 0.55, "front": 0.2}
 
 
 def curtain_block(W, F, floors, frame, fin, spandrel, glass_spandrel=True, spandrel_colour=SPANDREL):
@@ -1391,13 +1395,23 @@ def assemble(kit, props, width, depth, floors, seed, ground=None):
             out.append((mods["floor.window"], (x, G + (f - 1) * F, 0.0), 0.0, (sx, 1.0, 1.0)))
         out.append((mods["crown.cornice"], (x, G + (floors - 1) * F, 0.0), 0.0, (sx, 1.0, 1.0)))
     top = G + (floors - 1) * F
-    # Fire escapes: over two bays beside the entrance, on every floor above the ground.
+    # Fire escapes, on every floor above the ground: on a share of buildings (overlayRules
+    # "chance"), most on the back wall at a column by seed, the rest ("front") on the front
+    # clear of the entrance. The engine's assembler (BuildingAssembler.cpp) follows the same rule.
     for role, span in kit.get("overlays", {}).items():
-        if bays >= span + 1:
-            start = 0 if entrance >= span else bays - span
-            for f in range(1, floors):
-                y = G + (f - 1) * F
+        rule = {**OVERLAY_RULE, **kit.get("overlayRules", {}).get(role, {})}
+        pick = random.Random(f"{seed}/{role}")
+        on, front, column = pick.random() < rule["chance"], pick.random() < rule["front"], pick.random()
+        if not on or bays < span + (1 if front else 0):
+            continue
+        for f in range(1, floors):
+            y = G + (f - 1) * F
+            if front:
+                start = 0 if entrance >= span else bays - span
                 out.append((mods[role], (start * W * sx, y, 0.0), 0.0, (sx, 1.0, 1.0)))
+            else:     # the back's bays run from the right end (seen from behind: its left)
+                start = min(bays - span, int(column * (bays - span + 1)))
+                out.append((mods[role], (width - start * W * sx, y, -depth), math.pi, (sx, 1.0, 1.0)))
     # Sides (party walls, blind) and back (windows), each one module stretched or repeated.
     blind, win = mods["floor.blind"], mods["floor.window"]
     height = top + C * 0.6

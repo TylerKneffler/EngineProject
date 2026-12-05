@@ -162,6 +162,8 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
     // erosion, are skipped before any vertex work.
     std::vector<glm::mat4> transforms(occluders.size());
     std::vector<uint8_t> active(occluders.size(), 0);
+    // Back-face occluders: the camera in each one's local frame (homogeneous).
+    std::vector<glm::vec4> localEyes(occluders.size(), glm::vec4(0.f));
     for (size_t index = 0; index < occluders.size(); ++index)
     {
         const Occluder& occluder = occluders[index];
@@ -178,6 +180,22 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
         {
             ++m_statistics.skippedOccluders;
             continue;
+        }
+        if (occluder.backFacesOnly)
+        {
+            // The projection centre: clip (0, 0, z, 0) maps back to it.
+            const glm::vec4 eye = glm::inverse(transforms[index]) * glm::vec4(0.f, 0.f, 1.f, 0.f);
+            constexpr float Margin = 1.f;
+            const bool perspective = std::abs(eye.w) > 1.e-12f;
+            const glm::vec3 local = perspective ? glm::vec3(eye) / eye.w : glm::vec3(0.f);
+            if (!perspective || !occluder.hasBounds ||
+                (glm::all(glm::greaterThan(local, occluder.boundsMinimum - Margin)) &&
+                glm::all(glm::lessThan(local, occluder.boundsMaximum + Margin))))
+            {
+                ++m_statistics.skippedOccluders;
+                continue;
+            }
+            localEyes[index] = glm::vec4(local, 1.f);
         }
         active[index] = 1;
     }
@@ -241,6 +259,16 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
             const uint32_t i0 = occluder.indices[base], i1 = occluder.indices[base + 1],
                 i2 = occluder.indices[base + 2];
             if (i0 >= clip.size() || i1 >= clip.size() || i2 >= clip.size()) continue;
+            if (occluder.backFacesOnly)
+            {
+                const auto* bytes = static_cast<const uint8_t*>(occluder.vertices);
+                glm::vec3 p[3];
+                const uint32_t corners[3] = { i0, i1, i2 };
+                for (int k = 0; k < 3; ++k)
+                    std::memcpy(&p[k], bytes + corners[k] * occluder.vertexStride, sizeof(glm::vec3));
+                const glm::vec3 normal = glm::cross(p[1] - p[0], p[2] - p[0]);
+                if (glm::dot(normal, glm::vec3(localEyes[chunk.occluder]) - p[0]) >= 0.f) continue;
+            }
             if (clip[i0].w >= NearW && clip[i1].w >= NearW && clip[i2].w >= NearW)
             {
                 // Wholly in front of the near plane: the projected corners

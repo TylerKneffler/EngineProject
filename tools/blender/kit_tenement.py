@@ -22,6 +22,16 @@ Parts (each one draw in the engine):
          (the sheet is neutral), vertex alpha 0.
   glass  the vision panes, white, uv in rooms (x / bay, y / module height) for the
          fake-interior shader (Assets/Shaders/BuildingInterior.hlsl).
+
+Doors are not in the modules: a module keeps its opening and frame, and records each door leaf
+(door(): type, hinge point, size) in the manifest's "doors"; the leaves are their own prefabs
+(tools/blender/kit_doors.py, Assets/Apocalypse/Kits/Doors), so scripts can open them.
+
+Detail levels: every module is built at three levels; which are kept and where they switch
+comes from tools/lod_policy.py (mass=True: kit modules are placed by the hundred thousand).
+
+The other modelled kits (tools/blender/kit_brownstone.py and its kind) import this file as
+their library (the primitives, the trim sheet, model()) and pass their own KitSpec.
 """
 
 import json
@@ -35,9 +45,10 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
 
-JOB = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf-8"))
+JOB = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf-8")) if "--" in sys.argv else {}
 
 # The kit's grid (Engine/Core/Assets/Buildings/Kits/BrickTenement/kit.json).
 W, G, F, C = 1.9, 3.6, 3.0, 0.9
@@ -87,6 +98,37 @@ LOD = 0                 # the level being built (0 full, 1 simplified, 2 flat)
 ROOM = (W, F)           # the glass uv's room: bay width and the module's height
 RNG = random.Random(1)
 SMOOTH_ANGLE = math.radians(50.0)
+DOORS = []              # the doors of the module being built (door()), at LOD 0
+FACE = BRICK            # the wall's face colour where a shared builder lays it (shop_front): a kit's own
+
+
+def configure(grid):
+    """Sets the kit's grid (another kit using this file as its library)."""
+    global W, G, F, C, WALL, RAISE, CROWN_DEPTH, PIER_HALF
+    W, G, F, C = grid["bay"], grid["ground"], grid["floor"], grid["crown"]
+    WALL, RAISE = grid["wall"], grid["firstFloorRaise"]
+    CROWN_DEPTH, PIER_HALF = grid["crownDepth"], grid["pierHalf"]
+
+
+DOOR_FOLDER = "Assets/Apocalypse/Kits/Doors/"
+
+
+def door_name(kind, width, height, hinge):
+    """A door prefab's name: its type and size in cm, the hinge side (L / R) for a leaf."""
+    side = {"left": "_L", "right": "_R"}.get(hinge, "")
+    return f"{kind}_{round(width * 100)}x{round(height * 100)}{side}"
+
+
+def door(kind, x, y, z, width, height, hinge, yaw=0.0):
+    """A door leaf in the module (its own object, not in the module's meshes): `kind` its type
+    (tools/blender/kit_doors.py), its pivot (x, y, z) in the module frame on the hinge axis at
+    the bottom of the leaf in its outside face, closed. A left-hinged leaf runs from the pivot
+    along +x, a right-hinged one along -x; hinge "up" is a roll-down gate (pivot bottom left),
+    "centre" a revolving door's wings (pivot on the drum's axis)."""
+    if LOD == 0:
+        DOORS.append({"prefab": DOOR_FOLDER + door_name(kind, width, height, hinge) + ".prefab",
+                      "position": [round(x, 4), round(y, 4), round(z, 4)], "yaw": yaw, "hinge": hinge,
+                      "size": [round(width, 4), round(height, 4)], "type": kind})
 
 
 # --- geometry ------------------------------------------------------------------------------
@@ -325,10 +367,13 @@ def beam(part, p0, p1, width, height, colour, strip=None, up=(0, 1, 0), ends=Fal
 
 # --- shared pieces ---------------------------------------------------------------------------
 
-def wall_body(wall, width, height, openings, colour=BRICK, sides=False, reveal=REVEAL, brick_reveal=True):
+def wall_body(wall, width, height, openings, colour=BRICK, sides=False, reveal=REVEAL, brick_reveal=True,
+              skin=None):
     """The wall body: its brick face with rectangular openings (x0, x1, y0, y1), the openings'
     reveals (brick to `reveal` deep, plaster behind) and the plaster inside face. The module's own
-    sides, top and bottom are left out: neighbours and floors hide them."""
+    sides, top and bottom are left out: neighbours and floors hide them. skin: (part, strip) to
+    lay the face and its reveals in instead (a painted cast-iron front on the trim sheet)."""
+    face_part, face_strip, face_alpha = (skin[0], skin[1], 0.0) if skin else (wall, None, 1.0)
     xs = sorted({0.0, width} | {o[0] for o in openings} | {o[1] for o in openings})
     ys = sorted({0.0, height} | {o[2] for o in openings} | {o[3] for o in openings})
     for i in range(len(xs) - 1):
@@ -337,16 +382,19 @@ def wall_body(wall, width, height, openings, colour=BRICK, sides=False, reveal=R
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
             if any(o[0] <= cx <= o[1] and o[2] <= cy <= o[3] for o in openings):
                 continue
-            box(wall, x0, x1, y0, y1, -WALL, 0.0, colour, only=("+z",), alpha=1.0)
+            box(face_part, x0, x1, y0, y1, -WALL, 0.0, colour, face_strip, only=("+z",), alpha=face_alpha)
             if LOD < 2:
                 box(wall, x0, x1, y0, y1, -WALL, 0.0, PLASTER, only=("-z",))
     if sides:
         box(wall, 0.0, width, 0.0, height, -WALL, 0.0, colour, only=("-x", "+x"), alpha=1.0)
     if LOD == 2:
         return
-    for x0, x1, y0, y1 in openings:
-        for z0, z1, tone, alpha in ((-reveal, 0.0, colour, 1.0), (-WALL, -reveal, PLASTER, 0.0)):
-            if z1 - z0 < 1e-6 or (alpha > 0.5 and not brick_reveal):
+    for opening in openings:
+        # An opening may carry its own (reveal, brick_reveal) as a fifth item.
+        x0, x1, y0, y1 = opening[:4]
+        own_reveal, own_brick = opening[4] if len(opening) > 4 else (reveal, brick_reveal)
+        for z0, z1, tone, alpha in ((-own_reveal, 0.0, colour, 1.0), (-WALL, -own_reveal, PLASTER, 0.0)):
+            if z1 - z0 < 1e-6 or (alpha > 0.5 and not own_brick):
                 continue
             # The opening's faces look into it: a box of the opening turned inside out.
             verts = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
@@ -359,7 +407,10 @@ def wall_body(wall, width, height, openings, colour=BRICK, sides=False, reveal=R
                 if newell([Vector(verts[i]) for i in face]).dot(Vector(toward)) < 0:
                     face = face[::-1]
                 faces.append(face)
-            add(wall, verts, faces, tone, alpha=alpha, smooth=False)
+            if alpha > 0.5:
+                add(face_part, verts, faces, tone, face_strip, alpha=face_alpha, smooth=False)
+            else:
+                add(wall, verts, faces, tone, alpha=alpha, smooth=False)
 
 
 def sash(trim, glass, x0, x1, y0, y1, z, colour, bottom, top, muntins=(0, 0), under=False, over=False):
@@ -531,10 +582,16 @@ def crown_cornice(colour=CORNICE):
     return build
 
 
-def crown_corner(wall, trim, glass):
+def make_crown_corner(profile_of=None, colour=None, strip="metal"):
+    def build(wall, trim, glass):
+        crown_corner_of((profile_of or cornice_profile)(), colour or CORNICE, strip, trim)
+    return build
+
+
+def crown_corner_of(section, colour, strip, trim):
     """The cornice's corner cap on the unit square x 0..1, z 0..1 (the assembler scales it by the
     crown's depth along both facades): the cornice's section turned round the corner."""
-    profile = [(z, y) for z, y in cornice_profile() if z >= 0.0]
+    profile = [(z, y) for z, y in section if z >= 0.0]
     scale = 1.0 / CROWN_DEPTH
     count = len(profile)
     area = sum(profile[i][0] * profile[(i + 1) % count][1] - profile[(i + 1) % count][0] * profile[i][1]
@@ -557,7 +614,10 @@ def crown_corner(wall, trim, glass):
     verts.append((0.0, profile[-1][1], 0.0))
     cap = [last, last + 1, last + 2, len(verts) - 1]
     faces.append(cap[::-1] if newell([Vector(verts[k]) for k in cap]).y < 0 else cap)
-    add(trim, verts, faces, CORNICE, "metal")
+    add(trim, verts, faces, colour, strip)
+
+
+crown_corner = make_crown_corner()
 
 
 def corner_outer(wall, trim, glass):
@@ -569,17 +629,20 @@ def corner_inner(wall, trim, glass):
     box(wall, 0.0, 1.0, 0.0, 1.0, -1.0, 0.0, PLASTER)
 
 
-def shop_front(wall, trim, sign, paint):
+def shop_front(wall, trim, sign, paint, openings=()):
     """What every shop bay shares: the wall over the opening, iron half-pilasters at the bay
-    lines, the fascia (sign band) and the shopfront's cornice."""
-    wall_body(wall, W, G, [(0.12, 1.78, 0.0, 3.3)], reveal=0.24, brick_reveal=False)   # the pilasters line the opening
+    lines, the fascia (sign band) and the shopfront's cornice. openings: more in the wall above."""
+    right = W - 0.12
+    # The pilasters line the shop's opening; the openings above have a brick reveal.
+    wall_body(wall, W, G, [(0.12, right, 0.0, 3.3), *[(*o, (REVEAL, True)) for o in openings]], colour=FACE,
+              reveal=0.24, brick_reveal=False)
     if LOD == 2:
         box(wall, 0.0, 0.12, 0.0, 3.0, 0.0, 0.08, IRON, skip=("-z", "-y"))
-        box(wall, 1.78, W, 0.0, 3.0, 0.0, 0.08, IRON, skip=("-z", "-y"))
+        box(wall, right, W, 0.0, 3.0, 0.0, 0.08, IRON, skip=("-z", "-y"))
         box(wall, 0.0, W, 2.98, 3.24, 0.0, 0.09, sign, skip=("-z", "-x", "+x"))
         box(wall, 0.0, W, 3.24, 3.33, 0.0, 0.18, CORNICE, skip=("-z", "-x", "+x"))
         return
-    for x0, x1, inner in ((0.0, 0.12, "+x"), (1.78, W, "-x")):
+    for x0, x1, inner in ((0.0, 0.12, "+x"), (right, W, "-x")):
         box(trim, x0, x1, 0.0, 2.98, -0.24, 0.08, IRON, "metal", skip=("-z", "-y", "+y"))
         if LOD == 0:
             box(trim, x0, x1, 0.0, 0.34, 0.08, 0.105, IRON, "metal", skip=("-z", "-y"), bevel=0.008)     # base
@@ -589,7 +652,7 @@ def shop_front(wall, trim, sign, paint):
             box(trim, a, b, 0.44, 2.62, 0.08, 0.092, IRON, "metal", skip=("-z", inner))                  # shaft panel
     # Fascia between two beads, the soffit behind it, the cornice over it.
     box(trim, 0.0, W, 2.98, 3.24, 0.0, 0.09, sign, "wood", only=("+z",))
-    box(trim, 0.12, 1.78, 2.98, 3.3, -0.24, 0.09, paint, "wood", only=("-y",))
+    box(trim, 0.12, right, 2.98, 3.3, -0.24, 0.09, paint, "wood", only=("-y",))
     if LOD == 0:
         box(trim, 0.0, W, 2.98, 3.01, 0.09, 0.105, paint, "wood", only=("+z", "+y", "-y"))
         box(trim, 0.0, W, 3.21, 3.24, 0.09, 0.105, paint, "wood", only=("+z", "+y", "-y"))
@@ -609,33 +672,21 @@ def panel(trim, x0, x1, y0, y1, z, colour, strip="wood", rail=0.07, proud=0.02):
     box(trim, x0 + rail, x1 - rail, y1 - rail, y1, z, z + proud, colour, strip, only=("+z", "-y"))
 
 
-def ground_shop(sign=SIGN_GREEN, paint=SHOP_PAINT, kind="window"):
+def ground_shop(sign=SIGN_GREEN, paint=SHOP_PAINT, kind="window", door_type="ShopDoorGreen", upper=None):
     """A shopfront bay. kind: window (display glazing over a panelled bulkhead, transom lights),
-    door (the shop's door between sidelights) or gate (a roll-down gate, closed)."""
+    door (the shop's door between sidelights) or gate (a roll-down gate, closed). upper: a window
+    (x0, x1, y0, y1, frame colour) in the wall over the shopfront (a taller ground floor)."""
     def build(wall, trim, glass):
-        shop_front(wall, trim, sign, paint)
-        x0, x1, zg = 0.12, 1.78, -0.20
+        shop_front(wall, trim, sign, paint, [upper[:4]] if upper else ())
+        if upper:
+            window(wall, trim, glass, *upper[:4], upper[4], (2, 1), stone=upper[5] if len(upper) > 5 else BROWNSTONE)
+        x0, x1, zg = 0.12, W - 0.12, -0.20
         if kind == "gate":
+            # The roll-down curtain is a door object (RollGate): the module keeps its guides and hood.
+            top = 2.72
+            door("RollGate", x0 + 0.04, 0.0, -0.02, x1 - x0 - 0.08, top, "up")
             if LOD == 2:
-                box(wall, x0, x1, 0.0, 2.98, -0.06, -0.04, GATE, only=("+z",))
                 return
-            # The curtain: interlocking slats, each a shallow ridge.
-            pitch, top = 0.075, 2.72
-            if LOD == 0:
-                verts, faces = [], []
-                rows = int(round(top / pitch))
-                for r in range(rows + 1):
-                    y = r * pitch
-                    verts += [(x0 + 0.04, y, -0.05), (x1 - 0.04, y, -0.05)]
-                    if r < rows:
-                        verts += [(x0 + 0.04, y + pitch * 0.5, -0.034), (x1 - 0.04, y + pitch * 0.5, -0.034)]
-                for r in range(rows):
-                    a = 4 * r
-                    faces += [[a, a + 1, a + 3, a + 2], [a + 2, a + 3, a + 5, a + 4]]
-                add(trim, verts, faces, GATE, "metal", udir=(0, 1, 0), vspan=((1, 0, 0), x0, x1))
-            else:
-                box(trim, x0 + 0.04, x1 - 0.04, 0.0, top, -0.06, -0.04, GATE, "metal", only=("+z",))
-            box(trim, x0 + 0.04, x1 - 0.04, 0.0, 0.07, -0.05, -0.02, GATE, "metal", only=("+z", "+y"))   # bottom bar
             for a, b, inner in ((x0, x0 + 0.05, "+x"), (x1 - 0.05, x1, "-x")):                           # guides
                 box(trim, a, b, 0.0, top, -0.07, -0.015, GATE, "metal", only=("+z", inner))
             box(trim, x0, x1, top, 2.98, -0.16, 0.06, GATE, "metal", only=("+z", "-y"), bevel=0.01)      # hood
@@ -647,7 +698,7 @@ def ground_shop(sign=SIGN_GREEN, paint=SHOP_PAINT, kind="window"):
         frame = 0.05
         if kind == "door":
             # Sidelights over panels each side of a glazed door set further back.
-            dx0, dx1, zd = 0.50, 1.40, -0.30
+            dx0, dx1, zd = W / 2 - 0.45, W / 2 + 0.45, -0.30
             for a, b in ((x0, dx0), (dx1, x1)):
                 panel(trim, a, b, 0.0, 0.55, zg, paint)
                 box(trim, a, b, 0.55, 0.60, zg - 0.02, zg + 0.04, paint, "wood", only=("+z", "+y", "-y"))
@@ -660,17 +711,11 @@ def ground_shop(sign=SIGN_GREEN, paint=SHOP_PAINT, kind="window"):
             box(glass, dx0, dx1, 2.21, 2.60, zd - 0.02, zd - 0.01, VISION, only=("+z",))
             box(trim, dx0, dx1, 2.21, 2.60, zd - 0.02, zg, paint, "wood", only=("-y",))   # the recess's head
             box(trim, dx0, dx1, -0.02, 0.0, zd, zg, STEP_STONE, "stone", only=("+y",))
-            leaf = DOOR_RED
+            # The jambs; the glazed leaf is a door object (ShopDoorGreen), hinged on the left.
             lx0, lx1 = dx0 + 0.03, dx1 - 0.03
             box(trim, dx0, lx0, 0.0, 2.15, zd - 0.03, zd + 0.02, paint, "wood", only=("+z", "+x"))
             box(trim, lx1, dx1, 0.0, 2.15, zd - 0.03, zd + 0.02, paint, "wood", only=("+z", "-x"))
-            panel(trim, lx0, lx1, 0.0, 0.85, zd - 0.02, leaf, rail=0.10)
-            box(trim, lx0, lx0 + 0.10, 0.85, 2.15, zd - 0.02, zd, leaf, "wood", only=("+z", "+x"))
-            box(trim, lx1 - 0.10, lx1, 0.85, 2.15, zd - 0.02, zd, leaf, "wood", only=("+z", "-x"))
-            box(trim, lx0 + 0.10, lx1 - 0.10, 2.03, 2.15, zd - 0.02, zd, leaf, "wood", only=("+z", "-y"))
-            box(glass, lx0 + 0.10, lx1 - 0.10, 0.85, 2.03, zd - 0.025, zd - 0.015, VISION, only=("+z",))
-            if LOD == 0:
-                box(trim, lx1 - 0.085, lx1 - 0.06, 0.95, 1.25, zd, zd + 0.035, IRON, "iron")       # pull handle
+            door(door_type, lx0, 0.0, zd, lx1 - lx0, 2.15, "left")
         else:
             # Bulkhead: a base board and two framed panels; the window's ledge on it.
             box(trim, x0, x1, 0.0, 0.10, zg, zg + 0.03, paint, "wood", only=("+z", "+y"))
@@ -707,7 +752,6 @@ def ground_entrance(wall, trim, glass):
         for k in range(3):
             box(wall, 0.40, 1.50, 0.0, rise * (3 - k), k * run, (k + 1) * run, STEP_STONE, skip=("-y", "-z"))
         box(wall, x0, x1, 0.0, RAISE, -0.26, 0.0, STEP_STONE, only=("+y",))
-        box(wall, x0, x1, RAISE, 3.0, -0.27, -0.26, DOOR_RED, only=("+z",))
         box(wall, 0.31, x0, RAISE, 3.0, 0.0, 0.08, BROWNSTONE, skip=("-z", "-y"))
         box(wall, x1, 1.59, RAISE, 3.0, 0.0, 0.08, BROWNSTONE, skip=("-z", "-y"))
         box(wall, 0.27, 1.63, 3.0, 3.24, 0.0, 0.14, BROWNSTONE, skip=("-z",))
@@ -749,27 +793,17 @@ def ground_entrance(wall, trim, glass):
              (0.18, 3.24), (0.0, 3.27)] if LOD == 0 else [(0.0, 3.0), (0.09, 3.0), (0.09, 3.14), (0.18, 3.19),
                                                           (0.18, 3.24), (0.0, 3.27)])
     prism(trim, hood, 0.27, 1.63, "x", BROWNSTONE, "stone", skip_edges=(len(hood) - 1,))
-    # The doors: a frame, two leaves each with a light over a raised panel, a transom over them.
+    # The doorway: a frame and a transom; its two leaves (a light over a raised panel) are door
+    # objects (PanelGlazedRed), hinged at the jambs.
     zd, frame = -0.25, 0.05
     box(trim, x0, x0 + frame, RAISE, 3.0, zd - 0.05, zd + 0.03, SHOP_PAINT, "wood", only=("+z", "+x"))
     box(trim, x1 - frame, x1, RAISE, 3.0, zd - 0.05, zd + 0.03, SHOP_PAINT, "wood", only=("+z", "-x"))
     box(trim, x0 + frame, x1 - frame, 2.95, 3.0, zd - 0.05, zd + 0.03, SHOP_PAINT, "wood", only=("+z", "-y"))
     box(trim, x0 + frame, x1 - frame, 2.60, 2.66, zd - 0.05, zd + 0.05, SHOP_PAINT, "wood", only=("+z", "+y", "-y"))
     box(glass, x0 + frame, x1 - frame, 2.66, 2.95, zd - 0.03, zd - 0.02, VISION, only=("+z",))
-    middle = (x0 + x1) / 2
-    for a, b in ((x0 + frame, middle - 0.004), (middle + 0.004, x1 - frame)):
-        stile = 0.085
-        panel(trim, a, b, RAISE + 0.02, 1.40, zd - 0.02, DOOR_RED, rail=stile)
-        if LOD == 0:
-            box(trim, a + stile + 0.03, b - stile - 0.03, RAISE + 0.02 + stile + 0.03, 1.40 - stile - 0.03, zd - 0.02,
-                zd - 0.005, DOOR_RED, "wood", skip=("-z",), bevel=0.006)
-        box(trim, a, a + stile, 1.40, 2.60, zd - 0.02, zd, DOOR_RED, "wood", only=("+z", "+x"))
-        box(trim, b - stile, b, 1.40, 2.60, zd - 0.02, zd, DOOR_RED, "wood", only=("+z", "-x"))
-        box(trim, a + stile, b - stile, 2.60 - stile, 2.60, zd - 0.02, zd, DOOR_RED, "wood", only=("+z", "-y"))
-        box(glass, a + stile, b - stile, 1.40, 2.60 - stile, zd - 0.03, zd - 0.02, VISION, only=("+z",))
-    if LOD == 0:
-        for x in (middle - 0.05, middle + 0.03):
-            box(trim, x, x + 0.02, 1.45, 1.70, zd, zd + 0.04, IRON, "iron")                 # pulls
+    leaf = (x1 - x0) / 2 - frame - 0.004
+    door("PanelGlazedRed", x0 + frame, RAISE + 0.02, zd, leaf, 2.60 - RAISE - 0.02, "left")
+    door("PanelGlazedRed", x1 - frame, RAISE + 0.02, zd, leaf, 2.60 - RAISE - 0.02, "right")
 
 
 def fire_escape(ladder=False):
@@ -806,9 +840,9 @@ def fire_escape(ladder=False):
                 if LOD == 2 and y < 0.5:
                     continue
                 beam(trim, (xa, y, za), (xb, y, zb), size, size * 0.8, IRON, "iron")
-            if LOD == 0:
+            if LOD < 2:     # pickets (every other one at the reduced level: it keeps a quarter of the first)
                 length = math.hypot(xb - xa, zb - za)
-                count = max(1, round(length / 0.11))
+                count = max(1, round(length / (0.11 if LOD == 0 else 0.22)))
                 for i in range(1, count):
                     t = i / count
                     x, z = xa + (xb - xa) * t, za + (zb - za) * t
@@ -892,16 +926,26 @@ def water_tank(wall, trim, glass):
 def bulkhead(wall, trim, glass):
     """The stair bulkhead: a brick box with a roof sloping to the back over the stair, a steel door."""
     section = [(-1.6, 0.0), (1.6, 0.0), (1.6, 2.58), (-1.6, 1.50)]
-    prism(wall, section, -1.3, 1.3, "x", BRICK_BROWN, skip_edges=(0, 2), alpha=1.0)
+    prism(wall, section, -1.3, 1.3, "x", BRICK_BROWN, skip_edges=(0, 1, 2), alpha=1.0)
+    # The front (z 1.6) round the doorway.
+    for x0, x1, y0 in ((-1.3, -0.44, 0.0), (0.44, 1.3, 0.0), (-0.44, 0.44, 2.06)):
+        box(wall, x0, x1, y0, 2.58, 1.3, 1.6, BRICK_BROWN, only=("+z",), alpha=1.0)
     roof = [(1.67, 2.60), (1.67, 2.74), (-1.70, 1.60), (-1.70, 1.46)]
     prism(trim, roof, -1.4, 1.4, "x", TAR, "metal")
     if LOD == 2:
         box(trim, -0.45, 0.45, 0.0, 2.05, 1.6, 1.62, IRON, "metal", only=("+z",))
         return
-    box(trim, -0.52, 0.52, 0.0, 2.14, 1.6, 1.64, IRON, "metal", skip=("-z", "-y"))
-    box(trim, -0.44, 0.44, 0.03, 2.06, 1.64, 1.652, GATE, "metal", skip=("-z",))
+    # The frame round the doorway; the steel leaf is a door object (SteelGrey), hinged on the left.
+    for x0, x1 in ((-0.52, -0.44), (0.44, 0.52)):
+        box(trim, x0, x1, 0.0, 2.14, 1.6, 1.64, IRON, "metal", skip=("-z", "-y"))
+    box(trim, -0.44, 0.44, 2.06, 2.14, 1.6, 1.64, IRON, "metal", skip=("-z", "-x", "+x"))
+    dark = (0.06, 0.06, 0.06)                                                    # the stair head inside
+    box(trim, -0.44, 0.44, 0.0, 2.06, 1.0, 1.1, dark, "stone", only=("+z",))
+    box(trim, -0.52, -0.44, 0.0, 2.06, 1.1, 1.6, dark, "stone", only=("+x",))
+    box(trim, 0.44, 0.52, 0.0, 2.06, 1.1, 1.6, dark, "stone", only=("-x",))
+    box(trim, -0.44, 0.44, 2.06, 2.14, 1.1, 1.6, dark, "stone", only=("-y",))
+    door("SteelGrey", -0.44, 0.03, 1.645, 0.88, 2.03, "left")
     if LOD == 0:
-        box(trim, 0.30, 0.34, 0.95, 1.10, 1.652, 1.70, IRON, "iron")
         box(trim, -1.40, 1.40, 2.56, 2.62, 1.67, 1.70, IRON, "metal")       # the roof's edge flashing
 
 
@@ -920,10 +964,10 @@ def chimney(wall, trim, glass):
                      radius_top=0.10)
 
 
-def core(top=False):
-    """core.stair / core.top (interior): the generated kit's stair core, as it is (plain colours)."""
+def core(top=False, w=2.6, d=5.6):
+    """core.stair / core.top (interior): the generated kit's stair core (w wide, d deep), as it
+    is (plain colours)."""
     def build(wall, trim, glass):
-        w, d = 2.6, 5.6
         T, L, door = 0.15, 1.2, 0.55
         box(wall, 0.0, w / 2 - door, 0.0, F, -T, 0.0, CORE_WALL)
         box(wall, w / 2 + door, w, 0.0, F, -T, 0.0, CORE_WALL)
@@ -982,19 +1026,44 @@ MODULES = {
 }
 # Modules whose flat last level keeps a trim part (they have no wall body to carry it).
 TRIM_ONLY = {"overlay_fire_escape", "overlay_fire_escape__ladder", "water_tank", "crown_corner"}
-SINGLE_LEVEL = {"floor_blind": (0, 0, 2), "corner_outer": (0, 0, 0), "corner_inner": (0, 0, 0),
-                "core_stair": (0, 0, 0), "core_top": (0, 0, 0)}
+# Modules with one level whatever their triangles (plain boxes, the interior's stair core).
+SINGLE_LEVEL = {"floor_blind", "corner_outer", "corner_inner", "core_stair", "core_top"}
+
+
+class KitSpec:
+    """What model() builds: a kit's name, grid, module table (stem: (builder, role, height of
+    its glass rooms, the generated folder its mesh replaces or None, output folder)), the
+    modules without a wall body and those kept at one level."""
+    def __init__(self, name, replaces, grid, modules, trim_only, single_level, blend):
+        self.name, self.replaces, self.grid, self.modules = name, replaces, grid, modules
+        self.trim_only, self.single_level, self.blend = set(trim_only), set(single_level), blend
+
+
+TENEMENT = KitSpec("Brick tenement walk-up (modelled)", "Assets/Buildings/Kits/BrickTenement/kit.json",
+                   {"bay": W, "ground": G, "floor": F, "crown": C, "firstFloorRaise": RAISE, "wall": WALL,
+                    "crownDepth": CROWN_DEPTH, "pierHalf": PIER_HALF},
+                   MODULES, TRIM_ONLY, SINGLE_LEVEL, "kit_tenement.blend")
+SPEC = TENEMENT
 
 
 def build_module(stem, level):
     global LOD, ROOM, RNG
-    builder, _, height, _, _ = MODULES[stem]
+    builder, _, height, _, _ = SPEC.modules[stem]
     LOD = level
-    ROOM = (W, height)
+    ROOM = (W * SPEC.grid.get("roomBays", 1), height)       # a tower's rooms span two bays
     RNG = random.Random(stem.split("__")[0])
+    DOORS.clear()
     wall, trim, glass = Part("wall"), Part("trim"), Part("glass")
-    builder(wall, wall if level == 2 and stem not in TRIM_ONLY else trim, glass)
+    builder(wall, wall if level == 2 and stem not in SPEC.trim_only else trim, glass)
+    if stem in SPEC.trim_only:
+        # No wall body: the trim is the module's own mesh. Vertex alpha 0, so it draws right on
+        # the kit's wall material too (which textures alpha-1 faces); the trim material ignores it.
+        trim.colour = [(c[0], c[1], c[2], 0.0) for c in trim.colour]
     return wall, trim, glass
+
+
+def triangles_of(part):
+    return sum(len(face) - 2 for face in part.faces)
 
 
 # --- Blender objects and export --------------------------------------------------------------
@@ -1076,84 +1145,105 @@ def check_mesh(path):
     return int(np.sum(np.sum(face * mean, axis=1) < -1e-9))
 
 
-def model():
+def level_plan(stem, counts, size):
+    """Which built level each of the engine's two reduced slots shows (lod1, lod2), from the
+    policy (tools/lod_policy.py, mass=True): one level -> (0, 0); two -> the reduced level at
+    the far switch for a model the policy would give one level, at the near switch otherwise;
+    three -> (1, 2)."""
+    if stem in SPEC.single_level or counts[1] == counts[0]:
+        return (0, 0)
+    keep = lod_policy.keep_levels(counts, size, mass=True)
+    if len(keep) == 1:
+        return (0, 0)
+    if len(keep) == 2:
+        return (0, 1) if lod_policy.plan(counts[0], size).levels == 1 else (1, 1)
+    return (1, 2)
+
+
+def model(spec=None):
+    global SPEC
+    SPEC = spec or SPEC
+    configure(SPEC.grid)
     out, work = Path(JOB["out"]), Path(JOB["work"])
-    assets = Path(JOB["assets"])
     materials = JOB["materials"]
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    manifest = {"kit": "Brick tenement walk-up (modelled)",
-                "replaces": "Assets/Buildings/Kits/BrickTenement/kit.json",
-                "grid": {"bay": W, "ground": G, "floor": F, "crown": C, "firstFloorRaise": RAISE, "wall": WALL,
-                         "crownDepth": CROWN_DEPTH, "pierHalf": PIER_HALF},
+    grid = SPEC.grid
+    manifest = {"kit": SPEC.name, "replaces": SPEC.replaces, "grid": grid,
                 "frame": "x 0..bay across the facade, y up from the floor line, z out of the wall "
                          "(facade plane z = 0, wall body to -wall); pivot bottom left of the facade plane",
-                "lodDistances": [35.0, 120.0],
+                "doorFrame": "doors: prefab, position (its pivot in the module frame: on the hinge axis at the "
+                             "bottom of the leaf, in its outside face, closed), yaw (degrees about +y), hinge "
+                             "(left: the leaf runs from the pivot along +x; right: along -x; up: a roll-down "
+                             "gate, pivot bottom left; centre: revolving door wings, pivot on the drum's axis), "
+                             "size (width, height)",
+                "lodPolicy": "tools/lod_policy.py, mass=True: per module lodDistances (near, far); its parts' lods "
+                             "are the meshes shown past each",
+                "lodDistances": [round(v, 1) for v in lod_policy.distances(max(grid["bay"], grid["floor"]))],
                 "materials": materials, "trimSheet": SHEET, "modules": {}}
     column = 0
     bad = 0
-    for stem, (_, role, height, replaces, folder) in MODULES.items():
+    written_files = set()
+    for stem, (_, role, height, replaces, folder) in SPEC.modules.items():
         collection = bpy.data.collections.new(stem)
         bpy.context.scene.collection.children.link(collection)
-        levels = SINGLE_LEVEL.get(stem, (0, 1, 2))
         entry = {"role": role, "replaces": (replaces + stem + ".mesh") if replaces else None, "parts": []}
-        written = {}     # part -> list of (asset path or "", triangles) per level
-        low, high = np.full(3, 1e9), np.full(3, -1e9)
-        built = {}
-        for index, level in enumerate(levels):
-            if level in built:
-                parts = built[level]
-            else:
-                parts = built[level] = build_module(stem, level)
-            wall, trim, glass = parts
-            for part in (wall, trim, glass):
-                if part.kind == "glass" and index > 0:
+        built = []
+        doors = []
+        for level in (0, 1, 2):
+            built.append(build_module(stem, level))
+            if level == 0:
+                doors = [dict(d) for d in DOORS]
+        glass_triangles = triangles_of(built[0][2])
+        counts = [triangles_of(w) + triangles_of(t) + glass_triangles for w, t, _ in built]
+        points = [v for part in built[0] for v in part.verts]
+        low = np.array([min(p[a] for p in points) for a in range(3)]) if points else np.zeros(3)
+        high = np.array([max(p[a] for p in points) for a in range(3)]) if points else np.zeros(3)
+        size = float(max(high - low)) if points else 1.0
+        slots = level_plan(stem, counts, size)
+        for kind, index in (("wall", 0), ("trim", 1), ("glass", 2)):
+            meshes = {}
+            for level in sorted({0, *slots}):
+                if kind == "glass" and level > 0:
                     continue
-                chain = written.setdefault(part.kind, [])
+                part = built[level][index]
                 if not part.faces:
-                    chain.append(("", 0))
+                    meshes[level] = ""
                     continue
-                if index > 0 and levels[index] == levels[index - 1]:
-                    chain.append(chain[-1])
-                    continue
-                suffix = {"wall": "", "trim": "_trim", "glass": "_glass"}[part.kind]
-                name = stem + suffix + (f"_lod{index}" if index else "")
+                suffix = {"wall": "", "trim": "_trim", "glass": "_glass"}[kind]
+                if kind == "trim" and stem in SPEC.trim_only:
+                    suffix = ""                      # the module's own mesh (<stem>.mesh)
+                name = stem + suffix + (f"_lod{level}" if level else "")
                 obj = make_object(name, part, collection)
-                obj.location = (column * 5.0, index * 6.0, 0.0)
+                obj.location = (column * 5.0, level * 6.0, 0.0)
                 path = out / folder / f"{name}.mesh"
-                triangles, lo, hi = export_object(obj, path)
+                export_object(obj, path)
                 bad += check_mesh(path)
-                if index == 0:
-                    low, high = np.minimum(low, lo), np.maximum(high, hi)
-                chain.append((wa.asset_path(path), triangles))
-        # A module without a wall body: its trim is the module's own mesh (<stem>.mesh).
-        kinds = [kind for kind in ("wall", "trim", "glass") if any(mesh for mesh, _ in written.get(kind, []))]
-        if "wall" not in kinds and "trim" in kinds:
-            renamed = []
-            for index, (mesh, triangles) in enumerate(written["trim"]):
-                if mesh:
-                    source = assets / mesh[len("Assets/"):]
-                    target = source.with_name(source.name.replace("_trim", ""))
-                    if source.exists():
-                        target.unlink(missing_ok=True)
-                        source.rename(target)
-                    mesh = wa.asset_path(target)
-                renamed.append((mesh, triangles))
-            written["trim"] = renamed
-        for kind in kinds:
-            chain = written[kind]
+                written_files.add(path.resolve())
+                meshes[level] = wa.asset_path(path)
+            if not meshes.get(0):
+                continue
             entry["parts"].append({
-                "part": kind, "material": materials[kind], "mesh": chain[0][0],
-                "lods": [mesh for mesh, _ in chain[1:]] if kind != "glass" else [],
-                "triangles": [triangles for _, triangles in chain]})
+                "part": kind, "material": materials[kind], "mesh": meshes[0],
+                "lods": [meshes[level] for level in slots] if kind != "glass" else [],
+                "triangles": [triangles_of(built[level][index]) if kind != "glass" else glass_triangles
+                              for level in (0, *slots)]})
         entry["bounds"] = {"min": [round(float(v), 4) for v in low], "max": [round(float(v), 4) for v in high]}
-        entry["trianglesPerLevel"] = [sum(part["triangles"][k] if k < len(part["triangles"]) else
-                                          (part["triangles"][0] if part["part"] == "glass" else 0)
-                                          for part in entry["parts"]) for k in range(3)]
+        entry["trianglesPerLevel"] = [counts[0]] + [counts[level] for level in slots]
+        entry["lodDistances"] = [round(v, 1) for v in lod_policy.distances(size)]
+        if doors:
+            entry["doors"] = doors
         manifest["modules"][stem] = entry
-        print("MODULE", stem, entry["trianglesPerLevel"], entry["bounds"])
+        print("MODULE", stem, entry["trianglesPerLevel"], "levels", slots, entry["bounds"],
+              f"doors {len(doors)}" if doors else "")
         column += 1
+    # Meshes an earlier run wrote and this one did not (levels the policy dropped).
+    for folder in {folder for *_, folder in SPEC.modules.values()}:
+        for old in (out / folder).glob("*.mesh"):
+            if old.resolve() not in written_files:
+                print("STALE removed", old.name)
+                old.unlink()
     work.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(work / "kit_tenement.blend"))
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / SPEC.blend))
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8", newline="\n")
     print("BAD_WINDING", bad)
 
@@ -1482,7 +1572,8 @@ def verify():
         bpy.ops.wm.save_as_mainfile(filepath=str(work / f"verify_{kind}.blend"))
 
 
-if JOB["mode"] == "model":
-    model()
-else:
-    verify()
+if __name__ == "__main__":
+    if JOB["mode"] == "model":
+        model()
+    else:
+        verify()

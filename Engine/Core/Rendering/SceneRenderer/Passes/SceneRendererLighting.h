@@ -99,7 +99,21 @@ public:
         const glm::mat4& view,
         uint32_t viewportWidth,
         uint32_t viewportHeight,
-        float* margin = nullptr);
+        float* margin = nullptr,
+        bool ignoreLimits = false,
+        bool* withinLimits = nullptr);
+    // Two-phase occlusion: copies the main view's depth as drawn so far and
+    // builds the pyramid from it (the camera pass, between its opaque and its
+    // transparent draws). False when it could not.
+    static bool BuildCurrentDepthPyramid(
+        SceneRenderer& renderer,
+        Engine::Graphics::IGraphicsContext* context,
+        const void* camera,
+        const glm::mat4& view,
+        const glm::mat4& viewProjection,
+        const glm::mat4& proj,
+        uint32_t viewportWidth,
+        uint32_t viewportHeight);
     // The buffer draws read at structured slot 47.
     static const Engine::Graphics::IGraphicsBuffer* AmbientOcclusionBuffer(
         SceneRenderer& renderer);

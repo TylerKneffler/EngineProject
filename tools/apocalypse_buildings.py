@@ -105,14 +105,18 @@ def write_copies():
 # each of parts (wall, trim, glass) with their own material and detail levels, standing in
 # for the generated modules by name. kit folder under Assets/Apocalypse/Kits -> the prefix
 # the kit's module prefabs carry (roof props are shared by the kits and carry none).
-MODELLED = {"BrickTenement": "BrickTenement_"}
+MODELLED = {"BrickTenement": "BrickTenement_", "Brownstone": "Brownstone_", "CastIronLoft": "CastIronLoft_",
+            "GlassResidential": "GlassResidential_", "GlassTowerContemporary": "GlassTowerContemporary_",
+            "GlassTowerModernist": "GlassTowerModernist_"}
 ROOF_PROPS = ("water_tank", "bulkhead", "chimney")
 
 
 def modelled_kits():
     """Module prefabs from each modelled kit's manifest, over the copies of the generated
     ones: <prefix><module>.prefab holds the opaque parts (wall and trim: two draws),
-    <prefix><module>_glass.prefab the glass, as the placements expect them."""
+    <prefix><module>_glass.prefab the glass, as the placements expect them. A module whose
+    generated one had no glass (nothing places a _glass prefab for it) keeps its glass in the
+    first prefab. Doors are not in them: the manifest's "doors" are placed as their own objects."""
     import woodland_assets as wa
     written = 0
     for kit, prefix in MODELLED.items():
@@ -120,8 +124,9 @@ def modelled_kits():
         if not manifest.exists():
             continue
         data = json.loads(manifest.read_text(encoding="utf-8"))
-        near, far = data.get("lodDistances", (35, 120))
         for name, module in data["modules"].items():
+            # Each module's own switch distances (tools/lod_policy.py), else the kit's.
+            near, far = module.get("lodDistances") or data.get("lodDistances", (35, 120))
             stem = name if name in ROOF_PROPS else prefix + name
             solid, glass = [], []
             for part in module["parts"]:
@@ -129,6 +134,10 @@ def modelled_kits():
                 entry = dict(name=part["part"], mesh=part["mesh"], lods=levels, material=part["material"],
                              lod1=near, lod2=far)
                 (glass if part["part"] == "glass" else solid).append(entry)
+            separate = (ASSETS / "Buildings" / "CityKitTest" / f"{stem}_glass.prefab").exists()
+            if glass and not separate:
+                solid, glass = solid + glass, []
+                (KITS / "Modules" / f"{stem}_glass.prefab").unlink(missing_ok=True)
             if solid:
                 wa.write_prefab(KITS / "Modules" / f"{stem}.prefab", stem, solid)
                 written += 1

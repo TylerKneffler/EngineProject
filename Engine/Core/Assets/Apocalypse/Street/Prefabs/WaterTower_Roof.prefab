@@ -2,7 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="WaterTower_Roof" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/WaterTower_Roof_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="54" Mesh.gpuLod2Distance="162">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/WaterTower_Roof_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="225" Mesh.gpuLod2Distance="675">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Street/Meshes/WaterTower_Roof_Body_LOD1.mesh</item>
           <item>Assets/Apocalypse/Street/Meshes/WaterTower_Roof_Body_LOD2.mesh</item>

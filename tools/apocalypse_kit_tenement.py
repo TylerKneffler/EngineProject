@@ -16,9 +16,15 @@ Outputs: Engine/Core/Assets/Apocalypse/Kits/BrickTenement/ (Modules, Materials, 
 manifest.json, ATTRIBUTION.md); the .blend and renders under .local/apocalypse/kit_tenement/.
 
   compare      each view's reference photo beside the two renders (.local/.../compare)
+  doors        the door leaves every modelled kit's manifest asks for ("doors" of its modules),
+               modelled in Blender (tools/blender/kit_doors.py) as their own prefabs with a box
+               collider: Engine/Core/Assets/Apocalypse/Kits/Doors/
+  kitjson      the kit's kit.json for the engine's BuildingAssembly (the generated kit's, its
+               modules pointed at the modelled meshes, with their trim, glass, levels and doors)
 
 Usage: python tools/apocalypse_kit_tenement.py [references] [textures] [materials] [model] [verify] [compare]
-       (no arguments: textures, materials, model, verify, compare)
+                                               [doors] [kitjson]
+       (no arguments: textures, materials, model, doors, kitjson, verify, compare)
        verify-modelled / verify-generated render one kit; shots=a_front,a_window picks views;
        level=1 or level=2 shows the modelled kit's far levels.
 """
@@ -47,6 +53,9 @@ REFERENCES = ROOT / ".local" / "reference-images" / "buildings" / "tenement"
 GENERATED = ASSETS / "Buildings" / "Kits" / "BrickTenement"
 BRICK = ASSETS / "Textures" / "Buildings" / "PBR" / "Bricks005"
 SCRIPT = ROOT / "tools" / "blender" / "kit_tenement.py"
+DOORS_SCRIPT = ROOT / "tools" / "blender" / "kit_doors.py"
+KITS = ASSETS / "Apocalypse" / "Kits"
+DOORS = KITS / "Doors"
 BLENDER = [Path(r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"),
            Path(r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe")]
 TEXTURE_COOK = [ROOT / "build" / tree / "TextureCook.exe"
@@ -371,20 +380,20 @@ def write_attribution():
 
 # --- Blender ---------------------------------------------------------------------------------------
 
-def run_blender(job, tag):
+def run_blender(job, tag, script=SCRIPT, work=WORK):
     blender = next((path for path in BLENDER if path.exists()), None)
     if blender is None:
         raise SystemExit("Blender is not installed (see .claude/rules/modelling-assets.md)")
-    WORK.mkdir(parents=True, exist_ok=True)
-    path = WORK / f"job_{tag}.json"
+    work.mkdir(parents=True, exist_ok=True)
+    path = work / f"job_{tag}.json"
     path.write_text(json.dumps(job, indent=1), encoding="utf-8")
-    log = WORK / f"blender_{tag}.log"
+    log = work / f"blender_{tag}.log"
     with open(log, "w", encoding="utf-8") as out:
-        result = subprocess.run([str(blender), "--background", "--python", str(SCRIPT), "--", str(path)],
+        result = subprocess.run([str(blender), "--background", "--python", str(script), "--", str(path)],
                                 stdout=out, stderr=subprocess.STDOUT)
     text = log.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
-        if line.startswith(("MODULE", "BAD_WINDING", "RENDER", "Traceback", "Error")) or "Error:" in line:
+        if line.startswith(("MODULE", "DOOR", "STALE", "BAD_WINDING", "RENDER", "Traceback", "Error")) or "Error:" in line:
             print(line)
     if result.returncode or "Traceback" in text:
         print(text[-3000:])
@@ -397,9 +406,9 @@ def base_job(mode):
                           "glass": wa.engine_path(MATERIALS["glass"])}}
 
 
-def compare_bounds():
+def compare_bounds(out=OUT):
     """Each module's extents beside the generated one it replaces."""
-    manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     for stem, entry in manifest["modules"].items():
         if not entry["replaces"]:
             continue
@@ -411,10 +420,11 @@ def compare_bounds():
         print(f"{stem:32s} generated {np.round(low, 3)} {np.round(high, 3)}  modelled {ours['min']} {ours['max']}{flag}")
 
 
-def check_exports():
+def check_exports(out=OUT):
     """Reads the exported meshes back: the facade faces out (+z), wall alpha is 0 or 1, trim and
-    glass alpha 1, glass uv inside its room, triangles wound with their normals."""
-    manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
+    glass alpha 1 (a module without a wall body: its trim 0), glass uv inside its room, triangles
+    wound with their normals."""
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     problems = 0
     for stem, entry in manifest["modules"].items():
         for part in entry["parts"]:
@@ -430,14 +440,20 @@ def check_exports():
                 alpha = set(np.round(c[:, 3], 3).tolist())
                 if part["part"] == "wall" and not alpha <= {0.0, 1.0}:
                     issues.append(f"wall alpha {alpha}")
-                if part["part"] != "wall" and alpha != {1.0}:
+                trim_only = not any(other["part"] == "wall" for other in entry["parts"])
+                if part["part"] != "wall" and alpha != ({0.0} if trim_only and part["part"] == "trim" else {1.0}):
                     issues.append(f"{part['part']} alpha {alpha}")
                 if part["part"] == "glass":
-                    if uv.min() < 0.0 or uv.max() > 1.0:
+                    # Whole numbers pick the room (a tower's block stacks a room a storey): each
+                    # triangle inside one room.
+                    corners = uv[idx]
+                    low = np.floor(corners.min(axis=1) + 1e-5)
+                    high = np.floor(corners.max(axis=1) - 1e-5)
+                    if uv.min() < -1e-5 or np.any(low != high):
                         issues.append(f"glass uv {uv.min(axis=0)} {uv.max(axis=0)}")
                     if np.any(n[:, 2] < 0.99):
                         issues.append("glass not facing +z")
-                if part["part"] == "wall" and stem.startswith(("floor_", "ground_")):
+                if part["part"] == "wall" and stem.startswith(("floor_", "ground_")) and not stem.endswith("_drum"):
                     front = np.abs(p[:, 2]) < 1e-6
                     brick = front & (c[:, 3] > 0.5) & (np.abs(n[:, 2]) > 0.9)
                     if np.any(n[brick, 2] < 0.99):
@@ -446,6 +462,191 @@ def check_exports():
                     problems += 1
                     print("CHECK", mesh, issue)
     print(f"checked exports: {problems} problems")
+
+
+# --- doors -----------------------------------------------------------------------------------------
+
+DOOR_MATERIALS = {"trim": DOORS / "Materials" / "door_trim.material",
+                  "glass": DOORS / "Materials" / "door_glass.material"}
+
+
+def box_collider(centre, size):
+    numbers = lambda values: " ".join(f"{v:.4g}" for v in values)   # noqa: E731
+    return ('      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" '
+            'PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">\n'
+            f'        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">{numbers(centre)}'
+            '</PrimitiveObjectCollider.center>\n'
+            f'        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">{numbers(size)}'
+            '</PrimitiveObjectCollider.size>\n'
+            '      </components:PrimitiveObjectCollider>')
+
+
+def write_door_materials():
+    """The doors' trim (the kits' shared trim sheet, BrickTenement/Textures) and glass (dark
+    rooms behind dusty glass, as the kits' windows)."""
+    DOOR_MATERIALS["trim"].parent.mkdir(parents=True, exist_ok=True)
+    trim = json.loads(MATERIALS["trim"].read_text(encoding="utf-8"))
+    DOOR_MATERIALS["trim"].write_text(json.dumps(trim, indent=4) + "\n", encoding="utf-8", newline="\n")
+    glass = json.loads(MATERIALS["glass"].read_text(encoding="utf-8"))
+    DOOR_MATERIALS["glass"].write_text(json.dumps(glass, indent=4) + "\n", encoding="utf-8", newline="\n")
+    return {key: wa.engine_path(path) for key, path in DOOR_MATERIALS.items()}
+
+
+def write_doors():
+    """Every door leaf the modelled kits' manifests ask for, modelled at its size and written as
+    a prefab (trim and glass child objects, a box collider on the root, pivot on the hinge)."""
+    specs = {}
+    for manifest in sorted(KITS.glob("*/manifest.json")):
+        for entry in json.loads(manifest.read_text(encoding="utf-8"))["modules"].values():
+            for item in entry.get("doors", []):
+                name = Path(item["prefab"]).stem
+                specs[name] = {"name": name, "type": item["type"], "width": item["size"][0],
+                               "height": item["size"][1], "hinge": item["hinge"]}
+    materials = write_door_materials()
+    run_blender({"mode": "doors", "out": str(DOORS), "work": str(WORK / "doors"), "sheet": SHEET,
+                 "doors": list(specs.values())}, "doors", DOORS_SCRIPT, WORK / "doors")
+    report = json.loads((DOORS / "doors.json").read_text(encoding="utf-8"))
+    for old in DOORS.glob("*.prefab"):
+        if old.stem not in report:
+            old.unlink()
+    for name, door in report.items():
+        low, high = np.array(door["bounds"]["min"]), np.array(door["bounds"]["max"])
+        if door["hinge"] == "centre":
+            radius = max(abs(low[0]), abs(high[0]), abs(low[2]), abs(high[2]))
+            low[0], high[0], low[2], high[2] = -radius, radius, -radius, radius
+        else:
+            # The leaf's slab, not its handles: x and y the leaf, z its thickness behind the pivot.
+            width, height = door["width"], door["height"]
+            low[0], high[0] = (-width, 0.0) if door["hinge"] == "right" else (0.0, width)
+            low[1], high[1] = 0.0, height
+            low[2], high[2] = max(low[2], -0.06), 0.0
+        near, far = door["lodDistances"]
+        parts = [dict(name=part["part"], mesh=part["mesh"], lods=part["lods"], material=materials[part["part"]],
+                      lod1=near, lod2=far) for part in door["parts"]]
+        wa.write_prefab(DOORS / f"{name}.prefab", name, parts,
+                        extra_root_components=box_collider((low + high) / 2, np.maximum(high - low, 0.02)))
+    lines = ["# Door leaves of the modelled facade kits: sources", "",
+             "Modelled by script in Blender (`tools/blender/kit_doors.py`, run by `tools/apocalypse_kit_tenement.py "
+             "doors`) against the kits' reference photos (`.local/reference-images/`); no found model is used.", "",
+             "Textures: the kits' shared trim sheet (`Assets/Apocalypse/Kits/BrickTenement/Textures`, CC0 sets from "
+             "[ambientCG](https://ambientcg.com), credited in `../BrickTenement/ATTRIBUTION.md`)."]
+    (DOORS / "ATTRIBUTION.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print(f"doors: {len(report)} prefabs in {DOORS.relative_to(ROOT)}")
+    return report
+
+
+# --- kit.json for the engine's assembler ---------------------------------------------------------
+
+SLOT_NAMES = {"floor.window": "Windows", "ground.shop": "Shopfronts", "crown.cornice": "Cornice",
+              "ground.window": "Ground windows", "ground.entrance": "Entrance", "crown.screen": "Crown",
+              "ground.lobby": "Lobby", "floor.block4": "Curtain wall", "floor.block1": "Curtain wall (1 floor)",
+              "overlay.fire_escape": "Fire escape"}
+ROOF_PROPS = {"roof.water_tank": "water_tank", "roof.bulkhead": "bulkhead", "roof.chimney": "chimney"}
+
+
+def option_name(stem, base_options):
+    for entries in base_options.values():
+        for option in entries:
+            if Path(option["asset"]).stem == stem:
+                return option["name"]
+    variant = stem.partition("__")[2]
+    return variant.replace("_", " ").capitalize() if variant else "Original"
+
+
+# The setting's floor kits per kit (Assets/Apocalypse/Interiors/FloorKits, tools/apocalypse_interiors.py):
+# the ground floor's and the floors' above when a building names none (the city picks its own per
+# building: tools/apocalypse_interior_rule.py).
+FLOOR_KITS = {"BrickTenement": ("Convenience", "Apartments"), "Brownstone": ("Apartments", "Apartments"),
+              "CastIronLoft": ("Clothing", "OpenOffice"), "GlassResidential": ("Lobby", "Apartments"),
+              "GlassTowerModernist": ("Lobby", "Offices"), "GlassTowerContemporary": ("Lobby", "OpenOffice")}
+
+
+def write_kit_json(out, generated):
+    """out/kit.json: the generated kit's kit.json (generated: its path) with the modules and
+    options pointed at the modelled kit's meshes (the wall part; a module without a wall body:
+    its trim, listed in "trimOnly"), their trim and glass parts, levels and doors, and the kit's
+    materials."""
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    kit = json.loads(generated.read_text(encoding="utf-8"))
+    base_options = kit.get("options", {})
+    modules = dict(manifest["modules"])
+    # Roof props the kit does not model are the tenement's (water tank, bulkhead, chimney).
+    if out != OUT and (OUT / "manifest.json").exists():
+        shared = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))["modules"]
+        held = {entry["role"] for entry in modules.values()}
+        modules.update({stem: entry for stem, entry in shared.items() if entry["role"] in ROOF_PROPS
+                        and entry["role"] not in held})
+
+    def parts(stem):
+        return {part["part"]: part for part in modules[stem]["parts"]}
+
+    def mesh(stem):
+        found = parts(stem)
+        return (found.get("wall") or found["trim"])["mesh"]
+
+    by_role = {}
+    for stem, entry in modules.items():
+        by_role.setdefault(entry["role"], []).append(stem)
+    roles, options = {}, {}
+    for role, stems in by_role.items():
+        if role in ROOF_PROPS:
+            continue
+        base = Path(kit["modules"][role]).stem if role in kit["modules"] else None
+        stems = sorted(stems, key=lambda stem: (stem != base, "__" in stem, stem))
+        roles[role] = mesh(stems[0])
+        if len(stems) > 1:
+            options[role] = [{"name": option_name(stem, base_options), "asset": mesh(stem)} for stem in stems]
+    missing = [role for role in kit["modules"] if role not in roles]
+    if missing:
+        print("kit.json: roles the modelled kit has no module for (kept generated):", missing)
+        roles.update({role: kit["modules"][role] for role in missing})
+    props = dict(kit.get("props", {}))
+    for role, prop in ROOF_PROPS.items():
+        if role in by_role:
+            props[prop] = mesh(by_role[role][0])
+    trim_parts, trim_only, glass_parts, lods, doors = {}, [], {}, {}, {}
+    for stem in modules:
+        found = parts(stem)
+        main = mesh(stem)
+        if "wall" in found and "trim" in found:
+            trim_parts[main] = found["trim"]["mesh"]
+        if "wall" not in found:
+            trim_only.append(main)
+        if "glass" in found:
+            glass_parts[main] = found["glass"]["mesh"]
+        for part in found.values():
+            if part["part"] != "glass" and part["lods"] and part["lods"] != [part["mesh"], part["mesh"]]:
+                lods[part["mesh"]] = part["lods"]
+        if modules[stem].get("doors"):
+            doors[main] = modules[stem]["doors"]
+    old_meshes = {value: roles.get(role, value) for role, value in kit["modules"].items()}
+    for choice in kit.get("overlayChoices", {}).values():
+        choice["mesh"] = old_meshes.get(choice["mesh"], choice["mesh"])
+    materials = manifest["materials"]
+    # The clear glass beside the kit's glass (glass_<tone>.material -> glass_<tone>_clear.material).
+    glass_stem = Path(materials["glass"]).stem
+    clear = out / "Materials" / f"{glass_stem}_clear.material"
+    if any(stem not in manifest["modules"] for stem in modules):
+        # The borrowed props' trim draws on this kit's trim material (the same sheet); their wall on
+        # this kit's wall material.
+        pass
+    kit.update(name=manifest["kit"], modules=roles, options=options,
+               slots={role: kit.get("slots", {}).get(role, SLOT_NAMES.get(role, role)) for role in options},
+               props=props, material=materials["wall"], trimMaterial=materials["trim"], trimParts=trim_parts,
+               trimOnly=trim_only, glassMaterial=materials["glass"], glassParts=glass_parts, lods=lods,
+               lodDistances=manifest["lodDistances"], doors=doors)
+    if clear.exists():
+        kit["clearGlassMaterial"] = wa.engine_path(clear)
+    # The concrete base course the buildings stand on (tools/apocalypse_ground_rule.py).
+    import apocalypse_ground_rule
+    kit["plinth"] = apocalypse_ground_rule.plinth_for(kit)
+    if out.name in FLOOR_KITS:
+        kit["floorKits"] = {level: f"Assets/Apocalypse/Interiors/FloorKits/{name}/floorkit.json"
+                            for level, name in zip(("ground", "upper"), FLOOR_KITS[out.name])}
+    (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"kit.json: {out.relative_to(ROOT)}: {len(roles)} roles, {sum(len(v) for v in options.values())} options, "
+          f"{len(doors)} modules with doors")
+    return kit
 
 
 # reference (file, crop box or None), render, what is compared
@@ -489,7 +690,7 @@ def compare_sheets():
 
 
 def main():
-    steps = sys.argv[1:] or ["textures", "materials", "model", "verify", "compare"]
+    steps = sys.argv[1:] or ["textures", "materials", "model", "doors", "kitjson", "verify", "compare"]
     if "references" in steps:
         fetch_references()
     if "textures" in steps:
@@ -501,6 +702,10 @@ def main():
         run_blender(base_job("model"), "model")
         compare_bounds()
         check_exports()
+    if "doors" in steps:
+        write_doors()
+    if "kitjson" in steps:
+        write_kit_json(OUT, GENERATED / "kit.json")
     shots = [step[len("shots="):].split(",") for step in steps if step.startswith("shots=")]
     levels = [int(step[len("level="):]) for step in steps if step.startswith("level=")]
     for kit in ("modelled", "generated"):

@@ -2,12 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="IBeam_Buckled_A" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/IBeam_Buckled_A_Steel_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="25" Mesh.gpuLod2Distance="75">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Ruins/Meshes/IBeam_Buckled_A_Steel_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Ruins/Meshes/IBeam_Buckled_A_Steel_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/IBeam_Buckled_A_Steel_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="87.4707" Mesh.gpuLod2Distance="262.412" />
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_steel.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.08669 0.09438 0.2712</PrimitiveObjectCollider.center>

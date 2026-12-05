@@ -2,12 +2,8 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Medicines" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Medicines_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="6" Mesh.gpuLod2Distance="16">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Interiors/Business/Meshes/Medicines_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Business/Meshes/Medicines_Body_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Business/Meshes/Medicines_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+        </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Business/Materials/Medicines.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">7.451e-09 0.02585 0.2</PrimitiveObjectCollider.center>

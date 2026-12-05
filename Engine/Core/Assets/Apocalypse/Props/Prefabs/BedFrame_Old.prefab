@@ -2,12 +2,8 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="BedFrame_Old" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="20" Mesh.gpuLod2Distance="60">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="49.9" Mesh.gpuLod2Distance="149.6">
+        </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Props/Materials/BedFrame_Old.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.001998 0.6007 0.0007912</PrimitiveObjectCollider.center>

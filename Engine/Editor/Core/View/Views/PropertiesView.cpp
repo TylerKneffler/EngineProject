@@ -561,6 +561,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.DragFloat("Occlusion Max Turn (deg)", &m_scene->settings.gpuOcclusionMaxTurnDegrees, .1f, 0.f, 180.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Last frame's depth is used only while the camera turned at most this much since.");
+            if (ui.Checkbox("Two-Phase Occlusion", &m_scene->settings.gpuOcclusionTwoPhase) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Placement pools (buildings, interiors, trees): what last frame's depth hid is tested again against this frame's depth and drawn if it shows, so nothing pops in after a fast move or turn. The move and turn limits then apply to single objects only.");
             if (ui.SliderInt("Occlusion Pyramid Width", &m_scene->settings.gpuOcclusionPyramidWidth, 128, 1024) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Cells across the finest level of the depth pyramid (height follows the view). Finer hides more behind thin trunks and gaps; coarser is cheaper to build and test.");
@@ -577,6 +580,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.DragFloat("Prefab Build Budget (ms)", &m_scene->settings.prefabBuildBudgetMs, .1f, .25f, 50.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Main-thread time per frame for building streamed object layers (trees, props) while cells stream in. Lower spreads the work over more frames; far blocks keep drawing until a cell is ready.");
+            if (ui.SliderInt("Prefab Uploads Per Frame", &m_scene->settings.prefabUploadsPerFrame, 1, 64) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Object layers that may upload new mesh geometry per frame while playing (each upload is main-thread buffer creation). A cell with many new prefabs hands over in about one frame per mesh at 1. While Play waits for the world, only the build budget limits uploads.");
             if (ui.DragFloat("LOD Transition (s)", &m_scene->settings.lodTransitionSeconds, .01f, 0.f, 2.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");

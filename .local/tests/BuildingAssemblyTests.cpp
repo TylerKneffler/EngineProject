@@ -81,7 +81,9 @@ void TestTenement()
     Require(Count(placements, "ground.entrance") == 1);
     Require(Count(placements, "ground.shop") == 3);
     Require(Count(placements, "crown.cornice") == 4);
-    Require(Count(placements, "overlay.fire_escape") == 4);
+    // Fire escapes come by the kit's overlay rule (chance per seed, mostly at the back):
+    // none, or one run up the 4 upper floors.
+    Require(Count(placements, "overlay.fire_escape") == 0 || Count(placements, "overlay.fire_escape") == 4);
     const auto onFace = [](const std::vector<BuildingModulePlacement>& laid, int face, const std::string& role) {
         return size_t(std::count_if(laid.begin(), laid.end(), [&](const BuildingModulePlacement& placement) {
             return placement.face == face && placement.role == role;
@@ -161,7 +163,8 @@ void TestTenement()
     spec.floors = 5;
     spec.seed = 1;
     spec.choices = {{"floor.window", 0}};
-    const size_t before = AssembleBuilding(*kit, spec).size();
+    const auto plain = AssembleBuilding(*kit, spec);
+    const size_t before = plain.size();
     spec.overrides.push_back({FaceFront, 0, 1, kit->Module("floor.blind")});
     spec.overrides.push_back({FaceBack, 3, 4, ""});
     const auto overridden = AssembleBuilding(*kit, spec);
@@ -169,7 +172,7 @@ void TestTenement()
     const auto* blind = Bay(overridden, FaceFront, 0, 1);
     Require(blind && blind->mesh == kit->Module("floor.blind") && blind->overridden);
     Require(Bay(overridden, FaceBack, 3, 4) == nullptr);
-    Require(Count(overridden, "overlay.fire_escape") == 4);
+    Require(Count(overridden, "overlay.fire_escape") == Count(plain, "overlay.fire_escape"));
     // A bay that does not exist changes nothing.
     spec.overrides = {{FaceFront, 40, 1, kit->Module("floor.blind")}};
     Require(AssembleBuilding(*kit, spec).size() == before);
@@ -1050,7 +1053,7 @@ void TestInteriorVisibility()
     };
     auto* ahead = add("Ahead", {0.f, 0.f, -200.f});    // in view, within the look-in distance
     auto* behind = add("Behind", {0.f, 0.f, 200.f});   // within it, behind the camera
-    auto* distant = add("Far", {0.f, 0.f, -800.f});        // in view, past it
+    auto* distant = add("Far", {0.f, 0.f, -1500.f});       // in view, past it (1 km)
     auto* close = add("Near", {5.f, 0.f, 20.f});        // behind, but a few metres away
     const auto furnished = [](const BuildingAssembly* building) {
         const auto placements = building->Assemble();
@@ -1059,7 +1062,7 @@ void TestInteriorVisibility()
     // The editor: every interior.
     Require(furnished(ahead) && furnished(behind) && furnished(distant) && furnished(close));
     scene.MarkStarted();
-    Require(!furnished(ahead) && ahead->BuiltInterior() == InteriorNone);   // nothing open yet
+    Require(!furnished(ahead) && ahead->BuiltInterior() == InteriorModular);   // rooms, no furniture yet
     for (int frame = 0; frame < 4; ++frame) BuildingAssembly::UpdateInteriors(scene);
     Require(ahead->InteriorOpen() && furnished(ahead) && !ahead->CollidersOpen());
     Require(close->InteriorOpen() && close->CollidersOpen());

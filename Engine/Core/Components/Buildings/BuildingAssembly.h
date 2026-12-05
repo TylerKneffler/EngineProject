@@ -44,6 +44,14 @@ public:
     std::string extra;
     int entranceColumn = -1;   // -1: the kit's rule
     int sideWindows = 0;       // windowed sides: 1 left, 2 right (a corner lot)
+    int ruin = 0;              // BuildingRuin: 0 intact, 1 damaged, 2 partly collapsed, 3 collapsed
+    // How far below the ground floor its concrete base course reaches (m; the kit's "plinth"):
+    // a building raised onto sloping ground stands on it where the ground falls away (set by
+    // tools/apocalypse_ground_rule.py). 0: the kit's depth.
+    float foundation = 0.f;
+    // How far below the ground floor the street in front of the entrance lies (m): the entrance
+    // gets concrete steps down to it (set by tools/apocalypse_ground_rule.py). 0: none.
+    float entranceDrop = 0.f;
     // Option per role (-1 or missing: by seed).
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;
@@ -80,23 +88,46 @@ public:
     bool ClearPieceEdit(int floor, int room, int piece);
     // Rebuilds after the interior lists changed in place.
     void InteriorChanged() { Rebuild(); }
-    // In a running scene the interior is built only while someone could look in: within
+    // The interior's structure (floors, partitions, stairs, doors) is always built. In a running
+    // scene its furnishings (furniture, debris) are only while someone could look in: within
     // `interiorDistance` (m) of the camera and in its view (or within InteriorNearDistance, so
-    // turning round finds it there). Zoom never moves that distance (fair visibility: what
-    // hides a player inside is the same zoomed in or not); past it, or out of view, the
-    // building is its shell behind the fake-interior glass. 0: always built.
-    float interiorDistance = 400.f;
+    // turning round finds them there). Zoom never moves that distance (fair visibility: what
+    // hides a player inside is the same zoomed in or not). 0: always furnished.
+    float interiorDistance = 1000.f;
     // Its colliders only within this distance of the camera (m; 0: always with the interior).
     float colliderDistance = 60.f;
+    // Running: the kit's doors are objects of their own (for a door script) only within this
+    // distance of the camera (m); further out the building draws them with its modules, at their
+    // state. 0: objects whenever the building exists (each one a prefab instance: in a city
+    // that was most of a cell's load). The editor shows them all as objects.
+    float doorDistance = 60.f;
+    // Doors' state (kit doors and the interior's): each door's own (doorStates, by its key:
+    // BuildingInteriorDoorKey / BuildingKitDoorKey) or, without one, picked by seed: this share of
+    // them stands open (a ruined building's more), by a random amount from half to fully open.
+    float doorOpenShare = .3f;
+    float ruinDoorOpenShare = .6f;   // the share open in a damaged or partly collapsed building
+    struct DoorState { std::string door; float open = 0.f; };
+    std::vector<DoorState> doorStates;
+    // A door's state by hand (0 closed .. 1 open; < 0 drops it: the seed's again).
+    void SetDoorState(const std::string& door, float open);
+    // A door's state: its own, else the seed's.
+    float DoorOpen(const std::string& door) const;
     bool colliders = true;
     // A solid inside the shell drawn into the shadow maps only
     // (BuildingShadowProxyTriangles), so sun does not cross the hollow building.
     bool shadowProxy = true;
+    // The building's outline box (a little outside the walls) as a camera occluder by its far
+    // side: it hides what stands behind the building, never its own rooms (seen through windows).
+    bool occluder = true;
 
     BuildingAssemblySpec Spec() const;
-    // The interior as built now: `interior` in the editor, and in a running scene while open.
+    // The interior as built (its structure: always `interior`).
     int BuiltInterior() const;
+    // Whether its furnishings are built now: always in the editor; running, while open.
+    bool FurnishingsBuilt() const;
     bool InteriorOpen() const { return m_interiorOpen; }
+    // Built (or failed: it will not try again until something changes), its draws in place.
+    bool IsBuilt() const { return m_built != 0; }
     bool CollidersOpen() const { return m_collidersOpen; }
 
     // Each frame before drawing (SceneFramePreparation): opens the interiors the game camera
@@ -106,6 +137,7 @@ public:
     static constexpr float InteriorNearDistance = 40.f;   // m: open whatever the view
     static constexpr double InteriorCloseDelay = 3.0;     // s out of view before closing
     static constexpr int InteriorChangesPerFrame = 3;
+    static constexpr int DoorChangesPerFrame = 4;      // buildings whose doors come or go a frame
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
     // The module placements (building frame), empty when the kit cannot be read.
     std::vector<BuildingModulePlacement> Assemble() const;
@@ -118,7 +150,7 @@ public:
     // The front's entrance bay (-1: the kit's rule).
     void SetEntranceColumn(int column);
 
-    struct Statistics { size_t placements = 0, parts = 0, objects = 0, colliderTriangles = 0; bool shared = false; };
+    struct Statistics { size_t placements = 0, parts = 0, objects = 0, colliderTriangles = 0, doors = 0; bool shared = false; };
     const Statistics& GetStatistics() const { return m_statistics; }
     const std::string& GetError() const { return m_error; }
 
@@ -140,11 +172,38 @@ private:
     void Build(IGraphicsProvider* provider, bool shared);
 
     void BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit);
+    void BuildDoors(IGraphicsProvider* provider, const BuildingKitDefinition& kit,
+        const std::vector<BuildingModulePlacement>& placements, const BuildingFloorKitDefinition* groundKit,
+        const BuildingFloorKitDefinition* upperKit);
     void BuildColliders(const BuildingKitDefinition& kit, const std::vector<BuildingModulePlacement>& placements);
 
     InstancedPartDraws m_draws;
     uint64_t m_collision = 0;   // the runtime collision object (0: none)
     uint64_t m_shadowProxy = 0; // the runtime shadow proxy object (0: none)
+    std::vector<uint64_t> m_doors;  // the runtime door objects (kit doors)
+    // Where the kit's doors go (building frame), made with the modules; their objects are made
+    // near the camera (doorDistance) or always in the editor.
+    struct DoorSpot
+    {
+        std::string prefab, key;
+        glm::vec3 position{0.f}, rotation{0.f}, scale{1.f};   // closed
+        float swing = 0.f, lift = 0.f, open = 0.f;
+        // A kit door's drawn parts (the kit's; valid while Build holds the kit), else null.
+        const std::vector<BuildingKitDefinition::DoorPart>* parts = nullptr;
+    };
+    std::vector<DoorSpot> m_doorSpots;
+    bool m_doorsOpen = false;
+    // Interior door leaves are objects (m_doorSpots) only near the camera (with the colliders) or
+    // in the editor; otherwise drawn with the building, instanced, at their state.
+    bool InteriorDoorObjects() const;
+    // The kit's doors are objects (in the editor, with no doorDistance, or near the camera);
+    // otherwise Build draws them with the modules.
+    bool KitDoorObjects() const;
+    // The placed modules' kit doors (closed pose, opening, state), in placement order.
+    std::vector<DoorSpot> KitDoorSpots(const BuildingKitDefinition& kit,
+        const std::vector<BuildingModulePlacement>& placements) const;
+    void SpawnDoors(IGraphicsProvider* provider, size_t first = 0);   // m_doorSpots from `first`
+    void ClearDoors();
     uint64_t m_built = 0;
     bool m_interiorOpen = false, m_collidersOpen = false;
     double m_lastWanted = -1.0;                 // when it last wanted its interior (s)

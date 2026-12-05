@@ -16,10 +16,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="134.6" Mesh.gpuLod2Distance="403.9">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD2.mesh</item>
+              <item>Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Vehicles/Materials/Taxi_CrownVic.material" />
@@ -33,10 +33,10 @@
           <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="30" Mesh.gpuLod2Distance="90">
+          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="134.6" Mesh.gpuLod2Distance="403.9">
             <Mesh.lodMeshes>
               <item>Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh</item>
-              <item>Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD2.mesh</item>
+              <item>Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material" />

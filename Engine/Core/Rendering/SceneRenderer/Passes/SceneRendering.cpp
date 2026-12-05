@@ -485,6 +485,32 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
         if (!item.terrainSurface)
         {
             const auto* mesh = item.mesh;
+            if (mesh->cameraOccluderBackFaces && !mesh->IsInstanced())
+            {
+                // A building's occlusion box (BuildingAssembly::occluder): its far side.
+                const auto& vertices = mesh->GetVertices();
+                const auto& indices = mesh->occluderIndices.empty() ? mesh->GetIndices() : mesh->occluderIndices;
+                if (vertices.empty() || indices.size() < 3 || !item.hasBounds) continue;
+                if (Engine::Rendering::SceneRendererViewPreparation::IsOutsideViewFrustum(
+                    item, item.world, viewProjection)) continue;
+                Engine::Rendering::OcclusionBuffer::Occluder occluder;
+                occluder.vertices = vertices.data();
+                occluder.vertexStride = sizeof(vertices.front());
+                occluder.vertexCount = vertices.size();
+                occluder.indices = indices.data();
+                occluder.indexCount = indices.size();
+                occluder.world = item.world;
+                occluder.boundsMinimum = item.boundsMinimum;
+                occluder.boundsMaximum = item.boundsMaximum;
+                occluder.hasBounds = true;
+                occluder.minimumPixels = MeshOccluderPixels;
+                occluder.backFacesOnly = true;
+                occluder.revision = (mesh->GetCpuGeometryRevision() * 0x9E3779B97F4A7C15ull +
+                    mesh->GetAuthoredGeometryRevision()) ^ 0xB0CCull;
+                occluders.push_back(occluder);
+                ++meshOccluderCount;
+                continue;
+            }
             const auto& data = mesh->GetInstanceData();
             const auto* source = mesh->GetInstanceSource();
             if (!meshOccluders || !mesh->IsInstanced() || !data || !source ||
@@ -1692,10 +1718,23 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // moved: hides placements behind nearer trees, which the CPU pyramid
     // (terrain and mesh occluders only) cannot. Else this frame's CPU one.
     float occlusionMargin = 0.f;
+    // Two-phase occlusion (SceneSettings::gpuOcclusionTwoPhase): placement
+    // pools test last frame's depth at any move or turn, and what it hides is
+    // tested again against this frame's depth before the transparent draws
+    // (retests below). Single objects (automatic batches) keep the limits:
+    // past them they use this frame's CPU buffer.
+    static const char* twoPhaseOverride = std::getenv("ENGINE_GPU_OCCLUSION_TWO_PHASE");
+    const bool twoPhaseWanted = !shadowOnly && !hasPortalViews && !includeEditorVisuals &&
+        (twoPhaseOverride ? twoPhaseOverride[0] != '0' : m_scene.settings.gpuOcclusionTwoPhase);
+    bool gpuPyramidWithinLimits = false;
+    const Engine::Graphics::IGraphicsBuffer* cpuOcclusionPyramid = occlusionPyramid;
     const auto* gpuDepthPyramid = shadowOnly ? nullptr :
         Engine::Rendering::SceneRendererLighting::DepthPyramidForCulling(
-            *this, cam, view, viewportWidth, viewportHeight, &occlusionMargin);
+            *this, cam, view, viewportWidth, viewportHeight, &occlusionMargin, twoPhaseWanted,
+            &gpuPyramidWithinLimits);
     if (gpuDepthPyramid) occlusionPyramid = gpuDepthPyramid;
+    const bool twoPhaseOcclusion = twoPhaseWanted && gpuDepthPyramid &&
+        ReadEnvFlag("ENGINE_HOIST_CULLS", true) && !std::getenv("ENGINE_OCCLUSION_DEBUG");
     if (!shadowOnly)
     {
         PassTimings().gpuOcclusionUsed = gpuDepthPyramid ? 1u : 0u;
@@ -1706,6 +1745,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const int cullOcclusionFlag = !shadowOnly && occlusionPyramid
         ? (!std::getenv("ENGINE_OCCLUSION_DEBUG") ? 4
             : std::atoi(std::getenv("ENGINE_OCCLUSION_DEBUG")) == 2 ? 28 : 12) : 0;
+    // Single objects past the move/turn limits: this frame's CPU buffer (or none).
+    const Engine::Graphics::IGraphicsBuffer* automaticOcclusion = gpuDepthPyramid && !gpuPyramidWithinLimits
+        ? (cpuOcclusionPyramid ? cpuOcclusionPyramid : m_occlusionPyramidEmpty.get()) : cullOcclusion;
     std::atomic<uint32_t> occlusionTested{0}, occlusionHidden{0};
     // Debug: the Detail view paints what occlusion would hide instead of
     // hiding it (ENGINE_OCCLUSION_DEBUG=1).
@@ -3286,6 +3328,21 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         sizeof(Engine::Rendering::GpuBladeConstants) <= 128);
     std::vector<DeferredCull> deferredCulls;
     bool deferCulls = false;
+    // Two-phase occlusion: a hoisted pool batch's retest of what last frame's
+    // depth hid (InstanceCull.hlsl mode 3) and its second draw, run once the
+    // opaque draws are in (runRetests, before the first transparent draw).
+    struct Retest
+    {
+        const Engine::Graphics::IGraphicsBuffer* input = nullptr;   // the batch's output
+        const Engine::Graphics::IGraphicsBuffer* pool = nullptr;
+        const Engine::Graphics::IGraphicsBuffer* output = nullptr;  // the batch's retest list
+        std::array<uint8_t, 128> reset{}, cull{};
+        uint32_t size = 0, groups = 0;
+        Engine::Rendering::PreparedInstanceDraw draw;
+        size_t group = 0;
+        bool drawReady = false;
+    };
+    std::vector<Retest> retests;
     const auto submitAutomaticGroup = [&](const AutomaticGroup& group,
         const glm::mat4& cullViewProjection, uint32_t objectBase,
         Engine::Graphics::IPipelineState* pipeline,
@@ -3698,9 +3755,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 const auto uploadStart=RenderClock::now();
                 auto* pool=residentPlacementPool;
                 auto acquireLock=LockRecordingShared();
+                // Two-phase occlusion for this batch (hoisted camera culls only).
+                const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && !bladeField && cullOcclusionFlag==4 &&
+                    !OcclusionProbe().active;
                 auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
                     bladeField ? bladeField->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
-                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames);
+                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch);
+                bool retestRecorded=false;
                 acquireLock.unlock();
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object) && buffers.input)
                     if(const auto* mapped=static_cast<const uint8_t*>(buffers.input->Map()))
@@ -3771,11 +3832,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     blade.grid[1]=int(std::floor((cameraPosition.z-reach)/patch));
                     blade.grid[2]=side; blade.grid[3]=1;
                     blade.draw[0]=tiles.front().range.z; blade.draw[1]=sourceRange.vertexCount;
-                    blade.draw[2]=bladeField->capacity; blade.draw[3]=(cullOcclusionFlag && cullOcclusion ? 1u:0u) | (bladeDebug==3 ? 2u:0u);
+                    blade.draw[2]=bladeField->capacity; blade.draw[3]=(cullOcclusionFlag && automaticOcclusion ? 1u:0u) | (bladeDebug==3 ? 2u:0u);
                     auto* data=bladeField->data.get();
                     if(deferCulls)
                     {
-                        DeferredCull deferred{m_grassBladePipeline.get(),data,data,cullOcclusion ? cullOcclusion : data,buffers.output.get()};
+                        DeferredCull deferred{m_grassBladePipeline.get(),data,data,automaticOcclusion ? automaticOcclusion : data,buffers.output.get()};
                         deferred.size=sizeof(blade); deferred.groups=uint32_t(side*side);
                         std::memcpy(deferred.reset.data(),&blade,sizeof(blade));
                         blade.grid[3]=0; std::memcpy(deferred.cull.data(),&blade,sizeof(blade));
@@ -3786,7 +3847,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     const auto bind=[&]{
                         context->SetComputePipeline(m_grassBladePipeline.get());
                         context->SetComputeReadBuffer(data); context->SetComputeReadBuffer(data,1);
-                        context->SetComputeReadBuffer(cullOcclusion ? cullOcclusion : data,2);
+                        context->SetComputeReadBuffer(automaticOcclusion ? automaticOcclusion : data,2);
                         context->SetComputeWriteBuffer(buffers.output.get());
                         context->SetComputeConstants(&blade,sizeof(blade));
                     };
@@ -3814,6 +3875,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     // w: where this range's plants have faded out (0 = no shorter reach).
                     if(reachBits) cull.cameraPosition.w=representative.objectData.placementFade.y*(float(reachBits)/1024.f);
                     else cull.cameraPosition.w=0.f;
+                    if(retestBatch && buffers.retest)
+                    {
+                        cull.selection.w|=1<<27;
+                        // The second half of the output (records), for the hidden list.
+                        const uint32_t half=uint32_t((buffers.output->GetSize()/48u-1u)/2u);
+                        cull.occlusion.y=glm::uintBitsToFloat(half);
+                        // ENGINE_TWO_PHASE_TEST=1 (check): the first phase hides everything
+                        // it tests, so the retest alone must bring back what shows.
+                        static const bool twoPhaseTest=[]{ const char* v=std::getenv("ENGINE_TWO_PHASE_TEST"); return v && (v[0]=='1' || v[0]=='2'); }();
+                        if(twoPhaseTest) cull.selection.w|=16;
+                    }
+                    // Without a retest, past the move/turn limits: this frame's CPU buffer.
+                    const auto* batchOcclusion=retestBatch && buffers.retest ? cullOcclusion : automaticOcclusion;
                     // Visibility monitor: what this cull should keep, for the
                     // traced layer's camera batches (VisibilityMonitor.h).
                     if(traceLayer && !shadowOnly && Engine::Rendering::VisibilityMonitor::Get().Enabled() &&
@@ -3841,11 +3915,23 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     }
                     if(deferCulls)
                     {
-                        DeferredCull deferred{m_instanceCullPipeline.get(),buffers.input.get(),pool,cullOcclusion,buffers.output.get()};
+                        DeferredCull deferred{m_instanceCullPipeline.get(),buffers.input.get(),pool,batchOcclusion,buffers.output.get()};
                         deferred.history=occlusionHistory;
                         deferred.size=sizeof(cull); deferred.groups=uint32_t(tiles.size());
                         std::memcpy(deferred.reset.data(),&cull,sizeof(cull));
                         cull.counts.w=0; std::memcpy(deferred.cull.data(),&cull,sizeof(cull));
+                        if(retestBatch && buffers.retest && buffers.candidates)
+                        {
+                            Retest retest;
+                            retest.input=buffers.output.get(); retest.pool=pool; retest.output=buffers.retest.get();
+                            auto again=cull;
+                            again.selection.y=3; again.selection.w&=~((1<<27)|16); again.occlusion.x=0.f;
+                            again.counts.w=1; std::memcpy(retest.reset.data(),&again,sizeof(again));
+                            again.counts.w=0; std::memcpy(retest.cull.data(),&again,sizeof(again));
+                            retest.size=sizeof(again); retest.groups=(buffers.candidates+63u)/64u;
+                            retest.group=size_t(&group-automaticGroups.data());
+                            retests.push_back(retest); retestRecorded=true;
+                        }
                         deferred.batch=&buffers; deferred.lod=static_cast<uint32_t>(lodMetric); deferred.view=diagnosticViewIdentity;
                         deferredCulls.push_back(deferred); ++PassTimings().gpuBatches;
                     }
@@ -3854,12 +3940,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     context->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
                     context->SetComputePipeline(m_instanceCullPipeline.get());
                     context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeReadBuffer(pool,1); context->SetComputeWriteBuffer(buffers.output.get());
-                    context->SetComputeReadBuffer(cullOcclusion,2);
+                    context->SetComputeReadBuffer(batchOcclusion,2);
                     context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
                     cull.counts.w=0;
                     context->SetComputePipeline(m_instanceCullPipeline.get());
                     context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeReadBuffer(pool,1); context->SetComputeWriteBuffer(buffers.output.get());
-                    context->SetComputeReadBuffer(cullOcclusion,2);
+                    context->SetComputeReadBuffer(batchOcclusion,2);
                     if (occlusionHistory) context->SetComputeWriteBuffer1(occlusionHistory);
                     context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(uint32_t(tiles.size()));
                     context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
@@ -3875,6 +3961,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     sourceMesh->GetVertexStride(), sourceMesh->GetIndexCount(),
                     sourceRange.vertexCount, sourceRange.firstVertex, buffers.candidates, gpu};
                 instanceDraw.surfaceFormat = sourceMesh->UsesSurfaceVertexFormat();
+                if (retestRecorded)
+                {
+                    auto& retest = retests.back();
+                    retest.draw = instanceDraw;
+                    retest.draw.visible = buffers.retest.get();
+                    retest.draw.indirect = true;
+                    retest.draw.compact = nullptr;
+                    retest.drawReady = true;
+                }
                 if (prepassVisibility && gpu && !bladeField && buffers.output)
                 {
                     const uint64_t bytes = buffers.output->GetSize();
@@ -3985,12 +4080,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 cull.occlusion.y = OcclusionProbe().x; cull.occlusion.z = OcclusionProbe().z; cull.occlusion.w = OcclusionProbe().radius;
             }
             context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeWriteBuffer(buffers.output.get());
-            context->SetComputeReadBuffer(cullOcclusion,2);
+            context->SetComputeReadBuffer(automaticOcclusion,2);
             context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
             cull.counts.w=0;
             context->SetComputePipeline(m_instanceCullPipeline.get());
             context->SetComputeWriteBuffer(buffers.output.get()); context->SetComputeReadBuffer(buffers.input.get());
-            context->SetComputeReadBuffer(cullOcclusion,2);
+            context->SetComputeReadBuffer(automaticOcclusion,2);
             if (occlusionHistory) context->SetComputeWriteBuffer1(occlusionHistory);
             context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute((uint32_t(instances.size())+63)/64);
             context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
@@ -4676,8 +4771,64 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
     slowRenderLog.Sub("c.prepass");
     std::vector<uint8_t> submittedAutomaticGroups(automaticGroups.size(),0);
+    // Two-phase occlusion, second phase: with the opaque geometry drawn, the
+    // pyramid is built from this frame's depth, each retest keeps what it
+    // shows of what last frame's depth hid, and those placements are drawn,
+    // all before the first transparent draw (glass in front stays in front).
+    // Without a pyramid every hidden placement is drawn (empty pyramid).
+    bool retestsDone = retests.empty();
+    const auto runRetests = [&]()
+    {
+        if (retestsDone) return;
+        retestsDone = true;
+        // ENGINE_TWO_PHASE_TEST=2: the first phase hides everything and no retest
+        // runs (the control: the image must lose what the retest brings back).
+        static const bool skipRetests = [] {
+            const char* value = std::getenv("ENGINE_TWO_PHASE_TEST");
+            return value && value[0] == '2';
+        }();
+        if (skipRetests) { retests.clear(); return; }
+        const bool built = Engine::Rendering::SceneRendererLighting::BuildCurrentDepthPyramid(
+            *this, context, cam, view, viewProjection, proj, viewportWidth, viewportHeight);
+        const auto* pyramid = built ? m_depthPyramid.get() : m_occlusionPyramidEmpty.get();
+        switchGpuStage(Engine::Graphics::GpuTimingStage::InstanceCull);
+        if (!pyramid || !context->BeginComputePass()) return;
+        context->SetStructuredBuffer(45, m_emptyMorphDeltaBuffer.get());
+        const auto dispatch = [&](const Retest& retest, bool reset)
+        {
+            context->SetComputePipeline(m_instanceCullPipeline.get());
+            context->SetComputeReadBuffer(retest.input); context->SetComputeReadBuffer(retest.pool, 1);
+            context->SetComputeReadBuffer(pyramid, 2);
+            context->SetComputeWriteBuffer(retest.output);
+            context->SetComputeConstants(reset ? retest.reset.data() : retest.cull.data(), retest.size);
+            context->DispatchCompute(reset ? 1u : retest.groups);
+        };
+        for (const auto& retest : retests) if (retest.drawReady) dispatch(retest, true);
+        for (const auto& retest : retests) if (retest.drawReady) context->StorageBarrier(retest.output);
+        for (const auto& retest : retests) if (retest.drawReady) dispatch(retest, false);
+        for (const auto& retest : retests) if (retest.drawReady) context->StorageBarrier(retest.output);
+        context->EndComputePass();
+        PassTimings().gpuBatches += retests.size();
+        for (const auto& retest : retests)
+        {
+            if (!retest.drawReady || retest.group >= automaticGroups.size() ||
+                automaticGroups[retest.group].members.empty()) continue;
+            const PreparedDraw& draw = preparedDraws[automaticGroups[retest.group].members.front()];
+            switchGpuStage(colorGpuStage(draw));
+            for (uint32_t textureSlot = 0; textureSlot < std::max(draw.textureSlotCount, boundTextureSlotCount); ++textureSlot)
+                if (!texturesBound || boundTextures[textureSlot] != draw.textures[textureSlot])
+                    context->SetTexture(textureSlot, draw.textures[textureSlot]);
+            boundTextures = draw.textures; boundTextureSlotCount = draw.textureSlotCount; texturesBound = true;
+            auto* pipeline = geometrySubmission.GeometryPipeline(draw, draw.pipeline);
+            retest.draw.Submit(*context, VertexFormatPipeline(pipeline, retest.draw.surfaceFormat),
+                m_emptyMorphDeltaBuffer.get(), m_emptyMorphWeightBuffer.get());
+            ++PassOrdinaryDraws();
+        }
+        retests.clear();
+    };
     for (const PreparedDraw& draw : preparedDraws)
     {
+        if (draw.blended && !retestsDone) runRetests();
         if (terrainOnlyDebug && !draw.terrain && !draw.terrainCell) continue;
         if(draw.automaticGroup!=UINT32_MAX)
         {
@@ -4854,6 +5005,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 selectedPlacement ? selectedPlacementId : 0);
         }
     }
+    runRetests();   // no transparent draw this view
     slowRenderLog.Sub("c.drawn");
     PassTimings().submissionMs=std::max(0.,std::chrono::duration<double,std::milli>(RenderClock::now()-submissionStart).count()-(PassTimings().uploadMs-uploadBeforeSubmission));
     if (activeGpuStage)

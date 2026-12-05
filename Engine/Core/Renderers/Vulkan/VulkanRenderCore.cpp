@@ -396,6 +396,8 @@ void VulkanRenderCore::EndFrame()
     submit.pCommandBuffers = m_preFrameCommandBuffer ? commands : &m_currentCommandBuffer;
     submit.signalSemaphoreCount = 1; submit.pSignalSemaphores = &m_renderFinished[m_imageIndex];
     std::lock_guard queueLock(VulkanQueueMutex());
+    // Batched buffer copies first: the frame may draw what they fill.
+    VulkanRunSubmitHooks();
     const auto submissionStart = std::chrono::steady_clock::now();
     VkCheck(vkQueueSubmit(m_queue, 1, &submit, m_inFlight[m_frameIndex]), "vkQueueSubmit");
     m_lastQueueSubmissionMilliseconds = std::chrono::duration<double, std::milli>(
@@ -436,6 +438,7 @@ void VulkanRenderCore::WaitIdle() const
     if (m_device)
     {
         std::lock_guard queueLock(VulkanQueueMutex());
+        VulkanRunSubmitHooks();
         VkCheck(vkDeviceWaitIdle(m_device), "vkDeviceWaitIdle");
         m_completedSerial = m_submittedSerial;
     }

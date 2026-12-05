@@ -30,15 +30,18 @@ plane at engine z = 0 (Blender y = 0) with the wall body behind it to -0.35.
 
 Parts are materials shared by every modelled piece (apocalypse_ruins.MATERIALS):
   Concrete  formed concrete faces, world-space projection
-  Break     broken faces with the aggregate showing, world-space projection; reinforcing
-            bars ride in this part with vertex alpha 0 (Material::vertexAlphaMasksTextures:
-            plain rust colour, no texture)
+  Break     broken faces with the aggregate showing, world-space projection
   Brick     brickwork on the mesh's UV map (courses of 1.5 m / 19), so the toothed
-            breaks follow the courses
-  Plaster   the inside face of walls, UV map
-  Steel     rusted steel sections, pipes and ducts, world-space projection
-  Rubble    the fine rubble of piles (brick and mortar fragments), world-space projection
-  Glass     shards
+            breaks follow the courses; loose bricks show mortar-free patches of it
+  Plaster   the inside face of walls, UV map (shifted per wall)
+  Steel     rusted steel sections and pipes, world-space projection; vertex alpha 0
+            leaves the plain vertex colour: the paint remnants
+  Rubble    the fines of a pile's core (grit, dust), world-space projection
+  Glass     shards (blended)
+  Rebar     reinforcing bars and ties, the ribbed bar texture on their own UV map
+  Galv      galvanised sheet (ducts), world-space projection
+Detail levels: build() makes level 0, asks tools/lod_policy.py how many levels and at
+what distances, and makes the reduced ones again with less detail or by decimation.
 Vertex colours carry dust, soot and tone (linear, multiplied into the texture).
 """
 
@@ -54,19 +57,26 @@ import numpy as np
 from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
 
-PARTS = ["Concrete", "Break", "Brick", "Plaster", "Steel", "Rubble", "Glass"]
-CONCRETE, BREAK, BRICK, PLASTER, STEEL, RUBBLE, GLASS = range(7)
+PARTS = ["Concrete", "Break", "Brick", "Plaster", "Steel", "Rubble", "Glass", "Rebar", "Galv"]
+CONCRETE, BREAK, BRICK, PLASTER, STEEL, RUBBLE, GLASS, REBAR, GALV = range(9)
 BAY, FLOOR, WALL = 1.9, 3.3, 0.35
 COURSE = 1.5 / 19           # one brick course of the brick texture at 1.5 m a repeat
 HALF_BRICK = 0.105
 BRICK_REPEAT = 1.5
 # Linear albedo the vertex colours give each part (the concrete textures are divided by
 # their mean colour in the material, so this is the tone seen).
-TONE = {CONCRETE: (0.30, 0.29, 0.27), BREAK: (0.34, 0.32, 0.29), BRICK: (0.92, 0.9, 0.88),
-        PLASTER: (0.8, 0.78, 0.74), STEEL: (0.9, 0.85, 0.8), RUBBLE: (0.62, 0.62, 0.64), GLASS: (1, 1, 1)}
-DUST = (0.40, 0.38, 0.34)
+TONE = {CONCRETE: (0.23, 0.22, 0.2), BREAK: (0.25, 0.235, 0.21), BRICK: (0.85, 0.82, 0.8),
+        PLASTER: (0.72, 0.7, 0.66), STEEL: (0.065, 0.017, 0.006), RUBBLE: (0.6, 0.55, 0.48), GLASS: (1, 1, 1),
+        REBAR: (1, 1, 1), GALV: (1, 1, 1)}
+RIB_REPEAT = 0.06           # metres of bar one repeat of the ribbed rebar texture covers (7 ribs)
+# Mortar-free brick faces of the brick texture, (u0, v0, u1, v1) on the UV map
+# (apocalypse_ruins.brick_rects): a loose brick's faces each show one, so no face
+# shows a mortar joint.
+BRICK_RECTS = []
+DUST = (0.3, 0.28, 0.245)            # concrete dust: rubble photographs mid grey-brown
 RUST = (0.17, 0.075, 0.04)
 
 
@@ -109,14 +119,6 @@ def append(bm, other, matrix=None):
             mesh.flip_normals()
     bm.from_mesh(mesh)
     bpy.data.meshes.remove(mesh)
-
-
-def stamp(bm, mesh, matrix):
-    """A copy of a library mesh placed by matrix."""
-    copy = mesh.copy()
-    copy.transform(matrix)
-    bm.from_mesh(copy)
-    bpy.data.meshes.remove(copy)
 
 
 def transform(bm, matrix, bars=()):
@@ -192,8 +194,10 @@ def roughen(bm, mat, amplitude, frequency, seed):
     bm.normal_update()
 
 
-def box_uv(bm, mats, scale=BRICK_REPEAT):
-    """Object-space box projection onto the UV map, `scale` metres a repeat."""
+def box_uv(bm, mats, scale=BRICK_REPEAT, offset=(0.0, 0.0)):
+    """Object-space box projection onto the UV map, `scale` metres a repeat (plaster
+    twice that), plaster shifted by `offset` repeats (no two walls show the same
+    patch at the same place)."""
     _, uv, _ = layers(bm)
     bm.normal_update()
     for f in bm.faces:
@@ -204,11 +208,16 @@ def box_uv(bm, mats, scale=BRICK_REPEAT):
             p = loop.vert.co
             loop[uv].uv = ((p.x, p.z) if axis == 1 else (p.y, p.z) if axis == 0 else (p.x, p.y))
             loop[uv].uv = loop[uv].uv / (scale * (2.0 if f.material_index == PLASTER else 1.0))
+            if f.material_index == PLASTER:
+                loop[uv].uv = loop[uv].uv + Vector(offset)
 
 
-def paint(bm, seed=0, dust=0.5, soot=None, tone=None, skip=()):
+def paint(bm, seed=0, dust=0.5, soot=None, tone=None, skip=(), multiply=False, grime=0.0, cavity=0.0):
     """Vertex colours: each part's tone, mottled; dust lightens what faces up; `soot`
-    (a function of the position giving 0..1) blackens."""
+    (a function of the position giving 0..1) blackens; grime: a broad blotchy
+    darkening (old plaster, weathered concrete); cavity: faces turned sideways or down
+    darkened (in a pile they face into the gaps, where dirt and shadow collect). multiply: the colour already on the
+    loops (a fragment's own shade) is kept as a factor."""
     col, _, bar = layers(bm)
     bm.normal_update()
     tones = dict(TONE)
@@ -221,16 +230,49 @@ def paint(bm, seed=0, dust=0.5, soot=None, tone=None, skip=()):
         for loop in f.loops:
             p = loop.vert.co
             c = base * (1.0 + 0.16 * fnoise(p, 0.9, seed) + 0.08 * fnoise(p, 4.0, seed + 3))
-            if f.material_index != GLASS:
+            if grime:
+                c = c * (1.0 - grime * min(max(0.5 + fnoise(p, 0.45, seed + 21) + 0.5 * fnoise(p, 2.2, seed + 22),
+                                                0.0), 1.0))
+            if f.material_index not in (GLASS, REBAR):
                 k = min(max(dust * up * (0.65 + 0.5 * fnoise(p, 1.7, seed + 9)), 0.0), 1.0)
-                if f.material_index in (BRICK, PLASTER, STEEL, RUBBLE):
+                if f.material_index in (BRICK, PLASTER, STEEL, RUBBLE, GALV):
                     k *= 0.55          # these textures keep their colour; dust only greys them
-                    c = c * (1 - k) + Vector((0.78, 0.74, 0.68)) * k
+                    c = c * (1 - k) + Vector((0.55, 0.51, 0.45)) * k
                 else:
                     c = c * (1 - k) + Vector(DUST) * k
                 if soot is not None:
-                    c = c * (1.0 - 0.9 * min(max(soot(p), 0.0), 1.0))
-            loop[col] = (c.x, c.y, c.z, 1.0)
+                    c = c * (1.0 - 0.92 * min(max(soot(p), 0.0), 1.0))
+            if cavity:
+                c = c * (1.0 - cavity * (1.0 - max(f.normal.z, 0.0)) ** 1.5)
+            alpha = 1.0
+            if multiply:
+                old = loop[col]
+                if max(old) <= 0.0:         # not coloured yet (a part appended unpainted)
+                    old = (1.0, 1.0, 1.0, 1.0)
+                c = Vector((c.x * old[0], c.y * old[1], c.z * old[2]))
+                alpha = old[3]
+            loop[col] = (c.x, c.y, c.z, alpha)
+
+
+def paint_remnants(bm, seed, colours, share=0.35, mats=(STEEL,)):
+    """Paint left on rusted steel: patches where vertex alpha is 0 (the material's
+    vertexAlphaMasksTextures shows the plain colour there, the rust texture elsewhere),
+    flaking at their edges, more of it on faces turned down (out of the rain). The
+    rust's vertex tone is the rust texture's own mean colour (the material divides the
+    texture by it), as dark as the paint, so a triangle blending the two stays dark."""
+    col, _, _ = layers(bm)
+    rng = random.Random(seed)
+    paint_colour = Vector(rng.choice(colours))
+    threshold = 0.5 - share * 1.2
+    for f in bm.faces:
+        if f.material_index not in mats:
+            continue
+        for loop in f.loops:
+            p = loop.vert.co
+            n = fnoise(p, 1.3, seed + 40) + 0.45 * fnoise(p, 4.5, seed + 41) + 0.2 * fnoise(p, 13.0, seed + 42)                 - 0.25 * f.normal.z
+            if n > threshold:
+                c = paint_colour * (1.0 + 0.15 * fnoise(p, 5.0, seed + 43))
+                loop[col] = (c.x, c.y, c.z, 0.0)
 
 
 # --- bars, sections, pipes ----------------------------------------------------------
@@ -293,42 +335,79 @@ def straighten(path, degrees):
 
 
 def add_bars(bm, bars, level):
-    """Reinforcing bars as tubes: 6 sides near, 4 at the middle level with half the
-    points, and at the far level only bars marked "far", three-sided."""
+    """Reinforcing bars as tubes on the ribbed rebar texture (u around the bar, v along
+    it, RIB_REPEAT metres a repeat): 6 sides near, 4 at the middle level, and at the
+    far level only bars marked "far", three-sided."""
+    col, uv, bar_layer = layers(bm)
     for bar in bars:
         if level == 2 and not bar.get("far"):
             continue
-        pts = straighten(bar["path"], (9.0, 20.0, 40.0)[level])
+        pts = straighten(bar["path"], (6.0, 14.0, 30.0)[level])
         if len(pts) < 2:
             continue
         sides = (5, 4, 3)[level]
-        radius = bar["r"] * (1.0, 1.1, 1.6)[level]
-        rings = [[p + radius * (math.cos(2 * math.pi * k / sides) * u + math.sin(2 * math.pi * k / sides) * v)
-                  for k in range(sides)] for p, u, v in frames(pts)]
+        radius = bar["r"] * (1.0, 1.1, 1.5)[level]
+        along = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            along.append(along[-1] + (b - a).length)
+        offset = random.Random(int(abs(pts[0].x * 1e4 + pts[0].y * 1e3))).random()
+        rows = [[bm.verts.new(p + radius * (math.cos(2 * math.pi * k / sides) * u + math.sin(2 * math.pi * k / sides) * v))
+                 for k in range(sides)] for p, u, v in frames(pts)]
         shade = bar.get("shade", 1.0)
-        loft(bm, rings, BREAK, bar=True, colour=(RUST[0] * shade, RUST[1] * shade, RUST[2] * shade, 0.0))
+        colour = (shade, shade * 0.97, shade * 0.95, 1.0)
+        made = []
+        for i, (a, b) in enumerate(zip(rows, rows[1:])):
+            for k in range(sides):
+                f = face(bm, (a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]), REBAR)
+                if f is None:
+                    continue
+                for loop, (kk, ii) in zip(f.loops, ((k, i), (k + 1, i), (k + 1, i + 1), (k, i + 1))):
+                    loop[uv].uv = (kk / sides, offset + along[ii] / RIB_REPEAT)
+                made.append(f)
+        for ring in (rows[0][::-1], rows[-1]):
+            f = face(bm, ring, REBAR)
+            if f is not None:
+                for loop in f.loops:
+                    loop[uv].uv = (0.5, offset)
+                made.append(f)
+        for f in made:
+            f[bar_layer] = 1
+            for loop in f.loops:
+                loop[col] = colour
 
 
-def bar_path(start, direction, length, rng, droop=0.6, wander=0.5, ground=0.0, radius=0.008, step=0.05):
-    """A bent bar: it leaves `start` along `direction`, sags under its weight and
-    wanders (bars torn out of concrete are never straight), and lies on the ground
-    where it reaches it."""
+def bar_path(start, direction, length, rng, droop=0.6, wander=0.5, ground=0.0, radius=0.008, step=0.04, bends=None):
+    """A bar torn out of concrete: straight runs between a few sharp bends (a bar is
+    bent, not wavy), the first bend usually close to the break, most bends turning it
+    down (`droop`: the share of bends toward the ground); it sags a little under its
+    own weight and lies along the ground where it reaches it. wander: how sharp the
+    bends are."""
     p, d = Vector(start), Vector(direction).normalized()
     path = [p.copy()]
-    bend_axis, bend_left, until = None, 0.0, rng.uniform(0.05, 0.3)
+    count = bends if bends is not None else rng.choice((1, 1, 2, 2, 3)) if wander > 0.2 else rng.choice((0, 1))
+    at = sorted([rng.uniform(0.03, 0.25) * min(length, 1.0)] + [rng.uniform(0.15, 0.95) * length
+                                                                 for _ in range(max(count - 1, 0))])[:count]
+    plan = []
+    for position in at:
+        down = rng.random() < droop
+        plan.append((position, math.radians(rng.uniform(18, 50) + 45 * wander * rng.random()), down,
+                     Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()))
+    turning = None
     for i in range(max(int(length / step), 2)):
         travelled = i * step
-        if bend_axis is None and travelled >= until:       # a kink: a sharp bend over a hand's width
-            bend_axis = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 0.6))).normalized()
-            bend_left = math.radians(rng.uniform(12, 75)) * min(wander * 1.6, 1.5)
-            until = travelled + rng.uniform(0.2, 0.7)
-        if bend_axis is not None:
-            turn = min(bend_left, math.radians(22))
-            d = Matrix.Rotation(turn, 3, bend_axis) @ d
-            bend_left -= turn
-            if bend_left <= 1e-4:
-                bend_axis = None
-        d = d + Vector((0, 0, -1)) * droop * (0.15 + travelled) * step * 1.2             + Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))) * wander * 0.03
+        if plan and travelled >= plan[0][0]:
+            position, angle, down, axis = plan.pop(0)
+            if down:
+                towards = d.cross(Vector((0, 0, -1)))
+                axis = (towards.normalized() if towards.length > 0.05 else axis) + axis * 0.35
+            turning = [axis.normalized(), angle, angle / rng.choice((2, 3, 3, 4))]
+        if turning is not None:
+            turn = min(turning[1], turning[2])
+            d = Matrix.Rotation(turn, 3, turning[0]) @ d
+            turning[1] -= turn
+            if turning[1] <= 1e-4:
+                turning = None
+        d = d + Vector((0, 0, -1)) * droop * 0.006 + Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))) * 0.004
         d.normalize()
         p = p + d * step
         if ground is not None and p.z < ground + radius:
@@ -341,8 +420,9 @@ def bar_path(start, direction, length, rng, droop=0.6, wander=0.5, ground=0.0, r
 
 def i_section(depth, width, web, flange):
     h, w = depth / 2, width / 2
-    return [(-w, -h), (w, -h), (w, -h + flange), (web / 2, -h + flange), (web / 2, h - flange), (w, h - flange),
-            (w, h), (-w, h), (-w, h - flange), (-web / 2, h - flange), (-web / 2, -h + flange), (-w, -h + flange)]
+    return [(-w, -h), (0, -h), (w, -h), (w, -h + flange), (web / 2, -h + flange), (web / 2, 0), (web / 2, h - flange),
+            (w, h - flange), (w, h), (0, h), (-w, h), (-w, h - flange), (-web / 2, h - flange), (-web / 2, 0),
+            (-web / 2, -h + flange), (-w, -h + flange)]
 
 
 def sweep(bm, section, path, mat, twist=None, scale=None):
@@ -492,16 +572,35 @@ def rim_starts(mask, cw, ch, spacing, rng, skip=0.25, border=""):
 
 
 def plate_bars(mask, cw, ch, thick, matrix, rng, spacing=0.2, radius=0.007, length=(0.15, 0.8), push=(0, 0, 0),
-               droop=0.7, wander=0.5, ground=0.0, skip=0.25, border="", layers_at=(0.2, 0.8), far=False):
-    """Bars out of a plate's breaks, in the world (matrix places the plate): two mats of
-    bars at `layers_at` of the thickness; push: a world direction the blast bent them."""
+               droop=0.7, wander=0.5, ground=0.0, skip=0.25, border="", layers_at=(0.2, 0.8), far=False,
+               clump=0.4, stubs=0.25):
+    """Bars out of a plate's breaks, in the world (matrix places the plate). A break
+    does not shed bars evenly: where the concrete crumbled away the bars of both mats
+    hang out in a clump, bent down (or along `push`, the way the blast went); along the
+    rest of the break they snapped short or stayed inside. clump: the share of the
+    break with bars out; stubs: the chance of a short stub elsewhere."""
     bars = []
-    for depth in layers_at:
-        for x, z, dx, dz in rim_starts(mask, cw, ch, spacing, rng, skip, border):
-            start = matrix @ Vector((x - dx * 0.05, -thick * depth, z - dz * 0.05))
-            direction = (matrix.to_3x3() @ Vector((dx, 0.0, dz))).normalized() + Vector(push) * rng.uniform(0.2, 1.0)
-            bars.append({"path": bar_path(start, direction, rng.uniform(*length) ** 1.0, rng, droop, wander, ground,
-                                          radius), "r": radius * rng.choice((0.8, 1.0, 1.0, 1.25)), "far": far})
+    seed = rng.uniform(0, 100)
+    starts = rim_starts(mask, cw, ch, spacing, rng, 0.0, border)
+    for x, z, dx, dz in starts:
+        field = fnoise((x, z, seed), 0.8, 0) + 0.4 * fnoise((x, z, seed + 3), 2.5, 0)
+        in_clump = field > 0.75 - 1.5 * clump
+        if not in_clump and rng.random() > stubs:
+            continue
+        if in_clump and rng.random() < skip * 0.5:
+            continue
+        for depth in (layers_at if in_clump else layers_at[:1] if rng.random() < 0.5 else layers_at[-1:]):
+            start = matrix @ Vector((x - dx * 0.04, -thick * depth, z - dz * 0.04))
+            outward = (matrix.to_3x3() @ Vector((dx, 0.0, dz))).normalized()
+            if in_clump:
+                size = rng.uniform(*length) * (0.6 + 0.6 * min(max(field, 0.0), 1.0))
+                direction = outward + Vector(push) * rng.uniform(0.2, 1.0)
+                path = bar_path(start, direction, size, rng, droop, wander, ground, radius)
+            else:
+                size = rng.uniform(0.03, 0.09)
+                path = [start, start + outward * size]
+            bars.append({"path": path, "r": radius * rng.choice((0.8, 1.0, 1.0, 1.25)), "far": far and in_clump,
+                         "shade": rng.uniform(0.75, 1.2)})
     return bars
 
 
@@ -534,34 +633,67 @@ SLAB = Matrix.Rotation(math.radians(90), 4, "X")      # a plate laid flat: its f
 
 # --- chunks --------------------------------------------------------------------------
 
+def chip(bm, amount, seed):
+    """Chipped arrises: the vertices where a formed face meets a break pushed into the
+    piece by a noisy amount (a break never leaves a clean sharp corner)."""
+    bm.normal_update()
+    moves = []
+    for v in bm.verts:
+        mats = {f.material_index for f in v.link_faces}
+        if BREAK in mats and len(mats) > 1:
+            inward = -sum((f.normal for f in v.link_faces), Vector()).normalized()
+            k = max(0.0, 0.35 + fnoise(v.co, 9.0, seed + 31) + 0.5 * fnoise(v.co, 23.0, seed + 32))
+            moves.append((v, inward * amount * k))
+    for v, move in moves:
+        v.co += move
+    bm.normal_update()
+
+
+def warp(bm, amount, frequency, seed):
+    """Every vertex moved by a smooth noise field: no face of a broken piece is flat."""
+    for v in bm.verts:
+        p = v.co
+        v.co = p + Vector((fnoise(p, frequency, seed + 51), fnoise(p, frequency, seed + 52),
+                           fnoise(p, frequency, seed + 53))) * amount
+    bm.normal_update()
+
+
 def chunk(seed, size, cuts=6, formed=("+z", "-z"), edge=0.05, rough=0.02, bars=0, bar_r=0.007, slabby=True):
     """A broken piece of concrete: a block (its `formed` faces are the slab's or wall's
-    surfaces) with corners and sides broken off along random planes, the breaks rough."""
+    surfaces) with corners and sides broken off along random planes at different
+    depths, the breaks rough at two scales (a conchoidal undulation and the aggregate),
+    its arrises chipped and its formed faces not quite flat."""
     rng = random.Random(seed)
     bm = block(size, formed=set(formed))
     half = Vector(size) / 2
-    for _ in range(cuts):
+    for k in range(cuts + 3):
         if slabby:
             a = rng.uniform(0, 2 * math.pi)
             normal = Vector((math.cos(a), math.sin(a), rng.uniform(-0.45, 0.45))).normalized()
         else:
             normal = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized()
         reach = abs(normal.x) * half.x + abs(normal.y) * half.y + abs(normal.z) * half.z
-        cut(bm, normal * reach * rng.uniform(0.45, 0.85), normal)
+        depth = rng.uniform(0.45, 0.85) if k < cuts else rng.uniform(0.75, 0.95)    # the last: small spalls
+        cut(bm, normal * reach * depth, normal)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     out = []
     if bars:
         bm.normal_update()
         faces = sorted((f for f in bm.faces if f.material_index == BREAK and abs(f.normal.z) < 0.6),
-                       key=lambda f: -f.calc_area())[:max(bars // 2, 1)]
+                       key=lambda f: -f.calc_area())[:max(bars // 3, 1)]
         for k in range(bars if faces else 0):
-            f = faces[k % len(faces)]
+            f = faces[(k // 2) % len(faces)]          # bars come out in pairs and clumps
             along = f.normal.cross(Vector((0, 0, 1))).normalized()
-            start = f.calc_center_median() + along * rng.uniform(-0.3, 0.3) * math.sqrt(f.calc_area())                 + Vector((0, 0, rng.choice((-0.3, 0.3)) * size[2])) - f.normal * 0.05
+            start = f.calc_center_median() + along * rng.uniform(-0.25, 0.25) * math.sqrt(f.calc_area())                 + Vector((0, 0, rng.choice((-0.3, 0.3)) * size[2])) - f.normal * 0.05
             out.append({"path": bar_path(start, f.normal, rng.uniform(0.15, 0.7), rng, 0.8, 0.6, None, bar_r),
-                        "r": bar_r})
+                        "r": bar_r, "shade": rng.uniform(0.8, 1.2)})
     refine(bm, BREAK, edge)
+    refine(bm, CONCRETE, edge * 2.5)
+    small = min(size)
+    roughen(bm, BREAK, rough * 2.2, 0.1 / edge, seed + 7)
     roughen(bm, BREAK, rough, 0.35 / edge, seed)
+    chip(bm, rough * 1.6, seed)
+    warp(bm, small * 0.035, 1.2 / max(size), seed)
     return bm, out
 
 
@@ -607,6 +739,9 @@ def piece_slab(seed, width, depth, thick, tilt=4.0, edge=0.3):
 
 
 def piece_column_stump(seed, side=0.5, height=1.3):
+    """A column broken off above the floor: its concrete crushed off the top, the eight
+    vertical bars standing out straight for a hand or two and then bent over, the ties
+    (links) still wrapped round the bars where they stand straight."""
     def make(level):
         rng = random.Random(seed)
         bm = block((side, side, height + 0.6), (0, 0, (height + 0.6) / 2), formed={"+x", "-x", "+y", "-y", "-z"})
@@ -617,25 +752,39 @@ def piece_column_stump(seed, side=0.5, height=1.3):
         cut(bm, (side * 0.3, 0, height * 0.55), (0.9, 0.2, 0.45))       # a spalled corner
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         refine(bm, BREAK, 0.05)
-        roughen(bm, BREAK, 0.022, 7.0, seed)
+        refine(bm, CONCRETE, 0.15)
+        roughen(bm, BREAK, 0.03, 3.0, seed + 7)
+        roughen(bm, BREAK, 0.018, 8.0, seed)
+        chip(bm, 0.025, seed)
+        top = max(v.co.z for v in bm.verts)
         bars = []
         inset = side / 2 - 0.05
+        bar_r, tie_r = 0.0125, 0.005
+        straight = []
         for x, y in ((-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)):
             out = Vector((x, y, 0)).normalized()
-            start = Vector((x * inset, y * inset, height * 0.5))
-            path = [start + Vector((0, 0, k * 0.05)) for k in range(int(height * 0.5 / 0.05))]
-            direction = (Vector((0, 0, 1)) + out * rng.uniform(0.0, 0.5)).normalized()
-            path += bar_path(path[-1], direction, rng.uniform(0.35, 1.25), rng, 0.55, 0.55, 0.0, 0.0125)[1:]
-            bars.append({"path": path, "r": 0.0125, "far": True})
-        for z in (height * 0.72, height * 0.98, height * 1.18):      # ties, pulled askew
-            ring = [Vector((x * inset * 1.08, y * inset * 1.08, z + rng.uniform(-0.04, 0.04)))
-                    for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
+            base = Vector((x * inset, y * inset, height * 0.5))
+            rise = top - base.z + rng.uniform(0.18, 0.42)
+            path = [base + Vector((0, 0, k * 0.05)) for k in range(int(rise / 0.05) + 1)]
+            straight.append(path[-1].z)
+            direction = (Vector((0, 0, 1)) + out * rng.uniform(0.6, 1.6)).normalized()
+            path += bar_path(path[-1], direction, rng.uniform(0.3, 1.0), rng, 0.6, 0.6, 0.0, bar_r, bends=1)[1:]
+            bars.append({"path": path, "r": bar_r, "far": True, "shade": rng.uniform(0.85, 1.15)})
+        # Ties: a closed loop round the eight bars, touching their outsides, at heights
+        # where every bar still stands straight; one has slipped and hangs askew.
+        reach = inset + bar_r + tie_r
+        for k, z in enumerate((top + 0.07, top + 0.17)):
+            if z > min(straight) - 0.03:
+                continue
+            tilt = (rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05)) if k else (0.0, 0.0)
+            ring = [Vector((x * reach, y * reach, 0)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
             path = []
             for a, b in zip(ring, ring[1:]):
-                path += [a.lerp(b, k / 6) for k in range(6)]
-            lean = Vector((rng.uniform(-0.06, 0.06), rng.uniform(-0.06, 0.06), 0))
-            bars.append({"path": [p + lean * (p.z - height * 0.6) * 4 for p in path + [ring[0]]], "r": 0.005})
-        paint(bm, seed, dust=0.5)
+                path += [a.lerp(b, t / 5) for t in range(5)]
+            path.append(ring[0])
+            bars.append({"path": [Vector((p.x, p.y, z + p.x * tilt[0] + p.y * tilt[1])) for p in path], "r": tie_r,
+                         "shade": rng.uniform(0.8, 1.1)})
+        paint(bm, seed, dust=0.5, grime=0.25)
         return bm, bars
     return make
 
@@ -732,7 +881,7 @@ def piece_ibeam(seed, length=4.5, bend=0.0, twist=0.0, kink=0.0, lying=True):
     def make(level):
         rng = random.Random(seed)
         bm = new_bm()
-        n = (40, 16, 6)[level] if (bend or twist or kink) else (8, 4, 2)[level]
+        n = max(int(length / (0.08, 0.25, 0.6)[level]), (40, 16, 6)[level] if (bend or twist or kink) else 2)
         path = []
         for i in range(n + 1):
             t = i / n
@@ -750,7 +899,88 @@ def piece_ibeam(seed, length=4.5, bend=0.0, twist=0.0, kink=0.0, lying=True):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         transform(bm, Matrix.Rotation(math.radians(rng.uniform(-3, 3)), 4, "X"))
         to_ground(bm, (), 0.005)
-        paint(bm, seed, dust=0.35)
+        shade = rng.choice((0.85, 1.0, 1.15))
+        paint(bm, seed, dust=0.2, tone={STEEL: (0.065 * shade, 0.018 * shade, 0.007 * shade)})
+        paint_remnants(bm, seed, [(0.11, 0.032, 0.022), (0.1, 0.105, 0.1), (0.075, 0.09, 0.08)], rng.uniform(0.3, 0.5))
+        return bm, []
+    return make
+
+
+def rounded_rect(w, h, r, per_corner, per_side):
+    """Points round a rectangle with rounded corners, counter-clockwise, from the
+    middle of the bottom side."""
+    pts = []
+    corners = [(w / 2 - r, -h / 2 + r, -90), (w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90),
+               (-w / 2 + r, -h / 2 + r, 180)]
+    start = Vector((0, -h / 2))
+    for cx, cy, a0 in corners:
+        first = Vector((cx + r * math.cos(math.radians(a0)), cy + r * math.sin(math.radians(a0))))
+        for k in range(per_side):
+            pts.append(start.lerp(first, k / per_side))
+        for k in range(per_corner):
+            a = math.radians(a0 + 90 * k / per_corner)
+            pts.append(Vector((cx + r * math.cos(a), cy + r * math.sin(a))))
+        start = Vector((cx + r * math.cos(math.radians(a0 + 90)), cy + r * math.sin(math.radians(a0 + 90))))
+    end = Vector((0, -h / 2))
+    for k in range(per_side):
+        pts.append(start.lerp(end, k / per_side))
+    return [(p.x, p.y) for p in pts]
+
+
+def piece_duct(seed, length=2.4, w=0.6, h=0.35):
+    """A galvanised rectangular duct (600 x 350, 0.8 mm sheet) torn out of a ceiling:
+    flattened where something fell across it, dented all over, a slip joint with its
+    flange frame at one end, the other end torn ragged and flared, a longitudinal
+    lock seam along one corner."""
+    def make(level):
+        rng = random.Random(seed)
+        bm = new_bm()
+        section = rounded_rect(w, h, 0.012, (3, 2, 1)[level], (6, 3, 1)[level])
+        steps = (60, 24, 10)[level]
+        dents = [(rng.uniform(0.05, 0.95), rng.uniform(0, 1), rng.uniform(0.012, 0.045), rng.uniform(0.08, 0.25))
+                 for _ in range(12)]
+        crush_at, crush_width = 0.45, 0.14
+        rings = []
+        n = len(section)
+        for i in range(steps + 1):
+            t = i / steps
+            x = (t - 0.5) * length
+            crush = math.exp(-((t - crush_at) / crush_width) ** 2)
+            ring = []
+            for k, (a, b) in enumerate(section):
+                around = k / n
+                # Crushed: the top pressed down and the sides bulging out.
+                ys = a * (1.0 + 0.3 * crush * (1 - abs(b) / (h / 2)) ** 0.5)
+                zs = b * (1.0 - 0.62 * crush) - 0.05 * crush * (1 if b > 0 else 0)
+                q = Vector((x, ys, zs))
+                out = Vector((0, a, b)).normalized()
+                depth = 0.0
+                for dt, da, dd, dr in dents:
+                    gap = math.hypot((t - dt) * length, min(abs(around - da), 1 - abs(around - da)) * (2 * (w + h)))
+                    depth += dd * math.exp(-(gap / dr) ** 2)
+                depth += 0.005 * fnoise((x, around * 3, 0), 4.0, seed) + 0.025 * crush * fnoise((x, around * 5, 2), 5.0, seed)
+                if i == steps:          # the torn end: ragged and flared open
+                    q.x -= rng.uniform(0.0, 0.16)
+                    depth -= rng.uniform(0.0, 0.05)
+                ring.append(q - out * depth)
+            rings.append(ring)
+        loft(bm, rings, GALV, caps=False)
+        # The inside: the same sheet seen from within (double-sided material), so only
+        # the flange frame at the joint end needs its own faces.
+        p0 = [Vector((r.x - 0.002, r.y, r.z)) for r in rings[0]]
+        frame = [[Vector((-length / 2 + dx, a * 1.12, b * 1.2)) for a, b in section] for dx in (-0.03, 0.0)]
+        loft(bm, [p0, [Vector((-length / 2 - 0.03, q.y, q.z)) for q in p0]], GALV, caps=False)
+        loft(bm, [frame[0], [Vector((-length / 2 - 0.03, a, b)) for a, b in section]], GALV, caps=False)
+        loft(bm, frame, GALV, caps=False)
+        # The lock seam: a narrow standing ridge along one corner.
+        seam = [rings[i][n // 4 + (3, 2, 1)[level] // 2] for i in range(steps + 1)]
+        ridge = [[p + Vector((0, 0.006, 0.006)) * s for s in (0.0, 1.0)] for p in seam]
+        for a, b in zip(ridge, ridge[1:]):
+            face(bm, [bm.verts.new(a[0]), bm.verts.new(b[0]), bm.verts.new(b[1]), bm.verts.new(a[1])], GALV)
+        transform(bm, Matrix.Rotation(math.radians(rng.uniform(-6, 6)), 4, "Z") @
+                  Matrix.Rotation(math.radians(rng.uniform(-3, 3)), 4, "X"))
+        to_ground(bm, (), 0.004)
+        paint(bm, seed, dust=0.6, grime=0.5)
         return bm, []
     return make
 
@@ -761,11 +991,12 @@ def piece_pipe(seed, kind):
         bm = new_bm()
         sides = (16, 10, 6)[level]
         if kind == "cast":         # a 4 inch cast iron soil pipe with its hub, snapped
-            path = [Vector((x, 0.0, 0.0)) for x in np.linspace(-1.2, 1.2, (12, 6, 3)[level])]
+            path = [Vector((x, 0.0, 0.0)) for x in np.linspace(-1.2, 1.2, (24, 8, 3)[level])]
             pipe(bm, path, 0.057, 0.008, sides, ragged=(0.0, 0.12), rng=rng, hub=(0.09, 0.018))
-        elif kind == "bent":       # a 2 inch steel pipe bent double where the floor fell on it
+            colours = [(0.025, 0.025, 0.025)]
+        else:                      # a 2 inch steel pipe bent double where the floor fell on it
             path, p, d = [], Vector((-1.4, 0, 0)), Vector((1, 0, 0))
-            steps = (40, 20, 10)[level]
+            steps = (48, 20, 10)[level]
             for i in range(steps + 1):
                 t = i / steps
                 turn = math.radians(115) * math.exp(-((t - 0.55) / 0.09) ** 2) / (0.2256 * steps)
@@ -774,47 +1005,44 @@ def piece_pipe(seed, kind):
                 path.append(p.copy())
                 p = p + d.normalized() * (3.2 / steps)
             pipe(bm, path, 0.03, 0.004, (12, 8, 5)[level], ragged=(0.03, 0.05), rng=rng)
-        else:                       # a galvanised duct, 600 x 350, crushed in the middle
-            w, h = 0.6, 0.35
-            section = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
-            steps = (20, 10, 4)[level]
-            path = [Vector(((i / steps - 0.5) * 2.4, 0.05 * math.sin(i / steps * 3), 0)) for i in range(steps + 1)]
-            crush = lambda t: (1.0 + 0.25 * math.exp(-((t - 0.45) / 0.14) ** 2),
-                               1.0 - 0.7 * math.exp(-((t - 0.45) / 0.14) ** 2))
-            rings = []
-            for i, (p, u, v) in enumerate(frames(path, lambda t: 0.25 * math.exp(-((t - 0.45) / 0.2) ** 2))):
-                s = crush(i / steps)
-                rings.append([p + v * (a * s[0]) + u * (b * s[1]) + Vector((0, 0, 0.02 * fnoise(p + u * b, 3.0, seed)))
-                              for a, b in section])
-            loft(bm, rings, STEEL, caps=False)
-            for end in (0, steps):   # a flange frame at each end
-                p, u, v = frames(path)[end]
-                flange = [[p + v * (a * 1.08) + u * (b * 1.14) + (path[1] - path[0]).normalized() * dx
-                           for a, b in section] for dx in (-0.012, 0.012)]
-                loft(bm, flange, STEEL, caps=False)
+            colours = [(0.1, 0.105, 0.1), (0.11, 0.032, 0.022)]
         transform(bm, Matrix.Rotation(math.radians(rng.uniform(-2, 2)), 4, "Y"))
         to_ground(bm, (), 0.004)
-        paint(bm, seed, dust=0.35, tone={STEEL: (0.95, 0.9, 0.85) if kind != "duct" else (1.5, 1.55, 1.6)})
+        paint(bm, seed, dust=0.2)
+        paint_remnants(bm, seed, colours, 0.4)
         return bm, []
     return make
 
 
 def brick(bm, matrix, rng, broken=False):
-    """One brick (194 x 92 x 57 mm) with a brick's worth of the wall texture on each face."""
+    """One brick (194 x 92 x 57 mm). Each face shows a mortar-free patch of a brick in
+    the wall texture (BRICK_RECTS), so no face shows a joint; a broken brick's break
+    is roughened and shows the brick's body too."""
     col, uv, _ = layers(bm)
     size = Vector((0.194 * (rng.uniform(0.4, 0.7) if broken else 1.0), 0.092, 0.057))
-    u0 = (rng.randrange(0, 6) * 0.21 + 0.012) / BRICK_REPEAT
-    v0 = (rng.randrange(0, 19) + 0.12) * COURSE / BRICK_REPEAT
     shade = rng.uniform(0.7, 1.05)
+    tint = (shade * rng.uniform(0.95, 1.05), shade, shade * rng.uniform(0.92, 1.0), 1.0)
     corners = [Vector((x, y, z)) for z in (-0.5, 0.5) for y in (-0.5, 0.5) for x in (-0.5, 0.5)]
-    verts = [bm.verts.new(matrix @ Vector((c.x * size.x, c.y * size.y, c.z * size.z))) for c in corners]
-    for index, across in (((0, 1, 5, 4), size.x), ((1, 3, 7, 5), size.y), ((3, 2, 6, 7), size.x),
-                          ((2, 0, 4, 6), size.y), ((4, 5, 7, 6), size.x), ((2, 3, 1, 0), size.x)):
+    jitter = 0.08 if broken else 0.025
+    verts = [bm.verts.new(matrix @ Vector((c.x * size.x * (1 + rng.uniform(-jitter, jitter) if c.x > 0 or not broken
+                                                            else 1.0),
+                                           c.y * size.y * (1 + rng.uniform(-0.02, 0.02)),
+                                           c.z * size.z * (1 + rng.uniform(-0.02, 0.02))))) for c in corners]
+    rects = BRICK_RECTS or [(0.0, 0.0, 0.1, 0.05)]
+    for index, long_side in (((0, 1, 5, 4), True), ((1, 3, 7, 5), False), ((3, 2, 6, 7), True),
+                             ((2, 0, 4, 6), False), ((4, 5, 7, 6), True), ((2, 3, 1, 0), True)):
         f = face(bm, [verts[i] for i in index], BRICK)
+        if f is None:
+            continue
         f.smooth = False
+        u0, v0, u1, v1 = rng.choice(rects)
+        if not long_side:            # an end: a square-ish part of a brick
+            u1 = u0 + (u1 - u0) * 0.45
+        if rng.random() < 0.5:
+            u0, u1 = u1, u0
         for loop, (a, b) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-            loop[uv].uv = (u0 + a * across * 0.95 / BRICK_REPEAT, v0 + b * 0.76 * COURSE / BRICK_REPEAT)
-            loop[col] = (shade, shade, shade, 1.0)
+            loop[uv].uv = (u0 + a * (u1 - u0), v0 + b * (v1 - v0))
+            loop[col] = tint
 
 
 def piece_bricks(seed, count=45, spread=0.8):
@@ -846,7 +1074,9 @@ def piece_glass(seed, count=60, spread=0.7, big=0.2):
             angles = sorted(rng.uniform(0, 2 * math.pi) for _ in range(sides))
             flat = [Vector((math.cos(t) * size * rng.uniform(0.5, 1), math.sin(t) * size * rng.uniform(0.3, 1), 0))
                     for t in angles]
-            tilt = Matrix.Rotation(rng.gauss(0, 0.1) + (rng.uniform(0.3, 1.0) if rng.random() < 0.08 else 0), 4, "X")
+            # Shards lie at all slants on the grit and on each other: each catches the
+            # sun at its own angle (the glitter of a broken pane on the ground).
+            tilt = Matrix.Rotation(rng.gauss(0, 0.2) + (rng.uniform(0.25, 0.8) if rng.random() < 0.2 else 0), 4, "X")
             place = Matrix.Translation((r * math.cos(a), r * math.sin(a), 0.006 + 0.004 * k / count)) @ \
                 Matrix.Rotation(rng.uniform(0, 6.3), 4, "Z") @ tilt
             pts = [place @ p for p in flat]
@@ -854,31 +1084,48 @@ def piece_glass(seed, count=60, spread=0.7, big=0.2):
             f = face(bm, [bm.verts.new(p + Vector((0, 0, lift))) for p in pts], GLASS, Vector((0, 0, 1)))
             if f:
                 f.smooth = False
-                shade = rng.uniform(0.75, 1.1)
+                shade = rng.uniform(0.8, 1.15)
                 for loop in f.loops:
-                    loop[col] = (shade, shade, shade, 1.0)
+                    loop[col] = (shade * 0.97, shade, shade * 0.98, 1.0)
         return bm, []
     return make
 
 
 # --- damaged structure ----------------------------------------------------------------
 
-def soot_above(openings, reach=1.6):
-    """Soot licking up the wall above openings [(x0, x1, top z)]."""
+def soot_above(openings, seed=0):
+    """Soot from a fire inside: from every opening [(x0, x1, top z, reach)] a plume
+    of streaks rises and widens up the wall (the smoke poured out of the window head
+    and licked upward), densest just above the head, streaked vertically, fading by
+    `reach` metres; the window head itself is black."""
     def soot(p):
         total = 0.0
-        for x0, x1, top in openings:
-            if p.z > top - 0.3:
-                across = max(0.0, 1.0 - max(x0 - p.x, p.x - x1, 0.0) / 0.5)
-                total += across * max(0.0, 1.0 - (p.z - top) / reach) * (0.75 + 0.4 * fnoise(p, 1.5, 4))
+        for k, (x0, x1, top, reach) in enumerate(openings):
+            rise = p.z - top
+            if rise < -0.25 or rise > reach:
+                continue
+            centre, half = (x0 + x1) / 2, (x1 - x0) / 2
+            width = half * 1.05 + 0.4 * max(rise, 0.0) + 0.08
+            across = abs(p.x - centre + 0.12 * fnoise((0, p.z, k), 0.8, seed) * max(rise, 0.0)) / width
+            if across > 1.25:
+                continue
+            streak = 0.5 + 0.5 * fnoise((p.x * 9.0, p.z * 0.45, k * 3.0), 1.0, seed)                 + 0.25 * fnoise((p.x * 25.0, p.z * 1.2, k), 1.0, seed + 1)
+            fade = max(0.0, 1.0 - max(rise, 0.0) / reach) ** 1.3
+            edge = max(0.0, 1.0 - across ** 2.2)
+            head = 1.0 if -0.25 < rise < 0.25 and across < 1.0 else 0.0
+            total += max(head * 0.9, edge * fade ** 0.8 * (0.6 + 0.9 * streak))
         return total
     return soot
 
 
-def brick_wall(mask, cw, ch, thick=WALL, open_edges=""):
+def brick_wall(mask, cw, ch, thick=WALL, open_edges="", edge=0.45, seed=0):
+    """A brick wall from a brick mask: brick outside and in the breaks, plaster inside;
+    `edge`: the longest triangle edge (finer where vertex colours carry soot)."""
     bm = plate(mask, cw, ch, thick, (BRICK, PLASTER, BRICK, BRICK), open_edges=open_edges)
-    refine(bm, (BRICK, PLASTER), 0.45)
-    box_uv(bm, (BRICK, PLASTER))
+    refine(bm, BRICK, edge)
+    refine(bm, PLASTER, max(edge, 0.3))
+    rng = random.Random(seed + 911)
+    box_uv(bm, (BRICK, PLASTER), offset=(rng.random(), rng.random()))
     return bm
 
 
@@ -912,9 +1159,9 @@ def piece_wall_hole_brick(seed, bays=3):
     def make(level):
         keep = hole_keep(width * 0.52, FLOOR * 0.5, 1.15, seed)
         mask, cw, ch = brick_mask(width, FLOOR, keep)
-        bm = brick_wall(mask, cw, ch)
+        bm = brick_wall(mask, cw, ch, seed=seed)
         rim = break_soot(mask, cw, ch)
-        paint(bm, seed, dust=0.6, soot=lambda p: rim(p) + 0.5 * max(0.0, 1 - math.hypot(p.x - width * 0.52,
+        paint(bm, seed, dust=0.6, grime=0.2, soot=lambda p: rim(p) + 0.5 * max(0.0, 1 - math.hypot(p.x - width * 0.52,
                                                                                     p.z - FLOOR * 0.5) / 2.4) ** 2)
         return bm, []
     return make
@@ -951,9 +1198,9 @@ def piece_wall_end(seed, side, floors=1):
                 + 0.12 * fnoise((0, z, 4), 3.0, seed)
             return (x if side == "r" else BAY - x) < reach
         mask, cw, ch = brick_mask(BAY, height, keep)
-        bm = brick_wall(mask, cw, ch)
+        bm = brick_wall(mask, cw, ch, seed=seed)
         rim = break_soot(mask, cw, ch)
-        paint(bm, seed, dust=0.6, soot=rim)
+        paint(bm, seed, dust=0.6, soot=rim, grime=0.2)
         return bm, []
     return make
 
@@ -979,25 +1226,39 @@ def piece_wall_shell(seed, bays=3, floors=2):
                     return False
             return True
         mask, cw, ch = brick_mask(width, height, keep)
-        bm = brick_wall(mask, cw, ch)
-        soot = soot_above([(x0, x1, z1) for x0, x1, z0, z1 in openings], 1.5)
+        bm = brick_wall(mask, cw, ch, edge=(0.15, 0.3, 0.6)[level], seed=seed)
+        rng = random.Random(seed)
+        plumes = soot_above([(x0, x1, z1, rng.uniform(2.0, 3.6)) for x0, x1, z0, z1 in openings], seed)
         rim = break_soot(mask, cw, ch, 0.3)
-        paint(bm, seed, dust=0.4, soot=lambda p: rim(p) + soot(p) + 0.18)
+
+        def soot(p):
+            if p.y < -WALL * 0.5:       # the inside, where it burned: black above, patchy below
+                return 0.35 + 0.5 * min(max(p.z / height, 0.0), 1.0) + 0.25 * fnoise(p, 1.2, seed + 5)
+            return rim(p) + plumes(p) + 0.06
+        paint(bm, seed, dust=0.35, soot=soot)
         return bm, []
     return make
 
 
-def mound_height(x, y, sx, sy, h, seed, wall=False):
-    """Height of a rubble pile at (x, y): a heap inside an uneven outline (against a wall
-    at y = 0 when `wall`: its crest lies on the wall), lumpy with what it is made of."""
+def mound_shape(x, y, sx, sy, h, seed, wall=False):
+    """(height, r) of a rubble pile at (x, y): a heap inside an uneven outline (against
+    a wall at y = 0 when `wall`: its crest lies on the wall), lumpy with what it is
+    made of; r is the distance from its middle, 1 at its toe."""
     u, v = x / (sx / 2), (y / sy if wall else y / (sy / 2))
     r = math.hypot(u, v) / (1.0 + 0.22 * fnoise((u, v, 0), 1.6, seed))
     f = min(max(1.0 - r, 0.0), 1.0)
     lumps = 0.16 * fnoise((x, y, 0), 0.9, seed + 2) + 0.07 * (1 - abs(fnoise((x, y, 5), 2.6, seed)))
-    return h * (f ** 1.15) * (1.0 + 0.35 * fnoise((x, y, 9), 0.5, seed)) + lumps * math.sqrt(f) * min(h, 1.5) - 0.07
+    return h * (f ** 1.15) * (1.0 + 0.35 * fnoise((x, y, 9), 0.5, seed)) + lumps * math.sqrt(f) * min(h, 1.5) - 0.07, r
 
 
-def mound(bm, sx, sy, h, seed, cell, wall=False, centre=(0, 0)):
+def mound_height(x, y, sx, sy, h, seed, wall=False):
+    return mound_shape(x, y, sx, sy, h, seed, wall)[0]
+
+
+def mound(bm, sx, sy, h, seed, cell, wall=False, centre=(0, 0), sink=0.06):
+    """The core of a pile under its fragments: the fines (dust, grit, crushed mortar)
+    that show only in the gaps, `sink` below the surface the fragments lie on."""
+    col, _, _ = layers(bm)
     x0, x1 = -sx * 0.62, sx * 0.62
     y0, y1 = (0.0, sy * 1.25) if wall else (-sy * 0.62, sy * 0.62)
     nx, ny = max(int((x1 - x0) / cell), 2), max(int((y1 - y0) / cell), 2)
@@ -1005,7 +1266,8 @@ def mound(bm, sx, sy, h, seed, cell, wall=False, centre=(0, 0)):
     for j in range(ny + 1):
         for i in range(nx + 1):
             x, y = x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny
-            verts[(j, i)] = (x, y, mound_height(x, y, sx, sy, h, seed, wall))
+            z = mound_height(x, y, sx, sy, h, seed, wall)
+            verts[(j, i)] = (x, y, z - sink * min(max((z + 0.07) / 0.2, 0.0), 1.0))
     made = {}
     for j in range(ny):
         for i in range(nx):
@@ -1016,111 +1278,210 @@ def mound(bm, sx, sy, h, seed, cell, wall=False, centre=(0, 0)):
                 if c not in made:
                     x, y, z = verts[c]
                     made[c] = bm.verts.new((x + centre[0], y + centre[1], z))
-            face(bm, [made[c] for c in corners], RUBBLE, Vector((0, 0, 1)))
+            f = face(bm, [made[c] for c in corners], RUBBLE, Vector((0, 0, 1)))
             if wall and j == 0 and min(verts[(0, i)][2], verts[(0, i + 1)][2]) > -0.03:
                 a, b = made[(0, i)], made[(0, i + 1)]     # the pile's back, where the wall stood: closed
-                face(bm, [a, b, bm.verts.new((b.co.x, b.co.y, -0.07)), bm.verts.new((a.co.x, a.co.y, -0.07))],
-                     RUBBLE, Vector((0, -1, 0)))
+                f = face(bm, [a, b, bm.verts.new((b.co.x, b.co.y, -0.07)), bm.verts.new((a.co.x, a.co.y, -0.07))],
+                         RUBBLE, Vector((0, -1, 0)))
+    for f in bm.faces:
+        if f.material_index == RUBBLE:
+            for loop in f.loops:
+                loop[col] = (1.0, 1.0, 1.0, 1.0)
 
 
 LIBRARY = {}
 
 
+def fragment(rng, slab, cuts, jitter):
+    """A broken fragment about 1 m across (scaled when placed): a block with its sides
+    broken off at random, its vertices jittered so no face is a clean plane. Slab
+    fragments keep their two formed faces (a piece of floor), others one or none."""
+    if slab:
+        size = (1.0, rng.uniform(0.5, 0.9), rng.uniform(0.15, 0.28))
+        formed = {"+z", "-z"}
+    else:
+        size = (1.0, rng.uniform(0.5, 0.85), rng.uniform(0.35, 0.75))
+        formed = rng.choice(({"+z"}, {"+z"}, {"-y"}, set()))
+    bm = block(size, formed=formed)
+    half = Vector(size) / 2
+    for _ in range(cuts):
+        if slab:
+            a = rng.uniform(0, 2 * math.pi)
+            normal = Vector((math.cos(a), math.sin(a), rng.uniform(-0.3, 0.3))).normalized()
+        else:
+            normal = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 0.8))).normalized()
+        reach = abs(normal.x) * half.x + abs(normal.y) * half.y + abs(normal.z) * half.z
+        cut(bm, normal * reach * rng.uniform(0.4, 0.85), normal)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for v in bm.verts:
+        v.co += Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 0.6))) * jitter
+    col, _, _ = layers(bm)
+    for f in bm.faces:
+        f.smooth = False
+        for loop in f.loops:
+            loop[col] = (1.0, 1.0, 1.0, 1.0)
+    return bm
+
+
 def library():
-    """Small pieces a pile is strewn with, built once: concrete chunks and slab
-    fragments (few triangles: there are hundreds in a pile) and bricks."""
+    """Fragments piles are made of, built once and placed by the hundred: concrete
+    lumps (two levels of detail), slab pieces and bricks, whole and broken."""
     if LIBRARY:
         return LIBRARY
     rng = random.Random(5)
-    for k in range(8):
-        slab = k >= 5
-        size = (rng.uniform(0.5, 0.9), rng.uniform(0.4, 0.7), rng.uniform(0.1, 0.16)) if slab else \
-            (rng.uniform(0.3, 0.55), rng.uniform(0.25, 0.42), rng.uniform(0.16, 0.3))
-        bm = block(size, formed={"+z", "-z"} if slab else {"+z"})
-        half = Vector(size) / 2
-        for _ in range(5 if slab else 6):
-            a = rng.uniform(0, 2 * math.pi)
-            normal = Vector((math.cos(a), math.sin(a), rng.uniform(-0.3, 0.3) if slab else rng.uniform(-1, 1))).normalized()
-            reach = abs(normal.x) * half.x + abs(normal.y) * half.y + abs(normal.z) * half.z
-            cut(bm, normal * reach * rng.uniform(0.5, 0.85), normal)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bmesh.ops.triangulate(bm, faces=bm.faces)
+    for kind, count, slab, cuts, jitter in (("chunk", 14, False, 6, 0.035), ("chunk_s", 10, False, 3, 0.06),
+                                            ("slab", 10, True, 6, 0.02)):
+        for k in range(count):
+            bm = fragment(rng, slab, cuts, jitter)
+            mesh = bpy.data.meshes.new(f"lib_{kind}_{k}")
+            bm.to_mesh(mesh)
+            bm.free()
+            LIBRARY.setdefault(kind, []).append(mesh)
+    for k in range(8):           # the large lumps: the full broken-concrete treatment, about 1 m
+        size = (1.0, rng.uniform(0.55, 0.85), rng.uniform(0.3, 0.6))
+        bm, _ = chunk(100 + k, size, 5, formed=rng.choice((("+z", "-z"), ("+z",), ("-y",))), edge=0.28, rough=0.04,
+                      slabby=rng.random() < 0.5)
+        col, _, _ = layers(bm)
         for f in bm.faces:
-            f.smooth = False
-        mesh = bpy.data.meshes.new(f"lib_chunk_{k}")
+            for loop in f.loops:
+                loop[col] = (1.0, 1.0, 1.0, 1.0)
+        mesh = bpy.data.meshes.new(f"lib_chunk_l_{k}")
         bm.to_mesh(mesh)
         bm.free()
-        LIBRARY.setdefault("slab" if slab else "chunk", []).append(mesh)
-    for k in range(6):
+        LIBRARY.setdefault("chunk_l", []).append(mesh)
+    for k in range(10):
         bm = new_bm()
-        brick(bm, Matrix.Identity(4), rng, k >= 4)
+        brick(bm, Matrix.Identity(4), rng, k >= 6)
         mesh = bpy.data.meshes.new(f"lib_brick_{k}")
         bm.to_mesh(mesh)
         bm.free()
-        LIBRARY.setdefault("brick", []).append(mesh)
+        LIBRARY.setdefault("brick" if k < 6 else "brick_broken", []).append(mesh)
     return LIBRARY
 
 
-def strew(bm, height, area, rng, level, chunks=0, bricks=0, slabs=0, sizes=(0.25, 1.0), brick_bias=0.0):
-    """Pieces strewn over a pile: height(x, y) is its surface, area() gives a random
-    (x, y). The far levels keep only the larger pieces (the same ones)."""
+def stamp(bm, mesh, matrix, shade=None):
+    """A copy of a library mesh placed by matrix, its vertex colours times `shade`."""
+    copy = mesh.copy()
+    copy.transform(matrix)
+    if shade is not None and copy.color_attributes.get("Col") is not None:
+        data = copy.color_attributes["Col"].data
+        colours = np.zeros(len(data) * 4)
+        data.foreach_get("color", colours)
+        colours = colours.reshape(-1, 4) * np.array([*shade, 1.0])
+        data.foreach_set("color", colours.reshape(-1))
+    bm.from_mesh(copy)
+    bpy.data.meshes.remove(copy)
+
+
+# Fragment layers of a pile: (name, sizes (m), spacing (m)). Every layer covers the
+# whole pile, so it is fragments all the way down, the big ones lying in a bed of
+# smaller ones; the fines of the core show only in the gaps.
+LAYERS = (("L", (0.5, 1.15), 1.1), ("M", (0.18, 0.45), 0.46), ("S", (0.09, 0.2), 0.42))
+
+
+def cover(bm, shape, bounds, rng, level, mix, fringe=0.25, inner=0.0, density=1.0, scale=1.0, back=None):
+    """Fragments over a pile: shape(x, y) -> (height, r) of the pile's surface (r: 1 at
+    its toe), bounds (x0, x1, y0, y1). mix: weights of concrete lumps, slab pieces and
+    bricks. Past the toe (r up to 1 + fringe) fragments thin out over the ground;
+    inside r < inner nothing is placed (under a stack of slabs). The far levels leave
+    out the small layer (level 1) and the smaller medium pieces (level 2): every
+    random number is drawn either way, so the pieces kept are the same pieces."""
     lib = library()
-    plan = []
-    for kind, count in (("chunk", chunks), ("slab", slabs), ("brick", bricks)):
-        for _ in range(count):
-            x, y = area()
-            scale = 1.0 if kind == "brick" else sizes[0] + (sizes[1] - sizes[0]) * rng.random() ** 2.2
-            turn = Matrix.Rotation(rng.uniform(0, 6.3), 4, "Z") @ Matrix.Rotation(rng.gauss(0, 0.45), 4, "X") @ \
-                Matrix.Rotation(rng.gauss(0, 0.45), 4, "Y")
-            plan.append((kind, rng.randrange(0, 99), x, y, scale, turn, rng.uniform(-0.1, 0.25)))
-    for kind, pick, x, y, scale, turn, lift in plan:
-        z = height(x, y)
-        if z < -0.05:
+    x0, x1, y0, y1 = bounds
+    concrete, slab, bricks = mix
+    for name, (small, big), spacing in LAYERS:
+        small, big, spacing = small * scale, big * scale, spacing * scale / math.sqrt(density)
+        for gx in np.arange(x0, x1, spacing):
+            for gy in np.arange(y0, y1, spacing):
+                x, y = gx + rng.uniform(0, spacing), gy + rng.uniform(0, spacing)
+                pick, size, yaw, tilt, sink, tone, chance = (rng.random(), rng.random() ** 1.8, rng.uniform(0, 6.3),
+                                                             (rng.gauss(0, 0.35), rng.gauss(0, 0.35)),
+                                                             rng.uniform(-0.35, 0.1), rng.uniform(0.6, 1.15),
+                                                             rng.random())
+                z, r = shape(x, y)
+                if r < inner or r > 1 + fringe:
+                    continue
+                if r > 1.0 or z < 0.0:
+                    if name == "L" or chance > 0.3 * (1 + fringe - r) / fringe:
+                        continue
+                    z = 0.0
+                size = small + (big - small) * size
+                if (level >= 1 and name == "S") or (level >= 2 and name == "M" and size < 0.3):
+                    continue
+                if name == "L":
+                    kind = "slab" if pick < slab / (concrete + slab) else "chunk_l" if level < 2 else "chunk"
+                elif pick < bricks:
+                    kind = "brick" if name == "M" else "brick_broken"
+                else:
+                    kind = "slab" if pick < bricks + slab else "chunk" if name == "M" else "chunk_s"
+                e = 0.05
+                dx = (shape(x + e, y)[0] - shape(x - e, y)[0]) / (2 * e)
+                dy = (shape(x, y + e)[0] - shape(x, y - e)[0]) / (2 * e)
+                normal = Vector((-dx, -dy, 1.0)).normalized() if r <= 1.0 else Vector((0, 0, 1))
+                normal = normal.lerp(Vector((0, 0, 1)), 0.35).normalized()
+                lie = Vector((0, 0, 1)).rotation_difference(normal).to_matrix().to_4x4()
+                turn = lie @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(tilt[0], 4, "X") @ \
+                    Matrix.Rotation(tilt[1], 4, "Y")
+                stretch = 1.0 if kind == "brick" else (rng.uniform(0.6, 1.0) if kind == "brick_broken" else size)
+                height = 0.06 if kind.startswith("brick") else size * 0.5
+                meshes = lib[kind]
+                shade = (tone * 1.02, tone, tone * 0.97) if kind.startswith("brick") else \
+                    (tone, tone * rng.uniform(0.97, 1.01), tone * rng.uniform(0.93, 1.0))
+                stamp(bm, meshes[int(pick * 997) % len(meshes)],
+                      Matrix.Translation((x, y, z + height * sink)) @ turn @ Matrix.Scale(stretch, 4), shade)
+        if back is None:
             continue
-        if level == 1 and (kind == "brick" or scale < 0.6):
-            continue
-        if level == 2 and (kind == "brick" or scale < 1.1):
-            continue
-        meshes = lib[kind]
-        size = scale * (0.35 if kind != "brick" else 1.0)
-        stamp(bm, meshes[pick % len(meshes)],
-              Matrix.Translation((x, y, z + lift * size + (0.03 if kind == "brick" else 0.0))) @ turn
-              @ Matrix.Scale(scale, 4))
+        # The pile's back, cut off where the wall stood (y = back): fragments over the
+        # face too, lying against it, so it reads as rubble from behind as well.
+        for gx in np.arange(x0, x1, spacing):
+            for gz in np.arange(0.0, 4.0, spacing):
+                x, zz = gx + rng.uniform(0, spacing), gz + rng.uniform(0, spacing)
+                pick, size, yaw, tone = rng.random(), rng.random() ** 1.8, rng.uniform(0, 6.3), rng.uniform(0.78, 1.18)
+                top, r = shape(x, back + 0.02)
+                if r > 1.0 or zz > top - 0.05 * scale:
+                    continue
+                size = small + (big - small) * size
+                if (level >= 1 and name == "S") or (level >= 2 and name == "M" and size < 0.3):
+                    continue
+                kind = ("chunk_l" if name == "L" else "brick" if pick < bricks and name == "M" else
+                        "brick_broken" if pick < bricks else "chunk" if name == "M" else "chunk_s")
+                stretch = 1.0 if kind.startswith("brick") else size
+                turn = Matrix.Rotation(math.radians(90), 4, "X") @ Matrix.Rotation(yaw, 4, "Z")
+                shade = (tone * 1.02, tone, tone * 0.97)
+                meshes = lib[kind]
+                stamp(bm, meshes[int(pick * 997) % len(meshes)],
+                      Matrix.Translation((x, back - 0.05 * stretch, zz)) @ turn @ Matrix.Scale(stretch, 4), shade)
 
 
-def piece_rubble(seed, sx, sy, h, wall=False, chunks=300, bricks=300, slabs=20, sizes=(0.25, 1.0), big=()):
-    """A modelled rubble pile: a heap of fines strewn with chunks, slab fragments and
-    bricks. big: [(fn, x, y, yaw, pitch, sink)] larger pieces half buried in it."""
+def piece_rubble(seed, sx, sy, h, wall=False, mix=(0.5, 0.2, 0.3), big=(), density=1.0, scale=1.0):
+    """A modelled rubble pile, fragments all the way down: broken concrete, slab
+    pieces and bricks in three sizes covering a core of fines. big: [(fn, x, y, yaw,
+    pitch, sink)] larger pieces half buried in it (slabs, beams)."""
     def make(level):
         rng = random.Random(seed)
         bm = new_bm()
-        mound(bm, sx, sy, h, seed, (0.22, 0.45, 0.9)[level] * max(1.0, sx / 9), wall)
-        height = lambda x, y: mound_height(x, y, sx, sy, h, seed, wall)
-
-        def area():
-            while True:
-                x = rng.uniform(-sx * 0.6, sx * 0.6)
-                y = rng.uniform(0.15, sy * 1.2) if wall else rng.uniform(-sy * 0.6, sy * 0.6)
-                if height(x, y) > -0.04 or rng.random() < 0.02:
-                    return x, y
-        strew(bm, height, area, rng, level, chunks, bricks, slabs, sizes)
+        mound(bm, sx, sy, h, seed, (0.25, 0.5, 1.0)[level] * max(1.0, sx / 9), wall)
+        shape = lambda x, y: mound_shape(x, y, sx, sy, h, seed, wall)
+        bounds = (-sx * 0.72, sx * 0.72, 0.0, sy * 1.4) if wall else (-sx * 0.72, sx * 0.72, -sy * 0.72, sy * 0.72)
+        cover(bm, shape, bounds, rng, level, mix, density=density, scale=scale, back=0.0 if wall else None)
+        paint(bm, seed, dust=0.6, multiply=True, cavity=0.45)
         bars = []
         for fn, x, y, yaw, pitch, sink in big:
             part, part_bars = fn(level)
-            place = Matrix.Translation((x, y, height(x, y) - sink)) @ Matrix.Rotation(math.radians(yaw), 4, "Z") @ \
+            place = Matrix.Translation((x, y, shape(x, y)[0] - sink)) @ Matrix.Rotation(math.radians(yaw), 4, "Z") @ \
                 Matrix.Rotation(math.radians(pitch), 4, "Y")
             for bar in part_bars:
                 bar["path"] = [place @ Vector(p) for p in bar["path"]]
             bars += part_bars
             append(bm, part, place)
-        paint(bm, seed, dust=0.75, skip=(BRICK,))
         return bm, bars
     return make
 
 
-def raw_slab(seed, width, depth, thick, edge=0.35, cell=0.12):
+def raw_slab(seed, width, depth, thick, edge=0.35, cell=0.12, bar_spacing=0.22):
     """A floor slab's broken panel as a flat plate (front up) about its centre, with the
-    bars of its rim, before it is placed."""
+    bars of its rim (bar_spacing apart), before it is placed."""
     def make(level):
         rng = random.Random(seed)
         size = cell * (1, 2, 4)[level]
@@ -1132,8 +1493,9 @@ def raw_slab(seed, width, depth, thick, edge=0.35, cell=0.12):
         place = Matrix.Translation((-width / 2, depth / 2, thick / 2)) @ SLAB
         transform(bm, place)
         mask0, cw0, ch0 = grid_mask(width, depth, ragged(width, depth, seed, edge, 2), cell)
-        bars = plate_bars(mask0, cw0, ch0, thick, place, rng, 0.22, 0.007, (0.15, 0.9), droop=0.9, ground=None,
+        bars = plate_bars(mask0, cw0, ch0, thick, place, rng, bar_spacing, 0.007, (0.15, 0.9), droop=0.9, ground=None,
                           skip=0.45)
+        paint(bm, seed, dust=0.6, grime=0.15)
         return bm, bars
     return make
 
@@ -1146,39 +1508,36 @@ def piece_pancake(seed, width, depth, floors, gap=0.55, thick=0.22):
         bm = new_bm()
         bars = []
         mound(bm, width * 1.25, depth * 1.25, 0.7, seed, (0.25, 0.5, 1.0)[level])
-        height = lambda x, y: mound_height(x, y, width * 1.25, depth * 1.25, 0.7, seed)
+        shape = lambda x, y: mound_shape(x, y, width * 1.25, depth * 1.25, 0.7, seed)
+        cover(bm, shape, (-width * 0.9, width * 0.9, -depth * 0.9, depth * 0.9), rng, level, (0.55, 0.3, 0.15),
+              inner=0.55)
+        paint(bm, seed, dust=0.6, multiply=True, cavity=0.45)
+        between = new_bm()
         z = 0.35
         for k in range(floors):
             part, part_bars = raw_slab(seed + k * 11, width * rng.uniform(0.82, 1.0), depth * rng.uniform(0.82, 1.0),
-                                       thick)(level)
-            place = Matrix.Translation((rng.uniform(-0.5, 0.5) * (1 + k * 0.3), rng.uniform(-0.4, 0.4) * (1 + k * 0.3), z)) \
-                @ Matrix.Rotation(math.radians(rng.uniform(-6, 6) * (1 + 0.5 * k)), 4, "X") \
-                @ Matrix.Rotation(math.radians(rng.uniform(-7, 7) * (1 + 0.5 * k)), 4, "Y") \
-                @ Matrix.Rotation(math.radians(rng.uniform(-8, 8)), 4, "Z")
+                                       thick, bar_spacing=0.34)(level)
+            place = Matrix.Translation((rng.uniform(-0.5, 0.5) * (1 + k * 0.3), rng.uniform(-0.4, 0.4) * (1 + k * 0.3), z))                 @ Matrix.Rotation(math.radians(rng.uniform(-6, 6) * (1 + 0.5 * k)), 4, "X")                 @ Matrix.Rotation(math.radians(rng.uniform(-7, 7) * (1 + 0.5 * k)), 4, "Y")                 @ Matrix.Rotation(math.radians(rng.uniform(-8, 8)), 4, "Z")
             for bar in part_bars:
                 path = [place @ Vector(p) for p in bar["path"]]
                 bar["path"] = [Vector((p.x, p.y, max(p.z, 0.01))) for p in path]
             bars += part_bars
             append(bm, part, place)
-            if level < 2:           # rubble caught between this floor and the next
-                lib = library()
-                for _ in range((26, 8)[level]):
-                    x, y = rng.uniform(-0.36, 0.36) * width, rng.uniform(-0.36, 0.36) * depth
-                    scale = rng.uniform(0.4, 1.0)
-                    if level == 1 and scale < 0.6:
-                        continue
-                    stamp(bm, lib["chunk"][rng.randrange(0, 5)],
-                          Matrix.Translation((x, y, z + thick / 2 + 0.12 * scale)) @ Matrix.Rotation(rng.uniform(0, 6), 4, "Z")
-                          @ Matrix.Rotation(rng.gauss(0, 0.4), 4, "X") @ Matrix.Scale(scale, 4))
+            lib = library()
+            for _ in range(40):         # rubble caught between this floor and the next
+                x, y = rng.uniform(-0.38, 0.38) * width, rng.uniform(-0.38, 0.38) * depth
+                scale = rng.uniform(0.2, 0.6)
+                kind = rng.choice(("chunk", "chunk", "slab", "chunk_s"))
+                tone = rng.uniform(0.8, 1.15)
+                pick, yaw, roll = rng.random(), rng.uniform(0, 6), rng.gauss(0, 0.4)
+                if level == 2 or (level == 1 and scale < 0.35):
+                    continue
+                stamp(between, lib[kind][int(pick * 997) % len(lib[kind])],
+                      place @ Matrix.Translation((x, y, thick / 2 + 0.05 * scale)) @ Matrix.Rotation(yaw, 4, "Z") @
+                      Matrix.Rotation(roll, 4, "X") @ Matrix.Scale(scale, 4), (tone, tone, tone * 0.97))
             z += thick + gap * rng.uniform(0.5, 1.1) * (0.8 ** k)
-
-        def area():
-            a = rng.uniform(0, 2 * math.pi)
-            r = rng.uniform(0.75, 1.2)
-            return math.cos(a) * width * 0.6 * r, math.sin(a) * depth * 0.6 * r
-        strew(bm, height, area, rng, level, chunks=int(width * depth * 2.5), bricks=int(width * depth * 1.5), slabs=6,
-              sizes=(0.3, 1.1))
-        paint(bm, seed, dust=0.7, skip=(BRICK,))
+        paint(between, seed, dust=0.6, multiply=True, cavity=0.45)
+        append(bm, between)
         return bm, bars
     return make
 
@@ -1196,9 +1555,9 @@ def piece_corner(seed, length=2 * BAY, height=FLOOR, skirt=True):
                     + 0.12 * fnoise((x, s, 4), 3.0, seed) + 0.25
                 return z < top
             mask, cw, ch = brick_mask(length, height, keep)
-            part = brick_wall(mask, cw, ch)
+            part = brick_wall(mask, cw, ch, seed=seed + s)
             rim = break_soot(mask, cw, ch)
-            paint(part, seed + s, dust=0.6, soot=rim)
+            paint(part, seed + s, dust=0.6, soot=rim, grime=0.2)
             return part
         bm = stub(0)
         side = stub(3)
@@ -1210,15 +1569,10 @@ def piece_corner(seed, length=2 * BAY, height=FLOOR, skirt=True):
         sx, sy, h = length * 1.5, length * 1.5, 0.9
         centre = (length * 0.35, -length * 0.35)
         mound(pile, sx, sy, h, seed, (0.22, 0.45, 0.9)[level], centre=centre)
-        height_at = lambda x, y: mound_height(x - centre[0], y - centre[1], sx, sy, h, seed)
-
-        def area():
-            while True:
-                x, y = centre[0] + rng.uniform(-0.6, 0.6) * sx, centre[1] + rng.uniform(-0.6, 0.6) * sy
-                if height_at(x, y) > -0.04:
-                    return x, y
-        strew(pile, height_at, area, rng, level, chunks=40, bricks=420, slabs=4, sizes=(0.25, 0.7))
-        paint(pile, seed, dust=0.7, skip=(BRICK,))
+        shape = lambda x, y: mound_shape(x - centre[0], y - centre[1], sx, sy, h, seed)
+        cover(pile, shape, (centre[0] - sx * 0.72, centre[0] + sx * 0.72, centre[1] - sy * 0.72, centre[1] + sy * 0.72),
+              rng, level, (0.2, 0.05, 0.75))
+        paint(pile, seed, dust=0.6, multiply=True, cavity=0.45)
         append(bm, pile)
         return bm, []
     return make
@@ -1247,18 +1601,42 @@ def piece_slab_edge(seed, bays=2, reach=1.5, thick=0.22):
         for v in bm.verts:
             v.co = sag(v.co)
         mask0, cw0, ch0 = grid_mask(width, reach, keep, 0.07)
+        # Bars hang from the lip in clumps where the concrete fell away, bent down
+        # over the edge; elsewhere they snapped short.
         bars = []
-        for depth in (0.2, 0.8):
-            for x, z, dx, dz in rim_starts(mask0, cw0, ch0, 0.19, rng, 0.2):
-                start = sag(Vector((x - dx * 0.05, z - dz * 0.05, -thick * depth)))
-                direction = Vector((dx, dz, -0.15))
-                bars.append({"path": bar_path(start, direction, rng.uniform(0.25, 1.3), rng, 1.6, 0.45, None, 0.007),
-                             "r": 0.007, "far": len(bars) % 3 == 0})
-        longest = max(bars, key=lambda b: len(b["path"]))          # a lump still hanging from a bar
-        lump, _ = chunk(seed + 3, (0.45, 0.35, 0.2), 5, edge=0.06, rough=0.02)
-        append(bm, lump, Matrix.Translation(longest["path"][-1] - Vector((0, 0, 0.08))) @
-               Matrix.Rotation(math.radians(35), 4, "X"))
-        paint(bm, seed, dust=0.3, soot=lambda p: 0.25 * max(0.0, -p.z / 0.4))
+        field_seed = seed * 0.37
+        for x, z, dx, dz in rim_starts(mask0, cw0, ch0, 0.19, rng, 0.0):
+            field = fnoise((x, z, field_seed), 0.9, 0) + 0.4 * fnoise((x, z, field_seed + 2), 2.6, 0)
+            clump = field > 0.3
+            if not clump and rng.random() > 0.3:
+                continue
+            for depth in ((0.2, 0.8) if clump else (rng.choice((0.2, 0.8)),)):
+                start = sag(Vector((x - dx * 0.04, z - dz * 0.04, -thick * depth)))
+                out = Vector((dx, dz, -0.1)).normalized()
+                if clump:
+                    path = bar_path(start, out, rng.uniform(0.35, 1.4), rng, 1.0, 0.7, None, 0.007,
+                                    bends=rng.choice((1, 2, 2)))
+                else:
+                    path = [start, start + out * rng.uniform(0.03, 0.08)]
+                bars.append({"path": path, "r": 0.007 * rng.choice((0.85, 1.0, 1.2)), "far": clump and len(bars) % 2 == 0,
+                             "shade": rng.uniform(0.8, 1.2)})
+        paint(bm, seed, dust=0.3, grime=0.15, soot=lambda p: 0.2 * min(max(-p.z / 0.4, 0.0), 1.0))
+        # A lump of the slab still caught on two bars of a clump.
+        hanging = sorted((b for b in bars if len(b["path"]) > 12), key=lambda b: -len(b["path"]))
+        if hanging:
+            first = hanging[0]
+            end = first["path"][-1]
+            lump, _ = chunk(seed + 3, (0.32, 0.24, 0.16), 5, edge=0.04, rough=0.012)
+            paint(lump, seed + 3, dust=0.4)
+            centre = end - Vector((0, 0, 0.06))
+            append(bm, lump, Matrix.Translation(centre) @ Matrix.Rotation(math.radians(35), 4, "X") @
+                   Matrix.Translation((0, 0, -0.08)))
+            partner = min((b for b in bars if b is not first and len(b["path"]) > 4),
+                          key=lambda b: (b["path"][0] - first["path"][0]).length, default=None)
+            if partner is not None:      # the second bar bent across into the lump
+                p0 = partner["path"][0]
+                partner["path"] = [p0.lerp(centre, t / 12) + Vector((0, 0, -0.12 * math.sin(math.pi * t / 12)))
+                                   for t in range(13)]
         return bm, bars
     return make
 
@@ -1278,9 +1656,9 @@ def piece_panel_leaning(seed, bays=2, lean=24.0):
                 return False
             return outline(x, z)
         mask, cw, ch = brick_mask(width, height, keep)
-        bm = brick_wall(mask, cw, ch)
+        bm = brick_wall(mask, cw, ch, seed=seed)
         rim = break_soot(mask, cw, ch)
-        paint(bm, seed, dust=0.5, soot=rim)
+        paint(bm, seed, dust=0.5, soot=rim, grime=0.2)
         base = height * math.sin(math.radians(lean))
         transform(bm, Matrix.Translation((0, base + WALL, 0)) @ Matrix.Rotation(math.radians(lean), 4, "X"))
         to_ground(bm, (), 0.03)
@@ -1323,23 +1701,18 @@ def piece_panel_fallen(seed, width=2 * BAY, height=3.0, thick=0.18):
     return make
 
 
-def piece_skirt(seed, bays=3, reach=1.6, h=0.75, bricks=260, chunks=50):
-    """Rubble banked against the foot of a wall (the wall at y = 0, x from 0)."""
+def piece_skirt(seed, bays=3, reach=1.6, h=0.75, mix=(0.2, 0.05, 0.75)):
+    """Rubble banked against the foot of a wall (the wall at y = 0, x from 0): mostly
+    the wall's own bricks, with lumps of concrete and plaster."""
     width = bays * BAY
 
     def make(level):
         rng = random.Random(seed)
         bm = new_bm()
         mound(bm, width, reach, h, seed, (0.2, 0.4, 0.8)[level], wall=True, centre=(width / 2, 0))
-        height = lambda x, y: mound_height(x - width / 2, y, width, reach, h, seed, True)
-
-        def area():
-            while True:
-                x, y = rng.uniform(0, width), rng.uniform(0.1, reach * 1.2)
-                if height(x, y) > -0.04:
-                    return x, y
-        strew(bm, height, area, rng, level, chunks=chunks, bricks=bricks, slabs=3, sizes=(0.25, 0.7))
-        paint(bm, seed, dust=0.7, skip=(BRICK,))
+        shape = lambda x, y: mound_shape(x - width / 2, y, width, reach, h, seed, True)
+        cover(bm, shape, (-0.15 * width, width * 1.15, 0.0, reach * 1.4), rng, level, mix, back=0.0)
+        paint(bm, seed, dust=0.6, multiply=True, cavity=0.45)
         return bm, []
     return make
 
@@ -1347,11 +1720,11 @@ def piece_skirt(seed, bays=3, reach=1.6, h=0.75, bricks=260, chunks=50):
 # name -> (maker, how its far levels are made: "regen" calls the maker per level,
 # (ratio, ratio) decimates level 0).
 BIG_A = [(raw_slab(41, 3.4, 2.6, 0.2), -2.2, 2.2, 20, -24, 0.1), (raw_slab(42, 2.6, 2.2, 0.2), 2.6, 1.4, -35, 16, 0.2),
-         (piece_long(43, (0.3, 0.5), 3.4), 0.4, 3.6, 70, 12, 0.1), (piece_ibeam(44, 4.2, bend=0.12, twist=25), -0.6, 1.2, -15, -18, -0.5)]
+         (piece_long(43, (0.3, 0.5), 3.4), 0.4, 3.6, 70, 12, 0.1), (piece_ibeam(44, 4.2, bend=0.12, twist=25), -0.6, 2.4, -15, -10, 0.35)]
 BIG_B = [(raw_slab(51, 4.0, 3.0, 0.22), -3.0, 0.5, 10, 22, 0.1), (raw_slab(52, 3.0, 2.4, 0.22), 2.8, -0.8, 60, -18, 0.2),
          (raw_slab(53, 2.4, 2.0, 0.2), 0.3, 1.8, -40, 30, 0.0), (piece_long(54, (0.45, 0.45), 3.0), -0.8, -2.0, 25, -10, 0.1),
-         (piece_ibeam(55, 5.0, bend=0.2, twist=50), 1.5, 0.3, 100, 20, -0.6),
-         (piece_ibeam(56, 3.6, kink=0.5), -4.0, -1.5, -30, -8, -0.2)]
+         (piece_ibeam(55, 5.0, bend=0.2, twist=50), 1.5, 0.3, 100, 12, 0.3),
+         (piece_ibeam(56, 3.6, kink=0.5), -4.0, -1.5, -30, -6, 0.15)]
 PIECES = {
     "Chunk_Concrete_S_A": (piece_chunk(1, (0.5, 0.36, 0.2), 6, 0.035, 0.014), (0.4, 0.12)),
     "Chunk_Concrete_S_B": (piece_chunk(2, (0.4, 0.34, 0.3), 7, 0.035, 0.014, slabby=False, formed=("+z",)), (0.4, 0.12)),
@@ -1376,7 +1749,7 @@ PIECES = {
     "IBeam_Buckled_A": (piece_ibeam(24, 3.6, kink=0.55, twist=20), "regen"),
     "Pipe_CastIron_Broken_A": (piece_pipe(25, "cast"), "regen"),
     "Pipe_Steel_Bent_A": (piece_pipe(26, "bent"), "regen"),
-    "Duct_Crushed_A": (piece_pipe(27, "duct"), "regen"),
+    "Duct_Crushed_A": (piece_duct(27), "regen"),
     "Bricks_Loose_A": (piece_bricks(28), "regen"),
     "Bricks_Loose_B": (piece_bricks(29, 90, 1.3), "regen"),
     "Glass_Shards_A": (piece_glass(31), "regen"),
@@ -1387,7 +1760,7 @@ PIECES = {
     "WallEnd_Brick_R": (piece_wall_end(36, "r"), (0.4, 0.12)),
     "WallEnd_Brick_Tall_L": (piece_wall_end(37, "l", 2), (0.4, 0.12)),
     "WallEnd_Brick_Tall_R": (piece_wall_end(38, "r", 2), (0.4, 0.12)),
-    "Wall_Burnt_Shell_A": (piece_wall_shell(39), (0.4, 0.12)),
+    "Wall_Burnt_Shell_A": (piece_wall_shell(39), "regen"),
     "Corner_Collapsed_Brick_A": (piece_corner(40), "regen"),
     "Corner_Stub_Brick_A": (piece_corner(40, skirt=False), (0.4, 0.12)),
     "SlabEdge_Hanging_A": (piece_slab_edge(45), "regen"),
@@ -1395,14 +1768,12 @@ PIECES = {
     "Panel_Leaning_Brick_A": (piece_panel_leaning(47), (0.4, 0.12)),
     "Panel_Fallen_Concrete_A": (piece_panel_fallen(48), "regen"),
     "Rubble_Skirt_A": (piece_skirt(49), "regen"),
-    "Rubble_Skirt_B": (piece_skirt(50, 2, 2.2, 1.1, 200, 90), "regen"),
-    "Rubble_Mixed_S_A": (piece_rubble(63, 1.9, 1.6, 0.5, chunks=26, bricks=90, slabs=2, sizes=(0.2, 0.6)), "regen"),
-    "Rubble_Mixed_S_B": (piece_rubble(64, 1.4, 1.3, 0.4, chunks=30, bricks=40, slabs=1, sizes=(0.2, 0.55)), "regen"),
-    "Rubble_Mixed_M_C": (piece_rubble(57, 4.6, 3.8, 1.3, chunks=150, bricks=260, slabs=10, sizes=(0.25, 0.9)), "regen"),
-    "Rubble_Large_A": (piece_rubble(58, 10.5, 6.5, 2.6, wall=True, chunks=420, bricks=380, slabs=40, sizes=(0.3, 1.3),
-                                    big=BIG_A), "regen"),
-    "Rubble_Large_B": (piece_rubble(59, 12.0, 8.5, 3.0, chunks=520, bricks=420, slabs=50, sizes=(0.3, 1.4),
-                                    big=BIG_B), "regen"),
+    "Rubble_Skirt_B": (piece_skirt(50, 2, 2.2, 1.1, (0.4, 0.1, 0.5)), "regen"),
+    "Rubble_Mixed_S_A": (piece_rubble(63, 1.9, 1.6, 0.5, mix=(0.3, 0.05, 0.65), scale=0.6), "regen"),
+    "Rubble_Mixed_S_B": (piece_rubble(64, 1.4, 1.3, 0.4, mix=(0.55, 0.15, 0.3), scale=0.55), "regen"),
+    "Rubble_Mixed_M_C": (piece_rubble(57, 4.6, 3.8, 1.3, mix=(0.4, 0.15, 0.45), scale=0.85), "regen"),
+    "Rubble_Large_A": (piece_rubble(58, 10.5, 6.5, 2.6, wall=True, mix=(0.5, 0.25, 0.25), big=BIG_A), "regen"),
+    "Rubble_Large_B": (piece_rubble(59, 12.0, 8.5, 3.0, mix=(0.55, 0.3, 0.15), big=BIG_B), "regen"),
     "Pancake_Stack_M_A": (piece_pancake(60, 3.8, 3.2, 3, 0.4, 0.2), "regen"),
     "Pancake_Stack_L_A": (piece_pancake(61, 7.6, 5.7, 4), "regen"),
     "Pancake_Stack_L_B": (piece_pancake(62, 9.5, 5.7, 5, 0.45), "regen"),
@@ -1498,11 +1869,45 @@ def decimated(obj, target=None, ratio=None):
     return copy
 
 
+def bake_level(name, solid, bars, level, out):
+    """One level of a piece: the solid with its bars, written per part. Returns
+    (mesh, {part: triangles}, total, low, high)."""
+    bm = bmesh.new()
+    bm.from_mesh(solid.data)
+    add_bars(bm, bars, level)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(f"{name}_LOD{level}")
+    bm.to_mesh(mesh)
+    bm.free()
+    for part in PARTS:
+        mesh.materials.append(bpy.data.materials[part])
+    mesh.set_sharp_from_angle(angle=math.radians(38))
+    parts, total = {}, 0
+    low, high = np.full(3, 1e9), np.full(3, -1e9)
+    for index, part in enumerate(PARTS):
+        path = out / f"{name}_{part}_LOD{level}.mesh"
+        written = write_part(mesh, path, index)
+        if written is None:
+            path.unlink(missing_ok=True)
+            continue
+        parts[part] = written[0]
+        total += written[0]
+        low, high = np.minimum(low, written[1]), np.maximum(high, written[2])
+    return mesh, parts, total, low, high
+
+
 def build(job):
+    """Every piece's level 0, then the reduced levels lod_policy asks for: made again
+    with less detail ("regen") or decimated from level 0; a reduced level that keeps
+    less than lod_policy.MIN_KEEP of the level before it is replaced by decimating
+    that level (it would pop)."""
     out, work = Path(job["out"]), Path(job["work"])
     out.mkdir(parents=True, exist_ok=True)
     work.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    BRICK_RECTS[:] = [tuple(r) for r in job.get("brick_rects", [])]
+    for part in PARTS:
+        bpy.data.materials.get(part) or bpy.data.materials.new(part)
     report_path = work / "build.json"
     report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
     only = job.get("only")
@@ -1510,52 +1915,65 @@ def build(job):
     for name, (maker, far) in PIECES.items():
         if only and name not in only:
             continue
-        entry = {"parts": {}, "triangles": []}
-        low, high = np.full(3, 1e9), np.full(3, -1e9)
-        base = None
-        for level in range(3):
-            if level == 0 or far == "regen":
-                bm, bars = maker(level)
+        for stale in out.glob(f"{name}_*_LOD*.mesh"):
+            stale.unlink()
+        bm, bars = maker(0)
+        base = to_object(bm, f"{name}_solid0")
+        mesh, parts, total, low, high = bake_level(name, base, bars, 0, out)
+        size = float(max(high - low))
+        plan = lod_policy.plan(total, size)
+        entry = {"parts": {part: [count] for part, count in parts.items()}, "triangles": [total],
+                 "low": low.tolist(), "high": high.tolist(), "distances": list(plan.distances)}
+        keep = bpy.data.objects.new(name, mesh)          # the .blend keeps level 0, bars and all
+        bpy.context.scene.collection.objects.link(keep)
+        keep.location = (column * 14.0, 0, 0)
+        column += 1
+        previous, previous_bars = base, bars
+        for level in range(1, plan.levels):
+            aim = entry["triangles"][-1]
+            made = None
+            if far == "regen":
+                bm, level_bars = maker(level)
                 solid = to_object(bm, f"{name}_solid{level}")
-            else:
-                solid = decimated(base, ratio=far[level - 1])
-                solid.data.set_sharp_from_angle(angle=math.radians(38))
-            if level == 0:
-                base, base_bars = solid, bars
-            bm = bmesh.new()
-            bm.from_mesh(solid.data)
-            add_bars(bm, bars if far == "regen" else base_bars, level)
-            bmesh.ops.triangulate(bm, faces=bm.faces)
-            mesh = bpy.data.meshes.new(f"{name}_LOD{level}")
-            bm.to_mesh(mesh)
-            bm.free()
-            for part in PARTS:
-                mesh.materials.append(bpy.data.materials[part])
-            mesh.set_sharp_from_angle(angle=math.radians(38))
-            total = 0
-            for index, part in enumerate(PARTS):
-                written = write_part(mesh, out / f"{name}_{part}_LOD{level}.mesh", index)
-                if written is None:
+                made = (solid, level_bars) + bake_level(name, solid, level_bars, level, out)
+                if not lod_policy.MIN_KEEP * aim <= made[4] < 0.9 * aim:
+                    bpy.data.meshes.remove(made[2])
+                    bpy.data.objects.remove(solid, do_unlink=True)
+                    made = None
+            if made is None:             # decimated from the level before; less when the far
+                ratio = lod_policy.TARGET_KEEP[level - 1] / (lod_policy.TARGET_KEEP[level - 2] if level > 1 else 1.0)
+                for ratio in (ratio, 0.6, 0.8):          # level's bars drop it below MIN_KEEP
+                    if made is not None:
+                        bpy.data.meshes.remove(made[2])
+                        bpy.data.objects.remove(made[0], do_unlink=True)
+                    solid = decimated(previous, ratio=ratio)
+                    solid.data.set_sharp_from_angle(angle=math.radians(38))
+                    made = (solid, previous_bars) + bake_level(name, solid, previous_bars, level, out)
+                    if made[4] >= lod_policy.MIN_KEEP * aim:
+                        break
+            solid, level_bars, mesh, parts, total = made[:5]
+            if not lod_policy.MIN_KEEP * aim <= total < aim:
+                for part in parts:
                     (out / f"{name}_{part}_LOD{level}.mesh").unlink(missing_ok=True)
-                    continue
-                entry["parts"].setdefault(part, [0, 0, 0])[level] = written[0]
-                total += written[0]
-                if level == 0:
-                    low, high = np.minimum(low, written[1]), np.maximum(high, written[2])
-            entry["triangles"].append(total)
-            if level == 2:      # one coarse mesh of everything, for a mesh collider
-                write_part(mesh, out / f"{name}_Collision.mesh")
-            if level == 0:          # the .blend keeps level 0, bars and all
-                keep = bpy.data.objects.new(name, mesh)
-                bpy.context.scene.collection.objects.link(keep)
-                keep.location = (column * 14.0, 0, 0)
-                column += 1
-            else:
                 bpy.data.meshes.remove(mesh)
-            if solid is not base:
                 bpy.data.objects.remove(solid, do_unlink=True)
+                break
+            for part, count in parts.items():
+                entry["parts"].setdefault(part, [0] * level)
+            for part in entry["parts"]:
+                entry["parts"][part].append(parts.get(part, 0))
+            entry["triangles"].append(total)
+            bpy.data.meshes.remove(mesh)
+            if previous is not base:
+                bpy.data.objects.remove(previous, do_unlink=True)
+            previous, previous_bars = solid, level_bars
+        if previous is not base:
+            bpy.data.objects.remove(previous, do_unlink=True)
+        # One coarse mesh of the solid (no bars), for a mesh collider.
+        coarse = decimated(base, target=min(2500, triangle_count(base)))
+        write_part(coarse.data, out / f"{name}_Collision.mesh")
+        bpy.data.objects.remove(coarse, do_unlink=True)
         bpy.data.objects.remove(base, do_unlink=True)
-        entry["low"], entry["high"] = low.tolist(), high.tolist()       # engine frame
         report[name] = entry
         print("BUILT", name, entry["triangles"], [round(h - l, 2) for l, h in zip(low, high)], flush=True)
         report_path.write_text(json.dumps(report, indent=1), encoding="utf-8")
@@ -1685,6 +2103,62 @@ def largest_piece(obj, also=0.02):
         delete_vertices(obj, ~keep)
 
 
+def write_levels(obj, name, out, report):
+    """Level 0 (the object as it is) and the reduced levels lod_policy gives it, by
+    decimation to lod_policy.TARGET_KEEP of level 0; their counts and distances into
+    the report."""
+    for stale in out.glob(f"{name}_LOD*.mesh"):
+        stale.unlink()
+    written = write_part(obj.data, out / f"{name}_LOD0.mesh")
+    report["triangles"] = [written[0]]
+    report["low"], report["high"] = written[1], written[2]
+    size = max(h - l for l, h in zip(written[1], written[2]))
+    plan = lod_policy.plan(written[0], size)
+    report["distances"] = list(plan.distances)
+    for level in range(1, plan.levels):
+        piece = decimated(obj, target=written[0] * lod_policy.TARGET_KEEP[level - 1])
+        count = write_part(piece.data, out / f"{name}_LOD{level}.mesh")[0]
+        bpy.data.objects.remove(piece, do_unlink=True)
+        if not lod_policy.MIN_KEEP * report["triangles"][-1] <= count < report["triangles"][-1]:
+            (out / f"{name}_LOD{level}.mesh").unlink()
+            break
+        report["triangles"].append(count)
+
+
+def trim_outline(obj, spec):
+    """A patch of scanned ground cut to an irregular outline (spec: radius, the share of
+    the half extents kept; noise, how much the outline wavers) and its new edge
+    feathered down into the ground (spec: feather, metres in from the edge; depth),
+    so it ends in the ground it lies on instead of a flat ragged sheet."""
+    co = coordinates(obj.data)
+    low, high = co.min(axis=0), co.max(axis=0)
+    centre, half = (low + high) / 2, (high - low) / 2
+    radius, wobble = spec.get("radius", 0.85), spec.get("noise", 0.25)
+    u, v = (co[:, 0] - centre[0]) / half[0], (co[:, 1] - centre[1]) / half[1]
+    angle = np.arctan2(v, u)
+    reach = radius * (1.0 + wobble * np.array([noise.noise(Vector((math.cos(a) * 1.7, math.sin(a) * 1.7, 4.0)))
+                                               for a in angle]))
+    delete_vertices(obj, np.hypot(u, v) > reach)
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    edge = [v.co.copy() for v in bm.verts if any(e.is_boundary for e in v.link_edges)]
+    if edge:
+        from mathutils.kdtree import KDTree
+        tree = KDTree(len(edge))
+        for k, p in enumerate(edge):
+            tree.insert(Vector((p.x, p.y, 0.0)), k)
+        tree.balance()
+        width, depth = spec.get("feather", 0.5), spec.get("depth", 0.06)
+        for vert in bm.verts:
+            _, _, distance = tree.find(Vector((vert.co.x, vert.co.y, 0.0)))
+            if distance < width:
+                vert.co.z -= depth * (1.0 - distance / width) ** 1.5
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
 def scan(job):
     name, work, out = job["name"], Path(job["work"]), Path(job["out"])
     work.mkdir(parents=True, exist_ok=True)
@@ -1728,11 +2202,13 @@ def scan(job):
     body.data.transform(Matrix.Scale(scale, 4) @ Matrix.Translation((-centre[0], -centre[1], -low[2])))
     body.data.transform(Matrix.Translation((0, 0, -job.get("sink", 0.0))))
     body.data.update()
+    if job.get("trim"):
+        trim_outline(body, job["trim"])
     source_triangles = triangle_count(body)
 
     # The dense scan reduced to level 0 and its look baked onto the reduced mesh's atlas.
     scene = cycles_scene()
-    low_obj = decimated(body, target=job["levels"][0])
+    low_obj = decimated(body, target=job["triangles"])
     low_obj.name = name
     for layer in [layer.name for layer in low_obj.data.uv_layers]:
         low_obj.data.uv_layers.remove(low_obj.data.uv_layers[layer])
@@ -1792,13 +2268,7 @@ def scan(job):
         maps[tag] = str(work / f"{name}_{tag}.png")
     bpy.data.objects.remove(body, do_unlink=True)
     report = {"name": name, "maps": maps, "triangles": [], "source_triangles": source_triangles}
-    for level, target in enumerate(job["levels"]):
-        piece = decimated(low_obj, target=target)
-        written = write_part(piece.data, out / f"{name}_LOD{level}.mesh")
-        report["triangles"].append(written[0])
-        if level == 0:
-            report["low"], report["high"] = written[1], written[2]
-        bpy.data.objects.remove(piece, do_unlink=True)
+    write_levels(low_obj, name, out, report)
     bpy.ops.wm.save_as_mainfile(filepath=str(work / f"{name}.blend"))
     (work / f"{name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print("SCANNED", json.dumps(report))
@@ -1872,13 +2342,7 @@ def keep_model(job):
             node.image.save()
             maps[tag] = str(work / f"{name}_{tag}.png")
     report = {"name": name, "maps": maps, "triangles": []}
-    for level, ratio in enumerate(job.get("ratios", (1.0, 0.4, 0.12))):
-        piece = decimated(body, ratio=ratio)
-        written = write_part(piece.data, out / f"{name}_LOD{level}.mesh")
-        report["triangles"].append(written[0])
-        if level == 0:
-            report["low"], report["high"] = written[1], written[2]
-        bpy.data.objects.remove(piece, do_unlink=True)
+    write_levels(body, name, out, report)
     bpy.ops.wm.save_as_mainfile(filepath=str(work / f"{name}.blend"))
     (work / f"{name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print("KEPT", json.dumps(report))
@@ -1900,8 +2364,17 @@ def engine_mesh(path, position, yaw, name):
     mesh.loops.foreach_get("vertex_index", loops)
     layer = mesh.uv_layers.new(name="UV")
     layer.data.foreach_set("uv", np.stack([uv[loops, 0], 1.0 - uv[loops, 1]], axis=1).reshape(-1))
+    # Alpha apart (Cycles reads a colour attribute as premultiplied: alpha 0 would
+    # blow the colour up to white), as the "Mask" attribute the material mixes by.
+    corner = c[loops].copy()
+    mask = np.repeat(corner[:, 3:4], 4, axis=1)
+    mask[:, 3] = 1.0
+    mesh.color_attributes.new("Mask", "FLOAT_COLOR", "CORNER").data.foreach_set("color", mask.reshape(-1))
+    corner[:, 3] = 1.0
     colour = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
-    colour.data.foreach_set("color", c[loops].reshape(-1))
+    colour.data.foreach_set("color", corner.reshape(-1))
+    mesh.color_attributes.active_color = colour
+    mesh.color_attributes.render_color_index = mesh.color_attributes.find("Col")
     normals = (n @ turn.T)[:, [0, 2, 1]]
     normals[np.linalg.norm(normals, axis=1) < 0.5] = (0.0, 0.0, 1.0)
     mesh.normals_split_custom_set_from_vertices(wa.normalize(normals).tolist())
@@ -1972,7 +2445,9 @@ def render_material(spec):
             if spec.get("mask"):
                 mix = nodes.new("ShaderNodeMix")
                 mix.data_type = "RGBA"
-                links.new(attribute.outputs["Alpha"], mix.inputs[0])
+                mask = nodes.new("ShaderNodeVertexColor")
+                mask.layer_name = "Mask"
+                links.new(mask.outputs["Color"], mix.inputs[0])
                 links.new(plain.outputs[2], mix.inputs[6])
                 links.new(colour, mix.inputs[7])
                 colour = mix.outputs[2]
@@ -1982,6 +2457,10 @@ def render_material(spec):
         links.new(colour, shader.inputs["Base Color"])
     else:
         shader.inputs["Base Color"].default_value = (base[0], base[1], base[2], 1.0)
+    if spec.get("alpha") is not None:          # a blended material (glass)
+        shader.inputs["Alpha"].default_value = spec["alpha"]
+        if hasattr(material, "blend_method"):
+            material.blend_method = "BLEND"
     material.use_backface_culling = False
     RENDER_MATERIALS[key] = material
     return material

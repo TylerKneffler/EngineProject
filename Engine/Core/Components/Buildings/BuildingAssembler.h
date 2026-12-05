@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +36,16 @@ struct BuildingKitDefinition
     std::string groundDefault;            // role of the ground bays that are not the entrance
     std::vector<std::string> roof;        // roof props placed by seed (names in props)
     std::vector<std::pair<std::string, int>> overlays;   // role, bays it spans
+    // Where an overlay goes (kit.json "overlayRules": role -> {chance, front}): the share of
+    // buildings that get one, and of those the share on the street front (never over the
+    // entrance); the rest go on a rear wall. Picked by the building's seed.
+    struct OverlayRule { float chance = .55f, front = .2f; };
+    std::map<std::string, OverlayRule> overlayRules;
+    OverlayRule RuleOf(const std::string& role) const
+    {
+        const auto found = overlayRules.find(role);
+        return found != overlayRules.end() ? found->second : OverlayRule{};
+    }
     int blockBays = 0;                    // > 0: a curtain-wall tower (assembled in blocks)
     std::map<std::string, std::string> modules;                // role -> mesh
     std::map<std::string, std::vector<Option>> options;        // role -> its options (base first)
@@ -45,11 +56,47 @@ struct BuildingKitDefinition
     std::vector<float> lodDistances;
     std::map<std::string, std::string> glassParts;             // mesh -> its glass mesh
     std::string material, glassMaterial;
+    // A modelled kit's second opaque part per module (frames, sills, cornice detail on a
+    // trim sheet): mesh -> its trim mesh, drawn on trimMaterial with its own levels (lods).
+    std::map<std::string, std::string> trimParts;
+    std::string trimMaterial;
+    std::set<std::string> trimOnly;   // meshes that are all trim (fire escape, tank): on trimMaterial
+    // Doors are objects of their own (a script can open them): a module's door leaves, each
+    // a prefab placed in the module's frame. The prefab's pivot is the hinge at the leaf's
+    // foot, closed, its outside toward +z of the module.
+    // swing: degrees it turns at open = 1 (kit.json "swing"; default by "hinge": left +90, right
+    // -90, both into the building); lift: a roll gate's height (hinge "up": it rolls up).
+    // parts: what the prefab draws (each mesh on its material, in the prefab's frame), for a
+    // running building to draw its doors with its modules where their objects are not made
+    // (BuildingAssembly::doorDistance). kit.json "parts" ([{mesh, material, offset, yaw}]),
+    // else read from the prefab once (BuildingKitDoorParts).
+    struct DoorPart { std::string mesh, material; glm::mat4 local{1.f}; };
+    struct Door
+    {
+        std::string prefab; glm::vec3 position{0.f}; float yaw = 0.f, swing = 0.f, lift = 0.f;   // yaw: radians
+        std::vector<DoorPart> parts;
+    };
+    std::map<std::string, std::vector<Door>> doors;            // mesh -> its doors
     // Corner and crown piece sizes (kit.json "pieces"): the wall's thickness (its
     // inside face behind the facade), how far the cornice projects, the corner
     // pier's half-width.
     // The stair core's size (x along the front, z back; kit "pieces" "core").
     struct Pieces { float wall = .3f, crownDepth = .5f, pierHalf = .25f; glm::vec2 core{2.6f, 5.6f}; } pieces;
+    // The base course under the walls (kit.json "plinth"): a unit box (x 0..1 along the wall,
+    // y 0..1 up, z -1..0 into the building) on its own material, laid under every outside wall of
+    // the lowest tier (party walls left out) from `depth` (or the building's foundation) below the
+    // ground floor to `height` above it, `proud` metres out from the facade and through the wall. Where the ground falls away
+    // from the building it shows as the foundation; the building stands on it, not in the air.
+    // No mesh: none.
+    // stoop: the entrance module's own steps (from x, to x along the bay at its unscaled size,
+    // how far out they reach): a building whose entrance stands above the street
+    // (BuildingAssemblySpec::entranceDrop) gets a solid base under them and steps on down.
+    struct Plinth
+    {
+        std::string mesh, material;
+        float height = .05f, depth = 1.5f, proud = .06f;
+        glm::vec3 stoop{0.f};
+    } plinth;
     // The glass parts' material with an interior (clear: the real floors show).
     std::string clearGlassMaterial;
     // The floor kits of its land use (kit.json "floorKits"): the ground floor's and the
@@ -83,7 +130,49 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
 // rooms: items at the core, along the front and in rows).
 struct BuildingFloorKitDefinition
 {
-    struct Prop { std::string mesh; glm::vec2 size{1.f}; };
+    // What draws a prop (or a door leaf): a mesh on its own material with its distance levels
+    // (lods: the levels after `mesh`, switching at lodDistances), and a glass part. A prop made
+    // of several (a desk with its chair) lists one per piece, each `offset` (x, y, z) and turned
+    // `yaw` (radians) in the prop's frame. No material: drawn on the facade kit's (vertex colours).
+    struct Part
+    {
+        std::string mesh, material;
+        std::vector<std::string> lods;
+        glm::vec2 lodDistances{40.f, 120.f};
+        std::string glassMesh, glassMaterial;
+        std::vector<std::string> glassLods;
+        glm::vec3 offset{0.f};
+        float yaw = 0.f;
+    };
+    struct Prop
+    {
+        std::string mesh;
+        glm::vec2 size{1.f};
+        float height = 1.f;          // m (an overturned prop lies on its back: this is its depth then)
+        std::vector<Part> parts;     // empty: `mesh` on the facade kit's material
+    };
+    // The door leaf hung in each door frame (an object of its own near the camera, a script can
+    // open it; instanced far off): its prefab, its parts (for the far draws), where its hinge
+    // stands in the frame's frame (x along the wall from the frame's start, z across) and how
+    // far it swings open (degrees at open = 1; the sign turns it into the room the frame faces).
+    struct DoorLeaf
+    {
+        std::string prefab;
+        std::vector<Part> parts;
+        glm::vec3 hinge{.05f, 0.f, .0225f};
+        float swing = -95.f;
+    } doorLeaf;
+    // Wrecked interiors (BuildingAssemblySpec::ruin 1 damaged, 2 partly collapsed): per level the
+    // share of props removed (looted, burnt), knocked over on their side, pushed off their place
+    // (moved and turned), partitions broken out, door leaves gone, and debris pieces per 10 m2
+    // of floor (props of `debris`, strewn by seed).
+    struct Damage
+    {
+        float removed = 0.f, tipped = 0.f, shifted = 0.f, walls = 0.f, doors = 0.f, debris = 0.f;
+        float shift = .6f;   // m: how far a pushed prop moves at most
+    };
+    Damage damage[2];               // ruin 1, ruin 2
+    std::vector<std::string> debris; // prop names (in props) strewn over a wrecked floor
     // A prop in a room: against the room's back (far from the door), front (the
     // door's wall), left or right wall (seen from the door), or in its centre;
     // `along` places it along that wall as a share of its length.
@@ -144,6 +233,13 @@ struct BuildingTier
 // outlines and hollow shells", steps 3 and 5): nothing (the glass keeps its fake
 // rooms), floor slabs at every floor line, slabs and a stair core, or those and
 // each floor furnished from its floor kit (partitions, doors, props).
+// How ruined a building is (BuildingAssemblySpec::ruin; tools/apocalypse_ruin_rule.py picks it
+// for the setting's city, the inspector sets it by hand). Damaged stands whole (its rubble and
+// broken glass are placed around it); partly collapsed loses its crown and roof props (its floors
+// are already fewer: what is left of the walls stands open at the top, with broken wall pieces
+// placed on it); collapsed assembles nothing (rubble fills its lot).
+enum BuildingRuin : int { RuinNone = 0, RuinDamaged = 1, RuinPartlyCollapsed = 2, RuinCollapsed = 3 };
+
 enum BuildingInterior : int { InteriorNone = 0, InteriorFloors = 1, InteriorFloorsCore = 2, InteriorModular = 3 };
 
 // Faces of an outline building: tier * BuildingTierFaces + edge (the outline's
@@ -165,6 +261,11 @@ struct BuildingAssemblySpec
     // Sides with windows instead of a blind party wall (a corner lot, open
     // ground beside it): bit 1 the left side, bit 2 the right.
     int sideWindows = 0;
+    int ruin = RuinNone;      // BuildingRuin
+    // How far below the ground floor its base course reaches (m; 0: the kit's plinth depth).
+    float foundation = 0.f;
+    // How far below the ground floor the ground in front of the entrance lies (m): steps down to it.
+    float entranceDrop = 0.f;
     // Option per role (index into the kit's options; -1: picked by seed).
     std::map<std::string, int> choices;
     // An outline building (todo.md "Buildings: pieces, outlines and hollow
@@ -250,6 +351,7 @@ struct BuildingModulePlacement
     // Interior pieces: their number in their room (column) on their floor (PieceEdit::piece);
     // a prop added by hand: -2 - its index in addedProps. -1: neither.
     int piece = -1;
+    bool noLeaf = false;       // an interior door frame whose leaf is gone (a wrecked floor)
     // Sheared pieces (corner fillers, crown caps, roof triangles) carry their
     // whole matrix: an affine map onto a parallelogram or triangle at any angle.
     bool hasMatrix = false;
@@ -265,6 +367,17 @@ struct BuildingModulePlacement
 // (BuildingOutlineSpec): one path for both.
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& spec);
+// The floor kits a building's Modular interior uses: the ground floor's and the floors' above
+// (the spec's, else the facade kit's). Either may be null.
+std::shared_ptr<const BuildingFloorKitDefinition> BuildingGroundFloorKit(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec);
+std::shared_ptr<const BuildingFloorKitDefinition> BuildingUpperFloorKit(const BuildingKitDefinition& kit,
+    const BuildingAssemblySpec& spec);
+// A door's key (BuildingAssembly door states): an interior door "i.<floor>.<room>.<piece>", a
+// kit door "k.<face>.<column>.<floor>.<n>" (n: the module's nth leaf; non-bay modules face -1
+// and their placement's index as column).
+std::string BuildingInteriorDoorKey(int floor, int room, int piece);
+std::string BuildingKitDoorKey(int face, int column, int floor, int leaf);
 // The rectangle (width, depth) as a four-edge outline: front (0, 0) -> (width, 0), right,
 // back, left, so its faces are 0-3 as before; the sides party walls unless `sideWindows`
 // opens them; with a podium (podiumFloors, setback) a second tier set back above it.
@@ -282,6 +395,9 @@ std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& outlin
 // The outline moved in by `distance` (a court's: away from the court), edge by
 // edge, corners mitred (sharp ones clipped at four times the distance).
 std::vector<glm::vec2> InsetBuildingOutline(const std::vector<glm::vec2>& ring, float distance);
+// A door prefab's drawn parts (its objects' Mesh files on their Material assets, each in the
+// prefab's frame), read once per path; empty when it cannot be read.
+std::vector<BuildingKitDefinition::DoorPart> BuildingKitDoorParts(const std::string& prefab);
 // Triangles (three points each, turned as the outline) covering an outline
 // less its courts: roofs and floor slabs.
 std::vector<glm::vec2> TriangulateBuildingOutline(const std::vector<glm::vec2>& outline,

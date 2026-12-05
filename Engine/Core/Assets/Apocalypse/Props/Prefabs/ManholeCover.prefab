@@ -2,12 +2,8 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="ManholeCover" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/ManholeCover_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="10" Mesh.gpuLod2Distance="30">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Props/Meshes/ManholeCover_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Props/Meshes/ManholeCover_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/ManholeCover_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="40" Mesh.gpuLod2Distance="120">
+        </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Props/Materials/ManholeCover.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.03381 0</PrimitiveObjectCollider.center>

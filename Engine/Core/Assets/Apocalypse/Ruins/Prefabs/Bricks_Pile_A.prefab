@@ -2,14 +2,13 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Bricks_Pile_A" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="57.5" Mesh.gpuLod2Distance="172.5">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_A_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_A_LOD2.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/Bricks_Pile_A.material" />
-      <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.meshPath="Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_A_LOD2.mesh" MeshObjectCollider.convex="false" />
+      <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.meshPath="Assets/Apocalypse/Ruins/Meshes/Bricks_Pile_A_LOD1.mesh" MeshObjectCollider.convex="false" />
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
     </components>
     <children />

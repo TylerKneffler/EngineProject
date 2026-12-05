@@ -86,6 +86,13 @@ KIT_FOR_STYLE = {
 }
 TOWERS = ("GlassTowerModernist", "GlassTowerContemporary", "GlassResidential")
 
+# Optional hooks a setting's build sets (tools/apocalypse_ruin_rule.py); None leaves the city
+# as it is. FLOORS_HOOK(record, folder, origin, e, width, depth, floors, y0) -> the floors to
+# assemble, 0 to leave the building out (its box is dropped all the same).
+# MODULES_HOOK(record, kit, mods, width, depth, floors) -> the module list to place (building frame).
+FLOORS_HOOK = None
+MODULES_HOOK = None
+
 
 # --- engine binary asset (reader for engine_binary_asset.dumps) ---------------------
 
@@ -478,6 +485,12 @@ def main():
         kit = kits[folder]
         G, F, C = kit["ground"], kit["floor"], kit["crown"]
         floors = max(2, int(round((height - G - (C if tower else C * 0.6)) / F)) + 1)
+        if FLOORS_HOOK:
+            floors = FLOORS_HOOK(record, folder, origin, e, width, depth, floors,
+                                 float(record["base"]) + BASE_SINK)
+            if floors <= 0:
+                count("left out by the floors hook"); drop_boxes(record)
+                continue
         if tower:
             mods = building_kit.assemble_tower(kit, props, width, depth, floors)
         else:
@@ -490,6 +503,8 @@ def main():
                     mods = window_side(kit, mods, width, depth, floors, side)
                     count(f"windowed {side} side (corner lot)")
         mods = variant(kit, mods, record["bin"])
+        if MODULES_HOOK:
+            mods = MODULES_HOOK(record, kit, mods, width, depth, floors)
         whole.append((record["bin"], kit, mods))
         # Building frame -> city frame: +x to e, +z to (-e.z, e.x), origin at the front's left end.
         yaw_b = math.atan2(-e[1], e[0])

@@ -1,20 +1,48 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
-  <object name="floor_window" enabled="true">
+  <object name="CastIronLoft_floor_window" enabled="true">
+    <components>
+    </components>
+    <children>
+      <item name="wall" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="105" Mesh.gpuLod2Distance="315">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window.mesh</item>
+              <item>Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_lod1.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/wall.material" />
+        </components>
+        <children />
+      </item>
+      <item name="trim" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_trim.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="105" Mesh.gpuLod2Distance="315">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_trim.mesh</item>
+              <item>Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_trim_lod1.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/trim_sheet.material" />
+        </components>
+        <children />
+      </item>
+    </children>
     <transform>
       <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
       <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
       <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
     </transform>
-    <components>
-      <components:Mesh Mesh.file="Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
-        <Mesh.lodMeshes>
-          <item>Assets/Buildings/Kits/CastIronLoft/Modules/floor_window_lod1.mesh</item>
-          <item>Assets/Buildings/Kits/CastIronLoft/Modules/floor_window_lod2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
-      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/Materials/kit_CastIronLoft.material" />
-    </components>
-    <children />
   </object>
 </Prefab>

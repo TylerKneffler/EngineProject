@@ -1,0 +1,52 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="PanelGlazedOak_55x254_R" enabled="true">
+    <components>
+      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.273 1.27 -0.03</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.546 2.54 0.06</PrimitiveObjectCollider.size>
+      </components:PrimitiveObjectCollider>
+    </components>
+    <children>
+      <item name="trim" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/Doors/Meshes/PanelGlazedOak_55x254_R_trim.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="63.5" Mesh.gpuLod2Distance="190.5">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Kits/Doors/Meshes/PanelGlazedOak_55x254_R_trim.mesh</item>
+              <item>Assets/Apocalypse/Kits/Doors/Meshes/PanelGlazedOak_55x254_R_trim.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/Doors/Materials/door_trim.material" />
+        </components>
+        <children />
+      </item>
+      <item name="glass" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Kits/Doors/Meshes/PanelGlazedOak_55x254_R_glass.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="63.5" Mesh.gpuLod2Distance="190.5">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Kits/Doors/Meshes/PanelGlazedOak_55x254_R_glass.mesh</item>
+              <item>Assets/Apocalypse/Kits/Doors/Meshes/PanelGlazedOak_55x254_R_glass.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/Doors/Materials/door_glass.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

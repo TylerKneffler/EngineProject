@@ -36,6 +36,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -268,9 +269,10 @@ def cook(asset, name, size_class, options, list_only):
             for level in levels:
                 lay_flat(level)
         extra, size = collider(levels[0])
-        wa.write_prefab(PREFABS / f"{prop}.prefab", prop, [dict(
-            mesh=wa.asset_path(levels[0]), lods=[wa.asset_path(level) for level in levels[1:]],
-            material=wa.engine_path(material), lod1=distances[0], lod2=distances[1])], extra)
+        parts = [dict(mesh=wa.asset_path(levels[0]), lods=[wa.asset_path(level) for level in levels[1:]],
+                      material=wa.engine_path(material), lod1=distances[0], lod2=distances[1])]
+        lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
+        wa.write_prefab(PREFABS / f"{prop}.prefab", prop, parts, extra)
         triangles = [len(wa.read_native_mesh(level)[4]) for level in levels]
         rows.append((prop, asset, size_class, size, triangles))
         print(f"{prop}: {' / '.join(str(t) for t in triangles)} triangles, "
