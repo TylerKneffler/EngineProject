@@ -2,12 +2,8 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Whiteboard_Mobile" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="9" Mesh.gpuLod2Distance="27">
-        <Mesh.lodMeshes>
-          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD2.mesh</item>
-        </Mesh.lodMeshes>
-      </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Offices/Meshes/Whiteboard_Mobile_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="47.5" Mesh.gpuLod2Distance="142.5">
+        </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Offices/Materials/Whiteboard_Mobile.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-2.98e-08 0.95 0.2929</PrimitiveObjectCollider.center>

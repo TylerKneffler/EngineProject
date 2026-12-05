@@ -2,10 +2,10 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Bed_Single_Pine" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="10" Mesh.gpuLod2Distance="29">
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="51.6" Mesh.gpuLod2Distance="154.9">
         <Mesh.lodMeshes>
           <item>Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD1.mesh</item>
-          <item>Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD2.mesh</item>
+          <item>Assets/Apocalypse/Interiors/Housing/Meshes/Bed_Single_Pine_Body_LOD1.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Housing/Materials/Bed_Single_Pine.material" />

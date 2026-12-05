@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <climits>
 #include <cstring>
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -228,12 +229,17 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // Share the upload allowance across cells. The elapsed-time budget below
     // cannot preempt a buffer creation once it has started.
     bool prefabUploadAvailable = true;
+    // Layers that may upload geometry this frame (SceneSettings::prefabUploadsPerFrame).
+    // While Play waits for the world nothing moves, so only the build budget limits them:
+    // at one a frame a city's hundreds of distinct meshes outlasted the 30 s wait.
+    int prefabUploadsLeft = m_scene.ScriptsHeld() ? INT_MAX : std::max(1, m_scene.settings.prefabUploadsPerFrame);
     const auto prefabNow = std::chrono::steady_clock::now();
     for (; prefabVisited < prefabCount; ++prefabVisited)
     {
         auto* layer = objectLayers[(prefabStart + prefabVisited) % prefabCount];
         if (!layer || !layer->IsPrefabPreparationDue(prefabNow)) continue;
         const auto layerStarted = PrepareClock::now();
+        if (!prefabUploadAvailable && --prefabUploadsLeft > 0) prefabUploadAvailable = true;
         layer->PreparePrefabInstances(m_graphicsProvider, &prefabUploadAvailable, prefabDeadline);
         m_lastPrepareTimings.prefabMaxLayerMs = std::max(m_lastPrepareTimings.prefabMaxLayerMs,
             std::chrono::duration<double,std::milli>(PrepareClock::now()-layerStarted).count());

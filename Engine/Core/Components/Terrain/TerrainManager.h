@@ -1061,6 +1061,10 @@ private:
         // Shared and never changed once computed: block builds on worker
         // threads read them without a copy.
         std::shared_ptr<const std::vector<TerrainObjectLayer::Placement>> placements;
+        // Placements of layers not drawn in loaded cells (drawNear off: a city's building
+        // boxes, stand-ins for the assembled buildings). Left out of the block as soon as the
+        // loaded cell's replacements are built (m_farStandInsReleased).
+        std::shared_ptr<const std::vector<TerrainObjectLayer::Placement>> standIns;
         // Far assets that stop drawing at a distance (cliff pieces: their
         // layer's reach), by asset. Others draw as far as the far radius.
         std::map<std::string, float> cullDistances;
@@ -1144,6 +1148,12 @@ private:
     // terrain that did. Their periodic source re-checks briefly report
     // "preparing" again; latching keeps far blocks from rebuilding each time.
     std::map<Cell, const Terrain*> m_farNearCovered;
+    // Loaded cells whose far stand-ins (FarObjectCell::standIns) far blocks leave out: the
+    // cell's own replacements (its BuildingAssembly objects) are built. Apart from
+    // m_farNearCovered, which waits for every object layer of the cell (ivy, ruins), so a
+    // building's far box no longer covers the building while a slow layer prepares.
+    std::set<Cell> m_farStandInsReleased;
+    bool FarStandInsReplaced(const Terrain& terrain) const;
     // Near/far cell handover (Rendering/CellHandover.h): a cell whose own
     // objects are ready cross-fades from the far trees over
     // SceneSettings::lodTransitionSeconds before it counts as covered (and its

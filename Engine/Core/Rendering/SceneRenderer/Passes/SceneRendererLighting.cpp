@@ -457,9 +457,12 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::DepthPyramidForC
     const glm::mat4& view,
     uint32_t viewportWidth,
     uint32_t viewportHeight,
-    float* margin)
+    float* margin,
+    bool ignoreLimits,
+    bool* withinLimits)
 {
     if (margin) *margin = 0.f;
+    if (withinLimits) *withinLimits = false;
     // The scene setting; ENGINE_GPU_OCCLUSION=0/1 overrides it.
     static const char* overrideValue = std::getenv("ENGINE_GPU_OCCLUSION");
     const auto& settings = renderer.GetScene().settings;
@@ -482,11 +485,51 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::DepthPyramidForC
     // to the limit, past which the boxes would grow too large to hide much.
     const float maxTurn = glm::radians(std::clamp(settings.gpuOcclusionMaxTurnDegrees, 0.f, 180.f));
     const float moved = glm::length(position - renderer.m_depthPyramidPosition);
-    if (moved > std::max(0.f, settings.gpuOcclusionMaxCameraMove) ||
-        glm::dot(ViewForward(view), renderer.m_depthPyramidForward) < std::cos(maxTurn))
-        return nullptr;
-    if (margin) *margin = moved;
+    const bool within = moved <= std::max(0.f, settings.gpuOcclusionMaxCameraMove) &&
+        glm::dot(ViewForward(view), renderer.m_depthPyramidForward) >= std::cos(maxTurn);
+    if (withinLimits) *withinLimits = within;
+    // Two-phase culling (ignoreLimits) re-tests whatever this hides against
+    // this frame's own depth, so a wrong guess costs a second draw, not a gap.
+    if (!within && !ignoreLimits) return nullptr;
+    if (margin) *margin = within ? moved : 0.f;
     return renderer.m_depthPyramid.get();
+}
+
+bool SceneRendererLighting::BuildCurrentDepthPyramid(
+    SceneRenderer& renderer,
+    Engine::Graphics::IGraphicsContext* context,
+    const void* camera,
+    const glm::mat4& view,
+    const glm::mat4& viewProjection,
+    const glm::mat4& proj,
+    uint32_t viewportWidth,
+    uint32_t viewportHeight)
+{
+    if (!context || !context->SupportsSceneDepthCopy() || viewportWidth < 16u || viewportHeight < 16u ||
+        viewportWidth > 8192u || viewportHeight > 8192u)
+        return false;
+    auto* buffers = renderer.m_graphicsProvider ? renderer.m_graphicsProvider->GetBufferFactory() : nullptr;
+    if (!buffers) return false;
+    const uint64_t bytes = uint64_t(Engine::Graphics::SceneDepthRowPitch(viewportWidth)) *
+        viewportHeight * sizeof(float);
+    if (!renderer.m_ambientOcclusionDepth || renderer.m_ambientOcclusionDepthBytes < bytes)
+    {
+        const std::vector<uint8_t> zeros(size_t(bytes), 0u);
+        if (renderer.m_ambientOcclusionDepth)
+            renderer.RetireSceneBuffer(std::move(renderer.m_ambientOcclusionDepth));
+        renderer.m_ambientOcclusionDepth = buffers->CreateBuffer(
+            Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+            Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, zeros.data(), sizeof(float));
+        renderer.m_ambientOcclusionDepthBytes = renderer.m_ambientOcclusionDepth ? bytes : 0;
+        // The AO history read the old buffer's depth: start it again.
+        renderer.m_ambientOcclusionReady = false;
+    }
+    if (!renderer.m_ambientOcclusionDepth || !context->BeginComputePass()) return false;
+    context->CopySceneDepth(renderer.m_ambientOcclusionDepth.get(), viewportWidth, viewportHeight);
+    renderer.m_sceneDepthCopied = true;
+    context->EndComputePass();
+    BuildDepthPyramid(renderer, context, camera, view, viewProjection, proj, viewportWidth, viewportHeight);
+    return renderer.m_depthPyramidValid;
 }
 
 const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::SceneDepthForPixelShaders(

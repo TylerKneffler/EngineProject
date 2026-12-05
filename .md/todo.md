@@ -45,7 +45,7 @@ corners computed once, T ends, cross-section preview).
 Not now: these come after the base city above is in good shape (user, 2026-12-01). Collected here so base work
 leaves room for them.
 
-- [ ] **Ruin and decay (was stage 10):** collapsed or broken-off buildings (cut heights plus rubble), collapsed
+- [ ] **Ruin and decay (was stage 10):** collapsed or broken-off buildings (cut heights plus rubble), collapsed Da
   upper floors, damaged facades, rubble and abandoned cars along streets, flooded low ground (sea level rise from
   the DEM), dust haze (~4-8 km visibility) and ash. The damage state per building record (stage 4) is the
   cheapest source of visual variety. Rubble piles, craters, sinkholes, collapsed street sections and exposed
@@ -68,6 +68,11 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   atmosphere, road wear 0.6 and its own terrain copy.
 - [ ] Phase 1, decals (engine): confirm the mesh-decal design (apocalypse_notes.md), then the Decal
   component and draw path, the terrain drape, the decal atlas tool, the test scene's decal row.
+  **Waits until the prefabs (kits, ruins) are done** (user, 2026-12-04).
+- [ ] Doors as objects (user, 2026-12-04): kit modules carry their door leaves as prefabs of their own
+  (kit.json `doors`, `BuildingAssembly` makes them runtime objects under the building). Open: a door
+  component (open/close, interact) and, for the city's archive buildings (instances, not objects),
+  promoting the doors near the player to objects.
 - [x] Phase 2, RoadKit items with their own materials and detail levels (`parts`), `parking` and `centre`
   anchors, weighted groups, scattered rows (chance, jitter along, across and in yaw), the kit's `mergeCell`;
   the setting's road kit (`tools/apocalypse_road_kit.py`) on every road of the city scene: parked cars, lane
@@ -77,7 +82,9 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   - windows cut through at the top and at the bottom of a building: the facade's storeys do not end on
     the roof line or start at the ground (box facades: `facadeStoreys` against the box height; kit
     buildings: the floor count from the record's height leaves a part floor);
-  - the bottoms of buildings cut by the terrain, the ground floor partly buried or the base on a slope;
+  - [x] the bottoms of buildings cut by the terrain, the ground floor partly buried or the base on a slope:
+    done 2026-12-05, buildings raised onto a concrete base course with entrance steps
+    (apocalypse_notes.md "Buildings on the ground"); the kit city itself is not changed;
   - building heights that do not match the kit's sizing (ground floor + whole floors + crown): snap the
     height to the kit's grid or stretch the crown;
   - [x] towers drawn as vertical strips with sky between ("floating windows", walls missing): cause found
@@ -101,10 +108,21 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   (`Example_*`), in the test scene west of the pad (views "Ruins ..."). Open: place them in the city (which
   buildings are ruined is a design decision: by hand in the editor, or a painted rule), and ruined
   variants of the kit modules so a standing building can have a broken bay.
+- [ ] Ruined buildings (user, 2026-12-04: a seeded noise rule picks ordinary buildings to ruin):
+  `tools/apocalypse_ruin_rule.py`, settings `Assets/Apocalypse/Ruins/ruin_rule.json`, run by the city build.
+  Each building's state is its `BuildingAssembly.ruin` (saved in the setting's `world.buildings`, editable
+  in the inspector: partly collapsed drops crown and roof props, collapsed assembles nothing); rubble,
+  wall ends and blockages are placements in the "Ruins" layer. Open: a ruin brush (the rule as a paint
+  rule in the editor), leaving bays out of a damaged facade, kit-matched broken wall pieces (all brick
+  now), and the near prefab layers (ruins, ivy, furniture) not drawing within a normal capture warmup
+  at `nearObjectBlockCells="2"` (some ruin LOD0 meshes were 30 MB; being remade).
 - [ ] Interiors (`tools/apocalypse_interiors.py`, `tools/blender/interiors.py`, `Assets/Apocalypse/Interiors`):
   221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
-  the test scene (views "Room ..."). Open: the buildings have no interiors to stand them in (the kits are
-  facades); the floor kits are drafts until the assembler can furnish a floor (decision for the user).
+  the test scene (views "Room ..."). 2026-12-04: every kit building furnished on every floor (floor kits,
+  stair core, doors as objects with saved state, clear glass, wrecked ruin floors; the whole city through
+  `tools/apocalypse_interior_rule.py`; apocalypse_notes.md "Interiors in the buildings"). Open: wall and
+  ceiling materials, door texture, core ground floor (terrain under the stair, stretched), floor holes in
+  ruins, undo for door edits, cost of the city's interiors on the target machine.
 - [ ] Performance: the avenue view measured 25 ms (40 fps) on 2026-12-04 with one-bay towers, 40 vehicle
   types and ivy, from 13 ms before them. Road kit rows trimmed to about twenty vehicle types; measure
   again, then the tower modules and the ivy sheets.

@@ -104,14 +104,16 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
                 if (!material->LoadFromFile(part.material))
                     throw std::runtime_error("material not found: " + part.material);
                 material->OnAfterDeserialize(provider);
+                if (!part.castShadows) material->castsShadows = false;
             }
         };
         const std::string name = Stem(part.mesh) + (part.band >= 0 ? " (lod " + std::to_string(part.band) + ")" : "");
         if (shared)
         {
             char key[96];
-            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d", part.band, part.bands,
-                part.distances.x, part.distances.y, part.cullDistance, owner.layer);
+            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d%s", part.band, part.bands,
+                part.distances.x, part.distances.y, part.cullDistance, owner.layer,
+                part.castShadows ? "" : "|no shadows");
             SharedPrefabParts::Part sharedPart;
             sharedPart.key = keyPrefix + "|" + part.mesh + "|" + part.material + key;
             sharedPart.name = name;

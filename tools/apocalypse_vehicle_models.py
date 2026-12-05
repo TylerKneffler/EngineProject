@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apocalypse_props  # noqa: E402
+import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
 
 ROOT = wa.ROOT
@@ -298,6 +299,7 @@ def main():
                 levels.append(wa.asset_path(mesh))
             parts.append(dict(name=part, mesh=levels[0], lods=levels[1:], lod1=LOD_DISTANCES[0], lod2=LOD_DISTANCES[1],
                               material=wa.engine_path(glass if part == "Glass" else material)))
+        lod_policy.apply_parts(parts, max(report["size"]))      # levels and distances by the shared rule
         wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, collider(report["size"]))
         size = report["size"]
         print(f"  {size[2]:.2f} long, {size[0]:.2f} wide, {size[1]:.2f} high; "

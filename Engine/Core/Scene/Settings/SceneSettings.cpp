@@ -209,6 +209,8 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.gpuOcclusionMaxCameraMove));
     value.Set("gpuOcclusionMaxTurnDegrees",
         Engine::Serialization::JsonValue(settings.gpuOcclusionMaxTurnDegrees));
+    value.Set("gpuOcclusionTwoPhase",
+        Engine::Serialization::JsonValue(settings.gpuOcclusionTwoPhase));
     value.Set("gpuOcclusionPyramidWidth",
         Engine::Serialization::JsonValue(settings.gpuOcclusionPyramidWidth));
     value.Set("parallelShadowRecording",
@@ -219,6 +221,8 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.terrainSeamlessSwaps));
     value.Set("prefabBuildBudgetMs",
         Engine::Serialization::JsonValue(settings.prefabBuildBudgetMs));
+    value.Set("prefabUploadsPerFrame",
+        Engine::Serialization::JsonValue(settings.prefabUploadsPerFrame));
     value.Set("lodTransitionSeconds",
         Engine::Serialization::JsonValue(settings.lodTransitionSeconds));
     value.Set("lodTransitionFraction",
@@ -525,10 +529,14 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.gpuOcclusionMaxCameraMove = std::clamp(gpuMove->AsFloat(), 0.f, 1000.f);
     if (const auto* gpuTurn = FindField(value, "gpuOcclusionMaxTurnDegrees"))
         settings.gpuOcclusionMaxTurnDegrees = std::clamp(gpuTurn->AsFloat(), 0.f, 180.f);
+    if (const auto* twoPhase = FindField(value, "gpuOcclusionTwoPhase"))
+        settings.gpuOcclusionTwoPhase = twoPhase->AsBool();
     if (const auto* gpuWidth = FindField(value, "gpuOcclusionPyramidWidth"))
         settings.gpuOcclusionPyramidWidth = std::clamp(gpuWidth->AsInt(), 128, 1024);
     if (const auto* prefabBudget = FindField(value, "prefabBuildBudgetMs"))
         settings.prefabBuildBudgetMs = std::clamp(prefabBudget->AsFloat(), 0.25f, 50.f);
+    if (const auto* uploads = FindField(value, "prefabUploadsPerFrame"))
+        settings.prefabUploadsPerFrame = std::clamp(uploads->AsInt(), 1, 64);
     if (const auto* lodTransition = FindField(value, "lodTransitionSeconds"))
         settings.lodTransitionSeconds = std::clamp(lodTransition->AsFloat(), 0.f, 2.f);
     if (const auto* lodFraction = FindField(value, "lodTransitionFraction"))

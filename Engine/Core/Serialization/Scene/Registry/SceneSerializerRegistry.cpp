@@ -14,6 +14,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Buildings/BuildingKit.h"
+#include "Core/Components/Buildings/Door.h"
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/Volume/VolumeTerrain.h"
 #include "Core/Components/Materials/Material.h"
@@ -201,6 +202,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::TerrainManager>();
     RegisterComponentType<Engine::Components::BuildingKit>();
     RegisterComponentType<Engine::Components::BuildingAssembly>();
+    RegisterComponentType<Engine::Components::Door>();
     RegisterComponentType<Engine::Components::RoadKit>();
     RegisterComponentType<Engine::Components::VolumeTerrain>();
     RegisterComponentType<Engine::Components::Material>();

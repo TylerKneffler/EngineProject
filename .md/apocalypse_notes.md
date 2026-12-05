@@ -183,6 +183,95 @@ while moving).
   building pieces, example set pieces) and `Interiors` (furniture and fixtures by building use). Each has
   its tool (`tools/apocalypse_<set>.py`), a `pieces.json` (sizes, categories, placement) and its own
   ATTRIBUTION.md beside the assets. All three are shown in the test scene (`SET_ROWS`, `interior_rooms`).
+- **Ruin rule (2026-12-04):** `tools/apocalypse_ruin_rule.py`, settings in
+  `Assets/Apocalypse/Ruins/ruin_rule.json` (each parameter documented in its `_doc`). Only the kit buildings
+  (city_kit_test's non-hero lots) take part; landmarks and kept buildings never. Score = weight x quantile of
+  seeded fractal gradient noise at the lot (districts, `noise.scale` m) + (1 - weight) x hash(seed, BIN);
+  the top `shares` become Collapsed / Partly collapsed / Damaged (capped by `max_share`; exclusions on
+  floors, glass kits and `keep_intact` viewpoint radii move a building to a lighter state). It runs through
+  two optional hooks in `city_kit_test.py` (`FLOORS_HOOK`: fewer floors or 0 to leave a building out;
+  `MODULES_HOOK`: drop cornice/roof props), writes the setting's own `world.buildings` (the city's
+  assembled buildings, which are what the loaded cells draw, minus the collapsed, partly collapsed
+  ones with fewer floors) and points the scene at it, lays pieces into the archive's "Ruins" and "Ruin
+  debris" layers and adds two viewpoints ("Ruins collapsed view", "Ruins partly collapsed view").
+  `--no-ruins` on the city build skips it. Editor-first gap: the states live only in the build's
+  output; the records already carry a `damage` field (build_city_blockout.DAMAGE_STATES) meant for this.
+  Captures: near prefab layers (ruins, bushes, ivy, street furniture) were not drawn with
+  `nearObjectBlockCells="2"` within the default warmup; with `"1"` and `--warmup 1500` the ruin heaps
+  appear (their LOD0 meshes are up to 30 MB per part and stream in slowly).
+- **Interiors in the buildings (2026-12-04):** every kit building can be furnished on every floor
+  (`BuildingAssembly.interior` = 3, Modular). Pieces:
+  - Floor kits `Assets/Apocalypse/Interiors/FloorKits/<use>/floorkit.json` (15: Apartments, Offices,
+    OpenOffice, Clinic, Lobby and ten shop kinds), written by `tools/apocalypse_interiors.py --kits` from
+    the interior prefabs: props with their own parts and materials (`parts`, lodDistances from
+    `tools/lod_policy.py`), the interior door frame (`Pieces/door_frame.mesh`), `doorLeaf` (prefab, hinge,
+    swing), `damage` shares for ruin 1 and 2 and the debris props. The six kits' `kit.json` `floorKits`
+    point at them (`FLOOR_KITS` in `tools/apocalypse_kit_tenement.py`); clear glass is the kit's
+    `glass_<tone>_clear.material` where a floor is furnished.
+  - Interior doors: three leaves modelled in Blender (`tools/blender/kit_doors.py`: four-panel cream and
+    brown, flush oak; `Interiors/Doors`, `--doors`).
+  - Doors are objects: kit doors and interior doors spawn as children with a `Door` component
+    (`Engine/Core/Components/Buildings/Door.h`: open 0..1, swing, lift for roll gates). Their state is the
+    building's: `BuildingAssembly.doorStates` (key -> open, saved, edited in the inspector's "Doors" list or
+    on the door object), else a seeded share open (`doorOpenShare`, `ruinDoorOpenShare`). Interior leaves are
+    objects within `colliderDistance` (and always in the editor), instanced beyond.
+  - Ruins: ruin 1 (damaged) and 2 (partly collapsed) wreck each floor (`WreckFloor` in
+    BuildingAssembler.cpp): props removed, tipped over (face down or on a side) or shifted, partitions
+    removed, door leaves gone, debris scattered (role `interior.debris.*`, no colliders). Ruin 3: nothing.
+  - A raised first floor (brownstone stoop) gets a landing and inner steps from the entrance down to the
+    hall (`interior.landing`).
+  - The city: `tools/apocalypse_interior_rule.py` sets interior 3 and the floor kits per building in the
+    setting's `world.buildings` (kept use from the city assembly; shop kind by kit and seed; 8 % of office
+    floors clinics); `apocalypse_ruin_rule.building_archive()` calls it on each rebuild.
+  - Test scene: `tools/apocalypse_interior_scene.py` -> `Scenes/Apocalypse/interiors_test.scene` (one
+    building per kit plus the tenement damaged and partly collapsed; views "<name> street/hall/floor
+    2/window/room").
+  Open: interior walls and ceilings are plain grey (no plaster/wallpaper materials); the four-panel doors'
+  trim texture is harsh up close; the stair core's ground floor shows the terrain under the stair and is
+  stretched on tall ground floors; no floor holes for ruins (debris only); Door edits on a spawned door
+  do not go through the editor's undo; no reference photos were collected for the interior doors.
+  Streaming (user, 2026-12-04): rooms, partitions, landings, stairs and doors are always built; only the
+  furnishings (`interior.prop.*`, `interior.debris.*` and their colliders) wait for `interiorDistance`
+  (1000 m for now). Structure casts sun shadows, furnishings do not. A building with an interior gets no
+  solid shadow proxy (it sat 0.5 m inside the walls and lit only a strip along walls and ceilings), so
+  sunlight comes in through the windows.
+- **Things inside the assembled buildings (2026-12-04):** overgrowth, ivy and roof furniture were
+  laid out for the city's blockout boxes and kit-test buildings, so bushes, weeds and trees grew
+  inside the assembled buildings (about 15,000, through floors and windows), ivy hung on walls that
+  are not there, and roof units sank into top floors or floated. `tools/apocalypse_footprints.py`
+  reads the assembled buildings' tiers (outline, floor heights from the kit; collapsed ones left
+  out): `apocalypse_overgrowth` leaves out plants inside them (38,773) and hangs ivy on their own
+  street walls (ivy 68,534 -> 210,036 pieces: every assembled building now gets it, not only the old
+  boxes'), and `apocalypse_ruin_rule.seat_roof_items` moves roof furniture onto the roof of the
+  highest tier over it. Left: the 8,364 old "Buildings" boxes with no assembled building (kiosks,
+  the Times Square booths) still draw as boxes.
+- **Kit-test towers (2026-12-04):** `apocalypse_ruin_rule.drop_assembled_kit_modules` removes the old "Kit
+  buildings" layer pieces inside assembled building footprints (they drew a second facade). 162,828
+  dropped; 243,835 remain, towers with no assembled building yet, which need assembled buildings later.
+- **Buildings on the ground (2026-12-05):** the ground inside a Manhattan footprint rises above the
+  building's base (its record's y, the lowest ground along its outline) by 1.2 m in the median and 5.5 m at
+  the 99th percentile, so the terrain covered ground floors. Cutting the terrain under each building was
+  tried and taken out again (user): the terrain stays as authored, and the buildings are raised instead.
+  `tools/apocalypse_ground_rule.py` (called by `apocalypse_ruin_rule.building_archive()` on every
+  rebuild; standalone it updates the archive in place and is idempotent):
+  - each building's y goes to the highest ground inside its footprint plus 2 cm (collapsed ones stay);
+  - it stands on a concrete base course: kit.json `plinth` (`BuildingKitDefinition::Plinth`: the unit box
+    `Kits/Modules/plinth_box.mesh` with `Kits/Materials/plinth_concrete.material`, 6 cm proud of the
+    wall, 1.5 m deep), laid under each outside wall by the assembler. Where the ground falls further,
+    `BuildingAssembly.foundation` takes it down to the lowest ground along the walls and 1 m out from
+    them, plus 0.3 m buried (21,730 buildings; median 2.4 m, up to 27.5 m at the waterfront, where it
+    stands as a retaining wall);
+  - an entrance above the street gets concrete steps (`BuildingAssembly.entranceDrop`: floor over the
+    lowest ground 1 m out from the front; 30,669 buildings): a block under the entrance module's own
+    steps (kit.json plinth `stoop`: their span along the bay and reach, measured from the trim mesh), then
+    18 cm risers on 28 cm treads out to the street. Deeper than 3 m (`MAX_STEPS`, 460 buildings) the door
+    opens over the base with no steps;
+  - both are inspector properties ("Building"), so a building can be set by hand.
+  What sits on the buildings follows them: `seat_roof_items` seats roof furniture on the raised roofs,
+  `raise_ruin_pieces` lifts the ruin pieces on a raised building by its raise (from the buildings'
+  `RAISED`), and ivy is laid out from the setting's raised archive. The data in place was settled once
+  on 2026-12-05 (17,289 roof items, 604 ruin pieces, ivy laid out again). Interiors, stair cores and
+  doors are the assembler's and move with the building.
 - **Vehicles, next (2026-12-03):** the generated set (`tools/apocalypse_vehicles.py`) is a stand-in. Each
   vehicle is to be modelled in Blender by script (.claude/rules/modelling-assets.md): the taxi first, shown in the
   test scene for the user's go-ahead, then the others; the road kit's items are swapped as they land.
