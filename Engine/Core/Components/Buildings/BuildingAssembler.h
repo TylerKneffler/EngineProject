@@ -97,6 +97,18 @@ struct BuildingKitDefinition
         float height = .05f, depth = 1.5f, proud = .06f;
         glm::vec3 stoop{0.f};
     } plinth;
+    // Broken walls (kit.json "ruin"): stubs of wall with a jagged end, drawn on the kit's wall
+    // material, set against the intact bays beside a ruined facade's openings
+    // (BuildingAssemblySpec::ruinOpenings). endLeft is broken at its left end (it stands at an
+    // opening's right side), endRight at its right; `size` is the pieces' width and height (they
+    // are scaled to a bay's share and a floor); `inner` their inside faces on `innerMaterial`.
+    struct Ruin
+    {
+        std::string endLeft, endRight, innerMaterial;
+        glm::vec2 size{1.9f, 3.3f};
+        float share = .45f;                       // of the bay's width a stub takes
+        std::map<std::string, std::string> inner; // mesh -> its inside face
+    } ruin;
     // The glass parts' material with an interior (clear: the real floors show).
     std::string clearGlassMaterial;
     // The floor kits of its land use (kit.json "floorKits"): the ground floor's and the
@@ -266,6 +278,9 @@ struct BuildingAssemblySpec
     float foundation = 0.f;
     // How far below the ground floor the ground in front of the entrance lies (m): steps down to it.
     float entranceDrop = 0.f;
+    // Share of a ruined masonry building's upper bays that are broken out (-1: by its ruin, 0.06
+    // damaged, 0.14 partly collapsed, which also loses part of its top floor).
+    float ruinOpenings = -1.f;
     // Option per role (index into the kit's options; -1: picked by seed).
     std::map<std::string, int> choices;
     // An outline building (todo.md "Buildings: pieces, outlines and hollow

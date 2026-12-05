@@ -155,6 +155,10 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("entranceDrop", entranceDrop, "Building");
     RegisterFieldTooltip("entranceDrop", "How far below the ground floor the street in front of the entrance lies "
         "(m): the entrance gets concrete steps down to it. 0: none.");
+    RegisterField("ruinOpenings", ruinOpenings, "Building");
+    RegisterFieldTooltip("ruinOpenings", "Share of a damaged or partly collapsed masonry building's upper bays "
+        "that are broken out, in clusters (a partly collapsed one also loses part of its top floor). -1: by its "
+        "ruin (0.06 damaged, 0.14 partly collapsed); 0: none.");
     RegisterField("interior", interior, "Interior");
     RegisterFieldTooltip("interior", "0 the shell only (fake rooms behind the glass), 1 floor "
         "slabs at every floor, 2 floors and a stair core, 3 modular: those and each floor furnished from its floor "
@@ -200,6 +204,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.ruin = ruin;
     spec.foundation = foundation;
     spec.entranceDrop = entranceDrop;
+    spec.ruinOpenings = ruinOpenings;
     spec.choices = choices;
     spec.overrides = overrides;
     spec.bayOverlays = bayOverlays;
@@ -676,6 +681,10 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
         // With an interior the glass is clear (the real floors show), else its fake rooms.
         const std::string& glassMaterial = key.second != -2 && BuiltInterior() != InteriorNone &&
             !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
+        // A broken wall stub's inside face on its own material (kit "ruin").
+        if (const auto inner = kit->ruin.inner.find(mesh); inner != kit->ruin.inner.end())
+            addLevels(inner->second, kit->ruin.innerMaterial.empty() ? kit->material : kit->ruin.innerMaterial,
+                transforms, shadows);
         if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
             parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
                 distances, &transforms, shadows});

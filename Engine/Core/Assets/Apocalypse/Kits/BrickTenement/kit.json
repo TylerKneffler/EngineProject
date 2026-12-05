@@ -43,7 +43,8 @@
     "corner.inner": "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_inner.mesh",
     "overlay.fire_escape": "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
     "core.stair": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_stair.mesh",
-    "core.top": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_top.mesh"
+    "core.top": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_top.mesh",
+    "core.flight": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_flight.mesh"
   },
   "options": {
     "floor.window": [
@@ -438,5 +439,19 @@
       1.63,
       0.9
     ]
+  },
+  "ruin": {
+    "endLeft": "Assets/Apocalypse/Kits/BrickTenement/Modules/ruin_end_L.mesh",
+    "endRight": "Assets/Apocalypse/Kits/BrickTenement/Modules/ruin_end_R.mesh",
+    "size": [
+      1.9,
+      3.3
+    ],
+    "share": 0.45,
+    "inner": {
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ruin_end_L.mesh": "Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_L_Plaster_LOD0.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ruin_end_R.mesh": "Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_R_Plaster_LOD0.mesh"
+    },
+    "innerMaterial": "Assets/Apocalypse/Ruins/Materials/ruin_plaster.material"
   }
 }
