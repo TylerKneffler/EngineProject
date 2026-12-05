@@ -303,6 +303,51 @@ Four steps so that real interiors everywhere stay cheap (most are behind walls):
    GetDimensions), so two-phase is off while the occlusion probe runs.
    Costs a second depth copy and pyramid build per camera frame, and doubles pool output buffers.
 
+## Apocalypse city benchmark (2026-12-05, measured on the dev PC, not the target)
+
+`.local/apocalypse/bench/run.sh` (4 runs, Vulkan 1920x1080, warmup 400, 300 frames; `analyze.py` prints
+median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins partly 81/93, ruins collapsed
+76/88, Midtown loop (moving) 80/130. Every run logged "world not ready (timed out) after 30 s".
+
+- CPU-bound: the render thread spends 50-69 ms in `prepare_handoff_wait_ms`, waiting on the prepare side.
+  Big CPU items: `command_record_ms` 29-48 (camera 28-45), `shadow_record_ms` 15-22 (shadow scene prepare
+  8-14), `scene_prepare_ms` 19-28, `detail_geometry_ms` 18-22 (budget 6), `prepare_prefabs_ms` 11-16 over
+  ~800-970 prefab layers, `render_submission_ms` 9-18.
+- Placement funnel ~1.1M placements tested per frame (765k outside the view, 65k-820k hidden by terrain);
+  `instances_submitted` 150k-448k, ~1800 draws, 180-415M triangles submitted.
+- GPU ~35-40 ms: opaque 13-16, shadow 10-15 (Midtown p95 41), instance cull 8-10, terrain under 2.
+- CPU profile, Midtown loop (`.local/routes/profile_sim.py --tag midtown_loop --backend vulkan --route ""
+  --scene .../manhattan_apocalypse.scene --warmup 400 --frames 300 --threads 4`; the script now takes
+  `--backend`, `--frames`, `--warmup`, an empty `--route` for the scene's path camera, and `--threads N`
+  for the next busiest threads). Simulation thread, inclusive: `PrepareRenderFrame` 45 %
+  (`SharedPrefabParts::Flush` → `Apply` 17 %, 12 % in Apply itself; `BuildingAssembly::PrepareGraphicsResources`
+  9 %, i.e. buildings rebuilt while moving: `Build` 7 % of which `SpawnDoors` 3 %, `Clear` 2 %;
+  `PrepareFrameItems` 5 %, `RoadKit::PrepareGeometry` 4 %), `SceneRenderer::Render` 41 % (the camera cull
+  lambda 17 %, of it `OcclusionBuffer::IsBoxHidden` 3.5 %; `SceneInstanceBatching::Prepare` 8.5 %),
+  `Game::Update` 10 % (waiting on jobs). Render thread: Vulkan replay, `SetConstantBuffer` 20 % and
+  `VulkanTextureSystem::Bind` 18 % (descriptor-set hashing). Leads: SharedPrefabParts::Apply every frame,
+  building rebuilds during the flight, doors spawned as objects.
+- Fixed (2026-12-05), both from that profile:
+  - `SharedPrefabParts::Apply` re-listed every block of a dirty part each frame. On the Midtown loop
+    that was ~150 parts a frame and ~1.1M blocks a second (`ENGINE_SHARED_PARTS_LOG=1` prints the parts
+    applied and their changes once a second). The cause: road kits (cars, street lights, signs, ~1,400
+    blocks per part) still building for the first time, a few a frame for minutes after load ("world not
+    ready" in every run). Apply is now incremental: an entry keeps the mesh's block list with a slot per
+    loose block and per merge cell, and Attach/Activate/release record changed ids. Apply moves only those
+    blocks and re-merges only the touched cells (BuildingAssemblyTests `TestSharedPartsIncremental`).
+    Apply went from 21 % to 5.4 % of the simulation thread (self 15 % to 1.2 %; MergeBlocks is the rest).
+  - Buildings rebuilt whole whenever the camera opened or closed an interior, its colliders or its door
+    objects. BuildingAssembly now splits its draws into the shell (`m_draws`, `Signature`) and the streamed
+    part (`m_streamDraws`, `StreamSignature`: furnishings, drawn door leaves, door objects, colliders);
+    camera changes call `RebuildStream`, which keeps the shell attached. 10.9 % to 6.7 %; what is left
+    is mostly `SpawnDoors` (door prefabs instantiated near the camera).
+  - Midtown loop with the profiler attached: frame median 79.5 to 72.1 ms, scene prepare 27.6 to 16.3,
+    prepare_prefabs 15.6 to 4.8 (dev PC). Still open: road kits finish their first build minutes after
+    load, and the render thread's Vulkan replay (`SetConstantBuffer`, `VulkanTextureSystem::Bind`).
+- Performance overlay (2026-12-05): stacked bars for the simulation thread, shadow worker and GPU stages
+  with the five biggest parts named, a counts row (triangles, draws, instances, placements tested...).
+  `ENGINE_PERF_OVERLAY_IN_CAPTURE=1` keeps the overlay in captured frames to look at it.
+
 ## Did not work / reverted
 
 - Foliage depth pre-pass off (2026-11-21, to free GPU time): leaves went 1.0 → 4.8 ms on the field walk and
