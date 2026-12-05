@@ -7,7 +7,11 @@
 #include "Core/Components/UI/UILineGraph.h"
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIText.h"
+#include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Rendering/RenderSystem.h"
+#include "Core/Rendering/SceneRenderer.h"
+#include "Core/Runtime/Game.h"
 #include "Core/Scene/Object.h"
 
 #include <algorithm>
@@ -36,9 +40,15 @@ constexpr float GroupHeaderHeight = 24.f, MemoryLineHeight = 24.f, BarHeight = 5
 constexpr float MemoryRowHeight = MemoryLineHeight + BarHeight + MemoryRowGap;
 constexpr float MemoryLabelWidth = 100.f, ColumnGap = 24.f;
 constexpr float MemoryHeight = 2.f * (GroupHeaderHeight + 2.f * MemoryRowHeight);
+// Stacked bars: title left of the bar, the biggest parts named beneath.
+constexpr float StackTitleWidth = 170.f, StackHeight = 20.f, StackLegendHeight = 24.f, StackGap = 8.f;
+constexpr float StackBlockHeight = StackHeight + 4.f + StackLegendHeight + StackGap;
+constexpr size_t StackLegendSlots = 5;
 constexpr float PanelHeight = Pad + HeaderHeight + 6.f + GraphHeight + 6.f + LegendHeight + RowGap +
-    2.f * (CellLabelHeight + CellValueHeight) + RowGap + MemoryHeight + Pad;
+    3.f * StackBlockHeight + 2.f * (CellLabelHeight + CellValueHeight + RowGap) + MemoryHeight + Pad;
 constexpr size_t GraphSamples = 300;
+// Running averages: weight of the newest frame.
+constexpr double AverageWeight = 0.05;
 
 const glm::vec3 White { 0.96f, 0.96f, 0.96f };
 const glm::vec3 Grey { 0.75f, 0.77f, 0.8f };
@@ -50,16 +60,94 @@ const SeriesStyle Series[] = {
     { "CPU MAIN", { 1.f, 0.64f, 0.22f } },
     { "UPDATE", { 0.38f, 0.76f, 1.f } },
 };
-// Metric cells: two rows of six, label above value.
+// Count cells: two rows of six, label above value.
 const char* const CellLabels[2][CellsPerRow] = {
-    { "GPU TERRAIN", "GRASS", "CULL", "OPAQUE", "SHADOW", "SKY+CLOUD" },
-    { "CPU PREPARE", "CAMERA REC", "SHADOW REC", "RENDER THR", "> 33 MS", "> 50 MS" },
+    { "TRIANGLES", "DRAWS", "INSTANCES", "SHADOW DRAWS", "VISIBLE ITEMS", "PLACEMENTS" },
+    { "TERRAIN TRIS", "OBJECTS", "RENDER THR", "SIM WAIT", "> 33 MS", "> 50 MS" },
 };
+
+// Running-average slots: per-frame values from the render thread's samples,
+// then the renderer's CPU sections and counts read on the simulation thread.
+enum Average : size_t
+{
+    AvgFrame, AvgUpdate, AvgPrepare, AvgRecord, AvgShadow, AvgRenderThread, AvgPrepareWait,
+    AvgGpu0, AvgGpuEnd = AvgGpu0 + 16,
+    AvgUpdateObjects = AvgGpuEnd, AvgPhysics, AvgPrefabs, AvgGraphics, AvgItems, AvgTransforms,
+    AvgCull, AvgMaterial, AvgSubmit, AvgBatch, AvgUpload,
+    AvgShadowPrepare, AvgShadowCull, AvgShadowUpload, AvgShadowSubmit,
+    AvgTriangles, AvgDraws, AvgInstances, AvgShadowDraws, AvgVisible, AvgPlacements, AvgTerrainTriangles,
+    AvgObjects, AverageCount
+};
+static_assert(size_t(Engine::Graphics::GpuTimingStage::Count) <= 16, "Sample::gpuStageMs holds 16 stages");
+
+// Stacked bar segments, in drawing order (left to right); the last is idle.
+struct Part { const char* name; glm::vec3 color; };
+const glm::vec3 IdleColor { 0.24f, 0.24f, 0.27f };
+// Simulation thread: update, scene preparation, command recording.
+const Part MainParts[] = {
+    { "UPD OBJECTS", { 0.38f, 0.76f, 1.f } }, { "PHYSICS", { 0.25f, 0.48f, 0.95f } },
+    { "UPD OTHER", { 0.58f, 0.62f, 0.88f } },
+    { "PREFABS", { 1.f, 0.62f, 0.2f } }, { "GFX PREP", { 1.f, 0.86f, 0.3f } },
+    { "ITEMS", { 0.92f, 0.42f, 0.14f } }, { "TRANSFORMS", { 0.86f, 0.72f, 0.5f } },
+    { "PREP OTHER", { 0.68f, 0.48f, 0.28f } },
+    { "CULL", { 0.95f, 0.3f, 0.6f } }, { "MATERIALS", { 0.76f, 0.42f, 0.98f } },
+    { "SUBMIT", { 1.f, 0.34f, 0.34f } }, { "BATCHING", { 0.52f, 0.34f, 0.82f } },
+    { "UPLOAD", { 0.98f, 0.62f, 0.78f } }, { "REC OTHER", { 0.62f, 0.3f, 0.46f } },
+    // Frame interval past the three sections: handoff waits, untimed work.
+    { "WAIT", IdleColor },
+};
+// Shadow pass, recorded on a worker beside the camera.
+const Part ShadowParts[] = {
+    { "PREPARE", { 1.f, 0.62f, 0.2f } }, { "CULL", { 0.95f, 0.3f, 0.6f } },
+    { "UPLOAD", { 0.98f, 0.62f, 0.78f } }, { "SUBMIT", { 1.f, 0.34f, 0.34f } },
+    { "OTHER", { 0.62f, 0.3f, 0.46f } }, { "IDLE", IdleColor },
+};
+// GPU stages.
+const Part GpuParts[] = {
+    { "OPAQUE", { 0.35f, 0.92f, 0.42f } }, { "SHADOW", { 0.16f, 0.58f, 0.3f } },
+    { "INST CULL", { 0.92f, 0.86f, 0.3f } }, { "TERRAIN", { 0.7f, 0.52f, 0.32f } },
+    { "GRASS", { 0.62f, 1.f, 0.2f } }, { "TREES", { 0.14f, 0.76f, 0.62f } },
+    { "TRANSPARENT", { 0.42f, 0.8f, 1.f } }, { "SKY+CLOUDS", { 0.62f, 0.7f, 1.f } },
+    { "AO", { 0.82f, 0.82f, 0.82f } }, { "OTHER", { 0.62f, 0.42f, 0.62f } },
+    { "IDLE", IdleColor },
+};
+struct BarStyle { const char* title; const Part* parts; size_t count; };
+const BarStyle Bars[] = {
+    { "CPU MAIN", MainParts, std::size(MainParts) },
+    { "SHADOW WORKER", ShadowParts, std::size(ShadowParts) },
+    { "GPU", GpuParts, std::size(GpuParts) },
+};
+
+// "12.3M": counts in thousands, millions, billions.
+std::string Count(double value)
+{
+    char buffer[32];
+    if (value >= 1.e9) std::snprintf(buffer, sizeof(buffer), "%.2fB", value / 1.e9);
+    else if (value >= 1.e6) std::snprintf(buffer, sizeof(buffer), "%.1fM", value / 1.e6);
+    else if (value >= 1.e4) std::snprintf(buffer, sizeof(buffer), "%.0fK", value / 1.e3);
+    else std::snprintf(buffer, sizeof(buffer), "%.0f", value);
+    return buffer;
+}
+
+// Splits `total` into the measured pieces and a remainder (appended):
+// pieces measured on other threads or overlapping can sum past the total,
+// then they are scaled down to fit and the remainder is zero.
+std::vector<double> Split(double total, std::vector<double> pieces)
+{
+    double sum = 0.0;
+    for (double& piece : pieces) sum += (piece = std::max(piece, 0.0));
+    if (sum > total && sum > 0.0)
+        for (double& piece : pieces) piece *= total / sum;
+    pieces.push_back(std::max(total - sum, 0.0));
+    return pieces;
+}
 
 // Memory groups, laid out column by column: SYSTEM, GPU | TERRAIN, STREAMING.
 struct MemoryGroup { const char* name; const char* rows[2]; };
 const MemoryGroup MemoryGroups[] = {
-    { "SYSTEM", { "RAM", "COMMIT" } },
+    // VIRTUAL MEM: committed memory (process | system charge against the
+    // commit limit, RAM + page file), Task Manager's "virtual memory".
+    { "SYSTEM", { "RAM", "VIRTUAL MEM" } },
     { "GPU", { "VRAM", "TEXTURES" } },
     { "TERRAIN", { "CPU", "GPU" } },
     { "STREAMING", { "TERRAIN CACHE", "TEX STAGING" } },
@@ -230,6 +318,137 @@ void PerformanceOverlay::UpdateMemory(Engine::Scene::Scene& scene)
     }
 }
 
+void PerformanceOverlay::Average(size_t slot, double value)
+{
+    if (m_average.size() != AverageCount)
+    {
+        m_average.assign(AverageCount, 0.0);
+        m_averageSet.assign(AverageCount, false);
+    }
+    if (!m_averageSet[slot]) m_average[slot] = value, m_averageSet[slot] = true;
+    else m_average[slot] += AverageWeight * (value - m_average[slot]);
+}
+
+void PerformanceOverlay::SampleDetail(Engine::Scene::Scene& scene)
+{
+    // The last recorded frame's sections and counts (this thread records).
+    const auto& renderer = Engine::Rendering::RenderSystem::For(scene);
+    const auto& r = renderer.GetLastRenderCpuTimings();
+    const auto& p = renderer.GetLastPrepareTimings();
+    const auto& shadow = renderer.GetLastShadowCpuTiming();
+    const auto update = scene.GetGame()
+        ? scene.GetGame()->GetLastUpdateTimings() : Engine::Runtime::Game::UpdateTimings{};
+    Average(AvgUpdateObjects, update.objectsMs);
+    Average(AvgPhysics, update.physicsMs);
+    Average(AvgPrefabs, p.prefabInstancesMs);
+    Average(AvgGraphics, p.graphicsPreparationMs);
+    Average(AvgItems, p.itemsMs);
+    Average(AvgTransforms, p.transformsMs);
+    Average(AvgCull, r.cullingMs + r.occlusionMs);
+    Average(AvgMaterial, r.materialMs);
+    Average(AvgSubmit, r.submissionMs);
+    Average(AvgBatch, r.batchingMs + r.instanceTilePrepareMs);
+    Average(AvgUpload, r.uploadMs);
+    Average(AvgShadowPrepare, shadow.scenePreparationMs);
+    Average(AvgShadowCull, shadow.cascadeCullingMs);
+    Average(AvgShadowUpload, shadow.recordUploadMs);
+    Average(AvgShadowSubmit, shadow.drawSubmissionMs);
+    Average(AvgTriangles, double(r.submittedTriangles));
+    Average(AvgDraws, double(r.physicalDraws));
+    Average(AvgInstances, double(r.submittedInstances));
+    Average(AvgShadowDraws, double(shadow.explicitInstanceDraws + shadow.automaticDraws + shadow.ordinaryDraws));
+    Average(AvgVisible, double(r.cameraVisibility.acceptedItems));
+    Average(AvgPlacements, double(r.visibilityFunnel.PlacementTotal().objects));
+    Average(AvgTerrainTriangles, double(r.terrainTriangles));
+    Average(AvgObjects, double(scene.GetObjects().size()));
+}
+
+void PerformanceOverlay::UpdateBars(Engine::Scene::Scene& scene)
+{
+    using namespace Engine::Components;
+    if (m_average.size() != AverageCount) return;
+    const auto& a = m_average;
+    const auto gpu = [&](Engine::Graphics::GpuTimingStage stage) { return a[AvgGpu0 + size_t(stage)]; };
+    using Stage = Engine::Graphics::GpuTimingStage;
+    const double frame = a[AvgFrame];
+
+    // Busy parts of each bar (the remainder of each total last), then idle up
+    // to the frame interval.
+    std::vector<double> values[3];
+    const double mainBusy = a[AvgUpdate] + a[AvgPrepare] + a[AvgRecord];
+    {
+        auto update = Split(a[AvgUpdate], { a[AvgUpdateObjects], a[AvgPhysics] });
+        auto prepare = Split(a[AvgPrepare], { a[AvgPrefabs], a[AvgGraphics], a[AvgItems], a[AvgTransforms] });
+        auto record = Split(a[AvgRecord], { a[AvgCull], a[AvgMaterial], a[AvgSubmit], a[AvgBatch], a[AvgUpload] });
+        for (auto* part : { &update, &prepare, &record })
+            values[0].insert(values[0].end(), part->begin(), part->end());
+        values[0].push_back(std::max(frame - mainBusy, 0.0));
+    }
+    values[1] = Split(a[AvgShadow], { a[AvgShadowPrepare], a[AvgShadowCull], a[AvgShadowUpload], a[AvgShadowSubmit] });
+    values[1].push_back(std::max(frame - a[AvgShadow], 0.0));
+    double gpuSum = 0.0;
+    for (size_t stage = 0; stage < size_t(Stage::Count); ++stage) gpuSum += a[AvgGpu0 + stage];
+    {
+        values[2] = {
+            gpu(Stage::Opaque), gpu(Stage::Shadow), gpu(Stage::InstanceCull) + gpu(Stage::PrepassVisibility),
+            gpu(Stage::Terrain), gpu(Stage::Grass),
+            gpu(Stage::TreeBark) + gpu(Stage::TreeLeaves) + gpu(Stage::FoliageDepth),
+            gpu(Stage::Transparent), gpu(Stage::Sky) + gpu(Stage::Clouds), gpu(Stage::AmbientOcclusion),
+            gpu(Stage::Portal) + gpu(Stage::SyntheticLoad),
+            std::max(frame - gpuSum, 0.0) };
+    }
+    const double busy[3] = { mainBusy, a[AvgShadow], gpuSum };
+
+    // One scale for all three: the longest bar (frame, or a part past it).
+    double scale = frame;
+    for (const auto& bar : values)
+    {
+        double sum = 0.0;
+        for (double v : bar) sum += v;
+        scale = std::max(scale, sum);
+    }
+    if (scale <= 0.0) return;
+
+    for (size_t b = 0; b < std::size(Bars); ++b)
+    {
+        const auto& style = Bars[b];
+        const auto& ids = m_bars[b];
+        if (values[b].size() != style.count || ids.segments.size() != style.count) continue;
+        double cumulative = 0.0;
+        for (size_t k = 0; k < style.count; ++k)
+        {
+            cumulative += values[b][k];
+            if (auto* object = scene.FindObjectById(ids.segments[k]))
+                if (auto* image = object->GetComponent<UIImage>())
+                    image->fillAmount = float(std::clamp(cumulative / scale, 0.0, 1.0));
+        }
+        if (auto* object = scene.FindObjectById(ids.title))
+            if (auto* text = object->GetComponent<UIText>())
+                text->text = Number(std::string(style.title).append(" %.1f").c_str(), busy[b]);
+        // The biggest parts, largest first.
+        std::vector<size_t> order(style.count);
+        for (size_t k = 0; k < style.count; ++k) order[k] = k;
+        std::sort(order.begin(), order.end(), [&](size_t l, size_t r) { return values[b][l] > values[b][r]; });
+        for (size_t slot = 0; slot < ids.names.size(); ++slot)
+        {
+            const bool used = slot < order.size() && values[b][order[slot]] >= 0.05;
+            const Part* part = used ? &style.parts[order[slot]] : nullptr;
+            if (auto* object = scene.FindObjectById(ids.swatches[slot]))
+                if (auto* image = object->GetComponent<UIImage>())
+                {
+                    image->alpha = used ? 1.f : 0.f;
+                    if (part) image->color = part->color;
+                }
+            if (auto* object = scene.FindObjectById(ids.names[slot]))
+                if (auto* text = object->GetComponent<UIText>())
+                {
+                    std::string value = part ? Number((std::string(part->name) + " %.1f").c_str(), values[b][order[slot]]) : "";
+                    if (text->text != value) text->text = std::move(value);
+                }
+        }
+    }
+}
+
 void PerformanceOverlay::Push(const Sample& sample)
 {
     if (!m_enabled.load()) return;
@@ -320,7 +539,53 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         }
         y += LegendHeight + RowGap;
 
-        // Metric cells: small grey label over a larger value.
+        // Stacked bars: title, then the track and one fill image per segment
+        // over it, the first segment on top (each fills from the left to the
+        // sum up to it); beneath, swatch + name slots for the biggest parts.
+        const float barWidth = inner - StackTitleWidth;
+        const float slotWidth = inner / float(StackLegendSlots);
+        for (size_t b = 0; b < std::size(Bars); ++b)
+        {
+            auto& ids = m_bars[b];
+            ids = {};
+            auto* title = AddChild(scene, panel, "Performance bar title");
+            TopLeft(title, Pad, y, StackTitleWidth, StackHeight, 21);
+            Text(title, 18.f, White);
+            ids.title = scene.GetObjectId(title);
+            auto* track = AddChild(scene, panel, "Performance bar track");
+            TopLeft(track, Pad + StackTitleWidth, y, barWidth, StackHeight, 21);
+            track->AddComponent<UIImage>()->color = BarTrack;
+            // Images draw in creation order (z order sorts text only), so the
+            // last segment is created first and the first ends on top.
+            ids.segments.assign(Bars[b].count, 0);
+            for (size_t k = Bars[b].count; k-- > 0;)
+            {
+                auto* segment = AddChild(scene, panel, "Performance bar segment");
+                TopLeft(segment, Pad + StackTitleWidth, y, barWidth, StackHeight, 22);
+                auto* image = segment->AddComponent<UIImage>();
+                image->color = Bars[b].parts[k].color;
+                image->fillAmount = 0.f;
+                image->fillDirection = "LeftToRight";
+                ids.segments[k] = scene.GetObjectId(segment);
+            }
+            const float legendY = y + StackHeight + 4.f;
+            for (size_t slot = 0; slot < StackLegendSlots; ++slot)
+            {
+                const float x = Pad + slotWidth * float(slot);
+                auto* swatch = AddChild(scene, panel, "Performance bar swatch");
+                TopLeft(swatch, x, legendY + 6.f, 12.f, 12.f, 21);
+                auto* swatchImage = swatch->AddComponent<UIImage>();
+                swatchImage->alpha = 0.f;
+                ids.swatches.push_back(scene.GetObjectId(swatch));
+                auto* name = AddChild(scene, panel, "Performance bar part");
+                TopLeft(name, x + 17.f, legendY, slotWidth - 19.f, StackLegendHeight, 21);
+                Text(name, 16.f, Grey);
+                ids.names.push_back(scene.GetObjectId(name));
+            }
+            y += StackBlockHeight;
+        }
+
+        // Count cells: small grey label over a larger value.
         const float cellWidth = inner / float(CellsPerRow);
         for (int row = 0; row < 2; ++row)
         {
@@ -332,7 +597,7 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
                 Text(label, 18.f, Grey)->text = CellLabels[row][column];
                 auto* value = AddChild(scene, panel, "Performance cell value");
                 TopLeft(value, x, y + CellLabelHeight, cellWidth, CellValueHeight, 21);
-                Text(value, 26.f, row == 0 ? Series[1].color : Series[2].color);
+                Text(value, 26.f, White);
                 m_valueIds[CellSlot0 + size_t(row * CellsPerRow + column)] = scene.GetObjectId(value);
             }
             y += CellLabelHeight + CellValueHeight + RowGap;
@@ -384,9 +649,21 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     }
     auto* graphObject = scene.FindObjectById(m_graphId);
     auto* graph = graphObject ? graphObject->GetComponent<UILineGraph>() : nullptr;
+    SampleDetail(scene);
     for (const auto& sample : samples)
     {
-        const double mainMs = sample.updateMs + sample.prepareMs + sample.cameraRecordMs + sample.shadowRecordMs;
+        // Simulation thread: update, preparation and the whole recording
+        // (the shadow pass runs on a worker beside the camera's).
+        const double mainMs = sample.updateMs + sample.prepareMs + sample.recordMs;
+        Average(AvgFrame, sample.frameMs);
+        Average(AvgUpdate, sample.updateMs);
+        Average(AvgPrepare, sample.prepareMs);
+        Average(AvgRecord, sample.recordMs);
+        Average(AvgShadow, sample.shadowRecordMs);
+        Average(AvgRenderThread, sample.renderThreadMs);
+        Average(AvgPrepareWait, sample.prepareWaitMs);
+        if (sample.gpuValid)
+            for (size_t stage = 0; stage < 16; ++stage) Average(AvgGpu0 + stage, sample.gpuStageMs[stage]);
         if (graph)
         {
             graph->Push(0, float(sample.frameMs));
@@ -410,19 +687,13 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     if (m_window.empty() || m_textAgeMs < 250.0) return;
     m_textAgeMs = 0.0;
     // Averages over the last second; p99 and spikes over the graph's span.
-    double frameSum = 0, gpu = 0, terrain = 0, grass = 0, cull = 0, opaque = 0, shadowGpu = 0, sky = 0,
-        update = 0, prepare = 0, camera = 0, shadow = 0, renderThread = 0;
+    double frameSum = 0, gpu = 0, update = 0, prepare = 0, record = 0;
     size_t count = 0, gpuCount = 0;
     for (auto it = m_window.rbegin(); it != m_window.rend() && frameSum < 1000.0; ++it, ++count)
     {
         frameSum += it->frameMs;
-        update += it->updateMs; prepare += it->prepareMs; camera += it->cameraRecordMs;
-        shadow += it->shadowRecordMs; renderThread += it->renderThreadMs;
-        if (it->gpuValid)
-        {
-            ++gpuCount; gpu += it->gpuMs; terrain += it->gpuTerrainMs; grass += it->gpuGrassMs;
-            cull += it->gpuCullMs; opaque += it->gpuOpaqueMs; shadowGpu += it->gpuShadowMs; sky += it->gpuSkyCloudsMs;
-        }
+        update += it->updateMs; prepare += it->prepareMs; record += it->recordMs;
+        if (it->gpuValid) ++gpuCount, gpu += it->gpuMs;
     }
     const double n = double(std::max<size_t>(count, 1)), g = double(std::max<size_t>(gpuCount, 1));
     std::vector<double> frames;
@@ -435,7 +706,7 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         over50 += sample.frameMs > 50.0 ? 1 : 0;
     }
     const double frameMs = frameSum / n;
-    const double mainMs = (update + prepare + camera + shadow) / n;
+    const double mainMs = (update + prepare + record) / n;
     std::vector<std::string> values(SlotCount);
     values[FpsSlot] = Number("%.0f FPS", frameMs > 0 ? 1000.0 / frameMs : 0.0);
     values[FrameSlot] = Number("%.1f MS", frameMs) + Number("   P99 %.1f MS", Percentile(frames, .99));
@@ -443,14 +714,20 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     values[LegendSlot0 + 1] = Number("GPU %.1f", gpu / g);
     values[LegendSlot0 + 2] = Number("CPU %.1f", mainMs);
     values[LegendSlot0 + 3] = Number("UPDATE %.1f", update / n);
-    const double cells[2][CellsPerRow] = {
-        { terrain / g, grass / g, cull / g, opaque / g, shadowGpu / g, sky / g },
-        { prepare / n, camera / n, shadow / n, renderThread / n, double(over33), double(over50) },
-    };
-    for (int row = 0; row < 2; ++row)
-        for (int column = 0; column < CellsPerRow; ++column)
-            values[CellSlot0 + size_t(row * CellsPerRow + column)] =
-                Number(row == 1 && column >= 4 ? "%.0f" : "%.1f", cells[row][column]);
+    if (m_average.size() == AverageCount)
+    {
+        const auto& a = m_average;
+        const std::string cells[2][CellsPerRow] = {
+            { Count(a[AvgTriangles]), Count(a[AvgDraws]), Count(a[AvgInstances]), Count(a[AvgShadowDraws]),
+              Count(a[AvgVisible]), Count(a[AvgPlacements]) },
+            { Count(a[AvgTerrainTriangles]), Count(a[AvgObjects]), Number("%.1f MS", a[AvgRenderThread]),
+              Number("%.1f MS", a[AvgPrepareWait]), Number("%.0f", double(over33)), Number("%.0f", double(over50)) },
+        };
+        for (int row = 0; row < 2; ++row)
+            for (int column = 0; column < CellsPerRow; ++column)
+                values[CellSlot0 + size_t(row * CellsPerRow + column)] = cells[row][column];
+    }
+    UpdateBars(scene);
     for (size_t slot = 0; slot < SlotCount; ++slot)
     {
         auto* object = m_valueIds[slot] ? scene.FindObjectById(m_valueIds[slot]) : nullptr;
