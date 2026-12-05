@@ -115,9 +115,12 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   `tools/apocalypse_ruin_rule.py`, settings `Assets/Apocalypse/Ruins/ruin_rule.json`, run by the city build.
   Each building's state is its `BuildingAssembly.ruin` (saved in the setting's `world.buildings`, editable
   in the inspector: partly collapsed drops crown and roof props, collapsed assembles nothing); rubble,
-  wall ends and blockages are placements in the "Ruins" layer. Open: a ruin brush (the rule as a paint
-  rule in the editor), leaving bays out of a damaged facade, kit-matched broken wall pieces (all brick
-  now), and the near prefab layers (ruins, ivy, furniture) not drawing within a normal capture warmup
+  wall ends and blockages are placements in the "Ruins" layer. Bays left out of ruined facades: done
+  2026-12-05 (`BreakOpenings`, `BuildingAssembly.ruinOpenings`: clusters of upper bays, a ragged top on
+  partly collapsed ones). Jagged wall stubs in each kit's own wall material and colour now edge the
+  openings (kit.json "ruin", 2026-12-05). Open: kit-specific broken exterior pieces (user, 2026-12-05:
+  to add later; the stubs reuse the ruin set's brick wall ends), a ruin brush (user: not needed yet), ivy
+  hung across an opening (the ivy tool does not know which bays are gone), and the near prefab layers (ruins, ivy, furniture) not drawing within a normal capture warmup
   at `nearObjectBlockCells="2"` (some ruin LOD0 meshes were 30 MB; being remade).
 - [ ] Interiors (`tools/apocalypse_interiors.py`, `tools/blender/interiors.py`, `Assets/Apocalypse/Interiors`):
   221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
