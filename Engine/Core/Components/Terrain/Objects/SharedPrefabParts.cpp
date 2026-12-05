@@ -4,7 +4,9 @@
 #include "Core/Scene/Scene.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace Engine::Components
@@ -52,7 +54,7 @@ SharedPrefabParts::Handle SharedPrefabParts::Attach(Engine::Scene::Scene& scene,
         mesh->SetInstanceBlocks(part.source, {}, part.ranges, part.maximumLod);
         entry.objectId = scene.GetObjectId(object);
         // A re-created object must get every block that is still attached.
-        entry.dirty = true;
+        entry.dirty = entry.full = true;
     }
     const uint64_t id = m_nextBlock++;
     entry.blocks[id] = Block{std::move(block), false};
@@ -75,6 +77,7 @@ void SharedPrefabParts::Activate(const Handle& handle)
     const auto block = entry->second.blocks.find(token->id);
     if (block == entry->second.blocks.end() || block->second.active) return;
     block->second.active = true;
+    entry->second.changed.insert(token->id);
     entry->second.dirty = true;
 }
 
@@ -87,7 +90,11 @@ SharedPrefabParts::Token::~Token()
     std::lock_guard lock(owner->m_mutex);
     const auto entry = owner->m_entries.find(key);
     if (entry == owner->m_entries.end()) return;
-    if (entry->second.blocks.erase(id)) entry->second.dirty = true;
+    if (entry->second.blocks.erase(id))
+    {
+        entry->second.changed.insert(id);
+        entry->second.dirty = true;
+    }
 }
 
 void SharedPrefabParts::Flush(Engine::Scene::Scene& scene)
@@ -127,49 +134,141 @@ Mesh::InstanceBlock SharedPrefabParts::MergeBlocks(const Entry& entry, const std
 void SharedPrefabParts::Apply(Engine::Scene::Scene& scene)
 {
     std::lock_guard lock(m_mutex);
+    // ENGINE_SHARED_PARTS_LOG=1: once a second, the parts applied and their changed blocks (diagnostic).
+    static const bool log = [] { const char* v = std::getenv("ENGINE_SHARED_PARTS_LOG"); return v && v[0] == '1'; }();
+    static std::map<std::string, std::pair<size_t, size_t>> logged;   // key: (applies, blocks)
+    static auto logStart = std::chrono::steady_clock::now();
+    static size_t logFrames = 0;
+    if (log)
+    {
+        ++logFrames;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - logStart > std::chrono::seconds(1))
+        {
+            std::vector<std::pair<size_t, std::string>> top;
+            size_t applies = 0, blocks = 0;
+            for (const auto& [key, value] : logged)
+                applies += value.first, blocks += value.second, top.push_back({value.second, key});
+            std::sort(top.rbegin(), top.rend());
+            std::fprintf(stderr, "[SharedParts] %zu frames: %zu part applies, %zu blocks listed, %zu entries\n",
+                logFrames, applies, blocks, m_entries.size());
+            for (size_t i = 0; i < top.size() && i < 8; ++i)
+                std::fprintf(stderr, "  %zu blocks (%zu applies) %s\n", top[i].first, logged[top[i].second].first,
+                    top[i].second.c_str());
+            logged.clear();
+            logFrames = 0;
+            logStart = now;
+        }
+    }
     for (auto& [key, entry] : m_entries)
     {
         if (!entry.dirty) continue;
         entry.dirty = false;
+        if (log) { auto& value = logged[key]; ++value.first; value.second += entry.changed.size(); }
         auto* object = entry.objectId ? scene.FindObjectById(entry.objectId) : nullptr;
         auto* mesh = object ? object->GetComponent<Mesh>() : nullptr;
         if (!mesh) continue;
-        std::vector<Mesh::InstanceBlock> blocks;
-        blocks.reserve(entry.blocks.size());
-        std::map<std::pair<int, int>, std::vector<uint64_t>> cells;
-        for (const auto& [id, block] : entry.blocks)
+        if (entry.full)
         {
-            if (!block.active) continue;
-            const auto& data = block.block.data;
-            if (entry.mergeCell > 0.f && data && data->transforms.size() <= MergeLimit)
-            {
-                const glm::vec3 centre = (block.block.minimum + block.block.maximum) * .5f;
-                cells[{int(std::floor(centre.x / entry.mergeCell)), int(std::floor(centre.z / entry.mergeCell))}]
-                    .push_back(id);
-            }
-            else blocks.push_back(block.block);
+            // Start over: every attached block is placed again.
+            entry.full = false;
+            entry.merged.clear();
+            entry.cellOf.clear();
+            entry.dirtyCells.clear();
+            entry.list.clear();
+            entry.slots.clear();
+            entry.looseSlot.clear();
+            entry.cellSlot.clear();
+            entry.changed.clear();
+            for (const auto& [id, block] : entry.blocks) entry.changed.insert(id);
         }
-        std::map<std::pair<int, int>, Merged> merged;
-        for (auto& [cell, members] : cells)
+        for (const uint64_t id : entry.changed)
         {
-            const auto previous = entry.merged.find(cell);
-            if (previous != entry.merged.end() && previous->second.members == members)
+            // Take the block out of where it was...
+            if (const auto loose = entry.looseSlot.find(id); loose != entry.looseSlot.end())
             {
-                blocks.push_back(previous->second.block);
-                merged.emplace(cell, std::move(previous->second));
+                const size_t index = loose->second;
+                entry.looseSlot.erase(loose);
+                RemoveSlot(entry, index);
+            }
+            if (const auto member = entry.cellOf.find(id); member != entry.cellOf.end())
+            {
+                auto& members = entry.merged[member->second].members;
+                if (const auto at = std::lower_bound(members.begin(), members.end(), id);
+                    at != members.end() && *at == id)
+                    members.erase(at);
+                entry.dirtyCells.insert(member->second);
+                entry.cellOf.erase(member);
+            }
+            // ...and place it again while it is attached and active.
+            const auto found = entry.blocks.find(id);
+            if (found == entry.blocks.end() || !found->second.active) continue;
+            const auto& block = found->second.block;
+            if (entry.mergeCell > 0.f && block.data && block.data->transforms.size() <= MergeLimit)
+            {
+                const glm::vec3 centre = (block.minimum + block.maximum) * .5f;
+                const Cell cell{int(std::floor(centre.x / entry.mergeCell)), int(std::floor(centre.z / entry.mergeCell))};
+                auto& members = entry.merged[cell].members;
+                members.insert(std::lower_bound(members.begin(), members.end(), id), id);
+                entry.cellOf[id] = cell;
+                entry.dirtyCells.insert(cell);
+            }
+            else
+            {
+                entry.looseSlot[id] = entry.list.size();
+                AddSlot(entry, block, Slot{false, id, {}});
+            }
+        }
+        entry.changed.clear();
+        // Cells whose members changed: merged again (one member: its own block).
+        for (const Cell& cell : entry.dirtyCells)
+        {
+            if (const auto slot = entry.cellSlot.find(cell); slot != entry.cellSlot.end())
+            {
+                const size_t index = slot->second;
+                entry.cellSlot.erase(slot);
+                RemoveSlot(entry, index);
+            }
+            const auto merged = entry.merged.find(cell);
+            if (merged == entry.merged.end()) continue;
+            if (merged->second.members.empty())
+            {
+                entry.merged.erase(merged);
                 continue;
             }
-            Merged result;
-            result.block = members.size() == 1 ? entry.blocks.at(members.front()).block : MergeBlocks(entry, members);
-            result.members = std::move(members);
-            blocks.push_back(result.block);
-            merged.emplace(cell, std::move(result));
+            const auto& members = merged->second.members;
+            merged->second.block = members.size() == 1 ? entry.blocks.at(members.front()).block
+                                                       : MergeBlocks(entry, members);
+            entry.cellSlot[cell] = entry.list.size();
+            AddSlot(entry, merged->second.block, Slot{true, 0, cell});
         }
-        entry.merged = std::move(merged);
+        entry.dirtyCells.clear();
         // An emptied part stays (disabled) for the next cell that needs it.
-        object->enabled = !blocks.empty();
-        mesh->SetInstanceBlocks(std::move(blocks));
+        object->enabled = !entry.list.empty();
+        mesh->SetInstanceBlocks(entry.list);
     }
+}
+
+void SharedPrefabParts::AddSlot(Entry& entry, const Mesh::InstanceBlock& block, const Slot& slot)
+{
+    entry.list.push_back(block);
+    entry.slots.push_back(slot);
+}
+
+void SharedPrefabParts::RemoveSlot(Entry& entry, size_t index)
+{
+    // The last slot moves into the gap (the order does not matter to the renderer).
+    const size_t last = entry.list.size() - 1;
+    if (index != last)
+    {
+        entry.list[index] = std::move(entry.list[last]);
+        entry.slots[index] = entry.slots[last];
+        const Slot& moved = entry.slots[index];
+        if (moved.cell) entry.cellSlot[moved.at] = index;
+        else entry.looseSlot[moved.id] = index;
+    }
+    entry.list.pop_back();
+    entry.slots.pop_back();
 }
 
 SharedPrefabParts::Statistics SharedPrefabParts::GetStatistics() const

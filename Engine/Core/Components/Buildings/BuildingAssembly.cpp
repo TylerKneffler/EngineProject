@@ -377,9 +377,6 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixText(hash, groundFloorKit);
     MixText(hash, floorKit);
     MixValue(hash, BuiltInterior());
-    MixValue(hash, FurnishingsBuilt());
-    MixValue(hash, m_collidersOpen || !(colliderDistance > 0.f));
-    MixValue(hash, KitDoorObjects());
     if (interior == InteriorModular)
         if (const auto kit = Kit())
         {
@@ -387,14 +384,8 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
             MixValue(hash, LoadBuildingFloorKit(groundFloorKit.empty() ? kit->groundFloorKit : groundFloorKit).get());
             MixValue(hash, LoadBuildingFloorKit(floorKit.empty() ? kit->upperFloorKit : floorKit).get());
         }
-    MixValue(hash, colliders);
     MixValue(hash, doorOpenShare);
     MixValue(hash, ruinDoorOpenShare);
-    for (const auto& state : doorStates)
-    {
-        MixText(hash, state.door);
-        MixValue(hash, state.open);
-    }
     MixValue(hash, shadowProxy);
     MixValue(hash, occluder);
     for (const auto& [role, option] : choices)
@@ -464,6 +455,21 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     return hash;
 }
 
+uint64_t BuildingAssembly::StreamSignature() const
+{
+    uint64_t hash = 1469598103934665603ull;
+    MixValue(hash, FurnishingsBuilt());
+    MixValue(hash, InteriorDoorObjects());
+    MixValue(hash, KitDoorObjects());
+    MixValue(hash, colliders);
+    for (const auto& state : doorStates)
+    {
+        MixText(hash, state.door);
+        MixValue(hash, state.open);
+    }
+    return hash | 1;   // never 0 (0: not built)
+}
+
 void BuildingAssembly::Rebuild()
 {
     m_built = 0;
@@ -472,16 +478,30 @@ void BuildingAssembly::Rebuild()
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
 }
 
-void BuildingAssembly::Clear()
+void BuildingAssembly::RebuildStream()
+{
+    m_streamBuilt = 0;
+    MarkConfigurationDirty();
+    if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
+}
+
+void BuildingAssembly::ClearStream()
 {
     if (m_collision && Owner && Owner->GetScene())
         if (auto* object = Owner->GetScene()->FindObjectById(m_collision)) Owner->GetScene()->RemoveObject(object);
     m_collision = 0;
+    m_statistics.colliderTriangles = 0;
+    ClearDoors();
+    m_doorSpots.clear();
+    m_streamDraws.Clear(Owner);
+}
+
+void BuildingAssembly::Clear()
+{
+    ClearStream();
     if (m_shadowProxy && Owner && Owner->GetScene())
         if (auto* object = Owner->GetScene()->FindObjectById(m_shadowProxy)) Owner->GetScene()->RemoveObject(object);
     m_shadowProxy = 0;
-    ClearDoors();
-    m_doorSpots.clear();
     m_draws.Clear(Owner);
     m_statistics = {};
 }
@@ -519,24 +539,29 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
     auto* scene = Owner->GetScene();
     const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
     const uint64_t signature = Signature(provider, shared);
-    const bool missing = m_draws.Missing(*Owner);
-    if (signature == m_built && !missing) return;
-    Clear();
+    const uint64_t streamSignature = StreamSignature();
+    const bool shell = signature != m_built || m_draws.Missing(*Owner);
+    if (!shell && streamSignature == m_streamBuilt && !m_streamDraws.Missing(*Owner)) return;
+    // Only the streamed part changed (the camera came near or left): the shell stays.
+    if (shell) Clear();
+    else ClearStream();
     try
     {
-        Build(provider, shared);
+        Build(provider, shared, shell);
         m_built = signature;
+        m_streamBuilt = streamSignature;
     }
     catch (const std::exception& failure)
     {
         Clear();
         m_error = failure.what();
         m_built = signature;   // not again until something changes
+        m_streamBuilt = streamSignature;
         std::fprintf(stderr, "[Buildings] %s: %s\n", Owner->name.c_str(), m_error.c_str());
     }
 }
 
-void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
+void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shell)
 {
     std::string error;
     const auto kit = LoadBuildingKit(kitAsset, &error);
@@ -548,8 +573,11 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
     m_error.clear();
     const auto spec = Spec();
     const auto placements = Assemble();
-    m_statistics.placements = placements.size();
-    m_statistics.shared = shared;
+    if (shell)
+    {
+        m_statistics.placements = placements.size();
+        m_statistics.shared = shared;
+    }
     // Modular: the floor kits' props drawn as their own parts (mesh, material, levels, glass) and
     // their door leaves (objects near the camera, else drawn here at their state).
     std::shared_ptr<const BuildingFloorKitDefinition> floorKits[2];
@@ -570,6 +598,9 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
     struct Own { const BuildingFloorKitDefinition::Part* part; glm::mat4 matrix; float y; };
     std::vector<Own> own;
     std::vector<bool> drawnOwn(placements.size(), false);
+    // Furniture the floor kits do not have: drawn as the placement's own mesh, with the
+    // streamed draws (it comes and goes with the furnishings).
+    std::map<std::string, std::vector<glm::mat4>> streamByMesh;
     const bool leafObjects = InteriorDoorObjects();
     const bool furnished = FurnishingsBuilt();
     for (size_t i = 0; i < placements.size(); ++i)
@@ -579,14 +610,18 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
         if (role.rfind("interior.prop.", 0) == 0 || role.rfind("interior.debris.", 0) == 0)
         {
             // Furniture and debris only within the interior distance; the rooms stay.
-            if (!furnished) { drawnOwn[i] = true; continue; }
+            drawnOwn[i] = true;
+            if (!furnished) continue;
             const auto* prop = findProp(role.substr(role.find('.', 9) + 1), placement.floor);
-            if (!prop || prop->parts.empty()) continue;
+            if (!prop || prop->parts.empty())
+            {
+                if (!placement.mesh.empty()) streamByMesh[placement.mesh].push_back(placement.Matrix());
+                continue;
+            }
             const glm::mat4 matrix = placement.Matrix();
             for (const auto& part : prop->parts)
                 own.push_back({&part, glm::rotate(glm::translate(matrix, part.offset), part.yaw, {0.f, 1.f, 0.f}),
                     placement.position.y});
-            drawnOwn[i] = true;
         }
         else if (role == "interior.door" && !placement.noLeaf && !leafObjects)
         {
@@ -607,7 +642,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
-        if (drawnOwn[i]) continue;
+        if (drawnOwn[i] || !shell) continue;   // the shell's pieces: kept on a streamed rebuild
         const bool interiorPiece = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
         const auto [entry, added] = inside.emplace(placement.mesh, interiorPiece);
         if (!added) entry->second = entry->second && interiorPiece;
@@ -633,7 +668,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
-        if (drawnOwn[i]) continue;
+        if (drawnOwn[i] || !shell) continue;   // the shell's pieces: kept on a streamed rebuild
         const bool split = inside[placement.mesh] && counts[placement.mesh] >= SplitFrom;
         // Basement windows (below the ground floor, nothing behind them): their own block, so
         // their glass keeps the kit's fake rooms when the floors above show real ones.
@@ -689,6 +724,9 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
             parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
                 distances, &transforms, shadows});
     }
+    // From here on the streamed draws (StreamSignature): furnishings and drawn door leaves.
+    const size_t shellParts = parts.size();
+    for (const auto& [mesh, transforms] : streamByMesh) addLevels(mesh, kit->material, transforms, false);
     // Floor kit parts: inside the shell (no sun shadows), their own levels and distances.
     for (const auto& [key, transforms] : byPart)
     {
@@ -740,19 +778,21 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared)
         }
     for (const auto& [key, transforms] : byDoorPart)
         parts.push_back({key.first, key.second, -1, 1, distances, &transforms, true});
-    m_statistics.parts = parts.size();
+    if (shell) m_statistics.parts = parts.size();
 
-    std::vector<InstancedPartDraws::Part> draws;
-    for (const auto& part : parts)
+    std::vector<InstancedPartDraws::Part> draws[2];
+    for (size_t i = 0; i < parts.size(); ++i)
     {
+        const auto& part = parts[i];
         InstancedPartDraws::Part draw{part.mesh, part.material, part.band, part.bands, part.distances, part.transforms};
         draw.castShadows = part.castShadows;
-        draws.push_back(std::move(draw));
+        draws[i < shellParts ? 0 : 1].push_back(std::move(draw));
     }
-    m_draws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
-    m_statistics.objects = m_draws.Count();
+    if (shell) m_draws.Build(*Owner, provider, draws[0], shared, "BuildingAssembly");
+    m_streamDraws.Build(*Owner, provider, draws[1], shared, "BuildingAssembly");
+    m_statistics.objects = m_draws.Count() + m_streamDraws.Count();
     BuildDoors(provider, *kit, placements, floorKits[0].get(), floorKits[1].get());
-    if (shadowProxy || occluder) BuildShadowProxy(provider, *kit);
+    if (shell && (shadowProxy || occluder)) BuildShadowProxy(provider, *kit);
     if (BuiltInterior() != InteriorNone && colliders && Owner->GetScene()->HasStarted() &&
         (m_collidersOpen || !(colliderDistance > 0.f)))
         BuildColliders(*kit, placements);
@@ -839,7 +879,7 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     {
         change.building->m_interiorOpen = change.interior;
         change.building->m_collidersOpen = change.colliders;
-        change.building->Rebuild();
+        change.building->RebuildStream();
     }
 
     // Doors: their objects only near the camera (doorDistance), the nearest few buildings a frame.
@@ -859,11 +899,12 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     std::sort(doorChanges.begin(), doorChanges.end(),
         [](const DoorChange& a, const DoorChange& b) { return a.distance < b.distance; });
     if (doorChanges.size() > size_t(DoorChangesPerFrame)) doorChanges.resize(size_t(DoorChangesPerFrame));
-    // Each rebuilds its building: the drawn doors make way for the objects, or come back.
+    // Each rebuilds its building's streamed part: the drawn doors make way for the objects, or
+    // come back.
     for (const auto& change : doorChanges)
     {
         change.building->m_doorsOpen = change.open;
-        change.building->Rebuild();
+        change.building->RebuildStream();
     }
 }
 
@@ -960,7 +1001,7 @@ void BuildingAssembly::SetDoorState(const std::string& door, float open)
         [&](const DoorState& state) { return state.door == door; }), doorStates.end());
     if (open >= 0.f) doorStates.push_back({door, std::clamp(open, 0.f, 1.f)});
     // The door objects show it already; the far (instanced) leaves are drawn anew.
-    if (!InteriorDoorObjects() || !KitDoorObjects()) Rebuild();
+    if (!InteriorDoorObjects() || !KitDoorObjects()) RebuildStream();
 }
 
 bool BuildingAssembly::KitDoorObjects() const

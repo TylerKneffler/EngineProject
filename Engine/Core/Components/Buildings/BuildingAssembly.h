@@ -168,11 +168,19 @@ public:
     bool RequiresUpdate() const override { return false; }
 
 private:
+    // The shell's signature: everything but what streams with the camera.
     uint64_t Signature(IGraphicsProvider* provider, bool shared) const;
+    // What streams with the camera (furnishings, door objects or drawn leaves, colliders): a
+    // change rebuilds only that, so the shell's shared parts stay attached (a whole rebuild
+    // re-lists every shared part the building uses, across all buildings).
+    uint64_t StreamSignature() const;
     void Rebuild();
+    void RebuildStream();
     bool UpdateBounds();
     void Clear();
-    void Build(IGraphicsProvider* provider, bool shared);
+    void ClearStream();
+    // shell: the whole building; else only the streamed draws, doors and colliders.
+    void Build(IGraphicsProvider* provider, bool shared, bool shell = true);
 
     void BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit);
     void BuildDoors(IGraphicsProvider* provider, const BuildingKitDefinition& kit,
@@ -180,7 +188,8 @@ private:
         const BuildingFloorKitDefinition* upperKit);
     void BuildColliders(const BuildingKitDefinition& kit, const std::vector<BuildingModulePlacement>& placements);
 
-    InstancedPartDraws m_draws;
+    InstancedPartDraws m_draws;        // the shell: modules, structure, glass
+    InstancedPartDraws m_streamDraws;  // furnishings, drawn door leaves (StreamSignature)
     uint64_t m_collision = 0;   // the runtime collision object (0: none)
     uint64_t m_shadowProxy = 0; // the runtime shadow proxy object (0: none)
     std::vector<uint64_t> m_doors;  // the runtime door objects (kit doors)
@@ -207,7 +216,7 @@ private:
         const std::vector<BuildingModulePlacement>& placements) const;
     void SpawnDoors(IGraphicsProvider* provider, size_t first = 0);   // m_doorSpots from `first`
     void ClearDoors();
-    uint64_t m_built = 0;
+    uint64_t m_built = 0, m_streamBuilt = 0;
     bool m_interiorOpen = false, m_collidersOpen = false;
     double m_lastWanted = -1.0;                 // when it last wanted its interior (s)
     glm::vec3 m_boundsCentre{0.f};              // the building's bounding sphere (its frame)

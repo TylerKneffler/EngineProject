@@ -6,7 +6,9 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Engine::Scene { class Scene; }
@@ -60,17 +62,35 @@ public:
 
 private:
     struct Block { Mesh::InstanceBlock block; bool active = false; };
-    // A cell's merged block and the blocks it was made from: kept while the
-    // members stay the same, so the renderer keeps its placement records.
+    using Cell = std::pair<int, int>;
+    // A cell's merged block and the blocks it was made from (sorted ids): kept
+    // while the members stay the same, so the renderer keeps its placement records.
     struct Merged { std::vector<uint64_t> members; Mesh::InstanceBlock block; };
+    // Who holds a slot of the mesh's block list: a loose block or a merged cell.
+    struct Slot { bool cell = false; uint64_t id = 0; Cell at{}; };
+    // Changes are applied incrementally: attaching, activating or detaching a
+    // block records its id, and Apply moves only those blocks (and re-merges
+    // only the cells they touch), so a part with thousands of blocks (a road
+    // kit's cars across the city) costs its changes, not its size, per frame.
     struct Entry
     {
         uint64_t objectId = 0;
         std::map<uint64_t, Block> blocks;
+        std::set<uint64_t> changed;     // blocks to place again at the next Apply
         bool dirty = false;
+        bool full = false;              // the object was (re-)created: list every block
         float mergeCell = 0.f;
-        std::map<std::pair<int, int>, Merged> merged;
+        std::map<Cell, Merged> merged;
+        std::unordered_map<uint64_t, Cell> cellOf;   // merged block -> its cell
+        std::set<Cell> dirtyCells;
+        // The mesh's block list, who holds each slot, and the slot of each holder.
+        std::vector<Mesh::InstanceBlock> list;
+        std::vector<Slot> slots;
+        std::unordered_map<uint64_t, size_t> looseSlot;
+        std::map<Cell, size_t> cellSlot;
     };
+    static void AddSlot(Entry& entry, const Mesh::InstanceBlock& block, const Slot& slot);
+    static void RemoveSlot(Entry& entry, size_t index);
     static Mesh::InstanceBlock MergeBlocks(const Entry& entry, const std::vector<uint64_t>& members);
     struct Token
     {

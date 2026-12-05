@@ -10,9 +10,12 @@ namespace Engine::Game
 {
 // Live performance overlay in the top right of the standalone game: a line
 // graph of frame time, GPU time, main-thread CPU time and update time, with
-// guide lines at 100 / 80 / 60 fps, a text readout of fps, the GPU stages and
-// the CPU stages, and memory banks against their budgets (system RAM and
-// commit, VRAM, textures, terrain, texture staging) as bars. Its UI is ordinary runtime-only scene objects
+// guide lines at 100 / 80 / 60 fps; stacked bars of where the frame goes
+// (simulation thread, shadow worker, GPU stages) on one millisecond scale,
+// each with its five biggest parts named; counts (triangles, draws,
+// instances, placements tested); and memory banks against their budgets
+// (system RAM and commit, VRAM, textures, terrain, texture staging) as bars.
+// Its UI is ordinary runtime-only scene objects
 // (Canvas, UIObject, UIImage, UIText, UILineGraph), so the same graph can be
 // built in the editor. Shown when the project setting
 // `showPerformanceOverlay` is on; F3 toggles it.
@@ -26,7 +29,13 @@ public:
         double gpuTerrainMs = 0.0, gpuGrassMs = 0.0, gpuCullMs = 0.0, gpuOpaqueMs = 0.0;
         double gpuShadowMs = 0.0, gpuSkyCloudsMs = 0.0;
         double updateMs = 0.0, prepareMs = 0.0, cameraRecordMs = 0.0, shadowRecordMs = 0.0;
+        // Whole command recording on the simulation thread (camera, and the
+        // shadow pass when it is not on a worker), and the render thread's
+        // wait for the simulation thread's packet.
+        double recordMs = 0.0, prepareWaitMs = 0.0;
         double renderThreadMs = 0.0;
+        // Every GpuTimingStage, by index.
+        double gpuStageMs[16] = {};
         uint32_t width = 0, height = 0;
         bool gpuValid = false;
     };
@@ -46,6 +55,24 @@ public:
 private:
     // Once a second: samples the memory banks into the memory rows.
     void UpdateMemory(Engine::Scene::Scene& scene);
+    // Each update: folds the renderer's last CPU sections and counts into
+    // the running averages.
+    void SampleDetail(Engine::Scene::Scene& scene);
+    // Refreshes the stacked bars and their top-part legends.
+    void UpdateBars(Engine::Scene::Scene& scene);
+    void Average(size_t slot, double value);
+
+    // A stacked bar: one fill image per segment (stacked by z order), and
+    // swatch + text pairs naming the biggest segments.
+    struct Bar
+    {
+        Engine::Scene::Scene::ObjectId title{};
+        std::vector<Engine::Scene::Scene::ObjectId> segments, swatches, names;
+    };
+    Bar m_bars[3];
+    // Running averages (exponential, per frame), by slot.
+    std::vector<double> m_average;
+    std::vector<bool> m_averageSet;
 
     std::atomic<bool> m_enabled{ false };
     std::mutex m_mutex;

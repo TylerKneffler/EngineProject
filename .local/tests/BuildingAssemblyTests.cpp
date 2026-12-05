@@ -13,6 +13,8 @@
 #include "Core/Components/Terrain/Objects/TerrainObjectArchive.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -1633,6 +1635,71 @@ void TestRuinOpenings()
     Require(Count(AssembleBuilding(*kit, spec), "ruin.edge") == 0);
 }
 
+// Shared prefab parts apply changes incrementally (a part with thousands of blocks costs its
+// changes per frame, not its size): the mesh's block list after attach, activate and release,
+// small blocks merged per cell, a cell's merged block kept while its members stay the same.
+void TestSharedPartsIncremental()
+{
+    Engine::Scene::Scene scene;
+    auto source = std::make_shared<Mesh>();
+    std::vector<Mesh::Vertex> vertices(3);
+    vertices[1].pos[0] = 1.f;
+    vertices[2].pos[2] = 1.f;
+    Require(source->SetIndexedGeometry(std::move(vertices), {0, 1, 2}));
+    auto registry = SharedPrefabParts::For(scene);
+    SharedPrefabParts::Part part;
+    part.key = "test part";
+    part.name = "test";
+    part.source = source;
+    part.ranges = {{0, 3, 0, 0}};
+    part.mergeCell = 10.f;
+    // A block of `count` placements at x.
+    const auto attach = [&](float x, size_t count) {
+        auto data = std::make_shared<Mesh::InstanceData>();
+        for (size_t i = 0; i < count; ++i)
+            data->transforms.push_back({{glm::vec4(1, 0, 0, x), glm::vec4(0, 1, 0, 0), glm::vec4(0, 0, 1, 0)}});
+        auto handle = registry->Attach(scene, part, {data, glm::vec3(x, 0, 0), glm::vec3(x + .5f, 1, .5f)});
+        SharedPrefabParts::Activate(handle);
+        return std::make_pair(handle, data);
+    };
+    Mesh* mesh = nullptr;
+    for (auto* candidate : scene.GetComponents<Mesh>()) mesh = candidate;
+    const auto placements = [&] {
+        size_t total = 0;
+        for (const auto& block : mesh->GetInstanceBlocks()) total += block.data ? block.data->transforms.size() : 0;
+        return total;
+    };
+    auto a = attach(1.f, 1), b = attach(2.f, 1), c = attach(55.f, 1);
+    auto big = attach(200.f, SharedPrefabParts::MergeLimit + 36);   // too big to merge: its own slot
+    for (auto* candidate : scene.GetComponents<Mesh>()) mesh = candidate;
+    Require(mesh != nullptr);
+    if (!mesh) return;
+    SharedPrefabParts::Flush(scene);
+    // Cell (0, 0) merged from a and b, cell (5, 0) is c's own block, the big block loose.
+    Require(mesh->GetInstanceBlocks().size() == 3 && placements() == 3 + SharedPrefabParts::MergeLimit + 36);
+    const auto findData = [&](const std::shared_ptr<Mesh::InstanceData>& data) {
+        for (const auto& block : mesh->GetInstanceBlocks()) if (block.data == data) return true;
+        return false;
+    };
+    Require(findData(c.second) && findData(big.second) && !findData(a.second));
+    // Releasing b: its cell is merged again (a alone: a's own block); c's cell untouched.
+    b.first.reset();
+    SharedPrefabParts::Flush(scene);
+    Require(mesh->GetInstanceBlocks().size() == 3 && findData(a.second) && findData(c.second));
+    // The big block leaves; the list closes the gap.
+    big.first.reset();
+    SharedPrefabParts::Flush(scene);
+    Require(mesh->GetInstanceBlocks().size() == 2 && placements() == 2 && findData(a.second) && findData(c.second));
+    // A block added to a's cell merges with it.
+    auto d = attach(3.f, 2);
+    SharedPrefabParts::Flush(scene);
+    Require(mesh->GetInstanceBlocks().size() == 2 && placements() == 4 && !findData(a.second) && findData(c.second));
+    // Everything gone: the part is disabled with an empty list.
+    a.first.reset(); c.first.reset(); d.first.reset();
+    SharedPrefabParts::Flush(scene);
+    Require(mesh->GetInstanceBlocks().empty() && mesh->Owner && !mesh->Owner->enabled);
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -1652,6 +1719,7 @@ int main()
     TestRectangleAsOutline();
     TestBaseCourse();
     TestRuinOpenings();
+    TestSharedPartsIncremental();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

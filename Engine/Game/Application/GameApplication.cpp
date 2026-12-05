@@ -1050,7 +1050,11 @@ private:
                 ::Engine::Graphics::SetPostProcessSettings(packet.postProcess);
                 // A captured frame leaves the UI overlay (performance overlay,
                 // flag) out of the image; the window shows it on every other frame.
-                m_renderer.SetOverlayCommands(captured ? nullptr : packet.overlayCommands);
+                // ENGINE_PERF_OVERLAY_IN_CAPTURE=1 keeps it (to look at the overlay).
+                static const bool overlayInCapture = [] {
+                    const char* value = std::getenv("ENGINE_PERF_OVERLAY_IN_CAPTURE");
+                    return value && value[0] == '1'; }();
+                m_renderer.SetOverlayCommands(captured && !overlayInCapture ? nullptr : packet.overlayCommands);
                 m_renderer.EndFrame();
                 // ENGINE_GPU_SYNC_EACH_FRAME=1: wait for the GPU after every
                 // frame (one frame in flight), to test for races between the
@@ -1086,6 +1090,10 @@ private:
             sample.prepareMs = packet.simulationTimings.scenePreparationMs;
             sample.cameraRecordMs = packet.simulationTimings.cameraRecordingMs;
             sample.shadowRecordMs = packet.simulationTimings.shadowRecordingMs;
+            sample.recordMs = packet.simulationTimings.commandRecordingMs;
+            sample.prepareWaitMs = packet.simulationTimings.prepareHandoffWaitMs;
+            for (size_t i = 0; i < telemetry.gpuMilliseconds.size() && i < std::size(sample.gpuStageMs); ++i)
+                sample.gpuStageMs[i] = telemetry.gpuMilliseconds[i];
             sample.renderThreadMs = frameMs;
             sample.width = m_renderer.GetWidth();
             sample.height = m_renderer.GetHeight();
