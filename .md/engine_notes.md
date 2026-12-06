@@ -616,6 +616,48 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
     view the list nearly always changes (draws enter and leave), so the regroup itself was made cheap:
     per-slot and per-identity vectors stamped per build replace the hash set and maps. Batch build
     0.53 → 0.26 ms, camera record 13.3 → 12.8, frame ~25.9 → ~25.0 ms.
+- Texture footprints (2026-12-06, `SceneTextureFootprints::Request`, `TextureFootprintCache`). The camera
+  pass joined the async footprint request and waited ~1.4-2 ms on it (`render_retained_ui_ms`). Per
+  camera view it was gather 4.2 ms (block frustum and cascade tests of every shared part, a cache slot per
+  512-placement chunk, ~15k chunks), projection 4.7 ms wall / ~28 ms of worker time (~131k placements
+  each projected into the camera and cascades), request 0.4 ms. Now:
+  - The cache is keyed per placement source (instance data, revision, draw state) with its chunks as
+    slots: one lookup per source, not per chunk.
+  - Per-draw aggregate (was only the far forest's): an instanced draw walks its blocks and chunks every
+    `RefreshFrames` (8) frames, staggered by draw, and reuses its combined demand in between; a draw
+    seen for the first time walks at once. A block entering view can wait up to 8 frames for demand, the
+    same latency chunks already had. Texture pointers are not cached: the request uses this frame's
+    draws. Gather 4.2 → 1.4 ms.
+  - Near chunks keep bounds per 32 placements (`GroupInstances`). A group's box with its largest scale
+    bounds each of its placements, so groups are visited by box demand, highest first, and placements
+    are projected only while a box can still raise the exact maximum. Skipped groups add their box
+    coverage (coverage only ranks textures); groups whose shadow box is finite skip per-placement
+    shadows. The demand maximum is unchanged (exact). Worker time 28 → 7.9 ms, projection wall 4.4 →
+    1.8 ms; per-placement projections ~100k → ~23k.
+  Midtown loop: join wait 1.99 → 0.02 ms, camera record 12.7 → 11.4/11.6, frame DX12 25.1 → 23.5/24.6,
+  Vulkan 22.9 → 20.9 ms; texture resident ~1.0-1.05 GiB on both sides. A first try (per-source cache
+  alone) did not change the gather: the lookups were not its cost.
+- Parallel draw preparation (2026-12-06, SceneRendering.cpp `prepareItem`; `ENGINE_PARALLEL_DRAW_PREP=0`).
+  The camera pass's per-draw loop is one lambda run in two modes. Fast (workers, camera views with
+  retained records, ≥256 items): filters, and a retained record copied and finished
+  (`applyRetainedFrameState`) into a per-item slot; returns 0 rejected, 1 drawn, 2 for the serial run.
+  Workers only look up retained entries and placement LOD ranges (no insertion, no recording mutex; a
+  missing or stale one goes serial), lock only the view's foliage pipeline map
+  (`ResolveObjectPipeline`'s mutex argument), read the scene as `Scene::ReadDelegate`s, and add receiver
+  counts to atomics. Then in order: the serial runs (into a scratch list), a prefix sum of places, and the
+  records copied to their places on the workers. Retained hits ~1,260 of ~1,500; the ~200 serial items
+  are terrain draws (never retained). Rebuilding those on workers was slower (they queue on the camera
+  mutex for material records and terrain materials: loop 2.15 vs 1.7 ms) and was reverted.
+  Pitfalls found: a lambda does not capture a `thread_local` (on a worker the name is the worker's own
+  vector: crash); the placement-range cache's age stamp is written by the serial path only, so a fast
+  path that required it fresh sent ~1,100 items serial.
+  `JobScheduler::Wait` helped with any queued task, so the shadow thread ran camera-pass jobs (and the
+  reverse) while its own loop was done; a loop's tasks now carry a group and a waiting thread helps
+  only its own (workers still take anything). Midtown DX12 A/B: draw loop 2.4 → ~1.7 ms (parallel 0.24
+  + in order 1.4), camera record 10.80/10.78 → 10.28/10.10, frame 22.65/23.09 → 22.28/22.01 ms. The
+  shadow pass, recording alongside, is ~1.2 ms slower (4.8 → 6.0) while the camera loop holds the
+  workers. Vulkan the same evening: every build including the pre-change one measured ~23-25 ms with a
+  23 ms render thread (20.9 / 11 ms earlier): a machine-state change, not comparable.
 
 ## Did not work / reverted
 

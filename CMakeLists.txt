@@ -3089,6 +3089,14 @@ if(NOT ENGINE_PROJECT_DIR AND
     set_tests_properties(DrawBatchPreparation PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
+# Verify parallel loops from several threads, nested loops and task errors.
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/JobSchedulerTests.cpp")
+    enable_testing()
+    add_executable(JobSchedulerTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/JobSchedulerTests.cpp")
+    target_include_directories(JobSchedulerTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME JobScheduler COMMAND JobSchedulerTests)
+endif()
+
 if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/InstanceTilePreparationTests.cpp")
     enable_testing()

@@ -22,8 +22,14 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include <pdh.h>
+#include <pdhmsg.h>
 #include <psapi.h>
+#pragma comment(lib, "pdh.lib")
 #pragma comment(lib, "psapi.lib")
+#include <condition_variable>
+#include <thread>
+#include <unordered_map>
 
 namespace Engine::Game
 {
@@ -235,30 +241,126 @@ std::string Number(const char* pattern, double value)
 }
 }
 
+// Whole-machine CPU and GPU utilisation, read the way Task Manager reads them
+// (Windows performance counters), every half second on a thread of its own: a
+// collection over every GPU engine instance of every process can take
+// milliseconds. Values are percentages, or -1 before the first sample or when
+// the counter is unavailable.
+class SystemUsageSampler
+{
+public:
+    SystemUsageSampler() : m_thread([this] { Run(); }) {}
+    ~SystemUsageSampler()
+    {
+        { std::lock_guard lock(m_mutex); m_stop = true; }
+        m_wake.notify_all();
+        m_thread.join();
+    }
+    SystemUsageSampler(const SystemUsageSampler&) = delete;
+    SystemUsageSampler& operator=(const SystemUsageSampler&) = delete;
+    float Cpu() const { return m_cpu.load(std::memory_order_relaxed); }
+    float Gpu() const { return m_gpu.load(std::memory_order_relaxed); }
+
+private:
+    std::atomic<float> m_cpu{ -1.f }, m_gpu{ -1.f };
+    std::mutex m_mutex;
+    std::condition_variable m_wake;
+    bool m_stop = false;
+    std::thread m_thread; // last: starts once the members above exist
+
+    void Run()
+    {
+        PDH_HQUERY query = nullptr;
+        PDH_HCOUNTER cpuCounter = nullptr, gpuCounter = nullptr;
+        if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS)
+        {
+            // Task Manager's CPU figure: processor utility (time scaled by
+            // the clock's share of base frequency), capped at 100.
+            if (PdhAddEnglishCounterW(query, L"\\Processor Information(_Total)\\% Processor Utility", 0, &cpuCounter) != ERROR_SUCCESS)
+                cpuCounter = nullptr;
+            if (PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpuCounter) != ERROR_SUCCESS)
+                gpuCounter = nullptr;
+            if (!cpuCounter && !gpuCounter) { PdhCloseQuery(query); query = nullptr; }
+            else PdhCollectQueryData(query);
+        }
+        // Without the utility counter: busy time over all processors.
+        const auto ticks = [](const FILETIME& time) { return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
+        uint64_t previousIdle = 0, previousTotal = 0;
+        std::vector<unsigned char> buffer;
+        std::unordered_map<std::wstring, double> engines;
+        for (;;)
+        {
+            {
+                std::unique_lock lock(m_mutex);
+                if (m_wake.wait_for(lock, std::chrono::milliseconds(500), [&] { return m_stop; })) break;
+            }
+            if (query && PdhCollectQueryData(query) == ERROR_SUCCESS)
+            {
+                PDH_FMT_COUNTERVALUE value{};
+                if (cpuCounter && PdhGetFormattedCounterValue(cpuCounter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100,
+                        nullptr, &value) == ERROR_SUCCESS && value.CStatus == PDH_CSTATUS_VALID_DATA)
+                    m_cpu = float(std::clamp(value.doubleValue, 0.0, 100.0));
+                // Task Manager's GPU figure: each engine's utilisation summed
+                // over the processes using it, then the busiest engine.
+                DWORD size = 0, count = 0;
+                if (gpuCounter && PdhGetFormattedCounterArrayW(gpuCounter, PDH_FMT_DOUBLE, &size, &count, nullptr) == PDH_MORE_DATA)
+                {
+                    buffer.resize(size);
+                    auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
+                    if (PdhGetFormattedCounterArrayW(gpuCounter, PDH_FMT_DOUBLE, &size, &count, items) == ERROR_SUCCESS)
+                    {
+                        // Instance: pid_<n>_luid_<a>_<b>_phys_<n>_eng_<n>_engtype_<type>.
+                        engines.clear();
+                        for (DWORD index = 0; index < count; ++index)
+                        {
+                            if (items[index].FmtValue.CStatus != PDH_CSTATUS_VALID_DATA || !items[index].szName) continue;
+                            const std::wstring name(items[index].szName);
+                            const size_t engine = name.find(L"luid_");
+                            engines[engine == std::wstring::npos ? name : name.substr(engine)] += items[index].FmtValue.doubleValue;
+                        }
+                        double busiest = 0.0;
+                        for (const auto& [engine, utilisation] : engines) busiest = std::max(busiest, utilisation);
+                        m_gpu = float(std::clamp(busiest, 0.0, 100.0));
+                    }
+                }
+            }
+            if (!cpuCounter)
+            {
+                FILETIME idle{}, kernel{}, user{};
+                if (GetSystemTimes(&idle, &kernel, &user))
+                {
+                    const uint64_t idleTicks = ticks(idle), total = ticks(kernel) + ticks(user); // kernel includes idle
+                    if (previousTotal && total > previousTotal)
+                        m_cpu = float(std::clamp(100.0 * (1.0 - double(idleTicks - previousIdle) /
+                            double(total - previousTotal)), 0.0, 100.0));
+                    previousIdle = idleTicks; previousTotal = total;
+                }
+            }
+        }
+        if (query) PdhCloseQuery(query);
+    }
+};
+
 std::string PerformanceOverlay::SampleCpu()
 {
+    if (!m_usage) m_usage = std::make_shared<SystemUsageSampler>();
+    const auto percent = [](const char* label, float value) {
+        return value < 0.f ? std::string("   ") + label + " --" : Number((std::string("   ") + label + " %.0f%%").c_str(), value);
+    };
+    std::string text = percent("CPU", m_usage->Cpu()) + percent("GPU", m_usage->Gpu());
     const auto ticks = [](const FILETIME& time) { return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
     FILETIME creation{}, exit{}, kernel{}, user{};
-    if (!GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user)) return {};
-    const uint64_t process = ticks(kernel) + ticks(user);
-    if (!GetThreadTimes(GetCurrentThread(), &creation, &exit, &kernel, &user)) return {};
+    if (!GetThreadTimes(GetCurrentThread(), &creation, &exit, &kernel, &user)) return text;
     const uint64_t thread = ticks(kernel) + ticks(user);
     const auto now = std::chrono::steady_clock::now();
-    std::string text;
-    if (m_cpuSampled.time_since_epoch().count() && process >= m_cpuProcessTicks && thread >= m_cpuThreadTicks)
+    if (m_cpuSampled.time_since_epoch().count() && thread >= m_cpuThreadTicks)
     {
         // 100 ns ticks over the elapsed wall time.
         const double elapsed = std::chrono::duration<double>(now - m_cpuSampled).count() * 1.e7;
-        static const double processors = double(std::max<DWORD>(1, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)));
         if (elapsed > 0.0)
-        {
-            const double cores = double(process - m_cpuProcessTicks) / elapsed;
-            const double simulation = std::clamp(100.0 * double(thread - m_cpuThreadTicks) / elapsed, 0.0, 100.0);
-            text = Number("   CPU %.0f%%", std::clamp(100.0 * cores / processors, 0.0, 100.0)) +
-                Number("   SIM %.0f%%", simulation);
-        }
+            text += Number("   SIM %.0f%%", std::clamp(100.0 * double(thread - m_cpuThreadTicks) / elapsed, 0.0, 100.0));
     }
-    m_cpuProcessTicks = process; m_cpuThreadTicks = thread; m_cpuSampled = now;
+    m_cpuThreadTicks = thread; m_cpuSampled = now;
     return text;
 }
 
@@ -531,8 +633,8 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         m_valueIds[FpsSlot] = scene.GetObjectId(fps);
         auto* frame = AddChild(scene, panel, "Performance frame");
         TopLeft(frame, Pad + 220.f, y, inner - 220.f, HeaderHeight, 21);
-        // Frame time, p99, CPU usage (process over all logical processors,
-        // simulation thread).
+        // Frame time, p99, whole-machine CPU and GPU usage (as Task Manager),
+        // simulation thread usage.
         Text(frame, 22.f, White, "Right");
         m_valueIds[FrameSlot] = scene.GetObjectId(frame);
         y += HeaderHeight + 6.f;
@@ -741,7 +843,8 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     values[FrameSlot] = Number("%.1f MS", frameMs) + Number("   P99 %.1f", Percentile(frames, .99)) + SampleCpu();
     values[LegendSlot0 + 0] = Number("FRAME %.1f", frameMs);
     values[LegendSlot0 + 1] = Number("GPU %.1f", gpu / g);
-    values[LegendSlot0 + 2] = Number("CPU %.1f", mainMs);
+    // The simulation thread's milliseconds (not a usage percentage).
+    values[LegendSlot0 + 2] = Number("MAIN %.1f", mainMs);
     values[LegendSlot0 + 3] = Number("UPDATE %.1f", update / n);
     if (m_average.size() == AverageCount)
     {
