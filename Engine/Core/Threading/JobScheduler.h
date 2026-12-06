@@ -11,6 +11,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace Engine::Threading
@@ -44,6 +45,23 @@ class JobScheduler
     void Enqueue(const std::shared_ptr<State>& task)
     { if(task->urgent) m_queue.push_front(task); else m_queue.push_back(task); }
     inline static thread_local bool s_urgent=false;
+    // A parallel loop (For): one record on the caller's stack. Threads claim
+    // chunks of the index range from `next`; nothing is allocated or queued
+    // per chunk. Workers enter through m_loops (under m_mutex, counted in
+    // `inside`), so the caller can leave once it took the loop off the list
+    // and `inside` is back to zero.
+    struct Loop
+    {
+        void (*invoke)(void*,size_t,size_t)=nullptr;
+        void* body=nullptr;
+        size_t count=0,chunk=1,chunks=0;
+        std::atomic<size_t> next{0};
+        // Workers still to wake for this loop. The caller wakes two and starts
+        // on the loop itself; each worker that joins wakes two more.
+        std::atomic<int> wakeBudget{0};
+        std::atomic<int> inside{0};
+        std::exception_ptr failure;
+    };
 public:
     // Work some thread is about to wait on (the camera pass's occlusion
     // buffer): every task scheduled on this thread while the scope is open,
@@ -76,8 +94,10 @@ public:
     };
 private:
     std::mutex m_mutex;
-    std::condition_variable m_ready,m_done;
+    std::condition_variable m_ready,m_done,m_loopDone;
     std::deque<std::shared_ptr<State>> m_queue;
+    // Loops with chunks left to claim, urgent ones first (under m_mutex).
+    std::vector<Loop*> m_loops;
     std::vector<std::thread> m_workers;
     bool m_stop=false;
     std::atomic<bool> m_parallelFor{true};
@@ -115,6 +135,47 @@ private:
         }
         while(readied--) m_ready.notify_one();
         m_done.notify_all();
+    }
+    void WakeFor(Loop& loop)
+    {
+        for(int woken=0;woken<2;)
+        {
+            int budget=loop.wakeBudget.load(std::memory_order_relaxed);
+            if(budget<=0) return;
+            if(loop.wakeBudget.compare_exchange_weak(budget,budget-1)) { m_ready.notify_one(); ++woken; }
+        }
+    }
+    void RunLoop(Loop& loop,bool worker)
+    {
+        if(loop.next.load(std::memory_order_relaxed)>=loop.chunks) return;
+        WakeFor(loop);
+        const auto started=Clock::now();
+        auto* previous=s_executing; s_executing=this;
+        for(;;)
+        {
+            const size_t chunk=loop.next.fetch_add(1,std::memory_order_relaxed);
+            if(chunk>=loop.chunks) break;
+            const size_t first=chunk*loop.chunk;
+            try { loop.invoke(loop.body,first,std::min(loop.count,first+loop.chunk)); }
+            catch(...) { std::lock_guard lock(m_mutex); if(!loop.failure) loop.failure=std::current_exception(); }
+        }
+        s_executing=previous;
+        if(worker) ++m_workerTasks;
+        if(previous!=this)
+        { if(worker) m_workerNs+=Ns(Clock::now()-started); else m_callerNs+=Ns(Clock::now()-started); }
+    }
+    // The first listed loop that still has chunks to claim (under m_mutex).
+    Loop* OpenLoop() const
+    {
+        for(Loop* loop:m_loops)
+            if(loop->next.load(std::memory_order_relaxed)<loop->chunks) return loop;
+        return nullptr;
+    }
+    static bool LoopsEnabled()
+    {
+        // ENGINE_JOB_LOOPS=0: loops as one queued task per batch (A/B).
+        static const bool enabled=[] { const char* value=std::getenv("ENGINE_JOB_LOOPS"); return !(value && value[0]=='0'); }();
+        return enabled;
     }
     bool CanHelp(const void* group=nullptr) const
     {
@@ -170,20 +231,33 @@ public:
             for(;;)
             {
                 std::shared_ptr<State> task;
+                Loop* loop=nullptr;
                 {
                     std::unique_lock lock(m_mutex);
-                    const auto runnable=[&] { return m_stop || std::any_of(
-                        m_queue.begin(),m_queue.end(),[](const auto& queued) {
-                            return queued->ownerThread==std::thread::id{};
-                        }); };
-                    // No idle spin before sleeping: tried 2026-12-06 (200 and
-                    // 500 us) and the Midtown frame went 19.0 -> 21.1 / 22.4 ms;
-                    // spinning workers take time and clock from the main thread.
-                    m_ready.wait(lock,runnable);
-                    auto eligible=std::find_if(m_queue.begin(),m_queue.end(),
-                        [](const auto& queued) { return queued->ownerThread==std::thread::id{}; });
-                    if(eligible==m_queue.end()) { if(m_stop) return; continue; }
-                    task=std::move(*eligible); m_queue.erase(eligible);
+                    // No idle spin before sleeping. Every worker spinning (200 and
+                    // 500 us) took the Midtown frame 19.0 -> 21.1 / 22.4 ms, and
+                    // with at most 3 or 6 spinning at once (300 us) it was still
+                    // 0-0.3 / 0.5 ms slower (2026-12-06): busy cores take clock
+                    // from the simulation thread on this machine.
+                    for(;;)
+                    {
+                        // Urgent tasks, then loops (a thread is waiting on each),
+                        // then the other tasks in order.
+                        auto eligible=std::find_if(m_queue.begin(),m_queue.end(),
+                            [](const auto& queued) { return queued->ownerThread==std::thread::id{}; });
+                        const bool urgentTask=eligible!=m_queue.end() && (*eligible)->urgent;
+                        if(!urgentTask && (loop=OpenLoop())) { loop->inside.fetch_add(1); break; }
+                        if(eligible!=m_queue.end()) { task=std::move(*eligible); m_queue.erase(eligible); break; }
+                        if(m_stop) return;
+                        m_ready.wait(lock);
+                    }
+                }
+                if(loop)
+                {
+                    RunLoop(*loop,true);
+                    // The loop record may be gone once `inside` reaches zero.
+                    if(loop->inside.fetch_sub(1)==1) { std::lock_guard lock(m_mutex); m_loopDone.notify_all(); }
+                    continue;
                 }
                 Run(task,true);
             }
@@ -290,6 +364,39 @@ public:
             const auto started=Clock::now(); for(size_t i=0;i<count;++i) function(i);
             if(s_executing!=this)
             { if(s_worker==this) m_workerNs+=Ns(Clock::now()-started); else m_callerNs+=Ns(Clock::now()-started); }
+            return;
+        }
+        if(LoopsEnabled())
+        {
+            // Chunks are claimed as threads arrive, so they are smaller than a
+            // thread's share: a worker that wakes late still finds work, and the
+            // caller is not left with whole batches of sleeping workers.
+            const size_t threads=std::min<size_t>(m_workers.size()+1,(count+grain-1)/grain);
+            Loop loop;
+            loop.body=const_cast<void*>(static_cast<const void*>(&function));
+            loop.invoke=[](void* body,size_t first,size_t last)
+            { auto& call=*static_cast<std::remove_reference_t<F>*>(body); for(size_t i=first;i<last;++i) call(i); };
+            loop.count=count;
+            loop.chunk=std::max(grain,(count+threads*4-1)/(threads*4));
+            loop.chunks=(count+loop.chunk-1)/loop.chunk;
+            loop.wakeBudget=int(std::min<size_t>(loop.chunks-1,m_workers.size()));
+            {
+                std::lock_guard lock(m_mutex);
+                if(m_stop) throw std::runtime_error("Job scheduler is stopping");
+                if(s_urgent) m_loops.insert(m_loops.begin(),&loop); else m_loops.push_back(&loop);
+                m_jobs+=loop.chunks;
+            }
+            RunLoop(loop,s_worker==this);
+            { std::lock_guard lock(m_mutex); m_loops.erase(std::find(m_loops.begin(),m_loops.end(),&loop)); }
+            // Workers inside are finishing their last chunk: a short spin, then sleep.
+            for(int spin=0;spin<2000 && loop.inside.load(std::memory_order_acquire);++spin) std::this_thread::yield();
+            if(loop.inside.load(std::memory_order_acquire))
+            {
+                const auto started=Clock::now();
+                std::unique_lock lock(m_mutex); m_loopDone.wait(lock,[&] { return loop.inside.load()==0; });
+                m_waitNs+=Ns(Clock::now()-started);
+            }
+            if(loop.failure) std::rethrow_exception(loop.failure);
             return;
         }
         const size_t batches=std::min<size_t>(m_workers.size()+1,(count+grain-1)/grain);

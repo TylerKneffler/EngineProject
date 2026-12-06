@@ -316,8 +316,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             if (draw.gpuLod == 1) shadowRange *= .7f;
             else if (draw.gpuLod >= 2) shadowRange *= .4f;
         }
-        const auto* lodPolicy = draw.object
-            ? draw.object->GetComponent<Engine::Components::Mesh>() : draw.mesh;
+        const auto* lodPolicy = draw.object ? draw.objectMesh : draw.mesh;
         const float finalCullDistance = lodPolicy && lodPolicy->cullAfterLastLod
             ? std::max(0.f, lodPolicy->finalLodCullDistance) * draw.lodScale : 0.f;
         input.lod={ScaleShadowLodDistances(draw.gpuLodDistances, shadowOnly),

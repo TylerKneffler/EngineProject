@@ -373,6 +373,7 @@ void TerrainManager::ClearNearObjects()
         for (auto& [key, block] : m_nearObjectBlocks)
             if (block.object) Owner->GetScene()->RemoveObject(block.object);
     m_nearObjectBlocks.clear();
+    m_nearObjectsSettled = false;
 }
 
 bool TerrainManager::NearObjectsReady(Cell cell, const Terrain& terrain) const
@@ -619,8 +620,42 @@ void TerrainManager::UpdateNearObjects()
     const auto floorDiv = [](int value, int divisor) {
         return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
     };
+    // Nothing below changes while the loaded cells, their layers and what
+    // decides a layer's block are the same as in the last run that left every
+    // block built and prepared: one pass without the string-keyed map (it was
+    // ~4 % of the simulation thread on the Midtown loop, 2026-12-06).
+    // ENGINE_NEAR_OBJECTS_SKIP=0: every frame in full (A/B).
+    static const bool skipUnchanged = [] { const char* v = std::getenv("ENGINE_NEAR_OBJECTS_SKIP"); return !(v && v[0] == '0'); }();
+    uint64_t inputs = 1469598103934665603ull;
+    {
+        const auto mix = [&](uint64_t value) { inputs = (inputs ^ value) * 1099511628211ull; };
+        mix(uint64_t(blockCells));
+        mix(m_loaded.size());
+        for (const auto& [cell, terrain] : m_loaded)
+        {
+            if (!terrain || !terrain->Owner) continue;
+            mix(uint64_t(uint32_t(cell.first))); mix(uint64_t(uint32_t(cell.second)));
+            mix(reinterpret_cast<uintptr_t>(terrain));
+            for (auto* child : terrain->Owner->Children)
+            {
+                auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+                if (!layer) continue;
+                mix(reinterpret_cast<uintptr_t>(layer));
+                mix(layer->GetConfigurationRevision());
+                mix(layer->placements.size());
+                mix(std::hash<std::string>{}(layer->layerName));
+                mix(uint64_t(child->layer));
+                mix((layer->drawNear ? 1u : 0u) | (layer->conformToGround ? 2u : 0u) | (layer->snapToGround ? 4u : 0u) |
+                    (layer->HasPrefabPlacements() ? 8u : 0u) | (layer->suppressPrefabRendering ? 16u : 0u));
+            }
+        }
+    }
+    if (skipUnchanged && m_nearObjectsSettled && inputs == m_nearObjectsInputs) return;
+    m_nearObjectsInputs = inputs;
+    m_nearObjectsSettled = false;
     struct Member { Cell cell; TerrainObjectLayer* layer; Engine::Core::Object* object; };
     std::map<std::pair<Cell, std::string>, std::vector<Member>> wanted;
+    bool layersChanged = false;
     for (const auto& [cell, terrain] : m_loaded)
     {
         if (!terrain || !terrain->Owner) continue;
@@ -637,6 +672,7 @@ void TerrainManager::UpdateNearObjects()
             {
                 layer->suppressPrefabRendering = suppress;
                 layer->MarkConfigurationDirty();
+                layersChanged = true;
             }
             if (merge)
                 wanted[{Cell{floorDiv(cell.first, blockCells), floorDiv(cell.second, blockCells)},
@@ -649,7 +685,8 @@ void TerrainManager::UpdateNearObjects()
         if (it->second.object) scene->RemoveObject(it->second.object);
         it = m_nearObjectBlocks.erase(it);
     }
-    if (wanted.empty()) return;
+    if (wanted.empty()) { m_nearObjectsSettled = !layersChanged; return; }
+    bool settled = !layersChanged;
     const double spanX = static_cast<double>(cellsX) * cellWidth;
     const double spanZ = static_cast<double>(cellsY) * cellDepth;
     auto* provider = scene->GetGraphicsProvider();
@@ -670,8 +707,10 @@ void TerrainManager::UpdateNearObjects()
         {
             if (!block.prepared && block.layer && block.layer->IsPrefabPreparationComplete(provider))
                 block.prepared = true;
+            settled &= block.prepared;
             continue;
         }
+        settled = false;
         const Cell blockCell = key.first;
         ++TerrainEvents::nearBlockRebuilds;
         TerrainEvents::Log(scene->GetFrameIndex(), "near_block", blockCell.first, blockCell.second, -1);
@@ -739,6 +778,7 @@ void TerrainManager::UpdateNearObjects()
         block.membership = membership;
         block.prepared = false;
     }
+    m_nearObjectsSettled = settled;
 }
 
 void TerrainManager::ClearFarObjects()

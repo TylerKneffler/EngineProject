@@ -380,7 +380,12 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         for (size_t i = 0; i < cell.buildings.size(); ++i)
         {
             auto& building = cell.buildings[i];
+            // Looked up once a run: the loops below use these (no building
+            // object is removed in between; 4 lookups a building were ~1/3 of
+            // this function, 2026-12-06).
             auto* object = scene.FindObjectById(building.object);
+            building.frameObject = object;
+            building.frameAssembly = object ? object->GetComponent<BuildingAssembly>() : nullptr;
             if (!object) continue;
             const auto& mesh = cell.data->buildings[i];
             TransformBox(object->transform.GetWorldMatrix(), mesh.minimum, mesh.maximum, building.minimum, building.maximum);
@@ -400,8 +405,7 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
     for (const auto& change : changes)
     {
         auto& building = change.cell->buildings[change.index];
-        auto* object = scene.FindObjectById(building.object);
-        auto* assembly = object ? object->GetComponent<BuildingAssembly>() : nullptr;
+        auto* assembly = building.frameAssembly;
         if (!assembly) continue;
         if (!change.isFar && budget-- <= 0) continue;
         building.isFar = change.isFar;
@@ -418,8 +422,7 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         for (size_t i = 0; i < cell.buildings.size(); ++i)
         {
             const auto& building = cell.buildings[i];
-            auto* object = scene.FindObjectById(building.object);
-            auto* assembly = object ? object->GetComponent<BuildingAssembly>() : nullptr;
+            auto* assembly = building.frameAssembly;
             shownFar[i] = !cell.data->buildings[i].levels.empty() && (building.isFar || (assembly && !assembly->ShowsParts()));
             signature = MixKey(signature, shownFar[i] ? i * 2 + 1 : i * 2);
             if (shownFar[i]) { any = true; low = glm::min(low, building.minimum); high = glm::max(high, building.maximum); }
@@ -446,8 +449,7 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         // Once its far mesh shows, a far building drops its parts.
         for (size_t i = 0; i < cell.buildings.size(); ++i)
             if (cell.buildings[i].isFar && i < cell.shownFar.size() && cell.shownFar[i])
-                if (auto* object = scene.FindObjectById(cell.buildings[i].object))
-                    if (auto* assembly = object->GetComponent<BuildingAssembly>()) assembly->SetFarDrawn(true);
+                if (auto* assembly = cell.buildings[i].frameAssembly) assembly->SetFarDrawn(true);
         m_statistics.merged += cell.merged;
         m_statistics.objects += cell.objects.size();
     }

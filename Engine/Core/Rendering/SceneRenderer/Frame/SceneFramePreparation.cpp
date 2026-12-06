@@ -583,6 +583,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     m_lastPrepareTimings.workerQueueMs=double(completedJobs.queueNs-preparationJobs.queueNs)/1.e6;
     m_frameGrassCapsules = Engine::Rendering::CaptureVegetationBendCapsules(m_scene);
     m_renderFramePrepared = true;
+    // The items are final: the game camera's occlusion buffer can start now.
+    StartPreparedCameraOcclusion();
 }
 
 

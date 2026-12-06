@@ -3,6 +3,7 @@
 // (2026-12-06), so these check that loops still finish in every arrangement.
 #include "Core/Threading/JobScheduler.h"
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <mutex>
 #include <stdexcept>
@@ -98,6 +99,55 @@ int main()
         for (const auto& handle : handles) scheduler.Wait(handle);
         Check(order.size() == 5 && order.front() == 99, "urgent task runs before earlier queued tasks");
         Check(order.size() == 5 && order[1] == 0 && order[4] == 3, "other tasks keep their order");
+    }
+    // Loops claim chunks from a shared counter (2026-12-06): four threads loop
+    // at once while tasks are queued, every index still runs exactly once.
+    {
+        JobScheduler scheduler(6);
+        std::atomic<size_t> total{0}, tasks{0};
+        std::vector<std::thread> threads;
+        for (int t = 0; t < 4; ++t)
+            threads.emplace_back([&] {
+                for (int round = 0; round < 300; ++round)
+                {
+                    auto handle = scheduler.Schedule([&] { ++tasks; });
+                    std::vector<std::atomic<int>> hits(97 + round % 7);
+                    scheduler.For(hits.size(), 1 + round % 5, [&](size_t i) { ++hits[i]; ++total; });
+                    for (auto& hit : hits) if (hit.load() != 1) { Check(false, "stress loop index ran once"); break; }
+                    scheduler.Wait(handle);
+                }
+            });
+        size_t expected = 0;
+        for (int round = 0; round < 300; ++round) expected += 4 * (97 + round % 7);
+        for (auto& thread : threads) thread.join();
+        Check(total.load() == expected && tasks.load() == 1200, "stress loops and tasks finish");
+    }
+    // An urgent loop while the workers are busy with an ordinary one.
+    {
+        JobScheduler scheduler(3);
+        std::atomic<size_t> slow{0}, urgentTotal{0};
+        std::thread other([&] { scheduler.For(64, 1, [&](size_t) { std::this_thread::yield(); ++slow; }); });
+        {
+            JobScheduler::UrgentScope urgent;
+            scheduler.For(64, 1, [&](size_t) { ++urgentTotal; });
+        }
+        other.join();
+        Check(slow.load() == 64 && urgentTotal.load() == 64, "urgent loop beside an ordinary loop");
+    }
+    // Timing (information only): a short loop's cost, as the frame runs dozens.
+    {
+        JobScheduler scheduler;
+        std::vector<float> values(4096, 1.f);
+        const int rounds = 2000;
+        const auto start = std::chrono::steady_clock::now();
+        for (int round = 0; round < rounds; ++round)
+            scheduler.For(values.size(), 16, [&](size_t i) { for (int k = 0; k < 40; ++k) values[i] = values[i] * 1.0001f + 0.0001f; });
+        const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / rounds;
+        const auto serialStart = std::chrono::steady_clock::now();
+        for (int round = 0; round < rounds; ++round)
+            for (size_t i = 0; i < values.size(); ++i) for (int k = 0; k < 40; ++k) values[i] = values[i] * 1.0001f + 0.0001f;
+        const double serialUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - serialStart).count() / rounds;
+        std::printf("short loop: %.1f us parallel, %.1f us serial (%u workers, checksum %g)\n", us, serialUs, scheduler.WorkerCount(), double(values[7]));
     }
     if (failures) { std::fprintf(stderr, "%d failure(s)\n", failures); return 1; }
     std::printf("JobSchedulerTests passed\n");

@@ -418,6 +418,7 @@ public:
     // at the next update or render-preparation commit. Workers use the queue.
     void AssertOwnerThread() const
     {
+        SceneReadAudit::Note("OwnerCheck", "");
         if (std::this_thread::get_id() != m_ownerThread && t_readDelegate != this)
             throw std::logic_error("Live scene mutation requires the scene owner thread");
     }
@@ -551,7 +552,7 @@ public:
     // use MoveObject so cached animation bindings stay coherent.
     uint64_t GetStructureRevision() const { return m_structureRevision; }
     template<typename T> const std::vector<T*>& GetComponents() const
-    { return m_componentRegistry.Get<T>(m_objects); }
+    { SceneReadAudit::Note("GetComponents", typeid(T).name()); return m_componentRegistry.Get<T>(m_objects); }
     template<class T> uint64_t GetComponentRevision() const { return m_componentRegistry.Revision<T>(m_objects); }
     uint64_t GetPhysicsActivityRevision() const { return m_physicsActivityRevision; }
     void NotifyPhysicsActivityChanged() { ++m_physicsActivityRevision; }

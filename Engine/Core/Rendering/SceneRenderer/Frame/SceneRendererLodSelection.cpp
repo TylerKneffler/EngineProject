@@ -42,8 +42,7 @@ void SceneRendererLodSelection::Prepare(
     const auto isBeyondFinalLod = [&](const PreparedDraw& draw)
     {
         if (draw.mesh->IsInstanced()) return false;
-        const auto* policy = draw.object
-            ? draw.object->GetComponent<Engine::Components::Mesh>() : draw.mesh;
+        const auto* policy = draw.object ? draw.objectMesh : draw.mesh;
         if (!policy || !policy->cullAfterLastLod ||
             policy->finalLodCullDistance <= 0.f || !std::isfinite(policy->finalLodCullDistance))
             return false;
