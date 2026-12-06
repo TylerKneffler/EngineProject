@@ -245,6 +245,8 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             settings.gameMaxFps = gameMaxFps.text().as_uint();
         if (auto vsync = prop.child("GameVsync"))
             settings.gameVsync = vsync.text().as_bool(false);
+        if (auto pipelined = prop.child("GamePipelinedFrame"))
+            settings.gamePipelinedFrame = pipelined.text().as_bool(settings.gamePipelinedFrame);
         if (auto profileNode = prop.child("GraphicsProfile"))
         {
             auto& profile = settings.graphicsProfile;

@@ -77,7 +77,7 @@ std::vector<PortalViewJob> ScenePortalViewScheduling::Build(SceneRenderer& rende
     const Engine::Components::Camera* cam, bool cameraUsesSourceWarpChart)
 {
     Scene& scene = renderer.GetScene();
-    const auto& settings = scene.settings;
+    const auto& settings = renderer.FrameSettings();
     const auto activePortalPoints = [&](const Engine::Components::SpatialManipulator& portal)
     {
         return cameraUsesSourceWarpChart ? portal.GetWorldPortalShapePoints()
@@ -215,7 +215,7 @@ std::vector<PortalViewJob> ScenePortalViewScheduling::Build(SceneRenderer& rende
                     viewCameraPosition, 0.f))
             {
                 const float renderSeparation = std::max(
-                    0.002f, cam->nearPlane * 1.05f /
+                    0.002f, SceneRenderer::FrameCameraProjection(*cam).nearPlane * 1.05f /
                         std::abs(cameraFacing));
                 effectiveCameraPosition -= sourcePlaneNormal *
                     (cameraFacing > 0.f ? renderSeparation : -renderSeparation);

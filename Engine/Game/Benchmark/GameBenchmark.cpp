@@ -351,6 +351,9 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"resource_retain_ms\":" << s.resourceRetainMs
         << ",\"update_handoff_wait_ms\":" << s.updateWaitMs
         << ",\"prepare_handoff_wait_ms\":" << s.prepareWaitMs
+        << ",\"pipeline_front_wait_ms\":" << s.pipelineFrontWaitMs
+        << ",\"pipeline_fence_wait_ms\":" << s.pipelineFenceWaitMs
+        << ",\"pipeline_harvest_wait_ms\":" << s.pipelineHarvestWaitMs
         << ",\"scene_replay_ms\":" << s.replayMs
         << ",\"end_frame_ms\":" << s.endFrameMs
         << ",\"render_thread_ms\":" << s.renderThreadMs

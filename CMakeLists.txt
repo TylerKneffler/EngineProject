@@ -1615,6 +1615,17 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LightProbeSnapshotTests.cpp")
+    enable_testing()
+    add_executable(LightProbeSnapshotTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/LightProbeSnapshotTests.cpp")
+    target_link_libraries(LightProbeSnapshotTests PRIVATE Engine)
+    target_include_directories(LightProbeSnapshotTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LightProbeSnapshotTests PRIVATE NOMINMAX)
+    add_test(NAME LightProbeSnapshot COMMAND LightProbeSnapshotTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ObjectCombineTests.cpp")
     enable_testing()
     add_executable(ObjectCombineTests EXCLUDE_FROM_ALL

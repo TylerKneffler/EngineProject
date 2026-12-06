@@ -3,6 +3,7 @@
 
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
@@ -41,14 +42,16 @@ void SceneRendererLodSelection::Prepare(
     m_beyondFinalLod.assign(draws.size(), 0);
     const auto isBeyondFinalLod = [&](const PreparedDraw& draw)
     {
-        if (draw.mesh->IsInstanced()) return false;
-        const auto* policy = draw.object ? draw.objectMesh : draw.mesh;
-        if (!policy || !policy->cullAfterLastLod ||
-            policy->finalLodCullDistance <= 0.f || !std::isfinite(policy->finalLodCullDistance))
+        if (draw.meshState->geometry.instanced) return false;
+        // The LOD policy is objectMesh (the same mesh as draw.mesh): its
+        // MeshDrawConfig.
+        const auto& policy = draw.meshConfig;
+        if (!policy.cullAfterLastLod ||
+            policy.finalLodCullDistance <= 0.f || !std::isfinite(policy.finalLodCullDistance))
             return false;
-        glm::vec3 minimum, maximum;
-        if (!policy->GetRuntimeLodAggregateBounds(minimum, maximum))
+        if (!policy.hasLodBounds)
             return false;
+        const glm::vec3 minimum = policy.lodBoundsMinimum, maximum = policy.lodBoundsMaximum;
         const glm::vec3 localCenter = (minimum + maximum) * .5f;
         const glm::vec3 localExtent = (maximum - minimum) * .5f;
         const glm::vec3 center(draw.objectData.world * glm::vec4(localCenter, 1.f));
@@ -60,7 +63,7 @@ void SceneRendererLodSelection::Prepare(
         // Scaled like every other LOD distance of the draw (quality, detail
         // budget, screen coverage), matching the GPU cull's final range.
         return std::max(0.f, glm::length(center - cameraPosition) - radius) >=
-            policy->finalLodCullDistance * draw.lodScale;
+            policy.finalLodCullDistance * draw.lodScale;
     };
     Engine::Rendering::RenderJobs::Get().For(draws.size(), 512,
         [&](size_t index)
@@ -77,20 +80,20 @@ void SceneRendererLodSelection::Prepare(
             if (forceDisplayLod)
             {
                 int maximum = 0;
-                if (draw.mesh->instanceLodBand >= 0)
+                if (draw.meshConfig.instanceLodBand >= 0)
                 {
-                    if (const auto data = draw.mesh->GetInstanceData())
+                    if (const auto& data = draw.meshState->geometry.instanceData)
                         maximum = std::max(0, data->maximumLod);
                 }
                 else
                     maximum = std::max(0, draw.gpuMaximumLod);
                 const int selected = std::min(instanceLodDisplayOverride, maximum);
-                m_selectedLods[index] = draw.mesh->instanceLodBand >= 0
-                    ? draw.mesh->instanceLodBand == selected
+                m_selectedLods[index] = draw.meshConfig.instanceLodBand >= 0
+                    ? draw.meshConfig.instanceLodBand == selected
                     : (draw.gpuLod < 0 || draw.gpuLod == selected);
                 return;
             }
-            if (draw.gpuLod < 0 || draw.mesh->instanceLodBand >= 0)
+            if (draw.gpuLod < 0 || draw.meshConfig.instanceLodBand >= 0)
                 return;
             const glm::vec2 distances = SceneInstanceBatching::
                 ScaleShadowLodDistances(draw.gpuLodDistances, shadowOnly);
@@ -98,9 +101,9 @@ void SceneRendererLodSelection::Prepare(
                 glm::vec3(draw.objectData.world[3]) - cameraPosition);
             const int lod = distance < distances.x ? 0
                 : distance < distances.y ? 1 : 2;
-            if (draw.mesh->IsInstanced())
+            if (draw.meshState->geometry.instanced)
             {
-                const float width = std::clamp(draw.mesh->lodTransitionWidth,
+                const float width = std::clamp(draw.meshConfig.lodTransitionWidth,
                     0.f, .5f) * std::max(0.f, distances.y - distances.x);
                 m_selectedLods[index] = draw.gpuLod == 0
                     ? distance <= distances.x + width
@@ -115,8 +118,7 @@ void SceneRendererLodSelection::Prepare(
         });
     m_distanceSelectedLods = m_selectedLods;
 
-    m_screenSerial = renderer.m_graphicsProvider->GetContextFactory()->
-        GetPreparedFrameSerial();
+    m_screenSerial = renderer.FrameSerial();
     for (auto it = renderer.PassScreenLodHistory().begin();
         it != renderer.PassScreenLodHistory().end();)
     {
@@ -133,19 +135,21 @@ void SceneRendererLodSelection::Prepare(
     if (shadowOnly || (includeEditorVisuals &&
         instanceLodDisplayOverride >= 0))
         return;
-    const auto quality = scene.settings.graphicsQuality.Resolve();
+    const auto quality = renderer.FrameQuality();
     for (size_t index = 0; index < draws.size(); ++index)
     {
         const auto& draw = draws[index];
         if (isBeyondFinalLod(draw)) continue;
         auto* policy = SceneRendererDrawPreparation::ScreenLodPolicy(renderer, draw, hasPortalViews, includeEditorVisuals);
-        if (!policy || draw.mesh->IsInstanced())
+        if (!policy || draw.meshState->geometry.instanced)
             continue;
-        glm::vec3 minimum, maximum;
-        if (!policy->GetRuntimeLodAggregateBounds(minimum, maximum))
+        if (!draw.meshConfig.hasLodBounds)
             continue;
-        const int selected = ChooseScreen(*policy, minimum, maximum,
-            draw.objectData.world, scene.GetObjectId(draw.object), 0, 0,
+        const int selected = ChooseScreen(draw.meshConfig,
+            draw.meshConfig.lodBoundsMinimum, draw.meshConfig.lodBoundsMaximum,
+            // The object's own copy of its id (the scene's id map changes in
+            // the next update, which may run beside this pass).
+            draw.objectData.world, draw.object ? draw.object->SceneObjectId : 0, 0, 0,
             draw.gpuMaximumLod, Engine::Rendering::DetailBudget::Get().LayerLodScale(
                 draw.object ? draw.object->layer : 0));
         m_selectedLods[index] = draw.gpuLod == selected;
@@ -154,12 +158,13 @@ void SceneRendererLodSelection::Prepare(
             ++renderer.PassScreenLodCounts()[selected];
             ++renderer.PassTimings().cameraVisibility
                 .screenSelectedInstancesByLod[selected];
-            const auto* geometry = policy->GetRuntimeLodMesh(selected);
+            // The policy is draw.mesh (objectMesh): its levels as prepared.
+            const auto* geometry = draw.meshState->Lod(selected);
             if (geometry)
                 renderer.PassTimings().cameraVisibility
                     .screenSelectedTrianglesByLod[selected] +=
-                    (geometry->GetIndexBuffer() ? geometry->GetIndexCount()
-                        : geometry->GetVertexCount()) / 3u;
+                    (geometry->IndexBuffer() ? geometry->indexCount
+                        : geometry->vertexCount) / 3u;
         }
     }
 }
@@ -193,7 +198,7 @@ std::array<uint64_t, 3> SceneRendererLodSelection::SelectedGpuLodDraws(
 }
 
 int SceneRendererLodSelection::ChooseScreen(
-    const Engine::Components::Mesh& policy,
+    const MeshDrawConfig& policy,
     glm::vec3 minimum,
     glm::vec3 maximum,
     const glm::mat4& world,
@@ -211,7 +216,7 @@ int SceneRendererLodSelection::ChooseScreen(
     std::vector<float> thresholds{ policy.screenLod1Pixels };
     if (maximumLod > 1)
         thresholds.push_back(policy.screenLod2Pixels);
-    const auto quality = m_renderer->GetScene().settings.graphicsQuality.Resolve();
+    const auto quality = m_renderer->FrameQuality();
     float pixels = 0.f;
     if (Engine::Rendering::FairVisibilityLod() && m_camera)
     {
@@ -221,7 +226,8 @@ int SceneRendererLodSelection::ChooseScreen(
         const auto bounds = Engine::Rendering::TransformBounds(minimum, maximum, world);
         const glm::vec3 centre = (bounds.minimum + bounds.maximum) * .5f;
         const float diameter = glm::length(bounds.maximum - bounds.minimum);
-        const glm::vec3 eye(m_camera->GetWorldPose().eye);
+        const auto* snapshot = SceneRenderer::FrameCamera(m_camera);
+        const glm::vec3 eye(snapshot ? snapshot->poseEye : m_camera->GetWorldPose().eye);
         pixels = Engine::Rendering::ReferenceLodPixels(diameter, glm::length(centre - eye));
     }
     else

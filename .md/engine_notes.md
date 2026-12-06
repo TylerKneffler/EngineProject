@@ -779,6 +779,63 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
   - Writes during recording found on the way: `Camera::GetViewMatrix` → `Transform::UpdateWorldCache`
     (lazy cache), `Texture::Prepare` and particle `PrepareTexture` in draw preparation.
   - Midtown after `objectMesh`: 16.1 ms median, 17.5-17.7 mean (same-hour runs before: 17.9).
+- Plan A7, first steps (2026-12-06): recording stops sharing state with preparation.
+  - Shadow content checks read the packet's items. In the game `TakeNativeRenderPacket` empties
+    `m_frameRenderItems`, so `ShadowCascadeContent` / `ShadowCascadeRegionContent` hashed nothing: middle
+    cascades refreshed only by age (120 frames), far regions never. With the casters seen again the
+    designed refreshes come back, and the city streams enough that they run constantly. Midtown,
+    interleaved pairs: shadow recording 5.1 → 6.7 ms, recording 8.8 → 9.6, GPU 8.3 → 9.2 mean, frame
+    17.3 → 18.0 mean. `ENGINE_SHADOW_CONTENT_REFRESH=0` (middle cascades only) takes back about half.
+    Kept: streamed casters get their shadows; the cost is shadow-pass work that B1 moves off the frame's
+    path. Images: same as before but wind.
+  - Recording with a packet never calls `PrepareRenderFrame` or reads `m_renderFramePrepared`. The object
+    upload buffers grow only in recording (`SelectRenderPassBuffers`, sized by the packet's
+    `renderObjectSlotCount`; portal restores flush `t_passObjectSlotCount`). Shader source lookups made
+    while recording count in `RenderCpuTimings::materialShaderResolutions`. Prewarm's bytecode jobs,
+    `PublishMaterialShaderPipelines` and `ShaderSourceCache::Poll` take the cache mutexes.
+- Plan A1, frame constants (2026-12-06): `SceneRenderer::FrameConstants` (settings copy, quality resolved
+  once, elapsed time) is filled in `TakeNativeRenderPacket`. `Render` publishes the packet's copy with
+  `JobScheduler::ContextScope`: an inherited context pointer that every task and loop chunk scheduled
+  inside the scope (transitively) sees as `JobScheduler::Context()`, so worker jobs of a pass (parallel
+  draw preparation, LOD selection) read the same frame as the thread that recorded it. A thread-local
+  alone would have dropped back to live settings in those jobs. `FrameSettings()` etc. return the live
+  scene outside a recorded pass (preparation, editor immediate paths), so those behave as before. One
+  pointer copy per job; Midtown unchanged (18.0 ms mean).
+- Plan A1/A2 continued (2026-12-06): the packet's `FrameConstants` also carries mode2D, the camera snapshots,
+  the light sources (both charts; `Select` ranks them per view), light probes, the particle frame and the
+  terrain managers' render parameters. Recording-time scene reads (audit, Midtown, per frame): ~1,530 before
+  → ~800, of which UI ~540 (A3) and terrain cell/batch lookups ~300 (A6). Image and time unchanged
+  (interleaved pairs within 0.1 ms). One bench run rendered nothing (6.3 ms, 0 ms recording, no error in
+  the log); the rerun was normal: if a run looks too good, check camera_record_ms.
+- Plan A4 back half (2026-12-06): `MeshDrawConfig` (scalar mesh config per draw) and `MeshRenderState`
+  (`Components/Mesh/MeshRenderState.h`, immutable, shared: buffer owners, counts, format, bounds, instance
+  data/ranges/blocks, runtime LOD levels 0..2) replace every live `Mesh` read in recording phases 6-9 and the
+  shadow pass (back-half Mesh reads 148 → 0; back-half scene reads 184 → 97). `Mesh::RenderState()` rebuilds
+  only when a 64-bit key hash changes (~18 rebuilds a frame in Midtown); the packet holds the frame's states
+  (`meshStates`, replaces `meshBuffers`). `ENGINE_MESH_STATE_VERIFY=1` compares config and state with the
+  live mesh: 0 mismatches on Midtown, grass_test, spin_test. Images within the wind band; frame time in the
+  noise band; prepare_items +0.44 ms (state holds moved from the packet copy; a full key vector cost +0.77 ms).
+  Still live: recording scratch on `InstanceData` (pool handle, slices), placements, block revisions;
+  `InstanceData` is edited in place (`MarkDirty`), not copy-on-write; front half unchanged.
+  `tools/build_spin_test_scene.py` is out of step with `build_grass_test_scene.py` (missing
+  `shrubPatchesPerSquareMeter`, `edge_trees` signature).
+- Plan B1 (2026-12-06): pipelined frame (`GameApplication.cpp` `SimulationLoop`). Prepare N on the simulation
+  thread (packet, game camera, UI overlay, `BeginRecording` slot), then a recording job (`ReadDelegate`)
+  records N while update N+1 runs; update waits only for the camera pass's front-half signal
+  (`SceneRenderer::t_frontHalfSignal`, fired after phase 6 verify; not with manipulators, portals or a terrain
+  warp). Window thread presents one frame later. 3 recording slots (the window-thread `BeginFrame` raced the
+  live slot in the stash). Setting `gamePipelinedFrame` (on), `ENGINE_PIPELINED_UPDATE` overrides.
+  Races fixed for it: `Scene::GetObjectId` map lookup in LOD selection → `Object::SceneObjectId`;
+  `CellHandover` global → copied into `FrameConstants`; phase 7 verify skipped once released.
+  Fences: `Scene::FenceRenderReaders/ProbeRenderReaders(site)`, `ENGINE_PIPELINE_FENCE_LOG=1` prints
+  per-site waits. With every fence (stash) the terrain update fences waited 5.5 ms/frame (19.16 mean);
+  both are probes now (MeshRenderState holds the buffers, handover is in the packet, adds/removes happen at
+  the commit). Kept: commit (~2.1 ms wait), immediate removals, background fence, grass blade field rebuild.
+  Midtown dx12 pairs (600 frames, mean/median): serial 18.96/17.45, 18.76/17.45; pipelined 17.01/15.90,
+  16.79/15.41 (-1.9 ms, plan estimate -3). Update 3.1 → 6.5 ms (4.0 front-half wait + 2.1 commit fence;
+  update_objects +0.8 from contention), recording +0.4, GPU busy 48% → 55%. grass_test/spin_test Vulkan:
+  neutral (5.0/5.4 ms). Verify 0 mismatches, no crashes; ref views vs a4s within wind (1.6-3.5% > 16).
+  Next gains: commit out of the update (2.1 ms), front half packet-only (B2, 4 ms).
 
 ## Did not work / reverted
 

@@ -157,6 +157,8 @@ struct RenderCpuTimings
     // screen LOD + object record upload (nested in materialMs).
     double materialDrawLoopMs=0,materialFootprintMs=0,materialRecordUploadMs=0;
     uint64_t materialShaderPipelineCacheHits=0,materialShaderPipelineCacheMisses=0;
+    // Material shader sources looked up while recording (preparation counts its own).
+    uint64_t materialShaderResolutions=0;
     double totalMs=0, startupMs=0, terrainPreparationMs=0, occlusionMs=0, otherMs=0;
     double recordPackingMs=0, recordWaitMs=0;
     double batchSnapshotMs=0,batchBuildMs=0,batchWaitMs=0;
@@ -217,7 +219,7 @@ struct RenderCpuTimings
         ADD(cullingMs); ADD(sortingMs); ADD(materialMs); ADD(uploadMs); ADD(submissionMs); ADD(batchingMs);
         ADD(materialPipelineMs); ADD(materialGeometryBindingMs); ADD(materialOtherMs);
         ADD(materialDrawLoopMs); ADD(materialFootprintMs); ADD(materialRecordUploadMs);
-        ADD(materialShaderPipelineCacheHits); ADD(materialShaderPipelineCacheMisses);
+        ADD(materialShaderPipelineCacheHits); ADD(materialShaderPipelineCacheMisses); ADD(materialShaderResolutions);
         ADD(recordPackingMs); ADD(recordWaitMs);
         ADD(batchSnapshotMs); ADD(batchBuildMs); ADD(batchWaitMs);
         ADD(instanceTilePrepareMs); ADD(instanceTileReused); ADD(instanceTileBuilt); ADD(instanceTileWorkerPasses);

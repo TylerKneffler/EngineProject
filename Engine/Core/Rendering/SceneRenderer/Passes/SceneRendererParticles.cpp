@@ -50,6 +50,8 @@ struct ParticleCBData
 };
 
 static_assert(sizeof(ParticleGPUData) == 48, "Particle vertex layout must match Particle.hlsl");
+static_assert(sizeof(ParticleFrame::Record) == sizeof(ParticleGPUData), "Particle frame records are vertices");
+static_assert(sizeof(ParticleFrame::FluidSample) == sizeof(FluidSurfaceParticleData), "Fluid samples are buffer entries");
 static_assert(sizeof(FluidSurfaceParticleData) == 64, "Fluid surface buffer must match Particle.hlsl");
 static_assert(sizeof(ParticleCBData) == 128, "Particle constants must fit Vulkan push constants");
 }
@@ -63,6 +65,110 @@ void SceneRendererParticles::RecordGpuSimulation(SceneRenderer& renderer, IGraph
     for (auto* emitter : scene.GetComponents<Engine::Components::ParticleEmitter>())
         if (emitter->Owner && emitter->Owner->IsEnabledInHierarchy())
             emitter->RecordGpuSimulation(context);
+}
+
+namespace
+{
+// The frame's particle snapshot: the packet's while recording a packet
+// (SceneRenderer::RecordingConstants), else one taken from the live scene
+// once per prepared frame serial (immediate paths).
+const ParticleFrame& CurrentParticleFrame(SceneRenderer& renderer, uint64_t serial)
+{
+    if (const auto* constants = SceneRenderer::RecordingConstants();
+        constants && constants->particles)
+        return *constants->particles;
+    thread_local ParticleFrame live;
+    thread_local uint64_t liveSerial = UINT64_MAX;
+    thread_local const SceneRenderer* liveRenderer = nullptr;
+    if (serial == 0 || serial != liveSerial || liveRenderer != &renderer)
+    {
+        SceneRendererParticles::Snapshot(renderer, live);
+        liveSerial = serial;
+        liveRenderer = &renderer;
+    }
+    return live;
+}
+}
+
+void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& frame)
+{
+    Scene& scene = renderer.GetScene();
+    frame.records.clear();
+    frame.batches.clear();
+    frame.fluidSurfaces.clear();
+    frame.gpuEmitters.clear();
+    constexpr size_t RenderLimit = 100000;
+    auto& records = frame.records;
+    for (auto* emitter : scene.GetComponents<Engine::Components::ParticleEmitter>())
+    {
+        Object* const object = emitter->Owner;
+        if (!object || !object->IsEnabledInHierarchy()) continue;
+        if (emitter->GetGpuDrawBuffer())
+            frame.gpuEmitters.push_back({ emitter, object,
+                emitter->PrepareTexture(renderer.m_graphicsProvider),
+                std::clamp(emitter->opacity, 0.f, 1.f),
+                emitter->blendMode == static_cast<int>(
+                    Engine::Components::ParticleEmitter::BlendMode::Alpha) });
+        if (records.size() >= RenderLimit) continue;
+        const uint32_t batchFirst = static_cast<uint32_t>(records.size());
+        const glm::mat4 world = object->transform.GetWorldMatrix();
+        constexpr size_t FluidSurfaceLimit = 512;
+        if (emitter->fluidEnabled && emitter->fluidVisual &&
+            !emitter->GetParticles().empty())
+        {
+            const auto& particles = emitter->GetParticles();
+            const size_t sampleCount = std::min(particles.size(), FluidSurfaceLimit);
+            auto& surfaceEntry = frame.fluidSurfaces.emplace_back();
+            auto& surface = surfaceEntry.samples;
+            surface.assign(sampleCount + 1u, {});
+            surface[0].meta.x = static_cast<uint32_t>(sampleCount);
+            Engine::Rendering::RenderJobs::Get().For(sampleCount, 128, [&](size_t i)
+            {
+                const auto& particle = particles[i * particles.size() / sampleCount];
+                const glm::vec3 position = emitter->worldSpace
+                    ? particle.position
+                    : glm::vec3(world * glm::vec4(particle.position, 1.f));
+                surface[i + 1u].positionAge = glm::vec4(position, 0.f);
+                surface[i + 1u].velocityLife = glm::vec4(
+                    emitter->worldSpace ? particle.velocity :
+                    glm::mat3(world) * particle.velocity, 0.f);
+                surface[i + 1u].colorSize = glm::vec4(particle.color,
+                    particle.size * std::clamp(emitter->fluidVisualRadiusScale,
+                        0.5f, 3.f));
+            });
+            surfaceEntry.owner = object;
+            surfaceEntry.opacity = std::clamp(emitter->opacity, 0.f, 1.f);
+            surfaceEntry.particleCount = static_cast<uint32_t>(particles.size());
+            continue;
+        }
+        const auto& particles = emitter->GetParticles();
+        const size_t count = std::min(particles.size(),
+            RenderLimit - records.size());
+        records.resize(records.size() + count);
+        Engine::Rendering::RenderJobs::Get().For(count, 512, [&](size_t index)
+        {
+            const auto& particle = particles[index];
+            const glm::vec3 position = emitter->worldSpace
+                ? particle.position
+                : glm::vec3(world * glm::vec4(particle.position, 1.f));
+            float fade = std::clamp(1.f - particle.age /
+                std::max(particle.lifetime, 0.001f), 0.f, 1.f);
+            if (emitter->fadeInTime > 0.f)
+                fade = std::min(fade, std::clamp(particle.age / emitter->fadeInTime, 0.f, 1.f));
+            records[batchFirst + index] = { glm::vec4(position, particle.size),
+                glm::vec4(particle.color, fade *
+                    std::clamp(emitter->opacity, 0.f, 1.f)),
+                glm::vec4(particle.rotation, 0.f, 0.f, 0.f) };
+        });
+        const uint32_t batchCount = static_cast<uint32_t>(records.size()) - batchFirst;
+        if (batchCount)
+            frame.batches.push_back({ batchFirst, batchCount,
+                emitter->PrepareTexture(renderer.m_graphicsProvider),
+                emitter->blendMode == static_cast<int>(
+                    Engine::Components::ParticleEmitter::BlendMode::Alpha),
+                object, std::max(0.f, emitter->softness),
+                std::max(0.f, emitter->nearFadeDistance) });
+    }
 }
 
 void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* context,
@@ -79,11 +185,10 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
     auto* bufferFactory = renderer.m_graphicsProvider->GetBufferFactory();
     if (!contextFactory || !bufferFactory)
         return;
-    const auto& emitters = scene.GetComponents<Engine::Components::ParticleEmitter>();
-    const uint32_t frameSlot = contextFactory->GetPreparedFrameSlot();
+    const uint32_t frameSlot = renderer.FrameSlot();
     if (frameSlot >= renderer.m_particleDrawSlots.size())
         renderer.m_particleDrawSlots.resize(static_cast<size_t>(frameSlot) + 1u);
-    const uint64_t serial = contextFactory->GetPreparedFrameSerial();
+    const uint64_t serial = renderer.FrameSerial();
     auto& slot = renderer.m_particleDrawSlots[frameSlot];
     if (serial == 0 || serial != slot.preparedSerial)
     {
@@ -92,76 +197,22 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         slot.fogCursor = 0;
         slot.batches.clear();
         slot.fluidSurfaces.clear();
-        std::vector<ParticleGPUData> records;
-        constexpr size_t RenderLimit = 100000;
-        for (auto* emitter : emitters)
+        const ParticleFrame& frame = CurrentParticleFrame(renderer, serial);
+        const auto& records = frame.records;
+        for (const auto& batch : frame.batches)
+            slot.batches.push_back({ batch.first, batch.count, batch.texture, batch.alphaBlend,
+                batch.owner, batch.softness, batch.nearFadeDistance });
+        for (const auto& surface : frame.fluidSurfaces)
         {
-            Object* const object = emitter->Owner;
-            if (!object || !object->IsEnabledInHierarchy()) continue;
-            const uint32_t batchFirst = static_cast<uint32_t>(records.size());
-            const glm::mat4 world = object->transform.GetWorldMatrix();
-            constexpr size_t FluidSurfaceLimit = 512;
-            if (emitter->fluidEnabled && emitter->fluidVisual &&
-                !emitter->GetParticles().empty())
-            {
-                const auto& particles = emitter->GetParticles();
-                const size_t sampleCount = std::min(particles.size(), FluidSurfaceLimit);
-                std::vector<FluidSurfaceParticleData> surface(sampleCount + 1u);
-                surface[0].meta.x = static_cast<uint32_t>(sampleCount);
-                Engine::Rendering::RenderJobs::Get().For(sampleCount, 128, [&](size_t i)
-                {
-                    const auto& particle = particles[i * particles.size() / sampleCount];
-                    const glm::vec3 position = emitter->worldSpace
-                        ? particle.position
-                        : glm::vec3(world * glm::vec4(particle.position, 1.f));
-                    surface[i + 1u].positionAge = glm::vec4(position, 0.f);
-                    surface[i + 1u].velocityLife = glm::vec4(
-                        emitter->worldSpace ? particle.velocity :
-                        glm::mat3(world) * particle.velocity, 0.f);
-                    surface[i + 1u].colorSize = glm::vec4(particle.color,
-                        particle.size * std::clamp(emitter->fluidVisualRadiusScale,
-                            0.5f, 3.f));
-                });
-                auto buffer = bufferFactory->CreateBuffer(
-                    IGraphicsBuffer::Usage::ShaderResource,
-                    IGraphicsBuffer::AccessMode::Upload,
-                    static_cast<uint64_t>(surface.size()) * sizeof(surface[0]),
-                    surface.data(), sizeof(surface[0]));
-                if (!buffer)
-                    throw std::runtime_error("Could not create fluid surface buffer");
-                slot.fluidSurfaces.push_back({ std::move(buffer), object,
-                    std::clamp(emitter->opacity, 0.f, 1.f),
-                    static_cast<uint32_t>(particles.size()) });
-                continue;
-            }
-            const auto& particles = emitter->GetParticles();
-            const size_t count = std::min(particles.size(),
-                RenderLimit - records.size());
-            records.resize(records.size() + count);
-            Engine::Rendering::RenderJobs::Get().For(count, 512, [&](size_t index)
-            {
-                const auto& particle = particles[index];
-                const glm::vec3 position = emitter->worldSpace
-                    ? particle.position
-                    : glm::vec3(world * glm::vec4(particle.position, 1.f));
-                float fade = std::clamp(1.f - particle.age /
-                    std::max(particle.lifetime, 0.001f), 0.f, 1.f);
-                if (emitter->fadeInTime > 0.f)
-                    fade = std::min(fade, std::clamp(particle.age / emitter->fadeInTime, 0.f, 1.f));
-                records[batchFirst + index] = { glm::vec4(position, particle.size),
-                    glm::vec4(particle.color, fade *
-                        std::clamp(emitter->opacity, 0.f, 1.f)),
-                    glm::vec4(particle.rotation, 0.f, 0.f, 0.f) };
-            });
-            const uint32_t batchCount = static_cast<uint32_t>(records.size()) - batchFirst;
-            if (batchCount)
-                slot.batches.push_back({ batchFirst, batchCount,
-                    emitter->PrepareTexture(renderer.m_graphicsProvider),
-                    emitter->blendMode == static_cast<int>(
-                        Engine::Components::ParticleEmitter::BlendMode::Alpha),
-                    object, std::max(0.f, emitter->softness),
-                    std::max(0.f, emitter->nearFadeDistance) });
-            if (records.size() >= RenderLimit) break;
+            auto buffer = bufferFactory->CreateBuffer(
+                IGraphicsBuffer::Usage::ShaderResource,
+                IGraphicsBuffer::AccessMode::Upload,
+                static_cast<uint64_t>(surface.samples.size()) * sizeof(surface.samples[0]),
+                surface.samples.data(), sizeof(surface.samples[0]));
+            if (!buffer)
+                throw std::runtime_error("Could not create fluid surface buffer");
+            slot.fluidSurfaces.push_back({ std::move(buffer),
+                const_cast<Object*>(surface.owner), surface.opacity, surface.particleCount });
         }
         slot.particleCount = static_cast<uint32_t>(records.size());
         if (slot.particleCount)
@@ -186,10 +237,8 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
             slot.vertices->FlushMappedWrites(0, bytes);
         }
     }
-    uint32_t gpuBatchCount = 0;
-    for (const auto* emitter : emitters)
-        if (emitter->Owner && emitter->Owner->IsEnabledInHierarchy() &&
-            emitter->GetGpuDrawBuffer()) ++gpuBatchCount;
+    const ParticleFrame& frame = CurrentParticleFrame(renderer, serial);
+    const uint32_t gpuBatchCount = static_cast<uint32_t>(frame.gpuEmitters.size());
     if ((!slot.particleCount || !slot.vertices) && !gpuBatchCount &&
         slot.fluidSurfaces.empty()) return;
 
@@ -295,7 +344,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
             contentScopeRoot)) continue;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams = glm::vec4(0.f, surface.opacity,
-            static_cast<float>(scene.GetElapsedTime()), 1.f);
+            static_cast<float>(renderer.FrameElapsedTime()), 1.f);
         std::memcpy(static_cast<uint8_t*>(slot.mappedConstants) + offset,
             &constants, sizeof(constants));
         slot.constants->FlushMappedWrites(offset, sizeof(constants));
@@ -307,20 +356,18 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->DrawInstanced(6, 1);
         if (portalView) renderer.PassParticlePortalDraws() += surface.count;
     }
-    for (auto* emitter : emitters)
+    for (const auto& gpu : frame.gpuEmitters)
     {
-        Object* const object = emitter->Owner;
-        if (!object || !object->IsEnabledInHierarchy() ||
-            (portalView && !scene.IsObjectInSpatialRegion(object,
-                contentScopeRoot))) continue;
+        const auto* emitter = gpu.emitter;
+        if (portalView && !scene.IsObjectInSpatialRegion(gpu.owner,
+                contentScopeRoot)) continue;
         if (!emitter->GetGpuDrawBuffer()) continue;
-        const auto texture = emitter->PrepareTexture(renderer.m_graphicsProvider);
+        const auto& texture = gpu.texture;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams.x = texture ? 1.f : 0.f;
-        constants.particleParams.y = std::clamp(emitter->opacity, 0.f, 1.f);
+        constants.particleParams.y = gpu.opacity;
         constants.particleParams.z = 0.f;
-        const bool alpha = emitter->blendMode == static_cast<int>(
-            Engine::Components::ParticleEmitter::BlendMode::Alpha);
+        const bool alpha = gpu.alphaBlend;
         constants.particleParams.w = alpha ? 1.f : 0.f;
         std::memcpy(static_cast<uint8_t*>(slot.mappedConstants) + offset,
             &constants, sizeof(constants));

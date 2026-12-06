@@ -7,9 +7,26 @@
 namespace Engine::Rendering
 {
 thread_local bool SceneRenderer::t_shadowPass = false;
+thread_local uint32_t SceneRenderer::t_passObjectSlotCount = 0;
+thread_local bool SceneRenderer::t_recordingPass = false;
 thread_local bool SceneRenderer::t_recordingNativeCommands = false;
 thread_local std::function<void()>* SceneRenderer::t_shadowPreparedSignal = nullptr;
+thread_local std::function<void()>* SceneRenderer::t_frontHalfSignal = nullptr;
 thread_local bool SceneRenderer::t_shareRenderPassBuffers = false;
+uint64_t SceneRenderer::FrameSerial() const
+{
+    if (const auto* constants = RecordingConstants()) return constants->frameSerial;
+    const auto* factory = m_graphicsProvider ? m_graphicsProvider->GetContextFactory() : nullptr;
+    return factory ? factory->GetPreparedFrameSerial() : 0;
+}
+
+uint32_t SceneRenderer::FrameSlot() const
+{
+    if (const auto* constants = RecordingConstants()) return constants->frameSlot;
+    const auto* factory = m_graphicsProvider ? m_graphicsProvider->GetContextFactory() : nullptr;
+    return factory ? factory->GetPreparedFrameSlot() : 0;
+}
+
 SceneRenderer::SceneRenderer(Scene& scene, IGraphicsProvider* graphicsProvider)
     : m_scene(scene), m_graphicsProvider(graphicsProvider)
 {
@@ -27,8 +44,8 @@ SceneRenderer::~SceneRenderer()
 
 void SceneRenderer::OnObjectsClearing()
 {
-    m_screenLodHistory.clear();
-    m_screenLodCounts = {};
+    // Recording owns the history (A7); the next camera pass clears it.
+    m_screenLodHistoryClearRequested.store(true, std::memory_order_release);
 }
 
 void SceneRenderer::OnStructureChanged(Object* owner)

@@ -134,6 +134,29 @@ int main()
         other.join();
         Check(slow.load() == 64 && urgentTotal.load() == 64, "urgent loop beside an ordinary loop");
     }
+    // ContextScope: tasks and loop chunks see the scheduling thread's context,
+    // nested schedules inherit it, and threads outside the scope do not.
+    {
+        JobScheduler scheduler(3);
+        int frameA = 0, frameB = 0;
+        std::atomic<size_t> loopHits{0}, taskHits{0}, nestedHits{0}, otherHits{0};
+        std::thread other([&] {
+            JobScheduler::ContextScope scope(&frameB);
+            scheduler.For(256, 1, [&](size_t) { if (JobScheduler::Context() == &frameB) ++otherHits; });
+        });
+        {
+            JobScheduler::ContextScope scope(&frameA);
+            scheduler.For(256, 1, [&](size_t) { if (JobScheduler::Context() == &frameA) ++loopHits; });
+            auto handle = scheduler.Schedule([&] {
+                if (JobScheduler::Context() == &frameA) ++taskHits;
+                scheduler.For(64, 1, [&](size_t) { if (JobScheduler::Context() == &frameA) ++nestedHits; });
+            });
+            scheduler.Wait(handle);
+        }
+        other.join();
+        Check(loopHits.load() == 256 && taskHits.load() == 1 && nestedHits.load() == 64 &&
+            otherHits.load() == 256 && JobScheduler::Context() == nullptr, "inherited job context");
+    }
     // Timing (information only): a short loop's cost, as the frame runs dozens.
     {
         JobScheduler scheduler;

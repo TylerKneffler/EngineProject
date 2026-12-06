@@ -110,6 +110,9 @@ void GrassBlades::Update(Engine::Scene::Scene& scene, Engine::Graphics::IGraphic
         std::fprintf(stderr, "GPU grass blades unavailable on this renderer; using mesh grass\n");
     if (m_dirty)
     {
+        // The field's buffer and sizes are read by the camera pass's batching:
+        // a frame still recording beside this update finishes first.
+        scene.FenceRenderReaders("GrassBlades::Update");
         m_dirty = false;
         const auto& s = m_settings;
         std::vector<float> data(HeaderFloats + CellTableFloats, 0.f);

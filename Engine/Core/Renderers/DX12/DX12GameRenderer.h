@@ -116,6 +116,8 @@ public:
     // replays into the frame's list from BeginFrame on.
     bool SupportsPipelinedRecording() const override { return !m_workerRecordingEnabled; }
     void BeginRecording() override;
+    void SetRecordingSlotCount(uint32_t count) override
+    { m_recordSlotCount = count < 2u ? 2u : count > MAX_RECORD_SLOTS ? MAX_RECORD_SLOTS : count; m_recordSlot = m_recordSlotCount - 1u; }
     void SetWorkerRecordingEnabled(bool enabled) override { m_workerRecordingEnabled = enabled; }
     uint64_t GetSubmittedFrameToken() const override { return m_fenceValue; }
     bool IsFrameComplete(uint64_t token) override
@@ -248,13 +250,15 @@ private:
     uint64_t                          m_fenceValues[FRAME_COUNT]{}; // per-slot completion values
 
     // -- Pipelined recording (BeginRecording) --
-    // The recording slot (0/1) handed out last, the fence value of the frame
+    // The recording slot (0 to m_recordSlotCount - 1) handed out last, the fence value of the frame
     // that last replayed each slot's recording, and the slots recorded but not
     // yet replayed, in order. The recording thread waits on its own event.
     bool m_workerRecordingEnabled = false;
     std::atomic<bool> m_pipelined{false};
+    static constexpr uint32_t MAX_RECORD_SLOTS = 3;
+    uint32_t m_recordSlotCount = FRAME_COUNT;
     uint32_t m_recordSlot = 1;
-    std::atomic<uint64_t> m_recordSlotToken[FRAME_COUNT]{};
+    std::atomic<uint64_t> m_recordSlotToken[MAX_RECORD_SLOTS]{};
     std::mutex m_recordQueueMutex;
     std::deque<uint32_t> m_recordQueue;
     uint32_t m_replayRecordSlot = UINT32_MAX;

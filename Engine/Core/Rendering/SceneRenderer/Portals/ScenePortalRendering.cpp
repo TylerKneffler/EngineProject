@@ -52,7 +52,6 @@ static_assert(sizeof(PortalGridCBData) == 128);
 void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
 {
     SceneRenderer& renderer = input.renderer;
-    auto& scene = renderer.GetScene();
     auto* context = input.graphics;
     auto& preparedDraws = input.preparedDraws;
     const auto& automaticGroups = input.automaticGroups;
@@ -74,7 +73,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
     const auto& isSpatialManipulatorCarrierDraw = input.isSpatialManipulatorCarrierDraw;
     const auto& ensureRecordsUploaded = input.ensureRecordsUploaded;
     const auto& resolvePortalTarget = input.resolvePortalTarget;
-    auto& settings = scene.settings;
+    const auto& settings = renderer.FrameSettings();
     const auto* skybox = renderer.ResolveSkyboxTexture();
     using RenderClock = std::chrono::steady_clock;
     using PortalShadowCacheEntry = SceneRenderer::PortalShadowCacheEntry;
@@ -326,7 +325,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
             glm::mat4(glm::mat3(portalJob.mappedView)));
         const bool physicalSky = skybox && skybox == renderer.m_physicalSky.Panorama().get();
         skyboxData.displayParams = {
-            scene.IsMode2D() ? 1.f : 0.f,
+            renderer.FrameMode2D() ? 1.f : 0.f,
             physicalSky ? settings.physicalSky.skyIntensity : std::exp2(settings.hdriExposure),
             physicalSky ? 0.f : glm::radians(settings.hdriRotation),
             // The physical panorama already holds the Mie aureole.
@@ -335,7 +334,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         skyboxData.sunRadiance = renderer.m_skySunRadiance;
         // Fogged like the main sky, from the connected view's eye: the
         // portal's objects already fog with the same view terms.
-        if (!scene.IsMode2D())
+        if (!renderer.FrameMode2D())
             ViewLighting::SetSkyboxFog(skyboxData, renderer.m_viewAtmosphereFog,
                 settings.atmosphereFog.skyDistance,
                 float(glm::inverse(portalJob.mappedView)[3].y));
@@ -845,7 +844,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
             ? static_cast<uint64_t>(renderer.m_objectCapacity) + std::min(
                 spatialDebugPasses.size(),
                 static_cast<size_t>(SceneRenderer::kMaxSpatialDebugDraws))
-            : static_cast<uint64_t>(renderer.m_renderObjectSlotCount);
+            : static_cast<uint64_t>(SceneRenderer::t_passObjectSlotCount);
         const uint64_t restoredBytes = restoredRecords * sizeof(ObjectGPUData);
         renderer.m_objectDataBuffer->FlushMappedWrites(0, restoredBytes);
         renderer.PassObjectDataUploadBytes() += restoredBytes;
@@ -902,15 +901,16 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         // One zoom level for the whole plane keeps the grid's hierarchy
         // stable as the camera moves. The shader uses axisColor.a for it.
         const float gridBaseSpacing = std::max(std::abs(settings.gridCellSize), 0.000001f);
-        const float gridZoomLevel = scene.IsMode2D() ? 0.f : std::clamp(
+        const float gridZoomLevel = renderer.FrameMode2D() ? 0.f : std::clamp(
             std::log10(std::max(std::abs(cameraPosition.y) / gridBaseSpacing,
                 0.000001f)), -6.f, 8.f);
         gridData.axisColor = { settings.gridOriginColor.x, settings.gridOriginColor.y,
             settings.gridOriginColor.z, gridZoomLevel };
         gridData.fadeDistance = settings.gridFadeDistance;
-        gridData.nearPlane = cam->nearPlane;
-        gridData.farPlane = cam->farPlane;
-        gridData.mode2D = scene.IsMode2D() ? 1.f : 0.f;
+        const auto cameraProjection = SceneRenderer::FrameCameraProjection(*cam);
+        gridData.nearPlane = cameraProjection.nearPlane;
+        gridData.farPlane = cameraProjection.farPlane;
+        gridData.mode2D = renderer.FrameMode2D() ? 1.f : 0.f;
 
         // Write to constant buffer
         memcpy(renderer.m_gridCBMapped, &gridData, sizeof(PortalGridCBData));
