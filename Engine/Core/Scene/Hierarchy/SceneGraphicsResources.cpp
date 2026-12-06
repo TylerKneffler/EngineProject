@@ -69,6 +69,13 @@ void Scene::ProcessGraphicsPreparation(IGraphicsProvider* graphicsProvider)
                     if (component) m_graphicsPreparationItems.emplace_back(id, component);
     }
     const auto started = std::chrono::steady_clock::now();
+    // Playing: per-object requests (buildings, road kits) share the scene's
+    // runtime budget (SceneSettings::runtimeBuildBudgetMs) unless the request
+    // set its own.
+    // ENGINE_RUNTIME_BUILD_BUDGET=0: none (A/B).
+    static const bool runtimeBudget = [] { const char* v = std::getenv("ENGINE_RUNTIME_BUILD_BUDGET"); return !(v && v[0] == '0'); }();
+    const double budgetMs = m_graphicsPreparationBudgetMs > 0 ? m_graphicsPreparationBudgetMs
+        : HasStarted() && runtimeBudget ? double(settings.runtimeBuildBudgetMs) : 0.0;
     while (m_graphicsPreparationCursor < m_graphicsPreparationItems.size())
     {
         const auto [id, component] = m_graphicsPreparationItems[m_graphicsPreparationCursor++];
@@ -82,9 +89,9 @@ void Scene::ProcessGraphicsPreparation(IGraphicsProvider* graphicsProvider)
         }
         // Individual driver calls cannot be interrupted. Yield between
         // components, including when one upload exceeds the soft budget.
-        if (m_graphicsPreparationBudgetMs > 0 &&
+        if (budgetMs > 0 &&
             std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started).count() >= m_graphicsPreparationBudgetMs)
+                std::chrono::steady_clock::now() - started).count() >= budgetMs)
             return;
     }
     m_graphicsPreparationItems.clear();

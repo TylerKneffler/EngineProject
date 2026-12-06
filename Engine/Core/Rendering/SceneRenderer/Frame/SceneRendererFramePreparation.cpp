@@ -170,6 +170,18 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             (!layer.enabled || std::memcmp(&entry.matrixLayer, &layer.localToLayer, sizeof(layer.localToLayer)) == 0);
     };
     std::vector<const SceneRenderer::StaticRenderItemCache*> reusableItems(frameComponentLookupScratch.size(), nullptr);
+    // Disabled objects keep their lookup entry (enabling one sends no
+    // notification) but are passed over first: no material validation, no
+    // cache erase, no mesh checks. Their cached item stays for when they are
+    // enabled again. Terrain prefab layers keep pooled and out-of-range
+    // instances disabled: ~1,300 a frame on the Midtown loop (2026-12-06).
+    // ENGINE_SKIP_DISABLED_ITEMS=0 walks them in full again (A/B runs).
+    static const bool skipDisabledItems = []
+    {
+        const char* setting = std::getenv("ENGINE_SKIP_DISABLED_ITEMS");
+        return !(setting && setting[0] == '0');
+    }();
+    std::vector<uint8_t> disabledItems(frameComponentLookupScratch.size(), 0);
     // Static objects (Object::isStatic, Core/Scene/StaticObjects.h) promise
     // not to move, so their cached item is tested without reading the
     // transform: on the workers even when the hierarchy was not prepared.
@@ -190,6 +202,11 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         Engine::Rendering::RenderJobs::Get().For(frameComponentLookupScratch.size(), 256, [&](size_t index)
         {
             const auto& lookup = frameComponentLookupScratch[index];
+            if (skipDisabledItems && lookup.object && !lookup.object->IsEnabledInHierarchy())
+            {
+                disabledItems[index] = 1;
+                return;
+            }
             if (auto* material = lookup.material)
             {
                 material->Validate();
@@ -224,6 +241,11 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         Engine::Core::Object* candidate = lookup.object;
         if (!candidate)
             continue;
+        if (disabledItems[lookupIndex(lookup)])
+        {
+            ++renderer.m_lastPrepareTimings.disabledRenderItemsSkipped;
+            continue;
+        }
         Engine::Components::Mesh* mesh = lookup.mesh;
         Engine::Components::Sprite* sprite = lookup.sprite;
         const auto worldRevision = [&]
@@ -638,19 +660,21 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         throw std::runtime_error("Prepared draw count exceeds renderer index range");
     if(renderer.m_renderObjectSlotsRevision!=scene.GetStructureRevision())
     {
-        // Sorted vectors, kept between frames: streaming changes the
-        // structure almost every frame, and hash sets of every scene object
-        // (one node each, ~9k) were ~2 % of the simulation thread (2026-11-28).
-        static thread_local std::vector<uintptr_t> owners, charts;
-        owners.clear(); charts.clear();
-        owners.reserve(renderer.GetScene().GetObjects().size());
-        for(const auto& object:renderer.GetScene().GetObjects()) owners.push_back(uintptr_t(object.get()));
+        // Streaming changes the structure almost every frame. Owners are
+        // looked up in the scene's own object-id map: sorting every scene
+        // object each time was ~2.7 % of the city's simulation thread
+        // (2026-12-05; hash sets of them before that, 2026-11-28).
+        static thread_local std::vector<uintptr_t> charts;
+        charts.clear();
         for(auto* chart:renderer.m_frameSpatialManipulatorScratch) charts.push_back(uintptr_t(chart));
-        std::sort(owners.begin(),owners.end()); std::sort(charts.begin(),charts.end());
-        const auto has=[](const std::vector<uintptr_t>& sorted,uintptr_t value)
+        std::sort(charts.begin(),charts.end());
+        const auto hasChart=[](const std::vector<uintptr_t>& sorted,uintptr_t value)
         { return std::binary_search(sorted.begin(),sorted.end(),value); };
+        const auto& owners=renderer.GetScene();
+        const auto hasOwner=[&](uintptr_t value)
+        { return owners.GetObjectId(reinterpret_cast<const Engine::Core::Object*>(value))!=0; };
         for(auto it=renderer.m_renderObjectSlots.begin();it!=renderer.m_renderObjectSlots.end();)
-            if(!has(owners,std::get<0>(it->first)) || (std::get<2>(it->first) && !has(charts,std::get<2>(it->first))))
+            if(!hasOwner(std::get<0>(it->first)) || (std::get<2>(it->first) && !hasChart(charts,std::get<2>(it->first))))
             { renderer.m_freeRenderObjectSlots.push_back(it->second); it=renderer.m_renderObjectSlots.erase(it); }
             else ++it;
         renderer.m_renderObjectSlotsRevision=scene.GetStructureRevision();

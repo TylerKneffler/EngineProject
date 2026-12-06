@@ -323,9 +323,25 @@ void VulkanGraphicsContextFactory::PrepareFrame(uint32_t frameSlot)
 void VulkanGraphicsContextFactory::PrepareFrameForCommandBuffer(
     uint32_t frameSlot, VkCommandBuffer commandBuffer)
 {
+    PrepareRecordingFrame(frameSlot);
+    PrepareReplayFrame(frameSlot, commandBuffer);
+}
+
+// The slot and serial the scene renderer records against (its per-slot
+// upload rings and readbacks): the caller has waited for the GPU to finish
+// the frame that last recorded into this slot.
+void VulkanGraphicsContextFactory::PrepareRecordingFrame(uint32_t frameSlot)
+{
     m_preparedFrameSlot = frameSlot;
-    m_textureOwners->Prepare(frameSlot);
     ++m_preparedFrameSerial;
+}
+
+// What a replay into the core's frame command buffer uses: texture owners,
+// descriptor pools, query and timing slots. On the replaying thread.
+void VulkanGraphicsContextFactory::PrepareReplayFrame(
+    uint32_t frameSlot, VkCommandBuffer commandBuffer)
+{
+    m_textureOwners->Prepare(frameSlot);
     if(m_textureSystem) m_textureSystem->PrepareFrame(frameSlot);
     if (m_occlusionState)
         m_occlusionState->Prepare(frameSlot, commandBuffer);
@@ -723,6 +739,24 @@ void VulkanGraphicsContext::StorageBarrier(
         0, 0, nullptr, 1, &barrier, 0, nullptr);
 }
 
+// The same dependency as StorageBarrier for every buffer at once (a global
+// memory barrier): one pipeline barrier instead of one per hoisted cull.
+void VulkanGraphicsContext::StorageBarriers(
+    const Engine::Graphics::IGraphicsBuffer* const* buffers, size_t count)
+{
+    if (!m_commandBuffer || !count) return;
+    if (count == 1) { StorageBarrier(buffers[0]); return; }
+    VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
+        VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
+    vkCmdPipelineBarrier(m_commandBuffer,
+        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+        0, 1, &barrier, 0, nullptr, 0, nullptr);
+}
+
 bool VulkanGraphicsContext::CopyBuffer(
     const Engine::Graphics::IGraphicsBuffer* source,
     Engine::Graphics::IGraphicsBuffer* destination, uint64_t bytes)
@@ -757,6 +791,37 @@ bool VulkanGraphicsContext::CopyBuffer(
         VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &after, 0, nullptr);
     return true;
+}
+
+// One barrier before all the copies and one after, instead of a pair around
+// each: every pair drained the GPU (ALL_COMMANDS), ~700 a frame in the city
+// (the hoisted culls' readbacks, 2026-12-05).
+void VulkanGraphicsContext::CopyBuffers(const BufferCopy* copies, size_t count)
+{
+    if (!m_commandBuffer || !count) return;
+    if (count == 1) { CopyBuffer(copies[0].source, copies[0].destination, copies[0].bytes); return; }
+    VkMemoryBarrier before{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    before.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    before.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &before, 0, nullptr, 0, nullptr);
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto* src = dynamic_cast<const VulkanGraphicsBuffer*>(copies[i].source);
+        auto* dst = dynamic_cast<VulkanGraphicsBuffer*>(copies[i].destination);
+        if (!src || !dst || dst->GetAccessMode() != Engine::Graphics::IGraphicsBuffer::AccessMode::Readback)
+            continue;
+        const uint64_t size = copies[i].bytes ? copies[i].bytes : src->GetSize();
+        if (!size || size > src->GetSize() || size > dst->GetSize()) continue;
+        VkBufferCopy region{};
+        region.size = size;
+        vkCmdCopyBuffer(m_commandBuffer, src->GetBuffer(), dst->GetBuffer(), 1, &region);
+    }
+    VkMemoryBarrier after{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+    after.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    after.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &after, 0, nullptr, 0, nullptr);
 }
 
 void VulkanGraphicsContext::SetViewport(const Viewport& value)

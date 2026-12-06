@@ -107,6 +107,26 @@ int main() {
  cache.Prepare(in,false); check(cache,in);
  for(uint32_t i=0;i<1000;++i) { check(cache,{{a,i,i},{b,i+1,i+1}}); }
  check(cache,{}); require(cache.CachedSlotCount()==0);
+ // Retained staging: unchanged views reuse the groups; changes, a shorter
+ // count and a plain Prepare in between all rebuild to a fresh cache's groups.
+ {
+  DrawBatchPreparation staged;
+  const auto same=[](const DrawBatchPreparation::Result& r,const std::vector<DrawBatchPreparation::Input>& in) {
+   DrawBatchPreparation fresh; auto f=fresh.Prepare(in,false);
+   require(r.groups.size()==f.groups.size());
+   for(size_t i=0;i<r.groups.size();++i) require(r.groups[i].members==f.groups[i].members);
+  };
+  std::vector<DrawBatchPreparation::Input> view={{a,3,0},{a,1,1},{b,2,2}};
+  staged.Staging()=view; same(staged.PrepareStaged(3,true),view);
+  auto reused=staged.PrepareStaged(3,false); require(reused.reused); same(reused,view);
+  staged.Staging()[2].key=a; view[2].key=a; same(staged.PrepareStaged(3,true),view);
+  same(staged.PrepareStaged(3,false),view);
+  view.resize(2); same(staged.PrepareStaged(2,true),view);
+  auto other=std::vector<DrawBatchPreparation::Input>{{b,5,0}}; same(staged.Prepare(other),other);
+  // A plain Prepare in between: an unchanged staged view still rebuilds.
+  auto after=staged.PrepareStaged(2,false); same(after,view);
+  require(staged.CachedSlotCount()==2);
+ }
  resourceLifetime();
  reuseVisibilityAcrossPasses();
 }

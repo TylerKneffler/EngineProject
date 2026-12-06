@@ -3,6 +3,7 @@
 #include "Core/Graphics/IGraphicsContext.h"
 #include "VulkanCommon.h"
 #include "VulkanGraphicsTexture.h"
+#include <atomic>
 #include <memory>
 
 
@@ -35,6 +36,7 @@ public:
     void SetComputeWriteBuffer(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     void DispatchCompute(uint32_t x, uint32_t y = 1, uint32_t z = 1) override;
     void StorageBarrier(const Engine::Graphics::IGraphicsBuffer* buffer) override;
+    void StorageBarriers(const Engine::Graphics::IGraphicsBuffer* const* buffers, size_t count) override;
     bool BeginComputePass() override;
     void EndComputePass() override;
     bool SupportsSceneDepthCopy() const override;
@@ -45,6 +47,7 @@ public:
     bool CopyBuffer(const Engine::Graphics::IGraphicsBuffer* source,
         Engine::Graphics::IGraphicsBuffer* destination,
         uint64_t bytes = 0) override;
+    void CopyBuffers(const BufferCopy* copies, size_t count) override;
     void SetVertexBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t stride, uint64_t offset = 0) override;
     void SetIndexBuffer(const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t indexCount, uint64_t offset = 0) override;
     void SetTexture(uint32_t slot, const Engine::Graphics::IGraphicsTexture* texture) override;
@@ -110,8 +113,15 @@ public:
     // The host's scene pass registers its depth image (VulkanPostProcess).
     void SetSceneDepthCopySupported(bool supported) { m_sceneDepthCopySupported = supported; }
     bool SupportsSceneDepthCopy() const override { return m_sceneDepthCopySupported; }
+    // Set by hosts whose post-process resolves TAA (VulkanGameRenderer).
+    void SetTemporalAntiAliasingSupported(bool supported) { m_temporalAntiAliasingSupported = supported; }
+    bool SupportsTemporalAntiAliasing() const override { return m_temporalAntiAliasingSupported; }
     void PrepareFrame(uint32_t frameSlot) override;
     void PrepareFrameForCommandBuffer(uint32_t frameSlot, VkCommandBuffer commandBuffer);
+    // PrepareFrameForCommandBuffer in two halves, for recording a frame while
+    // the previous one replays (VulkanGameRenderer::BeginRecording).
+    void PrepareRecordingFrame(uint32_t frameSlot);
+    void PrepareReplayFrame(uint32_t frameSlot, VkCommandBuffer commandBuffer);
     uint32_t GetPreparedFrameSlot() const override { return m_preparedFrameSlot; }
     uint64_t GetPreparedFrameSerial() const override { return m_preparedFrameSerial; }
     void FinalizeFrame() override;
@@ -133,16 +143,18 @@ public:
     void SetTextureSystem(std::shared_ptr<VulkanTextureSystem> textureSystem)
     { m_textureSystem = std::move(textureSystem); }
 private:
-    uint32_t m_preparedFrameSlot = 0;
+    // Written by the recording side, read on any thread.
+    std::atomic<uint32_t> m_preparedFrameSlot{0};
     std::shared_ptr<Engine::Graphics::TextureFrameOwners> m_textureOwners =
         std::make_shared<Engine::Graphics::TextureFrameOwners>();
-    uint64_t m_preparedFrameSerial = 0;
+    std::atomic<uint64_t> m_preparedFrameSerial{0};
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
     std::shared_ptr<VulkanTextureSystem> m_textureSystem;
     std::shared_ptr<VulkanOcclusionQueryState> m_occlusionState;
     std::shared_ptr<VulkanGpuTimingState> m_gpuTimings;
     std::shared_ptr<VulkanComputeDescriptorArena> m_computeDescriptors;
     bool m_sceneDepthCopySupported = false;
+    bool m_temporalAntiAliasingSupported = false;
 };
 }
 #endif

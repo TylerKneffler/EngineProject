@@ -27,6 +27,16 @@ struct InstanceCullConstants
     glm::vec4 occlusion{0};
 };
 static_assert(sizeof(InstanceCullConstants) == 128, "InstanceCull.hlsl CullConstants");
+// One batch of a job-table cull (InstanceCullJobs.hlsl CullJob): byte offsets
+// of its tile records and visible list in the pass's shared (arena) buffers,
+// its run of the dispatch's groups, and its own part of the cull constants.
+struct InstanceCullJob
+{
+    uint32_t inputOffset = 0, outputOffset = 0, firstGroup = 0, tiles = 0;
+    uint32_t vertexCount = 0, firstVertex = 0, reachEndBits = 0, outputHalf = 0;
+    glm::ivec4 selection{0};
+};
+static_assert(sizeof(InstanceCullJob) == 48, "InstanceCullJobs.hlsl CullJob");
 class AutomaticInstanceCache
 {
 public:

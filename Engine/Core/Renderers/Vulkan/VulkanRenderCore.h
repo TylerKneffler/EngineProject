@@ -2,6 +2,7 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "VulkanCommon.h"
 #include <Windows.h>
+#include <atomic>
 #include <vector>
 
 namespace Engine::Renderers
@@ -22,7 +23,11 @@ public:
     void EndFrame();
     void SetPreFrameCommandBuffer(VkCommandBuffer command) { m_preFrameCommandBuffer = command; }
     void WaitIdle() const;
-    uint64_t GetSubmittedFrameToken() const { return m_submittedSerial; }
+    uint64_t GetSubmittedFrameToken() const { return m_submittedSerial.load(); }
+    // Blocks until the frame submitted as `token` has finished on the GPU
+    // (0: nothing to wait for). Safe on a thread other than the one that
+    // begins and ends frames (pipelined recording waits here).
+    void WaitForSerial(uint64_t token) const;
     double GetLastPresentationMilliseconds() const { return m_lastPresentationMilliseconds; }
     double GetLastQueueSubmissionMilliseconds() const { return m_lastQueueSubmissionMilliseconds; }
     bool IsFrameComplete(uint64_t token);
@@ -93,11 +98,18 @@ private:
     VkSemaphore m_imageAvailable[FRAME_COUNT]{};
     std::vector<VkSemaphore> m_renderFinished;
     VkFence m_inFlight[FRAME_COUNT]{};
-    uint64_t m_frameSerial[FRAME_COUNT]{};
-    uint64_t m_submittedSerial = 0;
+    // Atomic: WaitForSerial runs on the recording thread while the render
+    // thread submits (pipelined recording).
+    std::atomic<uint64_t> m_frameSerial[FRAME_COUNT]{};
+    std::atomic<uint64_t> m_submittedSerial{0};
     double m_lastPresentationMilliseconds = 0.0;
     double m_lastQueueSubmissionMilliseconds = 0.0;
-    mutable uint64_t m_completedSerial = 0;
+    mutable std::atomic<uint64_t> m_completedSerial{0};
+    void NoteCompleted(uint64_t serial) const
+    {
+        uint64_t seen = m_completedSerial.load();
+        while (seen < serial && !m_completedSerial.compare_exchange_weak(seen, serial)) {}
+    }
     uint32_t m_frameIndex = 0;
     uint32_t m_imageIndex = 0;
     VkCommandBuffer m_currentCommandBuffer = VK_NULL_HANDLE;

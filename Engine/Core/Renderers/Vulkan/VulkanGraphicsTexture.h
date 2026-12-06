@@ -6,6 +6,7 @@
 
 #include <array>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <atomic>
@@ -111,6 +112,11 @@ private:
         std::shared_ptr<Engine::Graphics::IGraphicsTexture> owner;
     };
     std::vector<PendingUpload> m_uploads;
+    // Guards m_uploads and m_liveTextures: textures are created on the
+    // recording side while the render thread polls uploads (pipelined
+    // recording), and released on whichever thread drops the last owner.
+    // Recursive: releasing an upload's owner can unregister its texture.
+    mutable std::recursive_mutex m_uploadMutex;
 };
 
 class VulkanGraphicsTexture final : public Engine::Graphics::IGraphicsTexture

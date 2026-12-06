@@ -220,6 +220,12 @@ private:
     InstancedPartDraws m_streamDraws;  // furnishings (StreamSignature)
     InstancedPartDraws m_doorDraws;    // drawn door leaves at their state (DoorSignature)
     uint64_t m_doorsBuilt = 0;
+    // A running build left out parts whose meshes were still loading
+    // (InstancedPartDraws::MeshesPending); UpdateInteriors builds again when
+    // they have arrived.
+    bool m_meshesPending = false;
+    void UpdateMeshesPending();
+    void BuildArrivedMeshes();
     // The door leaves' states: a change redraws only the door draws (objects and furnishings stay).
     uint64_t DoorSignature() const;
     // Running: the building draws the door leaves; in the editor the door objects draw themselves.
@@ -249,7 +255,12 @@ private:
     // The placed modules' kit doors (closed pose, opening, state), in placement order.
     std::vector<DoorSpot> KitDoorSpots(const BuildingKitDefinition& kit,
         const std::vector<BuildingModulePlacement>& placements) const;
-    void SpawnDoors(IGraphicsProvider* provider, size_t first = 0);   // m_doorSpots from `first`
+    // m_doorSpots from m_doorSpawnNext on. Playing, within the scene's runtime
+    // build budget (SceneSettings::runtimeBuildBudgetMs) shared by every
+    // building this frame; UpdateInteriors carries on with the rest next frame
+    // (a building with hundreds of interior doors took 30-80 ms at once).
+    void SpawnDoors(IGraphicsProvider* provider);
+    size_t m_doorSpawnNext = 0;
     void ClearDoors();
     uint64_t m_built = 0, m_streamBuilt = 0;
     static constexpr uint64_t FarBuilt = 2;   // m_built while far drawn (signatures are odd)

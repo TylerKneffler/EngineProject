@@ -773,6 +773,15 @@ public:
             workerFlag[0] == '1';
         m_renderer.SetWorkerRecordingEnabled(
             m_workerRecordingEnabled && m_renderer.SupportsWorkerCommands());
+        // Pipelined recording: the next frame records while this one replays
+        // (Vulkan and DX12; the frame was replay + recording back to back,
+        // ~10 + 20 ms in the city, 2026-12-05). ENGINE_PIPELINED_RECORDING=0:
+        // in turn (A/B).
+        char pipelinedFlag[2]{};
+        const bool pipelinedOff = GetEnvironmentVariableA(
+            "ENGINE_PIPELINED_RECORDING", pipelinedFlag, sizeof(pipelinedFlag)) == 1 &&
+            pipelinedFlag[0] == '0';
+        m_pipelinedRecording = !pipelinedOff && m_renderer.SupportsPipelinedRecording();
         wchar_t path[32768]{};
         const DWORD length = GetEnvironmentVariableW(
             L"ENGINE_COMMAND_RECORD_BENCHMARK", path, 32768);
@@ -799,6 +808,13 @@ public:
 
     uint32_t BeginFrame()
     {
+        // Pipelined: do not wait for the frame still replaying; only for the
+        // GPU to free the recording slot. The replay begins its frame itself.
+        if (m_pipelinedRecording)
+        {
+            m_renderer.BeginRecording();
+            return m_lastOcclusionCulled.load(std::memory_order_acquire);
+        }
         std::lock_guard submitLock(m_submitMutex);
         Submit(Work::BeginFrame, {});
         return m_lastOcclusionCulled.load(std::memory_order_acquire);
@@ -946,6 +962,7 @@ private:
         if (!packet.snapshot || !packet.computeCommands ||
             !packet.shadowCommands || !packet.sceneCommands)
             throw std::logic_error("Render handoff has no recorded frame");
+        if (m_pipelinedRecording) m_renderer.BeginFrame();
         auto graphicsContext = m_renderer.CreateFrameGraphicsContext();
         using FramePlan = ::Engine::Rendering::RenderFramePlan;
         constexpr FramePlan::ResourceId SceneData = 1;
@@ -1322,6 +1339,7 @@ private:
     }
     const GameBenchmarkOptions* m_benchmarkOptions;
     bool m_workerRecordingEnabled = false;
+    bool m_pipelinedRecording = false;
     std::ofstream m_benchmark;
     uint64_t m_benchmarkFrame = 0;
     std::atomic<uint32_t> m_lastOcclusionCulled{0};
@@ -1383,6 +1401,36 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* exception)
         record ? record->ExceptionCode : 0ul,
         record && module ? static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(record->ExceptionAddress) -
             reinterpret_cast<uintptr_t>(module)) : 0ull, path.c_str());
+    // The faulting thread's stack as module+offset (unwound from the
+    // exception context), so a crash inside a driver names its caller.
+    if (exception && exception->ContextRecord)
+    {
+        CONTEXT context = *exception->ContextRecord;
+        for (int frame = 0; frame < 32 && context.Rip; ++frame)
+        {
+            HMODULE frameModule = nullptr;
+            wchar_t moduleName[MAX_PATH] = L"?";
+            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                    reinterpret_cast<LPCWSTR>(context.Rip), &frameModule))
+                GetModuleFileNameW(frameModule, moduleName, MAX_PATH);
+            const wchar_t* shortName = wcsrchr(moduleName, L'\\');
+            std::fprintf(stderr, "[crash]   #%02d %ls+0x%llx\n", frame, shortName ? shortName + 1 : moduleName,
+                static_cast<unsigned long long>(context.Rip - reinterpret_cast<uintptr_t>(frameModule)));
+            DWORD64 imageBase = 0;
+            const auto* function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
+            if (!function)
+            {
+                // Leaf function: the return address is on top of the stack.
+                context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
+                context.Rsp += 8;
+                continue;
+            }
+            void* handlerData = nullptr;
+            DWORD64 establisher = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, const_cast<PRUNTIME_FUNCTION>(function),
+                &context, &handlerData, &establisher, nullptr);
+        }
+    }
     std::fflush(stderr);
     return EXCEPTION_CONTINUE_SEARCH;
 }

@@ -92,5 +92,11 @@ private:
 
     std::map<uint64_t, Cell> m_cells;   // by cell object id
     Statistics m_statistics;
+    // Jobs of cells unloaded while baking or merging: a std::async future
+    // blocks in its destructor, so they wait here (released once ready)
+    // instead of stalling the frame that unloads the cell (up to 15 ms).
+    std::vector<std::future<std::shared_ptr<BuildingFarMeshCell>>> m_retiringJobs;
+    std::vector<std::future<std::shared_ptr<Merge>>> m_retiringMerges;
+    void RetireFinishedJobs();
 };
 }

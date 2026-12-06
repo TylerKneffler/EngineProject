@@ -223,6 +223,8 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.prefabBuildBudgetMs));
     value.Set("prefabUploadsPerFrame",
         Engine::Serialization::JsonValue(settings.prefabUploadsPerFrame));
+    value.Set("runtimeBuildBudgetMs",
+        Engine::Serialization::JsonValue(settings.runtimeBuildBudgetMs));
     value.Set("lodTransitionSeconds",
         Engine::Serialization::JsonValue(settings.lodTransitionSeconds));
     value.Set("lodTransitionFraction",
@@ -537,6 +539,8 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.prefabBuildBudgetMs = std::clamp(prefabBudget->AsFloat(), 0.25f, 50.f);
     if (const auto* uploads = FindField(value, "prefabUploadsPerFrame"))
         settings.prefabUploadsPerFrame = std::clamp(uploads->AsInt(), 1, 64);
+    if (const auto* runtimeBudget = FindField(value, "runtimeBuildBudgetMs"))
+        settings.runtimeBuildBudgetMs = std::clamp(runtimeBudget->AsFloat(), 0.5f, 50.f);
     if (const auto* lodTransition = FindField(value, "lodTransitionSeconds"))
         settings.lodTransitionSeconds = std::clamp(lodTransition->AsFloat(), 0.f, 2.f);
     if (const auto* lodFraction = FindField(value, "lodTransitionFraction"))

@@ -1,8 +1,10 @@
 #pragma once
 #include <array>
+#include <atomic>
 #include <functional>
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsTexture.h"
+#include "DX12GraphicsBuffer.h"
 #include <wrl/client.h>
 #include <d3d12.h>
 #include <vector>
@@ -13,6 +15,7 @@
 namespace Engine::Renderers
 {
 class D3D12GraphicsTexture;
+class D3D12GraphicsBuffer;
 struct D3D12OcclusionQueryState;
 struct D3D12GpuTimingState;
 struct D3D12IndirectSignatures;
@@ -27,7 +30,12 @@ public:
         m_slot = slot;
         m_slots[slot].owners.clear();
         m_slots[slot].seen.clear();
+        // Unique across all owners: buffers keep the last generation that
+        // retained them (D3D12GraphicsBuffer::MarkRetained).
+        m_generation = ++D3D12FrameGenerations();
     }
+    // Changes with every Prepare.
+    uint64_t Generation() const { return m_generation.load(std::memory_order_relaxed); }
     void Retain(ID3D12Resource* resource)
     {
         if (!resource) return;
@@ -46,6 +54,7 @@ private:
     std::mutex m_mutex;
     std::vector<Slot> m_slots;
     size_t m_slot = 0;
+    std::atomic<uint64_t> m_generation{0};
 };
 
 // ---------------------------------------------------------------------------
@@ -71,13 +80,25 @@ public:
     void SetComputeReadBuffer(const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t slot = 0) override;
     void SetComputeWriteBuffer(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     void SetComputeWriteBuffer1(const Engine::Graphics::IGraphicsBuffer* buffer) override;
+    void SetComputeWriteArena(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     void DispatchCompute(uint32_t x, uint32_t y = 1, uint32_t z = 1) override;
     void StorageBarrier(const Engine::Graphics::IGraphicsBuffer* buffer) override;
+    void StorageBarriers(const Engine::Graphics::IGraphicsBuffer* const* buffers, size_t count) override;
+    void PrepareComputePass(const Engine::Graphics::IGraphicsBuffer* const* writes, size_t writeCount,
+        const Engine::Graphics::IGraphicsBuffer* const* reads, size_t readCount) override;
+    // Inside a compute pass, storage barriers order writes only (UAV
+    // barriers) and the buffers stay in unordered access; EndComputePass moves
+    // them all to their read state in one call. Between the hoisted culls'
+    // resets and culls this saves a transition back to unordered access per
+    // dispatch, each of which serialised the queue (~1,400 a frame).
+    bool BeginComputePass() override;
+    void EndComputePass() override;
     bool SupportsIndirectDraws() const override { return true; }
     bool DrawInstancesIndirect(const Engine::Graphics::IGraphicsBuffer*, uint64_t, bool) override;
     bool CopyBuffer(const Engine::Graphics::IGraphicsBuffer* source,
         Engine::Graphics::IGraphicsBuffer* destination,
         uint64_t bytes = 0) override;
+    void CopyBuffers(const BufferCopy* copies, size_t count) override;
     bool CopyBufferRegion(const Engine::Graphics::IGraphicsBuffer* source, uint64_t sourceOffset,
         Engine::Graphics::IGraphicsBuffer* destination, uint64_t destinationOffset, uint64_t bytes) override;
     void SetVertexBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t stride, uint64_t offset = 0) override;
@@ -146,17 +167,24 @@ private:
     ID3D12GraphicsCommandList* m_cmdList;
     std::shared_ptr<Engine::Graphics::TextureFrameOwners> m_textureOwners;
     std::shared_ptr<D3D12BufferFrameOwners> m_bufferOwners;
-    uint64_t m_textureOwnerGeneration=0;
-    std::unordered_set<const Engine::Graphics::IGraphicsTexture*> m_seenFrameTextures;
     void RetainTexture(const Engine::Graphics::IGraphicsTexture* texture)
     {
         if(!m_textureOwners || !texture) return;
-        const auto generation=m_textureOwners->Generation();
-        if(m_textureOwnerGeneration!=generation) {m_seenFrameTextures.clear();m_textureOwnerGeneration=generation;}
-        if(m_seenFrameTextures.insert(texture).second) m_textureOwners->Retain(texture);
+        if(texture->MarkFrameRetained(m_textureOwners->Generation())) m_textureOwners->Retain(texture);
     }
+    // Once per buffer and frame: the buffer carries the generation that last
+    // retained it, so repeat binds cost one compare (no lock, no hash set).
+    void RetainBuffer(const D3D12GraphicsBuffer* buffer);
     void RetainBuffer(ID3D12Resource* resource)
-    { if (m_bufferOwners) m_bufferOwners->Retain(resource); }
+    {
+        if (m_bufferOwners && resource) m_bufferOwners->Retain(resource);
+    }
+    // The shader-visible heap last bound on this list (textures share one).
+    ID3D12DescriptorHeap* m_boundTextureHeap = nullptr;
+    // Open compute pass (BeginComputePass) and the buffers its storage
+    // barriers left in unordered access, for EndComputePass.
+    bool m_inComputePass = false;
+    std::vector<D3D12GraphicsBuffer*> m_pendingReadTransitions;
     ID3D12RootSignature* m_rootSignature = nullptr;
     uint32_t m_indexCount = 0;
     std::shared_ptr<D3D12OcclusionQueryState> m_occlusionState;
@@ -196,30 +224,45 @@ public:
 
     void SetCommandBuffer(void* cmd) override;
     void PrepareFrame(uint32_t frameSlot) override;
-    uint32_t GetPreparedFrameSlot() const override { return m_preparedFrameSlot; }
-    uint64_t GetPreparedFrameSerial() const override { return m_preparedFrameSerial; }
+    // PrepareFrame in two halves, for recording a frame while the previous one
+    // replays (DX12GameRenderer::BeginRecording): the slot and serial the scene
+    // renderer records against, and what a replay into the frame's command
+    // list uses (resource owners, query and timing slots).
+    void PrepareRecordingFrame(uint32_t frameSlot);
+    void PrepareReplayFrame(uint32_t frameSlot);
+    // First command of the frame's list (after PrepareReplayFrame): starts
+    // the whole-frame GPU time (gpu_frame_ms) that FinalizeFrame ends.
+    void StartFrameTiming(ID3D12GraphicsCommandList* list);
+    uint32_t GetPreparedFrameSlot() const override { return m_preparedFrameSlot.load(); }
+    uint64_t GetPreparedFrameSerial() const override { return m_preparedFrameSerial.load(); }
     void FinalizeFrame() override;
     Engine::Graphics::FrameTimingTelemetry GetFrameTimingTelemetry() const override;
     std::unique_ptr<Engine::Graphics::IGraphicsContext> CreateContext() override;
     bool SupportsDepthRectangleClear() const override { return true; }
     std::unique_ptr<Engine::Graphics::IGraphicsContext> CreateContextForCommandBuffer(void*) override;
     // Set by the host renderer whenever its scene depth target changes;
-    // contexts created afterwards can copy it (CopySceneDepth).
-    void SetSceneDepth(ID3D12Resource* depth) { m_sceneDepth = depth; }
-    bool SupportsSceneDepthCopy() const override { return m_sceneDepth != nullptr; }
+    // contexts created afterwards can copy it (CopySceneDepth). The recording
+    // thread asks only the two questions below, answered from values stored
+    // here: the target itself may be replaced on the render thread meanwhile.
+    void SetSceneDepth(ID3D12Resource* depth)
+    {
+        m_sceneDepthSingleSample.store(depth && depth->GetDesc().SampleDesc.Count == 1u);
+        m_sceneDepth.store(depth);
+    }
+    bool SupportsSceneDepthCopy() const override { return m_sceneDepth.load() != nullptr; }
     // Single-sample scene depth only (BeginSceneIdPass binds one R32_UINT target).
-    bool SupportsSceneIdPass() const override
-    { return m_sceneDepth && m_sceneDepth->GetDesc().SampleDesc.Count == 1u; }
+    bool SupportsSceneIdPass() const override { return m_sceneDepthSingleSample.load(); }
     bool SupportsTemporalAntiAliasing() const override { return true; }
     bool SupportsComputeWriteBuffer1() const override { return true; }
 
 private:
-    uint32_t m_preparedFrameSlot = 0;
+    // Written by the recording side, read on any thread.
+    std::atomic<uint32_t> m_preparedFrameSlot{0};
     std::shared_ptr<Engine::Graphics::TextureFrameOwners> m_textureOwners =
         std::make_shared<Engine::Graphics::TextureFrameOwners>();
     std::shared_ptr<D3D12BufferFrameOwners> m_bufferOwners =
         std::make_shared<D3D12BufferFrameOwners>();
-    uint64_t m_preparedFrameSerial = 0;
+    std::atomic<uint64_t> m_preparedFrameSerial{0};
     ID3D12Device* m_device;
     ID3D12CommandQueue* m_commandQueue;
     ID3D12RootSignature* m_rootSignature;
@@ -231,6 +274,7 @@ private:
     std::shared_ptr<D3D12IndirectSignatures> m_indirectSignatures;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_nullTexture;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_nullArrayTexture;
-    ID3D12Resource* m_sceneDepth = nullptr;
+    std::atomic<ID3D12Resource*> m_sceneDepth{nullptr};
+    std::atomic<bool> m_sceneDepthSingleSample{false};
 };
 }

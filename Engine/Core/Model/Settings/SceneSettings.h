@@ -368,6 +368,11 @@ struct SceneSettings
     // takes about one frame per mesh to hand over at 1. While Play waits for the world
     // (waitForWorldBeforePlay) only the build budget limits uploads.
     int prefabUploadsPerFrame = 1;
+    // Main-thread time per frame for components preparing their graphics while
+    // playing (assembled buildings coming near or going, their door objects,
+    // road kits). Work past it waits for the next frame; one component's own
+    // build is not split. Single rebuilds took 30-200 ms in the city (2026-12-05).
+    float runtimeBuildBudgetMs = 4.f;
     // Instanced LOD cross-fades (trees, shrubs, rocks) last about this long
     // whatever the camera's speed: the dissolve band either side of a switch
     // distance widens with the camera's (smoothed) speed, up to 12 % of

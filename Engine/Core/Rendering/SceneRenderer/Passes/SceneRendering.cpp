@@ -1208,6 +1208,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // pass adopts it when the view is bit-identical, else builds its own.
     const bool cameraOcclusionView = !includeEditorVisuals && !hasPortalViews &&
         !m_scene.m_mode2D && !terrainWarpActive;
+    // The CPU occlusion buffer ignores the TAA jitter: a sub-pixel shift is
+    // below its resolution, and the jittered matrix never matched the early
+    // buffer the shadow pass started (unjittered), so every TAA frame
+    // rasterised the buffer twice (2026-12-05: +2.5 ms recording, Vulkan).
+    const glm::mat4 occlusionViewProjection = proj * view;
     if (!shadowOnly)
     {
         auto early = std::move(m_earlyCameraOcclusion);
@@ -1217,14 +1222,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if (useTerrainOcclusion && occlusionBufferEnabled && early.camera == cam &&
                 early.serial == instanceSerial && early.items == &frameRenderItems &&
                 early.width == viewportWidth && early.height == viewportHeight &&
-                std::memcmp(&early.viewProjection, &viewProjection, sizeof(viewProjection)) == 0)
+                std::memcmp(&early.viewProjection, &occlusionViewProjection, sizeof(occlusionViewProjection)) == 0)
                 occlusionBufferJob = std::move(early.job);
             else early.job.wait();
         }
         if (!occlusionBufferJob.valid() && useTerrainOcclusion && occlusionBufferEnabled)
             occlusionBufferJob = Engine::Rendering::RenderJobs::Get().Submit(
-                [this, &frameRenderItems, viewProjection, occlusionProjectionScale, occlusionAspect]()
-                { return BuildCameraOcclusionBuffer(frameRenderItems, viewProjection,
+                [this, &frameRenderItems, occlusionViewProjection, occlusionProjectionScale, occlusionAspect]()
+                { return BuildCameraOcclusionBuffer(frameRenderItems, occlusionViewProjection,
                     occlusionProjectionScale, occlusionAspect); });
     }
     else if (cameraOcclusionView && occlusionBufferEnabled &&
@@ -3578,6 +3583,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         bool drawReady = false;
     };
     std::vector<Retest> retests;
+    // Sized from the largest earlier pass on this thread: growing these from
+    // empty every pass copied each record several times (~0.9 % of the
+    // simulation thread, 2026-12-06 profile).
+    static thread_local size_t deferredCullHint = 0, retestHint = 0;
+    deferredCulls.reserve(deferredCullHint);
+    retests.reserve(retestHint);
     // Parallel tile gathering (hoisted camera culls): an instanced group's
     // per-block tests and tile lists, run on a worker (collect) and used by
     // the ordered submission (replay). Collect touches no context, batch or
@@ -4007,9 +4018,93 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         // CPU render blocks can contain thousands of placements.
                         // Keep compute work bounded per group without creating
                         // more CPU objects, materials, draws or placement copies.
-                        Engine::Rendering::AppendInstanceCullChunks(tiles, tile);
-                        if(sortBlockTiles) tileKeys.resize(tiles.size(),tileKey);
-                        count += tile.range.y;
+                        // Two-level culling: a block wider than a run (a road's
+                        // furniture, a terrain block) is tested again run by run
+                        // (Mesh::InstanceData::cullRuns) with the block's tests,
+                        // and only the runs that can show go to the GPU cull.
+                        // ENGINE_CULL_RUNS=0 sends whole blocks (A/B).
+                        static const bool cullRuns=ReadEnvFlag("ENGINE_CULL_RUNS",true);
+                        const auto* runData=blocked ? draw.mesh->GetInstanceBlocks()[block].data.get() : nullptr;
+                        const auto* runs=cullRuns && runData && runData->hasCullStats &&
+                            tile.range.y==runData->transforms.size() ? runData->ValidCullRuns() : nullptr;
+                        if(runs)
+                            for(int r=0;r<3 && runs;++r) for(int c=0;c<4;++c)
+                                if(std::abs(tile.world[r][c]-(r==c ? 1.f:0.f))>1e-5f) { runs=nullptr; break; }
+                        if(!runs)
+                        {
+                            Engine::Rendering::AppendInstanceCullChunks(tiles, tile);
+                            if(sortBlockTiles) tileKeys.resize(tiles.size(),tileKey);
+                            count += tile.range.y;
+                        }
+                        else
+                        {
+                            // A placement reaches at most this far from its origin.
+                            const glm::vec3 reach=glm::max(glm::abs(glm::vec3(tile.minimum)),glm::abs(glm::vec3(tile.maximum)));
+                            const float radius=glm::length(reach)*runData->maximumMatrixNorm+
+                                draw.mesh->GetDeformationBoundsPadding();
+                            static const bool runTerrainOcclusion=ReadEnvFlag("ENGINE_BLOCK_TERRAIN_OCCLUSION",true);
+                            const bool runOcclusion=runTerrainOcclusion && !shadowOnly && !screenColor && occlusionBuffer;
+                            const bool runDistance=!shadowOnly && !screenColor && draw.mesh->instanceLodBand>=0 && blockDistanceCull;
+                            const int runBand=gpuLod ? residentLod:draw.gpuLod;
+                            const float runCoverageMinimum=placementCoverageLod ? runData->coverageMinimum:1.f;
+                            const float runCoverageMaximum=placementCoverageLod ? runData->coverageMaximum:1.f;
+                            const auto row=[&](int r) { const auto& m=cullViewProjection;
+                                return glm::vec4(m[0][r],m[1][r],m[2][r],m[3][r]); };
+                            std::array<glm::vec4,4> planes;
+                            for(int plane=0;plane<4;++plane) planes[size_t(plane)]=row(3)+(plane&1 ? -1.f:1.f)*row(plane>>1);
+                            uint32_t spanFirst=0,spanCount=0;
+                            const auto flush=[&]()
+                            {
+                                if(!spanCount) return;
+                                auto span=tile;
+                                span.range.x+=spanFirst;
+                                span.range.y=spanCount;
+                                Engine::Rendering::AppendInstanceCullChunks(tiles,span);
+                                if(sortBlockTiles) tileKeys.resize(tiles.size(),tileKey);
+                                count+=spanCount;
+                                spanCount=0;
+                            };
+                            for(const auto& run:*runs)
+                            {
+                                const glm::vec3 low=run.minimum-glm::vec3(radius),high=run.maximum+glm::vec3(radius);
+                                bool outside=false;
+                                for(const auto& p:planes)
+                                {
+                                    const glm::vec3 corner(p.x>=0.f ? high.x:low.x,p.y>=0.f ? high.y:low.y,p.z>=0.f ? high.z:low.z);
+                                    if(glm::dot(glm::vec3(p),corner)+p.w<0.f) { outside=true; break; }
+                                }
+                                int skip=outside ? 1:0;
+                                if(!skip && runOcclusion && occlusionBuffer->IsBoxHidden(low,high)) skip=2;
+                                if(!skip && runDistance)
+                                {
+                                    // The block test's distances, from the run's box.
+                                    const float closest=glm::length(glm::max(glm::max(low-cameraPosition,cameraPosition-high),glm::vec3(0.f)));
+                                    const float furthest=glm::length(glm::max(glm::abs(low-cameraPosition),glm::abs(high-cameraPosition)));
+                                    if(tile.lod.w>0.f && closest>=tile.lod.w) skip=3;
+                                    else if(runBand>=0 && reviewLod<0.f)
+                                    {
+                                        const float nearest=closest/runCoverageMaximum;
+                                        const float farthest=furthest/runCoverageMinimum;
+                                        const float widthX=lodFadeHalf(tile.lod.x)+.5f;
+                                        const float widthY=lodFadeHalf(tile.lod.y)+.5f;
+                                        if((runBand==0 && nearest>tile.lod.x+widthX) ||
+                                           (runBand==1 && (farthest<tile.lod.x-widthX || nearest>tile.lod.y+widthY)) ||
+                                           (runBand==2 && farthest<tile.lod.y-widthY)) skip=4;
+                                    }
+                                }
+                                if(skip)
+                                {
+                                    flush();
+                                    if(skip==1) funnelSkip(FunnelOutside,run.count,draw);
+                                    else if(skip==2) { countTerrainHidden(run.count); funnelSkip(FunnelTerrainHidden,run.count,draw); }
+                                    else if(skip==3) funnelSkip(FunnelBeyond,run.count,draw);
+                                    continue;
+                                }
+                                if(spanCount && spanFirst+spanCount==run.first) spanCount+=run.count;
+                                else { flush(); spanFirst=run.first; spanCount=run.count; }
+                            }
+                            flush();
+                        }
                     }
                     }
                 }
@@ -4094,6 +4189,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     auto shader=m_graphicsProvider->GetShaderCompiler()->CompileFromFile(
                         EngineShaderPath("InstanceCull.hlsl"),"CSMain",Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0);
                     if(shader) m_instanceCullPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(shader.get());
+                    if(m_instanceCullPipeline && m_graphicsProvider->GetBufferFactory()->SupportsComputeArenaBinding())
+                        if(auto jobs=m_graphicsProvider->GetShaderCompiler()->CompileFromFile(
+                            EngineShaderPath("InstanceCullJobs.hlsl"),"CSJobs",Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
+                            m_instanceCullJobsPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(jobs.get());
                 }
                 gpu=gpu && (m_instanceCullPipeline || bladeField);
                 if(gpu && !deferCulls) gpu=context->BeginComputePass();
@@ -4112,7 +4211,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     uintptr_t(cam),uintptr_t(shadowOnly),instanceViewOrdinal,objectBase/m_objectCapacity,
                     uintptr_t(sourceMesh->GetGraphicsBuffer()),uintptr_t(levelPipeline),sourceRange.firstVertex,sourceRange.vertexCount,
                     uintptr_t(residentLod) | (uintptr_t(representative.mesh->instanceLodBand+1)<<8),representative.drawData.flags,representative.drawData.lightCount,uintptr_t(representative.doubleSided),uintptr_t(representative.castsShadow)});
-                for(auto* texture:representative.textures) key.push_back(uintptr_t(texture));
+                // Bound slots only (count first, so keys stay unambiguous): the
+                // 30-slot array, mostly empty, doubled the hash and compare.
+                size_t textureCount=representative.textures.size();
+                while(textureCount && !representative.textures[textureCount-1]) --textureCount;
+                key.push_back(textureCount);
+                for(size_t t=0;t<textureCount;++t) key.push_back(uintptr_t(representative.textures[t]));
                 if(indexed) key.push_back(uintptr_t(sourceIndexBuffer));
                 if(!automaticInstancing) key.push_back(uintptr_t(representative.object));
                 const auto uploadStart=RenderClock::now();
@@ -4344,9 +4448,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     if (!buffers.compact || buffers.compact->GetSize() < bytes)
                     {
                         if (buffers.compact) RetireSceneBuffer(std::move(buffers.compact));
-                        buffers.compact = m_graphicsProvider->GetBufferFactory()->CreateBuffer(
-                            Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
-                            Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, nullptr, 48);
+                        buffers.compact = m_graphicsProvider->GetBufferFactory()->CreateArenaStorageBuffer(
+                            Engine::Graphics::IGraphicsBufferFactory::ArenaRole::InstanceCompact, bytes, 48);
                     }
                     instanceDraw.compact = buffers.compact.get();
                 }
@@ -4523,6 +4626,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const auto runDeferredCulls = [&]() -> bool
     {
         if (deferredCulls.empty()) return true;
+        deferredCullHint = std::max(deferredCullHint, deferredCulls.size());
+        retestHint = std::max(retestHint, retests.size());
         // Two batches sharing an output would keep only the last cull.
         static bool sharedOutputReported = false;
         if (!sharedOutputReported)
@@ -4532,6 +4637,82 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             std::sort(outputs.begin(), outputs.end());
             if (std::adjacent_find(outputs.begin(), outputs.end()) != outputs.end())
             { std::fprintf(stderr, "Hoisted culls: two batches share an output buffer\n"); sharedOutputReported = true; }
+        }
+        // Job tables (DX12, InstanceCullJobs.hlsl): placement culls whose
+        // input and output share arena chunks, pool, occlusion buffer and
+        // view run as one reset and one cull dispatch per table instead of
+        // two per batch. ENGINE_CULL_JOBS=0: one dispatch per batch (A/B).
+        struct JobTable
+        {
+            const Engine::Graphics::IGraphicsBuffer *input, *output, *pool, *occlusion;
+            const void *inputKey, *outputKey;
+            Engine::Rendering::InstanceCullConstants shared;
+            std::vector<Engine::Rendering::InstanceCullJob> jobs;
+            uint32_t groups = 0;
+            std::unique_ptr<Engine::Graphics::IGraphicsBuffer> table;
+        };
+        std::vector<JobTable> jobTables;
+        std::vector<uint8_t> inTable(deferredCulls.size(), 0);
+        static const bool cullJobs = ReadEnvFlag("ENGINE_CULL_JOBS", true);
+        if (cullJobs && m_instanceCullJobsPipeline)
+        {
+            for (size_t index = 0; index < deferredCulls.size(); ++index)
+            {
+                const auto& cull = deferredCulls[index];
+                if (cull.pipeline != m_instanceCullPipeline.get() || cull.history || !cull.groups ||
+                    cull.size != sizeof(Engine::Rendering::InstanceCullConstants) || !cull.input || !cull.output)
+                    continue;
+                Engine::Rendering::InstanceCullConstants constants;
+                std::memcpy(&constants, cull.cull.data(), sizeof(constants));
+                if (constants.selection.y != 2) continue;
+                const auto sameView = [&](const Engine::Rendering::InstanceCullConstants& other)
+                {
+                    return std::memcmp(&other.viewProjection, &constants.viewProjection, sizeof(constants.viewProjection)) == 0 &&
+                        glm::vec3(other.cameraPosition) == glm::vec3(constants.cameraPosition) &&
+                        other.occlusion.x == constants.occlusion.x;
+                };
+                const void* inputKey = cull.input->GetArenaKey();
+                const void* outputKey = cull.output->GetArenaKey();
+                auto found = std::find_if(jobTables.begin(), jobTables.end(), [&](const JobTable& table)
+                {
+                    return table.inputKey == inputKey && table.outputKey == outputKey && table.pool == cull.pool &&
+                        table.occlusion == cull.occlusion && sameView(table.shared);
+                });
+                if (found == jobTables.end())
+                {
+                    jobTables.push_back({cull.input, cull.output, cull.pool, cull.occlusion, inputKey, outputKey, constants});
+                    found = std::prev(jobTables.end());
+                }
+                Engine::Rendering::InstanceCullJob job;
+                job.inputOffset = uint32_t(cull.input->GetArenaOffset());
+                job.outputOffset = uint32_t(cull.output->GetArenaOffset());
+                job.firstGroup = found->groups; job.tiles = cull.groups;
+                job.vertexCount = constants.counts.y; job.firstVertex = constants.counts.z;
+                job.reachEndBits = glm::floatBitsToUint(constants.cameraPosition.w);
+                job.outputHalf = glm::floatBitsToUint(constants.occlusion.y);
+                job.selection = constants.selection;
+                found->jobs.push_back(job);
+                found->groups += cull.groups;
+                inTable[index] = 1;
+            }
+            for (auto& table : jobTables)
+            {
+                const uint64_t bytes = table.jobs.size() * sizeof(Engine::Rendering::InstanceCullJob);
+                table.table = m_graphicsProvider->GetBufferFactory()->CreateBuffer(
+                    Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
+                    Engine::Graphics::IGraphicsBuffer::AccessMode::Upload, bytes, table.jobs.data(),
+                    uint32_t(sizeof(Engine::Rendering::InstanceCullJob)));
+            }
+            // A table whose buffer could not be made leaves its batches to the
+            // per-batch dispatches.
+            for (auto& table : jobTables)
+                if (!table.table)
+                    for (size_t index = 0; index < deferredCulls.size(); ++index)
+                        if (inTable[index] && deferredCulls[index].output->GetArenaKey() == table.outputKey &&
+                            deferredCulls[index].input->GetArenaKey() == table.inputKey)
+                            inTable[index] = 0;
+            jobTables.erase(std::remove_if(jobTables.begin(), jobTables.end(),
+                [](const JobTable& table) { return !table.table; }), jobTables.end());
         }
         if (!context->BeginComputePass()) { deferredCulls.clear(); return false; }
         context->SetStructuredBuffer(45, m_emptyMorphDeltaBuffer.get());
@@ -4545,11 +4726,55 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             context->SetComputeConstants(reset ? cull.reset.data() : cull.cull.data(), cull.size);
             context->DispatchCompute(reset ? 1u : cull.groups);
         };
-        for (const auto& cull : deferredCulls) dispatch(cull, true);
-        for (const auto& cull : deferredCulls) context->StorageBarrier(cull.output);
-        for (const auto& cull : deferredCulls) dispatch(cull, false);
-        for (const auto& cull : deferredCulls) context->StorageBarrier(cull.output);
+        const auto dispatchTable = [&](const JobTable& table, bool reset)
+        {
+            using Context = Engine::Graphics::IGraphicsContext;
+            context->SetComputePipeline(m_instanceCullJobsPipeline.get());
+            context->SetComputeReadBuffer(table.input, Context::ComputeArenaBase);
+            context->SetComputeReadBuffer(table.pool, 1);
+            context->SetComputeReadBuffer(table.occlusion, 2);
+            context->SetComputeReadBuffer(table.table.get(), 3);
+            context->SetComputeWriteArena(table.output);
+            auto constants = table.shared;
+            constants.cameraPosition.w = 0.f; constants.selection = glm::ivec4(0);
+            constants.occlusion = glm::vec4(table.shared.occlusion.x, 0.f, 0.f, 0.f);
+            constants.counts = {uint32_t(table.jobs.size()), 0u, 0u, reset ? 1u : 0u};
+            if (reset)
+            {
+                context->SetComputeConstants(&constants, sizeof(constants));
+                context->DispatchCompute((uint32_t(table.jobs.size()) + 63u) / 64u);
+                return;
+            }
+            // At most 65535 groups a dispatch.
+            for (uint32_t first = 0; first < table.groups; first += 65535u)
+            {
+                constants.counts.y = first;
+                context->SetComputeConstants(&constants, sizeof(constants));
+                context->DispatchCompute(std::min(65535u, table.groups - first));
+            }
+        };
+        for (size_t index = 0; index < deferredCulls.size(); ++index)
+            if (!inTable[index]) dispatch(deferredCulls[index], true);
+        for (const auto& table : jobTables) dispatchTable(table, true);
+        for (size_t index = 0; index < deferredCulls.size(); ++index)
+            if (!inTable[index]) context->StorageBarrier(deferredCulls[index].output);
+        for (const auto& table : jobTables) context->StorageBarrier(table.output);
+        for (size_t index = 0; index < deferredCulls.size(); ++index)
+            if (!inTable[index]) dispatch(deferredCulls[index], false);
+        for (const auto& table : jobTables) dispatchTable(table, false);
+        for (size_t index = 0; index < deferredCulls.size(); ++index)
+            if (!inTable[index]) context->StorageBarrier(deferredCulls[index].output);
+        for (const auto& table : jobTables) context->StorageBarrier(table.output);
         context->EndComputePass();
+        static int jobTablesReported = 0;
+        if (jobTablesReported < 3 && deferredCulls.size() > 100)
+        {
+            size_t jobs = 0; for (const auto& table : jobTables) jobs += table.jobs.size();
+            std::fprintf(stderr, "[CullJobs] %zu tables, %zu of %zu culls (pipeline %d)\n", jobTables.size(), jobs,
+                deferredCulls.size(), m_instanceCullJobsPipeline ? 1 : 0);
+            ++jobTablesReported;
+        }
+        for (auto& table : jobTables) RetireSceneBuffer(std::move(table.table));
         for (const auto& cull : deferredCulls)
             if (cull.batch)
             {
@@ -5024,6 +5249,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     static const bool terrainOnlyDebug = ReadEnvFlag("ENGINE_TERRAIN_ONLY", false);
     const bool foliageDepthEnabled = !wireframeMode && !hasPortalViews && !terrainOnlyDebug &&
         !m_diagnosticOpaqueDepthEqual && ReadEnvFlag("ENGINE_FOLIAGE_DEPTH_PREPASS", true);
+    // Opaque instanced groups (building kits, props) join the prepass too: the
+    // colour replay then shades each pixel once instead of every interior
+    // layer behind a facade. Their colour pass discards only what the prepass
+    // coverage test does (fades, alpha LOD, clip planes; parallax excluded).
+    // ENGINE_OPAQUE_DEPTH_PREPASS=0: alpha-tested groups only (A/B).
+    static const bool opaquePrepass = ReadEnvFlag("ENGINE_OPAQUE_DEPTH_PREPASS", true);
     const auto depthEligible = [&](const PreparedDraw& draw)
     {
         const auto flags = static_cast<uint32_t>(draw.objectData.materialParams.w);
@@ -5031,7 +5262,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.material->shader.empty() && !draw.blended && !draw.preview &&
             !draw.terrain && !draw.terrainCell && !draw.pmxOutline &&
             !draw.spatialManipulator && !draw.traversalChartPortal &&
-            !draw.mesh->usesGrassShadowBudget && (flags & 32u) && !(flags & 64u) &&
+            !draw.mesh->usesGrassShadowBudget && ((flags & 32u) || opaquePrepass) && !(flags & 64u) &&
             draw.objectData.skinParams.y <= 0.f && !draw.mesh->HasMorphTargets() &&
             !draw.mesh->HasSurfaceOffsets() &&
             draw.vertexBuffer == draw.mesh->GetGraphicsBuffer() &&
@@ -5569,6 +5800,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     slowRenderLog.Sub("c.ui");
     updatePortalShadowDebug();
     slowRenderLog.Sub("c.debug");
+    // Texture footprints join here (not in FootprintJoin's destructor) so the
+    // slow-render log times the wait: 1.4 ms median, 7 ms p90 in the city (2026-12-05).
+    if (footprintJoin.job.valid()) footprintJoin.job.get();
+    slowRenderLog.Sub("c.footprints");
     PassTimings().retainedUiMs=std::chrono::duration<double,std::milli>(RenderClock::now()-retainedUiStart).count();
 }
 
