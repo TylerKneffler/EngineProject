@@ -1,7 +1,10 @@
 #pragma once
 
 #include "Core/Graphics/IGraphicsContext.h"
+#include <algorithm>
 #include <atomic>
+#include <iterator>
+#include <cstdlib>
 #include <cstring>
 #include <unordered_set>
 #include <vector>
@@ -21,9 +24,9 @@ public:
         m_commandCount = 0;
         m_ownedBuffers.clear();
         m_sharedBuffers.clear();
-        m_seenBuffers.clear();
         m_ownedTextures.clear();
-        m_seenTextures.clear();
+        m_trackId = NextTrackId();
+        std::fill(std::begin(m_recentBuffers), std::end(m_recentBuffers), nullptr);
         m_phase = NativePhase::Other;
         m_depthRectangleClearSupported=false;
         m_sceneIdPassSupported=false;
@@ -89,9 +92,41 @@ public:
             case Op::ComputeRead: target.SetComputeReadBuffer(static_cast<const IGraphicsBuffer*>(command.pointer), static_cast<uint32_t>(command.n[0])); break;
             case Op::ComputeWrite: target.SetComputeWriteBuffer(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
             case Op::ComputeWrite1: target.SetComputeWriteBuffer1(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
+            case Op::ComputeWriteArena: target.SetComputeWriteArena(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
             case Op::Dispatch: target.DispatchCompute(static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]), static_cast<uint32_t>(command.n[2])); break;
-            case Op::StorageBarrier: target.StorageBarrier(static_cast<const IGraphicsBuffer*>(command.pointer)); break;
-            case Op::BeginCompute: target.BeginComputePass(); break;
+            case Op::StorageBarrier:
+            {
+                // A run of barriers (every hoisted cull's output) as one
+                // backend call. ENGINE_BATCH_BARRIERS=0: one by one (A/B).
+                thread_local std::vector<const IGraphicsBuffer*> barriers;
+                barriers.clear();
+                barriers.push_back(static_cast<const IGraphicsBuffer*>(command.pointer));
+                while (BatchBarriers() && index + 1 < m_commandCount && m_commands[index + 1].op == Op::StorageBarrier)
+                    barriers.push_back(static_cast<const IGraphicsBuffer*>(m_commands[++index].pointer));
+                target.StorageBarriers(barriers.data(), barriers.size());
+                break;
+            }
+            case Op::BeginCompute:
+            {
+                target.BeginComputePass();
+                // The pass's buffers, ahead of its dispatches (one barrier on
+                // DX12). Same switch as the barrier runs.
+                if (!BatchBarriers()) break;
+                thread_local std::vector<const IGraphicsBuffer*> writes, reads;
+                writes.clear(); reads.clear();
+                for (size_t ahead = index + 1; ahead < m_commandCount; ++ahead)
+                {
+                    const Command& next = m_commands[ahead];
+                    if (next.op == Op::EndCompute || next.op == Op::BeginCompute) break;
+                    if (next.op == Op::ComputeWrite || next.op == Op::ComputeWrite1 || next.op == Op::ComputeWriteArena)
+                        writes.push_back(static_cast<const IGraphicsBuffer*>(next.pointer));
+                    else if (next.op == Op::ComputeRead)
+                        reads.push_back(static_cast<const IGraphicsBuffer*>(next.pointer));
+                }
+                if (!writes.empty() || !reads.empty())
+                    target.PrepareComputePass(writes.data(), writes.size(), reads.data(), reads.size());
+                break;
+            }
             case Op::EndCompute: target.EndComputePass(); break;
             case Op::CopySceneDepth:
                 if (target.SupportsSceneDepthCopy())
@@ -99,7 +134,22 @@ public:
                         static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]));
                 break;
             case Op::DrawIndirect: target.DrawInstancesIndirect(static_cast<const IGraphicsBuffer*>(command.pointer), command.n[0], command.n[1] != 0); break;
-            case Op::CopyBuffer: target.CopyBuffer(static_cast<const IGraphicsBuffer*>(command.pointer), static_cast<IGraphicsBuffer*>(command.mutablePointer), command.n[0]); break;
+            case Op::CopyBuffer:
+            {
+                // A run of readback copies (the culls' counters), synchronised once.
+                thread_local std::vector<BufferCopy> copies;
+                copies.clear();
+                copies.push_back({static_cast<const IGraphicsBuffer*>(command.pointer),
+                    static_cast<IGraphicsBuffer*>(command.mutablePointer), command.n[0]});
+                while (BatchBarriers() && index + 1 < m_commandCount && m_commands[index + 1].op == Op::CopyBuffer)
+                {
+                    const Command& next = m_commands[++index];
+                    copies.push_back({static_cast<const IGraphicsBuffer*>(next.pointer),
+                        static_cast<IGraphicsBuffer*>(next.mutablePointer), next.n[0]});
+                }
+                target.CopyBuffers(copies.data(), copies.size());
+                break;
+            }
             case Op::CopyBufferRegion: target.CopyBufferRegion(static_cast<const IGraphicsBuffer*>(command.pointer), command.n[0], static_cast<IGraphicsBuffer*>(command.mutablePointer), command.n[1], command.n[2]); break;
             case Op::VertexBuffer: target.SetVertexBuffer(static_cast<uint32_t>(command.n[0]), static_cast<const IGraphicsBuffer*>(command.pointer), static_cast<uint32_t>(command.n[1]), command.n[2]); break;
             case Op::IndexBuffer: target.SetIndexBuffer(static_cast<const IGraphicsBuffer*>(command.pointer), static_cast<uint32_t>(command.n[0]), command.n[1]); break;
@@ -197,6 +247,8 @@ public:
     { TrackBuffer(buffer); Add(Op::ComputeWrite).pointer = buffer; }
     void SetComputeWriteBuffer1(const IGraphicsBuffer* buffer) override
     { TrackBuffer(buffer); Add(Op::ComputeWrite1).pointer = buffer; }
+    void SetComputeWriteArena(const IGraphicsBuffer* buffer) override
+    { TrackBuffer(buffer); Add(Op::ComputeWriteArena).pointer = buffer; }
     void DispatchCompute(uint32_t x, uint32_t y = 1, uint32_t z = 1) override
     { auto& c = Add(Op::Dispatch); c.n[0] = x; c.n[1] = y; c.n[2] = z; }
     void StorageBarrier(const IGraphicsBuffer* buffer) override
@@ -226,17 +278,13 @@ public:
     { TrackBuffer(buffer); auto& c = Add(Op::IndexBuffer); c.pointer = buffer; c.n[0] = count; c.n[1] = offset; }
     void SetTexture(uint32_t slot, const IGraphicsTexture* texture) override
     {
-        if (texture && m_seenTextures.insert(texture).second)
-            if (auto owner = texture->weak_from_this().lock())
-                m_ownedTextures.push_back(std::move(owner));
+        TrackTexture(texture);
         auto& c = Add(Op::Texture); c.pointer = texture; c.n[0] = slot;
     }
     bool BeginDepthOnlyPass(const IGraphicsTexture* texture, float depth = Depth::ClearValue) override
     {
         if (!texture) return false;
-        if (m_seenTextures.insert(texture).second)
-            if (auto owner = texture->weak_from_this().lock())
-                m_ownedTextures.push_back(std::move(owner));
+        TrackTexture(texture);
         auto& c = Add(Op::BeginDepthOnlyPass); c.pointer = texture;
         c.f[0] = depth; return true;
     }
@@ -260,13 +308,9 @@ public:
         for (uint32_t i = 0; i < count; ++i)
         {
             stored[i] = targets[i];
-            if (targets[i] && m_seenTextures.insert(targets[i]).second)
-                if (auto owner = targets[i]->weak_from_this().lock())
-                    m_ownedTextures.push_back(std::move(owner));
+            TrackTexture(targets[i]);
         }
-        if (depth && m_seenTextures.insert(depth).second)
-            if (auto owner = depth->weak_from_this().lock())
-                m_ownedTextures.push_back(std::move(owner));
+        TrackTexture(depth);
         auto& c = Add(Op::BeginColorPass);
         c.bytes.resize(sizeof(stored));
         std::memcpy(c.bytes.data(), stored, sizeof(stored));
@@ -323,11 +367,16 @@ public:
     void* GetNativeHandle() const override { return nullptr; }
 
 private:
+    static bool BatchBarriers()
+    {
+        static const bool enabled = [] { const char* v = std::getenv("ENGINE_BATCH_BARRIERS"); return !(v && v[0] == '0'); }();
+        return enabled;
+    }
     enum class Op : uint8_t
     {
         NativePhase, Pipeline, Stencil, PrepareConstants, ConstantBuffer,
         StructuredBuffer, ComputePipeline, ComputeConstants, ComputeRead,
-        ComputeWrite, ComputeWrite1, Dispatch, StorageBarrier, BeginCompute, EndCompute, CopySceneDepth,
+        ComputeWrite, ComputeWrite1, ComputeWriteArena, Dispatch, StorageBarrier, BeginCompute, EndCompute, CopySceneDepth,
         DrawIndirect, CopyBuffer, CopyBufferRegion, VertexBuffer, IndexBuffer, Texture,
         BeginDepthOnlyPass, EndDepthOnlyPass, BeginSceneIdPass, EndSceneIdPass,
         ClearDepthRectangle, Viewport, Scissor, Clear,
@@ -357,19 +406,41 @@ private:
         command.op = op;
         return command;
     }
+    // A resource stamped with this packet's id is in its seen-set already:
+    // repeat binds skip the hash insert (3.6 % of the city's simulation thread,
+    // 2026-12-05). Packets recording in parallel may overwrite each other's
+    // stamp; the set still dedupes then.
+    static uint64_t NextTrackId()
+    {
+        static std::atomic<uint64_t> ids{0};
+        return ++ids;
+    }
     void TrackBuffer(const IGraphicsBuffer* buffer)
     {
-        if (buffer && m_seenBuffers.insert(buffer).second)
+        // The last few buffers tracked: a draw rebinds mostly the same ones,
+        // and this skips touching their memory.
+        for (const auto* recent : m_recentBuffers) if (recent == buffer) return;
+        m_recentBuffers[m_recentBuffer++ & 3u] = buffer;
+        // The stamp keeps one reference per packet; a buffer tracked by two
+        // packets recording at once can be kept twice, which is harmless.
+        if (buffer && buffer->MarkPacketTracked(m_trackId))
             if (auto owner = buffer->weak_from_this().lock())
                 m_sharedBuffers.push_back(std::move(owner));
     }
+    void TrackTexture(const IGraphicsTexture* texture)
+    {
+        if (texture && texture->MarkPacketTracked(m_trackId))
+            if (auto owner = texture->weak_from_this().lock())
+                m_ownedTextures.push_back(std::move(owner));
+    }
+    uint64_t m_trackId = NextTrackId();
+    const IGraphicsBuffer* m_recentBuffers[4]{};
+    uint32_t m_recentBuffer = 0;
     std::vector<Command> m_commands;
     size_t m_commandCount = 0;
     std::vector<std::unique_ptr<IGraphicsBuffer>> m_ownedBuffers;
     std::vector<std::shared_ptr<const IGraphicsBuffer>> m_sharedBuffers;
-    std::unordered_set<const IGraphicsBuffer*> m_seenBuffers;
     std::vector<std::shared_ptr<const IGraphicsTexture>> m_ownedTextures;
-    std::unordered_set<const IGraphicsTexture*> m_seenTextures;
     NativePhase m_phase = NativePhase::Other;
     bool m_depthRectangleClearSupported=false;
     bool m_sceneDepthCopySupported = false;

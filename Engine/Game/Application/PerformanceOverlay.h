@@ -2,6 +2,9 @@
 
 #include "Core/Scene/Scene.h"
 #include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <string>
 #include <deque>
 #include <mutex>
 #include <vector>
@@ -86,6 +89,11 @@ private:
     std::vector<Engine::Scene::Scene::ObjectId> m_memoryTextIds, m_memoryBarIds;
     double m_textAgeMs = 1.e9;
     double m_memoryAgeMs = 1.e9;
+    // CPU usage between header refreshes: the process (share of all logical
+    // processors) and the simulation thread (Update's caller).
+    std::string SampleCpu();
+    uint64_t m_cpuProcessTicks = 0, m_cpuThreadTicks = 0;
+    std::chrono::steady_clock::time_point m_cpuSampled{};
     float m_topOffset = 0.f;
     bool m_shown = false;
 };

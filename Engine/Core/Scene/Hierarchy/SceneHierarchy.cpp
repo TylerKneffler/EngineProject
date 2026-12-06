@@ -673,12 +673,35 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
     AssertOwnerThread();
     if (!obj)
         return;
+    RemoveObjects({obj});
+}
 
+void Scene::RemoveObjects(const std::vector<Engine::Core::Object*>& roots)
+{
+    AssertOwnerThread();
     if (m_isUpdating || (m_isCommitting && !m_isFlushingRemovals))
     {
-        RequestRemoveObject(obj);
+        for (Engine::Core::Object* root : roots)
+            if (root) RequestRemoveObject(root);
         return;
     }
+    // Several subtrees at once (a building's door leaves): one pass over the
+    // scene's object list instead of one per subtree (each a ~50k-entry
+    // search and erase in the city, 360 doors took 10 ms, 2026-12-05).
+    // A root inside another root's subtree is removed with it.
+    std::unordered_set<const Engine::Core::Object*> rootSet(roots.begin(), roots.end());
+    std::vector<Engine::Core::Object*> topRoots;
+    for (Engine::Core::Object* root : roots)
+    {
+        if (!root) continue;
+        bool nested = false;
+        for (const auto* parent = root->Parent; parent && !nested; parent = parent->Parent)
+            nested = rootSet.count(parent) != 0;
+        if (!nested && std::find(topRoots.begin(), topRoots.end(), root) == topRoots.end())
+            topRoots.push_back(root);
+    }
+    if (topRoots.empty()) return;
+    Engine::Core::Object* obj = topRoots.front();
 
     // Scene jobs can retain references to any object. Finish them before
     // callbacks or destructors invalidate those references.
@@ -690,10 +713,13 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
     // subtree is retired: its components are destroyed now and its storage
     // kept alive behind the submitted frame's fence. Anything else (scripts,
     // other components, Object subclasses) still drains the GPU first. The
-    // drain was 7-14 ms on every cell crossing (todo.md Step 0).
+    // drain was 7-14 ms on every cell crossing (todo.md Step 0). Door leaves
+    // (Door, PrimitiveObjectCollider: plain state, no GPU resources) stream
+    // in and out with building interiors: ~1,500 drains in a 700-frame city
+    // run before they were listed (2026-12-05).
     static const std::set<std::string> retirableTypes{
         "Mesh", "Material", "TerrainBatchAppearance", "TerrainObjectLayer", "MeshObjectCollider",
-        "RigidBody", "Terrain", "VolumeTerrain", "GrassField"};
+        "RigidBody", "Terrain", "VolumeTerrain", "GrassField", "Door", "PrimitiveObjectCollider"};
     const auto retirable = [&](const Engine::Core::Object* current) {
         return current->runtimeOnly && typeid(*current) == typeid(Engine::Core::Object) &&
             std::all_of(current->Components.begin(), current->Components.end(),
@@ -710,7 +736,8 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
         for (Engine::Core::Object* child : current->Children)
             collect(child);
     };
-    collect(obj);
+    for (Engine::Core::Object* root : topRoots)
+        collect(root);
     const bool retireRenderLeaf = m_deferGraphicsRetirement &&
         std::all_of(objectsToRemove.begin(), objectsToRemove.end(),
             [&](const Engine::Core::Object* current) { return current && retirable(current); });
@@ -721,12 +748,11 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
         {
             std::set<std::string> types;
             size_t count = 0;
-            std::function<void(const Engine::Core::Object*)> visit = [&](const Engine::Core::Object* current) {
+            for (const auto* current : objectsToRemove)
+            {
                 ++count;
                 for (const auto* component : current->Components) if (component) types.insert(component->GetTypeName());
-                for (const auto* child : current->Children) if (child) visit(child);
-            };
-            visit(obj);
+            }
             std::string list;
             for (const auto& type : types) list += type + " ";
             std::printf("[Remove] waits for GPU: '%s' runtimeOnly %d, %zu objects, components: %s\n",
@@ -773,13 +799,18 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
             object->OwnerScene = nullptr;
         }
 
-    if (obj->Parent)
+    // Detach the roots from their parents, one pass per parent.
     {
-        auto& siblings = obj->Parent->Children;
-        siblings.erase(
-            std::remove(siblings.begin(), siblings.end(), obj),
-            siblings.end());
-        obj->Parent = nullptr;
+        std::unordered_map<Engine::Core::Object*, std::unordered_set<const Engine::Core::Object*>> byParent;
+        for (Engine::Core::Object* root : topRoots)
+            if (root->Parent) byParent[root->Parent].insert(root);
+        for (auto& [parent, children] : byParent)
+        {
+            auto& siblings = parent->Children;
+            siblings.erase(std::remove_if(siblings.begin(), siblings.end(),
+                [&](const Engine::Core::Object* child) { return children.count(child) != 0; }), siblings.end());
+        }
+        for (Engine::Core::Object* root : topRoots) root->Parent = nullptr;
     }
     if(retireRenderLeaf)
     {
@@ -790,12 +821,14 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
             (*it)->DispatchComponentDestroy();
         if(objectsToRemove.size()==1)
         {
-            auto found=std::find_if(m_objects.begin(),m_objects.end(),
+            // From the back: streamed content (door leaves, cells) is recent,
+            // so this stops early instead of scanning ~50k objects per removal.
+            auto found=std::find_if(m_objects.rbegin(),m_objects.rend(),
                 [obj](const auto& candidate) { return candidate.get()==obj; });
-            if(found!=m_objects.end())
+            if(found!=m_objects.rend())
             {
                 m_retiredRenderObjects.push_back(std::move(*found));
-                m_objects.erase(found);
+                m_objects.erase(std::next(found).base());
             }
             return;
         }
@@ -806,17 +839,13 @@ void Scene::RemoveObject(Engine::Core::Object* obj)
         m_objects.erase(keep,m_objects.end());
         return;
     }
+    const std::unordered_set<const Engine::Core::Object*> removing(objectsToRemove.begin(), objectsToRemove.end());
     m_objects.erase(
         std::remove_if(
             m_objects.begin(),
             m_objects.end(),
             [&](const std::unique_ptr<Engine::Core::Object>& candidate)
-            {
-                return std::find(
-                    objectsToRemove.begin(),
-                    objectsToRemove.end(),
-                    candidate.get()) != objectsToRemove.end();
-            }),
+            { return removing.count(candidate.get()) != 0; }),
         m_objects.end());
 }
 

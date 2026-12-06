@@ -974,15 +974,19 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
         for(auto it=s_graphicsTextureOwners.begin();it!=s_graphicsTextureOwners.end();)
             if(it->second.resource.expired()) it=s_graphicsTextureOwners.erase(it); else ++it;
     }
-    std::vector<std::shared_ptr<Texture>> textures;
+    // Storage reused across frames (StreamFrame runs under s_streamStatsMutex);
+    // the references are dropped at the end so textures can still go away.
+    static std::vector<std::shared_ptr<Texture>> textures;
+    textures.clear();
     {
         std::lock_guard lock(s_textureRegistryMutex);
         for (auto it=s_textureRegistry.begin();it!=s_textureRegistry.end();)
             if (auto texture=it->lock()) { textures.push_back(std::move(texture)); ++it; }
             else it=s_textureRegistry.erase(it);
     }
-    struct Candidate { std::shared_ptr<Texture> texture; float pixels; float coverage; uint32_t target; };
-    std::vector<Candidate> candidates;
+    struct Candidate { Texture* texture; float pixels; float coverage; uint32_t target; };
+    static std::vector<Candidate> candidates;
+    candidates.clear();
     uint32_t decodes=0;
     for (auto& texture:textures)
     {
@@ -1030,7 +1034,7 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
         w=t.m_width; h=t.m_height;
         for(uint32_t mip=0;mip<t.m_demandFirstMip;++mip) {w=std::max(1u,w/2);h=std::max(1u,h/2);}
         s_streamSnapshot.requestedBytes+=Engine::Graphics::GraphicsTextureChainBytes(t.m_format,w,h,t.m_mipLevels-t.m_demandFirstMip);
-        candidates.push_back({texture,pixels,coverage,t.m_targetFirstMip});
+        candidates.push_back({texture.get(),pixels,coverage,t.m_targetFirstMip});
     }
     // Stable visual priority. Every texture has an already-admitted fallback;
     // pressure may override temporal holds but never removes that fallback.
@@ -1076,6 +1080,10 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
             push(index);
         }
     }
+    // Allocated bytes once (a snapshot walks every resident texture under a
+    // lock; once per admitted texture it was most of StreamFrame), then each
+    // upload's bytes added as admitted.
+    uint64_t allocated=Engine::Rendering::TextureResidency::Snapshot(provider).allocatedBytes;
     for(auto& candidate:candidates)
     {
         auto& t=*candidate.texture;
@@ -1086,7 +1094,6 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
         }
         if(candidate.target<t.m_residentFirstMip && !t.m_pendingTexture)
         {
-            const uint64_t allocated=Engine::Rendering::TextureResidency::Snapshot(provider).allocatedBytes;
             uint32_t admitted=candidate.target;
             while(admitted<t.m_residentFirstMip)
             {
@@ -1110,7 +1117,10 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
                 if(t.m_graphicsTexture!=t.m_fallbackTexture && !uploadThisFrame && nextBytes<=settings.uploadBytesPerFrame)
                 { t.m_graphicsTexture=t.m_fallbackTexture; t.m_residentFirstMip=t.m_fallbackFirstMip; ++s_streamEvictions; }
             }
-            else if(t.m_streamDecoded) t.UploadMipTail(provider,admitted,true);
+            else if(t.m_streamDecoded)
+            {
+                if(t.UploadMipTail(provider,admitted,true)) allocated+=t.m_mipAllocations[admitted];
+            }
             else if(!t.m_streamDecode.valid() && !t.m_decodeFailed && decodes<settings.maxDecodes)
             {
                 const auto path=t.m_filePath; const bool srgb=t.m_srgb;
@@ -1144,6 +1154,8 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
     }
     owned+=s_streamSnapshot.pinnedBytes;
     s_streamSnapshot.retiredBytes=residency.allocatedBytes>owned ? residency.allocatedBytes-owned:0;
+    candidates.clear();
+    textures.clear();
 }
 
 bool Texture::PrepareImmediate(IGraphicsProvider* graphicsProvider)

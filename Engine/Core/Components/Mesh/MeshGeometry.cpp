@@ -260,6 +260,29 @@ void Mesh::SetInstanceBlocks(std::shared_ptr<Mesh> source, std::vector<InstanceB
     SetInstanceBlocks(std::move(blocks));
 }
 
+namespace
+{
+// Two-level culling runs (Mesh::InstanceData::cullRuns): at most this wide (metres,
+// placement origins) and this many placements, and on average at least
+// kCullRunMinimumAverage placements, else the block keeps no runs.
+constexpr float kCullRunSize = 128.f;
+constexpr uint32_t kCullRunPlacements = 512;
+constexpr size_t kCullRunMinimumAverage = 4;
+// Placements are sorted along a Z-order curve of cells this size first.
+constexpr float kCullRunSortCell = 16.f;
+
+uint64_t SpreadBits(uint32_t value)
+{
+    uint64_t x = value;
+    x = (x | (x << 16)) & 0x0000FFFF0000FFFFull;
+    x = (x | (x << 8)) & 0x00FF00FF00FF00FFull;
+    x = (x | (x << 4)) & 0x0F0F0F0F0F0F0F0Full;
+    x = (x | (x << 2)) & 0x3333333333333333ull;
+    x = (x | (x << 1)) & 0x5555555555555555ull;
+    return x;
+}
+}
+
 void Mesh::SetInstanceBlocks(std::vector<InstanceBlock> blocks)
 {
     if (!m_usesInstanceBlocks || !m_instances)
@@ -286,6 +309,64 @@ void Mesh::SetInstanceBlocks(std::vector<InstanceBlock> blocks)
         data.coverageMaximum = coverageMaximum;
         data.maximumMatrixNorm = norm;
         data.hasCullStats = true;
+        // Runs for two-level culling (Mesh::InstanceData::cullRuns): only for
+        // blocks that span several runs. The block's placements (and their
+        // ids) are first sorted along a Z-order curve, once, before any
+        // renderer has seen the block: painted and merged placements come in
+        // no spatial order. Runs that stay tiny cost more to test than they
+        // save, so such a block keeps none.
+        data.cullRuns.clear();
+        const glm::vec3 blockSize = block.maximum - block.minimum;
+        if (std::max(blockSize.x, blockSize.z) > 2.f * kCullRunSize && data.transforms.size() >= 2 * kCullRunMinimumAverage)
+        {
+            const size_t count = data.transforms.size();
+            std::vector<std::pair<uint64_t, uint32_t>> order(count);
+            for (uint32_t index = 0; index < count; ++index)
+            {
+                const auto& rows = data.transforms[index].rows;
+                const auto cell = [&](float value, float low) {
+                    return uint32_t(std::clamp((value - low) / kCullRunSortCell, 0.f, 4194303.f));
+                };
+                order[index] = {SpreadBits(cell(rows[0].w, block.minimum.x)) |
+                    (SpreadBits(cell(rows[2].w, block.minimum.z)) << 1), index};
+            }
+            if (!std::is_sorted(order.begin(), order.end()))
+            {
+                std::stable_sort(order.begin(), order.end(),
+                    [](const auto& a, const auto& b) { return a.first < b.first; });
+                std::vector<InstanceTransform> transforms(count);
+                for (size_t index = 0; index < count; ++index) transforms[index] = data.transforms[order[index].second];
+                data.transforms.swap(transforms);
+                if (data.placementIds.size() == count)
+                {
+                    std::vector<uint64_t> ids(count);
+                    for (size_t index = 0; index < count; ++index) ids[index] = data.placementIds[order[index].second];
+                    data.placementIds.swap(ids);
+                }
+            }
+            Mesh::InstanceData::CullRun run;
+            for (uint32_t index = 0; index < data.transforms.size(); ++index)
+            {
+                const auto& rows = data.transforms[index].rows;
+                const glm::vec3 origin(rows[0].w, rows[1].w, rows[2].w);
+                if (run.count)
+                {
+                    const glm::vec3 low = glm::min(run.minimum, origin), high = glm::max(run.maximum, origin);
+                    if (std::max(high.x - low.x, high.z - low.z) <= kCullRunSize && run.count < kCullRunPlacements)
+                    {
+                        run.minimum = low;
+                        run.maximum = high;
+                        ++run.count;
+                        continue;
+                    }
+                    data.cullRuns.push_back(run);
+                }
+                run = {index, 1, origin, origin};
+            }
+            if (run.count) data.cullRuns.push_back(run);
+            if (data.cullRuns.size() * kCullRunMinimumAverage > data.transforms.size()) data.cullRuns.clear();
+        }
+        data.cullRunsRevision = data.revision;
     }
     // Bounds: every block's, for whole-object culling (which then rarely
     // rejects; blocks are culled one by one when tiles are built).

@@ -1,4 +1,5 @@
 #pragma once
+#include <unordered_map>
 #include <algorithm>
 #include <string>
 #include "PersistentInstancePool.h"
@@ -91,7 +92,23 @@ public:
     static constexpr uint64_t ShadowKeepFrames=720;
 private:
     static constexpr size_t MaxSpareBatches=256;
-    struct Slot { uint64_t serial=UINT64_MAX; std::map<Key,Batch> batches;
+    // Keys are ~15 words; a hash map finds one with a single compare (an
+    // ordered map compared ~12 keys a lookup: 1.4 % of the DX12 simulation
+    // thread, 2026-12-06).
+    struct KeyHash
+    {
+        size_t operator()(const Key& key) const noexcept
+        {
+            uint64_t hash=0x9e3779b97f4a7c15ull^key.size();
+            for(const auto word:key)
+            {
+                hash^=uint64_t(word)+0x9e3779b97f4a7c15ull+(hash<<6)+(hash>>2);
+                hash*=0xff51afd7ed558ccdull;
+            }
+            return size_t(hash^(hash>>33));
+        }
+    };
+    struct Slot { uint64_t serial=UINT64_MAX; std::unordered_map<Key,Batch,KeyHash> batches;
         std::vector<Batch> spare;
         std::vector<std::unique_ptr<Graphics::IGraphicsBuffer>> retired;
         Slot()=default; Slot(const Slot&)=delete; Slot& operator=(const Slot&)=delete;
@@ -181,14 +198,17 @@ public:
         }
         batch.cold=inserted || !batch.output;
         batch.modeChanged=!batch.cold && batch.gpu!=gpu;
-        batch.membershipChanged=!batch.cold && batch.previous.size()!=tiles.size();
-        if(!batch.cold && !batch.membershipChanged)
-            for(size_t i=0;i<tiles.size();++i)
-                if(batch.previous[i].range!=tiles[i].range) { batch.membershipChanged=true; break; }
         batch.serial=serial; batch.keepFrames=keepFrames; batch.metadataUploadBytes=0; batch.idUploadBytes=0; batch.allocations=0;
         const auto bytes=tiles.size()*sizeof(InstanceTileRecord);
-        batch.metadataChanged=batch.cold || batch.gpu!=gpu || batch.previous.size()!=tiles.size() ||
+        // Retained batch (80 fps plan 2.6): equal tile records mean equal
+        // members, so the range walk and the copy below run only on change.
+        const bool tilesChanged=batch.previous.size()!=tiles.size() ||
             std::memcmp(batch.previous.data(),tiles.data(),bytes)!=0;
+        batch.membershipChanged=!batch.cold && tilesChanged && batch.previous.size()!=tiles.size();
+        if(!batch.cold && tilesChanged && !batch.membershipChanged)
+            for(size_t i=0;i<tiles.size();++i)
+                if(batch.previous[i].range!=tiles[i].range) { batch.membershipChanged=true; break; }
+        batch.metadataChanged=batch.cold || batch.gpu!=gpu || tilesChanged;
         auto* factory=provider->GetBufferFactory();
         if (gpu && !batch.visibilityReadback)
             batch.visibilityReadback=factory->CreateBuffer(
@@ -221,16 +241,16 @@ public:
         {
             size_t capacity=48*64; while(capacity<outputNeeded) capacity*=2;
             if (batch.output) slot.retired.push_back(std::move(batch.output));
-            batch.output=factory->CreateBuffer(gpu ? Graphics::IGraphicsBuffer::Usage::StorageBuffer:Graphics::IGraphicsBuffer::Usage::ShaderResource,
-                gpu ? Graphics::IGraphicsBuffer::AccessMode::Default:Graphics::IGraphicsBuffer::AccessMode::Upload,capacity,nullptr,48);
+            batch.output=gpu ? factory->CreateArenaStorageBuffer(Graphics::IGraphicsBufferFactory::ArenaRole::InstanceOutput,capacity,48)
+                : factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ShaderResource,
+                    Graphics::IGraphicsBuffer::AccessMode::Upload,capacity,nullptr,48);
             ++batch.allocations; batch.metadataChanged=true;
         }
         if(gpu && retest && (!batch.retest || batch.retest->GetSize()<outputBytes))
         {
             size_t capacity=48*64; while(capacity<outputBytes) capacity*=2;
             if (batch.retest) slot.retired.push_back(std::move(batch.retest));
-            batch.retest=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::StorageBuffer,
-                Graphics::IGraphicsBuffer::AccessMode::Default,capacity,nullptr,48);
+            batch.retest=factory->CreateArenaStorageBuffer(Graphics::IGraphicsBufferFactory::ArenaRole::InstanceRetest,capacity,48);
             ++batch.allocations;
         }
         if(!gpu && batch.metadataChanged)
@@ -246,10 +266,11 @@ public:
             { std::memcpy(mapped,batch.ids.data(),outputBytes); batch.output->FlushMappedWrites(0,outputBytes); }
             batch.idUploadBytes=outputBytes; uploadBytes+=outputBytes;
         }
-        batch.gpu=gpu; batch.previous=tiles;
-        std::array<uint8_t,256> constants{}; std::memcpy(constants.data(),drawData,16);
-        if(!batch.draw || batch.constants!=constants)
+        batch.gpu=gpu; if(tilesChanged) batch.previous=tiles;
+        // Only the first 16 bytes carry draw data; the rest stays zero.
+        if(!batch.draw || std::memcmp(batch.constants.data(),drawData,16)!=0)
         {
+            std::array<uint8_t,256> constants{}; std::memcpy(constants.data(),drawData,16);
             if(!batch.draw) { batch.draw=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ConstantBuffer,Graphics::IGraphicsBuffer::AccessMode::Upload,256,constants.data()); ++batch.allocations; }
             // Upload memory stays mapped (Map caches it; an Unmap here made
             // every frame map it again).

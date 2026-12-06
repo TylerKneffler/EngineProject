@@ -239,6 +239,18 @@ public:
         // bounds each placement's radius as |local extent| * norm.
         bool hasCullStats=false;
         float coverageMinimum=1.f,coverageMaximum=1.f,maximumMatrixNorm=1.f;
+        // Two-level culling (filled with the cull statistics, for blocks wider
+        // than a few runs): consecutive placements cut into compact runs, each
+        // the bounds of its placement origins. Placements keep their order, so
+        // a run is a contiguous sub-range of the block's placement records; the
+        // renderer skips runs outside the view, behind terrain or past their
+        // distance band, and texture footprints project a run as one box.
+        // Valid while cullRunsRevision equals revision.
+        struct CullRun { uint32_t first=0,count=0; glm::vec3 minimum{0.f},maximum{0.f}; };
+        std::vector<CullRun> cullRuns;
+        uint64_t cullRunsRevision=0;
+        const std::vector<CullRun>* ValidCullRuns() const
+        { return !cullRuns.empty() && cullRunsRevision==revision ? &cullRuns : nullptr; }
         int maximumLod=0;
         std::vector<uint64_t> placementIds;
         void MarkDirty() { ++revision; }
@@ -378,6 +390,16 @@ public:
     // InstallOwnTerrainBuffers); the mesh is not ready until then.
     bool SetTerrainGeometry(TerrainMeshData&& geometry,
         bool retainExpandedVertices = false, bool staticBuffers = false, bool deferBuffers = false);
+    // SetTerrainGeometry's per-vertex work (winding, bounds) done ahead on a
+    // worker; SetTerrainGeometry(PreparedTerrainGeometry&&) then only moves it in.
+    struct PreparedTerrainGeometry
+    {
+        TerrainMeshData geometry;
+        glm::vec3 boundsMin{0.f}, boundsMax{0.f};
+        bool prepared = false;
+    };
+    static PreparedTerrainGeometry PrepareTerrainGeometry(TerrainMeshData&& geometry);
+    bool SetTerrainGeometry(PreparedTerrainGeometry&& prepared);
     TerrainMeshData TakeTerrainGeometry();
     // Returns true only when CPU vertices, bounds, and the GPU buffer changed.
     bool SetDeformedVertices(const std::vector<Vertex>& vertices);
@@ -643,6 +665,9 @@ private:
     std::vector<glm::vec4> m_preparedMorphDeltas;
     void UploadMorphWeights();
     void UpdateBounds();
+    // SetTerrainGeometry after orientation; bounds measured here unless given.
+    bool InstallTerrainGeometry(TerrainMeshData&& geometry, bool retainExpandedVertices,
+        bool staticBuffers, bool deferBuffers, const glm::vec3* boundsMin, const glm::vec3* boundsMax);
     std::string m_filePath;
     bool m_fileGeometryDeferred = false;
     std::vector<Vertex> m_vertices;

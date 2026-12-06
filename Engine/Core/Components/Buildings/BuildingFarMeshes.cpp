@@ -126,6 +126,19 @@ void BuildingFarMeshes::ReleaseAll()
         if (cell.merging.valid()) cell.merging.wait();
     }
     m_cells.clear();
+    for (auto& job : m_retiringJobs) if (job.valid()) job.wait();
+    for (auto& merge : m_retiringMerges) if (merge.valid()) merge.wait();
+    m_retiringJobs.clear();
+    m_retiringMerges.clear();
+}
+
+void BuildingFarMeshes::RetireFinishedJobs()
+{
+    const auto ready = [](auto& future) {
+        return !future.valid() || future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    };
+    m_retiringJobs.erase(std::remove_if(m_retiringJobs.begin(), m_retiringJobs.end(), ready), m_retiringJobs.end());
+    m_retiringMerges.erase(std::remove_if(m_retiringMerges.begin(), m_retiringMerges.end(), ready), m_retiringMerges.end());
 }
 
 void BuildingFarMeshes::Update(Engine::Scene::Scene& scene)
@@ -162,6 +175,10 @@ struct BuildingFarMeshes::Merge
         std::string name;
         Engine::Model::TerrainMeshData opaque;
         std::map<std::string, Engine::Model::TerrainMeshData> surfaces;
+        // The above with winding and bounds done on the worker (ShowMerge
+        // spent ~2 % of the simulation thread on them, 2026-12-05).
+        Mesh::PreparedTerrainGeometry preparedOpaque;
+        std::map<std::string, Mesh::PreparedTerrainGeometry> preparedSurfaces;
     };
     std::vector<Group> groups;
     std::vector<bool> shownFar;
@@ -208,6 +225,13 @@ void BuildingFarMeshes::StartMerge(Engine::Scene::Scene& scene, Cell& cell, std:
                         merge->groups.emplace_back().name = "Far building";
                         addBuilding(merge->groups.back(), i);
                     }
+            for (auto& group : merge->groups)
+            {
+                group.preparedOpaque = Mesh::PrepareTerrainGeometry(std::move(group.opaque));
+                for (auto& [surfaceMaterial, data] : group.surfaces)
+                    group.preparedSurfaces[surfaceMaterial] = Mesh::PrepareTerrainGeometry(std::move(data));
+                group.surfaces.clear();
+            }
             return merge;
         });
 }
@@ -218,8 +242,8 @@ void BuildingFarMeshes::ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge
     auto* cellObject = scene.FindObjectById(cell.object);
     if (!cellObject) return;
     auto* provider = scene.GetGraphicsProvider();
-    const auto add = [&](Engine::Model::TerrainMeshData& data, const std::string& materialPath, const std::string& name) {
-        if (data.indices.empty()) return;
+    const auto add = [&](Mesh::PreparedTerrainGeometry& data, const std::string& materialPath, const std::string& name) {
+        if (data.geometry.indices.empty()) return;
         auto* object = scene.AddObject(name);
         if (!object) return;
         object->runtimeOnly = true;
@@ -235,8 +259,8 @@ void BuildingFarMeshes::ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge
     };
     for (auto& group : merge.groups)
     {
-        add(group.opaque, material, group.name);
-        for (auto& [surfaceMaterial, data] : group.surfaces) add(data, surfaceMaterial, group.name + " glass");
+        add(group.preparedOpaque, material, group.name);
+        for (auto& [surfaceMaterial, data] : group.preparedSurfaces) add(data, surfaceMaterial, group.name + " glass");
     }
     cell.level = merge.level;
     cell.merged = merge.merged;
@@ -267,10 +291,11 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         for (const auto& building : it->second.buildings)
             if (auto* object = scene.FindObjectById(building.object))
                 if (auto* assembly = object->GetComponent<BuildingAssembly>()) assembly->SetFarDrawn(false);
-        if (it->second.job.valid()) it->second.job.wait();
-        if (it->second.merging.valid()) it->second.merging.wait();
+        if (it->second.job.valid()) m_retiringJobs.push_back(std::move(it->second.job));
+        if (it->second.merging.valid()) m_retiringMerges.push_back(std::move(it->second.merging));
         it = m_cells.erase(it);
     }
+    RetireFinishedJobs();
     size_t running = 0;
     for (const auto& [id, cell] : m_cells) running += cell.job.valid();
     m_statistics = {};

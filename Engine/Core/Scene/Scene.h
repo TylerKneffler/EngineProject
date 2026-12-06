@@ -459,6 +459,8 @@ public:
     // until its Update() returns.
     void    RequestRemoveObject(Object* obj);
     void    RemoveObject(Object* obj);
+    // Several objects and their subtrees in one pass (cheaper than one call each).
+    void    RemoveObjects(const std::vector<Object*>& objects);
     // Edit previews queue removals while traversing objects, just like scripts.
     // Call only after that traversal; runtime Update commits automatically.
     void CommitPendingObjectChanges();

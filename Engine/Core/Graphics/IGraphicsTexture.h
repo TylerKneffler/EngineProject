@@ -89,6 +89,26 @@ public:
     // Defaults to the backend native handle; renderers can override when UI
     // requires a different object (such as DX12 GPU descriptor handles).
     virtual void* GetUiHandle() const { return GetNativeHandle(); }
+    // Frame keep-alive stamp (TextureFrameOwners): true the first time a frame
+    // generation marks this texture, so contexts retain it once without a hash lookup.
+    bool MarkFrameRetained(uint64_t generation) const
+    {
+        // A plain load first: no locked exchange for the common repeat.
+        if (m_frameRetainGeneration.load(std::memory_order_relaxed) == generation) return false;
+        m_frameRetainGeneration.store(generation, std::memory_order_relaxed);
+        return true;
+    }
+    // Command packet tracking stamp (GraphicsCommandPacket::TrackTexture).
+    bool MarkPacketTracked(uint64_t packet) const
+    {
+        // A plain load first: no locked exchange for the common repeat.
+        if (m_packetStamp.load(std::memory_order_relaxed) == packet) return false;
+        m_packetStamp.store(packet, std::memory_order_relaxed);
+        return true;
+    }
+private:
+    mutable std::atomic<uint64_t> m_frameRetainGeneration{~0ull};
+    mutable std::atomic<uint64_t> m_packetStamp{0};
 };
 
 // Slots are reset only after the host renderer has completed their GPU fence.
@@ -103,7 +123,10 @@ public:
         m_slot = slot;
         m_slots[slot].owners.clear();
         m_slots[slot].seen.clear();
-        ++m_generation;
+        // Unique across all owners, since textures keep the last generation
+        // that retained them (IGraphicsTexture::MarkFrameRetained).
+        static std::atomic<uint64_t> s_generations{0};
+        m_generation = ++s_generations;
     }
     void Retain(const IGraphicsTexture* texture)
     {

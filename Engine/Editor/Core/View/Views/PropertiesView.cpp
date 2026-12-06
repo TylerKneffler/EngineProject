@@ -583,6 +583,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.SliderInt("Prefab Uploads Per Frame", &m_scene->settings.prefabUploadsPerFrame, 1, 64) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Object layers that may upload new mesh geometry per frame while playing (each upload is main-thread buffer creation). A cell with many new prefabs hands over in about one frame per mesh at 1. While Play waits for the world, only the build budget limits uploads.");
+            if (ui.DragFloat("Runtime Build Budget (ms)", &m_scene->settings.runtimeBuildBudgetMs, .1f, .5f, 50.f) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Main-thread time per frame for components preparing graphics while playing: assembled buildings coming near or going, their door objects, road kits. Lower spreads the work over more frames (interiors and doors appear a little later); one building's own build is not split.");
             if (ui.DragFloat("LOD Transition (s)", &m_scene->settings.lodTransitionSeconds, .01f, 0.f, 2.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");

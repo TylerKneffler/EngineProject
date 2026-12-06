@@ -368,7 +368,7 @@ VkCommandBuffer VulkanRenderCore::BeginFrame()
         DestroySwapchain(); CreateSwapchain(); m_resizePending = false;
     }
     VkCheck(vkWaitForFences(m_device, 1, &m_inFlight[m_frameIndex], VK_TRUE, UINT64_MAX), "vkWaitForFences");
-    m_completedSerial = std::max(m_completedSerial, m_frameSerial[m_frameIndex]);
+    NoteCompleted(m_frameSerial[m_frameIndex].load());
     VkResult acquired = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX,
         m_imageAvailable[m_frameIndex], VK_NULL_HANDLE, &m_imageIndex);
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) { m_resizePending = true; return VK_NULL_HANDLE; }
@@ -402,7 +402,7 @@ void VulkanRenderCore::EndFrame()
     VkCheck(vkQueueSubmit(m_queue, 1, &submit, m_inFlight[m_frameIndex]), "vkQueueSubmit");
     m_lastQueueSubmissionMilliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - submissionStart).count();
-    m_frameSerial[m_frameIndex] = ++m_submittedSerial;
+    m_frameSerial[m_frameIndex].store(++m_submittedSerial);
     VkPresentInfoKHR present{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
     present.waitSemaphoreCount = 1; present.pWaitSemaphores = &m_renderFinished[m_imageIndex];
     present.swapchainCount = 1; present.pSwapchains = &m_swapchain; present.pImageIndices = &m_imageIndex;
@@ -419,18 +419,39 @@ void VulkanRenderCore::EndFrame()
 
 bool VulkanRenderCore::IsFrameComplete(uint64_t token)
 {
-    if (token <= m_completedSerial) return true;
+    if (token <= m_completedSerial.load()) return true;
     if (!m_device) return false;
     for (uint32_t slot = 0; slot < FRAME_COUNT; ++slot)
     {
-        if (m_frameSerial[slot] <= m_completedSerial) continue;
+        const uint64_t serial = m_frameSerial[slot].load();
+        if (serial <= m_completedSerial.load()) continue;
         const VkResult status = vkGetFenceStatus(m_device, m_inFlight[slot]);
         if (status == VK_SUCCESS)
-            m_completedSerial = std::max(m_completedSerial, m_frameSerial[slot]);
+            NoteCompleted(serial);
         else if (status != VK_NOT_READY)
             VkCheck(status, "vkGetFenceStatus");
     }
-    return token <= m_completedSerial;
+    return token <= m_completedSerial.load();
+}
+
+void VulkanRenderCore::WaitForSerial(uint64_t token) const
+{
+    if (!m_device) return;
+    while (token > m_completedSerial.load())
+    {
+        // The fence that carried this submission. If no slot holds the token
+        // any more, a later frame reused its slot, and BeginFrame waited the
+        // fence before that: the token is complete. The render thread resets
+        // a slot's fence only in BeginFrame for a later frame, which the
+        // caller's handoff orders after this wait.
+        int carrying = -1;
+        for (uint32_t slot = 0; slot < FRAME_COUNT; ++slot)
+            if (m_frameSerial[slot].load() == token) carrying = int(slot);
+        if (carrying < 0) { NoteCompleted(token); return; }
+        const VkResult status = vkWaitForFences(m_device, 1, &m_inFlight[carrying], VK_TRUE, 2'000'000ull);
+        if (status == VK_SUCCESS) { NoteCompleted(token); return; }
+        if (status != VK_TIMEOUT) VkCheck(status, "vkWaitForFences(recording)");
+    }
 }
 
 void VulkanRenderCore::WaitIdle() const
@@ -440,7 +461,7 @@ void VulkanRenderCore::WaitIdle() const
         std::lock_guard queueLock(VulkanQueueMutex());
         VulkanRunSubmitHooks();
         VkCheck(vkDeviceWaitIdle(m_device), "vkDeviceWaitIdle");
-        m_completedSerial = m_submittedSerial;
+        NoteCompleted(m_submittedSerial.load());
     }
 }
 }

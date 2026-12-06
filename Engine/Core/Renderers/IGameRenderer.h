@@ -26,6 +26,16 @@ public:
     // any draw commands. Must be paired with a corresponding EndFrame().
     virtual void BeginFrame() = 0;
 
+    // Pipelined recording (renderers that support it): the next frame's
+    // commands are recorded while the previous frame replays. BeginRecording
+    // is called on the recording side instead of waiting for that replay; it
+    // waits only until the GPU has finished the frame that last used the
+    // recording slot it hands out. BeginFrame then runs on the render thread
+    // right before the replay. Every BeginRecording is followed by exactly one
+    // BeginFrame/EndFrame, in order.
+    virtual bool SupportsPipelinedRecording() const { return false; }
+    virtual void BeginRecording() {}
+
     // Finish recording the current frame: execute command lists, present
     // buffers to screen, and synchronize GPU/CPU state. Must follow a
     // corresponding BeginFrame().

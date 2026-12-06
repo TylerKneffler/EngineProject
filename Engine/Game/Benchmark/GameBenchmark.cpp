@@ -328,6 +328,9 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"prepare_spatial_ms\":" << p.spatialMs
         << ",\"prepare_instances_reused\":" << p.instancedRenderItemsReused
         << ",\"prepare_instances_updated\":" << p.instancedRenderItemsUpdated
+        << ",\"prepare_static_items_reused\":" << p.staticRenderItemsReused
+        << ",\"prepare_static_items_updated\":" << p.staticRenderItemsUpdated
+        << ",\"prepare_disabled_items_skipped\":" << p.disabledRenderItemsSkipped
         << ",\"prefab_layers_pending\":" << s.scene.pendingPrefabLayers
         << ",\"shared_instance_vertices\":" << s.scene.sharedPrefabVertices
         << ",\"shared_instance_indices\":" << s.scene.sharedPrefabIndices

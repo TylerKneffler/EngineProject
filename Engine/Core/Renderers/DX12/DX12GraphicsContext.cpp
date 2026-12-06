@@ -134,6 +134,7 @@ struct D3D12GpuTimingState
         bool pending = false; bool overflow = false;
         // Recorded with pipeline statistics (GpuWorkloadCountersEnabled).
         bool workload = false;
+        bool frameTimed = false;   // queries 0/1 hold the whole frame
     };
     D3D12GpuTimingState(ID3D12Device* value, ID3D12CommandQueue* queue)
         : device(value)
@@ -200,11 +201,23 @@ struct D3D12GpuTimingState
                 if (slot.mapped[record.end] >= slot.mapped[record.begin])
                     telemetry.gpuMilliseconds[static_cast<size_t>(record.stage)] +=
                         double(slot.mapped[record.end] - slot.mapped[record.begin]) * 1000.0 / double(frequency);
+            // Whole frame (queries 0 and 1): from the later of this frame's
+            // start and the previous frame's end, so queued frames do not overlap.
+            telemetry.gpuFrameMilliseconds = 0.0;
+            if (slot.frameTimed && slot.mapped[1] >= slot.mapped[0])
+            {
+                const uint64_t start = std::max(slot.mapped[0], lastFrameEnd);
+                if (slot.mapped[1] >= start)
+                    telemetry.gpuFrameMilliseconds = double(slot.mapped[1] - start) * 1000.0 / double(frequency);
+                lastFrameEnd = slot.mapped[1];
+            }
             telemetry.gpuTimingsValid = !slot.overflow;
                 if (slot.overflow) telemetry.gpuWorkloadValid = false; telemetry.gpuRegionCount = static_cast<uint32_t>(slot.records.size());
             ++telemetry.gpuSampleId;
         }
-        slot.used = 0; slot.records.clear(); slot.pending = false; slot.overflow = false;
+        // Queries 0 and 1 are the whole frame (StartFrame, Finalize).
+        slot.used = 2; slot.records.clear(); slot.pending = false; slot.overflow = false;
+        slot.frameTimed = false; frameStarted = false;
         slot.workload = collectWorkload = Engine::Graphics::GpuWorkloadCountersEnabled() && EnsureStatistics(slot);
         currentSlot = index; active = UINT32_MAX; cpuStart = std::chrono::steady_clock::now();
     }
@@ -224,11 +237,31 @@ struct D3D12GpuTimingState
         if (collectWorkload) list->EndQuery(slot.statisticsHeap.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS, active);
         list->EndQuery(slot.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, record.end); active = UINT32_MAX;
     }
+    // The frame's first command (the renderer calls it right after resetting
+    // its list): the start of the whole-frame time.
+    void StartFrame(ID3D12GraphicsCommandList* list)
+    {
+        if (!list || currentSlot >= slots.size()) return;
+        list->EndQuery(slots[currentSlot].heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
+        frameStarted = true;
+    }
     void Finalize(ID3D12GraphicsCommandList* list)
     {
         if (!list || currentSlot >= slots.size()) return;
         auto& slot = slots[currentSlot];
         if (active != UINT32_MAX) End(list, slot.records[active].stage);
+        if (frameStarted)
+        {
+            list->EndQuery(slot.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 1);
+            slot.frameTimed = true;
+        }
+        else
+        {
+            // Hosts without StartFrame (editor views): both written, so the
+            // resolve below never reads a query that was not ended.
+            list->EndQuery(slot.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
+            list->EndQuery(slot.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 1);
+        }
         if (slot.used) list->ResolveQueryData(slot.heap.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
             0, slot.used, slot.readback.Get(), 0);
         if (slot.workload && !slot.records.empty())
@@ -240,6 +273,8 @@ struct D3D12GpuTimingState
     }
     // The frame being recorded collects pipeline statistics.
     bool collectWorkload = false;
+    bool frameStarted = false;   // StartFrame wrote query 0 this frame
+    uint64_t lastFrameEnd = 0;   // the previous resolved frame's end timestamp
     ID3D12Device* device = nullptr; uint64_t frequency = 0; std::vector<FrameSlot> slots;
     uint32_t currentSlot = UINT32_MAX, active = UINT32_MAX;
     Engine::Graphics::FrameTimingTelemetry telemetry{};
@@ -421,12 +456,19 @@ void D3D12GraphicsContext::SetPipeline(const Engine::Graphics::IPipelineState* p
     }
 }
 
+void D3D12GraphicsContext::RetainBuffer(const D3D12GraphicsBuffer* buffer)
+{
+    if (!m_bufferOwners || !buffer) return;
+    if (buffer->MarkRetained(m_bufferOwners->Generation()))
+        m_bufferOwners->Retain(buffer->GetResource());
+}
+
 void D3D12GraphicsContext::SetConstantBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer, uint64_t offset)
 {
     if (!buffer || !m_cmdList) return;
 
     auto* d3dBuffer = static_cast<D3D12GraphicsBuffer*>(const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
-    RetainBuffer(d3dBuffer->GetResource());
+    RetainBuffer(d3dBuffer);
     D3D12_GPU_VIRTUAL_ADDRESS gpuAddr = d3dBuffer->GetGPUVirtualAddress() + offset;
     m_cmdList->SetGraphicsRootConstantBufferView(slot, gpuAddr);
 }
@@ -436,7 +478,7 @@ void D3D12GraphicsContext::SetVertexBuffer(uint32_t slot, const Engine::Graphics
     if (!buffer || !m_cmdList) return;
 
     auto* d3dBuffer = static_cast<D3D12GraphicsBuffer*>(const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
-    RetainBuffer(d3dBuffer->GetResource());
+    RetainBuffer(d3dBuffer);
     
     D3D12_VERTEX_BUFFER_VIEW vbv{};
     vbv.BufferLocation = d3dBuffer->GetGPUVirtualAddress() + offset;
@@ -451,7 +493,7 @@ void D3D12GraphicsContext::SetIndexBuffer(const Engine::Graphics::IGraphicsBuffe
     if (!buffer || !m_cmdList) return;
 
     auto* d3dBuffer = static_cast<D3D12GraphicsBuffer*>(const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
-    RetainBuffer(d3dBuffer->GetResource());
+    RetainBuffer(d3dBuffer);
     
     D3D12_INDEX_BUFFER_VIEW ibv{};
     ibv.BufferLocation = d3dBuffer->GetGPUVirtualAddress() + offset;
@@ -462,6 +504,42 @@ void D3D12GraphicsContext::SetIndexBuffer(const Engine::Graphics::IGraphicsBuffe
     m_indexCount = indexCount;
 }
 
+namespace
+{
+// A GPU-written buffer not in the read state a draw needs. Storage arena
+// ranges share their chunk's state: a cull writing another range moves the
+// whole chunk to UNORDERED_ACCESS after this range's barrier, and a compute
+// read of another range (retest, compaction) narrows it to
+// NON_PIXEL_SHADER_RESOURCE, which lacks the pixel-shader and indirect-argument
+// reads. Draw-time reads put the full read state back (after a UAV barrier
+// when leaving a write). COMMON (never transitioned) promotes implicitly.
+void MakeDrawReadable(ID3D12GraphicsCommandList* commands, const D3D12GraphicsBuffer* constBuffer,
+    D3D12_RESOURCE_STATES needed)
+{
+    constexpr D3D12_RESOURCE_STATES readState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+    auto* buffer = const_cast<D3D12GraphicsBuffer*>(constBuffer);
+    const auto state = buffer->GetResourceState();
+    if (state == D3D12_RESOURCE_STATE_COMMON || (state & needed) == needed) return;
+    if (buffer->GetAccessMode() != Engine::Graphics::IGraphicsBuffer::AccessMode::Default) return;
+    D3D12_RESOURCE_BARRIER barriers[2]{};
+    UINT count = 0;
+    if (state == D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+    {
+        barriers[count].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        barriers[count++].UAV.pResource = buffer->GetResource();
+    }
+    auto& transition = barriers[count++];
+    transition.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    transition.Transition.pResource = buffer->GetResource();
+    transition.Transition.StateBefore = state;
+    transition.Transition.StateAfter = readState;
+    transition.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    commands->ResourceBarrier(count, barriers);
+    buffer->SetResourceState(readState);
+}
+}
+
 void D3D12GraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer)
 {
     if (!buffer || !m_cmdList ||
@@ -469,7 +547,9 @@ void D3D12GraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Grap
           (slot >= 14 && slot <= 15) || (slot >= 45 && slot <= 47))) return;
     const auto* structured = dynamic_cast<const D3D12GraphicsBuffer*>(buffer);
     if (!structured) return;
-    RetainBuffer(structured->GetResource());
+    RetainBuffer(structured);
+    MakeDrawReadable(m_cmdList, structured,
+        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     // Root parameters 7-9 and 11-12 are root SRVs matching t6-t8/t10-t11.
     const uint32_t rootParameter = slot + 1;
     m_cmdList->SetGraphicsRootShaderResourceView(
@@ -478,15 +558,26 @@ void D3D12GraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Grap
 
 namespace
 {
+// Whether a buffer in `state` can already be read as `destination`: both are
+// read states and `state` includes every read `destination` asks for.
+bool CoversRead(D3D12_RESOURCE_STATES state, D3D12_RESOURCE_STATES destination)
+{
+    constexpr D3D12_RESOURCE_STATES reads = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+    return destination && (destination & ~reads) == 0 && (state & ~reads) == 0 &&
+        (state & destination) == destination;
+}
+
 void TransitionComputeBuffer(ID3D12GraphicsCommandList* commands,
     D3D12GraphicsBuffer* buffer, D3D12_RESOURCE_STATES destination)
 {
     if (!commands || !buffer || buffer->GetResourceState() == destination) return;
-    // A buffer readable by every shader stage (CopyBufferRegion leaves the
-    // placement pool so) already satisfies a narrower read state.
-    if (buffer->GetResourceState() == D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE &&
-        (destination == D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE ||
-         destination == D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)) return;
+    // Upload and readback heaps keep their one state (GENERIC_READ covers
+    // every read; arena ranges share it).
+    if (buffer->GetAccessMode() != Engine::Graphics::IGraphicsBuffer::AccessMode::Default) return;
+    // A buffer already in a wider read state (every shader stage, or the
+    // storage read state with indirect arguments) satisfies a narrower read.
+    if (CoversRead(buffer->GetResourceState(), destination)) return;
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier.Transition.pResource = buffer->GetResource();
@@ -521,11 +612,14 @@ void D3D12GraphicsContext::SetComputeReadBuffer(
     auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
         const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
     if (!m_cmdList || !native) return;
-    RetainBuffer(native->GetResource());
+    RetainBuffer(native);
     TransitionComputeBuffer(m_cmdList, native,
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    m_cmdList->SetComputeRootShaderResourceView(slot == 2 ? 4 : slot == 1 ? 3 : 1,
-        native->GetGPUVirtualAddress());
+    // ComputeArenaBase: the whole resource (an arena chunk) from its start.
+    const bool base = (slot & ComputeArenaBase) != 0;
+    slot &= ~ComputeArenaBase;
+    m_cmdList->SetComputeRootShaderResourceView(slot == 3 ? 6 : slot == 2 ? 4 : slot == 1 ? 3 : 1,
+        native->GetGPUVirtualAddress() - (base ? native->GetResourceOffset() : 0));
 }
 
 void D3D12GraphicsContext::SetComputeWriteBuffer(
@@ -535,11 +629,24 @@ void D3D12GraphicsContext::SetComputeWriteBuffer(
         const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
     if (!m_cmdList || !native || native->GetUsage() !=
         Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer) return;
-    RetainBuffer(native->GetResource());
+    RetainBuffer(native);
     TransitionComputeBuffer(m_cmdList, native,
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     m_cmdList->SetComputeRootUnorderedAccessView(2,
         native->GetGPUVirtualAddress());
+}
+
+void D3D12GraphicsContext::SetComputeWriteArena(
+    const Engine::Graphics::IGraphicsBuffer* buffer)
+{
+    auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
+        const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
+    if (!m_cmdList || !native || native->GetUsage() !=
+        Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer) return;
+    RetainBuffer(native);
+    TransitionComputeBuffer(m_cmdList, native, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    m_cmdList->SetComputeRootUnorderedAccessView(2,
+        native->GetGPUVirtualAddress() - native->GetResourceOffset());
 }
 
 void D3D12GraphicsContext::SetComputeWriteBuffer1(
@@ -549,7 +656,7 @@ void D3D12GraphicsContext::SetComputeWriteBuffer1(
         const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
     if (!m_cmdList || !native || native->GetUsage() !=
         Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer) return;
-    RetainBuffer(native->GetResource());
+    RetainBuffer(native);
     TransitionComputeBuffer(m_cmdList, native,
         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     m_cmdList->SetComputeRootUnorderedAccessView(5,
@@ -646,7 +753,7 @@ void D3D12GraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* des
     height = std::min<uint32_t>(height, depthDesc.Height);
     const uint32_t pitch = Engine::Graphics::SceneDepthRowPitch(width);
     if (destination->GetSize() < uint64_t(pitch) * height * 4u) return;
-    RetainBuffer(native->GetResource());
+    RetainBuffer(native);
     if (depthDesc.SampleDesc.Count > 1u)
     {
         Microsoft::WRL::ComPtr<ID3D12Device> device;
@@ -689,10 +796,12 @@ void D3D12GraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* des
         m_cmdList->ResourceBarrier(2, after);
         // Engine textures all live in one shared heap; put it back for the
         // descriptor tables bound after this copy.
+        m_boundTextureHeap = nullptr;
         if (const auto* shared = dynamic_cast<const D3D12GraphicsTexture*>(m_nullTexture.get()))
         {
             ID3D12DescriptorHeap* restore[] = { shared->GetHeap() };
             m_cmdList->SetDescriptorHeaps(1, restore);
+            m_boundTextureHeap = shared->GetHeap();
         }
         return;
     }
@@ -712,7 +821,7 @@ void D3D12GraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* des
     D3D12_TEXTURE_COPY_LOCATION target{};
     target.pResource = native->GetResource();
     target.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-    target.PlacedFootprint.Offset = 0;
+    target.PlacedFootprint.Offset = native->GetResourceOffset();
     target.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R32_TYPELESS;
     target.PlacedFootprint.Footprint.Width = width;
     target.PlacedFootprint.Footprint.Height = height;
@@ -816,7 +925,7 @@ bool D3D12GraphicsContext::EndSceneIdPass(Engine::Graphics::IGraphicsBuffer* des
     const uint32_t pitch = Engine::Graphics::SceneDepthRowPitch(width);
     if (native && width && height && destination->GetSize() >= uint64_t(pitch) * height * 4u)
     {
-        RetainBuffer(native->GetResource());
+        RetainBuffer(native);
         TransitionComputeBuffer(m_cmdList, native, D3D12_RESOURCE_STATE_COPY_DEST);
         D3D12_RESOURCE_BARRIER barrier{};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -831,6 +940,7 @@ bool D3D12GraphicsContext::EndSceneIdPass(Engine::Graphics::IGraphicsBuffer* des
         D3D12_TEXTURE_COPY_LOCATION target{};
         target.pResource = native->GetResource();
         target.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        target.PlacedFootprint.Offset = native->GetResourceOffset();
         target.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R32_UINT;
         target.PlacedFootprint.Footprint.Width = width;
         target.PlacedFootprint.Footprint.Height = height;
@@ -852,14 +962,167 @@ void D3D12GraphicsContext::StorageBarrier(
     auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
         const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
     if (!m_cmdList || !native) return;
-    RetainBuffer(native->GetResource());
+    RetainBuffer(native);
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
     barrier.UAV.pResource = native->GetResource();
     m_cmdList->ResourceBarrier(1, &barrier);
+    // In a compute pass the read transition waits for EndComputePass.
+    if (m_inComputePass) { m_pendingReadTransitions.push_back(native); return; }
     TransitionComputeBuffer(m_cmdList, native,
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
+}
+
+namespace
+{
+// TransitionComputeBuffer's barrier appended to a list instead of issued.
+void AppendComputeTransition(std::vector<D3D12_RESOURCE_BARRIER>& barriers,
+    D3D12GraphicsBuffer* buffer, D3D12_RESOURCE_STATES destination)
+{
+    if (!buffer || buffer->GetResourceState() == destination) return;
+    if (buffer->GetAccessMode() != Engine::Graphics::IGraphicsBuffer::AccessMode::Default) return;
+    if (CoversRead(buffer->GetResourceState(), destination)) return;
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = buffer->GetResource();
+    barrier.Transition.StateBefore = buffer->GetResourceState();
+    barrier.Transition.StateAfter = destination;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barriers.push_back(barrier);
+    buffer->SetResourceState(destination);
+}
+}
+
+// The pass's outputs to unordered access and its read-only inputs to
+// non-pixel shader resource, in one ResourceBarrier call. The per-dispatch
+// SetComputeWriteBuffer / SetComputeReadBuffer then find each buffer in its
+// state already and issue nothing; buffers both read and written in the pass
+// keep their per-command transitions (the order inside the pass decides).
+void D3D12GraphicsContext::PrepareComputePass(
+    const Engine::Graphics::IGraphicsBuffer* const* writes, size_t writeCount,
+    const Engine::Graphics::IGraphicsBuffer* const* reads, size_t readCount)
+{
+    if (!m_cmdList) return;
+    thread_local std::vector<D3D12_RESOURCE_BARRIER> barriers;
+    thread_local std::unordered_set<const Engine::Graphics::IGraphicsBuffer*> written;
+    barriers.clear(); written.clear();
+    for (size_t i = 0; i < writeCount; ++i)
+    {
+        auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
+            const_cast<Engine::Graphics::IGraphicsBuffer*>(writes[i]));
+        if (!native || native->GetUsage() != Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer)
+            continue;
+        written.insert(writes[i]);
+        AppendComputeTransition(barriers, native, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    }
+    for (size_t i = 0; i < readCount; ++i)
+    {
+        if (written.count(reads[i])) continue;
+        auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
+            const_cast<Engine::Graphics::IGraphicsBuffer*>(reads[i]));
+        if (native)
+            AppendComputeTransition(barriers, native, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    }
+    if (!barriers.empty()) m_cmdList->ResourceBarrier(UINT(barriers.size()), barriers.data());
+}
+
+namespace
+{
+constexpr D3D12_RESOURCE_STATES StorageReadState =
+    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
+    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+// ENGINE_DX12_DEFER_COMPUTE_READS=0: storage barriers transition at once
+// inside compute passes too (A/B).
+bool DeferComputeReads()
+{
+    static const bool enabled = [] { const char* v = std::getenv("ENGINE_DX12_DEFER_COMPUTE_READS"); return !(v && v[0] == '0'); }();
+    return enabled;
+}
+}
+
+bool D3D12GraphicsContext::BeginComputePass()
+{
+    m_inComputePass = DeferComputeReads();
+    m_pendingReadTransitions.clear();
+    return true;
+}
+
+void D3D12GraphicsContext::EndComputePass()
+{
+    m_inComputePass = false;
+    if (!m_cmdList || m_pendingReadTransitions.empty()) return;
+    thread_local std::vector<D3D12_RESOURCE_BARRIER> barriers;
+    barriers.clear();
+    // A buffer read inside the pass after its barrier went to a read state
+    // already; this widens it to the full read state like StorageBarrier.
+    for (auto* buffer : m_pendingReadTransitions)
+        AppendComputeTransition(barriers, buffer, StorageReadState);
+    m_pendingReadTransitions.clear();
+    if (!barriers.empty()) m_cmdList->ResourceBarrier(UINT(barriers.size()), barriers.data());
+}
+
+// Every buffer's UAV barrier and transition in one ResourceBarrier call; in a
+// compute pass the transitions wait for EndComputePass.
+void D3D12GraphicsContext::StorageBarriers(
+    const Engine::Graphics::IGraphicsBuffer* const* buffers, size_t count)
+{
+    if (!m_cmdList || !count) return;
+    thread_local std::vector<D3D12_RESOURCE_BARRIER> barriers;
+    barriers.clear();
+    for (size_t i = 0; i < count; ++i)
+    {
+        auto* native = dynamic_cast<D3D12GraphicsBuffer*>(
+            const_cast<Engine::Graphics::IGraphicsBuffer*>(buffers[i]));
+        if (!native) continue;
+        RetainBuffer(native);
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        barrier.UAV.pResource = native->GetResource();
+        barriers.push_back(barrier);
+        // Repeats are harmless: EndComputePass skips a buffer already moved.
+        if (m_inComputePass) m_pendingReadTransitions.push_back(native);
+        else
+            AppendComputeTransition(barriers, native, StorageReadState);
+    }
+    if (!barriers.empty()) m_cmdList->ResourceBarrier(UINT(barriers.size()), barriers.data());
+}
+
+// The sources' transitions to copy source in one call, the copies, and the
+// transitions back in one more (CopyBuffer: two per copy).
+void D3D12GraphicsContext::CopyBuffers(const BufferCopy* copies, size_t count)
+{
+    if (!m_cmdList || !count) return;
+    struct Copy { D3D12GraphicsBuffer* src; D3D12GraphicsBuffer* dst; uint64_t size; };
+    thread_local std::vector<Copy> valid;
+    thread_local std::vector<std::pair<D3D12GraphicsBuffer*, D3D12_RESOURCE_STATES>> previous;
+    thread_local std::vector<D3D12_RESOURCE_BARRIER> barriers;
+    valid.clear(); previous.clear(); barriers.clear();
+    for (size_t i = 0; i < count; ++i)
+    {
+        auto* src = dynamic_cast<D3D12GraphicsBuffer*>(
+            const_cast<Engine::Graphics::IGraphicsBuffer*>(copies[i].source));
+        auto* dst = dynamic_cast<D3D12GraphicsBuffer*>(copies[i].destination);
+        if (!src || !dst || dst->GetAccessMode() != Engine::Graphics::IGraphicsBuffer::AccessMode::Readback)
+            continue;
+        const uint64_t size = copies[i].bytes ? copies[i].bytes : src->GetSize();
+        if (!size || size > src->GetSize() || size > dst->GetSize()) continue;
+        RetainBuffer(src);
+        RetainBuffer(dst);
+        // A source copied twice (a batch's counters and its monitor list)
+        // returns to the state it had before the first copy.
+        if (std::none_of(previous.begin(), previous.end(), [&](const auto& p) { return p.first == src; }))
+            previous.emplace_back(src, src->GetResourceState());
+        AppendComputeTransition(barriers, src, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        valid.push_back({src, dst, size});
+    }
+    if (!barriers.empty()) m_cmdList->ResourceBarrier(UINT(barriers.size()), barriers.data());
+    for (const auto& copy : valid)
+        m_cmdList->CopyBufferRegion(copy.dst->GetResource(), copy.dst->GetResourceOffset(),
+            copy.src->GetResource(), copy.src->GetResourceOffset(), copy.size);
+    barriers.clear();
+    for (const auto& [buffer, state] : previous) AppendComputeTransition(barriers, buffer, state);
+    if (!barriers.empty()) m_cmdList->ResourceBarrier(UINT(barriers.size()), barriers.data());
 }
 
 bool D3D12GraphicsContext::DrawInstancesIndirect(const Engine::Graphics::IGraphicsBuffer* buffer,
@@ -868,9 +1131,12 @@ bool D3D12GraphicsContext::DrawInstancesIndirect(const Engine::Graphics::IGraphi
     const auto* native = dynamic_cast<const D3D12GraphicsBuffer*>(buffer);
     if (!m_cmdList || !native || offset + (indexed ? 20u : 16u) > buffer->GetSize()) return false;
     if(!m_indirectSignatures) return false;
-    RetainBuffer(native->GetResource());
+    if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
+    RetainBuffer(native);
+    MakeDrawReadable(m_cmdList, native, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
     m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_cmdList->ExecuteIndirect(m_indirectSignatures->signatures[indexed?1:0].Get(),1,native->GetResource(),offset,nullptr,0);
+    m_cmdList->ExecuteIndirect(m_indirectSignatures->signatures[indexed?1:0].Get(),1,native->GetResource(),
+        native->GetResourceOffset()+offset,nullptr,0);
     return true;
 }
 
@@ -887,12 +1153,12 @@ bool D3D12GraphicsContext::CopyBuffer(
     const uint64_t size = bytes ? bytes : source->GetSize();
     if (!size || size > source->GetSize() || size > destination->GetSize())
         return false;
-    RetainBuffer(src->GetResource());
-    RetainBuffer(dst->GetResource());
+    RetainBuffer(src);
+    RetainBuffer(dst);
     const auto previous = src->GetResourceState();
     TransitionComputeBuffer(m_cmdList, src, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    m_cmdList->CopyBufferRegion(dst->GetResource(), 0,
-        src->GetResource(), 0, size);
+    m_cmdList->CopyBufferRegion(dst->GetResource(), dst->GetResourceOffset(),
+        src->GetResource(), src->GetResourceOffset(), size);
     TransitionComputeBuffer(m_cmdList, src, previous);
     return true;
 }
@@ -909,11 +1175,11 @@ bool D3D12GraphicsContext::CopyBufferRegion(
         source->GetAccessMode() != Access::Upload || destination->GetAccessMode() != Access::Default ||
         sourceOffset + bytes > source->GetSize() || destinationOffset + bytes > destination->GetSize())
         return false;
-    RetainBuffer(src->GetResource());
-    RetainBuffer(dst->GetResource());
+    RetainBuffer(src);
+    RetainBuffer(dst);
     TransitionComputeBuffer(m_cmdList, dst, D3D12_RESOURCE_STATE_COPY_DEST);
-    m_cmdList->CopyBufferRegion(dst->GetResource(), destinationOffset,
-        src->GetResource(), sourceOffset, bytes);
+    m_cmdList->CopyBufferRegion(dst->GetResource(), dst->GetResourceOffset() + destinationOffset,
+        src->GetResource(), src->GetResourceOffset() + sourceOffset, bytes);
     TransitionComputeBuffer(m_cmdList, dst, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
     return true;
 }
@@ -932,8 +1198,16 @@ void D3D12GraphicsContext::SetTexture(uint32_t slot, const Engine::Graphics::IGr
     if (!nativeTexture)
         return;
     RetainTexture(nativeTexture);
-    ID3D12DescriptorHeap* heaps[] = { nativeTexture->GetHeap() };
-    m_cmdList->SetDescriptorHeaps(1, heaps);
+    // Textures share one heap: bind it once per context, not per texture
+    // (each SetDescriptorHeaps can flush the driver's descriptor state). A
+    // context's list sees other heaps only from post-processing's composition
+    // (after the scene contexts) and the depth copy, which restores this one.
+    if (nativeTexture->GetHeap() != m_boundTextureHeap)
+    {
+        ID3D12DescriptorHeap* heaps[] = { nativeTexture->GetHeap() };
+        m_cmdList->SetDescriptorHeaps(1, heaps);
+        m_boundTextureHeap = nativeTexture->GetHeap();
+    }
     const uint32_t rootParameter = terrainArray ? slot + 16 : virtualTextureArray ? slot + 8 :
         slot == 10 ? 26 : slot == 11 ? 27 :
         slot >= 16 ? slot + 2 : slot == 6 ? 10 :
@@ -946,6 +1220,7 @@ bool D3D12GraphicsContext::BeginDepthOnlyPass(
     const Engine::Graphics::IGraphicsTexture* texture, float clearDepth)
 {
     if (!m_cmdList || m_activeDepthTarget) return false;
+    if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
     auto* depth = dynamic_cast<D3D12GraphicsTexture*>(
         const_cast<Engine::Graphics::IGraphicsTexture*>(texture));
     if (!depth || !depth->IsDepthTarget()) return false;
@@ -994,6 +1269,7 @@ bool D3D12GraphicsContext::BeginColorPass(const Engine::Graphics::IGraphicsTextu
 {
     if (!m_cmdList || m_activeDepthTarget || m_activeColorCount || !targets || !count || count > 4)
         return false;
+    if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
     std::array<D3D12GraphicsTexture*, 4> colors{};
     for (uint32_t i = 0; i < count; ++i)
     {
@@ -1134,6 +1410,7 @@ void D3D12GraphicsContext::DrawInstanced(
     uint32_t startInstanceLocation)
 {
     if (!m_cmdList) return;
+    if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
     // D3D12 requires primitive topology to be set before drawing
     m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     m_cmdList->DrawInstanced(vertexCountPerInstance, instanceCount, startVertexLocation, startInstanceLocation);
@@ -1147,6 +1424,7 @@ void D3D12GraphicsContext::DrawIndexedInstanced(
     uint32_t startInstanceLocation)
 {
     if (!m_cmdList) return;
+    if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
     m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     m_cmdList->DrawIndexedInstanced(indexCountPerInstance, instanceCount, startIndexLocation, baseVertexLocation, startInstanceLocation);
 }
@@ -1233,7 +1511,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> D3D12GraphicsContextFactory:
         list, m_rootSignature, m_occlusionState, m_gpuTimings, m_indirectSignatures, m_nullTexture, m_nullArrayTexture);
     result->SetTextureOwners(m_textureOwners);
     result->SetBufferOwners(m_bufferOwners);
-    result->SetSceneDepth(m_sceneDepth);
+    result->SetSceneDepth(m_sceneDepth.load());
     return result;
 }
 
@@ -1245,7 +1523,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> D3D12GraphicsContextFactory:
         m_occlusionState, m_gpuTimings, m_indirectSignatures, m_nullTexture, m_nullArrayTexture);
     result->SetTextureOwners(m_textureOwners);
     result->SetBufferOwners(m_bufferOwners);
-    result->SetSceneDepth(m_sceneDepth);
+    result->SetSceneDepth(m_sceneDepth.load());
     return result;
 }
 
@@ -1256,13 +1534,32 @@ void D3D12GraphicsContextFactory::SetCommandBuffer(void* cmd)
 
 void D3D12GraphicsContextFactory::PrepareFrame(uint32_t frameSlot)
 {
-    m_preparedFrameSlot = frameSlot;
+    PrepareRecordingFrame(frameSlot);
+    PrepareReplayFrame(frameSlot);
+}
+
+// The slot and serial the scene renderer records against (its per-slot
+// upload rings and readbacks): the caller has waited for the GPU to finish
+// the frame that last recorded into this slot.
+void D3D12GraphicsContextFactory::PrepareRecordingFrame(uint32_t frameSlot)
+{
+    m_preparedFrameSlot.store(frameSlot);
+    ++m_preparedFrameSerial;
+}
+
+// Resource owners, occlusion queries and GPU timings of the replay into the
+// frame's command list. On the replaying thread, after its back-buffer
+// slot's fence wait.
+void D3D12GraphicsContextFactory::PrepareReplayFrame(uint32_t frameSlot)
+{
     m_textureOwners->Prepare(frameSlot);
     m_bufferOwners->Prepare(frameSlot);
-    ++m_preparedFrameSerial;
     if (m_occlusionState) m_occlusionState->Prepare(frameSlot);
     if (m_gpuTimings) m_gpuTimings->Prepare(frameSlot);
 }
+
+void D3D12GraphicsContextFactory::StartFrameTiming(ID3D12GraphicsCommandList* list)
+{ if (m_gpuTimings) m_gpuTimings->StartFrame(list); }
 
 void D3D12GraphicsContextFactory::FinalizeFrame()
 { if (m_gpuTimings) m_gpuTimings->Finalize(m_externalCmdList ? m_externalCmdList : m_cmdList.Get()); }

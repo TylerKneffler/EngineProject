@@ -503,6 +503,119 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
     records save ~0.5 ms of recording; the 2.5-4 ms of the per-draw sections were measured with the
     phase log on, which inflates them. Against the morning baseline (`kitrev`: recording 15.3, frame
     33.2) recording is ~13 ms, mostly from the lock change.
+- Spikes, evening 2026-12-05 (Midtown loop): p95 frame 60 → 54-59 ms, scene prepare p90 27 → 23.5; median
+  unchanged. Causes and fixes: door leaves removed as non-retirable objects drained the GPU (~1,500 drains
+  a run; `Door`, `PrimitiveObjectCollider` are now retirable, removal batched in `Scene::RemoveObjects`);
+  first-time part meshes loaded on the main thread (~0.9 ms each; now a dedicated reader thread,
+  `InstancedPartDraws` `MeshReader`, the part joins a later build; `ENGINE_ASYNC_PART_MESHES=0`); runtime
+  graphics preparation and door spawning unbudgeted (scene setting `runtimeBuildBudgetMs`, 4 ms;
+  `ENGINE_RUNTIME_BUILD_BUDGET=0`). Left: `BuildingFarMeshes::Update` up to 15 ms (a `job.wait()` on
+  unload, per-frame `byCell` rebuild), removing ~360 doors ~9 ms, single building builds 5-18 ms.
+- Two-level culling: instance blocks wider than 256 m (9,452 of 20,220; road kits and far blocks span km)
+  are Morton-sorted once and cut into ≤128 m / ≤512-placement runs (`InstanceData::cullRuns`); the
+  camera tests runs (frustum, terrain occlusion, distance band) and emits only passing spans.
+  `ENGINE_CULL_RUNS=0`.
+- Opaque depth prepass: opaque instanced groups (kit buildings, props) join the foliage prepass and
+  replay depth-equal. Prepass 0.14 → 0.85 ms, opaque shading -1.3 to -1.8 ms; net ~1 ms GPU. Images
+  unchanged. `ENGINE_OPAQUE_DEPTH_PREPASS=0`.
+- Barrier batching (the big one): every hoisted cull output had its own `vkCmdPipelineBarrier`, and
+  every cull readback copy sat between an ALL_COMMANDS barrier and a host barrier (~680 GPU drains a
+  frame). Packet replay now hands runs of `StorageBarrier` / `CopyBuffer` to
+  `IGraphicsContext::StorageBarriers` / `CopyBuffers` (Vulkan: one global memory barrier; one barrier
+  pair around all copies; DX12: one `ResourceBarrier` list). Vulkan Midtown, two pairs: gpu_frame
+  20.8 → 13.0-13.4 ms, instance cull 10.4 → 3.8, shadow 1.8 → 0.8; frame 36 → 34 ms (now CPU-bound).
+  DX12: no change (cull 6.4 ms either way), and its frame is ~55 ms against Vulkan's ~34 in the same
+  bench. `ENGINE_BATCH_BARRIERS=0`.
+- Pipelined recording (Vulkan, 2026-12-05): the simulation side recorded frame N+1 only after the render
+  thread had replayed frame N (`RenderLoop::BeginFrame` waited for the Draw), so the frame was replay
+  (~9.6 ms) plus prepare and record (~19.8 ms) back to back. Now `IGameRenderer::BeginRecording` only waits
+  for the GPU to free the recording slot (`VulkanRenderCore::WaitForSerial` on the token of the frame that
+  last used it). It selects the per-slot engine resources (`PrepareRecordingFrame`), and the render
+  thread begins its own frame (`PrepareReplayFrame`) when it replays. The texture system's upload list is
+  locked, because textures are now created while the render thread polls uploads. Midtown, two pairs:
+  median frame 29.7/30.5 → 23.0 ms, p95 51 → 35-38 ms, latency 39-40 → 33.5 ms, GPU unchanged (~12 ms).
+  `ENGINE_PIPELINED_RECORDING=0`; it is off when worker recording is on.
+- TAA on Vulkan (2026-12-05, after the game switched to Vulkan): `VulkanPostProcess::RenderTemporal` runs
+  the shared `TemporalResolvePS` (SPIR-V `PostProcess.Temporal.PS.spv`) like DX12. It uses two history
+  images and samples the scene depth through a depth-aspect view (the depth goes to the read-only layout
+  for the pass), then copies the resolved image over the scene colour before bloom, exposure and compose.
+  The game renderer sets `SupportsTemporalAntiAliasing` on its factory, so the camera jitters; editor
+  Vulkan views do not yet. Native resolution only (Vulkan has no render-scale upscaling).
+  First A/B: TAA cost +2.5 ms of recording (GPU unchanged). The camera pass adopts the CPU occlusion buffer that
+  the shadow pass started only when the view-projection is bit-identical, and the jittered matrix never
+  matched, so every TAA frame built the buffer twice (DX11/DX12 too). The occlusion buffer now uses the
+  unjittered matrix. Midtown after the fix: on 24.1 / off 23.7 ms median, record 14.9 / 14.5 ms.
+- 80 fps plan, step 1, DX12 (2026-12-05 night; todo.md "80 fps in the city"). Baseline 22:07, interleaved
+  pairs: Vulkan 23.0 / 23.3 ms, DX12 45.0 / 45.1 ms. DX12 ran every stage back to back and its GPU was
+  slower (cull 6.3, opaque 11.4 ms). Changes:
+  - pipelined recording on DX12 as on Vulkan (`DX12GameRenderer::BeginRecording`; the factory's
+    `PrepareRecordingFrame` / `PrepareReplayFrame`; the recording thread waits on its own fence event).
+    The factory keeps the scene depth's "copyable" and "single sample" as values, because the target can
+    be replaced on the render thread (MSAA change) while recording asks;
+  - compute passes: a DX12 transition is a queue-wide wait, and each hoisted cull moved its output to
+    unordered access on its own, twice (before the reset and again after the mid-pass barrier run).
+    Packet replay now hands each pass's buffers to `PrepareComputePass` (one barrier), and inside a pass
+    `StorageBarrier(s)` issue UAV barriers only; `EndComputePass` moves everything to the read state at
+    once (an open pass is closed before any draw or depth/colour pass). DX12 GPU frame 17.6 → 9.4 ms,
+    instance cull 6.6 → 0.36, opaque 12.3 → 4.7, prepass visibility 1.8 → 0.1. Ruins view A/B: same
+    image but wind. `ENGINE_BATCH_BARRIERS=0` / `ENGINE_DX12_DEFER_COMPUTE_READS=0`;
+  - the shared texture heap bound once per context (was `SetDescriptorHeaps` per texture), buffer
+    keep-alive once per resource and frame (was a lock and set insert per bind);
+  - `gpu_frame_ms` on DX12 (queries 0/1 of the timing heap, `StartFrameTiming`).
+  Midtown loop, DX12: 45 → 34 ms median (pipelining off: 42). The frame is now the simulation thread:
+  update 6.2 + scene prepare 7.8 + recording ~17 ms; render thread 12.6, GPU 9.4.
+  Second pass (same night, CPU profile of the DX12 sim thread):
+  - `D3D12BufferRecycler` (DX12GraphicsBuffer.h): buffers up to 16 MB get power-of-two sizes; destroyed
+    ones return to buckets and are reused once only the pool holds them and 4 frames passed (state
+    restarts at the creation state: buffers decay to COMMON). Misses are placed resources in 64 MB
+    buffer-only heaps (up to 768 MB per heap type); placed ones always return to the pool, so a heap
+    range is never aliased. Contents are not cleared, as with Vulkan's arena. A/B:
+    `ENGINE_DX12_RECYCLE_BUFFERS=0`, `ENGINE_DX12_PLACED_BUFFERS=0`.
+  - Keep-alive and packet tracking stamp a generation/packet id on each buffer and texture instead of
+    per-context hash sets (render thread spent 21 % in them); the GPU address is cached per buffer.
+  - Prefab source probe compares all already-resolved sources in one frame (one a frame redid the whole
+    lookup each frame); far-building merges orient winding and measure bounds on the worker
+    (`Mesh::PrepareTerrainGeometry`); render-slot pruning asks the scene's object-id map instead of
+    sorting every object.
+  Midtown loop DX12 34.3 → ~26.7 ms (p95 ~40); Vulkan 22.9. Ruins view unchanged but wind.
+- 80 fps plan, step 2.1 arenas (2026-12-06; groundwork for one cull dispatch per pass, no timing change:
+  Midtown loop DX12 26.4/26.8 ms on vs 26.5/26.0 off, Vulkan 23.4):
+  - `D3D12BufferArena`: upload/readback buffers up to 1 MB are views into 32 MB persistently mapped
+    chunks (`ENGINE_DX12_BUFFER_ARENA=0`); `IGraphicsBufferFactory::CreateArenaStorageBuffer(role, …)`
+    puts GPU-written storage (instance batch outputs, retest lists, prepass compacts) in one Default-heap
+    arena per role, 64 MB chunks, ranges up to 16 MB (`ENGINE_DX12_STORAGE_ARENA=0`, or a role mask;
+    other backends create an ordinary buffer). A view's GPU address and copy offsets include its range
+    offset; freed ranges wait `FreeSettleFrames` (6 frame generations; `ENGINE_DX12_ARENA_SETTLE`).
+  - Ranges of a role share their chunk's resource state, so one role per job keeps a dispatch from
+    reading and writing one chunk (cull writes Output; retest reads Output, writes Retest; compaction
+    reads Output/Retest, writes Compact). Draw-time reads (`SetStructuredBuffer`, indirect draws) now
+    restore the full read state when another range's cull or compute read left the chunk in UAV or a
+    narrower read state; compute reads no longer narrow a wider read state. D3D12 debug layer: no
+    errors with or without the arenas.
+  - Step 2.2 job tables (same day): the hoisted camera culls whose input and output share arena chunks,
+    placement pool, occlusion buffer and view run as one reset and one cull dispatch per table
+    (`InstanceCullJobs.hlsl` CSJobs; `SceneRendering.cpp` runDeferredCulls; `ENGINE_CULL_JOBS=0`). The
+    table (`InstanceCullJob`, 48 bytes) gives each batch its byte offsets, its run of the dispatch's
+    groups (binary search per group) and its own selection/reach/half; the cull is InstanceCull.hlsl
+    `CullTile`, whose buffer access goes through macros (CSMain keeps structured buffers; the jobs build
+    reads raw bytes, since arena ranges are 512-byte aligned, not 48-byte records). Bound through
+    `IGraphicsContext::ComputeArenaBase` / `SetComputeWriteArena` and a t3 compute root SRV. Shader
+    files live in a folder of their own name (`RenderUtilities::ShaderPath`). Midtown loop: ~120 culls
+    in 1-2 tables, render thread 5.9/6.1 → 4.8/4.7 ms, frame 26.1/27.3 → 25.9/25.9 ms; Vulkan 23.3.
+  - Image checks on the ruins view: runs fall into wind-phase clusters (the tree's shadow on the ground
+    moves), which look like a ground-wide difference; compare the ground against several runs of each
+    side before suspecting a change.
+  - Step 2.6 first part (same day): the per-frame cost of unchanged instance batches.
+    `PersistentInstanceBatches::Acquire` copies a batch's tile records and walks its ranges only when
+    the records differ; it compares only the 16 bytes of draw constants. Batch keys (`SceneRendering.cpp`)
+    carry a count, then the bound texture slots, not all 30. `InstanceTilePreparation` sweeps aged
+    entries once a frame. Deferred-cull and retest lists reserve the last pass's size. Camera submission
+    3.9 → 3.3 ms; frame unchanged within noise (the sim thread is still bound elsewhere).
+    Second part: `DrawBatchPreparation::Staging()`/`PrepareStaged` keep the draw batch keys between
+    views (rewritten in place, no allocation; an unchanged list returns the last groups). In a moving
+    view the list nearly always changes (draws enter and leave), so the regroup itself was made cheap:
+    per-slot and per-identity vectors stamped per build replace the hash set and maps. Batch build
+    0.53 → 0.26 ms, camera record 13.3 → 12.8, frame ~25.9 → ~25.0 ms.
 
 ## Did not work / reverted
 

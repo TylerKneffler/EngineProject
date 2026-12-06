@@ -24,10 +24,29 @@ public:
     // Single owner, or one worker while the owner does independent work. Join
     // before reusing/destroying the cache or dereferencing result draw indexes.
     Result Prepare(std::vector<Input> input,bool allowReuse=true);
-    std::size_t CachedSlotCount() const noexcept { return m_slots.size(); }
+    // Retained input (80 fps plan 2.6): the caller rewrites Staging() in place
+    // each view (its keys keep their capacity) and says whether any entry, or
+    // the count, changed. Unchanged staging returns the last groups without
+    // comparing keys. Same threading rule as Prepare: the owner does not touch
+    // Staging() while a worker runs PrepareStaged.
+    std::vector<Input>& Staging() noexcept { return m_staging; }
+    Result PrepareStaged(std::size_t count,bool changed);
+    std::size_t CachedSlotCount() const noexcept { return m_cachedSlots.size(); }
 private:
+    Result Build(const std::vector<Input>& input,std::size_t count,bool allowReuse);
+    std::vector<Input> m_staging;
+    // Staging() matches the input the last groups were built from.
+    bool m_stagingBuilt=false;
     struct Compatibility { DrawBatchKey key; uint32_t references=0; };
-    std::unordered_map<uint32_t,uint32_t> m_slots;
+    // Per slot (object index): its compatibility identity (UINT32_MAX none)
+    // and the build that last saw it; the slots holding an identity.
+    std::vector<uint32_t> m_slotIdentity;
+    std::vector<uint64_t> m_slotStamp;
+    std::vector<uint32_t> m_cachedSlots;
+    // Per identity: the build that last grouped it, and its group there.
+    std::vector<uint64_t> m_identityStamp;
+    std::vector<uint32_t> m_identityGroup;
+    uint64_t m_stamp=0;
     std::map<DrawBatchKey,uint32_t> m_lookup;
     std::vector<Compatibility> m_compatibility;
     std::vector<uint32_t> m_free;

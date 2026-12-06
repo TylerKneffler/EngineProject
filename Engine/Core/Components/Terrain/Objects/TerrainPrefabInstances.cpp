@@ -798,16 +798,18 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
             m_prefabInstances->sourceProbeResults.clear();
             m_prefabInstances->nextCheck=now+std::chrono::seconds(1);
         }
-        const auto next=m_prefabInstances->sourceProbeCursor.empty()
+        auto next=m_prefabInstances->sourceProbeCursor.empty()
             ? m_prefabInstances->sources.begin()
             : m_prefabInstances->sources.upper_bound(m_prefabInstances->sourceProbeCursor);
-        if (next!=m_prefabInstances->sources.end())
+        // Sources the shared worker scan above already resolved are compared
+        // all at once; only a synchronous filesystem read ends the frame's
+        // share. One source a frame repeated the whole source lookup for every
+        // source of every layer (~3 % of the city's simulation thread, 2026-12-05).
+        for (bool readOne=false; same && next!=m_prefabInstances->sources.end() && !readOne; ++next)
         {
-            // The shared worker scan above already resolved these paths. Do
-            // not repeat synchronous filesystem resolution on the scene owner.
             const auto resolvedSource = sources.find(next->first);
-            auto current = resolvedSource != sources.end()
-                ? resolvedSource->second : readSource(next->first);
+            readOne = resolvedSource == sources.end();
+            auto current = !readOne ? resolvedSource->second : readSource(next->first);
             same=current==next->second;
             m_prefabInstances->sourceProbeResults.emplace(next->first,current);
             m_prefabInstances->sourceProbeCursor=next->first;

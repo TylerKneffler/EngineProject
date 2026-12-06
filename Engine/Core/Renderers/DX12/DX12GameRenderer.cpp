@@ -36,6 +36,8 @@ DX12GameRenderer::~DX12GameRenderer()
     FlushGPU();
     if (m_fenceEvent)
         CloseHandle(m_fenceEvent);
+    if (m_recordFenceEvent)
+        CloseHandle(m_recordFenceEvent);
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +96,9 @@ bool DX12GameRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
     m_fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!m_fenceEvent)
         throw std::runtime_error("Failed to create fence event.");
+    m_recordFenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!m_recordFenceEvent)
+        throw std::runtime_error("Failed to create recording fence event.");
 
     // ---- Viewport + scissor ----
     // The viewport maps normalised device coordinates (NDC) to window pixels.
@@ -213,6 +218,34 @@ void DX12GameRenderer::ApplySampleCount()
     CreateSizeDependentTargets();
 }
 
+// Recording side of a pipelined frame: hand out the other recording slot,
+// once the GPU has finished the frame that last recorded into it (its upload
+// rings and readbacks are then free), while the render thread may still be
+// replaying the previous frame. The fence is thread-safe; this thread waits on
+// its own event.
+void DX12GameRenderer::BeginRecording()
+{
+    m_pipelined.store(true);
+    const uint32_t slot = (m_recordSlot + 1u) % FRAME_COUNT;
+    m_recordSlot = slot;
+    const uint64_t token = m_recordSlotToken[slot].load();
+    if (token && m_fence->GetCompletedValue() < token)
+    {
+        ThrowIfFailed(m_fence->SetEventOnCompletion(token, m_recordFenceEvent));
+        WaitForSingleObject(m_recordFenceEvent, INFINITE);
+    }
+    if (m_graphicsProvider)
+        if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(m_graphicsProvider->GetContextFactory()))
+        {
+            native->PrepareRecordingFrame(slot);
+            // Before the first BeginFrame too: recording asks whether the
+            // scene depth can be copied.
+            native->SetSceneDepth(m_depthStencil.Get());
+        }
+    std::lock_guard lock(m_recordQueueMutex);
+    m_recordQueue.push_back(slot);
+}
+
 void DX12GameRenderer::BeginFrame()
 {
     ApplySampleCount();
@@ -237,13 +270,29 @@ void DX12GameRenderer::BeginFrame()
         WaitForSingleObject(m_fenceEvent, INFINITE);
     }
 
+    const bool pipelined = m_pipelined.load();
+    if (pipelined)
+    {
+        std::lock_guard lock(m_recordQueueMutex);
+        m_replayRecordSlot = UINT32_MAX;
+        if (!m_recordQueue.empty())
+        {
+            m_replayRecordSlot = m_recordQueue.front();
+            m_recordQueue.pop_front();
+        }
+    }
     if (m_graphicsProvider)
     {
         auto* factory = m_graphicsProvider->GetContextFactory();
-        factory->PrepareFrame(m_frameIndex);
+        auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory);
+        // Pipelined: the recording half was prepared by BeginRecording.
+        if (pipelined && native)
+            native->PrepareReplayFrame(m_frameIndex);
+        else
+            factory->PrepareFrame(m_frameIndex);
         // Scene recording (possibly on another thread) asks the factory
         // whether the scene depth can be copied.
-        if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory))
+        if (native)
             native->SetSceneDepth(m_depthStencil.Get());
     }
 
@@ -258,6 +307,9 @@ void DX12GameRenderer::BeginFrame()
     ThrowIfFailed(m_commandList->Reset(
         m_commandAllocators[m_frameIndex].Get(), nullptr));
     m_workerCommandsReady = false;
+    if (m_graphicsProvider)
+        if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(m_graphicsProvider->GetContextFactory()))
+            native->StartFrameTiming(m_commandList.Get());
 
     // ---- Resource barrier: PRESENT → RENDER_TARGET ----
     // D3D12 tracks a "state" for each resource that describes how the hardware
@@ -394,6 +446,11 @@ void DX12GameRenderer::EndFrame()
     // the slot that was just rendered, not the next one.
     m_fenceValues[m_frameIndex] = ++m_fenceValue;
     ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValues[m_frameIndex]));
+    // The recording slot this frame replayed is free again once this value
+    // lands (BeginRecording waits for it).
+    if (m_replayRecordSlot < FRAME_COUNT)
+        m_recordSlotToken[m_replayRecordSlot].store(m_fenceValues[m_frameIndex]);
+    m_replayRecordSlot = UINT32_MAX;
     // An async capture recorded this frame is readable once this value lands.
     if (m_asyncCaptureRecorded >= 0)
     {

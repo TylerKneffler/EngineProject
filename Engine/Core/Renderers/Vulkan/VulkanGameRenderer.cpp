@@ -26,6 +26,10 @@ bool VulkanGameRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
         m_core.GetOffscreenRenderPass(), m_core.GetMainRenderPass(), width, height);
     // The UI overlay draws inside the composition pass (EndFrame).
     m_provider->SetPresentationRenderPass(m_core.GetMainRenderPass());
+    // The composition resolves TAA (VulkanPostProcess::RenderTemporal), so the
+    // scene renderer may jitter the camera.
+    if (auto* native = dynamic_cast<VulkanGraphicsContextFactory*>(m_provider->GetContextFactory()))
+        native->SetTemporalAntiAliasingSupported(true);
     for (uint32_t slot = 0; slot < 2; ++slot)
     {
         VkCommandPoolCreateInfo pool{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
@@ -55,19 +59,50 @@ void VulkanGameRenderer::Resize(uint32_t width, uint32_t height)
     }
 }
 
+// Recording side of a pipelined frame: hand out the other recording slot,
+// once the GPU has finished the frame that last recorded into it (its
+// upload rings and readbacks are then free), while the render thread may
+// still be replaying the previous frame.
+void VulkanGameRenderer::BeginRecording()
+{
+    m_pipelined.store(true);
+    const uint32_t slot = (m_recordSlot + 1u) % 2u;
+    m_recordSlot = slot;
+    m_core.WaitForSerial(m_recordSlotToken[slot].load());
+    if (m_provider)
+        if (auto* native = dynamic_cast<VulkanGraphicsContextFactory*>(m_provider->GetContextFactory()))
+            native->PrepareRecordingFrame(slot);
+    std::lock_guard lock(m_recordQueueMutex);
+    m_recordQueue.push_back(slot);
+}
+
 void VulkanGameRenderer::BeginFrame()
 {
     m_commandBuffer = m_core.BeginFrame();
     m_workerCommandsReady = false;
     m_renderPassActive = false;
+    const bool pipelined = m_pipelined.load();
+    if (pipelined)
+    {
+        std::lock_guard lock(m_recordQueueMutex);
+        m_replayRecordSlot = UINT32_MAX;
+        if (!m_recordQueue.empty())
+        {
+            m_replayRecordSlot = m_recordQueue.front();
+            m_recordQueue.pop_front();
+        }
+    }
     if (m_commandBuffer && m_provider)
     {
         auto* factory = m_provider->GetContextFactory();
         factory->SetCommandBuffer(reinterpret_cast<void*>(m_commandBuffer));
         // The post-process scene pass registers its depth for copies.
-        if (auto* native = dynamic_cast<VulkanGraphicsContextFactory*>(factory))
+        auto* native = dynamic_cast<VulkanGraphicsContextFactory*>(factory);
+        if (native)
             native->SetSceneDepthCopySupported(true);
-        if (!m_workerRecordingEnabled)
+        if (pipelined && native)
+            native->PrepareReplayFrame(m_core.GetFrameIndex(), m_commandBuffer);
+        else if (!m_workerRecordingEnabled)
             factory->PrepareFrame(m_core.GetFrameIndex());
     }
 }
@@ -108,6 +143,11 @@ void VulkanGameRenderer::EndFrame()
     m_postProcess.EndComposition(m_commandBuffer);
     if (m_captureRequested) RecordSceneCapture();
     m_core.EndFrame();
+    // The recording slot this frame used is free again once this submission
+    // completes (BeginRecording waits for it).
+    if (m_replayRecordSlot < 2u)
+        m_recordSlotToken[m_replayRecordSlot].store(m_core.GetSubmittedFrameToken());
+    m_replayRecordSlot = UINT32_MAX;
     m_frameTelemetry.cpuPresentationMilliseconds =
         m_core.GetLastPresentationMilliseconds();
     m_frameTelemetry.cpuSubmissionMilliseconds =

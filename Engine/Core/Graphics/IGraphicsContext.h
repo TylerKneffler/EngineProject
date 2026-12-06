@@ -176,13 +176,30 @@ public:
     virtual void SetComputeConstants(const void*, uint32_t) {}
     virtual void SetComputeReadBuffer(const IGraphicsBuffer*, uint32_t = 0) {}
     virtual void SetComputeWriteBuffer(const IGraphicsBuffer*) {}
+    // Slot flag for SetComputeReadBuffer, and SetComputeWriteArena: bind the
+    // native buffer an arena buffer lives in from its start (shaders add
+    // IGraphicsBuffer::GetArenaOffset), where the buffer factory
+    // SupportsComputeArenaBinding. Slot 3 (t3) is a fourth read buffer there.
+    static constexpr uint32_t ComputeArenaBase = 0x100u;
+    virtual void SetComputeWriteArena(const IGraphicsBuffer* buffer) { SetComputeWriteBuffer(buffer); }
     // A second read-write buffer (u1) for the bound compute pipeline, where
     // the device supports it (IGraphicsContextFactory::SupportsComputeWriteBuffer1).
     virtual void SetComputeWriteBuffer1(const IGraphicsBuffer*) {}
     virtual void DispatchCompute(uint32_t, uint32_t = 1, uint32_t = 1) {}
     virtual void StorageBarrier(const IGraphicsBuffer*) {}
+    // Several StorageBarrier calls in a row, as one where the backend can
+    // (GraphicsCommandPacket replays consecutive barriers through it).
+    virtual void StorageBarriers(const IGraphicsBuffer* const* buffers, size_t count)
+    { for (size_t i = 0; i < count; ++i) StorageBarrier(buffers[i]); }
     virtual bool BeginComputePass() { return true; }
     virtual void EndComputePass() {}
+    // Before a compute pass's first dispatch: every buffer the pass writes and
+    // every buffer it only reads. Backends with per-resource states (DX12) move
+    // them all in one barrier, so the dispatches that follow need none of their
+    // own and are not serialised by one transition each (~1,400 culls a frame
+    // in the city). Packet replay calls it from BeginComputePass's run.
+    virtual void PrepareComputePass(const IGraphicsBuffer* const* /*writes*/, size_t /*writeCount*/,
+        const IGraphicsBuffer* const* /*reads*/, size_t /*readCount*/) {}
     // Copies the top-left width x height of the scene's depth target (the
     // main framebuffer's depth as drawn so far this frame; reverse-Z, 0 at
     // the far plane) into a storage buffer as one float per pixel, rows
@@ -215,6 +232,11 @@ public:
     // submitting frame's fence before mapping on explicit APIs.
     virtual bool CopyBuffer(const IGraphicsBuffer*, IGraphicsBuffer*,
         uint64_t = 0) { return false; }
+    // Several CopyBuffer calls in a row, synchronised once where the backend
+    // can (GraphicsCommandPacket replays consecutive copies through it).
+    struct BufferCopy { const IGraphicsBuffer* source = nullptr; IGraphicsBuffer* destination = nullptr; uint64_t bytes = 0; };
+    virtual void CopyBuffers(const BufferCopy* copies, size_t count)
+    { for (size_t i = 0; i < count; ++i) CopyBuffer(copies[i].source, copies[i].destination, copies[i].bytes); }
     // Copies bytes from an Upload buffer into a Default (GPU-memory) buffer,
     // in command order; the destination is left readable by every shader
     // stage. Only where IGraphicsBufferFactory::SupportsBufferRegionCopy().

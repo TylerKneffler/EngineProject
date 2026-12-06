@@ -99,9 +99,48 @@ bool Mesh::SetTerrainGeometry(TerrainMeshData&& geometry,
     ClearSurfaceOffsets();
     if (geometry.vertices.empty() || geometry.indices.empty())
         return false;
-    ClearInstancing();
-
     OrientTerrainSurfaceUp(geometry.vertices, geometry.indices);
+    return InstallTerrainGeometry(std::move(geometry), retainExpandedVertices, staticBuffers,
+        deferBuffers, nullptr, nullptr);
+}
+
+Mesh::PreparedTerrainGeometry Mesh::PrepareTerrainGeometry(TerrainMeshData&& geometry)
+{
+    PreparedTerrainGeometry result;
+    result.geometry = std::move(geometry);
+    auto& data = result.geometry;
+    if (data.vertices.empty() || data.indices.empty()) return result;
+    OrientTerrainSurfaceUp(data.vertices, data.indices);
+    // As UpdateBounds: the indexed vertices only.
+    bool any = false;
+    for (const uint32_t index : data.indices)
+    {
+        if (index >= data.vertices.size()) continue;
+        const glm::vec3 position(data.vertices[index].pos[0], data.vertices[index].pos[1],
+            data.vertices[index].pos[2]);
+        result.boundsMin = any ? glm::min(result.boundsMin, position) : position;
+        result.boundsMax = any ? glm::max(result.boundsMax, position) : position;
+        any = true;
+    }
+    result.prepared = any;
+    return result;
+}
+
+bool Mesh::SetTerrainGeometry(PreparedTerrainGeometry&& prepared)
+{
+    if (!prepared.prepared) return SetTerrainGeometry(std::move(prepared.geometry));
+    ClearRuntimeLods();
+    ClearSurfaceOffsets();
+    if (prepared.geometry.vertices.empty() || prepared.geometry.indices.empty())
+        return false;
+    return InstallTerrainGeometry(std::move(prepared.geometry), false, false, false,
+        &prepared.boundsMin, &prepared.boundsMax);
+}
+
+bool Mesh::InstallTerrainGeometry(TerrainMeshData&& geometry, bool retainExpandedVertices,
+    bool staticBuffers, bool deferBuffers, const glm::vec3* boundsMin, const glm::vec3* boundsMax)
+{
+    ClearInstancing();
     m_terrainVertices = std::move(geometry.vertices);
     m_indices = std::move(geometry.indices);
     m_cpuGeometryRevision = NextCpuGeometryRevision();
@@ -123,7 +162,14 @@ bool Mesh::SetTerrainGeometry(TerrainMeshData&& geometry,
         }
     }
 
-    UpdateBounds();
+    if (boundsMin && boundsMax && m_morphTargets.empty())
+    {
+        m_hasBounds = true;
+        m_boundsMin = *boundsMin;
+        m_boundsMax = *boundsMax;
+    }
+    else
+        UpdateBounds();
     const uint64_t vertexBytes = static_cast<uint64_t>(m_terrainVertices.size()) *
         sizeof(TerrainVertex);
     const uint64_t indexBytes = static_cast<uint64_t>(m_indices.size()) *

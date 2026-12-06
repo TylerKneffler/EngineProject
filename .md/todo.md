@@ -90,6 +90,113 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   - [ ] simulation thread: `PreparePrefabInstances` 7 %, `PrepareFrameItems` 7 %, texture publishing 5 %;
   - settings last: render scale, shadow distance, near distance of the far meshes;
   - far meshes shipped with the building archive (not `.local/cache`) once the format settles.
+- [ ] 80 fps in the city (user, 2026-12-05 night: "really want 80+"; 12.5 ms). Review of the bench: Vulkan
+  Midtown loop 23-24 ms median, p95 35-38; DX12 (the game's default) ~55 ms in the same bench, measured
+  before pipelined recording, which DX12 does not have. All three limits are over 12.5 ms: simulation
+  thread ~23 (update 4.7, scene prepare 4.5 with p95 22, recording ~14), render thread 9.7, GPU 12-13.
+  The cost follows what is loaded (50k objects, 750k placements, 1,600 draws + 1,400 cull batches at
+  ~9 µs each), not what is drawn (0.15 % of the triangles), so the remaining gains are structural.
+  Gains below are estimates, not measurements. In order:
+  - [x] 0. Baseline (2026-12-05 22:07, quiet machine, `.local/apocalypse/bench/base80.sh`, interleaved):
+    Midtown loop Vulkan 23.0 / 23.3 ms median (p95 33 / 37), DX12 45.0 / 45.1 ms (p95 70 / 71). DX12 runs
+    every stage back to back: update 6.3 + scene prepare 11.1 + recording 17.9 + replay 11.3. DX12 GPU:
+    cull 6.3 ms (Vulkan 3.7), opaque 11.4 (7.4). A faster route for streaming spikes is still to add.
+  - [ ] 1. DX12 gap. DX12 stays the main renderer (user, 2026-12-05: for features planned later), so
+    every step below is built and measured on DX12 first, Vulkan kept working. Done 2026-12-05 night
+    (engine_notes.md "80 fps plan, step 1"): Midtown loop DX12 45 → 34.3 / 34.4 ms (two pairs):
+    - [x] pipelined recording for DX12 (off: 41.9 / 42.9 ms);
+    - [x] compute passes without per-dispatch transitions (DX12 GPU frame 17.6 → 9.3 ms, cull
+      6.6 → 0.35, opaque 12.3 → 4.7; now below Vulkan's 12.4). Ruins view image unchanged but wind;
+    - [x] shared texture heap bound once per context; buffer keep-alive once per resource and frame;
+    - [x] `gpu_frame_ms` on DX12;
+    - [ ] what is left: DX12's simulation thread is slower than Vulkan's in backend-neutral work too
+      (update 6.2 vs 3.5, scene prepare 7.8 vs 4.2, recording 17.4 vs 14.7 ms). Profile (city_dx12):
+      committed buffer creation 5.4 % of the sim thread (Vulkan suballocates), packet buffer tracking
+      hash set 3.6 %, prefab source probe one source a frame 3 %, far-merge winding/bounds 2 %; render
+      thread 21 % in the keep-alive hash set. Written, to measure: D3D12BufferRecycler
+      (`ENGINE_DX12_RECYCLE_BUFFERS=0` for A/B), generation stamps on buffers/textures instead of
+      hash sets (keep-alive and packet tracking), cached GPU address, probe finishing in one frame,
+      far-merge geometry prepared on the worker. Result: DX12 34.3 → 28.0/28.5 ms (recycler off
+      30.8/33.6; Vulkan 22.9). Left vs Vulkan: scene prepare 6.4 vs 3.6 (items 2.45 vs 0.96; graphics
+      and commit p95 ~5 vs <1.3), update 5.0 vs 3.4. Then: misses placed in shared 64 MB heaps
+      (`ENGINE_DX12_PLACED_BUFFERS=0` for A/B), render-slot pruning by the scene's object-id map
+      instead of sorting every object, cheaper stamps: 27.0/26.4 ms (placed off 27.2/27.9; p95 40
+      vs 45). Ruins view image unchanged but wind. DX12 34.3 → ~26.7 ms; Vulkan 22.9.
+    - [ ] still open on DX12: shadow batches kept 720 frames create buffers for every new key while
+      streaming (PersistentInstanceBatches::Acquire ~2.7 %); texture creation is committed
+      (D3D12TextureFactory::Create 2 %); scene prepare 6.4 vs Vulkan 3.6 ms partly from more
+      prefab layers streamed (973 vs 834), to compare at equal content.
+  - [ ] 2. GPU-driven submission (the main new feature; recording ~14 → ~4 ms, render thread 9.7 → ~3):
+    a. bindless texture table and one per-frame constant ring (already listed; ~40 % of the render thread);
+    b. one material/draw record buffer on the GPU, indexed per instance, so draws that differ only by
+       material or mesh share a pipeline state;
+    c. one cull compute pass over all placement runs writing indirect arguments and counts, drawn with
+       multi-draw-indirect-count per pipeline bucket (Vulkan `vkCmdDrawIndexedIndirectCount`, DX12
+       `ExecuteIndirect`): 1,600 draws + 1,400 cull batches become tens of calls;
+    d. the same path for shadow cascades.
+    Order (2026-12-05 night, DX12 first, Vulkan/DX11 keep today's path; camera recording 14.5 ms:
+    instanced batches ~6.5 (1,326 batches ≈ 3.3 µs each + tiles + batching), ordinary draws 3.1):
+    - [x] 2.1 arenas: small upload/readback buffers are views into large mapped buffers (no state, so
+      sharing is safe); batch outputs/retests/compacts in role arenas. No per-batch resource creation
+      (Acquire still created buffers: 2 % of the sim thread). Done 2026-12-06 (engine_notes "step 2.1"):
+      no timing change on its own (DX12 26.4/26.8 vs 26.5/26.0 ms), image same but wind;
+    - [x] 2.2 one cull dispatch per pass over a job table (tile → job), outputs at arena offsets.
+      Done 2026-12-06 for the hoisted camera culls (InstanceCullJobs.hlsl; `ENGINE_CULL_JOBS=0`): ~120
+      culls → 1-2 tables, render thread 5.9/6.1 → 4.8/4.7 ms, camera record 13.6/14.1 → 13.3/13.5,
+      frame 26.1/27.3 → 25.9/25.9 ms (sim thread bound). Shadow culls still per batch (2.5);
+    - Profile after 2.2 (2026-12-06, DX12 Midtown loop, sim thread ~26 ms): Render 44 % (instance
+      batching Prepare 6.8, submit lambdas ~5, Acquire 2.9 of which the key map 1.4 → hash map now),
+      PrepareRenderFrame 29 % (texture streaming `Texture::StreamFrame` 4.8 %: walks every texture each
+      frame with shared_ptr copies; PrepareFrameItems 6.2), Game::Update 21 %, packet TrackBuffer 3.8 %
+      (its per-packet hash sets removed; the stamp alone keeps one reference). Neither change measurable.
+    - [ ] 2.3 ExecuteIndirect draws: command = draw CBV, visible-list SRV, VBV, IBV, indexed args; one
+      call per pipeline/texture run;
+    - [ ] 2.4 bindless textures on DX12 (texture indices with the object data), runs per pipeline only;
+    - [ ] 2.5 shadow cascades on the same path;
+    - Texture streaming fix (2026-12-06): `Texture::StreamFrame` keeps its scratch lists, uses raw
+      candidates and one residency snapshot per frame: 4.8 → 3.6 % of the sim thread (Snapshot gone;
+      left: own walk 1.8, UploadMipTail 1.0, PollUploads 0.5).
+    - [x] 2.6 retained batch tables: the CPU touches only batches whose members or tiles changed.
+      Done 2026-12-06. Acquire copies/compares tiles only on change and compares 16 bytes of
+      constants; batch keys carry bound texture slots only (was 30); tile-cache age sweep once a frame;
+      deferred-cull/retest lists sized from the last pass; draw batch keys rewritten in place in a
+      retained staging list (`DrawBatchPreparation::PrepareStaged`, no per-draw allocation); the regroup
+      uses dense per-slot/per-identity tables instead of hash sets/maps (the visible set changes every
+      frame while flying, so a full regroup runs nearly every view). Midtown loop DX12: batch build 0.53
+      → 0.26 ms, camera batching 0.96 → 0.58, submission 3.9 → 3.0, camera record 13.3 → 12.8, shadow
+      record 5.3 → 4.9, frame 25.9/25.9 → 25.1/24.9/25.2 ms. Not done: a Batch pointer per group instead
+      of the key lookup (≤ 1.3 %, the key is half its old size; several batches per group would need
+      their own invalidation).
+    - [x] Static item cache and generated buildings (checked 2026-12-06, Midtown loop DX12): the cache
+      already covers what is drawn. Only ~20 items a frame are built from scratch (none of them building
+      LOD meshes); ~820 static items and ~1,440 instanced items reuse. A first survey had counted ~750
+      building parts a frame as misses, but those are disabled prefab instances (TerrainPrefabInstances
+      keeps out-of-range/pooled instances disabled) skipped right after the cache test. A cache for
+      per-object LOD chains was written, A/B'd (items 1.50-1.52 vs 1.56-1.60 ms, noise) and reverted.
+      The frame log now has `prepare_static_items_reused` / `_updated`.
+    - [x] Disabled objects passed over first in item preparation (2026-12-06; `ENGINE_SKIP_DISABLED_ITEMS=0`
+      for A/B): ~630 a frame on the Midtown loop skip material validation, the cache erase and mesh
+      checks, and keep their cached item. They stay in the lookup (enabling sends no notification; a
+      structure notification would invalidate the prepared transforms). Items 1.56-1.63 → 1.41-1.46 ms,
+      scene prepare 5.3-5.6 → 4.7-5.0 ms; Times Square and ruins views identical but wind.
+    - [x] In-game performance overlay header shows CPU % (process over all logical processors) and
+      SIM % (simulation thread), sampled every 250 ms (2026-12-06; the editor's Performance view
+      already had them).
+  - [ ] 3. Streaming off the frame (scene prepare p95 22 → ≤ 3 ms). Written, to verify: far-mesh cells
+    unloaded while baking or merging no longer `wait()` on the frame (their futures retire once ready,
+    `BuildingFarMeshes::RetireFinishedJobs`). Left: building assembly, door spawning,
+    shared-part merges, road kit geometry and far-mesh cell changes built on workers and committed under
+    `runtimeBuildBudgetMs`; no `job.wait()` on the simulation thread; prefab instancing from a pool.
+  - [ ] 4. Hierarchical far city (fewer things loaded at all): far-mesh cells merged again per ring
+    (256 m → 1 km → 4 km), holding the stand-in boxes (63k, always loaded), road kit items and street
+    trees past their near range, baked with the city; 570k placements a frame are tested only to be
+    rejected today.
+  - [ ] 5. Update cost with 50k objects (4.7 → ≤ 2 ms): only objects that asked for it get `Update`;
+    box colliders for building walls and floors (user decision, listed above).
+  - [ ] 6. GPU (12-13 → ≤ 10 ms): depth-only shadow pipelines, static shadow cascades cached, exclusive
+    stage timing; render scale and upscaling on Vulkan (DX12 only today).
+  - [ ] 7. Then update N+1 overlapping record N (retained render scene), if the simulation thread is
+    still the limit; settings last.
 - [ ] Phase 1, decals (engine): confirm the mesh-decal design (apocalypse_notes.md), then the Decal
   component and draw path, the terrain drape, the decal atlas tool, the test scene's decal row.
   **Waits until the prefabs (kits, ruins) are done** (user, 2026-12-04).

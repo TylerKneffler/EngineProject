@@ -4,7 +4,10 @@
 #include "DX12GraphicsProvider.h"
 #include "DX12PostProcess.h"
 #include <array>
+#include <atomic>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace Engine::Renderers
@@ -109,6 +112,11 @@ public:
     void ApplyRenderScale(float scale) override;
     void BeginFrame() override;   // reset allocator + list, transition backbuffer to RENDER_TARGET
     void EndFrame() override;     // execute list, present, signal fence
+    // Pipelined recording (IGameRenderer): not with worker recording, which
+    // replays into the frame's list from BeginFrame on.
+    bool SupportsPipelinedRecording() const override { return !m_workerRecordingEnabled; }
+    void BeginRecording() override;
+    void SetWorkerRecordingEnabled(bool enabled) override { m_workerRecordingEnabled = enabled; }
     uint64_t GetSubmittedFrameToken() const override { return m_fenceValue; }
     bool IsFrameComplete(uint64_t token) override
     { return token == 0 || (m_fence && m_fence->GetCompletedValue() >= token); }
@@ -238,6 +246,19 @@ private:
     HANDLE                            m_fenceEvent = nullptr;
     uint64_t                          m_fenceValue  = 0;           // global monotonic counter
     uint64_t                          m_fenceValues[FRAME_COUNT]{}; // per-slot completion values
+
+    // -- Pipelined recording (BeginRecording) --
+    // The recording slot (0/1) handed out last, the fence value of the frame
+    // that last replayed each slot's recording, and the slots recorded but not
+    // yet replayed, in order. The recording thread waits on its own event.
+    bool m_workerRecordingEnabled = false;
+    std::atomic<bool> m_pipelined{false};
+    uint32_t m_recordSlot = 1;
+    std::atomic<uint64_t> m_recordSlotToken[FRAME_COUNT]{};
+    std::mutex m_recordQueueMutex;
+    std::deque<uint32_t> m_recordQueue;
+    uint32_t m_replayRecordSlot = UINT32_MAX;
+    HANDLE m_recordFenceEvent = nullptr;
 
     // -- Viewport / scissor --
     // The viewport maps clip-space coordinates to window pixels. TopLeftX/Y,

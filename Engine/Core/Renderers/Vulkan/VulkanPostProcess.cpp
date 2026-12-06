@@ -65,6 +65,7 @@ VulkanPostProcess::~VulkanPostProcess()
     if (m_bloomClearPass) vkDestroyRenderPass(m_device, m_bloomClearPass, nullptr);
     if (m_bloomLoadPass) vkDestroyRenderPass(m_device, m_bloomLoadPass, nullptr);
     if (m_pipeline) vkDestroyPipeline(m_device, m_pipeline, nullptr);
+    if (m_temporalPipeline) vkDestroyPipeline(m_device, m_temporalPipeline, nullptr);
     if (m_bloomDownsamplePipeline) vkDestroyPipeline(m_device, m_bloomDownsamplePipeline, nullptr);
     if (m_bloomUpsamplePipeline) vkDestroyPipeline(m_device, m_bloomUpsamplePipeline, nullptr);
     if (m_pipelineLayout) vkDestroyPipelineLayout(m_device, m_pipelineLayout, nullptr);
@@ -137,8 +138,9 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     VkDescriptorSetLayoutCreateInfo layout{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
     layout.bindingCount = 4; layout.pBindings = bindings;
     VkCheck(vkCreateDescriptorSetLayout(device, &layout, nullptr, &m_descriptorLayout), "vkCreateDescriptorSetLayout(post process)");
-    // Compose 0, bloom levels, compose 1, exposure map, adapt 0 and 1.
-    constexpr uint32_t setCount = 1u + MaxBloomLevels + 4u;
+    // Compose 0, bloom levels, compose 1, exposure map, adapt 0 and 1,
+    // temporal 0 and 1.
+    constexpr uint32_t setCount = 1u + MaxBloomLevels + 6u;
     VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 3u * setCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, setCount } };
     VkDescriptorPoolCreateInfo pool{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     pool.maxSets = setCount; pool.poolSizeCount = 2; pool.pPoolSizes = sizes;
@@ -156,6 +158,8 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     m_exposureMapSet = sets[2 + MaxBloomLevels];
     m_adaptSets[0] = sets[3 + MaxBloomLevels];
     m_adaptSets[1] = sets[4 + MaxBloomLevels];
+    m_temporalSets[0] = sets[5 + MaxBloomLevels];
+    m_temporalSets[1] = sets[6 + MaxBloomLevels];
     VkPushConstantRange push{}; push.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     push.size = sizeof(Engine::Graphics::PostProcessConstants);
     VkPipelineLayoutCreateInfo pipelineLayout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
@@ -175,7 +179,9 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     m_exposureLuminancePipeline = CreatePipeline(vs, luminance, m_bloomClearPass, false);
     m_exposureHistogramPipeline = CreatePipeline(vs, histogram, m_bloomClearPass, false);
     m_exposureAdaptPipeline = CreatePipeline(vs, adapt, m_exposurePass, false);
-    for (VkShaderModule module : { vs, ps, down, up, luminance, histogram, adapt })
+    VkShaderModule temporal = CreateModule(device, "PostProcess.Temporal.PS.spv");
+    m_temporalPipeline = CreatePipeline(vs, temporal, m_bloomClearPass, false);
+    for (VkShaderModule module : { vs, ps, down, up, luminance, histogram, adapt, temporal })
         vkDestroyShaderModule(device, module, nullptr);
     CreateExposureImages();
     CreateImages(width, height);
@@ -233,6 +239,14 @@ void VulkanPostProcess::DestroyImages()
         view = VK_NULL_HANDLE;
     }
     VulkanDestroyImage(m_device, m_bloom);
+    for (uint32_t index = 0; index < 2; ++index)
+    {
+        if (m_historyFramebuffers[index]) vkDestroyFramebuffer(m_device, m_historyFramebuffers[index], nullptr);
+        m_historyFramebuffers[index] = VK_NULL_HANDLE;
+        VulkanDestroyImage(m_device, m_history[index]);
+    }
+    if (m_depthSampleView) vkDestroyImageView(m_device, m_depthSampleView, nullptr);
+    m_depthSampleView = VK_NULL_HANDLE;
     if (m_sceneFramebuffer) vkDestroyFramebuffer(m_device, m_sceneFramebuffer, nullptr);
     VulkanDestroyImage(m_device, m_depth); VulkanDestroyImage(m_device, m_sceneColor);
     m_sceneFramebuffer = VK_NULL_HANDLE;
@@ -243,12 +257,32 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     m_width = width; m_height = height;
     m_sceneColor = VulkanCreateImage(m_physicalDevice, m_device, width, height,
         HdrFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         VK_IMAGE_ASPECT_COLOR_BIT);
-    m_depth = VulkanCreateImage(m_physicalDevice, m_device, width, height,
+    m_depth =VulkanCreateImage(m_physicalDevice, m_device, width, height,
         VK_FORMAT_D32_SFLOAT_S8_UINT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
+    {
+        // TAA reads the depth aspect alone (a sampled view has one aspect).
+        VkImageViewCreateInfo view{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        view.image = m_depth.image; view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view.format = VK_FORMAT_D32_SFLOAT_S8_UINT;
+        view.subresourceRange = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1 };
+        VkCheck(vkCreateImageView(m_device, &view, nullptr, &m_depthSampleView), "vkCreateImageView(scene depth sample)");
+    }
+    for (uint32_t index = 0; index < 2; ++index)
+    {
+        m_history[index] = VulkanCreateImage(m_physicalDevice, m_device, width, height, HdrFormat,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            VK_IMAGE_ASPECT_COLOR_BIT);
+        VkFramebufferCreateInfo info{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+        info.renderPass = m_bloomClearPass; info.attachmentCount = 1; info.pAttachments = &m_history[index].view;
+        info.width = width; info.height = height; info.layers = 1;
+        VkCheck(vkCreateFramebuffer(m_device, &info, nullptr, &m_historyFramebuffers[index]), "vkCreateFramebuffer(TAA history)");
+    }
+    m_historyImagesReady = false;
+    m_historyValid = false;
     VkImageView attachments[] = { m_sceneColor.view, m_depth.view };
     VkFramebufferCreateInfo framebuffer{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
     framebuffer.renderPass = m_sceneRenderPass; framebuffer.attachmentCount = 2; framebuffer.pAttachments = attachments;
@@ -280,16 +314,21 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     // shader-readable while post-processing renders.
     std::vector<VkDescriptorImageInfo> images;
     std::vector<VkWriteDescriptorSet> writes;
-    images.reserve(4u * (5u + m_bloomLevels));
+    images.reserve(4u * (7u + m_bloomLevels));
     const auto writeSet = [&](VkDescriptorSet set, VkImageView source, VkImageView secondary,
-        VkImageView tertiary)
+        VkImageView tertiary, bool tertiaryDepth = false)
     {
         const VkImageView views[4] = { source, VK_NULL_HANDLE, secondary, tertiary };
         for (uint32_t binding = 0; binding < 4; ++binding)
         {
             VkDescriptorImageInfo info{};
             if (binding == 1) info.sampler = m_sampler;
-            else { info.imageView = views[binding]; info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; }
+            else
+            {
+                info.imageView = views[binding];
+                info.imageLayout = binding == 3 && tertiaryDepth
+                    ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            }
             images.push_back(info);
             VkWriteDescriptorSet write{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
             write.dstSet = set; write.dstBinding = binding; write.descriptorCount = 1;
@@ -306,6 +345,8 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     writeSet(m_exposureMapSet, m_exposureMap.view, scene, scene);
     writeSet(m_adaptSets[0], m_exposureHistogram.view, m_exposure[1].view, scene);
     writeSet(m_adaptSets[1], m_exposureHistogram.view, m_exposure[0].view, scene);
+    for (uint32_t index = 0; index < 2; ++index)
+        writeSet(m_temporalSets[index], scene, m_history[index].view, m_depthSampleView, true);
     vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
 
@@ -389,6 +430,92 @@ VkDescriptorSet VulkanPostProcess::RenderExposure(VkCommandBuffer command,
     return frame.target ? m_composeSet1 : m_descriptorSet;
 }
 
+void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    const auto imageBarrier = [](VkImage image, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
+        VkAccessFlags srcAccess, VkAccessFlags dstAccess)
+    {
+        VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+        barrier.oldLayout = from; barrier.newLayout = to;
+        barrier.srcAccessMask = srcAccess; barrier.dstAccessMask = dstAccess;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = image;
+        barrier.subresourceRange = { aspect, 0, 1, 0, 1 };
+        return barrier;
+    };
+    constexpr VkImageAspectFlags depthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    if (!m_historyImagesReady)
+    {
+        // Clear passes move both history images into the shader-read layout.
+        VkClearValue clear{};
+        for (uint32_t index = 0; index < 2; ++index)
+        {
+            VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+            begin.renderPass = m_bloomClearPass; begin.framebuffer = m_historyFramebuffers[index];
+            begin.renderArea.extent = { m_width, m_height };
+            begin.clearValueCount = 1; begin.pClearValues = &clear;
+            vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
+            vkCmdEndRenderPass(command);
+        }
+        m_historyImagesReady = true;
+        m_historyValid = false;
+    }
+    const uint32_t target = 1u - m_historyIndex;
+    // Scene depth: attachment -> sampled for the resolve.
+    const VkImageMemoryBarrier toRead = imageBarrier(m_depth.image, depthAspects,
+        VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
+    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toRead);
+    VkClearValue clear{};
+    VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+    begin.renderPass = m_bloomClearPass; begin.framebuffer = m_historyFramebuffers[target];
+    begin.renderArea.extent = { m_width, m_height };
+    begin.clearValueCount = 1; begin.pClearValues = &clear;
+    vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
+    SetFlippedViewport(command, m_width, m_height);
+    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_temporalPipeline);
+    vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1,
+        &m_temporalSets[m_historyIndex], 0, nullptr);
+    const auto constants = Engine::Graphics::MakeTemporalConstants(settings, m_historyValid);
+    vkCmdPushConstants(command, m_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+    vkCmdDraw(command, 3, 1, 0, 0);
+    vkCmdEndRenderPass(command);
+    // Resolved history -> scene colour (what bloom, exposure and compose read).
+    const VkImageMemoryBarrier toCopy[2] = {
+        imageBarrier(m_history[target].image, VK_IMAGE_ASPECT_COLOR_BIT,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
+        imageBarrier(m_sceneColor.image, VK_IMAGE_ASPECT_COLOR_BIT,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT) };
+    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, toCopy);
+    VkImageCopy region{};
+    region.srcSubresource = region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    region.extent = { m_width, m_height, 1 };
+    vkCmdCopyImage(command, m_history[target].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        m_sceneColor.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    const VkImageMemoryBarrier after[3] = {
+        imageBarrier(m_history[target].image, VK_IMAGE_ASPECT_COLOR_BIT,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT),
+        imageBarrier(m_sceneColor.image, VK_IMAGE_ASPECT_COLOR_BIT,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT),
+        imageBarrier(m_depth.image, depthAspects,
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT) };
+    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0, 0, nullptr, 0, nullptr, 3, after);
+    m_historyIndex = target;
+    m_historyValid = true;
+}
+
 void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer output,
     uint32_t width, uint32_t height, const float clearColor[4])
 {
@@ -416,6 +543,10 @@ void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer 
             clearImage(m_exposurePass, m_exposureFramebuffers[index], 1, 1);
         m_exposureImagesReady = true;
     }
+    if (settings.taa && m_temporalPipeline && m_history[0].image && m_depthSampleView)
+        RenderTemporal(command, settings);
+    else
+        m_historyValid = false;
     if (settings.bloomIntensity > 0.f && m_bloom.image)
         RenderBloom(command);
     else

@@ -4,6 +4,9 @@
 #include "VulkanRenderCore.h"
 #include "VulkanGraphicsProvider.h"
 #include "VulkanPostProcess.h"
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <vector>
 
 namespace Engine::Renderers
@@ -29,6 +32,8 @@ public:
         uint32_t& height) override;
     void BeginFrame() override;
     void EndFrame() override;
+    bool SupportsPipelinedRecording() const override { return !m_workerRecordingEnabled; }
+    void BeginRecording() override;
     uint64_t GetSubmittedFrameToken() const override
     { return m_core.GetSubmittedFrameToken(); }
     bool IsFrameComplete(uint64_t token) override
@@ -67,6 +72,15 @@ private:
     bool m_captureRequested = false;
     float m_clearColor[4] = { 0.1f, 0.1f, 0.1f, 1.0f };
     Engine::Graphics::FrameTimingTelemetry m_frameTelemetry{};
+    // Pipelined recording: the recording slot (0/1) handed out last, the
+    // submission that last replayed each slot's recording, and the slots
+    // recorded but not yet replayed (one at most in practice), in order.
+    std::atomic<bool> m_pipelined{false};
+    uint32_t m_recordSlot = 1;
+    std::atomic<uint64_t> m_recordSlotToken[2]{};
+    std::mutex m_recordQueueMutex;
+    std::deque<uint32_t> m_recordQueue;
+    uint32_t m_replayRecordSlot = UINT32_MAX;
 };
 }
 #endif
