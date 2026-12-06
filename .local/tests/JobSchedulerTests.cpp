@@ -4,6 +4,7 @@
 #include "Core/Threading/JobScheduler.h"
 #include <atomic>
 #include <cstdio>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -74,6 +75,29 @@ int main()
             catch (const std::runtime_error&) { thrown = true; }
             Check(thrown, "loop rethrows a task error");
         }
+    }
+    // UrgentScope: a task scheduled inside it runs before tasks queued earlier.
+    {
+        JobScheduler scheduler(1);
+        std::atomic<bool> release{false}, started{false};
+        std::mutex orderMutex;
+        std::vector<int> order;
+        const auto record = [&](int value) { std::lock_guard lock(orderMutex); order.push_back(value); };
+        // Occupies the only worker until every task below is queued.
+        auto gate = scheduler.Schedule([&] { started = true; while (!release) std::this_thread::yield(); }, {}, false);
+        while (!started) std::this_thread::yield();
+        std::vector<JobScheduler::Handle> handles;
+        for (int i = 0; i < 3; ++i) handles.push_back(scheduler.Schedule([&, i] { record(i); }, {}, false));
+        {
+            JobScheduler::UrgentScope urgent;
+            handles.push_back(scheduler.Schedule([&] { record(99); }, {}, false));
+        }
+        handles.push_back(scheduler.Schedule([&] { record(3); }, {}, false));
+        release = true;
+        scheduler.Wait(gate);
+        for (const auto& handle : handles) scheduler.Wait(handle);
+        Check(order.size() == 5 && order.front() == 99, "urgent task runs before earlier queued tasks");
+        Check(order.size() == 5 && order[1] == 0 && order[4] == 3, "other tasks keep their order");
     }
     if (failures) { std::fprintf(stderr, "%d failure(s)\n", failures); return 1; }
     std::printf("JobSchedulerTests passed\n");
