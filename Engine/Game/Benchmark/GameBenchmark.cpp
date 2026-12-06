@@ -12,6 +12,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Buildings/BuildingFarMeshes.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
@@ -246,6 +247,13 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
             result.streamCommitRestoreMs = t.commitRestoreMs;
         }
     }
+    // Buildings' far meshes still loading or baking count as unsettled far objects.
+    for (auto* farMeshes : scene.GetComponents<Engine::Components::BuildingFarMeshes>())
+        if (farMeshes && farMeshes->enabled)
+        {
+            result.farObjectQueuedCells += farMeshes->GetStatistics().pending;
+            result.farObjectsSettled = result.farObjectsSettled && farMeshes->GetStatistics().pending == 0;
+        }
     return result;
 }
 
@@ -377,7 +385,9 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"vram_usage_mib\":" << Engine::Rendering::DetailBudget::Get().GetTextureBudgetStatus().vramUsageBytes / 1048576
         << ",\"gpu_timing_valid\":" << (s.gpu.gpuTimingsValid ? "true" : "false")
         << ",\"gpu_sample_id\":" << s.gpu.gpuSampleId
-        << ",\"gpu_opaque_ms\":";
+        << ",\"gpu_frame_ms\":";
+    if (s.gpu.gpuTimingsValid && s.gpu.gpuFrameMilliseconds > 0.0) m_log << s.gpu.gpuFrameMilliseconds; else m_log << "null";
+    m_log << ",\"gpu_opaque_ms\":";
     if (s.gpu.gpuTimingsValid) m_log << s.gpu.OpaqueMilliseconds(); else m_log << "null";
     const auto gpuStage = [&](const char* name, Engine::Graphics::GpuTimingStage stage)
     {
@@ -498,6 +508,8 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"shadow_cpu_ms\":" << s.scene.shadow.totalMs
         << ",\"shadow_scene_prepare_ms\":" << s.scene.shadow.scenePreparationMs
         << ",\"shadow_culling_ms\":" << s.scene.shadow.cascadeCullingMs
+        << ",\"shadow_drawn_placements\":" << s.scene.shadow.drawnPlacements
+        << ",\"shadow_drawn_triangles\":" << s.scene.shadow.drawnTriangles
         << ",\"shadow_upload_ms\":" << s.scene.shadow.recordUploadMs
         << ",\"shadow_submission_ms\":" << s.scene.shadow.drawSubmissionMs
         << ",\"shadow_cascades_refreshed\":" << s.scene.shadow.refreshedCascadeMask

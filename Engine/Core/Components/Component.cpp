@@ -6,12 +6,20 @@
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 
+#include <atomic>
+
 bool Engine::Core::Component::DeferGraphicsPreparation(
     Engine::Graphics::IGraphicsProvider* provider)
 {
     if (!provider || !Owner || !Owner->GetScene()) return false;
     Owner->GetScene()->QueueObjectGraphicsPreparation(Owner);
     return true;
+}
+
+uint64_t Engine::Core::Component::FirstConfigurationRevision()
+{
+    static std::atomic<uint64_t> serial{ 0 };
+    return ((serial.fetch_add(1, std::memory_order_relaxed) + 1) << 32) | 1u;
 }
 
 void Engine::Core::Component::MarkConfigurationDirty()

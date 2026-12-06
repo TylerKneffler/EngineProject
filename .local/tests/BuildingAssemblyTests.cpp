@@ -8,6 +8,7 @@
 #include "Core/Components/Buildings/BuildingAssembler.h"
 #include "Core/Components/Buildings/BuildingArchive.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Buildings/BuildingFarMesh.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectArchive.h"
@@ -1322,6 +1323,126 @@ void TestCityArchive()
     }
 }
 
+// Merged far geometry budget (ENGINE_HLOD_BUDGET=1): the apocalypse city's densest 7 x 7 cell
+// window, every building furnished, triangles and vertices drawn at representative distances if
+// each building's parts were merged (the level each part shows there), and its materials.
+void ReportHlodBudget()
+{
+    const char* flag = std::getenv("ENGINE_HLOD_BUDGET");
+    if (!flag || flag[0] != '1') return;
+    const auto archive = BuildingArchive::Open("Engine/Core/Assets/Apocalypse/Terrain/Manhattan/world.buildings");
+    if (!archive) { std::cout << "HLOD budget: no archive\n"; return; }
+    const auto& header = archive->GetHeader();
+    std::map<BuildingArchive::Cell, std::vector<BuildingArchive::Record>> cells;
+    for (int z = -header.extent; z <= header.extent; ++z)
+        for (int x = -header.extent; x <= header.extent; ++x)
+        {
+            std::vector<BuildingArchive::Record> records;
+            if (archive->ReadCell({x, z}, records) && !records.empty()) cells[{x, z}] = std::move(records);
+        }
+    BuildingArchive::Cell densest{0, 0};
+    size_t most = 0;
+    for (const auto& [centre, unused] : cells)
+    {
+        size_t count = 0;
+        for (int dz = -3; dz <= 3; ++dz)
+            for (int dx = -3; dx <= 3; ++dx)
+                if (const auto found = cells.find({centre.first + dx, centre.second + dz}); found != cells.end())
+                    count += found->second.size();
+        if (count > most) { most = count; densest = centre; }
+    }
+    struct Geometry { uint64_t triangles = 0, vertices = 0; };
+    std::map<std::string, Geometry> meshes;
+    const auto geometry = [&](const std::string& path) {
+        auto [entry, added] = meshes.try_emplace(path);
+        if (added)
+        {
+            Mesh mesh;
+            mesh.LoadFromFile(path);
+            entry->second.vertices = mesh.GetVertexCount();
+            entry->second.triangles = (mesh.GetIndexCount() ? mesh.GetIndexCount() : mesh.GetVertexCount()) / 3;
+        }
+        return entry->second;
+    };
+    const float distances[] = {20.f, 200.f, 600.f};
+    Geometry total[3], shellOnly[3];
+    uint64_t placements = 0, partsTotal = 0;
+    std::set<std::string> materials;
+    size_t buildings = 0;
+    for (int dz = -3; dz <= 3; ++dz)
+        for (int dx = -3; dx <= 3; ++dx)
+            if (const auto found = cells.find({densest.first + dx, densest.second + dz}); found != cells.end())
+                for (const auto& record : found->second)
+                {
+                    BuildingAssembly building;
+                    building.Deserialize(record.building);
+                    const auto kit = building.Kit();
+                    if (!kit) continue;
+                    const auto laid = building.Assemble();
+                    const auto parts = building.DrawParts(*kit, laid, true, true, false, false);
+                    ++buildings;
+                    partsTotal += parts.size();
+                    for (const auto& part : parts)
+                    {
+                        materials.insert(part.material);
+                        placements += part.transforms->size();
+                        const auto g = geometry(part.mesh);
+                        for (int level = 0; level < 3; ++level)
+                        {
+                            const float d = distances[level];
+                            const int band = std::min(part.bands - 1, d < part.distances.x ? 0 : d < part.distances.y ? 1 : 2);
+                            if (part.band >= 0 && part.band != band) continue;
+                            const uint64_t n = part.transforms->size();
+                            total[level].triangles += g.triangles * n;
+                            total[level].vertices += g.vertices * n;
+                            if (!part.stream && part.castShadows) { shellOnly[level].triangles += g.triangles * n; shellOnly[level].vertices += g.vertices * n; }
+                        }
+                    }
+                }
+    std::cout << "HLOD budget: " << buildings << " buildings around (" << densest.first << ", " << densest.second
+              << "), " << partsTotal << " parts, " << placements << " part placements, " << materials.size()
+              << " materials, " << meshes.size() << " meshes\n";
+    for (int level = 0; level < 3; ++level)
+        std::cout << "  at " << distances[level] << " m: " << total[level].triangles / 1000 << " k triangles, "
+                  << total[level].vertices / 1000 << " k vertices (shell casting shadows " << shellOnly[level].triangles / 1000
+                  << " k triangles)\n";
+    // Far meshes of every 20th building: triangles per level, bake time.
+    BuildingFarMeshSettings settings;
+    size_t sampled = 0;
+    uint64_t source = 0, kept[4] = {}, opaque[4] = {}, vertices[4] = {};
+    const auto bakeStart = std::chrono::steady_clock::now();
+    size_t index = 0;
+    for (int dz = -3; dz <= 3; ++dz)
+        for (int dx = -3; dx <= 3; ++dx)
+            if (const auto found = cells.find({densest.first + dx, densest.second + dz}); found != cells.end())
+                for (const auto& record : found->second)
+                {
+                    if (index++ % 20) continue;
+                    BuildingAssembly building;
+                    building.Deserialize(record.building);
+                    BuildingFarMesh mesh;
+                    std::string error;
+                    if (!BakeBuildingFarMesh(building, settings, mesh, error)) continue;
+                    ++sampled;
+                    source += mesh.sourceTriangles;
+                    for (size_t level = 0; level < mesh.levels.size() && level < 4; ++level)
+                    {
+                        opaque[level] += mesh.levels[level].indices.size() / 3;
+                        kept[level] += mesh.levels[level].Triangles() - mesh.levels[level].indices.size() / 3;
+                        vertices[level] += mesh.levels[level].vertices.size();
+                    }
+                }
+    const double bakeMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - bakeStart).count();
+    std::cout << "Far meshes: " << sampled << " buildings sampled, " << bakeMs / std::max<size_t>(1, sampled)
+              << " ms each; per building: source " << source / std::max<size_t>(1, sampled) << " triangles\n";
+    for (size_t level = 0; level < settings.levels.size(); ++level)
+        std::cout << "  level " << level << " (" << settings.levels[level].sampleDistance << " m, cluster "
+                  << settings.levels[level].cluster << " m): opaque " << opaque[level] / std::max<size_t>(1, sampled)
+                  << " triangles " << vertices[level] / std::max<size_t>(1, sampled) << " vertices, glass "
+                  << kept[level] / std::max<size_t>(1, sampled) << " triangles; window total "
+                  << (opaque[level] + kept[level]) * 20 / 1000 << " k triangles\n";
+}
+
 // A Modular interior edited by hand: rooms' types (others on the floor unchanged), laid pieces
 // removed, replaced (footprint centre kept), moved and turned, props added; saved and loaded.
 void TestInteriorEdits()
@@ -1638,6 +1759,64 @@ void TestRuinOpenings()
 // Shared prefab parts apply changes incrementally (a part with thousands of blocks costs its
 // changes per frame, not its size): the mesh's block list after attach, activate and release,
 // small blocks merged per cell, a cell's merged block kept while its members stay the same.
+// The far mesh cache file keeps what was baked: positions within the quantization step,
+// indices exactly, colours and kept surfaces with their material and UVs.
+void TestFarMeshCellRoundTrip()
+{
+    BuildingFarMeshCell cell;
+    cell.keys = {0x1234567890abcdefull, 42};
+    for (int b = 0; b < 2; ++b)
+    {
+        BuildingFarMesh mesh;
+        mesh.minimum = glm::vec3(-10.f, 0.f, -5.f);
+        mesh.maximum = glm::vec3(10.f, 300.f + float(b), 5.f);
+        mesh.sourceTriangles = 1000 + uint64_t(b);
+        for (int l = 0; l < 2; ++l)
+        {
+            BuildingFarMeshLevel level;
+            for (int i = 0; i < 300; ++i)
+            {
+                Mesh::Vertex vertex{};
+                vertex.pos[0] = -10.f + float(i % 20); vertex.pos[1] = float(i); vertex.pos[2] = (i % 3) - 1.f;
+                vertex.normal[1] = 1.f;
+                vertex.color[0] = .5f; vertex.color[1] = .25f; vertex.color[2] = 1.f; vertex.color[3] = 1.f;
+                level.vertices.push_back(vertex);
+            }
+            for (uint32_t i = 0; i + 2 < 300; ++i) { level.indices.push_back(i); level.indices.push_back(299 - i); level.indices.push_back(i + 2); }
+            BuildingFarMeshLevel::Surface glass{"glass.material", level.vertices, {0, 1, 2, 2, 1, 3}};
+            glass.vertices[3].uv[0] = .75f;
+            level.surfaces.push_back(glass);
+            mesh.levels.push_back(level);
+        }
+        cell.buildings.push_back(mesh);
+    }
+    const auto path = (std::filesystem::temp_directory_path() / "far_mesh_roundtrip.farmesh").string();
+    Require(WriteBuildingFarMeshCell(path, cell));
+    BuildingFarMeshCell read;
+    Require(ReadBuildingFarMeshCell(path, read));
+    std::filesystem::remove(path);
+    Require(read.keys == cell.keys && read.buildings.size() == 2);
+    for (size_t b = 0; b < 2; ++b)
+    {
+        const auto &a = cell.buildings[b], &r = read.buildings[b];
+        Require(r.sourceTriangles == a.sourceTriangles && r.levels.size() == a.levels.size());
+        for (size_t l = 0; l < a.levels.size(); ++l)
+        {
+            Require(r.levels[l].indices == a.levels[l].indices);
+            Require(r.levels[l].vertices.size() == a.levels[l].vertices.size());
+            float worst = 0.f;
+            for (size_t i = 0; i < a.levels[l].vertices.size(); ++i)
+                for (int k = 0; k < 3; ++k)
+                    worst = std::max(worst, std::abs(r.levels[l].vertices[i].pos[k] - a.levels[l].vertices[i].pos[k]));
+            Require(worst < .005f);
+            Require(std::abs(r.levels[l].vertices[5].color[1] - .25f) < .01f && std::abs(r.levels[l].vertices[5].normal[1] - 1.f) < .01f);
+            Require(r.levels[l].surfaces.size() == 1 && r.levels[l].surfaces[0].material == "glass.material");
+            Require(r.levels[l].surfaces[0].indices == a.levels[l].surfaces[0].indices);
+            Require(r.levels[l].surfaces[0].vertices[3].uv[0] == .75f);
+        }
+    }
+}
+
 void TestSharedPartsIncremental()
 {
     Engine::Scene::Scene scene;
@@ -1720,6 +1899,8 @@ int main()
     TestBaseCourse();
     TestRuinOpenings();
     TestSharedPartsIncremental();
+    TestFarMeshCellRoundTrip();
+    ReportHlodBudget();
     if (g_failures)
     {
         std::cerr << g_failures << " BuildingAssembly check(s) failed\n";

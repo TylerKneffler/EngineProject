@@ -439,6 +439,16 @@ void ApplyMaterialData(const ObjectGPUData& data, const glm::vec3& cameraPositio
 
 size_t g_materialRecordMisses = 0;
 
+void SceneRendererDrawPreparation::MaterialTextureIdentity(
+    const Engine::Components::Material& material, std::array<const void*, 9>& textures)
+{
+    for (size_t field = 0; field < kMaterialTextureFields.size(); ++field)
+    {
+        const auto& texture = material.*kMaterialTextureFields[field];
+        textures[field] = texture ? static_cast<const void*>(texture->GetGraphicsTexture()) : nullptr;
+    }
+}
+
 
 void SceneRendererDrawPreparation::ResolveAndApplyMaterialRecord(
     SceneRenderer& renderer,

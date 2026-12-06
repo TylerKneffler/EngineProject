@@ -298,6 +298,11 @@ private:
     std::vector<EditorFieldMetadata> m_editorFieldMetadata;
     std::vector<std::pair<std::string, std::string>> m_editorFieldTooltips;
     std::string m_typeName = "Component";
-    uint64_t m_configurationRevision = 1;
+    // Starts at a value no other component instance has used (instance serial
+    // in the high 32 bits), so a cache keyed by a component's address and
+    // revision never mistakes a new component at a reused address for the
+    // old one (retained draw records, RetainedDraws.h).
+    static uint64_t FirstConfigurationRevision();
+    uint64_t m_configurationRevision = FirstConfigurationRevision();
 };
 }

@@ -1,0 +1,96 @@
+#pragma once
+
+#include "Core/Components/Buildings/BuildingFarMesh.h"
+#include "Core/Components/Component.h"
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <future>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace Engine::Scene { class Scene; }
+
+namespace Engine::Components
+{
+class BuildingAssembly;
+
+// Distant assembled buildings drawn as their far meshes (BuildingFarMesh, HLOD) instead of their
+// instanced parts: a running scene's buildings past `nearDistance` from the game camera drop their
+// parts (and interiors, doors, colliders) and show the merged, simplified mesh of everything they
+// hold, furnished inside; nearer ones draw as before. A streamed cell (the buildings under one
+// object) whose buildings are all far draws as one mesh per material (one vertex-coloured, plus
+// its glass), so a district is a few hundred draws instead of thousands of instanced parts.
+//
+// Far meshes are baked from the buildings' settings on worker threads the first time a cell is
+// seen and kept in `cacheDirectory` (one file per cell's set of buildings, by their hash), so
+// later runs load them. One per scene (on any object); without it buildings draw as before.
+class BuildingFarMeshes final : public Engine::Core::Component
+{
+public:
+    BuildingFarMeshes();
+
+    bool enabled = true;
+    float nearDistance = 150.f;        // m: buildings nearer draw their parts
+    float levelDistance = 400.f;       // m: cells farther draw the second (coarser) level
+    float level0Sample = 200.f, level0Cluster = .4f;   // what level 0 shows (m) and its cell (m)
+    float level1Sample = 600.f, level1Cluster = 1.2f;
+    // The far meshes' material (vertex colours); glass keeps its own.
+    std::string material = "Engine/Core/Assets/Buildings/Materials/far_building.material";
+    std::string cacheDirectory = ".local/cache/far_buildings";
+    int bakeJobs = 6;                  // cells baked at once (each on its own worker)
+    int switchesPerFrame = 6;          // buildings changing between parts and far mesh a frame
+
+    // Each frame before drawing (SceneFramePreparation), after the interiors.
+    static void Update(Engine::Scene::Scene& scene);
+
+    BuildingFarMeshSettings Settings() const;
+
+    void Disabled() override;
+    void OnDestroy() override;
+    bool RequiresUpdate() const override { return false; }
+
+    // pending: cells still loading or baking (queued ones too).
+    struct Statistics { size_t cells = 0, ready = 0, baking = 0, pending = 0, merged = 0, farBuildings = 0, nearBuildings = 0, objects = 0; };
+    const Statistics& GetStatistics() const { return m_statistics; }
+
+private:
+    struct Merge;   // a cell's merged far meshes, built on a worker (BuildingFarMeshes.cpp)
+    struct Building
+    {
+        uint64_t object = 0;
+        uint64_t key = 0;
+        glm::vec3 minimum{0.f}, maximum{0.f};   // world bounds of its far mesh
+        bool isFar = false;                        // its parts dropped (BuildingAssembly::SetFarDrawn)
+    };
+    struct Cell
+    {
+        uint64_t object = 0;
+        uint64_t key = 0;
+        std::vector<uint64_t> members;           // its building objects, in scene order
+        std::vector<Building> buildings;         // by key
+        std::future<std::shared_ptr<BuildingFarMeshCell>> job;
+        std::shared_ptr<BuildingFarMeshCell> data;
+        bool failed = false;
+        int level = -1;
+        bool merged = false;
+        uint64_t shown = 0;                      // signature of what its objects draw
+        std::vector<bool> shownFar;              // which buildings its objects draw
+        std::vector<uint64_t> objects;           // runtime far mesh objects
+        // The next merge (built on a worker), shown once ready; the objects
+        // above keep drawing until then.
+        std::future<std::shared_ptr<Merge>> merging;
+    };
+    void Run(Engine::Scene::Scene& scene);
+    void RemoveObjects(Engine::Scene::Scene& scene, Cell& cell);
+    void StartMerge(Engine::Scene::Scene& scene, Cell& cell, std::vector<bool> shownFar, int level, uint64_t signature);
+    void ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge& merge);
+    void ReleaseAll();
+
+    std::map<uint64_t, Cell> m_cells;   // by cell object id
+    Statistics m_statistics;
+};
+}

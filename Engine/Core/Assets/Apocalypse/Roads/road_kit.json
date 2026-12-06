@@ -174,7 +174,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Ambulance_A lane": {
       "parts": [
@@ -203,7 +204,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Bus_School": {
       "parts": [
@@ -232,7 +234,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Bus_School lane": {
       "parts": [
@@ -261,7 +264,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Bus_Town": {
       "parts": [
@@ -290,7 +294,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Bus_Town lane": {
       "parts": [
@@ -319,7 +324,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Bus_Transit": {
       "parts": [
@@ -348,7 +354,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Bus_Transit lane": {
       "parts": [
@@ -377,7 +384,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Coupe_Pack": {
       "parts": [
@@ -406,7 +414,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Coupe_Pack lane": {
       "parts": [
@@ -435,7 +444,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Hatch_95": {
       "parts": [
@@ -464,7 +474,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Hatch_95 lane": {
       "parts": [
@@ -493,7 +504,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Hatch_Pack_A": {
       "parts": [
@@ -522,7 +534,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Hatch_Pack_A lane": {
       "parts": [
@@ -551,7 +564,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Hatch_Pack_B": {
       "parts": [
@@ -580,7 +594,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Hatch_Pack_B lane": {
       "parts": [
@@ -609,7 +624,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Jeep_Pack": {
       "parts": [
@@ -638,7 +654,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Jeep_Pack lane": {
       "parts": [
@@ -667,7 +684,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Minivan_Pack": {
       "parts": [
@@ -696,7 +714,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Minivan_Pack lane": {
       "parts": [
@@ -725,7 +744,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Pickup_Classic": {
       "parts": [
@@ -754,7 +774,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Pickup_Classic lane": {
       "parts": [
@@ -783,7 +804,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Pickup_Pack": {
       "parts": [
@@ -812,7 +834,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Pickup_Pack lane": {
       "parts": [
@@ -841,7 +864,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Pickup_Survivor": {
       "parts": [
@@ -862,7 +886,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Pickup_Survivor lane": {
       "parts": [
@@ -883,7 +908,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "PickupVan_Dusty": {
       "parts": [
@@ -904,7 +930,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "PickupVan_Dusty lane": {
       "parts": [
@@ -925,7 +952,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Police_Car": {
       "parts": [
@@ -954,7 +982,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Police_Car lane": {
       "parts": [
@@ -983,7 +1012,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Sedan_CrownVic": {
       "parts": [
@@ -1012,7 +1042,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Sedan_CrownVic lane": {
       "parts": [
@@ -1041,7 +1072,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Sedan_Pack_A": {
       "parts": [
@@ -1070,7 +1102,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Sedan_Pack_A lane": {
       "parts": [
@@ -1099,7 +1132,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Sedan_Rusty": {
       "parts": [
@@ -1120,7 +1154,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Sedan_Rusty lane": {
       "parts": [
@@ -1141,7 +1176,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "SUV_07": {
       "parts": [
@@ -1170,7 +1206,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "SUV_07 lane": {
       "parts": [
@@ -1199,7 +1236,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "SUV_Dusty": {
       "parts": [
@@ -1220,7 +1258,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "SUV_Dusty lane": {
       "parts": [
@@ -1241,7 +1280,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "SUV_Pack": {
       "parts": [
@@ -1270,7 +1310,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "SUV_Pack lane": {
       "parts": [
@@ -1299,7 +1340,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Taxi_CrownVic": {
       "parts": [
@@ -1328,7 +1370,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Taxi_CrownVic lane": {
       "parts": [
@@ -1357,7 +1400,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Taxi_Pack": {
       "parts": [
@@ -1386,7 +1430,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Taxi_Pack lane": {
       "parts": [
@@ -1415,7 +1460,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Box_07": {
       "parts": [
@@ -1444,7 +1490,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Box_07 lane": {
       "parts": [
@@ -1473,7 +1520,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Box_95": {
       "parts": [
@@ -1502,7 +1550,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Box_95 lane": {
       "parts": [
@@ -1531,7 +1580,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Fire": {
       "parts": [
@@ -1560,7 +1610,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Fire lane": {
       "parts": [
@@ -1589,7 +1640,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Garbage": {
       "parts": [
@@ -1618,7 +1670,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Garbage lane": {
       "parts": [
@@ -1647,7 +1700,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_RoadService": {
       "parts": [
@@ -1676,7 +1730,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_RoadService lane": {
       "parts": [
@@ -1705,7 +1760,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Tow": {
       "parts": [
@@ -1734,7 +1790,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Truck_Tow lane": {
       "parts": [
@@ -1763,7 +1820,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Van_92": {
       "parts": [
@@ -1792,7 +1850,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Van_92 lane": {
       "parts": [
@@ -1821,7 +1880,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Van_Postal": {
       "parts": [
@@ -1850,7 +1910,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Van_Postal lane": {
       "parts": [
@@ -1879,7 +1940,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Van_Step_Rusted": {
       "parts": [
@@ -1900,7 +1962,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Van_Step_Rusted lane": {
       "parts": [
@@ -1921,7 +1984,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wagon_84": {
       "parts": [
@@ -1950,7 +2014,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wagon_84 lane": {
       "parts": [
@@ -1979,7 +2044,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wagon_Pack": {
       "parts": [
@@ -2008,7 +2074,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wagon_Pack lane": {
       "parts": [
@@ -2037,7 +2104,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Burnt_A": {
       "parts": [
@@ -2058,7 +2126,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Burnt_A lane": {
       "parts": [
@@ -2079,7 +2148,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Burnt_B": {
       "parts": [
@@ -2098,7 +2168,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Burnt_B lane": {
       "parts": [
@@ -2117,7 +2188,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Burnt_SUV": {
       "parts": [
@@ -2138,7 +2210,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Burnt_SUV lane": {
       "parts": [
@@ -2159,7 +2232,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Rusted_Sedan": {
       "parts": [
@@ -2180,7 +2254,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Rusted_Sedan lane": {
       "parts": [
@@ -2201,7 +2276,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Sedan_Modern": {
       "parts": [
@@ -2222,7 +2298,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Sedan_Modern lane": {
       "parts": [
@@ -2243,7 +2320,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Sedan_Red": {
       "parts": [
@@ -2264,7 +2342,8 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "Wreck_Sedan_Red lane": {
       "parts": [
@@ -2285,7 +2364,8 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
     },
     "TrashBag": {
       "parts": [
@@ -2759,5 +2839,7 @@
         "WheelRim_Rusted": 1
       }
     }
-  }
+  },
+  "shadowDistance": 40.0,
+  "shadowLod": 1
 }

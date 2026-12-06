@@ -49,7 +49,7 @@ const Engine::Rendering::ShaderSourceCache::Source& SceneRendererMaterialShaders
     scene.AssertOwnerThread();
     static const Engine::Rendering::ShaderSourceCache::Source builtin{};
     if(path.empty()) return builtin;
-    auto cacheLock = renderer.LockRecordingShared();   // shared source cache
+    std::lock_guard<std::mutex> cacheLock(renderer.m_materialShaderSourcesMutex);   // shared source cache
     const auto before = renderer.m_materialShaderSources.GetStatistics().resolutions;
     const auto& source = renderer.m_materialShaderSources.Resolve(material.GetFilePath(), path,
         [&]{ return material.ShaderSearchPaths(path); });
@@ -117,9 +117,11 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
         error.clear();
         return base;
     }
-    auto cacheLock = renderer.LockRecordingShared();   // shared pipeline cache
+    std::lock_guard<std::mutex> cacheLock(renderer.m_materialShaderPipelinesMutex);   // shared pipeline cache
     const auto& source = requestedSource.path.empty()
-        ? renderer.m_materialShaderSources.Resolve(EngineShaderPath("Object.hlsl"))
+        ? [&]() -> const Engine::Rendering::ShaderSourceCache::Source& {
+              std::lock_guard<std::mutex> sourcesLock(renderer.m_materialShaderSourcesMutex);
+              return renderer.m_materialShaderSources.Resolve(EngineShaderPath("Object.hlsl")); }()
         : requestedSource;
     const std::string& path = source.path;
     const std::string key = std::to_string(reinterpret_cast<uintptr_t>(base)) +

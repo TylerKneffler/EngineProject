@@ -39,6 +39,11 @@ public:
         float cullDistance = 0.f;
         float mergeCell = 0.f;       // shared parts: SharedPrefabParts::Part::mergeCell
         bool castShadows = true;     // false: no sun shadows (pieces inside a closed shell)
+        // Sun shadows: placements cast out to this distance from the camera (0: any; on the
+        // GPU, fading over the last tenth), and only `shadowBand` casts, at every distance
+        // (-1: the band drawn there).
+        float shadowDistance = 0.f;
+        int shadowBand = -1;
     };
 
     // Replaces the draws. `keyPrefix` names the owner kind in shared part keys

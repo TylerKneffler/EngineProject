@@ -82,6 +82,8 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
     kit->name = Text(json, "name");
     kit->material = Text(json, "material");
     kit->mergeCell = std::max(Number(json, "mergeCell", kit->mergeCell), 0.f);
+    kit->shadowDistance = std::max(Number(json, "shadowDistance", 0.f), 0.f);
+    kit->shadowLod = static_cast<int>(Number(json, "shadowLod", -1.f));
     const auto& items = json["items"];
     for (size_t i = 0; i < items.ObjectSize(); ++i)
     {
@@ -109,6 +111,8 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
         item.yaw = Number(entry, "yaw", 0.f);
         item.spacing = Number(entry, "spacing", item.spacing);
         item.viewDistance = Number(entry, "viewDistance", 0.f);
+        item.shadowDistance = std::max(Number(entry, "shadowDistance", kit->shadowDistance), 0.f);
+        item.shadowLod = static_cast<int>(Number(entry, "shadowLod", float(kit->shadowLod)));
         if (!item.parts.empty()) kit->items[items.ObjectKey(i)] = item;
     }
     const auto& groups = json["groups"];
@@ -220,6 +224,7 @@ bool RoadKit::GetFrame(Frame& frame) const
     frame.managerToWorld = frame.manager->Owner ? frame.manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f);
     frame.managerToLocal = glm::inverse(Owner->transform.GetWorldMatrix()) * frame.managerToWorld;
     frame.network = frame.manager->GetTrails();
+    frame.field = frame.manager->GetTerrainField();
     frame.trailIndex = frame.manager->GetTrailIndex(source->GetTrailKey());
     frame.trail = frame.network && frame.trailIndex >= 0 &&
         static_cast<size_t>(frame.trailIndex) < frame.network->Trails().size()
@@ -255,12 +260,18 @@ float RoadKit::NearestAlong(const Frame& frame, glm::vec2 position)
 
 std::vector<RoadKit::Placement> RoadKit::Layout() const
 {
+    Frame frame;
+    if (!GetFrame(frame)) return {};
+    return Layout(frame);
+}
+
+std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
+{
     std::vector<Placement> out;
     const auto kit = Kit();
-    Frame frame;
-    if (!kit || !GetFrame(frame)) return out;
+    if (!kit || !frame.manager) return out;
     const auto* trail = frame.trail;
-    const auto field = frame.manager->GetTerrainField();
+    const auto field = frame.field;
     const float networkLength = trail && frame.network
         ? frame.network->TrailLengths()[size_t(frame.trailIndex)] : frame.length;
     // The roadbed's half-width and a side's sidewalk at a distance along.
@@ -553,23 +564,48 @@ bool RoadKit::Pending(IGraphicsProvider* provider, bool* waiting)
 
 void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
 {
-    if (!Owner || !Owner->GetScene() || !provider) return;
-    if (Owner->GetScene()->IsIncrementalRestoreActive()) return;   // the editor restoring: wait for all roads
+    auto build = BeginBuild(provider);
+    if (build.needed) LayOut(build);
+    FinishBuild(provider, build);
+}
+
+RoadKit::Build RoadKit::BeginBuild(IGraphicsProvider* provider)
+{
+    Build build;
+    if (!Owner || !Owner->GetScene() || !provider) return build;
+    if (Owner->GetScene()->IsIncrementalRestoreActive()) return build;   // the editor restoring: wait for all roads
     m_checked = QuickSignature(provider);
     auto* source = Source();
     auto* manager = source ? source->GetTrailManager() : nullptr;
-    Frame frame;
-    if (!Owner->IsEnabledInHierarchy() || !manager || !GetFrame(frame))
+    if (!Owner->IsEnabledInHierarchy() || !manager || !GetFrame(build.frame))
+    {
+        build.clear = true;
+        return build;
+    }
+    build.signature = ContentSignature(build.frame);
+    build.needed = build.signature != m_built || m_draws.Missing(*Owner);
+    return build;
+}
+
+void RoadKit::LayOut(Build& build) const
+{
+    try { build.placements = Layout(build.frame); }
+    catch (const std::exception& failure) { build.error = failure.what(); }
+}
+
+void RoadKit::FinishBuild(IGraphicsProvider* provider, Build& build)
+{
+    if (!Owner || !Owner->GetScene() || !provider) return;
+    if (build.clear)
     {
         if (m_draws.Count()) m_draws.Clear(Owner);
         m_built = 0;
         return;
     }
+    if (!build.needed) return;
     auto* scene = Owner->GetScene();
     const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
-    const uint64_t signature = ContentSignature(frame);
-    if (signature == m_built && !m_draws.Missing(*Owner)) return;
-    m_built = signature;
+    m_built = build.signature;
     try
     {
         const auto kit = Kit();
@@ -581,8 +617,9 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
             m_draws.Clear(Owner);
             return;
         }
+        if (!build.error.empty()) throw std::runtime_error(build.error);
         m_error.clear();
-        const auto placements = Layout();
+        const auto& placements = build.placements;
         m_placementCount = placements.size();
         std::map<std::string, std::vector<glm::mat4>> byItem;
         for (const auto& placement : placements) byItem[placement.item].push_back(placement.local);
@@ -596,8 +633,13 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
                 // roads would otherwise be thousands of blocks every pass walks).
                 const int bands = static_cast<int>(part.levels.size());
                 for (int band = 0; band < bands; ++band)
-                    parts.push_back({part.levels[size_t(band)], part.material, bands > 1 ? band : -1, bands,
-                        item.lodDistances, &transforms, item.viewDistance, kit->mergeCell});
+                {
+                    InstancedPartDraws::Part draw{part.levels[size_t(band)], part.material, bands > 1 ? band : -1, bands,
+                        item.lodDistances, &transforms, item.viewDistance, kit->mergeCell};
+                    draw.shadowDistance = item.shadowDistance;
+                    draw.shadowBand = bands > 1 && item.shadowLod >= 0 ? std::min(item.shadowLod, bands - 1) : -1;
+                    parts.push_back(std::move(draw));
+                }
             }
         }
         m_draws.Build(*Owner, provider, parts, shared, "RoadKit");
@@ -607,6 +649,19 @@ void RoadKit::PrepareGeometry(IGraphicsProvider* provider)
         m_draws.Clear(Owner);
         m_error = failure.what();
     }
+}
+
+bool RoadKit::Anchor(glm::vec3& world) const
+{
+    auto* source = Source();
+    auto* manager = source ? source->GetTrailManager() : nullptr;
+    if (!manager) return false;
+    const auto& polyline = source->GetTrailPolyline();
+    if (polyline.empty()) return false;
+    const glm::vec2 middle = polyline[polyline.size() / 2];
+    const glm::mat4 toWorld = manager->Owner ? manager->Owner->transform.GetWorldMatrix() : glm::mat4(1.f);
+    world = glm::vec3(toWorld * glm::vec4(middle.x, 0.f, middle.y, 1.f));
+    return true;
 }
 
 void RoadKit::OnDestroy() { ++KitChanges(); m_draws.Clear(Owner); }
