@@ -2094,7 +2094,6 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
         return { range.minimum, range.maximum };
     };
-    UINT slot = 0;
     const auto materialDrawLoopStart = RenderClock::now();
     // Most shadow frames refresh only near tiles. Then casters wholly beyond
     // the near cascades (distant forests and terrain, which only the far
@@ -2178,14 +2177,26 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             retainedView = &view;
         }
     }
-    for (const ViewRenderItem& sortedItem : renderObjects)
+    // The per-item body. Serial (fastOut null): appends the item's draw to
+    // preparedDraws, if any. Fast (on workers): rejects the item (0), writes
+    // its retained record to *fastOut (1), or leaves it to the serial run
+    // (2) when it needs a rebuild or touches state only that run may write.
+    std::mutex fastPipelineMutex;
+    // Receiver counts of the draws workers finish (added in order below).
+    std::atomic<uint32_t> fastBakedReceivers{0}, fastDynamicReceivers{0};
+    // Where a serial run appends its draw (preparedDraws, or a scratch list
+    // when the fast path places the draws afterwards).
+    std::vector<PreparedDraw>* drawTarget = &preparedDraws;
+    const auto prepareItem = [&](const ViewRenderItem& sortedItem, PreparedDraw* fastOut) -> int
     {
-        if (loopProfile) loopMark = RenderClock::now();
+        const bool fastOnly = fastOut != nullptr;
+        const auto section = [&](size_t index) { if (!fastOnly) loopSection(index); };
+        if (loopProfile && !fastOnly) loopMark = RenderClock::now();
         const auto drawPreparationStart = performanceHeatMode
             ? RenderClock::now() : RenderClock::time_point{};
         // Reject candidates that cannot contribute to this camera or shadow view.
         const FrameRenderItem* renderItem = sortedItem.source;
-        slot=renderItem->objectSlot;
+        UINT slot=renderItem->objectSlot;
         Engine::Core::Object* obj = renderItem->object;
         Engine::Components::Mesh* mesh = renderItem->mesh;
         const bool fixedShadowBand = shadowOnly && mesh &&
@@ -2193,17 +2204,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (mesh)
         {
             if (!shadowOnly && (mesh->shadowProxyOnly ||
-                (renderItem->material && renderItem->material->shadowCasterOnly))) continue;
+                (renderItem->material && renderItem->material->shadowCasterOnly))) return 0;
             if (shadowOnly && mesh->dedicatedShadowProxy &&
-                !mesh->shadowProxyOnly) continue;
+                !mesh->shadowProxyOnly) return 0;
             if(fixedShadowBand && mesh->instanceLodBand>=0 &&
                 mesh->instanceLodBand!=mesh->fixedShadowLodBand &&
-                !mesh->farShadowCaster) continue;
+                !mesh->farShadowCaster) return 0;
             // Non-casters and casters out of their own range fail the
             // castsShadow test below anyway (budgets only shorten ranges);
             // reject them before any per-draw preparation.
             if (shadowOnly && (!renderItem->castsShadows || (sortedItem.blended && !renderItem->blendedCaster)))
-                continue;
+                return 0;
             if (shadowOnly && renderItem->shadowCasterFade.x > 0.f && mesh->HasBounds())
             {
                 const float range = renderItem->shadowCasterFade.x * quality.shadows;
@@ -2211,7 +2222,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     mesh->GetBoundsMin(), mesh->GetBoundsMax(), renderItem->world);
                 const auto delta = glm::clamp(cameraPosition, bounds.minimum,
                     bounds.maximum) - cameraPosition;
-                if (glm::dot(delta, delta) > range * range) continue;
+                if (glm::dot(delta, delta) > range * range) return 0;
             }
             // Only explicitly instanced tiles and terrain: ordinary objects
             // join automatic batches, whose shared per-frame state must see
@@ -2220,13 +2231,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 (mesh->IsInstanced() || renderItem->terrainSurface))
             {
                 if (mesh->farShadowCaster && mesh->farShadowMinDistance >= nearCasterRange)
-                    continue;
+                    return 0;
                 const auto bounds = Engine::Rendering::TransformBounds(
                     mesh->GetBoundsMin(), mesh->GetBoundsMax(), renderItem->world);
                 const auto delta = glm::clamp(cameraPosition, bounds.minimum,
                     bounds.maximum) - cameraPosition;
                 if (glm::dot(delta, delta) > nearCasterRange * nearCasterRange)
-                    continue;
+                    return 0;
             }
         }
         if (!shadowOnly && mesh && mesh->HasBounds() && (quality.viewDistance < 1.f || quality.vegetation < 1.f)) {
@@ -2236,7 +2247,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Fair visibility: vegetation reaches as far on every quality setting.
             const float range = cam->farPlane * quality.viewDistance *
                 (deforming && !Engine::Rendering::FairVisibilityLod() ? quality.vegetation : 1.f);
-            if (glm::dot(delta, delta) > range * range) continue;
+            if (glm::dot(delta, delta) > range * range) return 0;
         }
         // Every LOD distance of this draw (GPU cull, per-pixel bands, CPU
         // selection) scales by the quality setting, the object's project
@@ -2319,8 +2330,25 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // A fixed 6.5 m skipped a block's incoming or outgoing band inside
             // the widened dissolve: its trees lost that band's pixels and
             // vanished mid-transition when moving fast (user, 2026-11-27).
-            const glm::vec2 scales = mesh->GetInstanceData()
-                ? placementLodScaleRange(*mesh->GetInstanceData()) : glm::vec2(1.f);
+            glm::vec2 scales(1.f);
+            if (mesh->GetInstanceData() && fastOnly)
+            {
+                // Workers read the cache without the recording mutex (the
+                // shadow pass holds it, and nothing writes the cache while
+                // they run); a missing or stale entry is the serial run's.
+                const auto* data = mesh->GetInstanceData().get();
+                if (placementCoverageLod)
+                {
+                    const auto found = m_placementLodScaleRanges.find(data->lodIdentity);
+                    if (found == m_placementLodScaleRanges.end() || found->second.revision != data->revision)
+                        return 2;
+                    // Every worker using this entry stores the same serial.
+                    found->second.serial = instanceSerial;
+                    scales = { found->second.minimum, found->second.maximum };
+                }
+            }
+            else if (mesh->GetInstanceData())
+                scales = placementLodScaleRange(*mesh->GetInstanceData());
             const glm::vec2 band = mesh->instanceLodDistances * lodScale;
             const float margin = (std::max(6.f, lodFadeHalf(std::max(band.x, band.y))) + .5f) * scales.y;
             const int lod = mesh->instanceLodBand;
@@ -2330,10 +2358,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if (reviewLod >= 0.f)
             {
                 if (!Engine::Rendering::ReviewBandVisible(lod, reviewLod,
-                    mesh->instanceLodDistances.y >= 1.e19f ? 1 : 2)) continue;
+                    mesh->instanceLodDistances.y >= 1.e19f ? 1 : 2)) return 0;
             }
             else if (nearDistance > bandEnd + margin || farDistance < bandStart - margin)
-                continue;
+                return 0;
         }
         Engine::Components::Sprite* sprite = renderItem->sprite;
         Engine::Components::Material* mat = renderItem->material;
@@ -2359,11 +2387,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (SceneRendererDrawPreparation::IsBelowProjectedSizeThreshold(
             sortedItem, mesh, sprite != nullptr, belongsToPreview, shadowOnly,
             cam, viewportHeight, lightingPolicy.minimumProjectedPixels))
-            continue;
+            return 0;
 
         // A valid bake owns receiver shading, but the object can still cast
         // real-time shadows onto dynamic receivers.
-        if (bakedStaticReceiver)
+        // Fast mode counts its draws when they are merged in order.
+        if (fastOnly) {}
+        else if (bakedStaticReceiver)
             ++m_shadowDebugSnapshot.bakedReceiverCount;
         else
             ++m_shadowDebugSnapshot.dynamicReceiverCount;
@@ -2496,17 +2526,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         : (doubleSided
                             ? m_objectDoubleSidedPipeline.get()
                             : m_objectPipeline.get());
-            const auto pipelineResolveStart = RenderClock::now();
+            const auto pipelineResolveStart = fastOnly ? RenderClock::time_point{} : RenderClock::now();
             // The buffer BindObjectGeometry binds below (warped, posed or the
             // mesh's own) decides the vertex format custom shaders are built for.
             draw.surfaceFormat = !sprite && mesh && mesh->UsesSurfaceVertexFormat() &&
                 !(!useSourceChart && renderItem->warpedVertexBuffer) && !useSoftSurface;
             draw.surfaceShaderResolved = false;
+            // Workers share the view's foliage pipeline map.
             materialPipeline = SceneRendererMaterialShaders::ResolveObjectPipeline(
                 *this, draw, mat, mesh, materialPipeline, isPreview,
                 draw.blended, sprite != nullptr, wireframeMode, shadowOnly,
                 draw.terrain, draw.terrainCell,
-                renderItem->skinJointCount, foliagePipelines);
+                renderItem->skinJointCount, foliagePipelines,
+                fastOnly ? &fastPipelineMutex : nullptr);
             // Opaque parallax with depth offset writes SV_DepthGreaterEqual.
             if (mat && mat->parallaxDepthOffset &&
                 (static_cast<uint32_t>(draw.objectData.materialParams.w) & 64u) &&
@@ -2515,14 +2547,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if (auto* depthPipeline = m_objectParallaxDepthPipelines[
                         materialPipeline == m_objectDoubleSidedPipeline.get() ? 1 : 0].get())
                     draw.pipeline = materialPipeline = depthPipeline;
-            materialPipelineMs += std::chrono::duration<double,std::milli>(
-                RenderClock::now()-pipelineResolveStart).count();
+            if (!fastOnly)
+                materialPipelineMs += std::chrono::duration<double,std::milli>(
+                    RenderClock::now()-pipelineResolveStart).count();
             draw.constantBufferOffset = static_cast<UINT64>(slot) * kCBStride;
-            const auto geometryBindStart = RenderClock::now();
+            const auto geometryBindStart = fastOnly ? RenderClock::time_point{} : RenderClock::now();
             SceneRendererDrawPreparation::BindObjectGeometry(
                 draw, *renderItem, useSourceChart, useSoftSurface);
-            materialGeometryBindingMs += std::chrono::duration<double,std::milli>(
-                RenderClock::now()-geometryBindStart).count();
+            if (!fastOnly)
+                materialGeometryBindingMs += std::chrono::duration<double,std::milli>(
+                    RenderClock::now()-geometryBindStart).count();
         };
         // Retained record: last pass's record of this draw, kept while the
         // inputs it was built from are unchanged.
@@ -2545,10 +2579,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 (allowSubsurfaceScattering ? 8u : 0u) | (allowEnvironmentDiffuse ? 16u : 0u) |
                 (allowReflections ? 32u : 0u) | (allowRealtimeShadows ? 64u : 0u) |
                 (sortedItem.blended ? 128u : 0u);
-            retainedEntry = &retainedView->draws[RetainedDrawKey{ obj, mesh, mat }];
+            if (fastOnly)
+            {
+                // Workers only look entries up; inserting is the serial run's.
+                const auto found = retainedView->draws.find(RetainedDrawKey{ obj, mesh, mat });
+                if (found == retainedView->draws.end()) return 2;
+                retainedEntry = &found->second;
+            }
+            else retainedEntry = &retainedView->draws[RetainedDrawKey{ obj, mesh, mat }];
             retainedHit = retainedEntry->valid &&
                 retainedEntry->lastPass + 1u == retainedView->pass &&
                 retainedEntry->signature == retainedSignature;
+            if (fastOnly && !retainedHit) return 2;
             retainedEntry->lastPass = retainedView->pass;
         }
         // The per-frame half of a record: everything a retained record does
@@ -2612,16 +2654,32 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // then copying it into the vector showed in frame profiles. The
         // vector is reserved for one draw per render object, so the
         // reference stays valid; every exit below either keeps or pops it.
-        loopSection(0);
+        section(0);
+        if (fastOnly)
+        {
+            if (retainedHit)
+            {
+                *fastOut = retainedEntry->draw;
+                applyRetainedFrameState(*fastOut,
+                    static_cast<Engine::Components::MaterialAlphaMode>(retainedEntry->alphaMode));
+                ++(bakedStaticReceiver ? fastBakedReceivers : fastDynamicReceivers);
+                return 1;
+            }
+            // Rebuilds (terrain draws, ~200 a frame in the city) stay on this
+            // thread: workers rebuilding them queued on the camera mutex
+            // (material records, terrain materials) and took longer
+            // (2026-12-06: 2.15 vs 1.7 ms for the whole loop).
+            return 2;
+        }
         if (retainedHit && !retainedCheck)
         {
-            PreparedDraw& preparedDraw = preparedDraws.emplace_back(retainedEntry->draw);
+            PreparedDraw& preparedDraw = drawTarget->emplace_back(retainedEntry->draw);
             applyRetainedFrameState(preparedDraw,
                 static_cast<Engine::Components::MaterialAlphaMode>(retainedEntry->alphaMode));
             ++retainedView->hits;
-            loopSection(3);
+            section(3);
             ++slot;
-            continue;
+            return 0;
         }
         if (retainedHit)
         {
@@ -2629,7 +2687,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             applyRetainedFrameState(*retainedCheck,
                 static_cast<Engine::Components::MaterialAlphaMode>(retainedEntry->alphaMode));
         }
-        PreparedDraw& preparedDraw = preparedDraws.emplace_back();
+        PreparedDraw& preparedDraw = drawTarget->emplace_back();
         // Carry frame-item and shadow policy into a backend-ready draw record.
         preparedDraw.morphDeltaBuffer = m_emptyMorphDeltaBuffer.get();
         preparedDraw.morphWeightBuffer = m_emptyMorphWeightBuffer.get();
@@ -2679,8 +2737,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // their compact record here instead of resolving camera materials.
             if (!preparedDraw.castsShadow)
             {
-                preparedDraws.pop_back();
-                continue;
+                drawTarget->pop_back();
+                return 0;
             }
             const bool useSourceChart = useSourceChartMesh(*renderItem);
             const glm::mat4 world = useSourceChart
@@ -2804,7 +2862,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 preparedDraw.shadowIndexCount = preparedDraw.shadowMesh->GetIndexCount();
             }
             ++slot;
-            continue;
+            return 0;
         }
         preparedDraw.occlusionCandidate = occlusionQueriesEnabled &&
             !wireframeMode &&
@@ -2907,7 +2965,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static_cast<float>(mesh->GetVertexCount()), 0.f,
                 static_cast<float>(mesh->GetMorphDeltaStrideFloat4()) };
         }
-        loopSection(1);
+        section(1);
         Engine::Components::MaterialAlphaMode alphaMode = Engine::Components::MaterialAlphaMode::Opaque;
         bool doubleSided = false;
 
@@ -2957,7 +3015,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             objectData.viewPositionAlphaCutoff = glm::vec4(
                 cameraPosition, 0.5f);
         }
-        loopSection(4);
+        section(4);
         SceneRendererDrawPreparation::PrepareTerrainMaterial(
             *this, *renderItem, preparedDraw, objectData, includeEditorVisuals,
             forceUnlitMode, terrainMaterialState);
@@ -2995,10 +3053,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             doubleSided = terrainShadowDoubleSided = false;
         preparedDraw.doubleSided = doubleSided;
         preparedDraw.shadowDoubleSided = terrainShadowDoubleSided;
-        loopSection(5);
+        section(5);
         if (shadowSelection.valid)
             applyShadowReceiver(preparedDraw);
-        loopSection(6);
+        section(6);
         if (usesLegacyProbeBake)
         {
             objectData.bakedDirectional = glm::vec4(
@@ -3057,10 +3115,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             (lightingBand
                 ? std::min(passFrameLightCount, lightingBand->maxRealtimeLights)
                 : passFrameLightCount);
-        loopSection(7);
+        section(7);
         applyDrawFrameState(preparedDraw, casterFade, qualityLightCount);
 
-        loopSection(2);
+        section(2);
         // Finish view constants, select raster state, then bind draw geometry.
         resolveDrawPipeline(preparedDraw, alphaMode, doubleSided, useSourceChart, useSoftSurface);
         if (performanceHeatMode)
@@ -3123,7 +3181,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             heat.pixelShaderWeight = pixelWeight;
             heat.shadowElements = preparedDraw.castsShadow
                 ? heat.vertexElements * shadowCascadeCount : 0u;
-            performanceHeatDraws.push_back(preparedDraws.size() - 1);
+            performanceHeatDraws.push_back(drawTarget->size() - 1);
             performanceHeatInputs.push_back(heat);
         }
         if (retainedEntry)
@@ -3174,9 +3232,77 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 retainedEntry->alphaMode = static_cast<uint8_t>(alphaMode);
             }
         }
-        loopSection(3);
+        section(3);
         ++slot;
+        return 0;
+    };
+    // Retained records are most of a camera view's draws: the filters and the
+    // per-frame half of every record run on the workers, the rest in order
+    // here (2026-12-06: the serial loop was ~2.3 ms of camera recording with
+    // every record retained). ENGINE_PARALLEL_DRAW_PREP=0: serial (A/B).
+    static const bool parallelDrawPreparation = ReadEnvFlag("ENGINE_PARALLEL_DRAW_PREP", true);
+    const bool fastPreparation = parallelDrawPreparation && retainedView && !retainedCheck &&
+        !collectDetailCost && !performanceHeatMode && !m_diagnosticOpaqueDepthEqual &&
+        renderObjects.size() >= 256;
+    // Kept between passes of this thread; the workers write through these
+    // references (a lambda does not capture a thread_local: on a worker the
+    // name would mean the worker's own, empty, vector).
+    static thread_local std::vector<PreparedDraw> threadFastDraws;
+    static thread_local std::vector<uint8_t> threadFastResults;
+    auto& fastDraws = threadFastDraws;
+    auto& fastResults = threadFastResults;
+    if (fastPreparation)
+    {
+        if (fastDraws.size() < renderObjects.size()) fastDraws.resize(renderObjects.size());
+        fastResults.assign(renderObjects.size(), 2);
+        // The scene owner waits in For: workers read the scene as its
+        // delegates (as the parallel shadow pass does).
+        Engine::Rendering::RenderJobs::Get().For(renderObjects.size(), 32, [&](size_t index)
+        {
+            Engine::Scene::Scene::ReadDelegate delegate(m_scene);
+            fastResults[index] = static_cast<uint8_t>(prepareItem(renderObjects[index], &fastDraws[index]));
+        });
     }
+    if (fastPreparation)
+    {
+        // In order: the serial runs, then every draw's place (a prefix sum),
+        // then the records copied to their places on the workers.
+        // 1: a retained record, 2: left to this thread.
+        size_t fastHits = 0;
+        for (const auto result : fastResults) fastHits += result == 1;
+        retainedView->hits += fastHits;
+        m_shadowDebugSnapshot.bakedReceiverCount += fastBakedReceivers.load();
+        m_shadowDebugSnapshot.dynamicReceiverCount += fastDynamicReceivers.load();
+        std::vector<PreparedDraw> serialDraws;
+        serialDraws.reserve(1);
+        drawTarget = &serialDraws;
+        for (size_t itemIndex = 0; itemIndex < renderObjects.size(); ++itemIndex)
+        {
+            if (fastResults[itemIndex] != 2) continue;
+            serialDraws.clear();
+            prepareItem(renderObjects[itemIndex], nullptr);
+            fastResults[itemIndex] = serialDraws.empty() ? 0 : 1;
+            if (!serialDraws.empty()) fastDraws[itemIndex] = serialDraws.back();
+        }
+        drawTarget = &preparedDraws;
+        static thread_local std::vector<uint32_t> threadPlaces;
+        auto& places = threadPlaces;
+        places.resize(renderObjects.size());
+        uint32_t count = static_cast<uint32_t>(preparedDraws.size());
+        for (size_t itemIndex = 0; itemIndex < renderObjects.size(); ++itemIndex)
+        {
+            places[itemIndex] = count;
+            count += fastResults[itemIndex] ? 1u : 0u;
+        }
+        preparedDraws.resize(count);
+        Engine::Rendering::RenderJobs::Get().For(renderObjects.size(), 64, [&](size_t index)
+        {
+            if (fastResults[index]) preparedDraws[places[index]] = fastDraws[index];
+        });
+    }
+    else
+        for (size_t itemIndex = 0; itemIndex < renderObjects.size(); ++itemIndex)
+            prepareItem(renderObjects[itemIndex], nullptr);
     if (retainedView && loopProfile)
     {
         static int retainedLogCount = 0;

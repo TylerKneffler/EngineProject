@@ -41,11 +41,9 @@ struct FootprintChunk
     // A far-object block projected as one box (its world bounds, the largest
     // placement scale): no per-chunk enumeration or cache lookups.
     bool wholeBlock = false;
-    // From a far-object block (Mesh::InstanceData::traceSource 3).
-    bool farBlock = false;
-    // Collects this draw's far-block chunks into `cached` after projection
-    // (the per-part far aggregate, see the gather loop).
-    bool farAggregate = false;
+    // Collects this draw's other chunks into `cached` after projection
+    // (the per-draw aggregate, see the gather loop).
+    bool drawAggregate = false;
     glm::vec3 blockMinimum{0.f}, blockMaximum{0.f};
     float blockScale = 1.f;
 };
@@ -78,6 +76,19 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
 
     // Gather once per view after resolving cached material records. Include
     // every placement and directional cascade, including offscreen casters.
+    // A source's cache entry (one lookup per source), and a result's first use.
+    const auto sourceEntry=[&](const void* data,uint64_t revision,uint64_t hash)->Cache::SourceEntry&
+    {
+        auto& entry=view->sources[Cache::SourceKey{data,revision,hash}];
+        entry.used=view->frame;
+        return entry;
+    };
+    const auto touch=[&](Cache::ChunkResult& result)
+    {
+        const bool inserted=result.used==0;
+        result.used=view->frame;
+        return inserted;
+    };
     std::vector<FootprintDraw> draws(preparedDraws.size());
     std::vector<FootprintChunk> chunks;
     chunks.reserve(preparedDraws.size());
@@ -108,6 +119,30 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
             HashBytes(hash,uvScale);
             HashBytes(hash,uint8_t((draw.castsShadow ? 1:0) | (draw.terrain ? 2:0) | (draw.terrainCell ? 4:0)));
             footprintDraw.stateHash=hash;
+            // A draw's demand changes slowly: its blocks and chunks are walked
+            // every RefreshFrames frames (staggered by draw) and the combined
+            // demand reused in between. The walk (frustum and cascade tests of
+            // every shared part's blocks, a cache slot per chunk) was ~4 ms a
+            // camera view in the city (2026-12-06). A draw seen for the first
+            // time walks at once.
+            if(view && draw.mesh->GetInstanceData())
+            {
+                const auto* stub=draw.mesh->GetInstanceData().get();
+                auto& result=sourceEntry(stub,stub->revision,hash).drawAggregate;
+                FootprintChunk chunk{index,0,0};
+                chunk.project=false;
+                if(touch(result)) result.due=view->frame+1+(index%Cache::RefreshFrames);
+                else if(view->frame<result.due)
+                {
+                    chunk.pixels=result.pixels;
+                    chunk.coverage=result.coverage;
+                    chunks.push_back(chunk);
+                    continue;
+                }
+                chunk.drawAggregate=true;
+                chunk.cached=&result;
+                chunks.push_back(chunk);
+            }
             std::vector<const Engine::Components::Mesh::InstanceData*> sources;
             if(draw.mesh->UsesInstanceBlocks())
             {
@@ -134,39 +169,8 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                 bool identityWorld=true;
                 for(int c=0;c<4 && identityWorld;++c) for(int r=0;r<4;++r)
                     if(std::abs(draw.objectData.world[c][r]-(c==r ? 1.f:0.f))>1e-5f) { identityWorld=false; break; }
-                // The far forest's demand changes slowly: per part, its far
-                // blocks are walked every RefreshFrames frames (staggered by
-                // part) and their combined demand reused in between. The walk
-                // (~287 blocks x every far tree part, frustum and cascade tests
-                // and a cache lookup each) was ~1.3 ms of camera recording.
-                bool farCached=false;
-                Cache::ChunkResult* farAggregate=nullptr;
-                if(view && wholeFarBlocks && identityWorld && draw.mesh->GetInstanceData())
-                {
-                    const auto* stub=draw.mesh->GetInstanceData().get();
-                    const Cache::ChunkKey farKey{stub,stub->revision,hash,SIZE_MAX-1};
-                    auto [found,inserted]=view->chunks.try_emplace(farKey);
-                    found->second.used=view->frame;
-                    if(inserted) found->second.due=view->frame+1+(index%Cache::RefreshFrames);
-                    else if(view->frame<found->second.due) farCached=true;
-                    FootprintChunk chunk{index,0,0};
-                    chunk.project=false;
-                    if(farCached)
-                    {
-                        chunk.pixels=found->second.pixels;
-                        chunk.coverage=found->second.coverage;
-                    }
-                    else
-                    {
-                        chunk.farAggregate=true;
-                        chunk.cached=&found->second;
-                        farAggregate=&found->second;
-                    }
-                    chunks.push_back(chunk);
-                }
                 for(const auto& block:draw.mesh->GetInstanceBlocks())
                 {
-                    if(farCached && block.data && block.data->traceSource==3) continue;
                     bool seen=!outside(viewProjection,block.minimum,block.maximum);
                     if(draw.castsShadow)
                         for(uint32_t cascade=0;cascade<shadowCascadeCount && !seen;++cascade)
@@ -188,18 +192,14 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                         FootprintChunk chunk{index,0,0};
                         chunk.data=block.data.get();
                         chunk.wholeBlock=true;
-                        chunk.farBlock=true;
                         chunk.blockMinimum=block.minimum; chunk.blockMaximum=block.maximum;
                         // Row lengths bound each axis scale of a rotated, scaled placement.
                         chunk.blockScale=std::max(block.data->coverageMaximum,block.data->maximumMatrixNorm*0.57735f);
                         if(view)
                         {
                             // Cached like a chunk (begin = SIZE_MAX marks a whole block).
-                            const Cache::ChunkKey key{block.data.get(),block.data->revision,hash,SIZE_MAX};
-                            auto [found,inserted]=view->chunks.try_emplace(key);
-                            chunk.cached=&found->second;
-                            chunk.cached->used=view->frame;
-                            if(inserted) chunk.cached->due=view->frame+1+(chunks.size()%Cache::RefreshFrames);
+                            chunk.cached=&sourceEntry(block.data.get(),block.data->revision,hash).whole;
+                            if(touch(*chunk.cached)) chunk.cached->due=view->frame+1+(chunks.size()%Cache::RefreshFrames);
                             else if(view->frame<chunk.cached->due)
                             {
                                 chunk.project=false;
@@ -218,18 +218,19 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
             {
             const auto& instanceData=*source;
             const size_t count=instanceData.transforms.size();
+            // Sized once per key: the placement count is fixed for a revision,
+            // so later draws of the same key never move these results.
+            Cache::SourceEntry* entry=view ? &sourceEntry(&instanceData,instanceData.revision,hash) : nullptr;
+            const size_t chunkCount=(count+kInstancesPerChunk-1)/kInstancesPerChunk;
+            if(entry && entry->chunks.size()<chunkCount) entry->chunks.resize(chunkCount);
             for(size_t begin=0;begin<count;begin+=kInstancesPerChunk)
             {
                 FootprintChunk chunk{index,begin,std::min(count,begin+kInstancesPerChunk)};
                 chunk.data=source;
-                chunk.farBlock=source->traceSource==3;
-                if(view)
+                if(entry)
                 {
-                    const Cache::ChunkKey key{&instanceData,instanceData.revision,hash,begin};
-                    auto [found,inserted]=view->chunks.try_emplace(key);
-                    chunk.cached=&found->second;
-                    chunk.cached->used=view->frame;
-                    if(inserted)
+                    chunk.cached=&entry->chunks[begin/kInstancesPerChunk];
+                    if(touch(*chunk.cached))
                         // Stagger first refreshes so later re-projections
                         // spread evenly over the refresh window.
                         chunk.cached->due=view->frame+1+(chunks.size()%Cache::RefreshFrames);
@@ -326,13 +327,25 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                 {
                     glm::vec3 low(std::numeric_limits<float>::max()),high(-std::numeric_limits<float>::max());
                     float maxScale=0.f;
+                    constexpr size_t groupSize=Engine::Rendering::TextureFootprintCache::GroupInstances;
+                    bounds->groups.assign((chunk.end-chunk.begin+groupSize-1)/groupSize,{});
+                    for(auto& group:bounds->groups)
+                    {
+                        group.boundsMin=glm::vec3(std::numeric_limits<float>::max());
+                        group.boundsMax=glm::vec3(-std::numeric_limits<float>::max());
+                    }
                     for(size_t instance=chunk.begin;instance<chunk.end;++instance)
                     {
                         const auto world=instanceWorld(instance);
                         const auto box=Engine::Rendering::TransformBounds(mesh->GetBoundsMin(),mesh->GetBoundsMax(),world);
-                        low=glm::min(low,box.minimum);high=glm::max(high,box.maximum);
-                        maxScale=std::max({maxScale,glm::length(glm::vec3(world[0])),
+                        const float scale=std::max({glm::length(glm::vec3(world[0])),
                             glm::length(glm::vec3(world[1])),glm::length(glm::vec3(world[2]))});
+                        auto& group=bounds->groups[(instance-chunk.begin)/groupSize];
+                        group.boundsMin=glm::min(group.boundsMin,box.minimum);
+                        group.boundsMax=glm::max(group.boundsMax,box.maximum);
+                        group.maxScale=std::max(group.maxScale,scale);
+                        low=glm::min(low,box.minimum);high=glm::max(high,box.maximum);
+                        maxScale=std::max(maxScale,scale);
                     }
                     bounds->boundsMin=low;bounds->boundsMax=high;bounds->maxScale=maxScale;
                     bounds->boundsValid=true;
@@ -356,16 +369,75 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                 // is bounded in the camera by one projection of its box too:
                 // at 4x its diagonal away the over-estimate stays under ~25%.
                 // Nearer chunks keep the exact per-instance projection.
-                float nearestDepth=std::numeric_limits<float>::max();
-                for(int corner=0;corner<8;++corner)
-                    nearestDepth=std::min(nearestDepth,(viewProjection*glm::vec4(corner&1?high.x:low.x,
-                        corner&2?high.y:low.y,corner&4?high.z:low.z,1.f)).w);
-                if(!shadowsPerInstance && nearestDepth>4.f*glm::length(high-low))
+                const auto farEnough=[&](const glm::vec3& boxLow,const glm::vec3& boxHigh)
+                {
+                    float nearestDepth=std::numeric_limits<float>::max();
+                    for(int corner=0;corner<8;++corner)
+                        nearestDepth=std::min(nearestDepth,(viewProjection*glm::vec4(corner&1?boxHigh.x:boxLow.x,
+                            corner&2?boxHigh.y:boxLow.y,corner&4?boxHigh.z:boxLow.z,1.f)).w);
+                    return nearestDepth>4.f*glm::length(boxHigh-boxLow);
+                };
+                if(!shadowsPerInstance && farEnough(low,high))
                 {
                     float covered=0.f;
                     chunk.pixels=std::max(shadowDemand,Engine::Rendering::ProjectedTextureFootprint(low,high,
                         viewProjection,{float(viewportWidth),float(viewportHeight)},units,&covered));
                     chunk.coverage=covered;
+                    return;
+                }
+                // A near chunk: a group's box bounds each of its placements
+                // (the box holds them and uses their largest scale), so groups
+                // are visited by box demand, highest first, and stop projecting
+                // placements once no box can raise the exact maximum. Skipped
+                // groups add their box coverage (coverage only ranks textures).
+                // The per-placement walk was ~28 ms of worker time a camera
+                // view in the city (2026-12-06).
+                if(!bounds->groups.empty())
+                {
+                    constexpr size_t groupSize=Engine::Rendering::TextureFootprintCache::GroupInstances;
+                    struct GroupDemand { float pixels, coverage; uint32_t group; bool shadowPerInstance; };
+                    GroupDemand demands[kInstancesPerChunk/Engine::Rendering::TextureFootprintCache::GroupInstances];
+                    size_t demandCount=0;
+                    float exact=shadowDemand;
+                    for(size_t group=0;group<bounds->groups.size();++group)
+                    {
+                        const auto& box=bounds->groups[group];
+                        const float groupUnits=footprintDraw.uvScale*box.maxScale;
+                        bool groupShadowPerInstance=false;
+                        if(shadowsPerInstance)
+                            for(uint32_t cascade=0;cascade<shadowCascadeCount && !groupShadowPerInstance;++cascade)
+                            {
+                                const float shadow=Engine::Rendering::ProjectedTextureFootprint(box.boundsMin,box.boundsMax,
+                                    shadowViewProjections[cascade],glm::vec2(float(shadowResolution)/2.f),groupUnits);
+                                if(std::isfinite(shadow)) exact=std::max(exact,shadow);
+                                else groupShadowPerInstance=true;
+                            }
+                        float covered=0.f;
+                        const float pixels=Engine::Rendering::ProjectedTextureFootprint(box.boundsMin,box.boundsMax,
+                            viewProjection,{float(viewportWidth),float(viewportHeight)},groupUnits,&covered);
+                        if(!groupShadowPerInstance && !(pixels>0.f)) continue; // outside the view
+                        demands[demandCount++]={groupShadowPerInstance ? std::numeric_limits<float>::infinity():pixels,
+                            covered,uint32_t(group),groupShadowPerInstance};
+                    }
+                    std::sort(demands,demands+demandCount,[](const GroupDemand& l,const GroupDemand& r) { return l.pixels>r.pixels; });
+                    chunk.coverage=0.f;
+                    for(size_t index=0;index<demandCount;++index)
+                    {
+                        const auto& demand=demands[index];
+                        if(demand.pixels<=exact)
+                        {
+                            chunk.coverage+=demand.coverage;
+                            continue;
+                        }
+                        const size_t first=chunk.begin+demand.group*groupSize,last=std::min(chunk.end,first+groupSize);
+                        for(size_t instance=first;instance<last;++instance)
+                        {
+                            float covered=0.f;
+                            exact=std::max(exact,footprint(instanceWorld(instance),covered,demand.shadowPerInstance));
+                            chunk.coverage+=covered;
+                        }
+                    }
+                    chunk.pixels=exact;
                     return;
                 }
             }
@@ -379,25 +451,23 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
         }
         else chunk.pixels=footprint(draw.objectData.world,chunk.coverage,true);
     });
-
     if(view)
     {
-        // Far aggregates: the max demand and summed coverage of their draw's
-        // far-block chunks this frame (which also count this frame directly).
+        // Draw aggregates: the max demand and summed coverage of their draw's
+        // chunks this frame (which also count this frame directly).
         for(size_t index=0;index<chunks.size();++index)
         {
             auto& aggregate=chunks[index];
-            if(!aggregate.farAggregate || !aggregate.cached) continue;
-            float farPixels=0.f,farCoverage=0.f;
+            if(!aggregate.drawAggregate) continue;
+            float drawPixels=0.f,drawCoverage=0.f;
             for(size_t other=index+1;other<chunks.size() && chunks[other].draw==aggregate.draw;++other)
-                if(chunks[other].farBlock)
-                {
-                    farPixels=std::max(farPixels,chunks[other].pixels);
-                    farCoverage+=chunks[other].coverage;
-                }
-            aggregate.cached->pixels=farPixels;
-            aggregate.cached->coverage=farCoverage;
-            aggregate.cached->due=view->frame+Cache::RefreshFrames;
+            {
+                drawPixels=std::max(drawPixels,chunks[other].pixels);
+                drawCoverage+=chunks[other].coverage;
+            }
+            aggregate.cached->pixels=drawPixels;
+            aggregate.cached->coverage=drawCoverage;
+            if(aggregate.cached->due<=view->frame) aggregate.cached->due=view->frame+Cache::RefreshFrames;
         }
         for(size_t index:projected)
             if(auto* cached=chunks[index].cached)
@@ -409,8 +479,8 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
         // Drop chunks of removed or changed instance sets, and views that
         // stopped rendering (closed editor viewports, replaced cameras).
         if(view->frame%64==0)
-            for(auto it=view->chunks.begin();it!=view->chunks.end();)
-                if(it->second.used+8<view->frame) it=view->chunks.erase(it); else ++it;
+            for(auto it=view->sources.begin();it!=view->sources.end();)
+                if(it->second.used+2*Cache::RefreshFrames<view->frame) it=view->sources.erase(it); else ++it;
         if(cache->requests%256==0)
             for(auto it=cache->views.begin();it!=cache->views.end();)
                 if(it->second.lastRequest+1024<cache->requests) it=cache->views.erase(it); else ++it;

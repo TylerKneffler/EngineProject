@@ -13,6 +13,7 @@ build/
 !.local/tests/GameBackendCapture.cpp
 !.local/tests/TerrainFieldTests.cpp
 !.local/tests/DrawBatchPreparationTests.cpp
+!.local/tests/JobSchedulerTests.cpp
 !.local/tests/MeshCombineTests.cpp
 !.local/tests/ObjectCombineTests.cpp
 !.local/tests/MeshEditToolsTests.cpp

@@ -33,6 +33,11 @@ class JobScheduler
         std::exception_ptr error,dependencyError;
         Clock::time_point submitted=Clock::now(),ready=submitted;
         JobScheduler* owner=nullptr;
+        // The parallel loop (For call) the task belongs to, or null. A thread
+        // waiting on a loop helps only with that loop's tasks, so two threads
+        // running loops at once (camera and shadow recording) do not take on
+        // each other's work while their own is done.
+        const void* group=nullptr;
     };
 public:
     class Handle
@@ -92,20 +97,20 @@ private:
         while(readied--) m_ready.notify_one();
         m_done.notify_all();
     }
-    bool CanHelp() const
+    bool CanHelp(const void* group=nullptr) const
     {
         return std::any_of(m_queue.begin(),m_queue.end(),[&](const auto& task) {
-            return (task->ownerThread==std::thread::id{} ||
+            return (!group || task->group==group) && (task->ownerThread==std::thread::id{} ||
                 task->ownerThread==std::this_thread::get_id()) &&
                 (task->allowCaller || s_worker==this || m_workers.empty());
         });
     }
-    bool Help()
+    bool Help(const void* group=nullptr)
     {
         std::shared_ptr<State> task;
         { std::lock_guard lock(m_mutex);
           auto eligible=std::find_if(m_queue.begin(),m_queue.end(),[&](const auto& entry) {
-              return (entry->ownerThread==std::thread::id{} ||
+              return (!group || entry->group==group) && (entry->ownerThread==std::thread::id{} ||
                   entry->ownerThread==std::this_thread::get_id()) &&
                   (entry->allowCaller || s_worker==this || m_workers.empty());
           });
@@ -199,9 +204,10 @@ public:
             m_queueNs.load(),m_dependencyNs.load(),m_pending,m_peakPending.load(),WorkerCount()};
     }
     template<class F> Handle ScheduleImpl(F&& function,const std::vector<Handle>& dependencies,
-        bool allowCaller,std::thread::id ownerThread)
+        bool allowCaller,std::thread::id ownerThread,const void* group=nullptr)
     {
         auto task=std::make_shared<State>(); task->function=std::forward<F>(function); task->owner=this;
+        task->group=group;
         task->allowCaller=allowCaller; task->ownerThread=ownerThread;
         {
             std::lock_guard lock(m_mutex);
@@ -232,12 +238,13 @@ public:
     {
         if(!handle.state) return;
         if(handle.state->owner!=this) throw std::invalid_argument("Job handle belongs to another scheduler");
+        const void* group=handle.state->group;
         while(handle.state->completion.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
         {
-            if(!Help())
+            if(!Help(group))
             {
                 const auto started=Clock::now();
-                std::unique_lock lock(m_mutex); m_done.wait(lock,[&] { return handle.state->complete || CanHelp(); });
+                std::unique_lock lock(m_mutex); m_done.wait(lock,[&] { return handle.state->complete || CanHelp(group); });
                 m_waitNs+=Ns(Clock::now()-started);
             }
         }
@@ -266,9 +273,9 @@ public:
         std::vector<Handle> handles; handles.reserve(batches);
         std::exception_ptr failure;
         try { for(size_t batch=0;batch<batches;++batch)
-            handles.push_back(Schedule([&,first=count*batch/batches,last=count*(batch+1)/batches] {
+            handles.push_back(ScheduleImpl([&,first=count*batch/batches,last=count*(batch+1)/batches] {
                 for(size_t i=first;i<last;++i) function(i);
-            })); }
+            },{},true,{},&handles)); }
         catch(...) { failure=std::current_exception(); }
         // Join every capture even if one batch fails. Cooperative waits allow
         // nested parallel loops to progress without exhausting the worker pool.

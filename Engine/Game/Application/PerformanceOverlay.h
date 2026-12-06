@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -22,6 +23,8 @@ namespace Engine::Game
 // (Canvas, UIObject, UIImage, UIText, UILineGraph), so the same graph can be
 // built in the editor. Shown when the project setting
 // `showPerformanceOverlay` is on; F3 toggles it.
+class SystemUsageSampler;
+
 class PerformanceOverlay
 {
 public:
@@ -89,10 +92,12 @@ private:
     std::vector<Engine::Scene::Scene::ObjectId> m_memoryTextIds, m_memoryBarIds;
     double m_textAgeMs = 1.e9;
     double m_memoryAgeMs = 1.e9;
-    // CPU usage between header refreshes: the process (share of all logical
-    // processors) and the simulation thread (Update's caller).
+    // Usage for the header: the whole machine's CPU and GPU as Task Manager
+    // shows them (sampled on their own thread, started with the first
+    // header), and the simulation thread's busy share between refreshes.
     std::string SampleCpu();
-    uint64_t m_cpuProcessTicks = 0, m_cpuThreadTicks = 0;
+    std::shared_ptr<SystemUsageSampler> m_usage;
+    uint64_t m_cpuThreadTicks = 0;
     std::chrono::steady_clock::time_point m_cpuSampled{};
     float m_topOffset = 0.f;
     bool m_shown = false;
