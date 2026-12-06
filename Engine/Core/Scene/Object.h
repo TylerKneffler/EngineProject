@@ -6,6 +6,7 @@
 #include "Core/Threading/ComponentUpdateScheduler.h"         
 #include "Core/Components/Transform.h"
 #include "Core/Prefab/PrefabAsset.h"
+#include "Core/Scene/SceneReadAudit.h"
 
 namespace Engine::Scene { class Scene; }
 
@@ -220,6 +221,7 @@ public:
     template<typename T>
     T* GetComponent()
     {
+        Engine::Scene::SceneReadAudit::Note("GetComponent", typeid(T).name());
         for (Component* comp : Components)
         {
             if (T* casted = dynamic_cast<T*>(comp))
@@ -231,6 +233,7 @@ public:
     template<typename T>
     const T* GetComponent() const
     {
+        Engine::Scene::SceneReadAudit::Note("GetComponent", typeid(T).name());
         for (const Component* comp : Components)
         {
             if (const T* casted = dynamic_cast<const T*>(comp))

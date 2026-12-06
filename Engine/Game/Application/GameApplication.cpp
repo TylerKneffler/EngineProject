@@ -533,6 +533,10 @@ private:
                     m_timings.scenePreparationMs = std::chrono::duration<double,
                         std::milli>(std::chrono::steady_clock::now() - prepareStart).count();
                     const auto recordStart = std::chrono::steady_clock::now();
+                    // Recording read audit (todo.md "Performance: the frame as a pipeline"): scene reads from here
+                    // to the end of recording are listed.
+                    ::Engine::Scene::SceneReadAudit::Begin();
+                    struct EndReadAudit { ~EndReadAudit() { ::Engine::Scene::SceneReadAudit::End(); } } endReadAudit;
                     auto drawPacket = Engine::Rendering::RenderSystem::For(m_scene).TakeNativeRenderPacket();
                     auto computeCommands = AcquireCommands(0);
                     auto shadowCommands = AcquireCommands(1);
@@ -627,6 +631,7 @@ private:
                                     std::milli>(std::chrono::steady_clock::now() - shadowRecorded).count();
                             }
                         }
+                    Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
                     const auto retainStart = std::chrono::steady_clock::now();
                     Engine::Rendering::RenderSystem::For(m_scene).RetainNativePacketMeshBuffers(*drawPacket,
                         *shadowCommands);

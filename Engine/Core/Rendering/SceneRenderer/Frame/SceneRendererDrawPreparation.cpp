@@ -106,8 +106,11 @@ Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
     bool includeEditorVisuals)
 {
     Scene& scene = renderer.GetScene();
-    auto* source = draw.object
-        ? draw.object->GetComponent<Engine::Components::Mesh>() : nullptr;
+    auto* source = draw.object ? draw.objectMesh : nullptr;
+    // ENGINE_OBJECT_MESH_VERIFY=1: compare with the lookup it replaces.
+    static const bool verifyObjectMesh = std::getenv("ENGINE_OBJECT_MESH_VERIFY") != nullptr;
+    if (verifyObjectMesh && draw.object && source != draw.object->GetComponent<Engine::Components::Mesh>())
+        std::fprintf(stderr, "[ObjectMesh] mismatch on %s\n", draw.object->name.c_str());
     const bool editorSelection = includeEditorVisuals &&
         (draw.object == renderer.GetViewOverlays().selectedObject ||
             source == renderer.GetViewOverlays().selectedMesh ||

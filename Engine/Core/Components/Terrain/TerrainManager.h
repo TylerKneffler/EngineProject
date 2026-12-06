@@ -1123,6 +1123,10 @@ private:
     };
     // Keyed by block (cell coordinates divided by the block size) and layer name.
     std::map<std::pair<Cell, std::string>, NearObjectBlock> m_nearObjectBlocks;
+    // UpdateNearObjects: its inputs' hash at the last run, and whether that run
+    // left every block built and prepared (then an unchanged hash skips the run).
+    uint64_t m_nearObjectsInputs = 0;
+    bool m_nearObjectsSettled = false;
     void UpdateNearObjects();
     // ENGINE_TRACK_TREES="x,z;x,z;...": each frame, one "[Track]" line per
     // point with the state of the placement nearest it (within 4 m): its
