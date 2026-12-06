@@ -8,7 +8,9 @@
 #include "Core/Scene/Scene.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -67,6 +69,11 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
     const glm::mat4 world = owner.transform.GetWorldMatrix();
     // Placement records are shared by a mesh's levels (the GPU picks one per placement).
     std::map<std::pair<const std::vector<glm::mat4>*, int>, std::shared_ptr<MeshInstanceLayerData>> records;
+    // Shared parts: blocks are attached once every part is built, all in one
+    // cull group (Mesh::InstanceCullGroup) whose box holds every placement's
+    // geometry, so the renderer can skip the whole owner with one test.
+    std::vector<std::pair<SharedPrefabParts::Part, Mesh::InstanceBlock>> sharedBlocks;
+    glm::vec3 groupMinimum(std::numeric_limits<float>::max()), groupMaximum(-std::numeric_limits<float>::max());
     for (const auto& part : parts)
     {
         if (!part.transforms || part.transforms->empty() || part.mesh.empty()) continue;
@@ -98,6 +105,12 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
                 mesh.instanceLodBand = part.band;
                 mesh.instanceLodDistances = part.distances;
             }
+            if (part.shadowDistance > 0.f)
+            {
+                mesh.runtimeShadowDistance = part.shadowDistance;
+                mesh.runtimeShadowFadeWidth = std::max(1.f, part.shadowDistance * .1f);
+            }
+            if (part.band >= 0 && part.shadowBand >= 0) mesh.fixedShadowLodBand = part.shadowBand;
             if (!part.material.empty())
             {
                 auto* material = object.AddComponent<Material>();
@@ -110,10 +123,10 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
         const std::string name = Stem(part.mesh) + (part.band >= 0 ? " (lod " + std::to_string(part.band) + ")" : "");
         if (shared)
         {
-            char key[96];
-            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d%s", part.band, part.bands,
+            char key[128];
+            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d%s|shadow %g/%d", part.band, part.bands,
                 part.distances.x, part.distances.y, part.cullDistance, owner.layer,
-                part.castShadows ? "" : "|no shadows");
+                part.castShadows ? "" : "|no shadows", part.shadowDistance, part.shadowBand);
             SharedPrefabParts::Part sharedPart;
             sharedPart.key = keyPrefix + "|" + part.mesh + "|" + part.material + key;
             sharedPart.name = name;
@@ -123,10 +136,24 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
             sharedPart.maximumLod = part.bands - 1;
             sharedPart.configure = configure;
             sharedPart.mergeCell = part.mergeCell;
-            Mesh::InstanceBlock block{instances, batch.minimum, batch.maximum};
-            auto handle = SharedPrefabParts::For(*scene)->Attach(*scene, sharedPart, std::move(block));
-            SharedPrefabParts::Activate(handle);
-            m_sharedBlocks.push_back(std::move(handle));
+            // The group box: the block's bounds grown as the renderer grows a
+            // block for culling (the source's farthest local extent times the
+            // largest placement scale), so the group never hides a block the
+            // per-block test would keep.
+            const glm::vec3 reach = source->HasBounds()
+                ? glm::max(glm::abs(source->GetBoundsMin()), glm::abs(source->GetBoundsMax())) : glm::vec3(0.f);
+            float norm = 0.f;
+            for (const auto& transform : instances->transforms)
+            {
+                float squares = 0.f;
+                for (int row = 0; row < 3; ++row)
+                    squares += glm::dot(glm::vec3(transform.rows[row]), glm::vec3(transform.rows[row]));
+                norm = std::max(norm, squares);
+            }
+            const float radius = glm::length(reach) * std::sqrt(norm);
+            groupMinimum = glm::min(groupMinimum, batch.minimum - glm::vec3(radius));
+            groupMaximum = glm::max(groupMaximum, batch.maximum + glm::vec3(radius));
+            sharedBlocks.emplace_back(std::move(sharedPart), Mesh::InstanceBlock{instances, batch.minimum, batch.maximum});
             continue;
         }
         auto* object = scene->AddObject(keyPrefix + " " + name);
@@ -139,6 +166,16 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
         mesh->SetInstancedGeometry(source, instances,
             {{0, elements, 0, static_cast<uint32_t>(instances->transforms.size())}}, batch.minimum, batch.maximum);
         configure(*object, *mesh);
+    }
+    if (sharedBlocks.empty()) return;
+    const auto group = std::make_shared<const Mesh::InstanceCullGroup>(groupMinimum, groupMaximum);
+    auto& registry = *SharedPrefabParts::For(*scene);
+    for (auto& [sharedPart, block] : sharedBlocks)
+    {
+        block.cullGroup = group;
+        auto handle = registry.Attach(*scene, sharedPart, std::move(block));
+        SharedPrefabParts::Activate(handle);
+        m_sharedBlocks.push_back(std::move(handle));
     }
 }
 }

@@ -22,6 +22,9 @@ The kit city's scene, changed as text so everything else stays as it is:
     racks, newsstands, meters, sidewalk sheds, roof tanks and cooling towers);
   - its own ground materials (tools/apocalypse_ground.py: cracked asphalt, stained
     sidewalk paving, weathered curbs);
+  - far meshes for its assembled buildings (BuildingFarMeshes on "Manhattan terrain", baked
+    into FAR_MESHES by BuildingFarMeshBake: rerun it after this script, as the buildings are
+    laid out afresh), and the "Buildings" stand-in boxes casting with only the level they draw;
   - ruined buildings (tools/apocalypse_ruin_rule.py, settings in Assets/Apocalypse/Ruins/
     ruin_rule.json): seeded district noise and a per-building hash pick kit buildings
     to stand damaged, lose their top floors or collapse, and lay ruin pieces on them in
@@ -64,6 +67,9 @@ CACHE = ".local/cache/manhattan_apocalypse"
 ASSETS = ROOT / "Engine" / "Core" / "Assets"
 TERRAIN = ASSETS / "Apocalypse" / "Terrain" / "Manhattan"
 CITY_TERRAIN = ASSETS / "City" / "Manhattan" / "Terrain"
+# Baked far meshes (BuildingFarMeshBake <archive> --cache FAR_MESHES; missing cells bake in play).
+FAR_MESHES = "Assets/Apocalypse/Terrain/Manhattan/FarBuildings"
+STAND_IN_SHADOW_LOD = 0         # the "Buildings" stand-ins cast with the level they draw (they never switch; was every level)
 # TerrainManager attribute -> (the kit city's archive, this scene's copy)
 ARCHIVES = {"heightArchive": ("world.heights", "world.heights"), "paintArchive": ("world.paint", "world.paint")}
 
@@ -115,6 +121,22 @@ ROAD_WITH_KIT = re.compile(
     r'(<components:Road [^>]*?Road\.lanes="([^"]*)"[^>]*>(?:(?!</components>).)*?'
     r'<components:RoadKit RoadKit\.kit=")[^"]*("([^>]*)>(?:(?!</components:RoadKit>).)*?<RoadKit\.rows>.*?)'
     r'(\n\s*)</RoadKit\.rows>', re.S)
+
+
+def far_buildings(body):
+    """BuildingFarMeshes on the terrain object (its baked meshes in FAR_MESHES), and the
+    "Buildings" stand-in layer's shadows from one level."""
+    terrain = body.index('<item name="Manhattan terrain"')
+    components = body.index("<components>", terrain) + len("<components>")
+    indent = re.match(r"\n(\s*)", body[components:]).group(1)
+    element = (f'<components:BuildingFarMeshes BuildingFarMeshes.enabled="true" '
+               f'BuildingFarMeshes.cacheDirectory="{FAR_MESHES}"/>')
+    body = body[:components] + "\n" + indent + element + body[components:]
+    layer = body.index('<item name="Buildings">', terrain)
+    end = body.index("</item>", layer)
+    block, count = re.subn(r'shadowLod="[^"]*"', f'shadowLod="{STAND_IN_SHADOW_LOD}"', body[layer:end], count=1)
+    assert count == 1
+    return body[:layer] + block + body[end:]
 
 
 def road_kits(body):
@@ -193,7 +215,10 @@ def main():
     # The setting's own ground: cracked asphalt, stained paving, weathered curbs (tools/apocalypse_ground.py).
     body, ground = apocalypse_ground.apply(body)
     print("ground: " + ground)
+    body = far_buildings(body)
     SCENE.write_text(head + body, encoding="utf-8", newline="\n")
+    print(f"far meshes: rerun BuildingFarMeshBake Engine/Core/Assets/Apocalypse/Terrain/Manhattan/world.buildings "
+          f"--cache {FAR_MESHES} (cells it does not hold bake in play, on first sight)")
     print(f"{SCENE.relative_to(ROOT)}: {roads} roads at wear {ROAD_WEAR:g}, {SCENE.stat().st_size // 1_000_000} MB")
 
 

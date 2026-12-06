@@ -295,10 +295,25 @@ public:
     // geometry, for culling whole blocks. GetInstanceData() is then a stub
     // that holds no placements: its revision changes with the block list and
     // maximumLod is the part's. The ranges select source geometry only.
+    // Blocks of one owner (an assembled building's draws) across many shared
+    // parts: the renderer tests the group's world box once per view and skips
+    // every block of a hidden or out-of-view group without testing each.
+    // Immutable once made (a rebuild makes a new one); `index` is small and
+    // dense (reused after release), for per-view result tables.
+    struct InstanceCullGroup
+    {
+        explicit InstanceCullGroup(const glm::vec3& minimum, const glm::vec3& maximum);
+        ~InstanceCullGroup();
+        InstanceCullGroup(const InstanceCullGroup&) = delete;
+        InstanceCullGroup& operator=(const InstanceCullGroup&) = delete;
+        const glm::vec3 minimum, maximum;   // world space, geometry included
+        const uint32_t index;
+    };
     struct InstanceBlock
     {
         std::shared_ptr<InstanceData> data;
         glm::vec3 minimum{0.f}, maximum{0.f};
+        std::shared_ptr<const InstanceCullGroup> cullGroup;   // optional
     };
     void SetInstanceBlocks(std::shared_ptr<Mesh> source, std::vector<InstanceBlock> blocks,
         std::vector<InstanceRange> ranges, int maximumLod);
@@ -502,6 +517,11 @@ public:
     void SetEditorVisible(bool visible) { m_editorVisible = visible; }
     bool IsAnimationVisible() const { return m_animationVisible; }
     void SetAnimationVisible(bool visible) { m_animationVisible = visible; }
+    // Runtime only, never serialized: something else draws this mesh, so it does not draw itself
+    // (a building draws its door leaves with its instanced parts while the door objects keep
+    // their colliders and state; BuildingAssembly::SpawnDoors).
+    bool IsDrawnByOther() const { return m_drawnByOther; }
+    void SetDrawnByOther(bool drawn) { m_drawnByOther = drawn; }
     const std::string& GetFilePath() const { return m_filePath; }
     void SetAuthoredFilePath(std::string path);
     bool HasBounds() const { return m_hasBounds; }
@@ -657,6 +677,7 @@ private:
     bool m_ready = false;
     bool m_editorVisible = true;
     bool m_animationVisible = true;
+    bool m_drawnByOther = false;
     bool m_hasBounds = false;
     glm::vec3 m_boundsMin{};
     glm::vec3 m_boundsMax{};

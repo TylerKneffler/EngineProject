@@ -38,6 +38,7 @@
 #include <vector>
 
 namespace Engine::Renderers { class UIRenderer; }
+namespace Engine::Components { class RoadKit; }
 
 namespace Engine::Rendering
 {
@@ -63,6 +64,7 @@ class SceneRendererVisibility;
 class RenderSystem;
 class BakedLightingData;
 class EnvironmentMap;
+struct RetainedDrawCache;
 
 // ---------------------------------------------------------------------------
 // SceneRenderer
@@ -262,6 +264,10 @@ public:
     {
         Engine::Rendering::InstanceStorageTimings instances;
         uint64_t explicitInstanceDraws=0, automaticDraws=0, ordinaryDraws=0, gpuGrassBatches=0;
+        // Drawn into the redrawn cascades: instanced placements as their
+        // batches' latest cull readback kept them (a few frames old), and
+        // ordinary draws' triangles as submitted.
+        uint64_t drawnPlacements=0, drawnTriangles=0;
         double scenePreparationMs = 0;
         double cascadeCullingMs = 0;
         double recordUploadMs = 0;
@@ -469,6 +475,12 @@ private:
     // nest (a batch rebuild retires buffers). Uncontended while the passes
     // record one after the other.
     std::recursive_mutex m_recordingMutex;
+    // State only camera passes touch (the placement LOD-range cache, material
+    // records, probe sampling, terrain materials): its own lock, so a camera
+    // pass never waits for the parallel shadow pass's batching and uploads,
+    // which hold m_recordingMutex for milliseconds (1-2 ms a frame of camera
+    // waits, 2026-12-05). Taken before m_recordingMutex, never after it.
+    std::recursive_mutex m_cameraRecordingMutex;
 public:
     // Parallel recording (.md/parallel_recording.md): set on the thread that
     // records a shadow pass; Render calls it once the pass has collected its
@@ -662,6 +674,15 @@ private:
     MaterialShaderFuture QueueMaterialShaderBytecode(const std::string& path,
         int vertexFormat, int64_t stamp);
     Engine::Rendering::ShaderSourceCache m_materialShaderSources;
+    // Guards m_materialShaderSources lookups from both recording passes (a
+    // short lookup: not m_recordingMutex, which the shadow pass holds through
+    // its batching). Taken after m_recordingMutex where both are held.
+    std::mutex m_materialShaderSourcesMutex;
+    // Guards the material shader pipeline cache (pipelines, bytecode jobs,
+    // retired pipelines) while both passes record; frame preparation
+    // publishes and retires them before recording starts. Taken before
+    // m_materialShaderSourcesMutex.
+    std::mutex m_materialShaderPipelinesMutex;
     const Engine::Rendering::ShaderSourceCache::Source& ResolveMaterialShaderSource(
         const Engine::Components::Material& material, const std::string& path);
     // Deduplicate prewarm requests per frame; source resolution survives frames.
@@ -1028,6 +1049,9 @@ private:
         float minimum = 1.f, maximum = 1.f;
     };
     std::unordered_map<uint64_t, PlacementLodScaleRange> m_placementLodScaleRanges;
+    // Camera draw records kept between frames (Frame/RetainedDraws.h);
+    // created by the first camera pass.
+    std::shared_ptr<RetainedDrawCache> m_retainedDraws;
     // Directional light indices cover every cluster and do not depend on
     // camera pose or light color. Buffer identities separate GPU frame slots.
     std::map<std::pair<const void*,const void*>,std::array<uint32_t,5>> m_directionalClusterLayouts;
@@ -1196,6 +1220,10 @@ private:
     // rebuild budget), so an unchanged frame skips all of them.
     uint64_t m_roadKitInputs = 0;
     bool m_roadKitsWaiting = true;
+    // Out-of-date road kits still to build, farthest first (the nearest at the
+    // back); valid while the kits' inputs stay the same (a change rescans).
+    std::vector<Engine::Components::RoadKit*> m_roadKitQueue;
+    bool m_roadKitsSettling = false;   // some kit's network has not settled yet
     const Engine::Rendering::SceneViewOverlays* m_viewOverlays = nullptr;
     PerformanceHeatMap m_performanceHeat;
 

@@ -78,6 +78,10 @@ struct FrameTimingTelemetry
     struct Workload { uint64_t vertices = 0, primitives = 0, fragments = 0, clipInvocations = 0, clipPrimitives = 0; };
     std::array<Workload, static_cast<size_t>(GpuTimingStage::Count)> gpuWorkload{};
     bool gpuWorkloadValid = false;
+    // The frame's whole GPU time: from its command buffer starting (or the
+    // previous frame's ending, if later) to its last command finishing. The
+    // stages above overlap (each starts at top of pipe), so their sum overstates it.
+    double gpuFrameMilliseconds = 0.0;
     double cpuSubmissionMilliseconds = 0.0;
     double cpuPresentationMilliseconds = 0.0;
     double cpuGpuQueryResolveMilliseconds = 0.0;

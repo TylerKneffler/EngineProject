@@ -35,6 +35,12 @@ VEHICLES = ASSETS / "Apocalypse" / "Vehicles" / "Prefabs"
 PROPS = ASSETS / "Apocalypse" / "Props" / "Prefabs"
 NS = "{urn:engine-components}"
 VEHICLE_VIEW = 450.0            # metres a vehicle is drawn to
+# Sun shadows (as the object layers': "Street furniture" 40 m, "Street structures" 120 m):
+# street furniture casts to SHADOW_DISTANCE, vehicles to VEHICLE_SHADOW, both with their
+# LOD 1 at every distance. Beyond, their shadows are a few texels of the outer cascades.
+SHADOW_DISTANCE = 40.0
+VEHICLE_SHADOW = 120.0
+SHADOW_LOD = 1
 # Metres: the square the roads' placements of one part are merged over (RoadKitDefinition::
 # mergeCell). This kit has some 180 parts (vehicles by paint and level); at the base kit's
 # 512 m the city's blocks cost 10 ms of draw recording a frame (Times Square, 2026-12-03).
@@ -111,12 +117,15 @@ def write():
     kit = json.loads(BASE_KIT.read_text(encoding="utf-8"))
     kit["name"] = "Abandoned city streets"
     kit["mergeCell"] = MERGE_CELL
+    kit["shadowDistance"] = SHADOW_DISTANCE
+    kit["shadowLod"] = SHADOW_LOD
     items = kit["items"]
     for prefab in sorted(VEHICLES.glob("*.prefab")):
         # A vehicle's +z is its nose: turned a quarter, it stands along the road.
         yaw = 90.0
-        items[prefab.stem] = prefab_item(prefab, "parking", 0.0, yaw, VEHICLE_VIEW)
-        items[f"{prefab.stem} lane"] = prefab_item(prefab, "centre", 1.7, yaw, VEHICLE_VIEW)
+        items[prefab.stem] = prefab_item(prefab, "parking", 0.0, yaw, VEHICLE_VIEW) | {"shadowDistance": VEHICLE_SHADOW}
+        items[f"{prefab.stem} lane"] = prefab_item(prefab, "centre", 1.7, yaw, VEHICLE_VIEW) | {
+            "shadowDistance": VEHICLE_SHADOW}
     for name, (offset, view) in SIDEWALK.items():
         items[name] = prefab_item(PROPS / f"{name}.prefab", "curb", offset, 0.0, float(view))
     # The base kit's blockout furniture, replaced by the found street models where there is
