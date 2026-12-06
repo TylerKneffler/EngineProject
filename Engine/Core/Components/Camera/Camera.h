@@ -8,6 +8,8 @@ namespace Engine::Components
 class Camera : public Engine::Core::Component
 {
 public:
+    // No per-frame callback: keeps its owner out of the update loop.
+    bool RequiresUpdate() const override { return false; }
     Camera();
     ~Camera() = default;
 

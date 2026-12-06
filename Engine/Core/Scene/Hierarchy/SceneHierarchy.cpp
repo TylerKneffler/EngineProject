@@ -206,17 +206,42 @@ const std::vector<Engine::Components::Transform*>& Scene::GatherPreparedTransfor
     m_preparedTransformsRevision = m_structureRevision;
     m_preparedTransformsStarted = started;
     values.clear();
-    values.reserve(m_objects.size());
-    for (const auto& object : m_objects)
+    // The structure changes nearly every frame while the city streams, and
+    // one serial pass over every object (~50k, parent walks for the static
+    // test) took ~1.3 ms of the update (2026-12-06). The pass only reads, so
+    // it runs in ordered chunks on the workers; static transforms without a
+    // world cache are settled afterwards here, on the owner thread.
+    constexpr size_t Chunk = 2048;
+    const size_t chunks = (m_objects.size() + Chunk - 1) / Chunk;
+    struct Part { std::vector<Engine::Components::Transform*> moving, unsettled; };
+    std::vector<Part> parts(chunks);
+    const auto gather = [&](size_t chunk)
     {
-        if (!PreparesTransform(*object)) continue;
-        if (started && skipStatic && object->IsStaticInHierarchy())
+        Part& part = parts[chunk];
+        const size_t end = std::min(m_objects.size(), (chunk + 1) * Chunk);
+        for (size_t index = chunk * Chunk; index < end; ++index)
         {
-            // Settle its cache on the owner thread, once (static: it stays valid).
-            if (!object->transform.HasWorldCache()) object->transform.GetWorldMatrixD();
-            continue;
+            Object& object = *m_objects[index];
+            if (!PreparesTransform(object)) continue;
+            if (started && skipStatic && object.IsStaticInHierarchy())
+            {
+                if (!object.transform.HasWorldCache()) part.unsettled.push_back(&object.transform);
+                continue;
+            }
+            part.moving.push_back(&object.transform);
         }
-        values.push_back(&object->transform);
+    };
+    if (chunks > 1) Engine::Threading::JobScheduler::Get().For(chunks, 1, gather);
+    else if (chunks) gather(0);
+    size_t total = 0;
+    for (const Part& part : parts) total += part.moving.size();
+    values.reserve(total);
+    for (const Part& part : parts)
+    {
+        values.insert(values.end(), part.moving.begin(), part.moving.end());
+        // Settle its cache on the owner thread, once (static: it stays valid).
+        for (auto* transform : part.unsettled)
+            if (!transform->HasWorldCache()) transform->GetWorldMatrixD();
     }
     return values;
 }

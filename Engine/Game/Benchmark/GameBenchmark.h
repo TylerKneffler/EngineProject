@@ -35,6 +35,7 @@ struct GameBenchmarkSceneSample
         streamTrimMs = 0, streamFarObjectsMs = 0;
     double streamCommitTerrainMs = 0, streamCommitLayersMs = 0, streamCommitRestoreMs = 0;
     double updateObjectsMs = 0, updatePhysicsMs = 0, updatePostPhysicsMs = 0;
+    double physicsSetupMs = 0, physicsSimulationMs = 0, physicsPostMs = 0;
     // Script and plugin counters (Scene::GetCounters).
     std::vector<Engine::Scene::SceneCounter> counters;
     uint64_t loadedPrefabCells = 0, pooledPrefabCells = 0;

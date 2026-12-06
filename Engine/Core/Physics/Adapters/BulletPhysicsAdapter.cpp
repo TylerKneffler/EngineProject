@@ -852,10 +852,13 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
     ikBones=scene.GetComponents<Engine::Components::IKBone>();
     for(auto* bone:ikBones) if(bone->UsesMeshColliderPoseOnly() && bone->IsSimulating()) bone->SyncBoneFromBody();
     const auto& bodies=m_impl->activeBodies;
+    // What every body's check depends on, scene-wide, taken once per step.
+    Engine::Components::RigidBody::EnsureStamp ensureStamp;
+    ensureStamp.skeletons=scene.GetComponentRevision<Engine::Components::Skeleton>();
     for(auto* body:bodies)
     {
         EnsureRigidBodyState(*body); body->m_isColliding=false; body->m_isGrounded=false; body->BeginOverlapFrame();
-        if(body->EnsureBody() && (!Engine::Physics::IsDynamic(*body) || body->m_editorTransformChanged)) body->SyncBodyFromTransform();
+        if(body->EnsureBodyIfChanged(ensureStamp) && (!Engine::Physics::IsDynamic(*body) || body->m_editorTransformChanged)) body->SyncBodyFromTransform();
     }
     auto& clothBodies=m_impl->preparedClothBodies;
     clothBodies=scene.GetComponents<Engine::Components::Cloth>();
