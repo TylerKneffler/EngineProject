@@ -63,6 +63,10 @@ struct GameBenchmarkFrameSample
     double packetPrepareMs = 0, shadowRecordMs = 0, cameraRecordMs = 0, resourceRetainMs = 0;
     double updateWaitMs = 0, prepareWaitMs = 0, replayMs = 0, endFrameMs = 0;
     double renderThreadMs = 0, latencyMs = 0, metricsCollectionMs = 0, residencyWaitMs = 0;
+    // Pipelined frame (todo.md B1): the update's wait for the recording's front
+    // halves, its fence waits for the rest of the recording, and the prepare
+    // step's wait for the recording (harvest). Zero in the serial frame.
+    double pipelineFrontWaitMs = 0, pipelineFenceWaitMs = 0, pipelineHarvestWaitMs = 0;
     uint32_t width = 0, height = 0;
     float renderScale = 1.f;
     Engine::Graphics::FrameTimingTelemetry gpu;

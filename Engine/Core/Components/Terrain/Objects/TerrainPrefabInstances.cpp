@@ -1803,6 +1803,12 @@ void TerrainObjectLayer::Update()
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
     if (!scene || !scene->HasStarted() || !(colliderCellSize > 0.f)) return;
+    // Streams collider objects only: a frame recording beside this update
+    // (pipelined frame, todo.md B1) never draws them, the objects added here
+    // join the scene at the commit (fenced) and recording reads object ids
+    // from the objects (Object::SceneObjectId), not the scene's id map this
+    // changes. So no wait; the probe lists it (ENGINE_PIPELINE_FENCE_LOG).
+    scene->ProbeRenderReaders("TerrainObjectLayer::Update");
     const float size = std::max(colliderCellSize, 1.f);
     const int radius = std::clamp(colliderCellRadius, 0, 64);
 

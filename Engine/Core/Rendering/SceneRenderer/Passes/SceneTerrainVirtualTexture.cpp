@@ -44,7 +44,7 @@ bool TerrainVirtualTexture::Fills(const PreparedDraw& draw)
     // Layered terrain surfaces with the full mesh vertex (cells and volume
     // chunks); distant tiles (compact vertices) keep their own path.
     return draw.terrainCell && !draw.terrain && !draw.blended && draw.mesh &&
-        draw.vertexBuffer && draw.mesh->HasBounds() &&
+        draw.vertexBuffer && draw.meshConfig.hasBounds &&
         (static_cast<uint32_t>(draw.objectData.materialParams.w) & 2048u) != 0u;
 }
 
@@ -110,7 +110,7 @@ void TerrainVirtualTexture::Record(Graphics::IGraphicsContext* context, Graphics
     for (const auto& draw : draws)
     {
         if (!Fills(draw)) continue;
-        const auto bounds = TransformBounds(draw.mesh->GetBoundsMin(), draw.mesh->GetBoundsMax(),
+        const auto bounds = TransformBounds(draw.meshConfig.boundsMinimum, draw.meshConfig.boundsMaximum,
             draw.objectData.world);
         sources.push_back({&draw, {bounds.minimum.x, bounds.minimum.z}, {bounds.maximum.x, bounds.maximum.z}});
     }

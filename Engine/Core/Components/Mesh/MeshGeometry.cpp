@@ -1,3 +1,4 @@
+#include <cassert>
 #include "Mesh.h"
 #include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Threading/JobScheduler.h"
@@ -237,7 +238,7 @@ void Mesh::SetInstancedGeometry(std::shared_ptr<Mesh> source,
     m_instanceSource = std::move(source);
     m_instances = std::move(instances);
     m_instanceRanges = std::move(ranges);
-    m_instanceBlocks.clear(); m_usesInstanceBlocks = false;
+    m_instanceBlocks.reset(); m_usesInstanceBlocks = false;
     m_boundsMin = minimum; m_boundsMax = maximum; m_hasBounds = true;
     m_ready = m_instanceSource->IsReady();
     // Instance records are resident in the renderer's persistent pool on first
@@ -283,17 +284,27 @@ uint64_t SpreadBits(uint32_t value)
 }
 }
 
+const std::vector<Mesh::InstanceBlock>& Mesh::EmptyInstanceBlocks()
+{
+    static const std::vector<InstanceBlock> empty;
+    return empty;
+}
+
 void Mesh::SetInstanceBlocks(std::vector<InstanceBlock> blocks)
 {
     if (!m_usesInstanceBlocks || !m_instances)
         throw std::logic_error("Instance blocks need SetInstanceBlocks with a source first");
-    m_instanceBlocks = std::move(blocks);
+    // Built here, then published whole (copy-on-write, todo.md A4): the list
+    // a frame in flight took is never edited.
     // Per-block cull statistics, once per placement set (shared between the
     // part objects of a prefab, so later parts find them computed).
-    for (auto& block : m_instanceBlocks)
+    for (auto& block : blocks)
     {
         if (!block.data || block.data->hasCullStats) continue;
         auto& data = *block.data;
+        // Sorting below rewrites the placements: a placement set the renderer
+        // has registered (PersistentInstancePool) must not change under it.
+        assert(!data.poolHandle && "instance block placements edited after the renderer registered them");
         float coverageMinimum = 4.f, coverageMaximum = .25f, norm = 0.f;
         for (const auto& transform : data.transforms)
         {
@@ -370,20 +381,45 @@ void Mesh::SetInstanceBlocks(std::vector<InstanceBlock> blocks)
     }
     // Bounds: every block's, for whole-object culling (which then rarely
     // rejects; blocks are culled one by one when tiles are built).
-    m_hasBounds = !m_instanceBlocks.empty();
+    m_hasBounds = !blocks.empty();
     if (m_hasBounds)
     {
-        m_boundsMin = m_instanceBlocks.front().minimum;
-        m_boundsMax = m_instanceBlocks.front().maximum;
-        for (const auto& block : m_instanceBlocks)
+        m_boundsMin = blocks.front().minimum;
+        m_boundsMax = blocks.front().maximum;
+        for (const auto& block : blocks)
         {
             m_boundsMin = glm::min(m_boundsMin, block.minimum);
             m_boundsMax = glm::max(m_boundsMax, block.maximum);
         }
     }
     else m_hasBounds = true, m_boundsMin = m_boundsMax = glm::vec3(0.f);
-    // Prepared render items compare the instance data's revision.
-    m_instances->MarkDirty();
+    m_instanceBlocks = std::make_shared<const std::vector<InstanceBlock>>(std::move(blocks));
+    // Prepared render items compare the instance data's pointer and revision:
+    // a new stub with the next revision, not MarkDirty on the one a frame in
+    // flight may hold. Safe to replace: the stub holds no placements and is
+    // never registered with the placement pool (blocks register their own
+    // data); the caches keyed by its pointer or lodIdentity (static items,
+    // texture footprints, placement LOD scale ranges, detail-cost snapshots)
+    // also key the revision, so they rebuild as on MarkDirty, and prune
+    // unused entries.
+    const InstanceData& previous = *m_instances;
+    auto stub = std::make_shared<InstanceData>();
+    stub->revision = previous.revision + 1;
+    stub->slicesRevision = previous.slicesRevision;
+    stub->stableId = previous.stableId;
+    stub->traceSource = previous.traceSource;
+    stub->hasLodBounds = previous.hasLodBounds;
+    stub->lodMinimum = previous.lodMinimum;
+    stub->lodMaximum = previous.lodMaximum;
+    stub->hasCullStats = previous.hasCullStats;
+    stub->coverageMinimum = previous.coverageMinimum;
+    stub->coverageMaximum = previous.coverageMaximum;
+    stub->maximumMatrixNorm = previous.maximumMatrixNorm;
+    stub->maximumLod = previous.maximumLod;
+    stub->placementIds = previous.placementIds;
+    stub->transforms = previous.transforms;
+    assert(previous.slices.empty() && !previous.poolHandle && "an instance block stub holds no placements");
+    m_instances = std::move(stub);
 }
 
 bool Mesh::GetInstanceGeometryBounds(glm::vec3& minimum, glm::vec3& maximum,

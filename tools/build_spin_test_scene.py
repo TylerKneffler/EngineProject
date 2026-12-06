@@ -77,47 +77,47 @@ def main():
                         help="metres between trees along a row (8 in the grass test)")
     args = parser.parse_args()
 
-    # Flat ground: the grass test builder reads the cell from the landscape
-    # archive; hand it a level plane of the same size instead.
-    real_read = grass.read_cell
+    # Flat ground: the grass test builder reads the cells from the landscape
+    # archive; hand it level planes of the same size instead.
+    real_read = grass.read_cells
 
-    def flat_cell(cell_x, cell_z):
-        heights, cells_x, cells_y = real_read(cell_x, cell_z)
-        return [args.ground_height] * len(heights), cells_x, cells_y
-    grass.read_cell = flat_cell
+    def flat_cells(wanted):
+        cells, cells_x, cells_y = real_read(wanted)
+        return ({key: [args.ground_height] * len(values) for key, values in cells.items()},
+                cells_x, cells_y)
+    grass.read_cells = flat_cells
     # Tree rows along every edge, no gap (the player stands in the middle):
     # by default 10 rows 3 m apart, 3.2 m along the row (~1,000 trees, ten
     # times the first version's two rows at 7 m and 8 m).
     grass.EDGE_TREE_ROWS = tuple(4.0 + i * args.row_spacing for i in range(args.tree_rows))
     grass.EDGE_TREE_STEP = args.tree_step
     real_edge_trees = grass.edge_trees
-    grass.edge_trees = lambda heights, side, spacing, width, clear: real_edge_trees(
-        heights, side, spacing, width, (-1.0, -1.0, -1.0, -1.0))
-    # The meadow grass without its generated bushes and shrubs, but for the
-    # tall grass clumps at a quarter density (LandscapeDriver, scanned bushes on).
-    grass.GRASS_FIELD = dict(grass.GRASS_FIELD, bushMeshes="", bushesPerSquareMeter=0,
+    grass.edge_trees = lambda height, width, depth, clear: real_edge_trees(
+        height, width, depth, (-1.0, -1.0, -1.0, -1.0))
+    # The meadow grass carries no bushes or shrubs of its own (they come from
+    # the bush layer); add the tall grass clumps at a quarter of the shrub
+    # density (LandscapeDriver, scanned bushes on).
+    grass.GRASS_FIELD = dict(grass.GRASS_FIELD,
                              shrubMeshes="Assets/Mesh/Grass/tall_grass_clump.obj",
-                             shrubPatchesPerSquareMeter=grass.GRASS_FIELD["shrubPatchesPerSquareMeter"] / 4)
+                             shrubPatchesPerSquareMeter=BUSH_FIELD["shrubPatchesPerSquareMeter"] / 4)
+    # The grass test's "Procedural meadow bushes" layer, with the landscape's
+    # exact bush settings.
+    grass.BUSH_FIELD = BUSH_FIELD
     grass.build(0, 0, output=OUTPUT, trees=True)
 
     ET.register_namespace("components", grass.NAMESPACE)
     scene = ET.parse(OUTPUT).getroot()
     objects = scene.find("objects")
-    _, cells_x, _ = flat_cell(0, 0)
+    _, cells_x, _ = flat_cells({(0, 0)})
     width = cells_x * 4.0
     explorer = next(i for i in objects if i.get("name") == grass.VIEWER)
     position = explorer.find("transform").find("Transform.position")
     position.text = f"{width * .5:.6g} {args.ground_height + grass.EYE_HEIGHT:.6g} {width * .5:.6g}"
     cell = next(i for i in objects if (i.get("name") or "").startswith("Landscape Cell"))
-    bushes = ET.SubElement(cell.find("children"), "item", {
-        "name": BUSH_LAYER, "enabled": "true", "layer": str(grass.GRASS_DETAIL_LAYER)})
-    bushes.append(grass.transform((0, 0, 0)))
-    components = ET.SubElement(bushes, "components")
-    layer = grass.component("TerrainObjectLayer", "TerrainObjectLayer", BUSH_OBJECT_LAYER)
-    ET.SubElement(layer, "TerrainObjectLayer.placements")
-    components.append(layer)
-    components.append(grass.component("GrassField", "GrassField", BUSH_FIELD))
-    ET.SubElement(bushes, "children")
+    bushes = next(i for i in cell.find("children") if i.get("name") == BUSH_LAYER)
+    layer = bushes.find("components").find(f"{{{grass.NAMESPACE}}}TerrainObjectLayer")
+    for key, value in BUSH_OBJECT_LAYER.items():
+        layer.set(f"TerrainObjectLayer.{key}", str(value))
 
     scene_static.mark_static(objects)
     ET.indent(scene, "  ")

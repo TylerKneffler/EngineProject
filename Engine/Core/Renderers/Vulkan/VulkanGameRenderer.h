@@ -34,6 +34,8 @@ public:
     void EndFrame() override;
     bool SupportsPipelinedRecording() const override { return !m_workerRecordingEnabled; }
     void BeginRecording() override;
+    void SetRecordingSlotCount(uint32_t count) override
+    { m_recordSlotCount = count < 2u ? 2u : count > MaxRecordSlots ? MaxRecordSlots : count; m_recordSlot = m_recordSlotCount - 1u; }
     uint64_t GetSubmittedFrameToken() const override
     { return m_core.GetSubmittedFrameToken(); }
     bool IsFrameComplete(uint64_t token) override
@@ -72,12 +74,15 @@ private:
     bool m_captureRequested = false;
     float m_clearColor[4] = { 0.1f, 0.1f, 0.1f, 1.0f };
     Engine::Graphics::FrameTimingTelemetry m_frameTelemetry{};
-    // Pipelined recording: the recording slot (0/1) handed out last, the
-    // submission that last replayed each slot's recording, and the slots
-    // recorded but not yet replayed (one at most in practice), in order.
+    // Pipelined recording: the recording slot (0 to m_recordSlotCount - 1)
+    // handed out last, the submission that last replayed each slot's
+    // recording, and the slots recorded but not yet replayed (one at most in
+    // practice, two with the game's pipelined frame), in order.
     std::atomic<bool> m_pipelined{false};
+    static constexpr uint32_t MaxRecordSlots = 3;
+    uint32_t m_recordSlotCount = 2;
     uint32_t m_recordSlot = 1;
-    std::atomic<uint64_t> m_recordSlotToken[2]{};
+    std::atomic<uint64_t> m_recordSlotToken[MaxRecordSlots]{};
     std::mutex m_recordQueueMutex;
     std::deque<uint32_t> m_recordQueue;
     uint32_t m_replayRecordSlot = UINT32_MAX;

@@ -84,6 +84,11 @@ public:
     std::vector<Object*> Children;
     std::list<Component*> Components;
     Engine::Scene::Scene* OwnerScene = nullptr;
+    // Scene::GetObjectId's answer, kept on the object (set when the scene adds
+    // it, 0 once removed) so a frame recording beside the next update reads
+    // it without the scene's id map, which that update's AddObject changes
+    // (pipelined frame, todo.md B1).
+    uint64_t SceneObjectId = 0;
     std::shared_ptr<const PrefabAsset> Prefab; // null for scene-only objects
     // Full prefab object state at the time this linked instance was loaded.
     // Scene serialization stores only differences from this baseline.

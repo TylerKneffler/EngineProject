@@ -64,7 +64,10 @@ public:
         const glm::vec3& cameraPosition,
         const Engine::Model::GraphicsQualityValues& quality,
         const Engine::Components::Camera* cam,
-        bool shadowOnly);
+        bool shadowOnly,
+        // The pass's frame items (the native packet's in the game: the
+        // renderer's own list is empty once the packet took it).
+        const std::vector<SceneRenderer::FrameRenderItem>& frameRenderItems);
 
     static bool IsOutsideCascade(
         const PreparedDraw& draw,

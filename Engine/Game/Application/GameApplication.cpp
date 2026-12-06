@@ -52,6 +52,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -340,6 +341,9 @@ public:
             double packetPreparationMs = 0.0, shadowRecordingMs = 0.0;
             double cameraRecordingMs = 0.0, resourceRetentionMs = 0.0;
             double prepareHandoffWaitMs = 0.0;
+            // Pipelined frame: waits for the recording thread (see
+            // GameBenchmarkFrameSample).
+            double frontHalfWaitMs = 0.0, fenceWaitMs = 0.0, harvestWaitMs = 0.0;
         } timings;
         std::chrono::steady_clock::time_point startedAt;
         ::Engine::Core::NativeInputSnapshot input;
@@ -357,12 +361,24 @@ public:
         double benchmarkCollectionMs = 0, intervalMs = 0, residencyWaitMs = 0;
         uint64_t benchmarkFrame = UINT64_MAX;
         bool flagged = false; // the flicker flag was pressed this frame
+        // False: nothing recorded to show (the pipelined frame's first tick).
+        bool hasFrame = true;
     };
-    explicit SimulationLoop(::Engine::Scene::Scene& scene, bool collectBenchmark)
+    // pipelined (todo.md B1, project setting gamePipelinedFrame): frame N's
+    // shadow and camera passes record on their own thread while frame N+1
+    // updates; the window shows each frame one tick later. beginRecordingSlot
+    // hands out the renderer's recording slot for the frame about to be
+    // prepared (IGameRenderer::BeginRecording), called on the simulation
+    // thread once the frame before it has recorded.
+    SimulationLoop(::Engine::Scene::Scene& scene, bool collectBenchmark,
+        bool pipelined = false, std::function<void()> beginRecordingSlot = {})
         : m_scene(scene), m_windowThread(std::this_thread::get_id()),
-          m_collectBenchmark(collectBenchmark)
+          m_collectBenchmark(collectBenchmark), m_pipelined(pipelined),
+          m_beginRecordingSlot(std::move(beginRecordingSlot))
     {
         if (collectBenchmark) m_scene.SetUpdateProfilingEnabled(true);
+        if (m_pipelined)
+            m_scene.SetRenderReaderFence([this](const char* site, bool wait) { OnRenderReaderFence(site, wait); });
         m_worker = std::thread([this] { Run(); });
         m_scene.TransferOwnerTo(m_worker.get_id());
         {
@@ -434,6 +450,7 @@ public:
             result.timings = m_timings;
             result.startedAt = m_frameStartedAt;
             result.input = std::move(m_input);
+            result.hasFrame = false;
             return result;
         }
         m_previousOcclusionCulled = previousOcclusionCulled;
@@ -463,8 +480,10 @@ public:
         result.postProcess = m_postProcess;
         result.benchmarkScene = std::move(m_benchmarkScene);
         result.benchmarkCollectionMs = m_benchmarkCollectionMs;
+        result.hasFrame = m_hasFrame;
         return result;
     }
+    bool IsPipelined() const { return m_pipelined; }
 
     void Stop()
     {
@@ -496,7 +515,13 @@ private:
                 ::Engine::Core::SetCurrentNativeInputSnapshot(&m_input);
                 if (work == Work::Update)
                 {
+                    // Pipelined: last tick's prepared frame starts recording;
+                    // the update waits until its passes are past their front
+                    // halves (they read the live scene), then runs beside the
+                    // rest (they read the packet and mesh render states).
+                    if (m_pendingFrame) LaunchRecording();
                     const auto updateStart = std::chrono::steady_clock::now();
+                    ++m_frameCount;
                     // Script counters are per frame (the editor resets its own).
                     m_scene.GetCounters().Reset();
                     if (m_cameraPose)
@@ -523,137 +548,34 @@ private:
                     m_timings.simulationUpdateMs = std::chrono::duration<double,
                         std::milli>(std::chrono::steady_clock::now() - updateStart).count();
                 }
+                else if (!m_pipelined)
+                {
+                    PreparedFrame frame = PrepareFrame();
+                    RecordedFrame recorded;
+                    RecordFrame(frame, recorded);
+                    PublishRecorded(std::move(recorded));
+                    m_retired = Engine::Rendering::RenderSystem::TakeRetiredGraphicsResources(m_scene);
+                    m_hasFrame = true;
+                }
                 else
                 {
-                    const auto prepareStart = std::chrono::steady_clock::now();
-                    // Update already publishes the simulation snapshot. Native
-                    // rendering consumes its own owned draw packet, so avoid
-                    // two more full-scene snapshot scans during preparation.
-                    Engine::Rendering::RenderSystem::For(m_scene).PrepareRenderFrame(false);
-                    m_timings.scenePreparationMs = std::chrono::duration<double,
-                        std::milli>(std::chrono::steady_clock::now() - prepareStart).count();
-                    const auto recordStart = std::chrono::steady_clock::now();
-                    // Recording read audit (todo.md "Performance: the frame as a pipeline"): scene reads from here
-                    // to the end of recording are listed.
-                    ::Engine::Scene::SceneReadAudit::Begin();
-                    struct EndReadAudit { ~EndReadAudit() { ::Engine::Scene::SceneReadAudit::End(); } } endReadAudit;
-                    auto drawPacket = Engine::Rendering::RenderSystem::For(m_scene).TakeNativeRenderPacket();
-                    auto computeCommands = AcquireCommands(0);
-                    auto shadowCommands = AcquireCommands(1);
-                    auto sceneCommands = AcquireCommands(2);
-                    auto overlayCommands = AcquireCommands(3);
-                    Engine::Rendering::RenderSystem::For(m_scene).RecordGpuParticleSimulation(computeCommands.get());
-                    const auto packetPrepared = std::chrono::steady_clock::now();
-                    m_timings.packetPreparationMs = std::chrono::duration<double,
-                        std::milli>(packetPrepared - recordStart).count();
-                    if (m_input.clientWidth && m_input.clientHeight)
-                        if (auto* gameCamera = m_scene.FindGameCamera())
-                        {
-                            const float aspect = static_cast<float>(m_input.clientWidth) /
-                                static_cast<float>(m_input.clientHeight);
-                            // LOD and texture detail follow the output size
-                            // when the renderer upscales.
-                            Engine::Rendering::RenderSystem::For(m_scene).SetDetailResolutionScale(
-                                m_renderHeight ? static_cast<float>(m_input.clientHeight) /
-                                    static_cast<float>(m_renderHeight) : 1.f);
-                            auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
-                            // UI goes on the presented image after post-
-                            // processing (no TAA / FXAA / bloom / upscale on
-                            // text), when the renderer has the pipelines.
-                            const bool uiOverlay = renderSystem.SupportsUiOverlay();
-                            renderSystem.SetUiDrawnAsOverlay(uiOverlay);
-                            const auto renderShadow = [&] {
-                                renderSystem.Render(shadowCommands.get(), aspect,
-                                    gameCamera, false, m_renderWidth,
-                                    m_renderHeight, true, drawPacket.get());
-                            };
-                            const auto renderCamera = [&] {
-                                renderSystem.Render(sceneCommands.get(), aspect,
-                                    gameCamera, false, m_renderWidth,
-                                    m_renderHeight, false,
-                                    drawPacket.get(), -1, g_benchmarkRenderMode);
-                                if (uiOverlay)
-                                    renderSystem.RenderUiOverlay(overlayCommands.get(),
-                                        m_input.clientWidth, m_input.clientHeight);
-                            };
-                            if (ParallelShadowRecording(m_scene))
-                            {
-                                // The shadow pass records on a worker; the
-                                // camera pass starts once it has prepared its
-                                // cascades (.md/parallel_recording.md).
-                                std::promise<void> prepared;
-                                auto preparedFuture = prepared.get_future();
-                                double shadowMs = 0.0;
-                                auto shadowJob = std::async(std::launch::async, [&] {
-                                    Engine::Scene::Scene::ReadDelegate delegate(m_scene);
-                                    std::function<void()> signal = [&] { prepared.set_value(); };
-                                    Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = &signal;
-                                    struct ClearSignal { ~ClearSignal() {
-                                        Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = nullptr; } } clear;
-                                    const auto start = std::chrono::steady_clock::now();
-                                    renderShadow();
-                                    shadowMs = std::chrono::duration<double, std::milli>(
-                                        std::chrono::steady_clock::now() - start).count();
-                                });
-                                preparedFuture.wait();
-                                const auto split = std::chrono::steady_clock::now();
-                                // A shadow pass that failed before the split
-                                // throws here, before the camera records.
-                                if (shadowJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-                                    shadowJob.get();
-                                else
-                                {
-                                    struct ShareBuffers {
-                                        ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = true; }
-                                        ~ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = false; }
-                                    };
-                                    try { ShareBuffers share; renderCamera(); }
-                                    catch (...) { shadowJob.wait(); throw; }
-                                    shadowJob.get();
-                                }
-                                m_postProcess = ::Engine::Graphics::GetPostProcessSettings();
-                                const auto end = std::chrono::steady_clock::now();
-                                // Shadow: the worker's whole pass; camera:
-                                // the main thread from the split on.
-                                m_timings.shadowRecordingMs = shadowMs;
-                                m_timings.cameraRecordingMs = std::chrono::duration<double,
-                                    std::milli>(end - split).count();
-                            }
-                            else
-                            {
-                                renderShadow();
-                                const auto shadowRecorded = std::chrono::steady_clock::now();
-                                m_timings.shadowRecordingMs = std::chrono::duration<double,
-                                    std::milli>(shadowRecorded - packetPrepared).count();
-                                renderCamera();
-                                m_postProcess = ::Engine::Graphics::GetPostProcessSettings();
-                                m_timings.cameraRecordingMs = std::chrono::duration<double,
-                                    std::milli>(std::chrono::steady_clock::now() - shadowRecorded).count();
-                            }
-                        }
-                    Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
-                    const auto retainStart = std::chrono::steady_clock::now();
-                    Engine::Rendering::RenderSystem::For(m_scene).RetainNativePacketMeshBuffers(*drawPacket,
-                        *shadowCommands);
-                    Engine::Rendering::RenderSystem::For(m_scene).SetLastNativeOcclusionCulledCount(
-                        m_previousOcclusionCulled);
-                    m_timings.resourceRetentionMs = std::chrono::duration<double,
-                        std::milli>(std::chrono::steady_clock::now() - retainStart).count();
-                    m_timings.commandRecordingMs = std::chrono::duration<double,
-                        std::milli>(std::chrono::steady_clock::now() - recordStart).count();
-                    if (m_collectBenchmark)
-                    {
-                        const auto collectionStart = std::chrono::steady_clock::now();
-                        m_benchmarkScene = GameBenchmark::CollectScene(m_scene);
-                        m_benchmarkCollectionMs = std::chrono::duration<double, std::milli>(
-                            std::chrono::steady_clock::now() - collectionStart).count();
-                    }
-                    m_snapshot = m_scene.GetPublishedSceneSnapshot();
+                    // Pipelined: the frame recorded beside this update goes
+                    // out now; this one is prepared (into the recording slot
+                    // handed out here) and records beside the next update.
+                    RecordedFrame recorded;
+                    const auto harvestStart = std::chrono::steady_clock::now();
+                    const bool recordedFrame = HarvestRecording(recorded);
+                    m_timings.harvestWaitMs = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - harvestStart).count();
+                    if (recordedFrame) PublishRecorded(std::move(recorded));
+                    if (m_beginRecordingSlot) m_beginRecordingSlot();
+                    m_pendingFrame = PrepareFrame();
+                    // Retired after the recording: they go out with the frame
+                    // recorded before their retirement, whose GPU work may
+                    // still use them.
                     m_retired = Engine::Rendering::RenderSystem::TakeRetiredGraphicsResources(m_scene);
-                    m_computeCommands = std::move(computeCommands);
-                    m_shadowCommands = std::move(shadowCommands);
-                    m_sceneCommands = std::move(sceneCommands);
-                    m_overlayCommands = overlayCommands->IsEmpty() ? nullptr : std::move(overlayCommands);
+                    m_hasFrame = recordedFrame;
+                    LogRenderReaderFences(false);
                 }
             }
             catch (...) { failure = std::current_exception(); }
@@ -665,13 +587,344 @@ private:
             m_wake.notify_one();
         }
         lock.unlock();
+        if (m_recording.valid()) { m_recording.wait(); m_recording = {}; }
+        // A prepared frame nobody recorded: its early occlusion build reads
+        // the packet's items.
+        if (m_pendingFrame)
+        {
+            Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
+            m_pendingFrame.reset();
+        }
+        LogRenderReaderFences(true);
+        m_scene.SetRenderReaderFence({});
         m_scene.FenceBackgroundWork();
         m_scene.TransferOwnerTo(m_windowThread);
     }
 
+    // Pipelined frame: both passes' front halves (Render phase 6, see
+    // SceneRenderer::t_frontHalfSignal), or the recording's end.
+    struct FrontHalfLatch
+    {
+        std::mutex mutex;
+        std::condition_variable done;
+        int remaining = 2;   // the shadow pass and the camera pass
+        bool released = false;
+        std::function<void()> arrive = [this]
+        {
+            std::lock_guard lock(mutex);
+            if (--remaining <= 0 && !released) { released = true; done.notify_all(); }
+        };
+        void Release()
+        {
+            std::lock_guard lock(mutex);
+            if (!released) { released = true; done.notify_all(); }
+        }
+        void Wait()
+        {
+            std::unique_lock lock(mutex);
+            done.wait(lock, [this] { return released; });
+        }
+    };
+    // A prepared frame: everything its recording needs, copied, so the next
+    // update may replace the input and sizes meanwhile.
+    struct PreparedFrame
+    {
+        decltype(std::declval<Engine::Rendering::SceneRenderer&>().TakeNativeRenderPacket()) drawPacket;
+        std::shared_ptr<::Engine::Graphics::GraphicsCommandPacket> compute, shadow, scene, overlay;
+        ::Engine::Core::NativeInputSnapshot input;
+        uint32_t renderWidth = 0, renderHeight = 0, previousOcclusionCulled = 0;
+        // Captured on the owner thread (no FindGameCamera while recording).
+        ::Engine::Components::Camera* gameCamera = nullptr;
+        bool uiOverlay = false;
+        bool overlayRecorded = false;   // pipelined: the UI went into `overlay` in PrepareFrame
+        std::chrono::steady_clock::time_point packetPrepared;
+        double packetPreparationMs = 0;
+        std::shared_ptr<FrontHalfLatch> frontHalf;   // pipelined recording only
+    };
+    struct RecordedFrame
+    {
+        std::shared_ptr<::Engine::Graphics::GraphicsCommandPacket> compute, shadow, scene, overlay;
+        ::Engine::Graphics::PostProcessSettings postProcess;
+        TickResult::Timings timings;
+    };
+    // Owner thread: the camera-independent scene walk, the frame's packets
+    // and what recording needs from the live scene (the game camera; the UI
+    // overlay when pipelined, as it reads live UI components).
+    PreparedFrame PrepareFrame()
+    {
+        PreparedFrame frame;
+        const auto prepareStart = std::chrono::steady_clock::now();
+        // Update already publishes the simulation snapshot. Native
+        // rendering consumes its own owned draw packet, so avoid
+        // two more full-scene snapshot scans during preparation.
+        Engine::Rendering::RenderSystem::For(m_scene).PrepareRenderFrame(false);
+        const auto recordStart = std::chrono::steady_clock::now();
+        m_timings.scenePreparationMs = std::chrono::duration<double,
+            std::milli>(recordStart - prepareStart).count();
+        // Recording read audit (todo.md "Performance: the frame as a pipeline"): scene reads from here
+        // to the end of recording are listed (RecordFrame ends it). Pipelined,
+        // the window also holds the next update's reads: audit serial runs.
+        ::Engine::Scene::SceneReadAudit::Begin();
+        try
+        {
+            frame.drawPacket = Engine::Rendering::RenderSystem::For(m_scene).TakeNativeRenderPacket();
+            frame.compute = AcquireCommands(0);
+            frame.shadow = AcquireCommands(1);
+            frame.scene = AcquireCommands(2);
+            frame.overlay = AcquireCommands(3);
+            Engine::Rendering::RenderSystem::For(m_scene).RecordGpuParticleSimulation(frame.compute.get());
+            frame.packetPrepared = std::chrono::steady_clock::now();
+            frame.packetPreparationMs = std::chrono::duration<double,
+                std::milli>(frame.packetPrepared - recordStart).count();
+            frame.input = m_input;
+            frame.renderWidth = m_renderWidth;
+            frame.renderHeight = m_renderHeight;
+            frame.previousOcclusionCulled = m_previousOcclusionCulled;
+            if (m_input.clientWidth && m_input.clientHeight)
+                frame.gameCamera = m_scene.FindGameCamera();
+            if (frame.gameCamera)
+            {
+                auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
+                // LOD and texture detail follow the output size
+                // when the renderer upscales.
+                renderSystem.SetDetailResolutionScale(
+                    m_renderHeight ? static_cast<float>(m_input.clientHeight) /
+                        static_cast<float>(m_renderHeight) : 1.f);
+                // UI goes on the presented image after post-
+                // processing (no TAA / FXAA / bloom / upscale on
+                // text), when the renderer has the pipelines.
+                frame.uiOverlay = renderSystem.SupportsUiOverlay();
+                renderSystem.SetUiDrawnAsOverlay(frame.uiOverlay);
+                if (m_pipelined && frame.uiOverlay)
+                {
+                    renderSystem.RenderUiOverlay(frame.overlay.get(),
+                        m_input.clientWidth, m_input.clientHeight);
+                    frame.overlayRecorded = true;
+                }
+            }
+        }
+        catch (...) { ::Engine::Scene::SceneReadAudit::End(); throw; }
+        return frame;
+    }
+    // The shadow and camera passes into the frame's packets: on the owner,
+    // or (pipelined) on the recording thread while the next update runs.
+    void RecordFrame(PreparedFrame& frame, RecordedFrame& out)
+    {
+        struct EndReadAudit { ~EndReadAudit() { ::Engine::Scene::SceneReadAudit::End(); } } endReadAudit;
+        out.timings.packetPreparationMs = frame.packetPreparationMs;
+        if (auto* gameCamera = frame.gameCamera)
+        {
+            const float aspect = static_cast<float>(frame.input.clientWidth) /
+                static_cast<float>(frame.input.clientHeight);
+            auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
+            const bool uiOverlay = frame.uiOverlay && !frame.overlayRecorded;
+            // Pipelined: each pass tells the waiting update when its front
+            // half is done (SceneRenderer::t_frontHalfSignal).
+            auto* frontHalf = frame.frontHalf ? &frame.frontHalf->arrive : nullptr;
+            const auto renderShadow = [&] {
+                Engine::Rendering::SceneRenderer::t_frontHalfSignal = frontHalf;
+                renderSystem.Render(frame.shadow.get(), aspect,
+                    gameCamera, false, frame.renderWidth,
+                    frame.renderHeight, true, frame.drawPacket.get());
+            };
+            const auto renderCamera = [&] {
+                Engine::Rendering::SceneRenderer::t_frontHalfSignal = frontHalf;
+                renderSystem.Render(frame.scene.get(), aspect,
+                    gameCamera, false, frame.renderWidth,
+                    frame.renderHeight, false,
+                    frame.drawPacket.get(), -1, g_benchmarkRenderMode);
+                if (uiOverlay)
+                    renderSystem.RenderUiOverlay(frame.overlay.get(),
+                        frame.input.clientWidth, frame.input.clientHeight);
+            };
+            if (ParallelShadowRecording(m_scene))
+            {
+                // The shadow pass records on a worker; the
+                // camera pass starts once it has prepared its
+                // cascades (.md/parallel_recording.md).
+                std::promise<void> prepared;
+                auto preparedFuture = prepared.get_future();
+                double shadowMs = 0.0;
+                auto shadowJob = std::async(std::launch::async, [&] {
+                    Engine::Scene::Scene::ReadDelegate delegate(m_scene);
+                    std::function<void()> signal = [&] { prepared.set_value(); };
+                    Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = &signal;
+                    struct ClearSignal { ~ClearSignal() {
+                        Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = nullptr; } } clear;
+                    const auto start = std::chrono::steady_clock::now();
+                    renderShadow();
+                    shadowMs = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - start).count();
+                });
+                preparedFuture.wait();
+                const auto split = std::chrono::steady_clock::now();
+                // A shadow pass that failed before the split
+                // throws here, before the camera records.
+                if (shadowJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                    shadowJob.get();
+                else
+                {
+                    struct ShareBuffers {
+                        ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = true; }
+                        ~ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = false; }
+                    };
+                    try { ShareBuffers share; renderCamera(); }
+                    catch (...) { shadowJob.wait(); throw; }
+                    shadowJob.get();
+                }
+                out.postProcess = ::Engine::Graphics::GetPostProcessSettings();
+                const auto end = std::chrono::steady_clock::now();
+                // Shadow: the worker's whole pass; camera:
+                // the main thread from the split on.
+                out.timings.shadowRecordingMs = shadowMs;
+                out.timings.cameraRecordingMs = std::chrono::duration<double,
+                    std::milli>(end - split).count();
+            }
+            else
+            {
+                const auto shadowStart = std::chrono::steady_clock::now();
+                renderShadow();
+                const auto shadowRecorded = std::chrono::steady_clock::now();
+                // Serial: from the packet (as before); pipelined: the pass.
+                out.timings.shadowRecordingMs = std::chrono::duration<double,
+                    std::milli>(shadowRecorded - (frame.frontHalf ? shadowStart : frame.packetPrepared)).count();
+                renderCamera();
+                out.postProcess = ::Engine::Graphics::GetPostProcessSettings();
+                out.timings.cameraRecordingMs = std::chrono::duration<double,
+                    std::milli>(std::chrono::steady_clock::now() - shadowRecorded).count();
+            }
+        }
+        if (frame.frontHalf) frame.frontHalf->Release();
+        Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
+        if (frame.frontHalf)
+            Engine::Rendering::RenderSystem::For(m_scene).VerifyPacketInstanceData(*frame.drawPacket);
+        const auto retainStart = std::chrono::steady_clock::now();
+        Engine::Rendering::RenderSystem::For(m_scene).RetainNativePacketMeshBuffers(*frame.drawPacket,
+            *frame.shadow);
+        Engine::Rendering::RenderSystem::For(m_scene).SetLastNativeOcclusionCulledCount(
+            frame.previousOcclusionCulled);
+        const auto end = std::chrono::steady_clock::now();
+        out.timings.resourceRetentionMs = std::chrono::duration<double, std::milli>(end - retainStart).count();
+        // Serial: from the end of preparation; pipelined: packet preparation
+        // plus this recording.
+        out.timings.commandRecordingMs = frame.frontHalf
+            ? frame.packetPreparationMs + std::chrono::duration<double, std::milli>(end - m_recordingStarted).count()
+            : std::chrono::duration<double, std::milli>(end - frame.packetPrepared).count() + frame.packetPreparationMs;
+        out.compute = std::move(frame.compute);
+        out.shadow = std::move(frame.shadow);
+        out.scene = std::move(frame.scene);
+        out.overlay = frame.overlay->IsEmpty() ? nullptr : std::move(frame.overlay);
+        frame.drawPacket.reset();
+    }
+    // Owner thread, after a recording: the frame's results for FinishFrame.
+    void PublishRecorded(RecordedFrame recorded)
+    {
+        m_timings.packetPreparationMs = recorded.timings.packetPreparationMs;
+        m_timings.shadowRecordingMs = recorded.timings.shadowRecordingMs;
+        m_timings.cameraRecordingMs = recorded.timings.cameraRecordingMs;
+        m_timings.resourceRetentionMs = recorded.timings.resourceRetentionMs;
+        m_timings.commandRecordingMs = recorded.timings.commandRecordingMs;
+        m_postProcess = recorded.postProcess;
+        if (m_collectBenchmark)
+        {
+            const auto collectionStart = std::chrono::steady_clock::now();
+            m_benchmarkScene = GameBenchmark::CollectScene(m_scene);
+            m_benchmarkCollectionMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - collectionStart).count();
+        }
+        m_snapshot = m_scene.GetPublishedSceneSnapshot();
+        m_computeCommands = std::move(recorded.compute);
+        m_shadowCommands = std::move(recorded.shadow);
+        m_sceneCommands = std::move(recorded.scene);
+        m_overlayCommands = std::move(recorded.overlay);
+    }
+    // Pipelined: the prepared frame records on its own thread (scene reads
+    // through a read delegate) and the update waits only for its front
+    // halves; changes recording could still see wait for the rest
+    // (Scene::FenceRenderReaders).
+    void LaunchRecording()
+    {
+        const auto launchStart = std::chrono::steady_clock::now();
+        auto frame = std::make_shared<PreparedFrame>(std::move(*m_pendingFrame));
+        m_pendingFrame.reset();
+        auto latch = std::make_shared<FrontHalfLatch>();
+        frame->frontHalf = latch;
+        m_recorded = std::make_shared<RecordedFrame>();
+        m_recordingStarted = launchStart;
+        m_recording = std::async(std::launch::async, [this, frame, latch, out = m_recorded] {
+            struct Release { FrontHalfLatch& latch; ~Release() { latch.Release(); } } release{*latch};
+            Engine::Scene::Scene::ReadDelegate delegate(m_scene);
+            ::Engine::Core::SetCurrentNativeInputSnapshot(&frame->input);
+            struct ClearInput { ~ClearInput() { ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr); } } clearInput;
+            RecordFrame(*frame, *out);
+        });
+        latch->Wait();
+        m_timings.frontHalfWaitMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - launchStart).count();
+    }
+    bool RecordingInFlight() const
+    {
+        return m_recording.valid() &&
+            m_recording.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+    }
+    bool HarvestRecording(RecordedFrame& recorded)
+    {
+        if (!m_recording.valid()) return false;
+        m_recording.get();   // rethrows a recording failure
+        recorded = std::move(*m_recorded);
+        m_recorded.reset();
+        return true;
+    }
+    // Scene::FenceRenderReaders / ProbeRenderReaders on the owner thread.
+    // ENGINE_PIPELINE_FENCE_LOG=1 counts, per site, the calls, those made
+    // while a recording was in flight (the fence waited there, or a probe
+    // would have) and the time waited; printed every 600 frames and at exit.
+    void OnRenderReaderFence(const char* site, bool wait)
+    {
+        const bool inFlight = RecordingInFlight();
+        static const bool log = [] {
+            const char* value = std::getenv("ENGINE_PIPELINE_FENCE_LOG");
+            return value && value[0] == '1'; }();
+        double waitedMs = 0.0;
+        if (wait && inFlight)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            m_recording.wait();
+            waitedMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - start).count();
+            m_timings.fenceWaitMs += waitedMs;
+        }
+        if (!log) return;
+        auto& entry = m_fenceLog[std::string(site) + (wait ? "" : " (probe)")];
+        ++entry.calls;
+        if (inFlight) { ++entry.inFlight; entry.waitedMs += waitedMs; }
+    }
+    void LogRenderReaderFences(bool final)
+    {
+        if (m_fenceLog.empty() || (!final && m_frameCount % 600)) return;
+        std::printf("[PipelineFence] %llu frames%s\n", static_cast<unsigned long long>(m_frameCount),
+            final ? " (exit)" : "");
+        for (const auto& [site, entry] : m_fenceLog)
+            std::printf("[PipelineFence]   %-48s calls %8llu  recording in flight %8llu  waited %9.1f ms\n",
+                site.c_str(), static_cast<unsigned long long>(entry.calls),
+                static_cast<unsigned long long>(entry.inFlight), entry.waitedMs);
+        std::fflush(stdout);
+    }
+    struct FenceLogEntry { uint64_t calls = 0, inFlight = 0; double waitedMs = 0.0; };
+    std::map<std::string, FenceLogEntry> m_fenceLog;
+    uint64_t m_frameCount = 0;
+    std::optional<PreparedFrame> m_pendingFrame;
+    std::shared_ptr<RecordedFrame> m_recorded;
+    std::future<void> m_recording;
+    std::chrono::steady_clock::time_point m_recordingStarted;
+    bool m_hasFrame = true;
+
+
     ::Engine::Scene::Scene& m_scene;
     const std::thread::id m_windowThread;
     const bool m_collectBenchmark;
+    const bool m_pipelined;
+    const std::function<void()> m_beginRecordingSlot;
     GameBenchmarkSceneSample m_benchmarkScene;
     double m_benchmarkCollectionMs = 0;
     std::mutex m_mutex;
@@ -824,6 +1077,16 @@ public:
         Submit(Work::BeginFrame, {});
         return m_lastOcclusionCulled.load(std::memory_order_acquire);
     }
+
+    // The game's pipelined frame (SimulationLoop): the renderer records
+    // frames on its recording side (this is true for DX12 and Vulkan).
+    bool PipelinedRecording() const { return m_pipelinedRecording; }
+    // Pipelined frame: the simulation thread hands out the recording slot of
+    // the frame it is about to prepare (after the frame before it recorded),
+    // not the window thread. The replay that last used the slot was submitted
+    // two ticks earlier (three slots), so its fence value is known.
+    void BeginRecordingSlot() { m_renderer.BeginRecording(); }
+    uint32_t LastOcclusionCulled() const { return m_lastOcclusionCulled.load(std::memory_order_acquire); }
 
     void Render(uint32_t width, uint32_t height,
         SimulationLoop::TickResult tick)
@@ -1138,6 +1401,9 @@ private:
                 sample.resourceRetainMs = packet.simulationTimings.resourceRetentionMs;
                 sample.updateWaitMs = packet.simulationTimings.updateHandoffWaitMs;
                 sample.prepareWaitMs = packet.simulationTimings.prepareHandoffWaitMs;
+                sample.pipelineFrontWaitMs = packet.simulationTimings.frontHalfWaitMs;
+                sample.pipelineFenceWaitMs = packet.simulationTimings.fenceWaitMs;
+                sample.pipelineHarvestWaitMs = packet.simulationTimings.harvestWaitMs;
                 sample.replayMs = sceneReplayMs;
                 sample.endFrameMs = endFrameMs;
                 sample.renderThreadMs = frameMs;
@@ -1787,7 +2053,20 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     RenderLoop renderLoop(*renderer, loadedScenePath, gameBenchmark.get(), benchmark);
     renderLoop.SetPerformanceOverlay(&performanceOverlay);
     scene.SetBeforeGpuResourceDestruction([&renderLoop] { renderLoop.WaitIdle(); });
-    SimulationLoop simulation(scene, benchmark != nullptr);
+    // Pipelined frame (todo.md B1): the project setting, ENGINE_PIPELINED_UPDATE=0/1
+    // overrides it for a run; only where the renderer records on its own side
+    // (DX12, Vulkan) and the UI is drawn as an overlay (recorded in prepare).
+    const bool pipelinedFrame = [&] {
+        const char* value = std::getenv("ENGINE_PIPELINED_UPDATE");
+        const bool wanted = value && value[0] ? value[0] != '0' : settings.gamePipelinedFrame;
+        return wanted && renderLoop.PipelinedRecording() &&
+            Engine::Rendering::RenderSystem::For(scene).SupportsUiOverlay();
+    }();
+    if (pipelinedFrame) renderer->SetRecordingSlotCount(3);
+    std::printf("[Game] frame: %s\n", pipelinedFrame ? "pipelined (recording beside the next update)" : "serial");
+    SimulationLoop simulation(scene, benchmark != nullptr, pipelinedFrame,
+        pipelinedFrame ? std::function<void()>([&renderLoop] { renderLoop.BeginRecordingSlot(); })
+            : std::function<void()>());
     simulation.SetPerformanceOverlay(&performanceOverlay);
     splash.SetProgress(0.90f, L"Starting game...");
 
@@ -2007,14 +2286,16 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         simulation.BeginUpdate(deltaTime, std::move(input),
             renderer->GetRenderWidth(), renderer->GetRenderHeight(), routePose);
         uint32_t previousOcclusionCulled = 0;
+        // Pipelined: the simulation thread hands out the recording slot.
         if (width && height)
-            previousOcclusionCulled = renderLoop.BeginFrame();
+            previousOcclusionCulled = simulation.IsPipelined()
+                ? renderLoop.LastOcclusionCulled() : renderLoop.BeginFrame();
         auto tick = simulation.FinishFrame(width && height,
             previousOcclusionCulled);
         // Every frame, not only benchmark ones: the performance overlay reads
         // it too (it showed 0 fps in normal play).
         tick.intervalMs = double(deltaTime) * 1000.0;
-        if (benchmarkStarted && width && height)
+        if (benchmarkStarted && width && height && tick.hasFrame)
         {
             if (!benchmarkReady)
             {
@@ -2049,7 +2330,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         if (!benchmark || (!benchmark->driveForwardFrames && !benchmark->lookYawPixels))
             ::Engine::Core::ApplyNativeCursorRequests(tick.input);
 
-        if (width && height)
+        if (width && height && tick.hasFrame)
             renderLoop.Render(width, height, std::move(tick));
         if (benchmarkStarted && benchmarkFrame >
             uint64_t(benchmark->warmup) + benchmark->frames + routePausedFrames)

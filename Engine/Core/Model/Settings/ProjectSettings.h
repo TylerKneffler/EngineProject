@@ -56,6 +56,12 @@ struct ProjectSettings
     // frame rate capped at the refresh rate). Standalone game only; read at
     // startup. Benchmarks and captures run without it.
     bool gameVsync = false;
+    // Pipelined frame (todo.md B1): the standalone game records a frame's
+    // commands on their own thread while the next frame's update runs, and
+    // shows it one frame later. DX12 and Vulkan; read at startup;
+    // ENGINE_PIPELINED_UPDATE=0/1 overrides it for a run. On by default:
+    // ~-1.9 ms a frame in Midtown (2026-12-06), neutral in small scenes.
+    bool gamePipelinedFrame = true;
     // Graphics profile (Low, Medium, High, Reference, Auto, Custom) applied
     // over every scene's own preset; Scene keeps the scenes' presets.
     Engine::Model::GraphicsProfileSettings graphicsProfile;

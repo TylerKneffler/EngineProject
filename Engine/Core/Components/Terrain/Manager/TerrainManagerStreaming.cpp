@@ -556,6 +556,13 @@ bool TerrainManager::IsReadyForPlay() const
 void TerrainManager::Update()
 {
     if (!Owner) return;
+    // Streams cells, objects and meshes. A frame still recording beside this
+    // update (pipelined frame, todo.md B1) is past its front half: it reads
+    // the meshes' render states (buffers, instance data and blocks held by
+    // its packet), the handover grid and terrain parameters from its packet,
+    // and objects this update adds or removes change only at the commit
+    // (fenced). So no wait here; the probe lists it (ENGINE_PIPELINE_FENCE_LOG).
+    if (auto* scene = Owner->GetScene()) scene->ProbeRenderReaders("TerrainManager::Update");
     // View distance A/B runs: ENGINE_TERRAIN_LOADED_RADIUS=<cells> (full
     // detail) and ENGINE_FAR_CANOPY_DISTANCE=<m> (real trees before the
     // painted canopy) override the scene's values.

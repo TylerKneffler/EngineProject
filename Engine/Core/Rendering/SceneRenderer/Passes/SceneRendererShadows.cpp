@@ -5,6 +5,7 @@
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererDrawPreparation.h"
 
 #include <algorithm>
@@ -47,11 +48,14 @@ void ForEachShadowCaster(const Items& items, const glm::mat4& m, Visit&& visit)
     };
     for (const auto& item : items)
     {
+        // The mesh's identity, and its blocks and revisions as prepared
+        // (MeshRenderState): no read of the live mesh.
         const auto* mesh = item.mesh;
         if (!item.castsShadows || !mesh) continue;
-        if (mesh->UsesInstanceBlocks())
+        const auto& meshState = *item.meshState;
+        if (meshState.usesInstanceBlocks)
         {
-            for (const auto& block : mesh->GetInstanceBlocks())
+            for (const auto& block : meshState.InstanceBlocks())
                 if (block.data)
                     project(block.minimum, block.maximum,
                         MixShadowContent(uint64_t(reinterpret_cast<uintptr_t>(block.data.get())) ^
@@ -61,8 +65,8 @@ void ForEachShadowCaster(const Items& items, const glm::mat4& m, Visit&& visit)
         }
         if (!item.hasBounds) continue;
         const auto bounds = TransformBounds(item.boundsMinimum, item.boundsMaximum, item.world);
-        const auto& instances = mesh->GetInstanceData();
-        const uint64_t revision = instances ? instances->revision : mesh->GetAuthoredGeometryRevision();
+        const auto& geometry = meshState.geometry;
+        const uint64_t revision = geometry.instanceData ? geometry.instanceRevision : geometry.authoredGeometryRevision;
         project(bounds.minimum, bounds.maximum,
             MixShadowContent(uint64_t(reinterpret_cast<uintptr_t>(mesh)) ^
             (revision * 0x9e3779b97f4a7c15ull)));
@@ -168,8 +172,9 @@ SceneRendererShadows::ShadowCascadeSet SceneRendererShadows::BuildCascades(
         const float shadowDistance = nearOverride > 1.f
             ? std::clamp(nearOverride * quality.shadows, 1.f, 100000.f) : authoredDistance;
         out.count = std::clamp(requestedCascadeCount, 1u, 4u);
-        const float cameraNear = std::max(0.001f, cam->nearPlane);
-        const float cameraFar = std::max(cameraNear + 0.001f, cam->farPlane);
+        const auto cameraProjection = SceneRenderer::FrameCameraProjection(*cam);
+        const float cameraNear = std::max(0.001f, cameraProjection.nearPlane);
+        const float cameraFar = std::max(cameraNear + 0.001f, cameraProjection.farPlane);
         const float cascadeFar = std::min(cameraFar,
             std::max(cameraNear + 0.001f, shadowDistance));
         // Far range: the last cascade alone covers shadowDistance .. far, so
@@ -234,7 +239,7 @@ SceneRendererShadows::ShadowCascadeSet SceneRendererShadows::BuildCascades(
             static_cast<float>(out.count),
             // y: the scene's canopy sky shade (Object.hlsl CanopySkyVisibility;
             // ObjectData::shadowCascadeData, its old atlas tile scale was unread).
-            std::clamp(renderer.GetScene().settings.canopySkyShade, 0.f, 1.f),
+            std::clamp(renderer.FrameSettings().canopySkyShade, 0.f, 1.f),
             std::clamp(renderer.m_realtimeShadowSettings.cascadeTransitionFraction,
                 0.f, 0.3f),
             out.splits[out.count - 1u] };
@@ -251,7 +256,8 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
     const glm::vec3& cameraPosition,
     const Engine::Model::GraphicsQualityValues& quality,
     const Engine::Components::Camera* cam,
-    bool shadowOnly)
+    bool shadowOnly,
+    const std::vector<SceneRenderer::FrameRenderItem>& frameRenderItems)
 {
     Scene& scene = renderer.GetScene();
     ShadowCascadeSet mainShadowCascades{};
@@ -419,7 +425,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                             const glm::mat4& farViewProjection =
                                 renderer.m_directionalShadowCachedViewProjections[farCascade];
                             pendingFarRegionContent = ShadowCascadeRegionContent(
-                                renderer.m_frameRenderItems, farViewProjection);
+                                frameRenderItems, farViewProjection);
                             const glm::vec4 cameraClip = farViewProjection *
                                 glm::vec4(cameraPosition, 1.f);
                             constexpr float grid = float(SceneRenderer::kFarShadowRegionGrid);
@@ -464,7 +470,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                             // which nothing announces; a still camera never
                             // crosses a step), and stayed so until the next step.
                             if (!directionalShadowDirtyMask[cascade] && age >= 8u &&
-                                (age >= 120u || ShadowCascadeContent(renderer.m_frameRenderItems,
+                                (age >= 120u || ShadowCascadeContent(frameRenderItems,
                                     renderer.m_directionalShadowCachedViewProjections[cascade]) !=
                                     renderer.m_directionalShadowCascadeContent[cascade]))
                                 directionalShadowDirtyMask[cascade] = 1u;
@@ -505,7 +511,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                         (requestedShadowCascades.hasFarCascade ? 1u : 0u); ++cascade)
                     if (directionalShadowDirtyMask[cascade])
                         renderer.m_directionalShadowCascadeContent[cascade] = ShadowCascadeContent(
-                            renderer.m_frameRenderItems, requestedShadowCascades.viewProjections[cascade]);
+                            frameRenderItems, requestedShadowCascades.viewProjections[cascade]);
             // The far cascade's region signatures: all of them after a whole
             // refresh (in its new light-space square), those inside the
             // rectangle after a region refresh (the others wait their turn).
@@ -550,7 +556,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                 else
                 {
                     renderer.m_directionalShadowFarRegionContent = ShadowCascadeRegionContent(
-                        renderer.m_frameRenderItems, requestedShadowCascades.viewProjections[farCascade]);
+                        frameRenderItems, requestedShadowCascades.viewProjections[farCascade]);
                     renderer.m_directionalShadowFarRegionContentValid = true;
                 }
             }
@@ -713,11 +719,11 @@ bool SceneRendererShadows::IsOutsideCascade(
     const ShadowCascadeSet& cascades,
     uint32_t cascade)
 {
-    if (!draw.mesh || !draw.mesh->HasBounds() ||
-        (!draw.terrainCell && !draw.mesh->useBoundsForShadowCulling))
+    if (!draw.mesh || !draw.meshConfig.hasBounds ||
+        (!draw.terrainCell && !draw.meshConfig.useBoundsForShadowCulling))
         return false;
-    const glm::vec3 minimum = draw.mesh->GetBoundsMin();
-    const glm::vec3 maximum = draw.mesh->GetBoundsMax();
+    const glm::vec3 minimum = draw.meshConfig.boundsMinimum;
+    const glm::vec3 maximum = draw.meshConfig.boundsMaximum;
     if (cascades.receivers[cascade].Outside(
         minimum, maximum, draw.objectData.world))
         return true;

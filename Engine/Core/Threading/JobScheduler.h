@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace Engine::Threading
@@ -41,10 +42,13 @@ class JobScheduler
         const void* group=nullptr;
         // Scheduled inside an UrgentScope: queued at the front.
         bool urgent=false;
+        // The scheduling thread's Context(), restored while the task runs.
+        const void* context=nullptr;
     };
     void Enqueue(const std::shared_ptr<State>& task)
     { if(task->urgent) m_queue.push_front(task); else m_queue.push_back(task); }
     inline static thread_local bool s_urgent=false;
+    inline static thread_local const void* s_context=nullptr;
     // A parallel loop (For): one record on the caller's stack. Threads claim
     // chunks of the index range from `next`; nothing is allocated or queued
     // per chunk. Workers enter through m_loops (under m_mutex, counted in
@@ -61,6 +65,7 @@ class JobScheduler
         std::atomic<int> wakeBudget{0};
         std::atomic<int> inside{0};
         std::exception_ptr failure;
+        const void* context=nullptr;
     };
 public:
     // Work some thread is about to wait on (the camera pass's occlusion
@@ -76,6 +81,21 @@ public:
         ~UrgentScope() { s_urgent=m_previous; }
         UrgentScope(const UrgentScope&)=delete;
         UrgentScope& operator=(const UrgentScope&)=delete;
+    };
+    // An inherited context pointer: what a thread sets in a ContextScope, the
+    // tasks and loop chunks it schedules see as Context() on whichever thread
+    // runs them (and so on, transitively). The renderer passes the frame being
+    // recorded this way, so worker jobs of a pass read that frame's constants
+    // while another thread prepares the next frame.
+    static const void* Context() { return s_context; }
+    class ContextScope
+    {
+        const void* m_previous;
+    public:
+        explicit ContextScope(const void* context):m_previous(s_context) { s_context=context; }
+        ~ContextScope() { s_context=m_previous; }
+        ContextScope(const ContextScope&)=delete;
+        ContextScope& operator=(const ContextScope&)=delete;
     };
     class Handle
     {
@@ -112,9 +132,11 @@ private:
     {
         const auto started=Clock::now(); m_queueNs+=Ns(started-task->ready);
         auto* previous=s_executing; s_executing=this;
+        const void* previousContext=std::exchange(s_context,task->context);
         std::exception_ptr failure;
         try { if(task->dependencyError) std::rethrow_exception(task->dependencyError); task->function(); }
         catch(...) { failure=std::current_exception(); }
+        s_context=previousContext;
         s_executing=previous;
         if(worker) ++m_workerTasks;
         if(previous!=this)
@@ -151,6 +173,7 @@ private:
         WakeFor(loop);
         const auto started=Clock::now();
         auto* previous=s_executing; s_executing=this;
+        const void* previousContext=std::exchange(s_context,loop.context);
         for(;;)
         {
             const size_t chunk=loop.next.fetch_add(1,std::memory_order_relaxed);
@@ -159,6 +182,7 @@ private:
             try { loop.invoke(loop.body,first,std::min(loop.count,first+loop.chunk)); }
             catch(...) { std::lock_guard lock(m_mutex); if(!loop.failure) loop.failure=std::current_exception(); }
         }
+        s_context=previousContext;
         s_executing=previous;
         if(worker) ++m_workerTasks;
         if(previous!=this)
@@ -304,7 +328,7 @@ public:
         bool allowCaller,std::thread::id ownerThread,const void* group=nullptr)
     {
         auto task=std::make_shared<State>(); task->function=std::forward<F>(function); task->owner=this;
-        task->group=group; task->urgent=s_urgent;
+        task->group=group; task->urgent=s_urgent; task->context=s_context;
         task->allowCaller=allowCaller; task->ownerThread=ownerThread;
         {
             std::lock_guard lock(m_mutex);
@@ -376,7 +400,7 @@ public:
             loop.body=const_cast<void*>(static_cast<const void*>(&function));
             loop.invoke=[](void* body,size_t first,size_t last)
             { auto& call=*static_cast<std::remove_reference_t<F>*>(body); for(size_t i=first;i<last;++i) call(i); };
-            loop.count=count;
+            loop.count=count; loop.context=s_context;
             loop.chunk=std::max(grain,(count+threads*4-1)/(threads*4));
             loop.chunks=(count+loop.chunk-1)/loop.chunk;
             loop.wakeBudget=int(std::min<size_t>(loop.chunks-1,m_workers.size()));

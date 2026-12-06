@@ -66,7 +66,7 @@ void VulkanGameRenderer::Resize(uint32_t width, uint32_t height)
 void VulkanGameRenderer::BeginRecording()
 {
     m_pipelined.store(true);
-    const uint32_t slot = (m_recordSlot + 1u) % 2u;
+    const uint32_t slot = (m_recordSlot + 1u) % m_recordSlotCount;
     m_recordSlot = slot;
     m_core.WaitForSerial(m_recordSlotToken[slot].load());
     if (m_provider)
@@ -145,7 +145,7 @@ void VulkanGameRenderer::EndFrame()
     m_core.EndFrame();
     // The recording slot this frame used is free again once this submission
     // completes (BeginRecording waits for it).
-    if (m_replayRecordSlot < 2u)
+    if (m_replayRecordSlot < MaxRecordSlots)
         m_recordSlotToken[m_replayRecordSlot].store(m_core.GetSubmittedFrameToken());
     m_replayRecordSlot = UINT32_MAX;
     m_frameTelemetry.cpuPresentationMilliseconds =
