@@ -152,7 +152,37 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
     - [ ] 2.3 ExecuteIndirect draws: command = draw CBV, visible-list SRV, VBV, IBV, indexed args; one
       call per pipeline/texture run;
     - [ ] 2.4 bindless textures on DX12 (texture indices with the object data), runs per pipeline only;
-    - [ ] 2.5 shadow cascades on the same path;
+    - [x] 2.5 shadow cascades on the same path: already so (hoistCulls defers every cascade's culls into
+      runDeferredCulls, one job table per cascade view).
+    - Usage (user, 2026-12-06: "cpu and gpu only reaching 45% or less"): GPU 8.2 of 25 ms; the frame is
+      the simulation thread's serial chain (update 4.7 + scene prepare 5.4 + recording 13.4 ms), one of
+      32 hardware threads; workers block when idle (no spinning). Profile after commit 9b7feac0: Render
+      40 %, PrepareRenderFrame 31 % (prefab instances 7.5, items 6.1, Texture::PublishQueued 6.1 with
+      committed texture creation 2.6), Game::Update 23 % (waiting on its worker jobs). So the next
+      step is moving serial work onto idle cores, ahead of 2.3/2.4 (they shrink the render thread, 4.8 ms,
+      not the limit):
+    - [x] Texture footprints off the camera pass's critical path (2026-12-06; engine_notes.md "Texture
+      footprints"): the per-pass join wait (`render_retained_ui_ms`) 1.99 → 0.02 ms, camera record
+      12.7 → 11.4/11.6, frame 25.1 → 23.5/24.6 ms DX12, Vulkan 22.9 → 20.9 ms; texture residency unchanged
+      (~1.0-1.05 GiB both).
+    - [x] 2.7a parallel draw preparation (2026-12-06; engine_notes.md "Parallel draw preparation";
+      `ENGINE_PARALLEL_DRAW_PREP=0` for A/B): the per-draw loop's filters and retained records run on
+      workers, rebuilds (~200 terrain draws) in order. Draw loop 2.4 → ~1.7 ms, camera record −0.5 ms,
+      frame 22.65/23.09 → 22.28/22.01 ms DX12. Scheduler: a thread waiting on its loop helps only that
+      loop (JobSchedulerTests). Left: the shadow pass records ~1.2 ms slower while the camera loop
+      holds the workers (it runs alongside, not on the frame's path today); terrain rebuilds stay
+      serial (on workers they queued on the camera mutex: 2.15 vs 1.7 ms).
+    - Camera pass split (2026-12-06, DX12 Midtown, ENGINE_RENDER_SLOW_LOG): ~10.4 ms = draw list 1.6,
+      per-draw loop 2.7, LOD/upload/batching 2.2, hoisted instance groups 2.2, prepass 0.6, colour
+      draws 0.7. Recording the colour draws in chunks (the original 2.7) can save at most ~0.5 ms;
+      the hoisted group setup (batch acquire, serial) is next. Measured the same night: hoisted setup
+      ~2.0 ms = parallel gather 0.65 + in-order loop 1.15 (~1,030 groups; `PersistentInstanceBatches::
+      Acquire` 0.55 of it for ~690 GPU batches, recording-lock wait 0.01) + cull tables 0.2. A fast
+      path like the draw loop's (workers look up unchanged batches, the rest in order) could save
+      ~0.5-0.8 ms at most (open; 2.8 is worth more).
+    - [ ] 2.7 parallel camera recording: the camera pass's draws recorded in chunks on workers into
+      their own packets, replayed in order (the shadow pass already records on a worker);
+    - [ ] 2.8 update of frame N+1 overlapped with preparation/recording of frame N.
     - Texture streaming fix (2026-12-06): `Texture::StreamFrame` keeps its scratch lists, uses raw
       candidates and one residency snapshot per frame: 4.8 → 3.6 % of the sim thread (Snapshot gone;
       left: own walk 1.8, UploadMipTail 1.0, PollUploads 0.5).

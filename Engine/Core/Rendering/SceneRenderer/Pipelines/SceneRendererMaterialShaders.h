@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/RenderUtilities.h"
@@ -43,6 +44,9 @@ public:
         bool terrain,
         bool terrainCell,
         uint32_t skinJointCount,
-        FoliagePipelineCache& foliagePipelines);
+        FoliagePipelineCache& foliagePipelines,
+        // Held around foliagePipelines when workers share it (parallel draw
+        // preparation); null: the caller is the only user.
+        std::mutex* foliagePipelinesMutex = nullptr);
 };
 }

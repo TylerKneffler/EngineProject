@@ -185,7 +185,8 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
     bool terrain,
     bool terrainCell,
     uint32_t skinJointCount,
-    FoliagePipelineCache& foliagePipelines)
+    FoliagePipelineCache& foliagePipelines,
+    std::mutex* foliagePipelinesMutex)
 {
     auto* pipeline = basePipeline;
     // Custom surface shaders resolved here are drawn as is (not through
@@ -202,6 +203,8 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
             (material && !material->shader.empty() && mesh->UsesInstanceBlocks())))
     {
         auto* formatBase = renderer.VertexFormatPipeline(pipeline, surface);
+        std::unique_lock<std::mutex> foliageLock;
+        if (foliagePipelinesMutex) foliageLock = std::unique_lock<std::mutex>(*foliagePipelinesMutex);
         auto [entry, inserted] = foliagePipelines.try_emplace(
             std::make_pair(formatBase, material->shader));
         if (inserted)
