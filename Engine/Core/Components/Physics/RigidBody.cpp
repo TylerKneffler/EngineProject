@@ -41,6 +41,18 @@ struct Engine::Components::RigidBody::Impl final : Engine::Physics::PhysicsCompo
     uint64_t portalLocalMeshRevision = 0;
     uint64_t activePortalLocalMeshRevision = 0;
     uint64_t syncedWorldRevision = 0;
+    // EnsureBodyIfChanged: the inputs of the last successful check.
+    bool checkedValid = false;
+    std::vector<Engine::Core::Component*> checkedComponents;
+    // A body whose primitive colliders make no shape (collision off): kept
+    // as "no body" while its colliders and own settings stay the same.
+    bool checkedEmpty = false;
+    uint64_t emptyConfigurationRevision = 0;
+    std::vector<std::pair<const Engine::Components::Collider*, uint64_t>> emptyColliders;
+    RigidBody::EnsureStamp checkedStep;
+    uint64_t checkedWorldRevision = 0;
+    uint64_t checkedPortalRevision = 0;
+    const Engine::Core::Object* checkedParent = nullptr;
     std::unique_ptr<btCompoundShape> compound;
     std::vector<std::unique_ptr<btCollisionShape>> shapes;
     std::vector<std::unique_ptr<btTriangleMesh>> triangleMeshes;
@@ -122,7 +134,8 @@ std::vector<Engine::Components::RigidBody*> Engine::Components::RigidBody::GetOv
 
 void Engine::Components::RigidBody::BeginOverlapFrame()
 {
-    m_previousOverlaps = m_currentOverlaps;
+    // Swapped, not copied: this runs for every body each physics step.
+    std::swap(m_previousOverlaps, m_currentOverlaps);
     m_currentOverlaps.clear();
 }
 
@@ -150,6 +163,74 @@ void Engine::Components::RigidBody::SetCollisionSuspended(bool suspended)
         if (Owner && Owner->GetScene()) Owner->GetScene()->GetPhysics().DestroyRigidBody(*this);
         else DestroyBody();
     }
+}
+
+bool Engine::Components::RigidBody::EnsureBodyIfChanged(const EnsureStamp& step)
+{
+    if (!m_impl) return EnsureBody();
+    Impl& impl = *m_impl;
+    const bool live = !m_collisionSuspended && Owner && Owner->GetScene() && Owner->IsEnabledInHierarchy();
+    // Disabled (or suspended) with no body left: nothing to tear down.
+    if (!live && !impl.body) return false;
+    // The owner's component list first: while it holds the same pointers,
+    // the colliders and mesh recorded below are alive and still its own (a
+    // replaced component also brings a new, unique configuration revision).
+    const auto sameInputs = [&]
+    {
+        return step == impl.checkedStep && impl.checkedParent == Owner->Parent &&
+            impl.checkedComponents.size() == Owner->Components.size() &&
+            std::equal(impl.checkedComponents.begin(), impl.checkedComponents.end(), Owner->Components.begin()) &&
+            impl.checkedWorldRevision == Owner->transform.GetWorldRevision() &&
+            impl.checkedPortalRevision == impl.portalLocalMeshRevision;
+    };
+    const auto sameColliders = [](const std::vector<std::pair<const Collider*, uint64_t>>& colliders) -> bool
+    {
+        for (const auto& [collider, revision] : colliders)
+            if (collider->GetConfigurationRevision() != revision) return false;
+        return true;
+    };
+    if (live && impl.checkedEmpty && !impl.body && sameInputs() &&
+        impl.emptyConfigurationRevision == GetConfigurationRevision() &&
+        sameColliders(impl.emptyColliders))
+        return false;
+    if (live && impl.checkedValid && impl.body && sameInputs() &&
+        impl.configurationRevision == GetConfigurationRevision() &&
+        (!impl.ownerMesh || impl.ownerMeshRevision == impl.ownerMesh->GetConfigurationRevision()) &&
+        (!impl.colliderSkeleton ||
+            impl.colliderSkeletonRevision == impl.colliderSkeleton->GetConfigurationRevision()) &&
+        sameColliders(impl.colliders))
+        return true;
+    const bool ready = EnsureBody();
+    // Animated collision geometry changes without any of these inputs.
+    impl.checkedValid = ready && impl.body && !impl.animatedMesh;
+    impl.checkedEmpty = false;
+    if (!ready && live && !impl.body)
+    {
+        // Only primitive colliders: a mesh collider's mesh can arrive later
+        // without any revision changing.
+        impl.emptyColliders.clear();
+        bool primitiveOnly = true;
+        for (Engine::Core::Component* component : Owner->Components)
+            if (const auto* collider = dynamic_cast<const Collider*>(component))
+            {
+                primitiveOnly &= dynamic_cast<const PrimitiveObjectCollider*>(collider) != nullptr;
+                impl.emptyColliders.emplace_back(collider, collider->GetConfigurationRevision());
+            }
+        bool skeleton = false;
+        for (Engine::Core::Object* ancestor = Owner; ancestor && !skeleton; ancestor = ancestor->Parent)
+            skeleton = ancestor->GetComponent<Skeleton>() != nullptr;
+        impl.checkedEmpty = primitiveOnly && !skeleton;
+        impl.emptyConfigurationRevision = GetConfigurationRevision();
+    }
+    if (impl.checkedValid || impl.checkedEmpty)
+    {
+        impl.checkedStep = step;
+        impl.checkedParent = Owner->Parent;
+        impl.checkedComponents.assign(Owner->Components.begin(), Owner->Components.end());
+        impl.checkedWorldRevision = Owner->transform.GetWorldRevision();
+        impl.checkedPortalRevision = impl.portalLocalMeshRevision;
+    }
+    return ready;
 }
 
 bool Engine::Components::RigidBody::EnsureBody()
@@ -722,6 +803,7 @@ void Engine::Components::RigidBody::DestroyBody()
     m_impl->scene = nullptr;
     m_impl->configurationRevision = 0;
     m_impl->syncedWorldRevision = 0;
+    m_impl->checkedValid = false;
     m_impl->worldScale = {};
     m_impl->colliders.clear();
     m_impl->ownerMesh = nullptr;

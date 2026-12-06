@@ -182,7 +182,25 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
       ~0.5-0.8 ms at most (open; 2.8 is worth more).
     - [ ] 2.7 parallel camera recording: the camera pass's draws recorded in chunks on workers into
       their own packets, replayed in order (the shadow pass already records on a worker);
-    - [ ] 2.8 update of frame N+1 overlapped with preparation/recording of frame N.
+    - [ ] 2.8 update of frame N+1 overlapped with preparation/recording of frame N. Scoped 2026-12-06:
+      prepare mutates the scene (adds components, interiors, road kits) and recording reads the frame
+      items prepare rewrites, so only update N+1 ∥ record N can overlap (frame ≈ prepare + record ≈
+      16 ms, −4.8). Object adds/removes are already queued during the update pass, but recording reads
+      28 component types through live pointers (Mesh, Material, Texture, Camera, TerrainManager,
+      TerrainObjectLayer, ...), and the Midtown update is mostly exactly those: serial update loop
+      3.1 ms over 4,026 objects = TerrainManager 0.95 (streams cells: inserts/erases `m_loaded`, which
+      terrain recording iterates), PrimitiveObjectCollider ×2,144 0.70, TerrainObjectLayer ×681 0.24,
+      ~1.1 loop overhead; physics 1.3. Needs a recording-side snapshot of the camera and of each
+      streaming system's draw state (or their mutations deferred to a commit after recording) first.
+    - [x] Update-side cuts (2026-12-06; engine_notes.md "Update cuts"): update 4.84 → 3.0-3.3 ms, frame
+      22.28 → 19.4/20.3 ms DX12 Midtown. Components with no per-frame callback (Collider, RigidBody,
+      Camera, Light, Model, Skeleton, Sprite) opt out of the update loop (4,026 → ~1,700 objects); the
+      physics step skips bodies whose inputs did not change (`RigidBody::EnsureBodyIfChanged`; setup
+      0.89 → ~0.57 ms) and disabled bodies with nothing to tear down; the transform gather (every
+      object, rerun nearly every frame because the structure revision moves while streaming) runs in
+      chunks on the workers (1.3 → 0.33 ms). Bench frames now log `physics_setup/simulation/post_ms`.
+      Left in the update: TerrainManager 0.95 (far-object streaming 0.75), object layers 0.24, physics
+      setup 0.57 + simulation 0.3.
     - Texture streaming fix (2026-12-06): `Texture::StreamFrame` keeps its scratch lists, uses raw
       candidates and one residency snapshot per frame: 4.8 → 3.6 % of the sim thread (Snapshot gone;
       left: own walk 1.8, UploadMipTail 1.0, PollUploads 0.5).

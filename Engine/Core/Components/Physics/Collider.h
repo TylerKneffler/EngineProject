@@ -11,6 +11,8 @@ namespace Engine::Components
 class Collider : public Engine::Core::Component
 {
 public:
+    // No per-frame callback: keeps its owner out of the update loop.
+    bool RequiresUpdate() const override { return false; }
     bool collisionEnabled = true;
     glm::vec3 center { 0.f };
 
