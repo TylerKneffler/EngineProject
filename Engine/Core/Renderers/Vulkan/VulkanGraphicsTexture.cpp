@@ -251,11 +251,13 @@ VulkanTextureSystem::~VulkanTextureSystem()
 
 void VulkanTextureSystem::RegisterTexture(VulkanGraphicsTexture* texture)
 {
+    std::lock_guard lock(m_uploadMutex);
     if (texture) m_liveTextures.insert(texture);
 }
 
 void VulkanTextureSystem::UnregisterTexture(VulkanGraphicsTexture* texture)
 {
+    std::lock_guard lock(m_uploadMutex);
     m_liveTextures.erase(texture);
 }
 
@@ -264,6 +266,7 @@ void VulkanTextureSystem::Shutdown()
     if (!m_device) return;
     vkDeviceWaitIdle(m_device);
     PollUploads();
+    std::lock_guard lock(m_uploadMutex);
     for (VulkanGraphicsTexture* texture : m_liveTextures)
         if (texture) texture->ReleaseImage(m_device);
     m_liveTextures.clear();
@@ -316,7 +319,6 @@ VulkanImageResource VulkanTextureSystem::Upload(
         if(staging) vkDestroyBuffer(m_device,staging,nullptr);
         if(stagingMemory) vkFreeMemory(m_device,stagingMemory,nullptr);
     }};
-    m_uploads.reserve(m_uploads.size()+1);
     VkBufferCreateInfo bufferInfo{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
     bufferInfo.size = size;
     bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
@@ -417,23 +419,29 @@ VulkanImageResource VulkanTextureSystem::Upload(
         VkCheck(vkQueueSubmit(m_queue, 1, &submit, fence), "vkQueueSubmit(texture)");
     }
 
-    m_uploads.push_back({fence, pool, staging, stagingMemory, image.image, {}, size});
+    {
+        std::lock_guard lock(m_uploadMutex);
+        m_uploads.push_back({fence, pool, staging, stagingMemory, image.image, {}, size});
+    }
     cleanup.action={};
     return image;
 }
 
 bool VulkanTextureSystem::UploadComplete(VkImage image) const
 {
+    std::lock_guard lock(m_uploadMutex);
     for (const auto& upload : m_uploads) if (upload.image == image)
         return vkGetFenceStatus(m_device, upload.fence) == VK_SUCCESS;
     return true;
 }
 uint64_t VulkanTextureSystem::PendingUploadBytes() const
 {
+    std::lock_guard lock(m_uploadMutex);
     uint64_t bytes = 0; for (const auto& upload : m_uploads) bytes += upload.bytes; return bytes;
 }
 void VulkanTextureSystem::PollUploads()
 {
+    std::lock_guard lock(m_uploadMutex);
     for (auto it = m_uploads.begin(); it != m_uploads.end();)
     {
         if (vkGetFenceStatus(m_device, it->fence) != VK_SUCCESS) { ++it; continue; }
@@ -449,6 +457,7 @@ void VulkanTextureSystem::PollUploads()
 }
 void VulkanTextureSystem::ReleaseUploadedImage(VulkanImageResource& image)
 {
+    std::lock_guard lock(m_uploadMutex);
     for (auto& upload : m_uploads) if (upload.image == image.image)
     {
         upload.retiredImage = image; image = {}; return;
@@ -489,7 +498,10 @@ std::shared_ptr<VulkanGraphicsTexture> VulkanTextureSystem::CreateTexture(
     auto result = std::make_shared<VulkanGraphicsTexture>(
         shared_from_this(), Upload(width, height, rgbaPixels, mipLevels, format, srgb,
             layers, arrayView));
-    m_uploads.back().owner=result;
+    // Its upload record keeps the texture alive until the copy completes.
+    std::lock_guard lock(m_uploadMutex);
+    for (auto it = m_uploads.rbegin(); it != m_uploads.rend(); ++it)
+        if (it->image == result->m_image.image) { it->owner = result; break; }
     return result;
 }
 

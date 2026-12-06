@@ -144,6 +144,7 @@ public:
         double spatialMs = 0.0;
         uint64_t boundsReused=0,boundsUpdated=0;
         uint64_t staticRenderItemsReused=0,staticRenderItemsUpdated=0;
+        uint64_t disabledRenderItemsSkipped=0;
         uint64_t instancedRenderItemsReused=0,instancedRenderItemsUpdated=0;
         double workerMs=0,mainJobMs=0,workerWaitMs=0,workerQueueMs=0;
         double transformsMs=0,transformSnapshotMs=0,transformComputeMs=0,transformCommitMs=0;
@@ -1120,6 +1121,9 @@ private:
     std::unordered_map<const Engine::Components::Material*,std::unordered_map<uint32_t,CachedRenderMaterial>> m_renderMaterialCache;
     uint64_t m_materialPreparationSerial=0, m_materialCacheStructureRevision=0;
     std::unique_ptr<Engine::Graphics::IPipelineState> m_instanceCullPipeline;
+    // One dispatch for many batches' culls (InstanceCullJobs.hlsl), where the
+    // buffer factory SupportsComputeArenaBinding (DX12).
+    std::unique_ptr<Engine::Graphics::IPipelineState> m_instanceCullJobsPipeline;
     bool m_instanceCullAttempted = false;
     // GPU grass blade generation (Shaders/GrassBlades/GrassBlades.hlsl).
     std::unique_ptr<Engine::Graphics::IPipelineState> m_grassBladePipeline;

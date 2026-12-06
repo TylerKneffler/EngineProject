@@ -36,6 +36,10 @@ private:
         const Engine::Graphics::PostProcessSettings& settings);
     VkPipeline CreatePipeline(VkShaderModule vertex, VkShaderModule fragment,
         VkRenderPass renderPass, bool additive);
+    // TAA (TemporalResolvePS, outside any render pass): blends the scene with
+    // its reprojected history into the other history image, then copies the
+    // result over the scene, which bloom, exposure and compose then read.
+    void RenderTemporal(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkRenderPass m_sceneRenderPass = VK_NULL_HANDLE;
@@ -86,6 +90,19 @@ private:
     VkPipeline m_pipeline = VK_NULL_HANDLE;
     VkPipeline m_bloomDownsamplePipeline = VK_NULL_HANDLE;
     VkPipeline m_bloomUpsamplePipeline = VK_NULL_HANDLE;
+    // TAA history: two scene-sized HDR images alternating frames. Temporal set
+    // i: binding 0 = scene, binding 2 = history i, binding 3 = scene depth
+    // (depth aspect, read-only layout); it writes history 1 - i.
+    std::array<VulkanImageResource, 2> m_history{};
+    std::array<VkFramebuffer, 2> m_historyFramebuffers{};
+    std::array<VkDescriptorSet, 2> m_temporalSets{};
+    VkImageView m_depthSampleView = VK_NULL_HANDLE;
+    VkPipeline m_temporalPipeline = VK_NULL_HANDLE;
+    uint32_t m_historyIndex = 0;
+    bool m_historyValid = false;
+    // History images start undefined; cleared into the shader-read layout
+    // before the first resolve reads one.
+    bool m_historyImagesReady = false;
     uint32_t m_width = 0, m_height = 0;
 };
 }

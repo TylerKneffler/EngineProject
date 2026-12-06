@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <atomic>
 
 namespace Engine::Graphics
 {
@@ -55,6 +56,24 @@ public:
     // For internal use: get D3D12 GPU virtual address, Vulkan buffer, etc.
     // The actual type depends on the graphics API
     virtual void* GetNativeHandle() const = 0;
+
+    // Arena suballocation (IGraphicsBufferFactory::CreateArenaStorageBuffer):
+    // buffers with one key share one native buffer, this one starting
+    // GetArenaOffset() bytes into it. Others are their own key at offset 0.
+    virtual const void* GetArenaKey() const { return this; }
+    virtual uint64_t GetArenaOffset() const { return 0; }
+
+    // Command packet tracking stamp (GraphicsCommandPacket::TrackBuffer): true
+    // when the packet id differs from the last one that tracked this buffer.
+    bool MarkPacketTracked(uint64_t packet) const
+    {
+        // A plain load first: no locked exchange for the common repeat.
+        if (m_packetStamp.load(std::memory_order_relaxed) == packet) return false;
+        m_packetStamp.store(packet, std::memory_order_relaxed);
+        return true;
+    }
+private:
+    mutable std::atomic<uint64_t> m_packetStamp{0};
 };
 
 // ---------------------------------------------------------------------------
@@ -73,6 +92,25 @@ public:
         uint64_t sizeBytes,
         const void* initialData = nullptr,
         uint32_t elementStride = 0) = 0;
+
+    // Whether compute passes can bind an arena buffer's whole native buffer
+    // (IGraphicsContext::ComputeArenaBase, SetComputeWriteArena), so one
+    // dispatch reaches every range of an arena chunk by byte offset (DX12).
+    virtual bool SupportsComputeArenaBinding() const { return false; }
+
+    // GPU-written storage (Default access) suballocated from a shared arena
+    // per role, where the backend supports it (DX12): no resource per buffer.
+    // Ranges of one role share a resource and its state, so a compute pass
+    // must never read one range of a role while writing another; give each
+    // role one job (e.g. instance batch outputs, their retest lists, their
+    // compacted lists). Other backends create an ordinary buffer.
+    enum class ArenaRole : uint32_t { InstanceOutput, InstanceRetest, InstanceCompact, Count };
+    virtual std::unique_ptr<IGraphicsBuffer> CreateArenaStorageBuffer(ArenaRole,
+        uint64_t sizeBytes, uint32_t elementStride)
+    {
+        return CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
+            IGraphicsBuffer::AccessMode::Default, sizeBytes, nullptr, elementStride);
+    }
 
     // Whether graphics contexts can copy Upload -> Default buffer regions
     // (IGraphicsContext::CopyBufferRegion).

@@ -8,11 +8,16 @@
 #include "Core/Scene/Scene.h"
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <future>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <stdexcept>
 
 namespace Engine::Components
@@ -28,20 +33,134 @@ std::string Stem(const std::string& path)
 }
 }
 
+namespace
+{
+// Shared meshes by provider and path: the drawn ones (weak: freed when no
+// draw holds them) and those loading on a worker (file read and parse; the
+// graphics resources are made on the scene thread when the mesh is taken).
+struct SharedMeshSlot
+{
+    std::weak_ptr<Mesh> mesh;
+    std::shared_future<std::shared_ptr<Mesh>> loading;
+};
+std::mutex& SharedMeshMutex() { static std::mutex mutex; return mutex; }
+std::map<std::pair<Engine::Graphics::IGraphicsProvider*, std::string>, SharedMeshSlot>& SharedMeshes()
+{
+    static std::map<std::pair<Engine::Graphics::IGraphicsProvider*, std::string>, SharedMeshSlot> cache;
+    return cache;
+}
+std::shared_ptr<Mesh> ReadMesh(const std::string& path)
+{
+    auto mesh = std::make_shared<Mesh>();
+    mesh->LoadFromFile(path);
+    return mesh;
+}
+// One background thread reads requested meshes in order. Not the shared job
+// pool: hundreds of queued reads there held up the scene thread's own
+// parallel work (road kit layouts, far meshes) behind them.
+class MeshReader
+{
+public:
+    static MeshReader& Get() { static MeshReader reader; return reader; }
+    std::shared_future<std::shared_ptr<Mesh>> Read(const std::string& path)
+    {
+        auto task = std::make_shared<std::packaged_task<std::shared_ptr<Mesh>()>>([path] { return ReadMesh(path); });
+        auto result = task->get_future().share();
+        {
+            std::lock_guard lock(m_mutex);
+            m_queue.push_back(std::move(task));
+        }
+        m_wake.notify_one();
+        return result;
+    }
+    ~MeshReader()
+    {
+        {
+            std::lock_guard lock(m_mutex);
+            m_stopping = true;
+        }
+        m_wake.notify_one();
+        if (m_thread.joinable()) m_thread.join();
+    }
+
+private:
+    MeshReader() : m_thread([this] { Run(); }) {}
+    void Run()
+    {
+        while (true)
+        {
+            std::shared_ptr<std::packaged_task<std::shared_ptr<Mesh>()>> task;
+            {
+                std::unique_lock lock(m_mutex);
+                m_wake.wait(lock, [this] { return m_stopping || !m_queue.empty(); });
+                if (m_stopping) return;
+                task = std::move(m_queue.front());
+                m_queue.pop_front();
+            }
+            (*task)();
+        }
+    }
+    std::mutex m_mutex;
+    std::condition_variable m_wake;
+    std::deque<std::shared_ptr<std::packaged_task<std::shared_ptr<Mesh>()>>> m_queue;
+    bool m_stopping = false;
+    std::thread m_thread;
+};
+// Graphics resources for a mesh read on a worker; it becomes the drawn one.
+std::shared_ptr<Mesh> TakeLoaded(SharedMeshSlot& slot, Engine::Graphics::IGraphicsProvider* provider, const std::string& path)
+{
+    auto mesh = slot.loading.get();   // rethrows a read failure
+    slot.loading = {};
+    mesh->PrepareGraphicsResources(provider);
+    if (!mesh->IsReady()) throw std::runtime_error("mesh is not graphics-ready: " + path);
+    slot.mesh = mesh;
+    return mesh;
+}
+}
+
 std::shared_ptr<Mesh> InstancedPartDraws::LoadSharedMesh(Engine::Graphics::IGraphicsProvider* provider,
     const std::string& path)
 {
-    static std::mutex mutex;
-    static std::map<std::pair<Engine::Graphics::IGraphicsProvider*, std::string>, std::weak_ptr<Mesh>> cache;
-    std::lock_guard lock(mutex);
-    auto& slot = cache[{provider, path}];
-    if (auto mesh = slot.lock()) return mesh;
-    auto mesh = std::make_shared<Mesh>();
-    mesh->LoadFromFile(path);
+    std::lock_guard lock(SharedMeshMutex());
+    auto& slot = SharedMeshes()[{provider, path}];
+    if (auto mesh = slot.mesh.lock()) return mesh;
+    if (slot.loading.valid()) return TakeLoaded(slot, provider, path);
+    auto mesh = ReadMesh(path);
     mesh->PrepareGraphicsResources(provider);
     if (!mesh->IsReady()) throw std::runtime_error("mesh is not graphics-ready: " + path);
-    slot = mesh;
+    slot.mesh = mesh;
     return mesh;
+}
+
+std::shared_ptr<Mesh> InstancedPartDraws::RequestSharedMesh(Engine::Graphics::IGraphicsProvider* provider,
+    const std::string& path)
+{
+    std::lock_guard lock(SharedMeshMutex());
+    auto& slot = SharedMeshes()[{provider, path}];
+    if (auto mesh = slot.mesh.lock()) return mesh;
+    if (!slot.loading.valid())
+    {
+        slot.loading = MeshReader::Get().Read(path);
+        return nullptr;
+    }
+    if (slot.loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return nullptr;
+    return TakeLoaded(slot, provider, path);
+}
+
+bool InstancedPartDraws::SharedMeshLoaded(Engine::Graphics::IGraphicsProvider* provider, const std::string& path)
+{
+    std::lock_guard lock(SharedMeshMutex());
+    const auto found = SharedMeshes().find({provider, path});
+    if (found == SharedMeshes().end()) return false;
+    const auto& slot = found->second;
+    return !slot.mesh.expired() ||
+        (slot.loading.valid() && slot.loading.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
+}
+
+bool InstancedPartDraws::MeshesArrived() const
+{
+    return std::all_of(m_waitingMeshes.begin(), m_waitingMeshes.end(),
+        [&](const std::string& path) { return SharedMeshLoaded(m_waitingProvider, path); });
 }
 
 void InstancedPartDraws::Clear(Engine::Core::Object* owner)
@@ -61,9 +180,11 @@ bool InstancedPartDraws::Missing(const Engine::Core::Object& owner) const
 }
 
 void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IGraphicsProvider* provider,
-    const std::vector<Part>& parts, bool shared, const std::string& keyPrefix)
+    const std::vector<Part>& parts, bool shared, const std::string& keyPrefix, bool waitForMeshes)
 {
     Clear(&owner);
+    m_waitingMeshes.clear();
+    m_waitingProvider = provider;
     auto* scene = owner.GetScene();
     if (!scene) return;
     const glm::mat4 world = owner.transform.GetWorldMatrix();
@@ -77,7 +198,13 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
     for (const auto& part : parts)
     {
         if (!part.transforms || part.transforms->empty() || part.mesh.empty()) continue;
-        auto source = LoadSharedMesh(provider, part.mesh);
+        auto source = waitForMeshes ? LoadSharedMesh(provider, part.mesh) : RequestSharedMesh(provider, part.mesh);
+        if (!source)
+        {
+            if (std::find(m_waitingMeshes.begin(), m_waitingMeshes.end(), part.mesh) == m_waitingMeshes.end())
+                m_waitingMeshes.push_back(part.mesh);
+            continue;
+        }
         auto& data = records[{part.transforms, part.bands}];
         if (!data)
         {

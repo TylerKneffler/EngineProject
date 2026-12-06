@@ -235,6 +235,33 @@ std::string Number(const char* pattern, double value)
 }
 }
 
+std::string PerformanceOverlay::SampleCpu()
+{
+    const auto ticks = [](const FILETIME& time) { return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
+    FILETIME creation{}, exit{}, kernel{}, user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user)) return {};
+    const uint64_t process = ticks(kernel) + ticks(user);
+    if (!GetThreadTimes(GetCurrentThread(), &creation, &exit, &kernel, &user)) return {};
+    const uint64_t thread = ticks(kernel) + ticks(user);
+    const auto now = std::chrono::steady_clock::now();
+    std::string text;
+    if (m_cpuSampled.time_since_epoch().count() && process >= m_cpuProcessTicks && thread >= m_cpuThreadTicks)
+    {
+        // 100 ns ticks over the elapsed wall time.
+        const double elapsed = std::chrono::duration<double>(now - m_cpuSampled).count() * 1.e7;
+        static const double processors = double(std::max<DWORD>(1, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)));
+        if (elapsed > 0.0)
+        {
+            const double cores = double(process - m_cpuProcessTicks) / elapsed;
+            const double simulation = std::clamp(100.0 * double(thread - m_cpuThreadTicks) / elapsed, 0.0, 100.0);
+            text = Number("   CPU %.0f%%", std::clamp(100.0 * cores / processors, 0.0, 100.0)) +
+                Number("   SIM %.0f%%", simulation);
+        }
+    }
+    m_cpuProcessTicks = process; m_cpuThreadTicks = thread; m_cpuSampled = now;
+    return text;
+}
+
 void PerformanceOverlay::UpdateMemory(Engine::Scene::Scene& scene)
 {
     using namespace Engine::Components;
@@ -504,7 +531,9 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         m_valueIds[FpsSlot] = scene.GetObjectId(fps);
         auto* frame = AddChild(scene, panel, "Performance frame");
         TopLeft(frame, Pad + 220.f, y, inner - 220.f, HeaderHeight, 21);
-        Text(frame, 26.f, White, "Right");
+        // Frame time, p99, CPU usage (process over all logical processors,
+        // simulation thread).
+        Text(frame, 22.f, White, "Right");
         m_valueIds[FrameSlot] = scene.GetObjectId(frame);
         y += HeaderHeight + 6.f;
 
@@ -709,7 +738,7 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     const double mainMs = (update + prepare + record) / n;
     std::vector<std::string> values(SlotCount);
     values[FpsSlot] = Number("%.0f FPS", frameMs > 0 ? 1000.0 / frameMs : 0.0);
-    values[FrameSlot] = Number("%.1f MS", frameMs) + Number("   P99 %.1f MS", Percentile(frames, .99));
+    values[FrameSlot] = Number("%.1f MS", frameMs) + Number("   P99 %.1f", Percentile(frames, .99)) + SampleCpu();
     values[LegendSlot0 + 0] = Number("FRAME %.1f", frameMs);
     values[LegendSlot0 + 1] = Number("GPU %.1f", gpu / g);
     values[LegendSlot0 + 2] = Number("CPU %.1f", mainMs);

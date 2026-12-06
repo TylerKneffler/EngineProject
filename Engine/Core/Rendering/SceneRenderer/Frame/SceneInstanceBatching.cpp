@@ -35,9 +35,19 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     Result result;
     const auto batchingStart = RenderClock::now();
     using BatchPreparation=Engine::Rendering::DrawBatchPreparation;
-    using AutomaticKey=Engine::Rendering::DrawBatchKey;
-    std::vector<BatchPreparation::Input> batchInput;
-    batchInput.reserve(preparedDraws.size());
+    // Retained input (80 fps plan 2.6): each view rewrites the cache's staged
+    // keys in place and notes whether anything differs from the last view of
+    // this kind; unchanged views reuse the groups without a key compare. A key
+    // built per draw was 0.38 ms of the camera view and its compare on a
+    // worker 0.54 ms, waited on (Midtown loop, 1,340 keys, 2026-12-06).
+    auto& batchCache=renderer.m_drawBatchPreparation[shadowOnly ? 1:0];
+    auto& staging=batchCache.Staging();
+    size_t stagedCount=0;
+    bool stagedChanged=false;
+    const auto assign=[&stagedChanged](auto& target,const auto& value)
+    {
+        if(!(target==value)) { target=value; stagedChanged=true; }
+    };
     for (uint32_t index=0;index<preparedDraws.size();++index)
     {
         auto& draw=preparedDraws[index];
@@ -71,35 +81,66 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             draw.preview || draw.pmxOutline || draw.spatialManipulator || draw.traversalChartPortal ||
             draw.objectData.skinParams.y>0 || draw.mesh->HasMorphTargets() || draw.mesh->HasSurfaceOffsets() ||
             draw.vertexBuffer!=draw.mesh->GetGraphicsBuffer() || custom || selected || !draw.mesh->HasBounds()) continue;
-        AutomaticKey key{draw.vertexBuffer,draw.indexBuffer,draw.pipeline,
-            draw.textures,draw.vertexStride,draw.vertexCount,draw.indexCount,draw.drawData.lightCount,
-            draw.drawData.flags | (draw.terrain ? 0x08000000u : 0u) | (draw.doubleSided ? 0x04000000u : 0u),draw.castsShadow,draw.gpuLod,{},{},automaticInstancing ? nullptr:draw.object};
+        if(staging.size()<=stagedCount) { staging.emplace_back(); stagedChanged=true; }
+        auto& item=staging[stagedCount++];
+        auto& key=item.key;
+        assign(item.slot,draw.drawData.objectIndex);
+        assign(item.index,index);
+        assign(std::get<0>(key),static_cast<const void*>(draw.vertexBuffer));
+        assign(std::get<1>(key),static_cast<const void*>(draw.indexBuffer));
+        assign(std::get<2>(key),static_cast<const void*>(draw.pipeline));
+        assign(std::get<3>(key),draw.textures);
+        assign(std::get<4>(key),draw.vertexStride);
+        assign(std::get<5>(key),draw.vertexCount);
+        assign(std::get<6>(key),draw.indexCount);
+        assign(std::get<7>(key),draw.drawData.lightCount);
+        assign(std::get<8>(key),draw.drawData.flags | (draw.terrain ? 0x08000000u : 0u) | (draw.doubleSided ? 0x04000000u : 0u));
+        assign(std::get<9>(key),draw.castsShadow);
+        assign(std::get<10>(key),draw.gpuLod);
+        assign(std::get<13>(key),static_cast<const void*>(automaticInstancing ? nullptr:draw.object));
+        auto& ranges=std::get<11>(key);
+        std::array<const void*,3> lodBuffers{};
         if(draw.mesh->IsInstanced())
         {
-            std::get<11>(key).reserve(draw.mesh->GetInstanceRanges().size());
-            for(const auto& range:draw.mesh->GetInstanceRanges()) std::get<11>(key).emplace_back(range.firstVertex,range.vertexCount);
+            // Compared in place; rebuilt (capacity kept) only on a change.
+            const auto& source=draw.mesh->GetInstanceRanges();
+            bool same=ranges.size()==source.size();
+            for(size_t r=0;same && r<source.size();++r)
+                same=ranges[r].first==source[r].firstVertex && ranges[r].second==source[r].vertexCount;
+            if(!same)
+            {
+                ranges.clear();
+                for(const auto& range:source) ranges.emplace_back(range.firstVertex,range.vertexCount);
+                stagedChanged=true;
+            }
             if(draw.drawData.flags & 0x00100000u) for(int lod=0;lod<=draw.gpuMaximumLod;++lod)
-                std::get<12>(key)[lod]=draw.mesh->GetRuntimeLodMesh(lod)->GetGraphicsBuffer();
+                lodBuffers[lod]=draw.mesh->GetRuntimeLodMesh(lod)->GetGraphicsBuffer();
         }
-        batchInput.push_back({std::move(key),draw.drawData.objectIndex,index});
+        else if(!ranges.empty()) { ranges.clear(); stagedChanged=true; }
+        assign(std::get<12>(key),lodBuffers);
     }
-    renderer.PassTimings().batchEligibleDraws=batchInput.size();
+    if(stagedCount!=staging.size())
+    {
+        // Entries past this view's count go (a later longer view rebuilds them).
+        staging.resize(stagedCount);
+        stagedChanged=true;
+    }
+    renderer.PassTimings().batchEligibleDraws=stagedCount;
     renderer.PassTimings().batchSnapshotMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
-    auto& batchCache=renderer.m_drawBatchPreparation[shadowOnly ? 1:0];
     BatchPreparation::Result batchResult;
     std::future<BatchPreparation::Result> batchJob;
     struct BatchFence { std::future<BatchPreparation::Result>& job; ~BatchFence() { if(job.valid()) job.wait(); } } batchFence{batchJob};
     auto& batchScheduler=Engine::Rendering::RenderJobs::Get();
     // Small sets stay on the owner. Large copied snapshots can overlap the
     // draw statistics below; workers never inspect live meshes or materials.
-    if(batchInput.size()>=256 && batchScheduler.WorkerCount() && batchScheduler.ParallelForEnabled())
+    if(stagedChanged && stagedCount>=256 && batchScheduler.WorkerCount() && batchScheduler.ParallelForEnabled())
     {
         renderer.PassTimings().batchWorkerJobs=1;
-        batchJob=batchScheduler.Submit([&batchCache,input=std::move(batchInput)]() mutable {
-            return batchCache.Prepare(std::move(input));
+        batchJob=batchScheduler.Submit([&batchCache,stagedCount]() {
+            return batchCache.PrepareStaged(stagedCount,true);
         });
     }
-    else batchResult=batchCache.Prepare(std::move(batchInput));
+    else batchResult=batchCache.PrepareStaged(stagedCount,stagedChanged);
     renderer.PassOrdinaryDraws() = 0;
     renderer.PassOrdinaryTriangles() = 0;
     for (const PreparedDraw& draw : preparedDraws)

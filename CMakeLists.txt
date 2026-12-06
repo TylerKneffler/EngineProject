@@ -589,7 +589,7 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
         "ExposureLuminance:ExposureLuminancePS" "ExposureHistogram:ExposureHistogramPS"
-        "ExposureAdapt:ExposureAdaptPS")
+        "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS")
         string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
         list(GET SHADER_PARTS 0 SHADER_PASS)
         list(GET SHADER_PARTS 1 SHADER_ENTRY)

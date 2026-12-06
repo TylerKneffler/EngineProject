@@ -82,12 +82,19 @@ public:
         for(const auto i:changed)
             m_entries[(uint64_t(domain)<<32)|inputs[i].slot]={inputs[i],result.records[i],serial};
         result.built=changed.size();
-        for(auto it=m_entries.begin();it!=m_entries.end();)
-            if(serial>it->second.serial && serial-it->second.serial>240) it=m_entries.erase(it);
-            else ++it;
+        // Age-out sweep once a frame, not once per view (shadow cascades and
+        // the camera each walked every entry).
+        if(serial!=m_sweptSerial)
+        {
+            m_sweptSerial=serial;
+            for(auto it=m_entries.begin();it!=m_entries.end();)
+                if(serial>it->second.serial && serial-it->second.serial>240) it=m_entries.erase(it);
+                else ++it;
+        }
         return result;
     }
 private:
+    uint64_t m_sweptSerial=UINT64_MAX;
     struct Entry { Input input; RecordsOwner records; uint64_t serial; };
     std::unordered_map<uint64_t,Entry> m_entries;
 };

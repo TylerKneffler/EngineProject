@@ -576,8 +576,6 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
         return;
     }
     // Only the streamed part changed (the camera came near or left): the shell stays.
-    if (shell) Clear();
-    else ClearStream();
     try
     {
         Build(provider, shared, shell);
@@ -872,9 +870,15 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
         draw.castShadows = part.castShadows;
         draws[part.door ? 2 : part.stream ? 1 : 0].push_back(std::move(draw));
     }
-    if (shell) m_draws.Build(*Owner, provider, draws[0], shared, "BuildingAssembly");
-    m_streamDraws.Build(*Owner, provider, draws[1], shared, "BuildingAssembly");
-    m_doorDraws.Build(*Owner, provider, draws[2], shared, "BuildingAssembly");
+    // Running, meshes not loaded yet load on a worker and their parts come in a
+    // later build (BuildArrivedMeshes) instead of stalling the frame.
+    // ENGINE_ASYNC_PART_MESHES=0 loads them in place (A/B).
+    static const bool asyncMeshes = [] { const char* v = std::getenv("ENGINE_ASYNC_PART_MESHES"); return !(v && v[0] == '0'); }();
+    const bool waitForMeshes = !asyncMeshes || !Owner->GetScene()->HasStarted();
+    if (shell) m_draws.Build(*Owner, provider, draws[0], shared, "BuildingAssembly", waitForMeshes);
+    m_streamDraws.Build(*Owner, provider, draws[1], shared, "BuildingAssembly", waitForMeshes);
+    m_doorDraws.Build(*Owner, provider, draws[2], shared, "BuildingAssembly", waitForMeshes);
+    UpdateMeshesPending();
     m_statistics.objects = m_draws.Count() + m_streamDraws.Count() + m_doorDraws.Count();
     BuildDoors(provider, *kit, placements, floorKits[0].get(), floorKits[1].get());
     if (shell && (shadowProxy || occluder)) BuildShadowProxy(provider, *kit);
@@ -900,8 +904,31 @@ void BuildingAssembly::BuildDoorLeaves(IGraphicsProvider* provider, bool shared)
             draw.castShadows = part.castShadows;
             draws.push_back(std::move(draw));
         }
-    m_doorDraws.Build(*Owner, provider, draws, shared, "BuildingAssembly");
+    static const bool asyncMeshes = [] { const char* v = std::getenv("ENGINE_ASYNC_PART_MESHES"); return !(v && v[0] == '0'); }();
+    m_doorDraws.Build(*Owner, provider, draws, shared, "BuildingAssembly", !asyncMeshes || !Owner->GetScene()->HasStarted());
+    UpdateMeshesPending();
     m_statistics.objects = m_draws.Count() + m_streamDraws.Count() + m_doorDraws.Count();
+}
+
+void BuildingAssembly::UpdateMeshesPending()
+{
+    m_meshesPending = m_draws.MeshesPending() || m_streamDraws.MeshesPending() || m_doorDraws.MeshesPending();
+}
+
+void BuildingAssembly::BuildArrivedMeshes()
+{
+    if (!m_meshesPending) return;
+    if ((m_draws.MeshesPending() && !m_draws.MeshesArrived()) ||
+        (m_streamDraws.MeshesPending() && !m_streamDraws.MeshesArrived()) ||
+        (m_doorDraws.MeshesPending() && !m_doorDraws.MeshesArrived()))
+        return;
+    m_meshesPending = false;
+    // Only the draws that left parts out are built again.
+    if (m_draws.MeshesPending()) m_built = 0;
+    if (m_streamDraws.MeshesPending()) m_streamBuilt = 0;
+    if (m_doorDraws.MeshesPending()) m_doorsBuilt = 0;
+    MarkConfigurationDirty();
+    if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
 }
 
 bool BuildingAssembly::UpdateBounds()
@@ -945,6 +972,9 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     std::vector<Change> changes;
     for (auto* building : scene.GetComponents<BuildingAssembly>())
     {
+        building->BuildArrivedMeshes();
+        if (building->m_doorSpawnNext < building->m_doorSpots.size() && !building->m_farDrawn)
+            building->SpawnDoors(scene.GetGraphicsProvider());
         if (!building->Owner || building->interior == InteriorNone || building->m_farDrawn ||
             !building->Owner->IsEnabledInHierarchy() || !building->UpdateBounds())
             continue;
@@ -1192,25 +1222,56 @@ void BuildingAssembly::BuildDoors(IGraphicsProvider* provider, const BuildingKit
     // The kit's as objects in the editor, with no distance, or near the camera (UpdateInteriors);
     // the interior's leaves whenever they were listed (InteriorDoorObjects).
     const bool kitObjects = KitDoorObjects();
-    if (kitObjects || m_doorSpots.size() > kitSpots) SpawnDoors(provider, kitObjects ? 0 : kitSpots);
+    m_doorSpawnNext = kitObjects ? 0 : kitSpots;
+    if (kitObjects || m_doorSpots.size() > kitSpots) SpawnDoors(provider);
+    else m_doorSpawnNext = m_doorSpots.size();
 }
 
-void BuildingAssembly::SpawnDoors(IGraphicsProvider* provider, size_t first)
+namespace
+{
+// Door objects spawned this frame by every building, against the scene's runtime build budget.
+struct DoorSpawnBudget { uint64_t frame = ~0ull; double spentMs = 0.0; };
+DoorSpawnBudget& DoorSpawnFrame() { static DoorSpawnBudget budget; return budget; }
+// ENGINE_RUNTIME_BUILD_BUDGET=0: no budget (A/B against SceneSettings::runtimeBuildBudgetMs).
+bool RuntimeBuildBudgeted()
+{
+    static const bool on = [] { const char* v = std::getenv("ENGINE_RUNTIME_BUILD_BUDGET"); return !(v && v[0] == '0'); }();
+    return on;
+}
+}
+
+void BuildingAssembly::SpawnDoors(IGraphicsProvider* provider)
 {
     // The door leaves as objects of their own (runtime only: the kit and the building's settings
     // make them again), children of the building, each with a Door (its state, so a door script
     // can open and close it). With an interior built, glass showing fake rooms (the kit doors')
     // shows the real ones through the kit's clear glass.
-    if (!m_doors.empty() || !Owner || !Owner->GetScene()) return;
+    if (m_doorSpawnNext >= m_doorSpots.size() || !Owner || !Owner->GetScene()) return;
     auto* scene = Owner->GetScene();
+    const bool budgeted = scene->HasStarted() && RuntimeBuildBudgeted();
+    auto& budget = DoorSpawnFrame();
+    if (budget.frame != scene->GetFrameIndex()) budget = {scene->GetFrameIndex(), 0.0};
+    if (budgeted && budget.spentMs >= scene->settings.runtimeBuildBudgetMs) return;
+    const auto started = std::chrono::steady_clock::now();
     const auto kit = Kit();
     const std::string clearGlass = kit && BuiltInterior() != InteriorNone ? kit->clearGlassMaterial : std::string{};
-    for (size_t index = first; index < m_doorSpots.size(); ++index)
+    while (m_doorSpawnNext < m_doorSpots.size())
     {
-        const auto& spot = m_doorSpots[index];
+        if (budgeted && budget.spentMs + std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count() >= scene->settings.runtimeBuildBudgetMs)
+            break;
+        const auto& spot = m_doorSpots[m_doorSpawnNext++];
         auto* object = Engine::Serialization::SceneSerializer::InstantiatePrefab(*scene, spot.prefab, provider);
         if (!object) continue;
-        object->runtimeOnly = true;
+        // The whole leaf is runtime content (glazed leaves have child objects): removed
+        // behind the frame fence, not with a GPU drain (Scene::RemoveObject).
+        for (std::vector<Engine::Core::Object*> stack{object}; !stack.empty();)
+        {
+            auto* current = stack.back();
+            stack.pop_back();
+            current->runtimeOnly = true;
+            stack.insert(stack.end(), current->Children.begin(), current->Children.end());
+        }
         scene->SetParentLocal(object, Owner);
         object->transform.position = spot.position;
         object->transform.rotation = spot.rotation;
@@ -1245,14 +1306,22 @@ void BuildingAssembly::SpawnDoors(IGraphicsProvider* provider, size_t first)
         if (scene->HasStarted()) object->Start();
         m_doors.push_back(scene->GetObjectId(object));
     }
+    budget.spentMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 }
 
 void BuildingAssembly::ClearDoors()
 {
-    if (Owner && Owner->GetScene())
+    if (Owner && Owner->GetScene() && !m_doors.empty())
+    {
+        auto* scene = Owner->GetScene();
+        std::vector<Engine::Core::Object*> objects;
+        objects.reserve(m_doors.size());
         for (const uint64_t id : m_doors)
-            if (auto* object = Owner->GetScene()->FindObjectById(id)) Owner->GetScene()->RemoveObject(object);
+            if (auto* object = scene->FindObjectById(id)) objects.push_back(object);
+        scene->RemoveObjects(objects);
+    }
     m_doors.clear();
+    m_doorSpawnNext = 0;
 }
 
 void BuildingAssembly::BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit)
