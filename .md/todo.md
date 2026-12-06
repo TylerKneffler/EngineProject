@@ -191,6 +191,8 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
       the build starts only ~0.4 ms before the camera needs it (started by the shadow pass). Starting it
       at the end of scene prepare, or a coarser terrain occluder (70k triangles for 3.7k rasterized,
       must stay below the surface to be conservative), would remove the rest.
+    - [x] 2.7d batch prefetch in the parallel gather + editor-outline test skipped in game views
+      (2026-12-06; engine_notes.md "Hoisted instance groups"): camera record 9.87 → 9.18 ms DX12.
     - [ ] 2.7 parallel camera recording: the camera pass's draws recorded in chunks on workers into
       their own packets, replayed in order (the shadow pass already records on a worker);
     - [ ] 2.8 (shelved 2026-12-06 by the user; code in git stash "2.8 pipelined recording experiment")

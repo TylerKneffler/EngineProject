@@ -114,13 +114,9 @@ private:
         Slot()=default; Slot(const Slot&)=delete; Slot& operator=(const Slot&)=delete;
         Slot(Slot&&) noexcept=default; Slot& operator=(Slot&&) noexcept=default; };
     std::vector<Slot> m_slots;
-public:
-    // minimumCandidates: room in the visible list beyond the tiles' placements
-    // (GPU grass blade carriers write blades, not placements).
-    Batch& Acquire(Graphics::IGraphicsProvider* provider,const Key& key,bool gpu,
-        const std::vector<InstanceTileRecord>& tiles,const void* drawData,
-        const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0,
-        uint64_t keepFrames=SpareAfterFrames,bool retest=false)
+    // The prepared frame's slot, retired batches parked and landed readbacks
+    // read the first time a frame asks.
+    Slot& CurrentSlot(Graphics::IGraphicsProvider* provider)
     {
         auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetPreparedFrameSlot(); const auto serial=contexts->GetPreparedFrameSerial();
         if(m_slots.size()<=index) m_slots.resize(size_t(index)+1);
@@ -176,13 +172,61 @@ public:
                 }
                 else ++it;
         }
+        return slot;
+    }
+public:
+    // A batch looked up ahead of its Acquire, on a worker (the camera pass's
+    // parallel gather): Acquire then skips the map search and the tile compare,
+    // the slowest part of the ordered submission (0.5 of ~1.5 ms, 2026-12-06).
+    struct Prefetch
+    {
+        Batch* batch=nullptr;
+        bool tilesUnchanged=false;
+    };
+    // Serially, before any Lookup of the frame: rotates the frame's slot.
+    void PrepareFrame(Graphics::IGraphicsProvider* provider) { CurrentSlot(provider); }
+    // Read only, so workers may call it at once as long as nothing acquires
+    // meanwhile; PrepareFrame first, else it finds nothing.
+    Prefetch Lookup(Graphics::IGraphicsProvider* provider,const Key& key,
+        const std::vector<InstanceTileRecord>& tiles) const
+    {
+        auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetPreparedFrameSlot();
+        if(index>=m_slots.size() || m_slots[index].serial!=contexts->GetPreparedFrameSerial()) return {};
+        const auto& batches=m_slots[index].batches;
+        const auto found=batches.find(key);
+        if(found==batches.end()) return {};
+        Prefetch result;
+        result.batch=const_cast<Batch*>(&found->second);
+        result.tilesUnchanged=found->second.previous.size()==tiles.size() &&
+            std::memcmp(found->second.previous.data(),tiles.data(),tiles.size()*sizeof(InstanceTileRecord))==0;
+        return result;
+    }
+    // minimumCandidates: room in the visible list beyond the tiles' placements
+    // (GPU grass blade carriers write blades, not placements). prefetch: from
+    // Lookup this frame with this key and these tiles (used only while its
+    // batch is not yet acquired this frame).
+    Batch& Acquire(Graphics::IGraphicsProvider* provider,const Key& key,bool gpu,
+        const std::vector<InstanceTileRecord>& tiles,const void* drawData,
+        const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0,
+        uint64_t keepFrames=SpareAfterFrames,bool retest=false,const Prefetch* prefetch=nullptr)
+    {
+        auto& slot=CurrentSlot(provider);
+        const auto serial=slot.serial;
+        auto* factory=provider->GetBufferFactory();
         // Found by the caller's key; copied only for a new batch (nearly
         // every batch exists already: a key per call was ~2 % of the
         // simulation thread in allocations, 2026-11-29).
-        auto found=slot.batches.find(key);
-        const bool inserted=found==slot.batches.end();
-        if(inserted) found=slot.batches.emplace(key,Batch{}).first;
-        auto& batch=found->second;
+        const bool prefetched=prefetch && prefetch->batch && prefetch->batch->serial!=serial;
+        bool inserted=false;
+        Batch* found=prefetched ? prefetch->batch : nullptr;
+        if(!found)
+        {
+            auto entry=slot.batches.find(key);
+            inserted=entry==slot.batches.end();
+            if(inserted) entry=slot.batches.emplace(key,Batch{}).first;
+            found=&entry->second;
+        }
+        auto& batch=*found;
         if(inserted && !slot.spare.empty())
         {
             // Keys change whenever streaming replaces a bound texture or mesh
@@ -202,14 +246,13 @@ public:
         const auto bytes=tiles.size()*sizeof(InstanceTileRecord);
         // Retained batch (80 fps plan 2.6): equal tile records mean equal
         // members, so the range walk and the copy below run only on change.
-        const bool tilesChanged=batch.previous.size()!=tiles.size() ||
-            std::memcmp(batch.previous.data(),tiles.data(),bytes)!=0;
+        const bool tilesChanged=prefetched ? !prefetch->tilesUnchanged :
+            batch.previous.size()!=tiles.size() || std::memcmp(batch.previous.data(),tiles.data(),bytes)!=0;
         batch.membershipChanged=!batch.cold && tilesChanged && batch.previous.size()!=tiles.size();
         if(!batch.cold && tilesChanged && !batch.membershipChanged)
             for(size_t i=0;i<tiles.size();++i)
                 if(batch.previous[i].range!=tiles[i].range) { batch.membershipChanged=true; break; }
         batch.metadataChanged=batch.cold || batch.gpu!=gpu || tilesChanged;
-        auto* factory=provider->GetBufferFactory();
         if (gpu && !batch.visibilityReadback)
             batch.visibilityReadback=factory->CreateBuffer(
                 Graphics::IGraphicsBuffer::Usage::StorageBuffer,

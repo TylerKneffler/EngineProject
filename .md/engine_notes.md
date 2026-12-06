@@ -701,10 +701,19 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
   thread). Lesson: a parallel loop costs ~0.15-0.25 ms to start here (thread wake-ups), so loops under
   ~0.3 ms of work are faster serial. This is also why Task Manager shows ~20 %: the frame is a serial
   chain with short bursts, not long independent jobs like a build.
-- Hoisted instance groups, measured 2026-12-06 (not changed): ordered loop ~1.5 ms a camera pass for
-  ~1,000 groups / ~720 batches; `PersistentInstanceBatches::Acquire` 0.75 of it (map find 0.32, tile
-  compare 0.17 over ~680 KB, ~39 batches changed). Moving find+compare to workers needs the batch key
-  (pipeline-dependent) on workers: ≤ 0.5 ms.
+- Hoisted instance groups (2026-12-06): ordered loop ~1.5 ms a camera pass for ~1,000 groups / ~720
+  batches; `PersistentInstanceBatches::Acquire` 0.75 of it (map find 0.32, tile compare 0.17 over
+  ~680 KB, ~39 batches changed). Batch prefetch (`ENGINE_BATCH_PREFETCH=0` for A/B): each group's
+  pipeline is resolved in order first, the parallel gather then sorts each slot's tiles, builds its
+  batch key (`buildBatchKey`, shared with the ordered path) and runs `Lookup` (find + tile compare,
+  read only) on the worker; the ordered path rebuilds the key and hands the lookup to `Acquire` when
+  the keys match and the batch is not yet acquired this frame. Camera and shadow passes now keep
+  separate batch caches (`m_shadowPersistentBatches`), so the lookups never meet the shadow pass's
+  inserts. Camera record 9.87 (off) → 9.18 ms, render upload 0.50 → 0.25, frame 18.1-18.5 ms DX12
+  Midtown; draw and instance counts unchanged, Vulkan capture as before.
+- Colour draw loop, measured 2026-12-06: group replays 0.24, ordinary draws 0.14, retests 0.30 ms, and
+  0.14 ms in the editor-outline test (a parent walk per draw), now skipped outside editor views.
+  Recording the replays and draws in chunks on workers can save at most ~0.3 ms.
 
 ## Did not work / reverted
 
