@@ -163,6 +163,7 @@ void Transform::UpdateLocalCache() const
 
 glm::mat4 Transform::GetLocalMatrix() const
 {
+    Engine::Scene::SceneReadAudit::Note("Transform", "local matrix");
     UpdateLocalCache();
     return m_cachedLocalMatrix;
 }
@@ -207,6 +208,7 @@ void Transform::UpdateWorldCache() const
 
 glm::mat4 Transform::GetWorldMatrix() const
 {
+    Engine::Scene::SceneReadAudit::Note("Transform", "world matrix");
     UpdateWorldCache();
     return m_cachedWorldMatrix;
 }
@@ -219,6 +221,7 @@ glm::dmat4 Transform::GetWorldMatrixD() const
 
 uint64_t Transform::GetWorldRevision() const
 {
+    Engine::Scene::SceneReadAudit::Note("Transform", "world revision");
     UpdateWorldCache();
     return m_worldRevision;
 }

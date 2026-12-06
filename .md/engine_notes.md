@@ -701,6 +701,16 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
   thread). Lesson: a parallel loop costs ~0.15-0.25 ms to start here (thread wake-ups), so loops under
   ~0.3 ms of work are faster serial. This is also why Task Manager shows ~20 %: the frame is a serial
   chain with short bursts, not long independent jobs like a build.
+- Camera occlusion started at the end of frame preparation (2026-12-06,
+  `SceneRenderer::StartPreparedCameraOcclusion`; `ENGINE_PREPARED_CAMERA_OCCLUSION=0` for A/B). The camera
+  pass records its view (camera, aspect, viewport) when that view is plainly the camera's own (camera
+  override, no spatial manipulators in the frame, not 2D); the next `PrepareRenderFrame` starts the build
+  for the game camera with the same `proj * view` once the items are final, ~1 ms before the shadow
+  pass could. The job holds the items as pointer + count: `TakeNativeRenderPacket` swaps the storage
+  into the packet without reallocating. The shadow pass keeps a matching job; the camera pass adopts it
+  by the same bit-exact check; `EndNativePacketRecording` joins a job no camera pass adopted before the
+  packet can be recycled. 600-frame A/B pairs, DX12 Midtown: camera wait 0.73 → 0.32 ms, camera record
+  9.09/9.43 → 8.82/9.00, frame 17.84/18.56 → 17.59/18.19 ms; Vulkan camera record 9.50 → 8.91 ms.
 - Hoisted instance groups (2026-12-06): ordered loop ~1.5 ms a camera pass for ~1,000 groups / ~720
   batches; `PersistentInstanceBatches::Acquire` 0.75 of it (map find 0.32, tile compare 0.17 over
   ~680 KB, ~39 batches changed). Batch prefetch (`ENGINE_BATCH_PREFETCH=0` for A/B): each group's
@@ -714,6 +724,61 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
 - Colour draw loop, measured 2026-12-06: group replays 0.24, ordinary draws 0.14, retests 0.30 ms, and
   0.14 ms in the editor-outline test (a parent walk per draw), now skipped outside editor views.
   Recording the replays and draws in chunks on workers can save at most ~0.3 ms.
+
+- Utilization review (2026-12-06 afternoon; user: "only reaching 30/40 % on either"). DX12 Midtown
+  baseline, 600 frames x2: 16.8/16.9 ms median, 18.2/18.4 mean (55 fps); per frame the simulation thread
+  runs update 3.3 + scene prepare 4.9 + recording 9.6 ms (means) back to back, the render thread 4.7 and
+  the GPU 8.3 ms. So the GPU idles ~55 % of each frame waiting for commands, and of 32 hardware threads
+  one is busy the whole frame. Mean minus median (1.3 ms) is streaming in scene prepare (commit p95 4.8,
+  graphics preparation p95 3.4, prefabs p95 2.0 ms). Profile (sim thread): Render 41 %, PrepareRenderFrame
+  30 % (frame items 7.9, texture publish 5.4 with StreamFrame 4.4, far building meshes 3.6, graphics
+  preparation 2.6), Game::Update 19 % (TerrainManager 6.9, physics PrepareStep 4.3), operator new 5.3.
+  - Parallel loops (`JobScheduler::For`, `ENGINE_JOB_LOOPS=0` for the old path): a loop was up to 31
+    queued tasks (a shared state, a std::function and a promise each), every one woken by the calling
+    thread in turn through the one mutex, which is the ~0.2 ms a loop cost to start. Now one record on
+    the caller's stack: threads claim chunks from an atomic counter (4 chunks per thread, so a late
+    worker still finds work), the caller wakes two workers and starts on the loop, each worker that
+    joins wakes two more; workers take urgent tasks, then loops, then other tasks. Test loop (4,096
+    items, 120 us serial): 64 -> 40 us. Midtown, interleaved pairs: camera record 8.85 -> 8.2 ms,
+    occlusion wait 0.29 -> 0.12, frame mean 18.05 -> 17.55 ms.
+  - Spinning workers again, limited to 3 or 6 at once for 300 us after their last work: frame mean
+    +0-0.3 / +0.5 ms. Removed. Busy cores slow the simulation thread on this PC.
+  - `TerrainManager::UpdateNearObjects` hashes its inputs (loaded cells, layers, revisions, flags) and
+    returns when they match the last run that left every block built and prepared
+    (`ENGINE_NEAR_OBJECTS_SKIP=0`): update 3.5 -> 3.25 ms mean. `BuildingFarMeshes::Run` looks each
+    building up once a run, not four times. Draw, instance and triangle counts unchanged.
+  - Runs minutes apart drifted ~3 % (camera record 8.2 -> 8.5 ms with no change to it): compare
+    interleaved pairs only. `.local/apocalypse/bench/stages.py tag ...` prints the stages side by side.
+  - What would raise utilization for real: frame time = max of the stages, not their sum. That needs
+    recording to read only its packet (today it reads scene components all through `Render`), so the
+    next update and prepare can run beside it: ~17.5 -> ~9.5 ms, GPU ~90 % busy. See todo.md "Performance: the frame as a pipeline".
+- Recording read audit (2026-12-06; todo.md "Performance: the frame as a pipeline", stage 1). Two tools list what recording still reads from
+  the live scene, the thing that keeps update, prepare and recording in a row:
+  - `Core/Scene/SceneReadAudit.h`: `ENGINE_RECORDING_READ_AUDIT=<file>` counts, between the start of
+    recording and `EndNativePacketRecording` (GameApplication.cpp, any thread), every
+    `Object::GetComponent<T>`, `Scene::GetComponents<T>`, owner-thread check (`FindGameCamera`,
+    `FindObjectById`, `GetObjectId`, ...) and transform matrix/revision read, with three stack frames
+    (dbghelp, source lines). The file is rewritten every 256 frames (the capture tool does not leave
+    through `exit`). Off: one relaxed atomic load per hook. On: ~+4 ms a frame, not for timing.
+  - `tools/recording_reads.py`: text scan of the renderer sources (not frame preparation) for
+    `m_scene.` uses and `pointer->member` where the pointer's name is a scene type's (mesh, mat, cam,
+    manager, ...). Names decide the type and `.member` reads through references are not seen, so it
+    under-counts; `--stage back|front` splits at "Render phase 6", `--lines` prints every site,
+    `--audit file` summarises the run-time file.
+  - Result, source: 888 reads. Back half (LOD selection, batching, uploads, passes) 270: Mesh 133 over
+    27 members (instance ranges/blocks/data, LOD band, bounds), Scene 49 (settings 16, mode2D 12),
+    particles 32, Object 17. Front half (visibility, draw preparation) 616: Mesh 235, Material 155 over
+    94 members, Scene 78, TerrainManager 40, Camera 27.
+  - Result, run time (Midtown loop, 768 frames): 8,429 accessor calls a frame. 6,900 were
+    `GetComponent<Mesh>` in `ScreenLodPolicy` (4,410), instance batching (1,553) and LOD selection (934)
+    for the object's own Mesh, which is the frame item's mesh: now `PreparedDraw::objectMesh`
+    (`ENGINE_OBJECT_MESH_VERIFY=1` compares: 0 mismatches). Left: terrain material ~600
+    (`PrepareTerrainMaterial`: Terrain, TerrainBatchAppearance, TerrainManager per terrain draw), UI
+    ~540 (`UIRenderer::Render`, `UILayout::Resolve`), owner checks 228 (212 at SceneRendering.cpp:2954),
+    spatial manipulators 14, a few component lists (lights, probes, particles, cameras).
+  - Writes during recording found on the way: `Camera::GetViewMatrix` → `Transform::UpdateWorldCache`
+    (lazy cache), `Texture::Prepare` and particle `PrepareTexture` in draw preparation.
+  - Midtown after `objectMesh`: 16.1 ms median, 17.5-17.7 mean (same-hour runs before: 17.9).
 
 ## Did not work / reverted
 

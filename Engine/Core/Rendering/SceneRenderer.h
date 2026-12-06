@@ -191,6 +191,9 @@ public:
     // commit. Object mutations still commit before rendering in either mode.
     void PrepareRenderFrame(bool publishSnapshot = true);
     std::shared_ptr<const NativeRenderPacket> TakeNativeRenderPacket();
+    // After the last pass that reads a native packet's items: an occlusion job
+    // frame preparation started and no camera pass adopted still reads them.
+    void EndNativePacketRecording() { JoinEarlyCameraOcclusion(); }
     void RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
         Engine::Graphics::GraphicsCommandPacket& commands) const;
     bool IsRecordingNativeCommands() const { return t_recordingNativeCommands; }
@@ -1008,22 +1011,37 @@ private:
     };
     // Rasterizes the frame's terrain (and optional mesh occluders) into a
     // software occlusion buffer for one camera view. Runs on a job.
+    // items: the frame's items (their storage moves from frame preparation to
+    // the native packet without reallocating, so a pointer stays valid).
     OcclusionBufferResult BuildCameraOcclusionBuffer(
-        const std::vector<FrameRenderItem>& frameRenderItems, const glm::mat4& viewProjection,
+        const FrameRenderItem* items, size_t itemCount, const glm::mat4& viewProjection,
         glm::vec2 projectionScale, float aspect);
-    // Started by a camera's shadow pass, adopted by its color pass when the
-    // view matches exactly. Holds a reference to the frame items: joined by
-    // every color pass, by frame preparation and by FenceBackgroundWork.
+    // Started at the end of frame preparation (StartPreparedCameraOcclusion)
+    // or by a camera's shadow pass, adopted by its color pass when the view
+    // matches exactly. Reads the frame items: joined by every color pass, by
+    // frame preparation and by FenceBackgroundWork.
     struct EarlyCameraOcclusion
     {
         std::future<OcclusionBufferResult> job;
         const void* camera = nullptr;
-        const std::vector<FrameRenderItem>* items = nullptr;
+        const FrameRenderItem* items = nullptr;
+        size_t itemCount = 0;
         uint64_t serial = 0;
         uint32_t width = 0, height = 0;
         glm::mat4 viewProjection{ 1.f };
     } m_earlyCameraOcclusion;
     void JoinEarlyCameraOcclusion();
+    // The last game camera pass that built an occlusion buffer, with a view
+    // that is plainly the camera's own (no spatial charts, not 2D): frame
+    // preparation starts the next frame's buffer for it as soon as the items
+    // are final, ~1 ms before the shadow pass could (2026-12-06).
+    struct PreparedCameraOcclusionView
+    {
+        const void* camera = nullptr;
+        float aspect = 0.f;
+        uint32_t width = 0, height = 0;
+    } m_preparedCameraOcclusionView;
+    void StartPreparedCameraOcclusion();
     Engine::Rendering::RenderSpatialIndex m_renderSpatialIndex;
     Engine::Rendering::RenderBoundsCache m_worldBoundsCache;
     // Spatial index positions follow persistent draw slots, not the compact

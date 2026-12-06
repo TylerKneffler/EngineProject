@@ -17,6 +17,11 @@ struct PreparedDraw
     Engine::Core::Object* object = nullptr;
     Engine::Components::Mesh* mesh = nullptr;
     Engine::Components::Mesh* shadowMesh = nullptr;
+    // The object's own Mesh component (its frame item's mesh): LOD and cull
+    // policy come from it while `mesh` may be a runtime LOD mesh. Recording
+    // looked it up per draw and pass (object->GetComponent<Mesh>(), ~6,900
+    // lookups a frame on the Midtown loop; read audit 2026-12-06).
+    Engine::Components::Mesh* objectMesh = nullptr;
     Engine::Components::Material* material = nullptr;
     Engine::Graphics::IGraphicsBuffer* vertexBuffer = nullptr;
     Engine::Graphics::IGraphicsBuffer* indexBuffer = nullptr;

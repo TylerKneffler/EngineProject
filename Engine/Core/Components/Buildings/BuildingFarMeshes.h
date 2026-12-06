@@ -65,6 +65,9 @@ private:
         uint64_t key = 0;
         glm::vec3 minimum{0.f}, maximum{0.f};   // world bounds of its far mesh
         bool isFar = false;                        // its parts dropped (BuildingAssembly::SetFarDrawn)
+        // Valid during one Run only (set by its first pass over the cells).
+        Engine::Core::Object* frameObject = nullptr;
+        BuildingAssembly* frameAssembly = nullptr;
     };
     struct Cell
     {
