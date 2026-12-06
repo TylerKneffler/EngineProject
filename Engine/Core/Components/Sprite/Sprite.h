@@ -14,6 +14,8 @@ class SpriteAnimationManager;
 class Sprite : public Engine::Core::Component
 {
 public:
+    // No per-frame callback: keeps its owner out of the update loop.
+    bool RequiresUpdate() const override { return false; }
     using Vertex = Engine::Model::AnimationVertex;
     using IGraphicsBuffer = Engine::Graphics::IGraphicsBuffer;
 

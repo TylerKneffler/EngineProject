@@ -658,6 +658,26 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
   shadow pass, recording alongside, is ~1.2 ms slower (4.8 → 6.0) while the camera loop holds the
   workers. Vulkan the same evening: every build including the pre-change one measured ~23-25 ms with a
   23 ms render thread (20.9 / 11 ms earlier): a machine-state change, not comparable.
+- Update cuts (2026-12-06; Midtown DX12, update 4.84 → 3.0-3.3 ms, frame 22.28 → 19.4/20.3 ms).
+  - Update loop: `Component::RequiresUpdate` defaults to true, so every object with only a collider,
+    body, light or camera sat in the serial loop for an empty `Update` (4,026 objects, ~1,700 with real
+    updates). Those types now return false. A new component with an empty `Update` should do the same.
+    `ENGINE_UPDATE_TYPE_LOG` costs ~1 ms itself (a clock read and a string per object): never compare a
+    logged run with an unlogged one.
+  - Physics setup: `PrepareStep` ran `RigidBody::EnsureBody` for all ~900 active bodies every step
+    (ancestor walk for a skeleton, two dynamic_cast loops). `EnsureBodyIfChanged` reuses the last good
+    check while the owner's component list is pointer-identical (so the recorded colliders and mesh are
+    alive and its own), its parent, world revision and portal piece are unchanged, every recorded
+    configuration revision (body, colliders, owner mesh, skeleton) matches and no skeleton was added or
+    removed (the step's stamp). Not cached: animated (skinned) collision, and empty bodies with a mesh
+    collider (its mesh can arrive without a revision). Disabled bodies with no Bullet body return at once
+    (~400 a step had torn down nothing). Scene-wide type revisions were tried first and failed: building
+    colliders stream in and out somewhere in the city every frame. A process-wide configuration epoch
+    failed too: TerrainObjectLayer and Transform mark themselves dirty every frame.
+  - Transform gather (`Scene::GatherPreparedTransforms`): rebuilt whenever the structure revision moves,
+    which is nearly every frame while streaming; one pass over ~50k objects for ~1,300-1,600 moving
+    transforms. Chunks of 2,048 objects on the workers, static ones without a world cache settled after,
+    on the owner: 1.3 → 0.33 ms. An incremental list would remove the rest.
 
 ## Did not work / reverted
 

@@ -132,6 +132,8 @@ public:
 
     void Start() override;
     void Update() override;
+    // Physics syncs bodies in its own step: keeps the owner out of the update loop.
+    bool RequiresUpdate() const override { return false; }
     void Enabled() override;
     void Disabled() override;
     void OnDestroy() override;
@@ -143,6 +145,16 @@ private:
     void BeginOverlapFrame();
     void RegisterOverlap(const RigidBody* other);
     bool EnsureBody();
+    // The physics step's per-body check: EnsureBody only when an input could
+    // have changed since the last successful check (the scene-wide part is
+    // taken once per step); a body unchanged since then is ready as it is.
+    // Skeletons anywhere can select a body's mesh collider (by reference).
+    struct EnsureStamp
+    {
+        uint64_t skeletons = 0;
+        bool operator==(const EnsureStamp& other) const { return skeletons == other.skeletons; }
+    };
+    bool EnsureBodyIfChanged(const EnsureStamp& step);
     void DestroyBody();
     void SyncBodyFromTransform();
     void SyncTransformFromBody();

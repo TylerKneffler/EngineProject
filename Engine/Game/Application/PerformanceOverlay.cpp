@@ -59,11 +59,13 @@ constexpr double AverageWeight = 0.05;
 const glm::vec3 White { 0.96f, 0.96f, 0.96f };
 const glm::vec3 Grey { 0.75f, 0.77f, 0.8f };
 struct SeriesStyle { const char* name; glm::vec3 color; };
-// The graph's series: frame, GPU, main-thread CPU, update.
+// The graph's series, all milliseconds per frame (top 25 ms): frame, GPU,
+// the simulation thread's chain (update + prepare + record), update. Not
+// usage: the header's CPU/GPU percentages are the whole machine's.
 const SeriesStyle Series[] = {
     { "FRAME", { 1.f, 1.f, 1.f } },
     { "GPU", { 0.35f, 0.92f, 0.42f } },
-    { "CPU MAIN", { 1.f, 0.64f, 0.22f } },
+    { "SIM THREAD", { 1.f, 0.64f, 0.22f } },
     { "UPDATE", { 0.38f, 0.76f, 1.f } },
 };
 // Count cells: two rows of six, label above value.
@@ -119,7 +121,7 @@ const Part GpuParts[] = {
 };
 struct BarStyle { const char* title; const Part* parts; size_t count; };
 const BarStyle Bars[] = {
-    { "CPU MAIN", MainParts, std::size(MainParts) },
+    { "SIM THREAD", MainParts, std::size(MainParts) },
     { "SHADOW WORKER", ShadowParts, std::size(ShadowParts) },
     { "GPU", GpuParts, std::size(GpuParts) },
 };
@@ -841,11 +843,11 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     std::vector<std::string> values(SlotCount);
     values[FpsSlot] = Number("%.0f FPS", frameMs > 0 ? 1000.0 / frameMs : 0.0);
     values[FrameSlot] = Number("%.1f MS", frameMs) + Number("   P99 %.1f", Percentile(frames, .99)) + SampleCpu();
-    values[LegendSlot0 + 0] = Number("FRAME %.1f", frameMs);
-    values[LegendSlot0 + 1] = Number("GPU %.1f", gpu / g);
+    values[LegendSlot0 + 0] = Number("FRAME %.1f ms", frameMs);
+    values[LegendSlot0 + 1] = Number("GPU %.1f ms", gpu / g);
     // The simulation thread's milliseconds (not a usage percentage).
-    values[LegendSlot0 + 2] = Number("MAIN %.1f", mainMs);
-    values[LegendSlot0 + 3] = Number("UPDATE %.1f", update / n);
+    values[LegendSlot0 + 2] = Number("SIM %.1f ms", mainMs);
+    values[LegendSlot0 + 3] = Number("UPDATE %.1f ms", update / n);
     if (m_average.size() == AverageCount)
     {
         const auto& a = m_average;

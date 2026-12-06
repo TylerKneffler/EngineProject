@@ -3,6 +3,8 @@
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Runtime/Game.h"
+#include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
+#include "Core/Physics/Physics.h"
 #include "Core/Rendering/Diagnostics/HardwareSimulation.h"
 #include "Core/Threading/JobScheduler.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
@@ -165,6 +167,13 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
     result.updateObjectsMs = updateTimings.objectsMs;
     result.updatePhysicsMs = updateTimings.physicsMs;
     result.updatePostPhysicsMs = updateTimings.postPhysicsMs;
+    // Bullet's own split of the physics stage (setup: body sync, simulation, post).
+    if (auto* bullet = dynamic_cast<Engine::Physics::BulletPhysicsAdapter*>(&scene.GetPhysics().GetAdapter()))
+    {
+        bullet->SetProfilingEnabled(true);
+        const auto steps = bullet->GetLastStepTimings();
+        result.physicsSetupMs = steps.setupMs; result.physicsSimulationMs = steps.simulationMs; result.physicsPostMs = steps.postMs;
+    }
     result.counters = scene.GetCounters().Get();
     result.meshes = scene.GetComponents<Engine::Components::Mesh>().size();
     result.terrains = scene.GetComponents<Engine::Components::Terrain>().size();
@@ -415,7 +424,10 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"authored_foliage_placements\":" << s.scene.placements
         << ",\"update_objects_ms\":" << s.scene.updateObjectsMs
         << ",\"update_physics_ms\":" << s.scene.updatePhysicsMs
-        << ",\"update_post_physics_ms\":" << s.scene.updatePostPhysicsMs;
+        << ",\"update_post_physics_ms\":" << s.scene.updatePostPhysicsMs
+        << ",\"physics_setup_ms\":" << s.scene.physicsSetupMs
+        << ",\"physics_simulation_ms\":" << s.scene.physicsSimulationMs
+        << ",\"physics_post_ms\":" << s.scene.physicsPostMs;
     Engine::Scene::WriteCountersJson(m_log, s.scene.counters);
     m_log << ",\"stream_total_ms\":" << s.scene.streamTotalMs
         << ",\"stream_unload_ms\":" << s.scene.streamUnloadMs
