@@ -16,6 +16,7 @@ class IGraphicsProvider;
 
 namespace Engine::Components
 {
+class TerrainField;
 class TerrainManager;
 class TerrainTrailSource;
 
@@ -48,6 +49,11 @@ struct RoadKitDefinition
         float yaw = 0.f;             // degrees about the foot
         float spacing = 30.f;        // a row's default spacing
         float viewDistance = 0.f;    // metres from the camera it is drawn to (0: any)
+        // Sun shadows ("shadowDistance", "shadowLod"; the kit's when the item has none):
+        // placements cast out to this many metres from the camera (0: any), with this
+        // detail level at every distance (-1: the level drawn there).
+        float shadowDistance = 0.f;
+        int shadowLod = -1;
     };
     struct JunctionItem
     {
@@ -69,6 +75,9 @@ struct RoadKitDefinition
     // paints and detail levels) takes larger squares; placements are still
     // culled one by one on the GPU.
     float mergeCell = 512.f;
+    // Every item's sun shadow range and level unless it sets its own (Item).
+    float shadowDistance = 0.f;
+    int shadowLod = -1;
     std::map<std::string, Item> items;
     std::map<std::string, Group> groups;
     std::map<std::string, std::vector<JunctionItem>> junctions;
@@ -178,8 +187,29 @@ public:
         std::shared_ptr<const TerrainTrailNetwork> network;
         int trailIndex = -1;
         TerrainManager* manager = nullptr;
+        std::shared_ptr<const TerrainField> field;
     };
     bool GetFrame(Frame& frame) const;
+    // The layout from a frame got on the scene thread: safe on any thread.
+    std::vector<Placement> Layout(const Frame& frame) const;
+    // A build in three steps, so many kits lay out in parallel (SceneFramePreparation):
+    // BeginBuild on the scene thread (the frame, and whether the draws are out of date),
+    // LayOut on any thread, FinishBuild on the scene thread (the draws). PrepareGeometry
+    // runs all three.
+    struct Build
+    {
+        Frame frame;
+        uint64_t signature = 0;
+        bool clear = false;     // no road or disabled: drop the draws
+        bool needed = false;    // the draws are out of date
+        std::vector<Placement> placements;
+        std::string error;
+    };
+    Build BeginBuild(IGraphicsProvider* provider);
+    void LayOut(Build& build) const;
+    void FinishBuild(IGraphicsProvider* provider, Build& build);
+    // Roughly where the road is (world), to build the nearest kits first; false without a road.
+    bool Anchor(glm::vec3& world) const;
     // Point and direction at a distance along a polyline.
     static void PointAt(const Frame& frame, float along, glm::vec2& point, glm::vec2& direction);
     // The distance along the road of the point nearest a manager-space position.

@@ -147,7 +147,9 @@ struct VulkanGpuTimingState
     struct FrameSlot { VkQueryPool statisticsPool = VK_NULL_HANDLE; std::vector<StatisticRecord> statisticsRecords;
         std::vector<uint64_t> statisticsResults; bool statisticsOverflow = false;
         bool workload = false; // recorded with pipeline statistics (GpuWorkloadCountersEnabled)
-        VkQueryPool pool = VK_NULL_HANDLE; std::vector<Record> records; std::vector<uint64_t> results; uint32_t used = 0; bool pending = false; bool overflow = false; };
+        VkQueryPool pool = VK_NULL_HANDLE; std::vector<Record> records; std::vector<uint64_t> results; uint32_t used = 0; bool pending = false; bool overflow = false;
+        bool frameTimed = false;   // queries 0/1 hold the whole frame
+    };
     VulkanGpuTimingState(VkDevice value, float period, bool supported) : device(value), timestampPeriod(period),
         statisticsSupported(supported) {}
     ~VulkanGpuTimingState()
@@ -216,6 +218,16 @@ struct VulkanGpuTimingState
                     }
                 }
                 telemetry.gpuMilliseconds.fill(0.0);
+                // Whole frame (queries 0 and 1): from the later of this frame's
+                // start and the previous frame's end, so queued frames do not overlap.
+                telemetry.gpuFrameMilliseconds = 0.0;
+                if (slot.frameTimed && slot.results[1] >= slot.results[0])
+                {
+                    const uint64_t start = std::max(slot.results[0], lastFrameEnd);
+                    if (slot.results[1] >= start)
+                        telemetry.gpuFrameMilliseconds = double(slot.results[1] - start) * double(timestampPeriod) / 1000000.0;
+                    lastFrameEnd = slot.results[1];
+                }
                 for (const auto& record : slot.records)
                     if (slot.results[record.end] >= slot.results[record.begin])
                         telemetry.gpuMilliseconds[static_cast<size_t>(record.stage)] +=
@@ -229,6 +241,9 @@ struct VulkanGpuTimingState
         slot.used = 0; slot.records.clear(); slot.pending = false; slot.overflow = false;
         slot.statisticsRecords.clear(); slot.statisticsOverflow = false;
         vkCmdResetQueryPool(command, slot.pool, 0, QueryCapacity);
+        // Queries 0 and 1: the whole frame (Finalize writes the end).
+        vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, slot.pool, 0);
+        slot.used = 2; slot.frameTimed = false;
         slot.workload = collectWorkload = statisticsSupported &&
             Engine::Graphics::GpuWorkloadCountersEnabled() && EnsureStatistics(slot);
         if (collectWorkload) vkCmdResetQueryPool(command, slot.statisticsPool, 0, StatisticsCapacity);
@@ -270,6 +285,8 @@ struct VulkanGpuTimingState
     {
         if (!command || currentSlot >= slots.size()) return; auto& slot = slots[currentSlot];
         if (active != UINT32_MAX) End(command, slot.records[active].stage);
+        vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, slot.pool, 1);
+        slot.frameTimed = true;
         slot.pending = slot.used != 0;
         telemetry.cpuSubmissionMilliseconds = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - cpuStart).count();
@@ -279,6 +296,7 @@ struct VulkanGpuTimingState
     bool collectWorkload = false;
     VkDevice device = VK_NULL_HANDLE; float timestampPeriod = 0.f; std::vector<FrameSlot> slots;
     uint32_t currentSlot = UINT32_MAX, active = UINT32_MAX;
+    uint64_t lastFrameEnd = 0;   // the previous resolved frame's end timestamp
     Engine::Graphics::FrameTimingTelemetry telemetry{}; std::chrono::steady_clock::time_point cpuStart{};
 };
 

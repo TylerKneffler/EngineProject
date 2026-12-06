@@ -5,6 +5,7 @@
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererLodSelection.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererShadows.h"
 #include "Core/Rendering/Instancing/DrawBatchPreparation.h"
+#include "Core/Rendering/Instancing/PreparedInstanceDraw.h"
 
 #include <array>
 #include <chrono>
@@ -47,6 +48,17 @@ struct DirectionalShadowSubmissionContext
     // The pass committed the cascade cache already (parallel recording does
     // it at the split, before the camera pass reads it); Submit does not.
     bool cascadeCacheCommitted = false;
+    // Hoisted culls (SceneRendering): records the listed instanced groups'
+    // culls, runs them in one compute pass and fills each item's captured
+    // draws, which Submit replays. Empty: each group culls before its draw.
+    struct HoistedGroup
+    {
+        uint32_t cascade = 0, group = 0;
+        Engine::Graphics::IPipelineState* pipeline = nullptr;
+        std::vector<PreparedInstanceDraw> draws;
+        SubmittedGeometry submitted{};
+    };
+    std::function<void(std::vector<HoistedGroup>&)> hoistCulls;
 };
 
 class SceneRendererDirectionalShadowSubmission

@@ -45,6 +45,38 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         ? input.atlasResolution / 2u : input.atlasResolution;
     std::array<const Engine::Graphics::IGraphicsTexture*, 30> shadowTextures{};
     bool shadowTexturesBound = false;
+    // Hoisted culls: list every instanced group each redrawn cascade draws,
+    // in submission order, and cull them all before the first draw.
+    using HoistedGroup = DirectionalShadowSubmissionContext::HoistedGroup;
+    std::vector<HoistedGroup> hoisted;
+    std::array<std::vector<uint32_t>, 4> hoistedIndex;
+    if (input.hoistCulls)
+    {
+        for (uint32_t cascade = 0; cascade < input.cascadeCount; ++cascade)
+        {
+            if (!input.dirtyMask[cascade]) continue;
+            auto& index = hoistedIndex[cascade];
+            index.assign(input.automaticGroups.size(), UINT32_MAX);
+            for (size_t drawIndex = 0; drawIndex < input.draws.size(); ++drawIndex)
+            {
+                if (!(input.cascadeMasks[drawIndex] & (1u << cascade))) continue;
+                const PreparedDraw& draw = input.draws[drawIndex];
+                if (draw.automaticGroup == UINT32_MAX || index[draw.automaticGroup] != UINT32_MAX) continue;
+                const auto& group = input.automaticGroups[draw.automaticGroup];
+                const PreparedDraw& first = input.draws[group.members.front()];
+                if (!first.mesh || !first.mesh->IsInstanced()) continue;
+                auto* shadowPipeline = draw.shadowDoubleSided
+                    ? renderer.m_directionalShadowDoubleSidedPipeline.get()
+                    : renderer.m_directionalShadowPipeline.get();
+                index[draw.automaticGroup] = uint32_t(hoisted.size());
+                HoistedGroup item;
+                item.cascade = cascade; item.group = draw.automaticGroup;
+                item.pipeline = input.geometry.GeometryPipeline(draw, shadowPipeline, true);
+                hoisted.push_back(std::move(item));
+            }
+        }
+        input.hoistCulls(hoisted);
+    }
     for (uint32_t cascade = 0; cascade < input.cascadeCount; ++cascade)
     {
         if (!input.dirtyMask[cascade])
@@ -118,11 +150,24 @@ void SceneRendererDirectionalShadowSubmission::Submit(
             if (draw.automaticGroup != UINT32_MAX)
             {
                 automaticSubmitted[draw.automaticGroup] = 1;
-                const auto submitted = input.submitAutomaticGroup(
-                    input.automaticGroups[draw.automaticGroup],
-                    input.drawViewProjections[cascade],
-                    cascade * renderer.m_objectCapacity, resolvedPipeline,
-                    &input.cascadeVisible[cascade]);
+                const uint32_t hoistedItem = hoistedIndex[cascade].empty()
+                    ? UINT32_MAX : hoistedIndex[cascade][draw.automaticGroup];
+                SubmittedGeometry submitted{};
+                if (hoistedItem != UINT32_MAX)
+                {
+                    const auto& item = hoisted[hoistedItem];
+                    for (const auto& instanceDraw : item.draws)
+                        instanceDraw.Submit(*context,
+                            renderer.VertexFormatPipeline(item.pipeline, instanceDraw.surfaceFormat),
+                            renderer.m_emptyMorphDeltaBuffer.get(), renderer.m_emptyMorphWeightBuffer.get());
+                    submitted = item.submitted;
+                }
+                else
+                    submitted = input.submitAutomaticGroup(
+                        input.automaticGroups[draw.automaticGroup],
+                        input.drawViewProjections[cascade],
+                        cascade * renderer.m_objectCapacity, resolvedPipeline,
+                        &input.cascadeVisible[cascade]);
                 renderer.m_shadowDebugSnapshot.submittedCasterDrawCount +=
                     static_cast<uint32_t>(submitted.draws);
                 renderer.m_lastShadowCpuTiming.automaticDraws += submitted.draws;
@@ -161,11 +206,15 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                     { return range.instanceCount && range.vertexCount; }));
                 renderer.m_shadowDebugSnapshot.submittedCasterDrawCount += draws;
                 renderer.m_lastShadowCpuTiming.explicitInstanceDraws += draws;
+                for (const auto& range : draw.mesh->GetInstanceRanges())
+                    renderer.m_lastShadowCpuTiming.drawnTriangles += uint64_t(range.instanceCount) * (range.vertexCount / 3u);
             }
             else
             {
                 ++renderer.m_shadowDebugSnapshot.submittedCasterDrawCount;
                 ++renderer.m_lastShadowCpuTiming.ordinaryDraws;
+                renderer.m_lastShadowCpuTiming.drawnTriangles += (draw.shadowIndexBuffer
+                    ? draw.shadowIndexCount : draw.shadowVertexCount) / 3u;
             }
         }
     }

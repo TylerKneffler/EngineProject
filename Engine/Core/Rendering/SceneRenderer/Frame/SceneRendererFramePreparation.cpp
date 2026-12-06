@@ -204,7 +204,8 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 renderer.SceneTransforms().IsPreparedMember(candidate->transform);
             if ((!prepared && !(trustStaticObjects && candidate->IsStaticInHierarchy())) ||
                 !isStaticCandidate(lookup) || !candidate->IsEnabledInHierarchy() ||
-                !lookup.mesh->IsReady() || !lookup.mesh->IsEditorVisible() || !lookup.mesh->IsAnimationVisible())
+                !lookup.mesh->IsReady() || !lookup.mesh->IsEditorVisible() || !lookup.mesh->IsAnimationVisible() ||
+                lookup.mesh->IsDrawnByOther())
                 return;
             const auto cached = renderer.m_staticRenderItemCache.find(candidate);
             if (cached != renderer.m_staticRenderItemCache.end() && staticItemUnchanged(lookup, cached->second,
@@ -233,7 +234,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         const bool staticCandidate = entry || isStaticCandidate(lookup);
         if (!entry && staticCandidate && candidate->IsEnabledInHierarchy() &&
             mesh->IsReady() && mesh->IsEditorVisible() &&
-            mesh->IsAnimationVisible())
+            mesh->IsAnimationVisible() && !mesh->IsDrawnByOther())
         {
             const auto cached = renderer.m_staticRenderItemCache.find(candidate);
             if (cached != renderer.m_staticRenderItemCache.end() &&
@@ -275,7 +276,8 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         Engine::Components::Sprite::RenderData spriteData;
         const auto meshStateStarted = scene.IsUpdateProfilingEnabled() ? PrepareClock::now() : PrepareClock::time_point{};
         const bool spriteReady = sprite && sprite->IsEditorVisible() && sprite->PrepareRenderData(renderer.m_graphicsProvider, spriteData);
-        const bool renderable = spriteReady || (mesh && mesh->IsReady() && mesh->IsEditorVisible() && mesh->IsAnimationVisible());
+        const bool renderable = spriteReady || (mesh && mesh->IsReady() && mesh->IsEditorVisible() && mesh->IsAnimationVisible() &&
+            !mesh->IsDrawnByOther());
         if (scene.IsUpdateProfilingEnabled()) renderer.m_lastPrepareTimings.itemMeshStateMs +=
             std::chrono::duration<double, std::milli>(PrepareClock::now() - meshStateStarted).count();
         if (!candidate->IsEnabledInHierarchy() || !renderable)

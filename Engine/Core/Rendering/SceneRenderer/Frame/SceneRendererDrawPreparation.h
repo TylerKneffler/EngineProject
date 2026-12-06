@@ -157,6 +157,10 @@ public:
         bool allowReflections,
         bool& doubleSided,
         Engine::Components::MaterialAlphaMode& alphaMode);
+    // The GPU textures a material's texture fields resolve to right now
+    // (retained draw records compare them; streaming swaps them).
+    static void MaterialTextureIdentity(const Engine::Components::Material& material,
+        std::array<const void*, 9>& textures);
     static void PrepareTerrainMaterial(
         SceneRenderer& renderer,
         const SceneRenderer::FrameRenderItem& item,

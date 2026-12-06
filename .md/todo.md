@@ -66,6 +66,30 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
 - [x] Phase 0, first content: 26 scanned props, 22 vehicle prefabs (generated: taxi, sedan, compact, SUV,
   van, pickup, bus; paints and burnt shells), the test scene, the city scene with the setting's
   atmosphere, road wear 0.6 and its own terrain copy.
+- [ ] 60 fps in the apocalypse city on the dev PC (user, 2026-12-05; engine_notes.md "Apocalypse city
+  benchmark"). Done: cull groups, incremental shared parts, far meshes (HLOD, baked for the whole city by
+  `BuildingFarMeshBake`), shadow casting distances and hoisted shadow culls (shadow GPU 11.3 → 2 ms):
+  far meshes merged on a worker, road kit checks only when kits change: Midtown loop 68 → 33 ms, limited
+  by the simulation thread (engine_notes.md "CPU profile, Midtown loop (2026-12-05...").
+  Plan (engine_notes.md "Speed-up plan, 2026-12-05"; nothing here hides or fakes what a player sees):
+  - [x] retained draw records (2026-12-05; ~99 % reused, verified byte for byte): setup and material
+    ~3-6 → ~1 ms a camera pass. Next in that loop: the filter (1.5-3.5 ms, now the largest part);
+  - [x] door leaves drawn with their building (2026-12-05): door objects keep collider and state, do not
+    draw; candidates 1,648 → 1,435. A frame-level A/B of both is still due on a quiet machine;
+  - [x] the camera thread's waits on `m_recordingMutex` (2026-12-05): camera-only state on its own lock,
+    shader caches on short locks; camera waits 0, camera recording 15.3 → ~13 ms;
+  - [ ] building colliders: each building near the camera builds a triangle-mesh collider (~18k
+    triangles); `RigidBody::EnsureBody` 3 % and `BulletPhysicsAdapter::PrepareStep` 4 % of the
+    simulation thread. Box shapes for walls and floors (decision for the user);
+  - [ ] parallel draw preparation and LOD/batching over `RenderJobs` (2.8 ms LOD and batching);
+  - [ ] render thread: bindless texture table (descriptor indexing) and one per-frame constant ring, in
+    place of `VulkanTextureSystem::Bind` / `SetConstantBuffer` descriptor hashing (~40 % of the thread);
+  - [ ] GPU: exclusive stage timing (barrier between stages, A/B only) to split the 19.4 ms whole frame;
+    depth-only shadow pipelines for opaque casters (17.5M shadow pixel-shader invocations a frame);
+  - [ ] far-mesh glass: 94 of the 115 far-mesh draws are glass materials (merge needs a user decision);
+  - [ ] simulation thread: `PreparePrefabInstances` 7 %, `PrepareFrameItems` 7 %, texture publishing 5 %;
+  - settings last: render scale, shadow distance, near distance of the far meshes;
+  - far meshes shipped with the building archive (not `.local/cache`) once the format settles.
 - [ ] Phase 1, decals (engine): confirm the mesh-decal design (apocalypse_notes.md), then the Decal
   component and draw path, the terrain drape, the decal atlas tool, the test scene's decal row.
   **Waits until the prefabs (kits, ruins) are done** (user, 2026-12-04).

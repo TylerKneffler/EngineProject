@@ -34,6 +34,10 @@ void Door::SetOpen(float amount)
 {
     open = std::clamp(amount, 0.f, 1.f);
     Apply();
+    // A building's door: the building keeps its state and, running, draws its leaf.
+    if (!key.empty() && Owner)
+        if (auto* building = Owner->GetComponentInParent<BuildingAssembly>(false))
+            building->SetDoorState(key, open);
 }
 
 void Door::Apply()

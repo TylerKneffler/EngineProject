@@ -14,7 +14,9 @@
 #include "Core/Components/Path/SplineGeometry.h"
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Buildings/BuildingFarMeshes.h"
 #include "Core/Components/Buildings/BuildingKit.h"
+#include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Roads/TerrainTrails.h"
@@ -280,6 +282,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
     // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
     Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
+    Engine::Components::BuildingFarMeshes::Update(m_scene);
     // Road kits (street furniture along roads): rebuilt when their road or its
     // junctions change, within ~2 ms a frame (a city has thousands; the rest
     // wait for the next frame).
@@ -294,7 +297,11 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         const auto mix=[&](uint64_t value) { inputs=(inputs^value)*1099511628211ull; };
         mix(Engine::Components::RoadKit::ChangeSerial());
         mix(kits.size());
-        mix(m_scene.GetStructureRevision());
+        // The kits themselves added or removed, not any object: the scene's
+        // structure changes almost every frame while moving (far building
+        // meshes, doors, interiors), and each change re-ran every kit's
+        // check (RoadKit::Pending, ~5 % of the simulation thread, 2026-12-05).
+        mix(m_scene.GetComponentRevision<Engine::Components::RoadKit>());
         mix(uint64_t(m_scene.HasStarted()));
         mix(uint64_t(uintptr_t(m_graphicsProvider)));
         for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
@@ -313,21 +320,68 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
                     }
             }
         }
-        if (inputs!=m_roadKitInputs || m_roadKitsWaiting)
+        const bool inputsChanged=inputs!=m_roadKitInputs;
+        if (inputsChanged || m_roadKitsWaiting)
         {
             m_roadKitInputs=inputs;
-            m_roadKitsWaiting=false;
             const auto kitStart=std::chrono::steady_clock::now();
-            bool rebuilt=false;
-            for (auto* kit:kits)
+            // The out-of-date kits, found by one pass over all of them when an
+            // input changed (or a network was still settling), kept as a queue
+            // while the inputs stay the same (any kit created or destroyed
+            // changes them), so the frames that work through a city's first
+            // build do not visit every kit again.
+            if (inputsChanged || (m_roadKitQueue.empty() && m_roadKitsSettling))
             {
-                bool waiting=false;
-                if (!kit->Pending(m_graphicsProvider,&waiting)) { m_roadKitsWaiting|=waiting; continue; }
-                if (rebuilt && std::chrono::steady_clock::now()-kitStart>std::chrono::milliseconds(2))
-                { m_roadKitsWaiting=true; break; }
-                kit->PrepareGeometry(m_graphicsProvider);
-                rebuilt=true;
+                m_roadKitQueue.clear();
+                m_roadKitsSettling=false;
+                for (auto* kit:kits)
+                {
+                    bool waiting=false;
+                    if (kit->Pending(m_graphicsProvider,&waiting)) m_roadKitQueue.push_back(kit);
+                    else m_roadKitsSettling|=waiting;
+                }
+                // Nearest the game camera last (taken from the back): what the
+                // player sees fills in first.
+                glm::vec3 eye(0.f);
+                if (const auto* camera=m_scene.FindGameCamera(); camera && camera->Owner)
+                    eye=glm::vec3(camera->GetWorldPose().eye);
+                std::vector<std::pair<float,Engine::Components::RoadKit*>> byDistance;
+                byDistance.reserve(m_roadKitQueue.size());
+                for (auto* kit:m_roadKitQueue)
+                {
+                    glm::vec3 at;
+                    byDistance.push_back({kit->Anchor(at) ? glm::length(at-eye) : 1.e30f,kit});
+                }
+                std::sort(byDistance.begin(),byDistance.end(),
+                    [](const auto& a,const auto& b) { return a.first>b.first; });
+                for (size_t i=0;i<byDistance.size();++i) m_roadKitQueue[i]=byDistance[i].second;
             }
+            // Batches of the nearest kits: frames on this thread, the layouts
+            // (most of a build) on the workers, then the draws here, within
+            // ~3 ms a frame.
+            constexpr size_t BatchSize=48;
+            std::vector<Engine::Components::RoadKit::Build> builds;
+            std::vector<Engine::Components::RoadKit*> batch;
+            while (!m_roadKitQueue.empty())
+            {
+                batch.clear();
+                while (!m_roadKitQueue.empty() && batch.size()<BatchSize)
+                {
+                    batch.push_back(m_roadKitQueue.back());
+                    m_roadKitQueue.pop_back();
+                }
+                builds.clear();
+                builds.reserve(batch.size());
+                for (auto* kit:batch) builds.push_back(kit->BeginBuild(m_graphicsProvider));
+                Engine::Rendering::RenderJobs::Get().For(builds.size(),1,[&](size_t index)
+                {
+                    if (builds[index].needed) batch[index]->LayOut(builds[index]);
+                });
+                for (size_t index=0;index<batch.size();++index)
+                    batch[index]->FinishBuild(m_graphicsProvider,builds[index]);
+                if (std::chrono::steady_clock::now()-kitStart>std::chrono::milliseconds(3)) break;
+            }
+            m_roadKitsWaiting=!m_roadKitQueue.empty() || m_roadKitsSettling;
         }
     }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();

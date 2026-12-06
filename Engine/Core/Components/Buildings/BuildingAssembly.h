@@ -99,10 +99,12 @@ public:
     float interiorDistance = 1000.f;
     // Its colliders only within this distance of the camera (m; 0: always with the interior).
     float colliderDistance = 60.f;
-    // Running: the kit's doors are objects of their own (for a door script) only within this
-    // distance of the camera (m); further out the building draws them with its modules, at their
-    // state. 0: objects whenever the building exists (each one a prefab instance: in a city
-    // that was most of a cell's load). The editor shows them all as objects.
+    // Running: the building draws every door leaf (the kit's and the interior's) with its modules,
+    // at its state, near or far. Within this distance of the camera (m) the kit's doors are also
+    // objects of their own (collider, Door state for a door script), which do not draw
+    // (Mesh::SetDrawnByOther); interior leaves are, with the colliders (colliderDistance).
+    // 0: objects whenever the building exists (each one a prefab instance: in a city that was
+    // most of a cell's load). The editor shows them all as objects, drawn by themselves.
     float doorDistance = 60.f;
     // Doors' state (kit doors and the interior's): each door's own (doorStates, by its key:
     // BuildingInteriorDoorKey / BuildingKitDoorKey) or, without one, picked by seed: this share of
@@ -132,6 +134,12 @@ public:
     // Built (or failed: it will not try again until something changes), its draws in place.
     bool IsBuilt() const { return m_built != 0; }
     bool CollidersOpen() const { return m_collidersOpen; }
+    // Drawn by its far mesh (BuildingFarMeshes): no parts, interior, doors or colliders of its own
+    // until set back, when it builds them again.
+    void SetFarDrawn(bool isFar);
+    bool FarDrawn() const { return m_farDrawn; }
+    // Its own parts are built and drawn (not far, built).
+    bool ShowsParts() const { return !m_farDrawn && m_built != 0 && m_built != FarBuilt; }
 
     // Each frame before drawing (SceneFramePreparation): opens the interiors the game camera
     // could look into and closes the rest (built and dropped within a few per frame, the
@@ -144,6 +152,26 @@ public:
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
     // The module placements (building frame), empty when the kit cannot be read.
     std::vector<BuildingModulePlacement> Assemble() const;
+    // What the building draws, as parts: a mesh on a material at one distance level (or every
+    // one) at each transform (building frame). Shell parts first, then the streamed ones
+    // (`stream`: furnishings, drawn door leaves). shell: include the shell; furnished: the
+    // furniture and debris; leafObjects: interior door leaves are objects (not drawn here);
+    // kitDoorObjects: the kit's doors are objects (not drawn here). Parts drawing the same
+    // placements share their transforms.
+    struct DrawPart
+    {
+        std::string mesh, material;
+        int band = -1;        // -1: every distance; else the level of a `bands`-level chain
+        int bands = 1;
+        glm::vec2 distances{0.f};   // where band 0 ends and band 1 ends (m)
+        std::shared_ptr<const std::vector<glm::mat4>> transforms;
+        bool castShadows = true;
+        bool stream = false;
+        bool door = false;    // a door leaf: drawn with the door draws (a state change redraws only them)
+    };
+    std::vector<DrawPart> DrawParts(const BuildingKitDefinition& kit,
+        const std::vector<BuildingModulePlacement>& placements, bool shell, bool furnished,
+        bool leafObjects, bool kitDoorObjects) const;
     // A bay's override (adds or replaces it); an empty module removes the bay.
     void SetBayOverride(int face, int column, int floor, const std::string& module);
     bool ClearBayOverride(int face, int column, int floor);
@@ -189,7 +217,14 @@ private:
     void BuildColliders(const BuildingKitDefinition& kit, const std::vector<BuildingModulePlacement>& placements);
 
     InstancedPartDraws m_draws;        // the shell: modules, structure, glass
-    InstancedPartDraws m_streamDraws;  // furnishings, drawn door leaves (StreamSignature)
+    InstancedPartDraws m_streamDraws;  // furnishings (StreamSignature)
+    InstancedPartDraws m_doorDraws;    // drawn door leaves at their state (DoorSignature)
+    uint64_t m_doorsBuilt = 0;
+    // The door leaves' states: a change redraws only the door draws (objects and furnishings stay).
+    uint64_t DoorSignature() const;
+    // Running: the building draws the door leaves; in the editor the door objects draw themselves.
+    bool LeavesDrawn() const;
+    void BuildDoorLeaves(IGraphicsProvider* provider, bool shared);
     uint64_t m_collision = 0;   // the runtime collision object (0: none)
     uint64_t m_shadowProxy = 0; // the runtime shadow proxy object (0: none)
     std::vector<uint64_t> m_doors;  // the runtime door objects (kit doors)
@@ -217,6 +252,8 @@ private:
     void SpawnDoors(IGraphicsProvider* provider, size_t first = 0);   // m_doorSpots from `first`
     void ClearDoors();
     uint64_t m_built = 0, m_streamBuilt = 0;
+    static constexpr uint64_t FarBuilt = 2;   // m_built while far drawn (signatures are odd)
+    bool m_farDrawn = false;
     bool m_interiorOpen = false, m_collidersOpen = false;
     double m_lastWanted = -1.0;                 // when it last wanted its interior (s)
     glm::vec3 m_boundsCentre{0.f};              // the building's bounding sphere (its frame)

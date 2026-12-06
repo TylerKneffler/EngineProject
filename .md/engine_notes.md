@@ -347,6 +347,162 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
 - Performance overlay (2026-12-05): stacked bars for the simulation thread, shadow worker and GPU stages
   with the five biggest parts named, a counts row (triangles, draws, instances, placements tested...).
   `ENGINE_PERF_OVERLAY_IN_CAPTURE=1` keeps the overlay in captured frames to look at it.
+- A/B script: `sh .local/apocalypse/bench/ab.sh "tag:ENV=val ..."` (Midtown loop, 1080p Vulkan, warmup 400,
+  300 frames) → `.local/apocalypse/bench/ab/<tag>/`; compare with `BENCH_DIR=.local/apocalypse/bench/ab
+  RUNS=a,b python .local/apocalypse/bench/analyze.py`. Run-to-run noise on the median is about 5 ms.
+- Cost of content (2026-12-05, dev PC, GPU ~50 ms): interiors and road kits together ~20 ms of GPU
+  (opaque 17.8, instance cull 11.9, shadow 11.5 with them; ~30 ms total without).
+- Per-building cull groups (2026-12-05): every block of one building's shared parts carries an
+  `InstanceCullGroup` (the building's box); a camera pass tests the group once (frustum, then terrain
+  occlusion) and skips all its blocks. Midtown median 70.4 → 66.0 ms. `ENGINE_CULL_GROUPS=0` for A/B.
+- Parallel tile gathering (2026-12-05): the hoisted automatic groups gather their block tests and tile
+  lists on the render jobs (`GroupGather`), then capture draws in order. Submission 12.4 → 6.4 ms, but
+  `render_other` rose 12.6 → 18.2 ms; median 71.5 → 69.1 (noise). Kept on; `ENGINE_PARALLEL_GATHER=0`.
+- Far meshes / HLOD (2026-12-05): `BuildingFarMeshes` (one per scene; on "Manhattan terrain") draws
+  buildings past `nearDistance` (150 m) as their baked far mesh: everything the building draws (shell,
+  structure, furnishings) merged per level and simplified by vertex clustering (face-direction buckets,
+  vertex colours from material colour × texture), glass kept on its own material. A cell whose buildings
+  are all far draws as one opaque mesh plus one per glass material. Near buildings keep parts, interiors,
+  doors, colliders. Midtown loop median 68.2 → 46.8 ms (clusters 0.15/0.45 m), 41.0 ms with 0.4/1.2 m
+  (the defaults now; looks the same through the haze, distant towers lose a little window grid). High view
+  over Times Square 48.4 → 25.3 ms, image unchanged. GPU still ~45 ms (opaque 14, instance cull 9, shadow 11).
+  - Cache: `.local/cache/far_buildings/<cell key>.farmesh`, format v2 (positions 16-bit in the building's
+    box, delta coded; zigzag varint indices; zlib): 2.8 MB per Midtown cell (v1: 7.7). The cell key is
+    order-independent (`BuildingFarMeshCellKey` sorts the building keys). `BuildingFarMeshBake <archive>`
+    bakes the whole city ahead of play; the runtime bakes a missing or edited cell on first sight, and the
+    benchmark's residency wait counts those bakes as unsettled far objects.
+  - `ENGINE_FAR_BUILDINGS=0` leaves every building on its parts (A/B); `ENGINE_FAR_BUILDINGS_LOG=1` prints
+    cells, bakes and far/near counts.
+  - Stored with the scene: `Assets/Apocalypse/Terrain/Manhattan/FarBuildings/` (2,597 cells, 37,641
+    buildings, 7.8 GB, Git LFS `*.farmesh`; baked in 8.5 min here). `tools/build_apocalypse_city.py`
+    adds the component; rerun the bake after it (the buildings are laid out afresh, so keys change).
+- Sun shadows in the city (2026-12-05, Midtown loop): cascade 0 is redrawn on ~245 of 300 frames
+  (moving camera; `shadow_cascades_refreshed` is the bit mask), and that redraw was 11.3 ms of GPU.
+  Bisected by skipping casters by object name (a temporary filter, removed): road kits (cars, props;
+  every LOD band cast at every distance) ~4.2 ms, the "Buildings" stand-in layer ~3.1, kit building
+  shells ~1.3, doors ~0.3; far meshes and furnishings ~0. Trimming the cascade box behind the receivers
+  changed nothing (sun ~57° up). The cost follows placement counts more than geometry: road kit blocks are
+  merged per 2048 m cell and stand-in parts hold 56k-138k placements, so every refreshed cascade walks them.
+  Fixed: road kit items take `shadowDistance` / `shadowLod` (kit-wide defaults, per item override;
+  `InstancedPartDraws::Part::shadowDistance`/`shadowBand` → `runtimeShadowDistance`, `fixedShadowLodBand`);
+  the apocalypse kit casts props to 40 m and vehicles to 120 m with LOD 1. The stand-in layer casts with
+  LOD 0 only (`shadowLod` 0; it never switches levels, so the image is the same). 11.3 → 8.7 ms, images
+  unchanged.
+  The real cause of "cost follows group count" was the cull, not the casters: shadow passes culled each
+  instanced group just before its draw, and on Vulkan `BeginComputePass` ends the depth render pass and
+  `EndComputePass` begins it again with a load (the whole atlas), once per group per cascade (~1,400 per
+  frame). Now every redrawn cascade's groups record their culls first (tiles gathered on the workers, as
+  the camera's hoisted culls), one compute pass runs them, and the cascades replay the captured draws
+  (`DirectionalShadowSubmissionContext::hoistCulls`; `ENGINE_HOIST_SHADOW_CULLS=0` for A/B). Shadow GPU
+  9.1 → 1.95 ms median (p95 22.3 → 4.7), frame 39.9 → 37.1 ms; Times Square and ruins images unchanged
+  (differences are wind). Caching cascade 0 was dropped: the whole shadow pass is now ~2 ms, and the frame
+  is no longer GPU-bound (GPU stages ~28 ms against a 37 ms frame; camera recording 16 ms CPU, prepare
+  hand-off wait 26 ms).
+- GPU stage timings overlap on Vulkan: each stage begins with a TOP_OF_PIPE timestamp and ends with
+  BOTTOM_OF_PIPE, so a stage also counts the tail of the work before it. "Instance cull" (8.8 ms) was only
+  ~2 ms of culls: skipping the camera's cull dispatches (temporary switch, removed) left 6.7 ms. Do not sum
+  the stages as GPU frame time.
+- Placements sent to the camera's GPU cull (temporary per-object tally, Midtown loop, 2026-12-05): ~345k
+  a frame from the top 60 parts. Stand-ins and trees ~136k (Primitive/Impostor/Leaves, object-layer blocks
+  1.1-1.7 km long), building parts ~113k (blocks under 250 m), road kit ~96k (2,048 m merge cells).
+  Tried and reverted:
+  - compact object-layer blocks (`PackPlacementBlocks` in Z-order within 2 x 2 group spans; it packs rows
+    of 256 m tiles into strips today): blocks 1.6 km → 480 m, but the stand-ins (drawn at every distance,
+    mostly in view) still sent 26k instead of 29k; frame 37.1 → 39.4 ms (noise);
+  - road kit `mergeCell` 256 m: placements 436k → 298k, but camera recording 16 → 36 ms and frame 65 ms (the
+    block count, as the kit tool's note on 512 m says). The GPU cull is not worth more CPU.
+- CPU profile, Midtown loop (2026-12-05, after the hoisted shadow culls): the simulation thread is the
+  critical path (busy ~98 %; the render thread ~38 % of it). `BuildingFarMeshes::Run` 8.7 % (re-merging a
+  cell's far meshes on this thread whenever one of its buildings went near/far: `Append` 5.4 %),
+  `PreparePrefabInstances` 7.3 %, `PrepareFrameItems` 7.3 %, `RoadKit::Pending` 4.8 %, texture publishing
+  5 %, `SceneRenderer::Render` 36 %. Render thread: `SetConstantBuffer` 21 %, `VulkanTextureSystem::Bind`
+  19 %, `DrawInstancesIndirect` 19 %, `DispatchCompute` 12 %.
+  Fixed:
+  - far meshes merge on a worker (`BuildingFarMeshes::StartMerge`/`ShowMerge`); the cell keeps drawing its
+    old objects until the merge shows, and a far building drops its parts only once a shown merge holds
+    it. Frame 37.1 → 35.1 ms, p95 85 → 60, scene prepare p95 52 → 27;
+  - the road kits' input hash used the scene's structure revision, which far meshes, doors and interiors
+    change almost every frame, so every kit's `Pending` check ran again; it now uses the RoadKit component
+    revision. 35.1 → 33.2 ms (p95 57).
+- 60 fps budget, Midtown loop (2026-12-05, 33.2 ms median, this PC). Per frame → per second at 30 / 60 fps:
+  - camera triangles drawn ~2.7M (placements 2.47M, terrain 0.2M, meshes 3k) → 81M / 161M per second;
+  - rejected (never vertex-shaded): 1.66 billion triangle-equivalents (beyond distance 977M, outside view
+    670M, occluded 12M, terrain 3M); drawn is 0.15 % of what the parts hold;
+  - "touched": 447k placements a frame tested by the GPU cull (13.5M / 27M per second, ~2 ms GPU);
+    `triangles_submitted` (562M) is those placements times their mesh, not work done;
+  - draws 1,639 + cull batches 1,381 a frame (98k draws, 83k cull batches a second at 60);
+  - objects 50,214 loaded, 3,421 meshes, 834 prefab layers (17 visited a frame).
+  Frame chain (simulation thread): update 4.6 + prepare hand-off 22.1 (scene prepare 5.2, recording 16.2;
+  the shadow pass records 7.9 in parallel) + 6.5 not yet itemised = 33.2. For 16.7 ms: update ≤ 4,
+  prepare ≤ 3 (p95 24.6 today), recording ≤ 7 (9.3 µs a draw today, so ≤ 4.3 µs at 1,640 draws, or
+  fewer draws), the rest ≤ 2. Render thread 9.8 ms fits.
+  Added since: `gpu_frame_ms` (top-of-pipe to bottom-of-pipe each frame, not overlapped with the
+  previous one) 19.4 ms median, p95 22.4, so the GPU is also ~3 ms over 16.7; `shadow_drawn_triangles`
+  159k median, 1.4M p95 (lagging readbacks, approximate).
+- Speed-up plan, 2026-12-05 (Midtown loop, this PC). Constraint: nothing a player sees may be faked or
+  differ between players, so no impostor interiors, no hidden doors; the gains come from doing the same
+  drawing with less CPU per draw.
+  - Camera recording 14.6 ms a pass: candidates 0.8, draw preparation 4.7 (filter 1.15, setup 1.9,
+    material 0.94), LOD and batching 2.8, terrain VT 0.45, hoisted gather and cull recording 2.7, prepass
+    0.25, replay 1.1, AO/pyramid/end 1.75. Setup emplaces a ~2.5 KB `PreparedDraw` per draw and repeats
+    path lookups, probe sampling and a shared lock each frame for objects that did not change.
+  - Draws by kind (1,649): door objects 273 (interior door leaves 237, roll gates 36, objects inside the
+    60 m `doorDistance` / `colliderDistance`), far-mesh objects 115 (94 of them glass), shared prefab
+    parts in band and range splits (Primitive 95, Concrete/Break/wall/trim ~43 each), distant terrain 49.
+  - GPU, workload counters (`ENGINE_GPU_WORKLOAD_COUNTERS=1`, frame 22.2 ms with counters on): opaque
+    other 5.6 ms, 2.57M primitives, 4.5M pixel-shader invocations (~2.2 per pixel at 1080p after the
+    depth prepass); terrain 2.1 ms, 1.1M; shadows 2.2 ms with 17.5M pixel-shader invocations for 161k
+    primitives (suggests opaque casters still run a fragment shader; not yet checked); trees/foliage < 1.1 ms together; AO 0.6,
+    clouds 0.5. The instance-cull timer (9.4) overlaps other stages; exclusive timing is needed to split
+    the rest.
+  - VRAM: 2.7 GB used of 24 GB; textures 1.37 GB resident of a 10.4 GB budget. Textures are not what
+    limits the frame rate (they hit the budget nowhere). Spare VRAM helps speed only where it replaces CPU
+    work: retained per-object draw data on the GPU, a bindless texture table, cached static shadow
+    cascades, merged geometry kept resident instead of re-merged.
+  - Order (todo.md): retained draw records, door leaves drawn with their building while their objects
+    keep interaction and state, parallel preparation and LOD/batching, bindless textures and a constant
+    ring on the render thread, depth-only shadow pipelines and exclusive GPU timing, then settings.
+  - Done 2026-12-05, retained draw records (`Frame/RetainedDraws.h`): a camera draw's finished record
+    is kept while its object-side inputs are unchanged (material revision, the material's GPU textures,
+    lighting band and switches, blended, spatial manipulator; scene-wide: ambient, sky lighting,
+    environment map, shadow and unlit modes); the next pass copies it and rewrites only the per-frame
+    fields (`applyRetainedFrameState`, sharing the rebuild's helpers). Sprites, terrain, skinned,
+    morphing, posed, warped, preview, light-probed and baked-lit draws always rebuild. Component
+    configuration revisions now start at a per-instance value (`Component::FirstConfigurationRevision`)
+    so a new material at a reused address never matches an old record. `ENGINE_RETAINED_DRAWS_VERIFY=1`
+    rebuilds every hit and compares the bytes: 0 mismatches over the Midtown loop, ~99 % of eligible
+    draws reused (1,200-2,500 hits a pass, 0-50 rebuilt). Per-draw loop (`ENGINE_RENDER_PHASE_LOG`):
+    setup 0.9-4.0 → ~0.1 ms, material 1.1-1.9 → ~0.2 ms, terrain/texture 0.3 → 0.16, the hits' own
+    copy-and-patch ~0.7-1.0 ms; net ~2.5-4 ms less a camera pass; camera recording median 19.9 → 16.5 ms
+    (phase-log runs). Filter (1.5-3.5 ms) is untouched and now the largest part. `ENGINE_RETAINED_DRAWS=0`
+    turns it off.
+  - Done 2026-12-05, doors drawn with their building: running, `BuildingAssembly` draws every door leaf
+    (kit doors and interior leaves) in its own `m_doorDraws` at its state, near or far; door objects
+    inside `doorDistance` / `colliderDistance` stay for their colliders and `Door` state but do not draw
+    (`Mesh::SetDrawnByOther`). A door state change (`Door::SetOpen`, `SetDoorState`) redraws only the
+    door draws: objects, colliders and furnishings stay. Interior leaves now cast sun shadows (their
+    objects did). Midtown: mesh objects reaching the camera's candidate list 761 → 149, draw candidates
+    1,648 → 1,435; submitted draws unchanged (~1,555: the door objects were already merged into
+    automatic instanced batches), so the gain is per-draw CPU preparation. Ruins view A/B: identical
+    but for wind and one pixel column of a door's glass.
+  - Done 2026-12-05, recording lock: the camera waited ~1-2 ms a frame on `m_recordingMutex` (a plain
+    recursive mutex despite `LockRecordingShared`), which the parallel shadow pass holds for
+    milliseconds through its instance batching (registration, tile preparation, pool upload). Waits
+    by call site (temporary per-site timers): the band test's placement LOD-range cache (one lock per
+    instanced draw, ~1 ms a frame), its cleanup, the material-record section, the terrain sun-shadow
+    map, the shader source cache and the shader pipeline cache. None of these are shadow-pass state
+    except the last two: camera-only state now takes `m_cameraRecordingMutex`; the shader source and
+    pipeline caches have their own short locks (`m_materialShaderSourcesMutex`,
+    `m_materialShaderPipelinesMutex`; publishing happens in frame preparation). Camera waits: 0. The
+    filter's band part 1.1-1.5 → ~0.3 ms; the shadow worker now does the (rarer) waiting.
+  - Filter after both (per camera pass, phase-log run): early rejections 0.2, LOD scale 0.2 (0.9 every
+    ~3rd frame: the detail-cost input every 100 ms), band 0.3-0.4, lighting policy 0.05, retained lookup
+    0.4 ms.
+  - Clean interleaved A/B, retained records off/on (no phase log, quiet machine): camera recording
+    13.0/12.7 and 14.3/13.6 ms, frame 29.6/29.7 and 33.2/32.1 ms (noise ~4 ms). In clean runs retained
+    records save ~0.5 ms of recording; the 2.5-4 ms of the per-draw sections were measured with the
+    phase log on, which inflates them. Against the morning baseline (`kitrev`: recording 15.3, frame
+    33.2) recording is ~13 ms, mostly from the lock change.
 
 ## Did not work / reverted
 

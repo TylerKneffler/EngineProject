@@ -21,6 +21,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <glm/gtc/quaternion.hpp>
+#include <mutex>
+#include <vector>
 #ifdef _WIN32
 #define NOMINMAX
 #include <Windows.h>
@@ -28,6 +30,34 @@
 
 namespace Engine::Components
 {
+namespace
+{
+// Dense cull group indices (1-based; 0 is "none"), reused after release.
+std::mutex& CullGroupMutex() { static std::mutex mutex; return mutex; }
+std::vector<uint32_t>& FreeCullGroups() { static std::vector<uint32_t> free; return free; }
+uint32_t nextCullGroup = 1;
+uint32_t AllocateCullGroup()
+{
+    std::lock_guard lock(CullGroupMutex());
+    auto& free = FreeCullGroups();
+    if (free.empty()) return nextCullGroup++;
+    const uint32_t index = free.back();
+    free.pop_back();
+    return index;
+}
+}
+
+Mesh::InstanceCullGroup::InstanceCullGroup(const glm::vec3& minimumIn, const glm::vec3& maximumIn)
+    : minimum(minimumIn), maximum(maximumIn), index(AllocateCullGroup())
+{
+}
+
+Mesh::InstanceCullGroup::~InstanceCullGroup()
+{
+    std::lock_guard lock(CullGroupMutex());
+    FreeCullGroups().push_back(index);
+}
+
 namespace
 {
 thread_local int g_deferFileGeometry = 0;

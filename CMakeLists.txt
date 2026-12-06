@@ -1087,6 +1087,12 @@ target_link_libraries(BuildingFarLayout PRIVATE Engine)
 target_include_directories(BuildingFarLayout PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
 target_compile_definitions(BuildingFarLayout PRIVATE NOMINMAX)
 
+# Every archived building's far meshes baked into BuildingFarMeshes' cache ahead of play.
+add_executable(BuildingFarMeshBake EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/BuildingFarMeshBake.cpp")
+target_link_libraries(BuildingFarMeshBake PRIVATE Engine)
+target_include_directories(BuildingFarMeshBake PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+target_compile_definitions(BuildingFarMeshBake PRIVATE NOMINMAX)
+
 add_executable(LandscapeGenerate EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/LandscapeGenerate.cpp")
 target_link_libraries(LandscapeGenerate PRIVATE Engine)
 target_include_directories(LandscapeGenerate PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")

@@ -43,4 +43,10 @@ paths:
 - Realistic look is the target: smooth panels, modelled detail where the player can get close (a vehicle's
   seats, dashboard, wheels), baked or scanned textures. Show one finished model in its inspection scene and
   get the user's go-ahead before making the rest of a set.
+- Detail levels (user rule, 2026-12-04): take them from `tools/lod_policy.py`, not per-tool numbers. A
+  model under 1,500 triangles has one level; under 6,000 two. A reduced level keeps at least a quarter of
+  the level before it and the silhouette; never one that collapses to a few dozen triangles (it vanishes
+  at 15 m). Levels switch by size on screen, never nearer than 40 m / 120 m (the target is an RTX 4090
+  at 1440p). Only models placed in the tens of thousands (kit modules, scatter) keep a far level below
+  those counts (`mass=True`).
 - Generators stay right for what is truly parametric (building kit modules, rocks, road pieces).
