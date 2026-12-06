@@ -20,11 +20,16 @@
 #include "Core/Rendering/Instancing/AutomaticInstancing.h"
 #include "Core/Rendering/Diagnostics/PerformanceHeat.h"
 #include "Core/Rendering/SceneViewOverlays.h"
+#include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/SceneObserver.h"
+#include "Core/Threading/JobScheduler.h"
+#include "Core/Components/Lighting/LightProbe.h"
 
 #include <array>
 #include "Core/Rendering/SceneRenderer/Passes/SceneTerrainVirtualTexture.h"
+#include "Core/Rendering/SceneRenderer/Frame/MeshDrawConfig.h"
+#include "Core/Rendering/Lod/CellHandover.h"
 #include <future>
 #include <map>
 #include <memory>
@@ -38,10 +43,12 @@
 #include <vector>
 
 namespace Engine::Renderers { class UIRenderer; }
-namespace Engine::Components { class RoadKit; }
+namespace Engine::Components { class RoadKit; struct MeshRenderState; }
 
 namespace Engine::Rendering
 {
+struct ParticleFrame;
+struct TerrainFrame;
 class SceneInstanceBatching;
 class ScenePortalRendering;
 class ScenePortalViewScheduling;
@@ -121,6 +128,113 @@ public:
     struct NativeRenderPacket;
     struct NativePacketRecycler;
 
+    // Values recording reads that the scene owns (plan A1, todo.md "frame as
+    // a pipeline"): copied at the end of PrepareRenderFrame and carried by the
+    // packet, so the next frame's update and preparation may change the scene
+    // while this frame records. Render publishes the packet's copy as the
+    // job context (JobScheduler::ContextScope), so worker jobs of a pass see
+    // it too; the Frame*() accessors read it there and the live scene
+    // everywhere else (preparation, the editor's immediate paths).
+    // What recording reads from a camera, taken when the packet is taken:
+    // Camera::GetViewMatrix and the Transform world getters refresh the
+    // transform's lazy cache (a write), and the camera moves during the next
+    // update. Render looks its camera up here (FrameCamera) and reads the
+    // live camera only when it was not captured (immediate editor paths).
+    struct CameraSnapshot
+    {
+        const Camera* camera = nullptr;    // the key; never dereferenced while recording
+        bool hasOwner = false;
+        glm::mat4 authoredWorld{1.f};      // owner world (matrix layer applied)
+        bool insideInteriorOnlyWarp = false;
+        glm::mat4 view{1.f};               // Camera::GetViewMatrix()
+        // Render's view when it maps the authored world through the camera
+        // domain itself (editor view without warp look-through, or a camera
+        // inside an interior-only warp); valid when hasOwner and not 2D.
+        bool hasEmbeddedView = false;
+        glm::mat4 embeddedView{1.f};
+        glm::mat4 view2D{1.f};             // the 2D editor view; valid when hasOwner and 2D
+        glm::dvec3 poseEye{0.0};           // GetWorldPose().eye
+        Engine::Components::Camera::Projection projection;
+    };
+    struct FrameConstants
+    {
+        static constexpr uint32_t kTag = 0x464D4331u;   // tells it from other job contexts
+        uint32_t tag = kTag;
+        Engine::Model::SceneSettings settings;
+        Engine::Model::GraphicsQualityValues quality;   // settings.graphicsQuality.Resolve(), once
+        double elapsedTime = 0.0;
+        bool mode2D = false;
+        std::vector<CameraSnapshot> cameras;            // the game camera and the editor camera
+        // Lists collected from the scene for the frame (A2).
+        std::vector<Engine::Rendering::RealtimeLightingPipeline::LightSource> lights;
+        std::shared_ptr<ParticleFrame> particles;       // SceneRendererParticles.h
+        Engine::Components::LightProbeSnapshot probes;
+        std::shared_ptr<TerrainFrame> terrain;          // Frame/SceneTerrainFrame.h
+        // The graphics frame the packet was prepared for (A7): recording keys
+        // per-frame-slot buffers and caches by these, not by the factory's
+        // current values, which advance when the next frame is prepared.
+        uint64_t frameSerial = 0;
+        uint32_t frameSlot = 0;
+        uint64_t materialPreparationSerial = 0;
+        // m_frameSpatialManipulatorScratch as prepared (the components are
+        // still read live; A2 "warp volumes").
+        std::vector<Engine::Components::SpatialManipulator*> manipulators;
+        // Materials still in the scene after a structure change, or null:
+        // the camera pass prunes m_renderMaterialCache to them (A7: the cache
+        // belongs to recording; preparation only says what is live).
+        std::shared_ptr<const std::unordered_set<const Engine::Components::Material*>> liveMaterials;
+        // The near/far cell handover grid the terrain manager published in its
+        // update (B1: the next update publishes again while this frame records).
+        CellHandover handover;
+    };
+    static const FrameConstants* RecordingConstants()
+    {
+        const auto* constants = static_cast<const FrameConstants*>(Engine::Threading::JobScheduler::Context());
+        return constants && constants->tag == FrameConstants::kTag ? constants : nullptr;
+    }
+    // The packet's copy of `camera` while recording; nullptr elsewhere or
+    // when the camera was not captured (read the live camera then).
+    static const CameraSnapshot* FrameCamera(const Camera* camera)
+    {
+        const auto* constants = RecordingConstants();
+        if (!constants || !camera) return nullptr;
+        for (const auto& snapshot : constants->cameras)
+            if (snapshot.camera == camera) return &snapshot;
+        return nullptr;
+    }
+    static Engine::Components::Camera::Projection FrameCameraProjection(const Camera& camera)
+    {
+        const auto* snapshot = FrameCamera(&camera);
+        return snapshot ? snapshot->projection : camera.GetProjection();
+    }
+    bool FrameMode2D() const
+    {
+        const auto* constants = RecordingConstants();
+        return constants ? constants->mode2D : m_scene.IsMode2D();
+    }
+    const Engine::Model::SceneSettings& FrameSettings() const
+    {
+        const auto* constants = RecordingConstants();
+        return constants ? constants->settings : m_scene.settings;
+    }
+    Engine::Model::GraphicsQualityValues FrameQuality() const
+    {
+        const auto* constants = RecordingConstants();
+        return constants ? constants->quality : m_scene.settings.graphicsQuality.Resolve();
+    }
+    uint64_t FrameSerial() const;
+    uint32_t FrameSlot() const;
+    uint64_t FrameMaterialSerial() const
+    {
+        const auto* constants = RecordingConstants();
+        return constants ? constants->materialPreparationSerial : m_materialPreparationSerial;
+    }
+    double FrameElapsedTime() const
+    {
+        const auto* constants = RecordingConstants();
+        return constants ? constants->elapsedTime : m_scene.GetElapsedTime();
+    }
+
     // Opt-in alpha-prepass experiment. Never serialized or enabled by policy.
     void SetDiagnosticOpaqueDepthEqual(bool enabled) { m_diagnosticOpaqueDepthEqual = enabled; }
     bool DiagnosticOpaqueDepthEqualReady() const { return m_diagnosticOpaqueDepthEqualReady; }
@@ -196,6 +310,11 @@ public:
     void EndNativePacketRecording() { JoinEarlyCameraOcclusion(); }
     void RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
         Engine::Graphics::GraphicsCommandPacket& commands) const;
+    // ENGINE_MESH_STATE_VERIFY=1, after a pipelined frame recorded beside the
+    // next update (todo.md B1): the packet's mesh states whose instance data
+    // was edited in place (revision moved) since the state was built. The
+    // phase 6 checks see edits before the overlap; this one also those during it.
+    void VerifyPacketInstanceData(const NativeRenderPacket& packet) const;
     bool IsRecordingNativeCommands() const { return t_recordingNativeCommands; }
     // Record queued GPU particle steps before a Vulkan render pass begins.
     void RecordGpuParticleSimulation(IGraphicsContext* context);
@@ -361,6 +480,8 @@ public:
     const Engine::Components::Texture* GetSkyboxPreviewTexture();
 
 private:
+    // Fills a CameraSnapshot for TakeNativeRenderPacket (owner thread).
+    CameraSnapshot CaptureCameraSnapshot(const Camera& camera) const;
     friend class SceneInstanceBatching;
     friend class TerrainVirtualTexture;
     friend class ScenePortalRendering;
@@ -451,6 +572,13 @@ private:
     // shadow pass's copies are never read: every Render reset them before,
     // and the camera pass, recorded after it, overwrote them.
     static thread_local bool t_shadowPass;
+    // Persistent object slots the recorded frame addresses (its packet's
+    // count, or m_renderObjectSlotCount on the immediate paths). Set by
+    // Render for its duration; preparation may grow the live count meanwhile.
+    static thread_local uint32_t t_passObjectSlotCount;
+    // True on a thread inside Render: shared helpers count into PassTimings()
+    // there, and into m_lastPrepareTimings only when preparation calls them.
+    static thread_local bool t_recordingPass;
     struct ShadowPassState
     {
         RenderCpuTimings timings;
@@ -491,6 +619,15 @@ public:
     // lights, prepared and committed its cascades (the split), or on exit.
     // The camera pass may start recording from then on.
     static thread_local std::function<void()>* t_shadowPreparedSignal;
+    // Pipelined frame (todo.md B1): set on the thread that records a pass
+    // (camera or shadow) of a frame whose next update waits for the front
+    // halves. Render takes it (nested passes do not see it) and calls it once
+    // the pass reaches phase 6 with every live-scene read of its front half
+    // done (visibility, draw preparation, the CPU occlusion builds that read
+    // occluder vertices), or on exit: always on exit when the frame has
+    // spatial manipulators or portal views (their passes read the live scene
+    // later on).
+    static thread_local std::function<void()>* t_frontHalfSignal;
     // Set on the thread recording the camera pass alongside a parallel
     // shadow pass: the camera pass keeps the render pass buffers the shadow
     // pass selected instead of exchanging in its own set (an exchange swaps
@@ -683,8 +820,8 @@ private:
     // its batching). Taken after m_recordingMutex where both are held.
     std::mutex m_materialShaderSourcesMutex;
     // Guards the material shader pipeline cache (pipelines, bytecode jobs,
-    // retired pipelines) while both passes record; frame preparation
-    // publishes and retires them before recording starts. Taken before
+    // retired pipelines) while both passes record and while preparation
+    // queues (prewarm) and publishes them. Taken before
     // m_materialShaderSourcesMutex.
     std::mutex m_materialShaderPipelinesMutex;
     const Engine::Rendering::ShaderSourceCache::Source& ResolveMaterialShaderSource(
@@ -960,9 +1097,26 @@ private:
         int sortingLayer = 0;
         bool belongsToPreview = false;
         bool blended = false;
+        // The mesh's scalar render configuration this frame (FillMeshDrawConfig,
+        // refilled every frame on the cached path too); recording reads it, not
+        // the live mesh.
+        MeshDrawConfig meshConfig;
+        // mesh->RenderState() when the item was prepared (buffers, ranges,
+        // instance data and blocks, runtime LOD levels); recording reads it,
+        // not the live mesh. The native packet holds it (meshStates);
+        // without a packet the mesh does until its next RenderState().
+        const Engine::Components::MeshRenderState* meshState = nullptr;
     };
 
     std::vector<FrameRenderItem> m_frameRenderItems;
+    // The MeshRenderStates this frame's items point to, each once (a stamp on
+    // the state per prepared frame): they live until the packet that takes
+    // them is released (or the next preparation, without a packet), even when
+    // a mesh rebuilds its state later in the same preparation.
+    std::vector<std::shared_ptr<const Engine::Components::MeshRenderState>> m_frameMeshStates;
+    uint64_t m_frameMeshStateStamp = 0;
+    // mesh.RenderState(), held for this frame; the item's meshState.
+    const Engine::Components::MeshRenderState* HoldFrameMeshState(const Engine::Components::Mesh& mesh);
     // Compact reverse map from stable render-object slots to the frame items
     // that use them. Several LOD or portal items may share a slot.
     std::vector<uint32_t> m_frameItemsByRenderSlotOffsets;
@@ -1142,6 +1296,17 @@ private:
         glm::vec4 environmentSeed{0.f}, reflectionSeed{0.f};
     };
     std::unordered_map<const Engine::Components::Material*,std::unordered_map<uint32_t,CachedRenderMaterial>> m_renderMaterialCache;
+    // The live-material set of the last structure change, until a packet
+    // takes it (or the next immediate camera pass prunes with it).
+    std::shared_ptr<const std::unordered_set<const Engine::Components::Material*>> m_pendingLiveMaterials;
+    // Set by OnObjectsClearing (any time, e.g. during update); the camera
+    // pass clears m_screenLodHistory and the LOD counts when it starts.
+    std::atomic<bool> m_screenLodHistoryClearRequested{false};
+    void PruneRenderMaterialCache(const std::unordered_set<const Engine::Components::Material*>& live)
+    {
+        for (auto it = m_renderMaterialCache.begin(); it != m_renderMaterialCache.end();)
+            if (!live.count(it->first)) it = m_renderMaterialCache.erase(it); else ++it;
+    }
     uint64_t m_materialPreparationSerial=0, m_materialCacheStructureRevision=0;
     std::unique_ptr<Engine::Graphics::IPipelineState> m_instanceCullPipeline;
     // One dispatch for many batches' culls (InstanceCullJobs.hlsl), where the

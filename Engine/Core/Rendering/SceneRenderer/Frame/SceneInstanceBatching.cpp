@@ -3,6 +3,7 @@
 #include "Core/Rendering/SceneRenderer/Frame/SceneInstanceBatching.h"
 #include "Core/Rendering/RenderUtilities.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
@@ -30,7 +31,6 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     std::vector<PreparedDraw>& preparedDraws, bool shadowOnly, bool automaticInstancing,
     bool hasPortalViews, bool includeEditorVisuals)
 {
-    Scene& scene = renderer.GetScene();
     using RenderClock = std::chrono::steady_clock;
     Result result;
     const auto batchingStart = RenderClock::now();
@@ -59,9 +59,10 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         const bool custom = draw.material &&
             !IsFastFoliageSurface(draw.material) &&
             !draw.material->shader.empty() && !draw.surfaceShaderResolved &&
-            !(draw.mesh && draw.mesh->UsesInstanceBlocks());
-        const auto* instanceData = draw.mesh && draw.mesh->IsInstanced()
-            ? draw.mesh->GetInstanceData().get() : nullptr;
+            !(draw.meshState && draw.meshState->usesInstanceBlocks);
+        // The draw's mesh as prepared (MeshRenderState), not the live mesh.
+        const auto* instanceData = draw.meshState && draw.meshState->geometry.instanced
+            ? draw.meshState->geometry.instanceData.get() : nullptr;
         const auto* drawLayer = includeEditorVisuals && renderer.GetViewOverlays().selectedPlacementId != 0 &&
             renderer.GetViewOverlays().selectedPlacementLayer && instanceData && draw.object
             ? draw.object->GetComponentInParent<
@@ -77,10 +78,10 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             draw.object==renderer.GetViewOverlays().selectedObject ||
             draw.mesh==renderer.GetViewOverlays().selectedMesh ||
             draw.mesh==renderer.GetViewOverlays().weightPaintMesh);
-        if ((!automaticInstancing && !(draw.drawData.flags & (0x00100000u|0x00800000u))) || scene.IsMode2D() || hasPortalViews || !draw.mesh || draw.blended ||
+        if ((!automaticInstancing && !(draw.drawData.flags & (0x00100000u|0x00800000u))) || renderer.FrameMode2D() || hasPortalViews || !draw.mesh || draw.blended ||
             draw.preview || draw.pmxOutline || draw.spatialManipulator || draw.traversalChartPortal ||
-            draw.objectData.skinParams.y>0 || draw.mesh->HasMorphTargets() || draw.mesh->HasSurfaceOffsets() ||
-            draw.vertexBuffer!=draw.mesh->GetGraphicsBuffer() || custom || selected || !draw.mesh->HasBounds()) continue;
+            draw.objectData.skinParams.y>0 || draw.meshConfig.hasMorphTargets || draw.meshConfig.hasSurfaceOffsets ||
+            draw.vertexBuffer!=draw.meshState->geometry.VertexBuffer() || custom || selected || !draw.meshConfig.hasBounds) continue;
         if(staging.size()<=stagedCount) { staging.emplace_back(); stagedChanged=true; }
         auto& item=staging[stagedCount++];
         auto& key=item.key;
@@ -100,10 +101,11 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         assign(std::get<13>(key),static_cast<const void*>(automaticInstancing ? nullptr:draw.object));
         auto& ranges=std::get<11>(key);
         std::array<const void*,3> lodBuffers{};
-        if(draw.mesh->IsInstanced())
+        const auto& meshState=*draw.meshState;
+        if(meshState.geometry.instanced)
         {
             // Compared in place; rebuilt (capacity kept) only on a change.
-            const auto& source=draw.mesh->GetInstanceRanges();
+            const auto& source=meshState.geometry.instanceRanges;
             bool same=ranges.size()==source.size();
             for(size_t r=0;same && r<source.size();++r)
                 same=ranges[r].first==source[r].firstVertex && ranges[r].second==source[r].vertexCount;
@@ -114,7 +116,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
                 stagedChanged=true;
             }
             if(draw.drawData.flags & 0x00100000u) for(int lod=0;lod<=draw.gpuMaximumLod;++lod)
-                lodBuffers[lod]=draw.mesh->GetRuntimeLodMesh(lod)->GetGraphicsBuffer();
+                lodBuffers[lod]=meshState.Lod(lod)->VertexBuffer();
         }
         else if(!ranges.empty()) { ranges.clear(); stagedChanged=true; }
         assign(std::get<12>(key),lodBuffers);
@@ -145,9 +147,9 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     renderer.PassOrdinaryTriangles() = 0;
     for (const PreparedDraw& draw : preparedDraws)
     {
-        if (draw.mesh && draw.mesh->IsInstanced())
+        if (draw.mesh && draw.meshState->geometry.instanced)
         {
-            for (const auto& range : draw.mesh->GetInstanceRanges())
+            for (const auto& range : draw.meshState->geometry.instanceRanges)
                 if (range.instanceCount && range.vertexCount)
                 {
                     ++renderer.PassOrdinaryDraws();
@@ -182,8 +184,8 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         // Shared parts (instance blocks) always draw through the batched
         // path: their stub instance data holds no placements of its own.
         if (automaticGroups[group].members.size()>1 || preparedDraws[automaticGroups[group].members.front()].gpuLod>=0 || (preparedDraws[automaticGroups[group].members.front()].drawData.flags & 0x00100000u) ||
-            preparedDraws[automaticGroups[group].members.front()].mesh->UsesInstanceBlocks() ||
-            preparedDraws[automaticGroups[group].members.front()].mesh->gpuBladeField)
+            preparedDraws[automaticGroups[group].members.front()].meshState->usesInstanceBlocks ||
+            preparedDraws[automaticGroups[group].members.front()].meshConfig.gpuBladeField)
             for(auto index:automaticGroups[group].members) preparedDraws[index].automaticGroup=group;
     renderer.PassTimings().batchingMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
 
@@ -215,7 +217,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     static std::atomic<uint64_t> registrationPasses{0};
     static const bool perView=[]{ const char* v=std::getenv("ENGINE_REGISTER_PER_VIEW"); return v && v[0]=='1'; }();
     const uint64_t pass=perView ? ++registrationPasses
-        : (renderer.m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial() << 1) | 1u;
+        : (renderer.FrameSerial() << 1) | 1u;
     const auto registerPlacements=[&](const std::shared_ptr<Engine::Components::Mesh::InstanceData>& data)
     {
         if(data->poolPass!=pass)
@@ -232,18 +234,18 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     for(size_t index=0;index<preparedDraws.size();++index)
     {
         const auto& draw=preparedDraws[index];
-        if(draw.automaticGroup==UINT32_MAX || !draw.mesh->IsInstanced()) continue;
+        if(draw.automaticGroup==UINT32_MAX || !draw.meshState->geometry.instanced) continue;
         tileDrawIndexes.push_back(index);
         inputBases.push_back(uint32_t(blockBases.size()));
-        blockBases.resize(blockBases.size() + (draw.mesh->UsesInstanceBlocks() ? draw.mesh->GetInstanceBlocks().size() : 1));
+        blockBases.resize(blockBases.size() + (draw.meshState->usesInstanceBlocks ? draw.meshState->InstanceBlocks().size() : 1));
     }
     // The scratch lists are this thread's (thread_local): a lambda run on a
     // worker would see the worker's own, so they are reached by reference.
     const auto& drawIndexList=tileDrawIndexes;
     const auto sourceOf=[&](size_t input, size_t block) -> const std::shared_ptr<Engine::Components::Mesh::InstanceData>&
     {
-        const auto& mesh=*preparedDraws[drawIndexList[input]].mesh;
-        return mesh.UsesInstanceBlocks() ? mesh.GetInstanceBlocks()[block].data : mesh.GetInstanceData();
+        const auto& meshState=*preparedDraws[drawIndexList[input]].meshState;
+        return meshState.usesInstanceBlocks ? meshState.InstanceBlocks()[block].data : meshState.geometry.instanceData;
     };
     // Unchanged sources (nearly all) on the workers: a read of the source's
     // registration handle (PersistentInstancePool::FindUnchanged); the rest,
@@ -282,14 +284,15 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         input.ranges.clear();
         input.base=0;
         input.slot=draw.drawData.objectIndex;
-        if(draw.mesh->UsesInstanceBlocks())
+        const auto& meshState=*draw.meshState;
+        if(meshState.usesInstanceBlocks)
         {
             // Shared part: one tile per geometry range and block, range-major
             // (SceneRendering reads tile rangeIndex*blocks+block). Records
             // address the pool directly, so the base stays 0.
-            const auto& blocks=draw.mesh->GetInstanceBlocks();
+            const auto& blocks=meshState.InstanceBlocks();
             const uint32_t first=baseOf[inputIndex];
-            for(size_t range=0;range<draw.mesh->GetInstanceRanges().size();++range)
+            for(size_t range=0;range<meshState.geometry.instanceRanges.size();++range)
                 for(size_t block=0;block<blocks.size();++block)
                     input.ranges.emplace_back(blockBaseList[first+block],uint32_t(blocks[block].data->transforms.size()));
         }
@@ -297,32 +300,36 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         input.maximumLod=uint32_t(draw.gpuMaximumLod);
         input.world=draw.objectData.world;
         input.thin=draw.objectData.placementThin;
-        if (!draw.mesh->GetInstanceGeometryBounds(input.minimum, input.maximum))
+        // GetInstanceGeometryBounds of the mesh and of each level (with the
+        // mesh's deformation policy), as prepared.
+        if (!meshState.geometry.hasInstanceBounds)
             throw std::logic_error("Instanced geometry requires source bounds");
+        input.minimum=meshState.geometry.instanceBoundsMinimum;
+        input.maximum=meshState.geometry.instanceBoundsMaximum;
         if(draw.drawData.flags & 0x00100000u) for(int lod=1;lod<=draw.gpuMaximumLod;++lod)
         {
-            glm::vec3 minimum, maximum;
-            if (!draw.mesh->GetRuntimeLodMesh(lod)->GetInstanceGeometryBounds(minimum, maximum, draw.mesh))
+            const auto* level=meshState.Lod(lod);
+            if (!level || !level->hasInstanceBounds)
                 throw std::logic_error("Instanced LOD requires source bounds");
-            input.minimum=glm::min(input.minimum,minimum);
-            input.maximum=glm::max(input.maximum,maximum);
+            input.minimum=glm::min(input.minimum,level->instanceBoundsMinimum);
+            input.maximum=glm::max(input.maximum,level->instanceBoundsMaximum);
         }
         // Never union the aggregate batch bounds here: compute applies each
         // placement transform to this source-local box. Applying placements
         // again to an entire tile defeats frustum, range and LOD rejection.
         float shadowRange = draw.objectData.shadowCasterFade.x;
-        if (shadowOnly && draw.gpuLod >= 0 && draw.mesh->instanceLodBand<0)
+        if (shadowOnly && draw.gpuLod >= 0 && draw.meshConfig.instanceLodBand<0)
         {
             if (draw.gpuLod == 1) shadowRange *= .7f;
             else if (draw.gpuLod >= 2) shadowRange *= .4f;
         }
-        const auto* lodPolicy = draw.object ? draw.objectMesh : draw.mesh;
-        const float finalCullDistance = lodPolicy && lodPolicy->cullAfterLastLod
-            ? std::max(0.f, lodPolicy->finalLodCullDistance) * draw.lodScale : 0.f;
+        // The LOD policy (objectMesh, the same mesh as draw.mesh) from the config.
+        const float finalCullDistance = draw.meshConfig.cullAfterLastLod
+            ? std::max(0.f, draw.meshConfig.finalLodCullDistance) * draw.lodScale : 0.f;
         input.lod={ScaleShadowLodDistances(draw.gpuLodDistances, shadowOnly),
             shadowRange,finalCullDistance};
-        if(!draw.mesh->UsesInstanceBlocks())
-            for(const auto& range:draw.mesh->GetInstanceRanges())
+        if(!meshState.usesInstanceBlocks)
+            for(const auto& range:meshState.geometry.instanceRanges)
                 input.ranges.emplace_back(range.firstInstance,range.instanceCount);
     });
     // Unused inputs past this frame's count go (their capacity with them).
@@ -330,7 +337,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     renderer.PassTimings().instanceTileInputMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
     for(const auto& input:tileInputs) renderer.PassTimings().instanceTileRanges+=input.ranges.size();
     const auto tileResult=renderer.m_instanceTilePreparation.Prepare(tileInputs,
-        renderer.m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial(),shadowOnly ? 1u:0u);
+        renderer.FrameSerial(),shadowOnly ? 1u:0u);
     auto& instanceTiles = result.instanceTiles;
     instanceTiles.resize(preparedDraws.size());
     for(size_t i=0;i<tileDrawIndexes.size();++i)

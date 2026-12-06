@@ -35,6 +35,11 @@ public:
     // BeginFrame/EndFrame, in order.
     virtual bool SupportsPipelinedRecording() const { return false; }
     virtual void BeginRecording() {}
+    // Recording slots BeginRecording rotates through (2 by default, at most
+    // 3), set before the first frame. The game's pipelined frame (todo.md B1)
+    // records a frame one frame later, so a slot is reused while the frame
+    // before it may still be on the GPU unless there are three.
+    virtual void SetRecordingSlotCount(uint32_t) {}
 
     // Finish recording the current frame: execute command lists, present
     // buffers to screen, and synchronize GPU/CPU state. Must follow a

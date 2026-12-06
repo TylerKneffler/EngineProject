@@ -303,8 +303,8 @@ void SceneRendererResources::SelectRenderPassBuffers(SceneRenderer& renderer, ui
 {
     Scene& scene = renderer.GetScene();
     auto* contexts = renderer.m_graphicsProvider->GetContextFactory();
-    const auto frameSlot = contexts->GetPreparedFrameSlot();
-    const auto serial = contexts->GetPreparedFrameSerial();
+    const auto frameSlot = renderer.FrameSlot();
+    const auto serial = renderer.FrameSerial();
     if (renderer.m_frameUploadContexts.size() <= frameSlot)
         renderer.m_frameUploadContexts.resize(size_t(frameSlot) + 1);
     if (!renderer.m_frameUploadContexts[frameSlot])

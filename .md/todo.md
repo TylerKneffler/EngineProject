@@ -33,9 +33,28 @@ two tool counts.
   elapsed time, frame index, profiling flag; the camera (pose, projection, near/far, orthographic: 33 sites;
   `Camera::GetViewMatrix` writes the transform's lazy world cache during recording); the terrain manager's
   render parameters (27 members, ~420 lookups a frame from the terrain material path and the virtual texture).
+  - [x] Settings, resolved quality and elapsed time (2026-12-06): `SceneRenderer::FrameConstants` in the
+    packet, filled in `TakeNativeRenderPacket`; `FrameSettings()` / `FrameQuality()` / `FrameElapsedTime()`
+    read it while recording, including in the pass's worker jobs (`JobScheduler::ContextScope`, an
+    inherited context pointer), and the live scene elsewhere. Image and time unchanged.
+  - [x] mode2D and the camera snapshot (2026-12-06): `FrameConstants::cameras` (game and editor camera:
+    view, embedded-warp and 2D views, projection inputs, pose) captured in `TakeNativeRenderPacket`;
+    `Camera::RenderProjectionMatrix` is shared, so the projection is bit-identical. No transform writes
+    from the camera while recording.
+  - [x] Terrain manager parameters (2026-12-06): `TerrainManagerFrame` (Frame/SceneTerrainFrame.h) per
+    manager, with the macro colour map and trail bindings fetched once at capture; draws find theirs by
+    walking parent pointers. ~410 `GetComponentInParent<TerrainManager>` a frame gone. Still live: the
+    long-range sun shadow map (`GetSunShadowMap` follows the view's sun direction; with A6).
+  - [ ] Frame index, profiling flag, structure revision (few reads; with B1).
 - [ ] A2 Lists collected in prepare, not in `Render`: lights (`RealtimeLightingPipeline::CollectLights`), light
   probes and groups, spatial manipulators and warp volumes, particle emitters' draw data (32 sites;
   `PrepareTexture` writes), far building meshes.
+  - [x] Lights, probes, particles (2026-12-06): `RealtimeLightingPipeline::Snapshot` (both charts) and
+    per-view `Select`; `LightProbeSnapshot` (`LightProbeSnapshotTests`: bit-identical to the old scan);
+    `ParticleFrame` (records, batches, fluid samples, GPU emitters, textures). All in `FrameConstants`.
+  - [ ] Left: warp volumes (`GatherOrderedVolumes` via `MapSpatial*` / `SampleSpatialPoint`, 13 a frame;
+    `ResolveCameraUsesSourceWarpChart`), particle GPU simulation (`RecordGpuSimulation` writes emitters
+    while recording), far building meshes.
 - [ ] A3 UI: `UIRenderer::Render` and `UILayout::Resolve` walk Canvas/UIObject/UIText while recording (~540
   lookups a frame). Resolve the layout in prepare into a UI draw list that the overlay pass replays.
 - [ ] A4 Mesh render state, the largest piece: the back half reads 27 Mesh members (instance ranges, blocks,
@@ -43,6 +62,26 @@ two tool counts.
   `MeshRenderState`, replaced when its configuration or geometry revision changes; frame items hold it and
   the packet keeps it alive. Instance arrays copy-on-write (a streaming edit makes a new array; the packet
   keeps the old one). Back-half members first (they gate B1).
+  - Design (2026-12-06, back half): (1) `ENGINE_MESH_STATE_VERIFY=1` comparing state with the live mesh, and
+    recording_reads.py also counting `objectMesh->`, `policy->`, `GetRuntimeLodMesh(`. (2) Instance blocks
+    copy-on-write: `m_instanceBlocks` as `shared_ptr<const vector>`, `SetInstanceBlocks` publishes a new
+    `InstanceData` stub instead of `MarkDirty()` in place (check `lodIdentity`-keyed maps). (3)
+    `MeshDrawConfig` (~96 B POD on `FrameRenderItem`/`PreparedDraw`, filled every frame on the cache-hit
+    and publish paths): `instanceLodBand`, `handoverRole`, grass shadow budget, shadow bounds, transition
+    width, padded bounds, policy fields (cullAfterLastLod, finalLodCullDistance, screen LOD pixels,
+    aggregate bounds). Scalars need this, not revisions: grass, LOD profiles and part draws write them
+    without `MarkConfigurationDirty`, and prepare writes `usesGrassShadowBudget` on LOD meshes
+    (SceneRendererFramePreparation.cpp ~599, ~618). (4) `MeshRenderState` (immutable, `shared_ptr<const>`,
+    rebuilt on configuration/geometry/CPU-geometry/instance revision): per level vertex/index buffer owners,
+    counts, stride, ranges, bounds; instanced/blocks/morph flags; instance data and blocks; no pointer back
+    to a Mesh (runtime LOD meshes are destroyed on replace). Items carry a raw pointer; the packet holds the
+    states (replaces the per-item `meshBuffers`). (5) Switch the back-half sites, then the tool's back-half
+    Mesh count reaches 0; `SceneReadAudit::Note` in Mesh getters for the run-time check.
+  - [x] Steps 4-5 (2026-12-06): `MeshRenderState` (Components/Mesh/MeshRenderState.h; `Mesh::RenderState()`,
+    keyed on revisions, buffers, instance data/blocks/source and the resident levels 0..2) on every frame item
+    and prepared draw; the packet holds the states (`meshStates`, replaces `meshBuffers`). The back half and
+    the shadow pass read no Mesh (recording_reads.py back-half Mesh count 86 → 0); still reached through the
+    state: instance data scratch (pool handle, slices, selection buffer) and block data revisions.
 - [ ] A5 Materials and textures: material records (155 reads in the front half) resolved per material
   revision in prepare (`m_renderMaterialCache` exists), so recording reads records only. `Texture::Prepare` /
   `GetGraphicsTexture` at record time become texture handles resolved in prepare; the packet keeps the GPU
@@ -56,6 +95,23 @@ two tool counts.
   (`SelectNativeFrameBuffers`), texture footprints. Each is built in prepare and handed over in the packet
   (spatial index: two alternating copies or an immutable snapshot) or owned by recording. Written down as a
   table in `SceneRenderer.h`, asserted by thread in debug builds.
+  - [x] First steps (2026-12-06; engine_notes.md "Plan A7, first steps"): shadow content checks read the
+    packet's items (they hashed an empty list in the game: designed refreshes back, +1.4 ms shadow pass);
+    recording with a packet never prepares; object upload buffers grow only in recording (packet's
+    `renderObjectSlotCount`); shader-source counts per pass; shader caches locked where preparation
+    touches them.
+  - [x] Packet fields (2026-12-06): frame serial and slot (`FrameSerial()` / `FrameSlot()`), material
+    preparation serial, the manipulator list; the material cache prune runs in the camera pass on the
+    packet's live-material set; `OnObjectsClearing` only requests the LOD-history clear (atomic flag).
+    Midtown 18.5 mean after these (17.99 the run before; inside today's noise band, recheck at B1).
+  - [ ] Next: warped buffers retired and held by the packet; occlusion view snapshot (B2: written by
+    recording, read by the next prepare); early occlusion job in the packet (B2); packet-owned
+    `FrameUploadContext`; double-buffered spatial index; texture swap off the recording path. Old list:
+    material cache prune into recording; warped buffers retired and held by the packet; occlusion
+    view snapshot and LOD-history clear flag; early occlusion job in the packet; packet-owned
+    `FrameUploadContext`; double-buffered spatial index; texture swap off the recording path. Found on the
+    way: recording writes `Material::shaderError` (SceneRendererMaterialShaders.cpp) and the skybox
+    texture members (`ResolveSkyboxTexture`).
 - [ ] A8 Lifetime: after A1-A7 the packet holds no component pointers (object ids for diagnostics only), so a
   commit in the next prepare may destroy objects; GPU buffers and textures stay alive through the packet
   (`meshBuffers`) until the render thread releases it.
@@ -65,6 +121,36 @@ two tool counts.
   half and the shadow pass (needs A1, A2, A4 back half, A7). About −3 ms. Replaces the shelved experiment in
   git stash "2.8 pipelined recording experiment" (its fences were needed only because state was shared;
   findings in todo_history.md "2026-12-06").
+  - Approach (2026-12-06): restore the stash's threading (recording thread, `Scene::FenceRenderReaders`
+    in commits, immediate removals, background fences, `TerrainManager::Update` and
+    `TerrainObjectLayer::Update`; window thread one frame later) and land it with every fence, then
+    remove fences as their mutations become safe. In the experiment the streaming fences made the update
+    wait out the whole recording (no gain). What they protect: cell meshes and runtime LOD meshes
+    replaced in place (`StoreRuntimeLod` destroys the old level: A4 `MeshRenderState` holds buffer
+    owners), instance blocks (A4 copy-on-write), occluder CPU vertices read by the occlusion build (the
+    crash in the experiment: occluder geometry into the state too). A debug mode that logs which fence
+    would have waited, and on what, lists the remaining ones; commits stay fenced (they run in prepare,
+    after recording, in B1).
+  - [x] Threading landed (2026-12-06): the simulation thread prepares frame N (game camera and UI overlay
+    taken there), a recording job records it while update N+1 runs, the next update starts at the camera
+    pass's front-half signal (phase 6), the window thread presents one frame later. Project setting
+    `gamePipelinedFrame` (Preferences "Pipelined frame", on by default), `ENGINE_PIPELINED_UPDATE=0/1`
+    overrides; editor edit mode and setting-off stay serial. 3 recording slots when pipelined.
+  - [x] Checks: Midtown dx12 full loop, grass_test/spin_test Vulkan, `ENGINE_MESH_STATE_VERIFY=1` 0
+    mismatches (phase 6 and after recording), no crashes; ref views match a4s (wind only).
+  - [x] Fence debug mode `ENGINE_PIPELINE_FENCE_LOG=1` (`[PipelineFence]` per site: calls, in flight, ms).
+  - [x] Removed (now probes): `TerrainManager::Update` (-1.2 ms), `TerrainObjectLayer::Update` (-1.4 ms).
+    Midtown A/B pairs: 18.96/18.76 serial vs 17.01/16.79 pipelined mean (-1.9 ms; median 17.45 vs 15.4-15.9).
+  - [ ] Remaining fences: `Scene::CommitPendingObjectChanges` (kept; waits ~2.1 ms a frame in Midtown:
+    the update's commit meets the recording still in flight; moving the commit into prepare would free
+    it), immediate `Scene::RemoveObjects`, `Scene::FenceBackgroundWork`, `GrassBlades::Update` (dirty
+    branch only: GPU blade field buffer read by camera batching). The update also waits ~4 ms for the
+    front half (phases 1-5 still read the live scene: B2).
+  - [ ] Occluder CPU vertices: not moved into the state; the early occlusion build stays inside the front
+    half (an unadopted job is joined before the signal), which is the fence for them.
+  - [ ] Known gaps: a resize or render-scale change between prepare and record records one frame at the
+    old size; the recording read audit also counts the concurrent update's reads (audit with
+    `ENGINE_PIPELINED_UPDATE=0`).
 - [ ] B2 The front half packet-only too (A3, A5, A6, rest of A4): update + prepare of frame N+1 beside
   recording of frame N. Frame ≈ max(update + prepare 8.2, recording 9.0).
 - [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with

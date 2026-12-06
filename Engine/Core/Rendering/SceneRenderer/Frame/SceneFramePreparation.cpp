@@ -1,3 +1,5 @@
+#include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneRendererParticles.h"
 #include "pch.h"
 #include <climits>
 #include <cstring>
@@ -7,6 +9,7 @@
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/Terrain.h"
@@ -43,6 +46,8 @@ using Scene = Engine::Scene::Scene;
 
 std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNativeRenderPacket()
 {
+    // Packet recycling swaps stale item lists back without running destructors.
+    static_assert(std::is_trivially_destructible_v<FrameRenderItem>);
     m_scene.AssertOwnerThread();
     if (!m_renderFramePrepared || m_nativeRenderPacketTaken)
         throw std::logic_error("Native render packet requires a prepared scene frame");
@@ -63,7 +68,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
         {
             std::unique_ptr<NativeRenderPacket> owned(released);
             // Drop the buffer references now; keep the vectors' storage.
-            owned->meshBuffers.clear();
+            owned->meshStates.clear();
             std::lock_guard lock(recycler->mutex);
             if (recycler->free.size() < 4) recycler->free.push_back(std::move(owned));
         });
@@ -74,24 +79,153 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     m_frameRenderItems.clear();
     packet->renderSlotItemOffsets = m_frameItemsByRenderSlotOffsets;
     packet->renderSlotItems = m_frameItemsByRenderSlot;
-    packet->meshBuffers.reserve(packet->items.size() * 2);
-    for (const FrameRenderItem& item : packet->items)
+    packet->renderObjectSlotCount = m_renderObjectSlotCount;
+    packet->constants.settings = m_scene.settings;
+    packet->constants.quality = m_scene.settings.graphicsQuality.Resolve();
+    packet->constants.elapsedTime = m_scene.GetElapsedTime();
+    packet->constants.mode2D = m_scene.IsMode2D();
+    Engine::Rendering::RealtimeLightingPipeline::Snapshot(m_scene, packet->constants.lights);
+    packet->constants.probes.Capture(m_scene);
+    packet->constants.materialPreparationSerial = m_materialPreparationSerial;
+    packet->constants.manipulators = m_frameSpatialManipulatorScratch;
+    packet->constants.liveMaterials = std::move(m_pendingLiveMaterials);
+    packet->constants.handover = CellHandover::Get();
+    m_pendingLiveMaterials.reset();
+    if (const auto* factory = m_graphicsProvider ? m_graphicsProvider->GetContextFactory() : nullptr)
     {
-        if (!item.mesh) continue;
-        if (auto vertex = item.mesh->GetVertexBufferOwner())
-            packet->meshBuffers.push_back(std::move(vertex));
-        if (auto index = item.mesh->GetIndexBufferOwner())
-            packet->meshBuffers.push_back(std::move(index));
+        packet->constants.frameSerial = factory->GetPreparedFrameSerial();
+        packet->constants.frameSlot = factory->GetPreparedFrameSlot();
     }
+    if (!packet->constants.terrain)
+        packet->constants.terrain = std::make_shared<TerrainFrame>();
+    packet->constants.terrain->managers.clear();
+    for (auto* manager : m_scene.GetComponents<Engine::Components::TerrainManager>())
+        packet->constants.terrain->managers.push_back(
+            TerrainManagerFrame::Capture(*manager, m_graphicsProvider));
+    if (!packet->constants.particles)
+        packet->constants.particles = std::make_shared<ParticleFrame>();
+    Engine::Rendering::SceneRendererParticles::Snapshot(*this, *packet->constants.particles);
+    // The cameras the applications render with: the game camera (Game,
+    // Game View) and the editor's navigation camera (Scene View).
+    packet->constants.cameras.clear();
+    const auto captureCamera = [&](const Camera* camera)
+    {
+        if (!camera || !camera->Owner) return;
+        for (const auto& snapshot : packet->constants.cameras)
+            if (snapshot.camera == camera) return;
+        packet->constants.cameras.push_back(CaptureCameraSnapshot(*camera));
+    };
+    captureCamera(m_scene.FindGameCamera());
+    captureCamera(m_scene.editorCamera.GetComponent<Engine::Components::Camera>());
+    // The items' mesh states (and through them their buffers), each once;
+    // the recycled list becomes the next frame's storage.
+    packet->meshStates.swap(m_frameMeshStates);
+    m_frameMeshStates.clear();
     return packet;
+}
+
+SceneRenderer::CameraSnapshot SceneRenderer::CaptureCameraSnapshot(const Camera& camera) const
+{
+    // Render's camera reads (SceneRendering.cpp, "establish the camera
+    // chart"), done here once on the owner thread; Render uses the results.
+    CameraSnapshot snapshot;
+    snapshot.camera = &camera;
+    snapshot.projection = camera.GetProjection();
+    if (!camera.Owner) return snapshot;
+    snapshot.hasOwner = true;
+    const auto& transform = camera.Owner->transform;
+    snapshot.authoredWorld = transform.GetWorldMatrix();
+    if (transform.matrixLayer.enabled)
+        snapshot.authoredWorld = transform.matrixLayer.localToLayer * snapshot.authoredWorld;
+    const glm::vec3 authoredCameraPosition(snapshot.authoredWorld[3]);
+    for (const auto* volume : m_frameSpatialManipulatorScratch)
+        if (volume && volume->Owner && volume->Owner->IsEnabledInHierarchy() &&
+            volume->enabled && volume->definesWarpVolume && volume->renderWarpInteriorOnly &&
+            volume->ContainsWorldPoint(authoredCameraPosition))
+        { snapshot.insideInteriorOnlyWarp = true; break; }
+    snapshot.view = camera.GetViewMatrix();
+    if (!m_scene.IsMode2D())
+    {
+        const glm::mat4 embeddedWorld = m_scene.MapSpatialMatrix(snapshot.authoredWorld,
+            { Scene::SpatialQueryDomain::Camera, camera.Owner });
+        const glm::vec3 eye = glm::vec3(embeddedWorld[3]);
+        if (!camera.useTransformRotation)
+        {
+            const glm::vec3 target = m_scene.MapSpatialPoint(camera.target,
+                { Scene::SpatialQueryDomain::Camera });
+            snapshot.embeddedView = glm::lookAtLH(eye, target, camera.up);
+        }
+        else
+        {
+            const glm::vec3 forward = glm::normalize(glm::vec3(embeddedWorld[2]));
+            const glm::vec3 up = glm::normalize(glm::vec3(embeddedWorld[1]));
+            snapshot.embeddedView = glm::lookAtLH(eye, eye + forward, up);
+        }
+        snapshot.hasEmbeddedView = true;
+    }
+    else
+    {
+        const glm::vec3 cameraWorld = transform.GetWorldPosition();
+        const glm::vec3 eye(cameraWorld.x, cameraWorld.y, -10.f);
+        snapshot.view2D = glm::lookAtLH(eye, eye + glm::vec3(0.f, 0.f, 1.f),
+            glm::vec3(0.f, 1.f, 0.f));
+    }
+    snapshot.poseEye = camera.GetWorldPose().eye;
+    return snapshot;
 }
 
 void SceneRenderer::RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
     Engine::Graphics::GraphicsCommandPacket& commands) const
 {
     m_scene.AssertOwnerThread();
-    for (const auto& buffer : packet.meshBuffers)
-        commands.RetainBuffer(buffer);
+    const auto retain = [&](const Engine::Components::MeshRenderState::Geometry& geometry)
+    {
+        if (!geometry.resident) return;
+        if (geometry.vertexBuffer) commands.RetainBuffer(geometry.vertexBuffer);
+        if (geometry.indexBuffer) commands.RetainBuffer(geometry.indexBuffer);
+    };
+    for (const auto& state : packet.meshStates)
+    {
+        retain(state->geometry);
+        // A level that is the mesh itself repeats its buffers (retained twice, harmless).
+        for (const auto& level : state->lods) retain(level);
+    }
+}
+
+void SceneRenderer::VerifyPacketInstanceData(const NativeRenderPacket& packet) const
+{
+    static const bool enabled = std::getenv("ENGINE_MESH_STATE_VERIFY") != nullptr;
+    if (!enabled) return;
+    static std::atomic<uint64_t> packets{0}, states{0}, edited{0};
+    uint64_t changed = 0;
+    const auto check = [&](const Engine::Components::MeshRenderState::Geometry& geometry)
+    {
+        return geometry.instanceData && geometry.instanceData->revision != geometry.instanceRevision;
+    };
+    for (const auto& state : packet.meshStates)
+    {
+        bool moved = check(state->geometry);
+        for (const auto& level : state->lods) moved = moved || (level.resident && check(level));
+        if (moved) ++changed;
+    }
+    states += packet.meshStates.size();
+    edited += changed;
+    if (++packets % 256 == 0 || changed)
+    {
+        static std::atomic<int> detailed{0};
+        if (!changed || detailed.fetch_add(1) < 20 || packets % 256 == 0)
+            std::fprintf(stderr, "[MeshStateVerify] after recording: %llu packets, %llu states, %llu with instance data edited in place\n",
+                static_cast<unsigned long long>(packets.load()), static_cast<unsigned long long>(states.load()),
+                static_cast<unsigned long long>(edited.load()));
+    }
+}
+
+const Engine::Components::MeshRenderState* SceneRenderer::HoldFrameMeshState(const Engine::Components::Mesh& mesh)
+{
+    bool fresh = false;
+    const auto& state = mesh.RenderState(m_frameMeshStateStamp, fresh);
+    if (fresh) m_frameMeshStates.push_back(state);
+    return state.get();
 }
 
 void SceneRenderer::SelectNativeFrameBuffers()
@@ -183,7 +317,10 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     auto stageEnd=PrepareClock::now();
     m_lastPrepareTimings.texturePublicationMs=std::chrono::duration<double,std::milli>(stageEnd-stageBegin).count();
     stageBegin=stageEnd;
-    m_materialShaderSources.Poll();
+    {
+        std::lock_guard<std::mutex> sourcesLock(m_materialShaderSourcesMutex);
+        m_materialShaderSources.Poll();
+    }
     stageEnd=PrepareClock::now();
     m_lastPrepareTimings.shaderSourcePollMs=std::chrono::duration<double,std::milli>(stageEnd-stageBegin).count();
     stageBegin=stageEnd;
@@ -402,6 +539,12 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     m_renderFramePrepared = false;
     m_nativeRenderPacketTaken = false;
     m_frameRenderItems.clear();
+    // A stamp no earlier frame of any renderer used (states dedupe by it).
+    {
+        static std::atomic<uint64_t> stamps{0};
+        m_frameMeshStates.clear();
+        m_frameMeshStateStamp = stamps.fetch_add(1, std::memory_order_relaxed) + 1;
+    }
     ++m_materialPreparationSerial;
     m_preparedMaterialShaderSources.clear();
     m_frameLightCount = 0;
@@ -498,10 +641,9 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     if(m_materialCacheStructureRevision!=m_scene.GetStructureRevision())
     {
-        std::unordered_set<const Engine::Components::Material*> live;
-        for(const auto& lookup:m_frameComponentLookupScratch) if(lookup.material) live.insert(lookup.material);
-        for(auto it=m_renderMaterialCache.begin();it!=m_renderMaterialCache.end();)
-            if(!live.count(it->first)) it=m_renderMaterialCache.erase(it); else ++it;
+        auto live = std::make_shared<std::unordered_set<const Engine::Components::Material*>>();
+        for(const auto& lookup:m_frameComponentLookupScratch) if(lookup.material) live->insert(lookup.material);
+        m_pendingLiveMaterials = std::move(live);
         m_materialCacheStructureRevision=m_scene.GetStructureRevision();
     }
     size_t requiredBoneMatrices = 0;

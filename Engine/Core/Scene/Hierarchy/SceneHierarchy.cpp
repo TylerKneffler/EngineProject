@@ -121,6 +121,7 @@ void Scene::FenceBackgroundWork()
     AssertOwnerThread();
     if (m_isUpdating)
         throw std::logic_error("Background work cannot be fenced during Update");
+    FenceRenderReaders("Scene::FenceBackgroundWork");
     if (m_game)
         m_game->CancelPendingSceneLoad();
     FenceSceneGeneration();
@@ -442,6 +443,7 @@ Engine::Core::Object* Scene::AddObjectWithId(ObjectId id)
     raw->OwnerScene = this;
     m_objectIds.emplace(raw, id);
     m_objectsById.emplace(id, raw);
+    raw->SceneObjectId = id;
     if (m_isUpdating || m_isCommitting)
         m_pendingObjectAdditions.push_back(std::move(obj));
     else
@@ -710,6 +712,8 @@ void Scene::RemoveObjects(const std::vector<Engine::Core::Object*>& roots)
             if (root) RequestRemoveObject(root);
         return;
     }
+    // A frame still recording may draw these objects (pipelined frame).
+    FenceRenderReaders("Scene::RemoveObjects");
     // Several subtrees at once (a building's door leaves): one pass over the
     // scene's object list instead of one per subtree (each a ~50k-entry
     // search and erase in the city, 360 doors took 10 ms, 2026-12-05).
@@ -821,6 +825,7 @@ void Scene::RemoveObjects(const std::vector<Engine::Core::Object*>& roots)
             NotifyStructureChanged(object,true);
             m_objectsById.erase(GetObjectId(object));
             m_objectIds.erase(object);
+            object->SceneObjectId = 0;
             object->OwnerScene = nullptr;
         }
 
@@ -1090,6 +1095,9 @@ void Scene::CommitPendingObjectChanges()
 {
     AssertOwnerThread();
     if (m_isUpdating || m_isCommitting) return;
+    // Commits add, start and remove objects and release the component lists
+    // a frame still recording may hold (pipelined frame).
+    FenceRenderReaders("Scene::CommitPendingObjectChanges");
     m_isCommitting = true;
     struct CommitGuard { bool& flag; ~CommitGuard() { flag = false; } } guard{m_isCommitting};
     std::vector<QueuedSceneMutation> commands;

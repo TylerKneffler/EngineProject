@@ -123,23 +123,23 @@ const Engine::Components::Texture* SceneRenderer::ResolveSkyboxTexture()
     // A 2D scene has no surrounding environment.  Let the render target's
     // clear colour be its flat, edge-to-edge background instead of projecting
     // either the authored panorama or the editor's fallback skybox.
-    if (m_scene.settings.dimension == Engine::Model::SceneDimension::TwoD ||
-        !m_scene.settings.skyboxEnabled)
+    if (FrameSettings().dimension == Engine::Model::SceneDimension::TwoD ||
+        !FrameSettings().skyboxEnabled)
         return nullptr;
 
     // Physical sky: the atmosphere's panorama, once its first build is done.
-    if (m_scene.settings.physicalSky.enabled)
+    if (FrameSettings().physicalSky.enabled)
         if (const auto& panorama = m_physicalSky.Panorama();
             panorama && panorama->PrepareImmediate(m_graphicsProvider))
             return panorama.get();
 
-    if (m_scene.settings.skyboxTexture.empty())
+    if (FrameSettings().skyboxTexture.empty())
         return m_defaultSkyboxTexture.get();
 
-    if (m_loadedSkyboxPath != m_scene.settings.skyboxTexture)
+    if (m_loadedSkyboxPath != FrameSettings().skyboxTexture)
     {
-        m_loadedSkyboxPath = m_scene.settings.skyboxTexture;
-        m_sceneSkyboxTexture = Engine::Components::Texture::Acquire(m_scene.settings.skyboxTexture);
+        m_loadedSkyboxPath = FrameSettings().skyboxTexture;
+        m_sceneSkyboxTexture = Engine::Components::Texture::Acquire(FrameSettings().skyboxTexture);
     }
     if (m_sceneSkyboxTexture && m_sceneSkyboxTexture->Prepare(m_graphicsProvider))
         return m_sceneSkyboxTexture.get();

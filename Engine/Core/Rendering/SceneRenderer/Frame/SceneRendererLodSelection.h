@@ -36,8 +36,9 @@ public:
     // Pixel-threshold LOD by projected screen size. detailScale is the
     // detail budget's layer scale (DetailBudget::LayerLodScale): a distance
     // scale s is the same as seeing the object s times larger.
+    // policy: the LOD policy mesh's MeshDrawConfig (screen LOD pixels).
     int ChooseScreen(
-        const Engine::Components::Mesh& policy,
+        const MeshDrawConfig& policy,
         glm::vec3 minimum,
         glm::vec3 maximum,
         const glm::mat4& world,

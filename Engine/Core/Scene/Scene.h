@@ -338,6 +338,20 @@ public:
     { AssertOwnerThread(); m_beforeGpuResourceDestruction = std::move(waitForGpu); }
     void WaitForGpuResourceDestruction()
     { AssertOwnerThread(); if (m_beforeGpuResourceDestruction) m_beforeGpuResourceDestruction(); }
+    // Pipelined frame (todo.md B1; project setting gamePipelinedFrame): the
+    // previous frame may still be recording on another thread, reading the
+    // scene, while the owner runs the next update. Changes recording could
+    // still see (commits, immediate removals, background fences) wait for it
+    // first: FenceRenderReaders(site). ProbeRenderReaders(site) does not wait;
+    // it only reports (ENGINE_PIPELINE_FENCE_LOG) that a recording was in
+    // flight there, for mutations recording no longer reads. Both return at
+    // once on a recording thread (a read delegate) and without a fence.
+    using RenderReaderFence = std::function<void(const char* site, bool wait)>;
+    void SetRenderReaderFence(RenderReaderFence fence) { m_renderReaderFence = std::move(fence); }
+    void FenceRenderReaders(const char* site) const
+    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, true); }
+    void ProbeRenderReaders(const char* site) const
+    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, false); }
 
     // ---- Structure observers ---------------------------------------------------
     void AddObserver(ISceneObserver* observer);
@@ -633,6 +647,7 @@ private:
     std::vector<std::shared_ptr<IGraphicsBuffer>> m_retiredSharedRenderBuffers;
     bool m_deferGraphicsRetirement = false;
     std::function<void()> m_beforeGpuResourceDestruction;
+    RenderReaderFence m_renderReaderFence;
     std::vector<Engine::Model::UITextLayout> m_preparedNativeUiLayout;
     std::unique_ptr<Engine::Physics::Physics> m_physics;
 

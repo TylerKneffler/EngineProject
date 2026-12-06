@@ -112,8 +112,10 @@ struct GraphicsQualitySettings
         return result;
     }
     TextureLodSettings ResolveTexture(TextureLodSettings authored) const
+    { return ResolveTexture(Resolve(), authored); }
+    // The same with channel values resolved earlier (a recorded frame's).
+    static TextureLodSettings ResolveTexture(const GraphicsQualityValues& effective, TextureLodSettings authored)
     {
-        const auto effective=Resolve();
         if (effective.texture<1.f || effective.material<1.f) {
             const bool wasEnabled = authored.enabled;
             authored.enabled=true;

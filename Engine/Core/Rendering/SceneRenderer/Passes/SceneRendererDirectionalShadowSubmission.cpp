@@ -4,6 +4,7 @@
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/RenderUtilities.h"
 
@@ -64,7 +65,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                 if (draw.automaticGroup == UINT32_MAX || index[draw.automaticGroup] != UINT32_MAX) continue;
                 const auto& group = input.automaticGroups[draw.automaticGroup];
                 const PreparedDraw& first = input.draws[group.members.front()];
-                if (!first.mesh || !first.mesh->IsInstanced()) continue;
+                if (!first.mesh || !first.meshState->geometry.instanced) continue;
                 auto* shadowPipeline = draw.shadowDoubleSided
                     ? renderer.m_directionalShadowDoubleSidedPipeline.get()
                     : renderer.m_directionalShadowPipeline.get();
@@ -197,16 +198,16 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                 renderer.m_lastShadowCpuTiming.maxBatchMs = std::max(
                     renderer.m_lastShadowCpuTiming.maxBatchMs, batchMs);
             }
-            if (draw.mesh && draw.mesh->IsInstanced())
+            if (draw.mesh && draw.meshState->geometry.instanced)
             {
+                const auto& ranges = draw.meshState->geometry.instanceRanges;
                 const auto draws = static_cast<uint32_t>(std::count_if(
-                    draw.mesh->GetInstanceRanges().begin(),
-                    draw.mesh->GetInstanceRanges().end(),
+                    ranges.begin(), ranges.end(),
                     [](const auto& range)
                     { return range.instanceCount && range.vertexCount; }));
                 renderer.m_shadowDebugSnapshot.submittedCasterDrawCount += draws;
                 renderer.m_lastShadowCpuTiming.explicitInstanceDraws += draws;
-                for (const auto& range : draw.mesh->GetInstanceRanges())
+                for (const auto& range : ranges)
                     renderer.m_lastShadowCpuTiming.drawnTriangles += uint64_t(range.instanceCount) * (range.vertexCount / 3u);
             }
             else

@@ -64,6 +64,26 @@ public:
     glm::dmat4 GetRenderProjectionMatrixD(double aspect,
         bool forceOrthographic = false) const;
 
+    // The projection fields alone, so a copy taken when a frame is prepared
+    // (SceneRenderer::CameraSnapshot) builds exactly the matrix the camera
+    // would: the member functions above call these.
+    struct Projection
+    {
+        float fov = 60.f;
+        float nearPlane = 0.01f;
+        float farPlane = 100.f;
+        bool orthographic = false;
+        float orthographicSize = 5.f;
+    };
+    Projection GetProjection() const
+    {
+        return { fov, nearPlane, farPlane, orthographic, orthographicSize };
+    }
+    static glm::dmat4 RenderProjectionMatrixD(const Projection& projection,
+        double aspect, bool forceOrthographic = false);
+    static glm::mat4 RenderProjectionMatrix(const Projection& projection,
+        float aspect, bool forceOrthographic = false);
+
     // World-space eye and look target, whichever way the camera aims
     // (target point or Transform rotation). Used to treat scene cameras as
     // selectable viewpoints: the editor jumps its view to one, and captures

@@ -226,7 +226,7 @@ void DX12GameRenderer::ApplySampleCount()
 void DX12GameRenderer::BeginRecording()
 {
     m_pipelined.store(true);
-    const uint32_t slot = (m_recordSlot + 1u) % FRAME_COUNT;
+    const uint32_t slot = (m_recordSlot + 1u) % m_recordSlotCount;
     m_recordSlot = slot;
     const uint64_t token = m_recordSlotToken[slot].load();
     if (token && m_fence->GetCompletedValue() < token)
@@ -448,7 +448,7 @@ void DX12GameRenderer::EndFrame()
     ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValues[m_frameIndex]));
     // The recording slot this frame replayed is free again once this value
     // lands (BeginRecording waits for it).
-    if (m_replayRecordSlot < FRAME_COUNT)
+    if (m_replayRecordSlot < MAX_RECORD_SLOTS)
         m_recordSlotToken[m_replayRecordSlot].store(m_fenceValues[m_frameIndex]);
     m_replayRecordSlot = UINT32_MAX;
     // An async capture recorded this frame is readable once this value lands.

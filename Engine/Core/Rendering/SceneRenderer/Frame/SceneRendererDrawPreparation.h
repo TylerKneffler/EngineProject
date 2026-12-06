@@ -17,11 +17,21 @@ struct PreparedDraw
     Engine::Core::Object* object = nullptr;
     Engine::Components::Mesh* mesh = nullptr;
     Engine::Components::Mesh* shadowMesh = nullptr;
+    // shadowMesh is mesh's runtime LOD level shadowMeshLod (-1: the mesh itself);
+    // recording takes its geometry from meshState->Lod(shadowMeshLod).
+    int shadowMeshLod = -1;
     // The object's own Mesh component (its frame item's mesh): LOD and cull
     // policy come from it while `mesh` may be a runtime LOD mesh. Recording
     // looked it up per draw and pass (object->GetComponent<Mesh>(), ~6,900
     // lookups a frame on the Midtown loop; read audit 2026-12-06).
     Engine::Components::Mesh* objectMesh = nullptr;
+    // The frame item's MeshDrawConfig (mesh and objectMesh's scalar render
+    // configuration): copied with objectMesh, read by recording in place of
+    // the live mesh (todo.md A4).
+    MeshDrawConfig meshConfig;
+    // The frame item's MeshRenderState (mesh's geometry and instancing as
+    // prepared): the back half and the shadow pass read it, not `mesh`.
+    const Engine::Components::MeshRenderState* meshState = nullptr;
     Engine::Components::Material* material = nullptr;
     Engine::Graphics::IGraphicsBuffer* vertexBuffer = nullptr;
     Engine::Graphics::IGraphicsBuffer* indexBuffer = nullptr;

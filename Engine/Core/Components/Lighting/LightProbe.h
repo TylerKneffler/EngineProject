@@ -63,10 +63,37 @@ public:
     void ResizeSamples();
     bool SampleAt(const glm::vec3& worldPosition,
         ProbeLightingSample& result) const;
+    // SampleAt with the inverse world matrix given (a snapshot's).
+    bool SampleAtLocal(const glm::mat4& worldToLocal, const glm::vec3& worldPosition,
+        ProbeLightingSample& result) const;
 
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+};
+
+// The scene's probes as they were when a frame was prepared, so the renderer
+// samples them per draw without walking the scene (plan A2). Groups keep the
+// inverse of their world matrix; their sample arrays are read through the
+// component (they change only when lighting is baked, on the owner thread).
+struct LightProbeSnapshot
+{
+    struct Group
+    {
+        const LightProbeGroup* group=nullptr;
+        glm::mat4 worldToLocal{1.f};
+    };
+    struct Point
+    {
+        glm::vec3 position{0.f};
+        glm::vec3 irradiance{0.f}, directionalIrradiance{0.f}, direction{0.f,1.f,0.f};
+    };
+    std::vector<Group> groups;   // valid, enabled, invertible, in object order
+    std::vector<Point> points;   // valid, enabled, in object order
+    // Any valid enabled group or probe (the renderer's "sample probes at all").
+    bool contributors=false;
+    void Capture(const Engine::Scene::Scene& scene);
+    ProbeLightingSample Sample(const glm::vec3& worldPosition) const;
 };
 
 ProbeLightingSample SampleLightProbes(const Engine::Scene::Scene& scene,

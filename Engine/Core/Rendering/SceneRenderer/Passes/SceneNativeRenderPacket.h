@@ -10,7 +10,16 @@ struct SceneRenderer::NativeRenderPacket
     std::vector<FrameRenderItem> items;
     std::vector<uint32_t> renderSlotItemOffsets;
     std::vector<uint32_t> renderSlotItems;
-    std::vector<std::shared_ptr<IGraphicsBuffer>> meshBuffers;
+    // The items' MeshRenderStates, each once (SceneRenderer::m_frameMeshStates):
+    // they keep the meshes' buffers, instance data and blocks, and runtime LOD
+    // levels' geometry alive while recording and the GPU read them, whatever
+    // the next update does to the meshes (todo.md A4).
+    std::vector<std::shared_ptr<const Engine::Components::MeshRenderState>> meshStates;
+    // Persistent object slots in use when the frame was prepared: recording
+    // sizes the upload buffers by it (preparation no longer grows them).
+    uint32_t renderObjectSlotCount = 0;
+    // Scene values recording reads (A1), as they were when the frame was prepared.
+    FrameConstants constants;
 };
 
 // Packets released by the render thread come back here so the next frame

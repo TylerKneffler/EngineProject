@@ -360,6 +360,9 @@ void WriteGraphicsSettings(pugi::xml_node prop, const Engine::Model::ProjectSett
     auto vsync = prop.child("GameVsync");
     if (!vsync) vsync = prop.append_child("GameVsync");
     vsync.text().set(settings.gameVsync);
+    auto pipelined = prop.child("GamePipelinedFrame");
+    if (!pipelined) pipelined = prop.append_child("GamePipelinedFrame");
+    pipelined.text().set(settings.gamePipelinedFrame);
     auto node = prop.child("GraphicsProfile");
     if (!node) node = prop.append_child("GraphicsProfile");
     node.remove_attributes();
@@ -1077,6 +1080,12 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
         NotifyChanged();
     ui.Tooltip("The standalone game waits for the display's refresh before showing a frame: no tearing, "
         "frame rate capped at the refresh rate. Read when the game starts. Benchmarks and captures run without it.");
+
+    if (ui.Checkbox("Pipelined frame", &m_settings.gamePipelinedFrame))
+        NotifyChanged();
+    ui.Tooltip("The standalone game (DX12, Vulkan) records a frame's draw commands on their own thread while the "
+        "next frame's update runs, and shows each frame one frame later. Read when the game starts; "
+        "ENGINE_PIPELINED_UPDATE=0/1 overrides it for a run.");
 
     DrawGraphicsProfile(ui);
 

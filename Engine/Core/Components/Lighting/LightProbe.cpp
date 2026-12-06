@@ -120,7 +120,17 @@ bool LightProbeGroup::SampleAt(const glm::vec3& worldPosition,
         return false;
     const glm::mat4 world=Owner->transform.GetWorldMatrix();
     if(std::abs(glm::determinant(world))<.000001f) return false;
-    const glm::vec3 local=glm::vec3(glm::inverse(world)*
+    return SampleAtLocal(glm::inverse(world),worldPosition,result);
+}
+
+bool LightProbeGroup::SampleAtLocal(const glm::mat4& worldToLocal,
+    const glm::vec3& worldPosition,ProbeLightingSample& result) const
+{
+    if(!valid||irradiance.size()!=SampleCount()||
+        directionalIrradiance.size()!=SampleCount()||
+        lightDirections.size()!=SampleCount())
+        return false;
+    const glm::vec3 local=glm::vec3(worldToLocal*
         glm::vec4(worldPosition,1.f));
     const glm::vec3 safeSize=glm::max(glm::abs(size),glm::vec3(.01f));
     const glm::vec3 normalized=local/safeSize+glm::vec3(.5f);
@@ -195,17 +205,39 @@ bool LightProbeGroup::DrawProperties(Engine::Core::IInspectorUi& ui)
     return changed;
 }
 
-ProbeLightingSample SampleLightProbes(const Engine::Scene::Scene& scene,
-    const glm::vec3& worldPosition)
+void LightProbeSnapshot::Capture(const Engine::Scene::Scene& scene)
 {
-    ProbeLightingSample result{};
-    int groupCount=0;
+    groups.clear();
+    points.clear();
+    contributors=false;
+    for(const auto* group:scene.GetComponents<LightProbeGroup>())
+        contributors|=group->valid&&group->Owner->IsEnabledInHierarchy();
+    for(const auto* probe:scene.GetComponents<LightProbe>())
+        contributors|=probe->valid&&probe->Owner->IsEnabledInHierarchy();
+    if(!contributors) return;
     for(const auto& object:scene.GetObjects())
     {
         if(!object->IsEnabledInHierarchy()) continue;
-        const auto* group=object->GetComponent<LightProbeGroup>();
+        if(const auto* group=object->GetComponent<LightProbeGroup>();group&&group->valid)
+        {
+            const glm::mat4 world=object->transform.GetWorldMatrix();
+            if(std::abs(glm::determinant(world))>=.000001f)
+                groups.push_back({group,glm::inverse(world)});
+        }
+        if(const auto* probe=object->GetComponent<LightProbe>();probe&&probe->valid)
+            points.push_back({object->transform.GetWorldPosition(),probe->irradiance,
+                probe->directionalIrradiance,probe->lightDirection});
+    }
+}
+
+ProbeLightingSample LightProbeSnapshot::Sample(const glm::vec3& worldPosition) const
+{
+    ProbeLightingSample result{};
+    int groupCount=0;
+    for(const Group& entry:groups)
+    {
         ProbeLightingSample sample{};
-        if(group&&group->SampleAt(worldPosition,sample))
+        if(entry.group->SampleAtLocal(entry.worldToLocal,worldPosition,sample))
         {
             result.irradiance+=sample.irradiance;
             result.directionalIrradiance+=sample.directionalIrradiance;
@@ -223,16 +255,14 @@ ProbeLightingSample SampleLightProbes(const Engine::Scene::Scene& scene,
         return result;
     }
 
-    struct Candidate{const LightProbe* probe;float distanceSquared;};
-    std::vector<Candidate> candidates;
-    for(const auto& object:scene.GetObjects())
-        if(object->IsEnabledInHierarchy())
-            if(const auto* probe=object->GetComponent<LightProbe>();probe&&probe->valid)
-            {
-                const glm::vec3 delta=
-                    object->transform.GetWorldPosition()-worldPosition;
-                candidates.push_back({probe,glm::dot(delta,delta)});
-            }
+    struct Candidate{const Point* point;float distanceSquared;};
+    thread_local std::vector<Candidate> candidates;
+    candidates.clear();
+    for(const Point& point:points)
+    {
+        const glm::vec3 delta=point.position-worldPosition;
+        candidates.push_back({&point,glm::dot(delta,delta)});
+    }
     std::sort(candidates.begin(),candidates.end(),[](const Candidate& a,
         const Candidate& b){return a.distanceSquared<b.distanceSquared;});
     float totalWeight=0.f;
@@ -240,10 +270,10 @@ ProbeLightingSample SampleLightProbes(const Engine::Scene::Scene& scene,
     for(size_t index=0;index<std::min<size_t>(4,candidates.size());++index)
     {
         const float weight=1.f/std::max(candidates[index].distanceSquared,.01f);
-        const LightProbe& probe=*candidates[index].probe;
-        result.irradiance+=probe.irradiance*weight;
-        result.directionalIrradiance+=probe.directionalIrradiance*weight;
-        direction+=probe.lightDirection*weight;
+        const Point& point=*candidates[index].point;
+        result.irradiance+=point.irradiance*weight;
+        result.directionalIrradiance+=point.directionalIrradiance*weight;
+        direction+=point.direction*weight;
         totalWeight+=weight;
     }
     if(totalWeight>0.f)
@@ -254,5 +284,13 @@ ProbeLightingSample SampleLightProbes(const Engine::Scene::Scene& scene,
         result.valid=true;
     }
     return result;
+}
+
+ProbeLightingSample SampleLightProbes(const Engine::Scene::Scene& scene,
+    const glm::vec3& worldPosition)
+{
+    LightProbeSnapshot snapshot;
+    snapshot.Capture(scene);
+    return snapshot.Sample(worldPosition);
 }
 }

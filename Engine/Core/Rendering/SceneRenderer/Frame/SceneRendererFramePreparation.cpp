@@ -4,6 +4,7 @@
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/RenderUtilities.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
@@ -274,6 +275,10 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 (materialWork[lookupIndex(lookup)] & NeedsShaders) != 0);
             item.geometryFade = mesh->GetRuntimeGeometryFade();
             item.shadowCasterFade = { std::max(0.f, mesh->runtimeShadowDistance), std::max(0.f, mesh->runtimeShadowFadeWidth) };
+            // Every frame: its fields change without a configuration revision.
+            Engine::Rendering::FillMeshDrawConfig(item.meshConfig, item.mesh, mesh, false);
+            // Rebuilt only when one of its keys changed (Mesh::RenderState).
+            item.meshState = item.mesh ? renderer.HoldFrameMeshState(*item.mesh) : nullptr;
             if (mesh->IsInstanced())
             {
                 item.gpuMaximumLod = 0;
@@ -548,6 +553,8 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 current.hasBounds = current.mesh && current.mesh->HasBounds();
                 current.hasMorphTargets = current.mesh && current.mesh->HasMorphTargets();
                 current.hasSurfaceOffsets = current.mesh && current.mesh->HasSurfaceOffsets();
+                Engine::Rendering::FillMeshDrawConfig(current.meshConfig, current.mesh, source, current.previousLod);
+                current.meshState = current.mesh ? renderer.HoldFrameMeshState(*current.mesh) : nullptr;
                 if (current.hasBounds)
                 {
                     current.boundsMinimum = current.mesh->GetBoundsMin();
@@ -596,9 +603,11 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                     if (draw.material != baseMaterial) PrepareItemMaterial(renderer, draw);
                     else { draw.castsShadows = baseCastsShadows; draw.blended = baseBlended; draw.blendedCaster = baseBlendedCaster; }
                     draw.mesh=source->GetRuntimeLodMesh(lod);
+                    // The shadow flags (grass budget, bounds culling) come
+                    // from source through the item's MeshDrawConfig; only
+                    // recording reads them. Light probes and bounds padding
+                    // are still read from the level mesh itself.
                     draw.mesh->useLightProbes=source->useLightProbes;
-                    draw.mesh->usesGrassShadowBudget=source->usesGrassShadowBudget;
-                    draw.mesh->useBoundsForShadowCulling=source->useBoundsForShadowCulling;
                     draw.mesh->deformationBoundsPadding=source->deformationBoundsPadding;
                     draw.gpuLod=lod; draw.gpuMaximumLod=maximumLod;
                     draw.gpuLodDistances={std::max(0.f,source->gpuLod1Distance),
@@ -615,7 +624,6 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 {
                     draw.mesh = previous;
                     draw.previousLod=true;
-                    previous->usesGrassShadowBudget=source->usesGrassShadowBudget;
                     previous->deformationBoundsPadding=source->deformationBoundsPadding;
                     draw.geometryFade = source->GetRuntimeGeometryFade(true);
                     publish(draw);
@@ -712,7 +720,9 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         const uint32_t slot = renderer.m_frameRenderItems[index].objectSlot;
         renderer.m_frameItemsByRenderSlot[nextFrameItem[slot]++] = index;
     }
-    renderer.EnsureObjectRenderCapacity(renderer.m_renderObjectSlotCount);
+    // The upload buffers belong to recording, which grows them to the
+    // frame's slot count (SelectRenderPassBuffers); preparation must not
+    // replace them while a recorded frame still writes into them.
     if (scene.IsUpdateProfilingEnabled())
     {
         const auto ms = [](auto first, auto last)

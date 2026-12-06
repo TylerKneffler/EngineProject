@@ -1,7 +1,6 @@
 #include "Game/Application/PerformanceOverlay.h"
 
 #include "Core/Components/Materials/Texture.h"
-#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIImage.h"
 #include "Core/Components/UI/UILineGraph.h"
@@ -40,18 +39,20 @@ constexpr float PanelWidth = 720.f, Margin = 16.f, Pad = 16.f;
 constexpr float HeaderHeight = 50.f, GraphHeight = 80.f, LegendHeight = 32.f;
 constexpr float CellLabelHeight = 24.f, CellValueHeight = 32.f, RowGap = 10.f;
 constexpr int CellsPerRow = 6;
-// Memory section: two columns, each two groups (header + two rows); a row is
+// Usage graph under the frame-time graph: whole-machine CPU and GPU %.
+constexpr float UsageGraphHeight = 60.f;
+// Memory section: two columns, one group each (header + two rows); a row is
 // a label and value line over a thin bar of used / budget.
 constexpr float GroupHeaderHeight = 24.f, MemoryLineHeight = 24.f, BarHeight = 5.f, MemoryRowGap = 6.f;
 constexpr float MemoryRowHeight = MemoryLineHeight + BarHeight + MemoryRowGap;
 constexpr float MemoryLabelWidth = 100.f, ColumnGap = 24.f;
-constexpr float MemoryHeight = 2.f * (GroupHeaderHeight + 2.f * MemoryRowHeight);
+constexpr float MemoryHeight = GroupHeaderHeight + 2.f * MemoryRowHeight;
 // Stacked bars: title left of the bar, the biggest parts named beneath.
 constexpr float StackTitleWidth = 170.f, StackHeight = 20.f, StackLegendHeight = 24.f, StackGap = 8.f;
 constexpr float StackBlockHeight = StackHeight + 4.f + StackLegendHeight + StackGap;
 constexpr size_t StackLegendSlots = 5;
 constexpr float PanelHeight = Pad + HeaderHeight + 6.f + GraphHeight + 6.f + LegendHeight + RowGap +
-    3.f * StackBlockHeight + 2.f * (CellLabelHeight + CellValueHeight + RowGap) + MemoryHeight + Pad;
+    UsageGraphHeight + 6.f + LegendHeight + RowGap + 3.f * StackBlockHeight + 2.f * (CellLabelHeight + CellValueHeight + RowGap) + MemoryHeight + Pad;
 constexpr size_t GraphSamples = 300;
 // Running averages: weight of the newest frame.
 constexpr double AverageWeight = 0.05;
@@ -67,6 +68,11 @@ const SeriesStyle Series[] = {
     { "GPU", { 0.35f, 0.92f, 0.42f } },
     { "SIM THREAD", { 1.f, 0.64f, 0.22f } },
     { "UPDATE", { 0.38f, 0.76f, 1.f } },
+};
+// The usage graph's series: whole-machine percentages (0-100), as Task Manager.
+const SeriesStyle UsageSeries[] = {
+    { "CPU", { 0.55f, 0.78f, 1.f } },
+    { "GPU", { 0.35f, 0.92f, 0.42f } },
 };
 // Count cells: two rows of six, label above value.
 const char* const CellLabels[2][CellsPerRow] = {
@@ -150,18 +156,15 @@ std::vector<double> Split(double total, std::vector<double> pieces)
     return pieces;
 }
 
-// Memory groups, laid out column by column: SYSTEM, GPU | TERRAIN, STREAMING.
+// Memory groups, one per column: SYSTEM | GPU.
 struct MemoryGroup { const char* name; const char* rows[2]; };
 const MemoryGroup MemoryGroups[] = {
     // VIRTUAL MEM: committed memory (process | system charge against the
     // commit limit, RAM + page file), Task Manager's "virtual memory".
     { "SYSTEM", { "RAM", "VIRTUAL MEM" } },
     { "GPU", { "VRAM", "TEXTURES" } },
-    { "TERRAIN", { "CPU", "GPU" } },
-    { "STREAMING", { "TERRAIN CACHE", "TEX STAGING" } },
 };
-enum MemoryRow : size_t { RamRow, CommitRow, VramRow, TextureRow, TerrainCpuRow, TerrainGpuRow,
-    TerrainCacheRow, StagingRow, MemoryRowCount };
+enum MemoryRow : size_t { RamRow, CommitRow, VramRow, TextureRow, MemoryRowCount };
 const glm::vec3 GroupColor { 0.55f, 0.78f, 1.f };
 const glm::vec3 BarTrack { 0.16f, 0.16f, 0.18f };
 
@@ -193,7 +196,8 @@ glm::vec3 BarColor(float share)
 }
 
 // Value text slots in m_valueIds.
-enum Slot : size_t { FpsSlot, FrameSlot, LegendSlot0, CellSlot0 = LegendSlot0 + 4, SlotCount = CellSlot0 + 2 * CellsPerRow };
+enum Slot : size_t { FpsSlot, FrameSlot, LegendSlot0, UsageSlot0 = LegendSlot0 + 4, CellSlot0 = UsageSlot0 + 2,
+    SlotCount = CellSlot0 + 2 * CellsPerRow };
 
 Engine::Core::Object* AddChild(Engine::Scene::Scene& scene, Engine::Core::Object* parent, const char* name)
 {
@@ -407,33 +411,6 @@ void PerformanceOverlay::UpdateMemory(Engine::Scene::Scene& scene)
     const uint64_t textureLimit = streaming.budgetBytes ? streaming.budgetBytes : textureBudget.budgetBytes;
     rows[TextureRow] = usedOf(std::max(streaming.allocatedBytes, textureBudget.textureBytes), textureLimit);
     if (!textureLimit) rows[TextureRow].text += "   NO BUDGET";
-    rows[StagingRow] = Row{ Bytes(streaming.stagingBytes + streaming.uploadBytes) };
-
-    // Terrain: the loaded cells against each manager's budgets (the distant
-    // quadtree is outside them), summed over managers.
-    TerrainManager::MemoryUsage terrain;
-    uint64_t cpuBudget = 0, gpuBudget = 0, cacheBudget = 0;
-    bool haveTerrain = false;
-    for (const auto& object : scene.GetObjects())
-        if (const auto* manager = object ? object->GetComponent<TerrainManager>() : nullptr)
-        {
-            const auto usage = manager->GetMemoryUsage();
-            terrain.cpuBytes += usage.CellCpuBytes();
-            terrain.gpuBytes += usage.CellGpuBytes();
-            terrain.cacheBytes += usage.cacheBytes;
-            cpuBudget += uint64_t(std::max(manager->cpuBudgetMiB, 0)) << 20;
-            gpuBudget += uint64_t(std::max(manager->gpuBudgetMiB, 0)) << 20;
-            cacheBudget += uint64_t(std::max(manager->cacheBudgetMiB, 0)) << 20;
-            haveTerrain = true;
-        }
-    if (haveTerrain)
-    {
-        rows[TerrainCpuRow] = usedOf(terrain.cpuBytes, cpuBudget);
-        rows[TerrainGpuRow] = usedOf(terrain.gpuBytes, gpuBudget);
-        rows[TerrainCacheRow] = usedOf(terrain.cacheBytes, cacheBudget);
-    }
-    else
-        rows[TerrainCpuRow].text = rows[TerrainGpuRow].text = rows[TerrainCacheRow].text = "-";
 
     for (size_t row = 0; row < MemoryRowCount && row < m_memoryTextIds.size(); ++row)
     {
@@ -672,6 +649,33 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         }
         y += LegendHeight + RowGap;
 
+        // Usage graph: whole-machine CPU and GPU %, fixed 0-100.
+        auto* usageObject = AddChild(scene, panel, "Performance usage graph");
+        TopLeft(usageObject, Pad, y, inner, UsageGraphHeight, 21);
+        auto* usage = usageObject->AddComponent<UILineGraph>();
+        usage->sampleCount = int(GraphSamples);
+        usage->minimum = 0.f;
+        usage->maximum = 100.f;
+        usage->autoRange = false;
+        usage->lineWidth = 2.f;
+        usage->backgroundColor = { 0.f, 0.f, 0.f };
+        usage->backgroundAlpha = 1.f;
+        usage->guideValues = "25,50,75";
+        usage->guideColor = { 0.7f, 0.7f, 0.7f };
+        usage->guideAlpha = 0.3f;
+        for (size_t i = 0; i < std::size(UsageSeries); ++i)
+            usage->SetSeries(i, UsageSeries[i].name, UsageSeries[i].color);
+        m_usageGraphId = scene.GetObjectId(usageObject);
+        y += UsageGraphHeight + 6.f;
+        for (size_t i = 0; i < std::size(UsageSeries); ++i)
+        {
+            auto* legend = AddChild(scene, panel, "Performance usage legend");
+            TopLeft(legend, Pad + legendWidth * float(i), y, legendWidth, LegendHeight, 21);
+            Text(legend, 22.f, UsageSeries[i].color);
+            m_valueIds[UsageSlot0 + i] = scene.GetObjectId(legend);
+        }
+        y += LegendHeight + RowGap;
+
         // Stacked bars: title, then the track and one fill image per segment
         // over it, the first segment on top (each fills from the left to the
         // sum up to it); beneath, swatch + name slots for the biggest parts.
@@ -742,8 +746,8 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         const float columnWidth = (inner - ColumnGap) * .5f;
         for (size_t group = 0; group < std::size(MemoryGroups); ++group)
         {
-            const float x = Pad + (group < 2 ? 0.f : columnWidth + ColumnGap);
-            float rowY = y + (group % 2 ? GroupHeaderHeight + 2.f * MemoryRowHeight : 0.f);
+            const float x = Pad + float(group) * (columnWidth + ColumnGap);
+            float rowY = y;
             auto* header = AddChild(scene, panel, "Performance memory group");
             TopLeft(header, x, rowY, columnWidth, GroupHeaderHeight, 21);
             Text(header, 17.f, GroupColor)->text = MemoryGroups[group].name;
@@ -782,6 +786,11 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     }
     auto* graphObject = scene.FindObjectById(m_graphId);
     auto* graph = graphObject ? graphObject->GetComponent<UILineGraph>() : nullptr;
+    auto* usageObject = scene.FindObjectById(m_usageGraphId);
+    auto* usage = usageObject ? usageObject->GetComponent<UILineGraph>() : nullptr;
+    if (!m_usage) m_usage = std::make_shared<SystemUsageSampler>();
+    // The sampler refreshes twice a second; the graph steps between readings.
+    const float cpuUsage = m_usage->Cpu(), gpuUsage = m_usage->Gpu();
     SampleDetail(scene);
     for (const auto& sample : samples)
     {
@@ -804,6 +813,12 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
             graph->Push(2, float(mainMs));
             graph->Push(3, float(sample.updateMs));
             graph->Advance();
+        }
+        if (usage)
+        {
+            if (cpuUsage >= 0.f) usage->Push(0, cpuUsage);
+            if (gpuUsage >= 0.f) usage->Push(1, gpuUsage);
+            usage->Advance();
         }
         m_window.push_back(sample);
         if (m_window.size() > GraphSamples) m_window.pop_front();
@@ -848,6 +863,8 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     // The simulation thread's milliseconds (not a usage percentage).
     values[LegendSlot0 + 2] = Number("SIM %.1f ms", mainMs);
     values[LegendSlot0 + 3] = Number("UPDATE %.1f ms", update / n);
+    values[UsageSlot0 + 0] = cpuUsage < 0.f ? std::string("CPU --") : Number("CPU %.0f%%", cpuUsage);
+    values[UsageSlot0 + 1] = gpuUsage < 0.f ? std::string("GPU --") : Number("GPU %.0f%%", gpuUsage);
     if (m_average.size() == AverageCount)
     {
         const auto& a = m_average;

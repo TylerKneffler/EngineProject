@@ -152,26 +152,38 @@ glm::dmat4 Camera::GetProjectionMatrixD(double aspect,
         static_cast<double>(nearPlane), static_cast<double>(farPlane));
 }
 
-glm::dmat4 Camera::GetRenderProjectionMatrixD(double aspect,
-    bool forceOrthographic) const
+glm::dmat4 Camera::RenderProjectionMatrixD(const Projection& projection,
+    double aspect, bool forceOrthographic)
 {
     // Swapping near and far in the ZO builders yields exactly the reversed
     // depth row (z' = w - z) without the float cancellation of converting a
     // forward matrix.
-    if (orthographic || forceOrthographic)
+    if (projection.orthographic || forceOrthographic)
     {
-        const double halfHeight = std::max(static_cast<double>(orthographicSize), .01);
+        const double halfHeight = std::max(static_cast<double>(projection.orthographicSize), .01);
         const double halfWidth = halfHeight * std::max(aspect, .01);
         return glm::orthoLH_ZO(-halfWidth, halfWidth, -halfHeight, halfHeight,
-            static_cast<double>(farPlane), static_cast<double>(nearPlane));
+            static_cast<double>(projection.farPlane), static_cast<double>(projection.nearPlane));
     }
-    return glm::perspectiveLH_ZO(glm::radians(static_cast<double>(fov)), aspect,
-        static_cast<double>(farPlane), static_cast<double>(nearPlane));
+    return glm::perspectiveLH_ZO(glm::radians(static_cast<double>(projection.fov)), aspect,
+        static_cast<double>(projection.farPlane), static_cast<double>(projection.nearPlane));
+}
+
+glm::mat4 Camera::RenderProjectionMatrix(const Projection& projection,
+    float aspect, bool forceOrthographic)
+{
+    return glm::mat4(RenderProjectionMatrixD(projection, aspect, forceOrthographic));
+}
+
+glm::dmat4 Camera::GetRenderProjectionMatrixD(double aspect,
+    bool forceOrthographic) const
+{
+    return RenderProjectionMatrixD(GetProjection(), aspect, forceOrthographic);
 }
 
 glm::mat4 Camera::GetRenderProjectionMatrix(float aspect,
     bool forceOrthographic) const
 {
-    return glm::mat4(GetRenderProjectionMatrixD(aspect, forceOrthographic));
+    return RenderProjectionMatrix(GetProjection(), aspect, forceOrthographic);
 }
 }

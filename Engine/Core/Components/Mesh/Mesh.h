@@ -16,6 +16,7 @@
 namespace Engine::Rendering { struct PreparedMeshBuffer; struct GpuBladeField; }
 namespace Engine::Components
 {
+struct MeshRenderState;
 class Mesh : public Engine::Core::Component
 {
 public:
@@ -261,6 +262,13 @@ public:
         };
         std::vector<InstanceTransform> transforms;
         std::vector<Slice> slices;
+        // The fallback slice starting at firstInstance (Mesh::GetInstanceBuffer).
+        IGraphicsBuffer* SliceBuffer(uint32_t firstInstance = 0) const
+        {
+            for (const auto& slice : slices)
+                if (slice.firstInstance == firstInstance) return slice.buffer.get();
+            return nullptr;
+        }
         uint64_t editorSelectionPlacementId = 0;
         uint64_t editorSelectionRevision = 0;
         std::unique_ptr<IGraphicsBuffer> editorSelectionBuffer;
@@ -292,11 +300,7 @@ public:
     bool IsInstanced() const { return m_instanceSource != nullptr; }
     const Mesh* GetInstanceSource() const { return m_instanceSource.get(); }
     IGraphicsBuffer* GetInstanceBuffer(uint32_t firstInstance = 0) const
-    {
-        if (m_instances) for (const auto& slice : m_instances->slices)
-            if (slice.firstInstance == firstInstance) return slice.buffer.get();
-        return nullptr;
-    }
+    { return m_instances ? m_instances->SliceBuffer(firstInstance) : nullptr; }
     const std::vector<InstanceRange>& GetInstanceRanges() const { return m_instanceRanges; }
     const std::shared_ptr<InstanceData>& GetInstanceData() const { return m_instances; }
 
@@ -334,7 +338,11 @@ public:
     // Transient: this instanced mesh is a GPU grass blade carrier (its visible
     // list comes from the blade generation pass, Rendering/GpuGrassBlades.h).
     std::shared_ptr<Engine::Rendering::GpuBladeField> gpuBladeField;
-    const std::vector<InstanceBlock>& GetInstanceBlocks() const { return m_instanceBlocks; }
+    // Copy-on-write (todo.md A4): SetInstanceBlocks publishes a new list and a
+    // new stub; a holder of the shared list keeps the one it took.
+    const std::vector<InstanceBlock>& GetInstanceBlocks() const
+    { return m_instanceBlocks ? *m_instanceBlocks : EmptyInstanceBlocks(); }
+    const std::shared_ptr<const std::vector<InstanceBlock>>& GetInstanceBlocksShared() const { return m_instanceBlocks; }
     
     uint32_t GetVertexCount() const
     {
@@ -616,7 +624,26 @@ public:
     void PrepareDeferredGraphicsData();
     void DeferGraphicsBuffers() { m_bufferFactory = nullptr; m_ready = false; }
 
+    // The immutable render state recording reads (MeshRenderState.h, todo.md
+    // A4): rebuilt here only when one of its keys changed, else the same one.
+    // Owner thread (frame preparation); the reference stays valid until the
+    // next call on this mesh.
+    const std::shared_ptr<const MeshRenderState>& RenderState() const;
+    // RenderState() for a frame: `fresh` is set when this frame (stamp) had not
+    // taken the state yet, so a caller keeps each state once per frame.
+    const std::shared_ptr<const MeshRenderState>& RenderState(uint64_t frameStamp, bool& fresh) const;
+    // A new state from the live mesh, uncached (ENGINE_MESH_STATE_VERIFY).
+    std::shared_ptr<MeshRenderState> BuildRenderState() const;
+    // States built by RenderState() in this process (rebuild counter).
+    static uint64_t RenderStateBuilds();
+
 private:
+    // RenderState's key: a hash of the identities and revisions of everything
+    // a state holds (computed from this mesh and its levels, no state read).
+    uint64_t RenderStateKey() const;
+    mutable std::shared_ptr<const MeshRenderState> m_renderState;
+    mutable uint64_t m_renderStateKey = 0;
+    mutable uint64_t m_renderStateStamp = 0;
     static std::vector<Vertex> BuildPosedVerticesFromData(
         const std::vector<Vertex>& vertices, const std::vector<uint32_t>& indices,
         const std::vector<MorphTarget>& morphTargets,
@@ -632,12 +659,14 @@ private:
     void ClearInstancing()
     {
         m_instanceSource.reset(); m_instances.reset(); m_instanceRanges.clear();
-        m_instanceBlocks.clear(); m_usesInstanceBlocks = false;
+        m_instanceBlocks.reset(); m_usesInstanceBlocks = false;
     }
+    static const std::vector<InstanceBlock>& EmptyInstanceBlocks();
     std::shared_ptr<Mesh> m_instanceSource;
     std::shared_ptr<InstanceData> m_instances;
     std::vector<InstanceRange> m_instanceRanges;
-    std::vector<InstanceBlock> m_instanceBlocks;
+    // Never edited in place (GetInstanceBlocks); null = none.
+    std::shared_ptr<const std::vector<InstanceBlock>> m_instanceBlocks;
     bool m_usesInstanceBlocks = false;
     // Lazy storage keeps ordinary meshes free of per-LOD allocations. The
     // active level lives in this mesh; its cache entry is an empty holder.

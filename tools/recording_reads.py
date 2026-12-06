@@ -8,7 +8,10 @@ where the recording sources still reach into the live scene:
   * `m_scene.<member>` / `scene.<member>` uses, by member;
   * `<pointer>-><member>` where the pointer's name is one the renderer uses for
     a scene component or object (mesh, material, cam, manager, layer, ...),
-    by component type and member.
+    by component type and member; `objectMesh->`, `policy->` / `lodPolicy->`
+    (the LOD policy mesh) and `sourceMesh->` count as Mesh;
+  * every `GetRuntimeLodMesh(...)` call, and a member read straight through it
+    (`GetRuntimeLodMesh(lod)->GetGraphicsBuffer()`), as Mesh reads.
 
 It is a text scan: names decide the type, so read the result as an inventory to
 work through, not as proof. Calls made at run time through scene accessors
@@ -29,8 +32,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RENDERER = ROOT / "Engine/Core/Rendering/SceneRenderer"
 # Frame preparation runs before recording; lighting bake and resource creation are not per frame.
+# MeshDrawConfig.cpp fills the per-frame mesh config in preparation (recording calls it only for
+# ENGINE_MESH_STATE_VERIFY).
 NOT_RECORDING = {"SceneFramePreparation.cpp", "SceneRendererFramePreparation.cpp", "SceneLightingBake.cpp",
-                 "SceneGraphics.cpp", "SceneRendererResources.cpp"}
+                 "SceneGraphics.cpp", "SceneRendererResources.cpp", "MeshDrawConfig.cpp"}
 
 # With --stage: the sources of view and draw preparation (the front half); the
 # rest (batching, LOD selection, uploads, passes, portals) is the back half.
@@ -40,7 +45,8 @@ FRONT_FILES = {"SceneRendererDrawPreparation.cpp", "SceneRendererDrawPreparation
 
 # Receiver name (last identifier before "->") to scene type.
 TYPES = [
-    (r"(shadow|source|instanceSource|lod|proxy|far|geometry)?[mM]esh(Component)?|instanceSource|shadowMesh", "Mesh"),
+    (r"(shadow|source|instanceSource|lod|proxy|far|geometry|object)?[mM]esh(Component)?|instanceSource|shadowMesh|"
+     r"policy|lodPolicy", "Mesh"),
     (r"\w*[mM]aterial|mat", "Material"),
     (r"cam|\w*[cC]amera(Override)?", "Camera"),
     (r"object|obj|owner|Owner|Parent|parent|child|root|o", "Object"),
@@ -76,6 +82,9 @@ IGNORE = re.compile(
 
 DEREF = re.compile(r"\b([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)")
 SCENE = re.compile(r"\b(?:m_scene|scene)\s*(?:\.|->)\s*([A-Za-z_]\w*)")
+# A runtime LOD mesh fetched from a Mesh, and what is read straight through it.
+LOD_MESH = re.compile(r"\bGetRuntimeLodMesh\s*\(")
+LOD_MESH_READ = re.compile(r"\bGetRuntimeLodMesh\s*\([^()]*\)\s*->\s*([A-Za-z_]\w*)")
 
 
 def classify(name):
@@ -112,7 +121,13 @@ def scan(stage):
             where = (path.relative_to(ROOT).as_posix(), number)
             for member in SCENE.findall(line):
                 reads["Scene"][member].append(where)
+            for _ in LOD_MESH.findall(line):
+                reads["Mesh"]["GetRuntimeLodMesh"].append(where)
+            for member in LOD_MESH_READ.findall(line):
+                reads["Mesh"][member].append(where)
             for receiver, member in DEREF.findall(line):
+                if member == "GetRuntimeLodMesh":
+                    continue   # counted above, whatever the receiver
                 kind = classify(receiver)
                 if kind:
                     reads[kind][member].append(where)

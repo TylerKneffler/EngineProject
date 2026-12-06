@@ -53,7 +53,9 @@ const Engine::Rendering::ShaderSourceCache::Source& SceneRendererMaterialShaders
     const auto before = renderer.m_materialShaderSources.GetStatistics().resolutions;
     const auto& source = renderer.m_materialShaderSources.Resolve(material.GetFilePath(), path,
         [&]{ return material.ShaderSearchPaths(path); });
-    renderer.m_lastPrepareTimings.itemShaderResolutions += renderer.m_materialShaderSources.GetStatistics().resolutions - before;
+    const uint64_t resolutions = renderer.m_materialShaderSources.GetStatistics().resolutions - before;
+    if (SceneRenderer::t_recordingPass) renderer.PassTimings().materialShaderResolutions += resolutions;
+    else renderer.m_lastPrepareTimings.itemShaderResolutions += resolutions;
     return source;
 }
 
@@ -72,11 +74,17 @@ void SceneRendererMaterialShaders::PrewarmMaterialShaders(
     prepared.insert(found, { vertexFormat, material.shader, material.GetFilePath() });
     const auto& source = ResolveMaterialShaderSource(renderer, material, material.shader);
     if (source.hlsl && source.exists)
+    {
+        // The bytecode jobs are shared with recording (ResolveMaterialShaderPipeline).
+        std::lock_guard<std::mutex> cacheLock(renderer.m_materialShaderPipelinesMutex);
         QueueMaterialShaderBytecode(renderer, source.path, vertexFormat, source.revision);
+    }
 }
 
 void SceneRendererMaterialShaders::PublishMaterialShaderPipelines(SceneRenderer& renderer, size_t maxPipelines)
 {
+    // Preparation publishes while an earlier frame may still record from the cache.
+    std::lock_guard<std::mutex> cacheLock(renderer.m_materialShaderPipelinesMutex);
     size_t published = 0;
     for (auto& [key, cached] : renderer.m_materialShaderPipelines)
     {

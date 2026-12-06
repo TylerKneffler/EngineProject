@@ -98,11 +98,10 @@ void SceneRendererLighting::ResolveSkySun(const SceneRenderer& renderer,
     const glm::vec3& sunDirection, const glm::vec3& sunRadiance,
     glm::vec4& direction, glm::vec4& radiance)
 {
-    const Scene& scene = renderer.GetScene();
-    const auto& settings = scene.settings;
+    const auto& settings = renderer.FrameSettings();
     direction = glm::vec4(0.f);
     radiance = glm::vec4(0.f);
-    if (!settings.sunDiscEnabled || scene.IsMode2D() ||
+    if (!settings.sunDiscEnabled || renderer.FrameMode2D() ||
         glm::dot(sunDirection, sunDirection) < 1e-8f ||
         glm::dot(sunRadiance, sunRadiance) <= 0.f)
         return;
@@ -119,9 +118,8 @@ void SceneRendererLighting::ApplyPhysicalAtmosphere(
     const glm::vec3& cameraPosition)
 {
     renderer.m_physicalAtmosphereReady = false;
-    const Scene& scene = renderer.GetScene();
-    const auto& sky = scene.settings.physicalSky;
-    if (!sky.enabled || scene.IsMode2D())
+    const auto& sky = renderer.FrameSettings().physicalSky;
+    if (!sky.enabled || renderer.FrameMode2D())
     {
         renderer.m_physicalSky.Reset();
         return;
@@ -195,18 +193,17 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     uint32_t viewportWidth,
     uint32_t viewportHeight)
 {
-    const Scene& scene = renderer.GetScene();
     // Called once per main view: a previous view's depth copy is stale.
     renderer.m_sceneDepthCopied = false;
     renderer.m_sceneDepthWidth = viewportWidth;
     renderer.m_sceneDepthHeight = viewportHeight;
     renderer.m_sceneDepthReconstruct = std::abs(proj[2][3]) > 1e-6f
         ? glm::vec2(proj[2][2] / proj[2][3], proj[3][2]) : glm::vec2(0.f);
-    const auto& settings = scene.settings.ambientOcclusion;
-    const bool lit = scene.settings.renderMode == Engine::Model::SceneRenderMode::Lit;
+    const auto& settings = renderer.FrameSettings().ambientOcclusion;
+    const bool lit = renderer.FrameSettings().renderMode == Engine::Model::SceneRenderMode::Lit;
     const bool projectAllows =
         Engine::Rendering::RenderingEffects::Get().Settings().postEffects.ambientOcclusion;
-    if (!settings.enabled || !projectAllows || !lit || scene.IsMode2D() ||
+    if (!settings.enabled || !projectAllows || !lit || renderer.FrameMode2D() ||
         !renderer.m_ambientOcclusionPipeline ||
         !context->SupportsSceneDepthCopy() || viewportWidth < 16u || viewportHeight < 16u ||
         viewportWidth > 8192u || viewportHeight > 8192u)
@@ -217,8 +214,8 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         // editor's) there was no copy, no pyramid and no occlusion culling,
         // and a city drew every building behind the first row (2026-12-03).
         static const char* occlusionOverride = std::getenv("ENGINE_GPU_OCCLUSION");
-        const bool occlusion = occlusionOverride ? occlusionOverride[0] != '0' : scene.settings.gpuOcclusionCulling;
-        if (!occlusion || scene.IsMode2D() || !context->SupportsSceneDepthCopy() || viewportWidth < 16u ||
+        const bool occlusion = occlusionOverride ? occlusionOverride[0] != '0' : renderer.FrameSettings().gpuOcclusionCulling;
+        if (!occlusion || renderer.FrameMode2D() || !context->SupportsSceneDepthCopy() || viewportWidth < 16u ||
             viewportHeight < 16u || viewportWidth > 8192u || viewportHeight > 8192u)
             return;
         auto* depthBuffers = renderer.m_graphicsProvider ? renderer.m_graphicsProvider->GetBufferFactory() : nullptr;
@@ -342,7 +339,7 @@ namespace
 // make single cells read too many pixels (each cell reads its footprint).
 uint32_t DepthPyramidWidth(const SceneRenderer& renderer)
 {
-    return uint32_t(std::clamp(renderer.GetScene().settings.gpuOcclusionPyramidWidth, 128, 1024));
+    return uint32_t(std::clamp(renderer.FrameSettings().gpuOcclusionPyramidWidth, 128, 1024));
 }
 uint32_t DepthPyramidLevels(uint32_t width)
 {
@@ -437,7 +434,7 @@ void SceneRendererLighting::BuildDepthPyramid(
         renderer.m_depthPyramidForward = ViewForward(view);
         renderer.m_depthPyramidViewportWidth = viewportWidth;
         renderer.m_depthPyramidViewportHeight = viewportHeight;
-        renderer.m_depthPyramidFrameSerial = contexts->GetPreparedFrameSerial();
+        renderer.m_depthPyramidFrameSerial = renderer.FrameSerial();
         // ENGINE_PYRAMID_LOG=1: every build (which view wrote the pyramid).
         static const bool pyramidLog = std::getenv("ENGINE_PYRAMID_LOG") != nullptr;
         if (pyramidLog)
@@ -465,7 +462,7 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::DepthPyramidForC
     if (withinLimits) *withinLimits = false;
     // The scene setting; ENGINE_GPU_OCCLUSION=0/1 overrides it.
     static const char* overrideValue = std::getenv("ENGINE_GPU_OCCLUSION");
-    const auto& settings = renderer.GetScene().settings;
+    const auto& settings = renderer.FrameSettings();
     const bool enabled = overrideValue ? overrideValue[0] != '0' : settings.gpuOcclusionCulling;
     auto* contexts = renderer.m_graphicsProvider
         ? renderer.m_graphicsProvider->GetContextFactory() : nullptr;
@@ -473,7 +470,7 @@ const Engine::Graphics::IGraphicsBuffer* SceneRendererLighting::DepthPyramidForC
         renderer.m_depthPyramidCamera != camera ||
         renderer.m_depthPyramidViewportWidth != viewportWidth ||
         renderer.m_depthPyramidViewportHeight != viewportHeight ||
-        renderer.m_depthPyramidFrameSerial + 1u != contexts->GetPreparedFrameSerial())
+        renderer.m_depthPyramidFrameSerial + 1u != renderer.FrameSerial())
         return nullptr;
     // The pyramid is last frame's view: valid while the camera has moved and
     // turned little (a cut, teleport or fast turn falls back to the CPU
@@ -586,9 +583,8 @@ void SceneRendererLighting::MarchVolumetricClouds(
     renderer.m_cloudsMarched = false;
     if (shadowOnly || !context || !viewportWidth || !viewportHeight)
         return;
-    Scene& scene = renderer.GetScene();
-    const auto& clouds = scene.settings.volumetricClouds;
-    if (!clouds.enabled || scene.IsMode2D() || !renderer.m_cloudPipeline ||
+    const auto& clouds = renderer.FrameSettings().volumetricClouds;
+    if (!clouds.enabled || renderer.FrameMode2D() || !renderer.m_cloudPipeline ||
         !renderer.m_cloudMarchPipeline || !renderer.m_skyboxCBMapped)
         return;
 
@@ -617,7 +613,7 @@ void SceneRendererLighting::MarchVolumetricClouds(
 
     ViewLighting::SkyboxConstants rays{};
     ViewLighting::SetSkyboxRays(rays, proj, glm::mat4(glm::mat3(view)));
-    const float time = static_cast<float>(scene.GetElapsedTime());
+    const float time = static_cast<float>(renderer.FrameElapsedTime());
     const float wind = glm::radians(clouds.windDirection);
     const glm::vec3 toSun = glm::dot(sunDirection, sunDirection) > 1e-8f
         ? glm::normalize(sunDirection) : glm::vec3(0.f, 1.f, 0.f);
@@ -671,7 +667,6 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
     const glm::vec3& sunDirection,
     const glm::vec3& sunRadiance)
 {
-    Scene& scene = renderer.GetScene();
     if (!shadowOnly)
         ResolveSkySun(renderer, sunDirection, sunRadiance,
             renderer.m_skySunDirection, renderer.m_skySunRadiance);
@@ -695,19 +690,19 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
         // prevents cancellation in the far - near ray math when the editor
         // camera is far from the world origin.
         ViewLighting::SetSkyboxRays(skyboxData, proj, glm::mat4(glm::mat3(view)));
-        if (!scene.IsMode2D())
+        if (!renderer.FrameMode2D())
             ViewLighting::SetSkyboxFog(skyboxData, atmosphereFog,
-                scene.settings.atmosphereFog.skyDistance, cameraPosition.y);
+                renderer.FrameSettings().atmosphereFog.skyDistance, cameraPosition.y);
         // The physical panorama is world-space radiance: no HDRI exposure
         // or rotation, just its own intensity.
         const bool physicalSky = skybox == renderer.m_physicalSky.Panorama().get();
         skyboxData.displayParams = {
-            scene.IsMode2D() ? 1.f : 0.f,
-            physicalSky ? scene.settings.physicalSky.skyIntensity
-                : std::exp2(scene.settings.hdriExposure),
-            physicalSky ? 0.f : glm::radians(scene.settings.hdriRotation),
+            renderer.FrameMode2D() ? 1.f : 0.f,
+            physicalSky ? renderer.FrameSettings().physicalSky.skyIntensity
+                : std::exp2(renderer.FrameSettings().hdriExposure),
+            physicalSky ? 0.f : glm::radians(renderer.FrameSettings().hdriRotation),
             // The physical panorama already holds the Mie aureole.
-            physicalSky ? 0.f : std::max(scene.settings.sunGlowIntensity, 0.f)};
+            physicalSky ? 0.f : std::max(renderer.FrameSettings().sunGlowIntensity, 0.f)};
 
         std::memcpy(renderer.m_skyboxCBMapped, &skyboxData, sizeof(skyboxData));
         context->SetPipeline(renderer.m_skyboxPipeline.get());

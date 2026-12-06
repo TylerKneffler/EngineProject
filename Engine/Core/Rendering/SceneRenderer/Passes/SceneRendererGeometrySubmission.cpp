@@ -2,6 +2,7 @@
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererGeometrySubmission.h"
 
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IPipelineState.h"
@@ -39,8 +40,13 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
     bool shadowGeometry,
     uint64_t selectedPlacementId)
 {
-    auto* geometryMesh = shadowGeometry && draw.shadowMesh
-        ? draw.shadowMesh : draw.mesh;
+    // The geometry drawn, as prepared (MeshRenderState): the draw's mesh, or
+    // for shadows its runtime LOD level (shadowMesh). Not the live mesh.
+    const Engine::Components::MeshRenderState::Geometry* geometryState =
+        draw.meshState ? &draw.meshState->geometry : nullptr;
+    if (geometryState && shadowGeometry && draw.shadowMesh && draw.shadowMeshLod >= 0)
+        geometryState = draw.meshState->Lod(draw.shadowMeshLod);
+    const bool instanced = geometryState && geometryState->instanced;
     auto* geometryVertexBuffer = shadowGeometry && draw.shadowVertexBuffer
         ? draw.shadowVertexBuffer : draw.vertexBuffer;
     auto* geometryIndexBuffer = shadowGeometry && draw.shadowIndexBuffer
@@ -60,11 +66,12 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
     // buffer: bushes cast giant shadows with nothing above them (user,
     // 2026-11-28). One pass at a time, through the binds and draws below.
     std::unique_lock<std::recursive_mutex> instanceLock;
-    if (geometryMesh && geometryMesh->IsInstanced())
+    if (instanced)
         instanceLock = m_renderer.LockRecordingShared();
-    if (geometryMesh && geometryMesh->IsInstanced())
+    if (instanced)
     {
-        auto& instances = *geometryMesh->GetInstanceData();
+        // Recording's scratch on the instance data (slices, selection buffer).
+        auto& instances = *geometryState->instanceData;
         if (selectedPlacementId != 0)
         {
             const auto found = std::find(instances.placementIds.begin(),
@@ -100,9 +107,9 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
             instances.slices.clear();
             instances.slicesRevision = instances.revision;
         }
-        for (const auto& range : geometryMesh->GetInstanceRanges())
+        for (const auto& range : geometryState->instanceRanges)
         {
-            if (!range.instanceCount || geometryMesh->GetInstanceBuffer(range.firstInstance))
+            if (!range.instanceCount || geometryState->InstanceBuffer(range.firstInstance))
                 continue;
             Engine::Components::Mesh::InstanceData::Slice slice;
             slice.firstInstance = range.firstInstance;
@@ -123,18 +130,18 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
     m_context->SetStructuredBuffer(10, draw.morphDeltaBuffer);
     m_context->SetStructuredBuffer(11, draw.morphWeightBuffer);
     m_context->SetStructuredBuffer(45,
-        geometryMesh && geometryMesh->IsInstanced()
-            ? geometryMesh->GetInstanceBuffer()
+        instanced
+            ? geometryState->InstanceBuffer()
             : m_renderer.m_emptyMorphDeltaBuffer.get());
     m_context->SetStructuredBuffer(46, m_renderer.m_emptyMorphDeltaBuffer.get());
     m_context->SetVertexBuffer(0, geometryVertexBuffer, vertexStride, 0);
 
-    if (geometryMesh && geometryMesh->IsInstanced())
+    if (instanced)
     {
-        const auto& instances = *geometryMesh->GetInstanceData();
+        const auto& instances = *geometryState->instanceData;
         if (selectedPlacementId != 0)
         {
-            for (const auto& range : geometryMesh->GetInstanceRanges())
+            for (const auto& range : geometryState->instanceRanges)
             {
                 if (selectedInstance < range.firstInstance ||
                     selectedInstance >= range.firstInstance + range.instanceCount ||
@@ -155,13 +162,13 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
             }
             return;
         }
-        for (const auto& range : geometryMesh->GetInstanceRanges())
+        for (const auto& range : geometryState->instanceRanges)
         {
             if (!range.instanceCount || !range.vertexCount)
                 continue;
             // D3D starts SV_InstanceID at zero, so bind the compact species slice.
             m_context->SetStructuredBuffer(45,
-                geometryMesh->GetInstanceBuffer(range.firstInstance));
+                geometryState->InstanceBuffer(range.firstInstance));
             if (geometryIndexBuffer)
             {
                 m_context->SetIndexBuffer(geometryIndexBuffer, indexCount, 0);

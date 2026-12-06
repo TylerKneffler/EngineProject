@@ -14,11 +14,12 @@ namespace Engine::Game
 {
 // Live performance overlay in the top right of the standalone game: a line
 // graph of frame time, GPU time, main-thread CPU time and update time, with
-// guide lines at 100 / 80 / 60 fps; stacked bars of where the frame goes
+// guide lines at 100 / 80 / 60 fps; under it a graph of whole-machine CPU and
+// GPU usage (%, as Task Manager); stacked bars of where the frame goes
 // (simulation thread, shadow worker, GPU stages) on one millisecond scale,
 // each with its five biggest parts named; counts (triangles, draws,
-// instances, placements tested); and memory banks against their budgets
-// (system RAM and commit, VRAM, textures, terrain, texture staging) as bars.
+// instances, placements tested); and memory against its budgets (system RAM
+// and commit, VRAM, textures) as bars.
 // Its UI is ordinary runtime-only scene objects
 // (Canvas, UIObject, UIImage, UIText, UILineGraph), so the same graph can be
 // built in the editor. Shown when the project setting
@@ -86,6 +87,7 @@ private:
     std::deque<Sample> m_window;   // the graph's span of samples, for statistics
     Engine::Scene::Scene::ObjectId m_rootId{};
     Engine::Scene::Scene::ObjectId m_graphId{};
+    Engine::Scene::Scene::ObjectId m_usageGraphId{};   // whole-machine CPU / GPU %
     // Value texts: header (fps, frame line), legend values, metric cells.
     std::vector<Engine::Scene::Scene::ObjectId> m_valueIds;
     // Memory rows: value text and bar fill (UIImage fillAmount) per row.
