@@ -1034,7 +1034,12 @@ private:
     Engine::Rendering::AutomaticInstanceCache m_automaticInstanceCache;
     std::array<Engine::Rendering::DrawBatchPreparation,2> m_drawBatchPreparation;
     Engine::Rendering::PersistentInstancePool m_persistentInstances;
+    // Instance batches of camera views (recorded on the simulation thread; its
+    // parallel gather looks batches up on workers) and of shadow views (the
+    // shadow pass records beside it): separate, so the lookups never meet the
+    // shadow pass's inserts.
     Engine::Rendering::PersistentInstanceBatches m_persistentBatches;
+    Engine::Rendering::PersistentInstanceBatches m_shadowPersistentBatches;
     Engine::Rendering::InstanceTilePreparation m_instanceTilePreparation;
     // Camera/view, geometry identity, placement, domain. Never shared with shadows.
     std::map<std::array<uint64_t,4>,std::pair<int,uint64_t>> m_screenLodHistory;

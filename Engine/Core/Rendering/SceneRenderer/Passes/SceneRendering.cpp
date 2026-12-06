@@ -3732,6 +3732,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         {
             std::vector<Engine::Rendering::InstanceTileRecord> tiles;
             uint32_t count = 0;
+            // The batch looked up on the worker (tiles sorted, key built),
+            // when lookedUp; the replay uses it if it builds the same key.
+            Engine::Rendering::PersistentInstanceBatches::Key key;
+            Engine::Rendering::PersistentInstanceBatches::Prefetch prefetch;
+            bool lookedUp = false;
         };
         std::vector<Slot> slots;
         size_t next = 0;
@@ -3884,6 +3889,28 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 };
                 auto* sourceIndexBuffer=sourceMesh->GetIndexBuffer();
                 const bool indexed=sourceIndexBuffer!=nullptr;
+                // This level and range's batch key (Acquire): built by the
+                // ordered submission and by the gather's lookup alike.
+                const auto buildBatchKey=[&](Engine::Rendering::PersistentInstanceBatches::Key& key)
+                {
+                    key.assign({
+                        uintptr_t(cam),uintptr_t(shadowOnly),instanceViewOrdinal,objectBase/m_objectCapacity,
+                        uintptr_t(sourceMesh->GetGraphicsBuffer()),uintptr_t(levelPipeline),sourceRange.firstVertex,sourceRange.vertexCount,
+                        uintptr_t(residentLod) | (uintptr_t(representative.mesh->instanceLodBand+1)<<8),representative.drawData.flags,representative.drawData.lightCount,uintptr_t(representative.doubleSided),uintptr_t(representative.castsShadow)});
+                    // Bound slots only (count first, so keys stay unambiguous): the
+                    // 30-slot array, mostly empty, doubled the hash and compare.
+                    size_t textureCount=representative.textures.size();
+                    while(textureCount && !representative.textures[textureCount-1]) --textureCount;
+                    key.push_back(textureCount);
+                    for(size_t t=0;t<textureCount;++t) key.push_back(uintptr_t(representative.textures[t]));
+                    if(indexed) key.push_back(uintptr_t(sourceIndexBuffer));
+                    if(!automaticInstancing) key.push_back(uintptr_t(representative.object));
+                };
+                // Camera sorting must not invalidate unchanged tile metadata.
+                // Usually already in order (members and blocks keep theirs).
+                const auto tileOrder=[](const auto& first,const auto& second) {
+                    return std::tie(first.range.z,first.range.x)<std::tie(second.range.z,second.range.x);
+                };
                 // Scratch kept per recording thread (the shadow pass records on
                 // a worker): cleared, not reallocated, for every range of every
                 // group each frame (allocation was ~10 % of the simulation
@@ -3903,11 +3930,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static const bool sortBlockTiles=ReadEnvFlag("ENGINE_SORT_BLOCK_TILES",false);
                 uint32_t count=0;
                 // Replay: this level and range's tiles, gathered on a worker.
+                GroupGather::Slot* replaySlot=nullptr;
                 if(replay && replay->next<replay->slots.size())
                 {
                     auto& slot=replay->slots[replay->next++];
                     tiles.swap(slot.tiles);
                     count=slot.count;
+                    replaySlot=&slot;
                 }
                 else for(auto index:group.members)
                 {
@@ -4240,6 +4269,20 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(collecting)
                 {
                     gather->slots.push_back({tiles,count});
+                    // The batch's lookup and tile compare, here on the worker
+                    // (the camera's own batches; PrepareFrame ran before the
+                    // gather). Needs the group's pipeline for the key.
+                    // ENGINE_BATCH_PREFETCH=0 leaves both to Acquire (A/B).
+                    static const bool batchPrefetch=ReadEnvFlag("ENGINE_BATCH_PREFETCH",true);
+                    auto& slot=gather->slots.back();
+                    if(batchPrefetch && pipeline && count && !shadowOnly)
+                    {
+                        if(!std::is_sorted(slot.tiles.begin(),slot.tiles.end(),tileOrder))
+                            std::sort(slot.tiles.begin(),slot.tiles.end(),tileOrder);
+                        buildBatchKey(slot.key);
+                        slot.prefetch=m_persistentBatches.Lookup(m_graphicsProvider,slot.key,slot.tiles);
+                        slot.lookedUp=true;
+                    }
                     continue;
                 }
                 if(!count) continue;
@@ -4270,12 +4313,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 viewStats.placementCandidatesByLod[lodMetric] += count;
                 viewStats.placementTrianglesByLod[lodMetric] +=
                     uint64_t(sourceRange.vertexCount / 3u) * count;
-                // Camera sorting must not invalidate unchanged tile metadata.
-                // Usually already in order (members and blocks keep theirs).
-                const auto tileOrder=[](const auto& first,const auto& second) {
-                    return std::tie(first.range.z,first.range.x)<std::tie(second.range.z,second.range.x);
-                };
-                if(!std::is_sorted(tiles.begin(),tiles.end(),tileOrder))
+                if(!(replaySlot && replaySlot->lookedUp) && !std::is_sorted(tiles.begin(),tiles.end(),tileOrder))
                     std::sort(tiles.begin(),tiles.end(),tileOrder);
                 // GPU grass blade carriers (Rendering/GpuGrassBlades.h): the
                 // blade generation pass writes their visible list. Camera only.
@@ -4336,27 +4374,20 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 // Scratch per recording thread (Acquire copies it only for a
                 // new batch).
                 static thread_local Engine::Rendering::PersistentInstanceBatches::Key key;
-                key.assign({
-                    uintptr_t(cam),uintptr_t(shadowOnly),instanceViewOrdinal,objectBase/m_objectCapacity,
-                    uintptr_t(sourceMesh->GetGraphicsBuffer()),uintptr_t(levelPipeline),sourceRange.firstVertex,sourceRange.vertexCount,
-                    uintptr_t(residentLod) | (uintptr_t(representative.mesh->instanceLodBand+1)<<8),representative.drawData.flags,representative.drawData.lightCount,uintptr_t(representative.doubleSided),uintptr_t(representative.castsShadow)});
-                // Bound slots only (count first, so keys stay unambiguous): the
-                // 30-slot array, mostly empty, doubled the hash and compare.
-                size_t textureCount=representative.textures.size();
-                while(textureCount && !representative.textures[textureCount-1]) --textureCount;
-                key.push_back(textureCount);
-                for(size_t t=0;t<textureCount;++t) key.push_back(uintptr_t(representative.textures[t]));
-                if(indexed) key.push_back(uintptr_t(sourceIndexBuffer));
-                if(!automaticInstancing) key.push_back(uintptr_t(representative.object));
+                buildBatchKey(key);
+                // The gather's lookup holds when it built this same key.
+                const Engine::Rendering::PersistentInstanceBatches::Prefetch* prefetch =
+                    replaySlot && replaySlot->lookedUp && replaySlot->key==key ? &replaySlot->prefetch : nullptr;
                 const auto uploadStart=RenderClock::now();
                 auto* pool=residentPlacementPool;
                 auto acquireLock=LockRecordingShared();
                 // Two-phase occlusion for this batch (hoisted camera culls only).
                 const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && !bladeField && cullOcclusionFlag==4 &&
                     !OcclusionProbe().active;
-                auto& buffers=m_persistentBatches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
+                auto& batches=shadowOnly ? m_shadowPersistentBatches : m_persistentBatches;
+                auto& buffers=batches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
                     bladeField ? bladeField->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
-                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch);
+                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch, prefetch);
                 bool retestRecorded=false;
                 acquireLock.unlock();
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object) && buffers.input)
@@ -5438,24 +5469,33 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // the loop below acquires batches and captures draws in order with
         // them. ENGINE_PARALLEL_GATHER=0 gathers on this thread (A/B).
         static const bool parallelGather = ReadEnvFlag("ENGINE_PARALLEL_GATHER", true);
-        std::vector<GroupGather> gathers(parallelGather ? hoistOrder.size() : 0);
-        if (parallelGather && !hoistOrder.empty())
-            Engine::Rendering::RenderJobs::Get().For(hoistOrder.size(), 4, [&](size_t i)
-            {
-                submitAutomaticGroup(automaticGroups[hoistOrder[i].first], viewProjection, 0, nullptr, nullptr, &gathers[i]);
-                gathers[i].collect = false;
-            });
+        // Each group's pipeline (its batch keys need it), resolved here in order.
+        std::vector<Engine::Graphics::IPipelineState*> hoistPipelines(hoistOrder.size());
         for (size_t i = 0; i < hoistOrder.size(); ++i)
         {
             const auto groupIndex = hoistOrder[i].first;
             const PreparedDraw& draw = *hoistOrder[i].second;
-            const auto& group = automaticGroups[groupIndex];
             auto* depthPipeline = foliageDepthPipeline(groupIndex);
             if (depthPipeline) hoisted[groupIndex] = 2;
+            hoistPipelines[i] = depthPipeline ? depthPipeline : geometrySubmission.GeometryPipeline(draw, draw.pipeline);
+        }
+        std::vector<GroupGather> gathers(parallelGather ? hoistOrder.size() : 0);
+        if (parallelGather && !hoistOrder.empty())
+        {
+            // The gather looks up the camera's batches: rotate their frame slot first.
+            m_persistentBatches.PrepareFrame(m_graphicsProvider);
+            Engine::Rendering::RenderJobs::Get().For(hoistOrder.size(), 4, [&](size_t i)
+            {
+                submitAutomaticGroup(automaticGroups[hoistOrder[i].first], viewProjection, 0, hoistPipelines[i], nullptr, &gathers[i]);
+                gathers[i].collect = false;
+            });
+        }
+        for (size_t i = 0; i < hoistOrder.size(); ++i)
+        {
+            const auto groupIndex = hoistOrder[i].first;
             instanceDrawCapture = &hoistedDraws[groupIndex];
-            hoistedSubmitted[groupIndex] = submitAutomaticGroup(group, viewProjection, 0,
-                depthPipeline ? depthPipeline : geometrySubmission.GeometryPipeline(draw, draw.pipeline), nullptr,
-                parallelGather ? &gathers[i] : nullptr);
+            hoistedSubmitted[groupIndex] = submitAutomaticGroup(automaticGroups[groupIndex], viewProjection, 0,
+                hoistPipelines[i], nullptr, parallelGather ? &gathers[i] : nullptr);
             instanceDrawCapture = nullptr;
         }
         deferCulls = false;
@@ -5768,6 +5808,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
 
         // Draw selected object outline overlay. Structured buffers remain
         // bound across the pipeline change and do not need rebinding.
+        // Editor views only: the selection test walks the draw's parents
+        // (0.14 ms a game camera pass for nothing, 2026-12-06).
+        if (!includeEditorVisuals) continue;
         const uint64_t selectedPlacementId = GetViewOverlays().selectedPlacementId;
         const auto* instanceData = draw.mesh && draw.mesh->IsInstanced()
             ? draw.mesh->GetInstanceData().get() : nullptr;
