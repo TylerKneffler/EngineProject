@@ -678,6 +678,33 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
     which is nearly every frame while streaming; one pass over ~50k objects for ~1,300-1,600 moving
     transforms. Chunks of 2,048 objects on the workers, static ones without a world cache settled after,
     on the owner: 1.3 → 0.33 ms. An incremental list would remove the rest.
+- Parallel tile inputs (2026-12-06, `SceneInstanceBatching::Prepare` tile-input section). Each pass has
+  ~26k block slots from ~3,450 unique pool registrations, and nearly all are unchanged from the last
+  frame (2-45 misses a pass). A serial scan assigns each eligible draw its slot range, workers resolve
+  slots with `PersistentInstancePool::FindUnchanged` (key, revision and count match: mark live, return
+  the base; `Source::liveEpoch` is atomic for this), the misses `Register` in order (the pool is not
+  locked), and workers fill the inputs. The lists are `thread_local`: bind references on the calling
+  thread before the lambdas (same crash as the draw loop). Tile prepare 1.11 → 0.74/0.77 ms, shadow
+  record 5.87 → 4.97/5.14, frame 19.41 → 18.85/19.00 ms DX12 Midtown; camera record unchanged (~9.9).
+  What is left serial is the scan over the slots.
+- Camera occlusion buffer off the critical path (2026-12-06, `OcclusionBuffer::Build`,
+  `JobScheduler::UrgentScope`). The camera pass waited 1.2 ms (`occlusion_wait_ms`) for the CPU
+  occlusion build the shadow pass starts early: ~70k terrain triangles (49k vertices; building boxes add
+  ~100) for ~3.7k rasterized. The build was already split over workers, but its loop batches queued
+  behind the shadow and camera loops (one FIFO queue), so its own thread ran most of them alone; fresh
+  per-occluder vertex arrays (~2 MB a frame, page-faulted) cost another 0.2 ms. Now the build and the
+  early job are scheduled urgent (front of the queue) and the projected vertices and triangle lists live
+  in per-thread scratch. Wait 1.23 → 0.75 ms, build 1.2 → 0.83, camera record 9.9 → 9.5, command record
+  10.5 → 10.2 ms DX12 Midtown; the shadow pass records ~0.5 ms slower (beside the camera, off the path).
+  Tried and dropped: erosion as two parallel row loops (0.11 → 0.16 ms), and workers spinning 200/500 us
+  before sleeping (frame 19.0 → 21.1/22.4 ms: spinning threads take time and clock from the main
+  thread). Lesson: a parallel loop costs ~0.15-0.25 ms to start here (thread wake-ups), so loops under
+  ~0.3 ms of work are faster serial. This is also why Task Manager shows ~20 %: the frame is a serial
+  chain with short bursts, not long independent jobs like a build.
+- Hoisted instance groups, measured 2026-12-06 (not changed): ordered loop ~1.5 ms a camera pass for
+  ~1,000 groups / ~720 batches; `PersistentInstanceBatches::Acquire` 0.75 of it (map find 0.32, tile
+  compare 0.17 over ~680 KB, ~39 batches changed). Moving find+compare to workers needs the batch key
+  (pipeline-dependent) on workers: ≤ 0.5 ms.
 
 ## Did not work / reverted
 

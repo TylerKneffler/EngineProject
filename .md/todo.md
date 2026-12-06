@@ -180,9 +180,21 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
       Acquire` 0.55 of it for ~690 GPU batches, recording-lock wait 0.01) + cull tables 0.2. A fast
       path like the draw loop's (workers look up unchanged batches, the rest in order) could save
       ~0.5-0.8 ms at most (open; 2.8 is worth more).
+    - [x] 2.7b parallel tile inputs (2026-12-06; engine_notes.md "Parallel tile inputs"): the batching
+      tile-input build looks up unchanged pool registrations on workers
+      (`PersistentInstancePool::FindUnchanged`), registers the 2-45 misses a pass in order, then fills
+      inputs on workers. Tile prepare 1.11 → 0.74/0.77 ms, shadow record 5.87 → 4.97/5.14, frame
+      19.41 → 18.85/19.00 ms DX12; Vulkan capture renders placements as before.
+    - [x] 2.7c camera occlusion buffer off the critical path (2026-12-06; engine_notes.md "Camera
+      occlusion buffer"): build scheduled urgent (`JobScheduler::UrgentScope`, JobSchedulerTests),
+      scratch reused. Camera wait 1.23 → 0.75 ms, camera record 9.9 → 9.5 ms DX12. Left: 0.75 ms wait;
+      the build starts only ~0.4 ms before the camera needs it (started by the shadow pass). Starting it
+      at the end of scene prepare, or a coarser terrain occluder (70k triangles for 3.7k rasterized,
+      must stay below the surface to be conservative), would remove the rest.
     - [ ] 2.7 parallel camera recording: the camera pass's draws recorded in chunks on workers into
       their own packets, replayed in order (the shadow pass already records on a worker);
-    - [ ] 2.8 update of frame N+1 overlapped with preparation/recording of frame N. Scoped 2026-12-06:
+    - [ ] 2.8 (shelved 2026-12-06 by the user; code in git stash "2.8 pipelined recording experiment")
+      update of frame N+1 overlapped with preparation/recording of frame N. Scoped 2026-12-06:
       prepare mutates the scene (adds components, interiors, road kits) and recording reads the frame
       items prepare rewrites, so only update N+1 ∥ record N can overlap (frame ≈ prepare + record ≈
       16 ms, −4.8). Object adds/removes are already queued during the update pass, but recording reads
@@ -192,6 +204,16 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
       terrain recording iterates), PrimitiveObjectCollider ×2,144 0.70, TerrainObjectLayer ×681 0.24,
       ~1.1 loop overhead; physics 1.3. Needs a recording-side snapshot of the camera and of each
       streaming system's draw state (or their mutations deferred to a commit after recording) first.
+      Experiment 2026-12-06 (stashed; `ENGINE_PIPELINED_UPDATE=1`, off by default): the frame records
+      on its own thread while the next update runs; every structural change (commit, immediate removal,
+      background fence) waits for it (`Scene::FenceRenderReaders`); the window thread renders one frame
+      later and skips its first present. Off: unchanged (19.57 ms). On, unfenced streaming: crash once
+      the path camera moved (occlusion build reading a building occluder mesh's CPU vertices while the
+      update changed it). On, with TerrainManager/TerrainObjectLayer updates fencing first: no crash, no
+      gain (19.83 ms): streaming runs early in the object loop, so the update waits out the whole
+      recording (update_objects 12.5 ms). What could still overlap is ~1.6 ms (transforms 0.4, physics
+      1.0, the rest of the loop), and only after moving streaming behind the commit; the path camera and
+      physics still write transforms the recording reads (camera pose needs a copy).
     - [x] Update-side cuts (2026-12-06; engine_notes.md "Update cuts"): update 4.84 → 3.0-3.3 ms, frame
       22.28 → 19.4/20.3 ms DX12 Midtown. Components with no per-frame callback (Collider, RigidBody,
       Camera, Light, Model, Skeleton, Sprite) opt out of the update loop (4,026 → ~1,700 objects); the

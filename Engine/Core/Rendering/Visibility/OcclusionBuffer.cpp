@@ -151,6 +151,8 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
     const std::vector<Occluder>& occluders)
 {
     const auto start = std::chrono::steady_clock::now();
+    // The camera pass waits on this build: its loops go ahead of queued work.
+    RenderJobs::UrgentScope urgent;
     m_viewProjection = viewProjection;
     m_height = std::clamp(static_cast<int>(std::lround(Width / std::max(aspect, .25f))), 16, 512);
     m_statistics = {};
@@ -204,61 +206,73 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
     // so one large near tile does not hold up the build.
     struct Chunk { size_t occluder, begin, end; };
     std::vector<Chunk> vertexChunks, triangleChunks;
-    std::vector<std::vector<glm::vec4>> clips(occluders.size());
-    // Screen x, y and inverse w of each vertex in front of the near plane,
-    // projected once instead of once per triangle that uses it.
-    std::vector<std::vector<glm::vec3>> screens(occluders.size());
+    // Each active occluder's projected vertices at its offset in one array:
+    // clip position, and screen x, y and inverse w of each vertex in front of
+    // the near plane (projected once, not once per triangle that uses it).
+    // Kept per building thread and only grown: every vertex is written before
+    // it is read, and fresh per-occluder arrays each frame (~2 MB, zeroed and
+    // page-faulted in) were ~0.2 ms of the build (2026-12-06, Midtown).
+    struct Projected { glm::vec4 clip; glm::vec3 screen; };
+    static thread_local std::vector<Projected> projectedScratch;
+    std::vector<size_t> vertexOffsets(occluders.size(), 0);
+    size_t projectedCount = 0;
     for (size_t index = 0; index < occluders.size(); ++index)
     {
         if (!active[index]) continue;
         const Occluder& occluder = occluders[index];
-        clips[index].resize(occluder.vertexCount);
-        screens[index].resize(occluder.vertexCount);
+        vertexOffsets[index] = projectedCount;
+        projectedCount += occluder.vertexCount;
         for (size_t begin = 0; begin < occluder.vertexCount; begin += VertexChunk)
             vertexChunks.push_back({ index, begin, std::min(occluder.vertexCount, begin + VertexChunk) });
         const size_t triangleCount = occluder.indexCount / 3;
         for (size_t begin = 0; begin < triangleCount; begin += TriangleChunk)
             triangleChunks.push_back({ index, begin, std::min(triangleCount, begin + TriangleChunk) });
     }
+    // Bound here: a worker's own thread_local is another array.
+    auto& projectedVertices = projectedScratch;
+    if (projectedVertices.size() < projectedCount) projectedVertices.resize(projectedCount);
     RenderJobs::Get().For(vertexChunks.size(), 1, [&](size_t chunkIndex)
     {
         const Chunk& chunk = vertexChunks[chunkIndex];
         const Occluder& occluder = occluders[chunk.occluder];
         const glm::mat4& transform = transforms[chunk.occluder];
-        glm::vec4* clip = clips[chunk.occluder].data();
-        glm::vec3* screen = screens[chunk.occluder].data();
+        Projected* projected = projectedVertices.data() + vertexOffsets[chunk.occluder];
         const auto* bytes = static_cast<const uint8_t*>(occluder.vertices);
         for (size_t vertex = chunk.begin; vertex < chunk.end; ++vertex)
         {
             float position[3];
             std::memcpy(position, bytes + vertex * occluder.vertexStride, sizeof(position));
-            const glm::vec4 projected = transform * glm::vec4(position[0], position[1], position[2], 1.f);
-            clip[vertex] = projected;
-            if (projected.w >= NearW)
+            const glm::vec4 clip = transform * glm::vec4(position[0], position[1], position[2], 1.f);
+            projected[vertex].clip = clip;
+            if (clip.w >= NearW)
             {
-                const float inverseW = 1.f / projected.w;
-                screen[vertex] = { (projected.x * inverseW * .5f + .5f) * width,
-                    (.5f - projected.y * inverseW * .5f) * height, inverseW };
+                const float inverseW = 1.f / clip.w;
+                projected[vertex].screen = { (clip.x * inverseW * .5f + .5f) * width,
+                    (.5f - clip.y * inverseW * .5f) * height, inverseW };
             }
         }
     });
 
     // Clip and set up each chunk's triangles and list them by band.
-    std::vector<OccluderTriangles> outputs(triangleChunks.size());
+    // Per building thread as well, cleared but not freed (each chunk's lists
+    // were reserved afresh every frame).
+    static thread_local std::vector<OccluderTriangles> outputScratch;
+    auto& outputs = outputScratch;
+    if (outputs.size() < triangleChunks.size()) outputs.resize(triangleChunks.size());
     RenderJobs::Get().For(triangleChunks.size(), 1, [&](size_t chunkIndex)
     {
         const Chunk& chunk = triangleChunks[chunkIndex];
         const Occluder& occluder = occluders[chunk.occluder];
-        const std::vector<glm::vec4>& clip = clips[chunk.occluder];
-        const std::vector<glm::vec3>& screen = screens[chunk.occluder];
+        const Projected* vertices = projectedVertices.data() + vertexOffsets[chunk.occluder];
+        const size_t vertexCount = occluder.vertexCount;
         thread_local std::vector<uint32_t> nextInBand;
         auto& output = outputs[chunkIndex];
-        output.triangles.reserve(chunk.end - chunk.begin);
+        output.triangles.clear();
         for (size_t base = chunk.begin * 3; base < chunk.end * 3; base += 3)
         {
             const uint32_t i0 = occluder.indices[base], i1 = occluder.indices[base + 1],
                 i2 = occluder.indices[base + 2];
-            if (i0 >= clip.size() || i1 >= clip.size() || i2 >= clip.size()) continue;
+            if (i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) continue;
             if (occluder.backFacesOnly)
             {
                 const auto* bytes = static_cast<const uint8_t*>(occluder.vertices);
@@ -269,19 +283,22 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
                 const glm::vec3 normal = glm::cross(p[1] - p[0], p[2] - p[0]);
                 if (glm::dot(normal, glm::vec3(localEyes[chunk.occluder]) - p[0]) >= 0.f) continue;
             }
-            if (clip[i0].w >= NearW && clip[i1].w >= NearW && clip[i2].w >= NearW)
+            const Projected& v0 = vertices[i0];
+            const Projected& v1 = vertices[i1];
+            const Projected& v2 = vertices[i2];
+            if (v0.clip.w >= NearW && v1.clip.w >= NearW && v2.clip.w >= NearW)
             {
                 // Wholly in front of the near plane: the projected corners
                 // are ready, and SetupTriangle rejects anything off screen.
-                const float fx[3] = { screen[i0].x, screen[i1].x, screen[i2].x };
-                const float fy[3] = { screen[i0].y, screen[i1].y, screen[i2].y };
-                const float fw[3] = { screen[i0].z, screen[i1].z, screen[i2].z };
+                const float fx[3] = { v0.screen.x, v1.screen.x, v2.screen.x };
+                const float fy[3] = { v0.screen.y, v1.screen.y, v2.screen.y };
+                const float fw[3] = { v0.screen.z, v1.screen.z, v2.screen.z };
                 ScreenTriangle triangle;
                 if (SetupTriangle(fx, fy, fw, Width, m_height, triangle))
                     output.triangles.push_back(triangle);
                 continue;
             }
-            const glm::vec4 polygon[3] = { clip[i0], clip[i1], clip[i2] };
+            const glm::vec4 polygon[3] = { v0.clip, v1.clip, v2.clip };
             // Trivial rejects against the side planes (all three outside one).
             bool outside = false;
             for (int axis = 0; axis < 2 && !outside; ++axis)
@@ -340,8 +357,10 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
     {
         const int rowStart = static_cast<int>(band) * BandRows;
         const int rowEnd = std::min(m_height, rowStart + BandRows);
-        for (const auto& output : outputs)
+        // Only this build's chunks: the scratch keeps older ones.
+        for (size_t chunk = 0; chunk < triangleChunks.size(); ++chunk)
         {
+            const auto& output = outputs[chunk];
             if (output.bandStart.empty()) continue;
             for (uint32_t entry = output.bandStart[band]; entry < output.bandStart[band + 1]; ++entry)
                 RasterizeRows(output.triangles[output.bandTriangles[entry]], rowStart, rowEnd,
@@ -352,6 +371,8 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
     // Erode: each pixel takes the farthest depth of its 3x3 neighbourhood,
     // so partly covered silhouette pixels never hide anything. In inverse w
     // the farthest is the smallest; level 0 stores depth again.
+    // Serial: as two parallel loops it took longer (0.16 vs 0.11 ms, the
+    // loops' start-up costs more than the work, 2026-12-06).
     std::vector<float> horizontal(inverseDepth.size());
     for (int y = 0; y < m_height; ++y)
         for (int x = 0; x < Width; ++x)
@@ -399,7 +420,8 @@ void OcclusionBuffer::Build(const glm::mat4& viewProjection, float aspect,
         m_levels.push_back(std::move(next));
         m_levelSizes.push_back(size);
     }
-    for (const auto& output : outputs) m_statistics.rasterizedTriangles += output.triangles.size();
+    for (size_t chunk = 0; chunk < triangleChunks.size(); ++chunk)
+        m_statistics.rasterizedTriangles += outputs[chunk].triangles.size();
     m_valid = true;
     m_statistics.buildMilliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - start).count();
