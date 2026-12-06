@@ -38,8 +38,27 @@ class JobScheduler
         // running loops at once (camera and shadow recording) do not take on
         // each other's work while their own is done.
         const void* group=nullptr;
+        // Scheduled inside an UrgentScope: queued at the front.
+        bool urgent=false;
     };
+    void Enqueue(const std::shared_ptr<State>& task)
+    { if(task->urgent) m_queue.push_front(task); else m_queue.push_back(task); }
+    inline static thread_local bool s_urgent=false;
 public:
+    // Work some thread is about to wait on (the camera pass's occlusion
+    // buffer): every task scheduled on this thread while the scope is open,
+    // including a For's batches, goes ahead of the queued ones. Plain FIFO
+    // left the build's batches behind the shadow and camera passes' loops,
+    // so its waiting thread ran most of them alone (2026-12-06).
+    class UrgentScope
+    {
+        bool m_previous;
+    public:
+        UrgentScope():m_previous(s_urgent) { s_urgent=true; }
+        ~UrgentScope() { s_urgent=m_previous; }
+        UrgentScope(const UrgentScope&)=delete;
+        UrgentScope& operator=(const UrgentScope&)=delete;
+    };
     class Handle
     {
         friend class JobScheduler;
@@ -88,7 +107,7 @@ private:
             {
                 if(failure && !next->dependencyError) next->dependencyError=failure;
                 if(--next->pending==0)
-                { next->ready=Clock::now(); m_dependencyNs+=Ns(next->ready-next->submitted); m_queue.push_back(next); ++readied; }
+                { next->ready=Clock::now(); m_dependencyNs+=Ns(next->ready-next->submitted); Enqueue(next); ++readied; }
             }
             task->dependents.clear();
             if(failure) task->promise.set_exception(failure); else task->promise.set_value();
@@ -153,10 +172,14 @@ public:
                 std::shared_ptr<State> task;
                 {
                     std::unique_lock lock(m_mutex);
-                    m_ready.wait(lock,[&] { return m_stop || std::any_of(
+                    const auto runnable=[&] { return m_stop || std::any_of(
                         m_queue.begin(),m_queue.end(),[](const auto& queued) {
                             return queued->ownerThread==std::thread::id{};
-                        }); });
+                        }); };
+                    // No idle spin before sleeping: tried 2026-12-06 (200 and
+                    // 500 us) and the Midtown frame went 19.0 -> 21.1 / 22.4 ms;
+                    // spinning workers take time and clock from the main thread.
+                    m_ready.wait(lock,runnable);
                     auto eligible=std::find_if(m_queue.begin(),m_queue.end(),
                         [](const auto& queued) { return queued->ownerThread==std::thread::id{}; });
                     if(eligible==m_queue.end()) { if(m_stop) return; continue; }
@@ -207,7 +230,7 @@ public:
         bool allowCaller,std::thread::id ownerThread,const void* group=nullptr)
     {
         auto task=std::make_shared<State>(); task->function=std::forward<F>(function); task->owner=this;
-        task->group=group;
+        task->group=group; task->urgent=s_urgent;
         task->allowCaller=allowCaller; task->ownerThread=ownerThread;
         {
             std::lock_guard lock(m_mutex);
@@ -222,7 +245,7 @@ public:
                 else { ++task->pending; dependency.state->dependents.push_back(task); }
             }
             ++m_jobs; ++m_pending; m_peakPending=std::max(m_peakPending.load(),m_pending);
-            if(!task->pending) { task->ready=Clock::now(); m_queue.push_back(task); }
+            if(!task->pending) { task->ready=Clock::now(); Enqueue(task); }
         }
         m_ready.notify_one(); Handle result(task);
         if(m_workers.empty()) { try { Wait(result); } catch(...) {} }

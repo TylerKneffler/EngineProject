@@ -1226,6 +1226,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 occlusionBufferJob = std::move(early.job);
             else early.job.wait();
         }
+        // Urgent (JobScheduler::UrgentScope): this pass waits on it shortly.
+        Engine::Rendering::RenderJobs::UrgentScope urgentOcclusion;
         if (!occlusionBufferJob.valid() && useTerrainOcclusion && occlusionBufferEnabled)
             occlusionBufferJob = Engine::Rendering::RenderJobs::Get().Submit(
                 [this, &frameRenderItems, occlusionViewProjection, occlusionProjectionScale, occlusionAspect]()
@@ -1243,6 +1245,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_earlyCameraOcclusion.width = viewportWidth;
         m_earlyCameraOcclusion.height = viewportHeight;
         m_earlyCameraOcclusion.viewProjection = viewProjection;
+        Engine::Rendering::RenderJobs::UrgentScope urgentOcclusion;
         m_earlyCameraOcclusion.job = Engine::Rendering::RenderJobs::Get().Submit(
             [this, &frameRenderItems, viewProjection, occlusionProjectionScale, occlusionAspect]()
             { return BuildCameraOcclusionBuffer(frameRenderItems, viewProjection,

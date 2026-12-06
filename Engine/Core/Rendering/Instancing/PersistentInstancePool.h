@@ -31,7 +31,8 @@ class PersistentInstancePool
         uint64_t revision=0,identity=0;
         // The frame (m_frameEpoch) whose slot last took a reference: one
         // reference per frame, without a per-frame set of live keys.
-        uint64_t liveEpoch=0;
+        // Atomic: FindUnchanged marks sources live from several threads.
+        std::atomic<uint64_t> liveEpoch{0};
         uint32_t first=0,count=0,capacity=0;
         // Registration handles (Register's handle argument) check these: the
         // key this source is filed under now, and whether it left the pool.
@@ -69,7 +70,7 @@ class PersistentInstancePool
     // that could still read it has finished, as moved ranges are.
     void MarkLive(Source& source,const std::shared_ptr<const void>&)
     {
-        source.liveEpoch=m_frameEpoch;
+        source.liveEpoch.store(m_frameEpoch,std::memory_order_relaxed);
     }
     std::map<uint64_t,const void*> m_stableSources;
     std::map<uint32_t,uint32_t> m_free;
@@ -147,6 +148,20 @@ public:
             }
             else ++it;
     }
+    // Register's fast case alone: a source registered unchanged through its
+    // handle gets its base back and is marked live this frame; anything else
+    // returns UINT32_MAX and must go through Register. It reads the handle
+    // and pool state only, so several threads may call it at once while no
+    // thread registers (SceneInstanceBatching: ~3,400 camera sources a frame).
+    uint32_t FindUnchanged(const std::shared_ptr<void>& handle,const void* key,uint64_t revision,uint32_t count)
+    {
+        if(!handle) return UINT32_MAX;
+        auto& cached=*static_cast<Source*>(handle.get());
+        if(cached.erased || cached.pool!=m_poolId || cached.key!=key || cached.revision!=revision || cached.count!=count)
+            return UINT32_MAX;
+        MarkLive(cached,nullptr);
+        return cached.first;
+    }
     // handle (optional): kept by the caller with the placement data. An
     // unchanged source registered through it skips the lookup (~4,900
     // sources a frame with the far forest and its clusters).
@@ -170,7 +185,7 @@ public:
             // the new records instead of treating the replacement as a full upload.
             const auto stable=m_stableSources.find(identity);
             const auto old=stable!=m_stableSources.end() ? m_sources.find(stable->second) : m_sources.end();
-            if(old!=m_sources.end() && old->second->liveEpoch!=m_frameEpoch)
+            if(old!=m_sources.end() && old->second->liveEpoch.load(std::memory_order_relaxed)!=m_frameEpoch)
             {
                 auto previous=m_sources.extract(stable->second);
                 if(!previous.empty())

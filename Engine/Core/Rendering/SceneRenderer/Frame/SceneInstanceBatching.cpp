@@ -201,9 +201,12 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     // (allocation was ~10 % of the simulation thread, 2026-11-29 profile).
     static thread_local std::vector<TilePreparation::Input> tileInputs;
     static thread_local std::vector<size_t> tileDrawIndexes;
-    static thread_local std::vector<uint32_t> bases;
-    size_t inputCount=0;
+    // Per input: where its placement bases (one, or one per shared-part
+    // block) start in blockBases.
+    static thread_local std::vector<uint32_t> inputBases, blockBases;
     tileDrawIndexes.clear();
+    inputBases.clear();
+    blockBases.clear();
     // Each placement source registers once per frame: a stamp on the data, as
     // a shared part's blocks are visited by every part drawing them, and the
     // shadow and camera views of a frame see the same placements (the stamp
@@ -213,23 +216,69 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     static const bool perView=[]{ const char* v=std::getenv("ENGINE_REGISTER_PER_VIEW"); return v && v[0]=='1'; }();
     const uint64_t pass=perView ? ++registrationPasses
         : (renderer.m_graphicsProvider->GetContextFactory()->GetPreparedFrameSerial() << 1) | 1u;
+    const auto registerPlacements=[&](const std::shared_ptr<Engine::Components::Mesh::InstanceData>& data)
+    {
+        if(data->poolPass!=pass)
+        {
+            ++renderer.PassTimings().instanceTileRegistrations;
+            data->poolBase=renderer.m_persistentInstances.Register(data,data->revision,data->transforms.data(),
+                uint32_t(data->transforms.size()),data->stableId,data->placementIds,&data->poolHandle);
+            data->poolPass=pass;
+        }
+        return data->poolBase;
+    };
+    // The instanced draws, and where each one's placement bases go: one slot
+    // for its placement data, or one per block for a shared part.
     for(size_t index=0;index<preparedDraws.size();++index)
     {
         const auto& draw=preparedDraws[index];
         if(draw.automaticGroup==UINT32_MAX || !draw.mesh->IsInstanced()) continue;
-        const auto registerPlacements=[&](const std::shared_ptr<Engine::Components::Mesh::InstanceData>& data)
+        tileDrawIndexes.push_back(index);
+        inputBases.push_back(uint32_t(blockBases.size()));
+        blockBases.resize(blockBases.size() + (draw.mesh->UsesInstanceBlocks() ? draw.mesh->GetInstanceBlocks().size() : 1));
+    }
+    // The scratch lists are this thread's (thread_local): a lambda run on a
+    // worker would see the worker's own, so they are reached by reference.
+    const auto& drawIndexList=tileDrawIndexes;
+    const auto sourceOf=[&](size_t input, size_t block) -> const std::shared_ptr<Engine::Components::Mesh::InstanceData>&
+    {
+        const auto& mesh=*preparedDraws[drawIndexList[input]].mesh;
+        return mesh.UsesInstanceBlocks() ? mesh.GetInstanceBlocks()[block].data : mesh.GetInstanceData();
+    };
+    // Unchanged sources (nearly all) on the workers: a read of the source's
+    // registration handle (PersistentInstancePool::FindUnchanged); the rest,
+    // UINT32_MAX here, register in order below. ~0.5 ms in order, 2026-12-06.
+    {
+        auto& pool=renderer.m_persistentInstances;
+        auto& slots=blockBases;
+        const auto& firstSlot=inputBases;
+        Engine::Rendering::RenderJobs::Get().For(drawIndexList.size(), 64, [&](size_t input)
         {
-            if(data->poolPass!=pass)
+            const size_t end=input+1<firstSlot.size() ? firstSlot[input+1] : slots.size();
+            for(size_t slot=firstSlot[input];slot<end;++slot)
             {
-                ++renderer.PassTimings().instanceTileRegistrations;
-                data->poolBase=renderer.m_persistentInstances.Register(data,data->revision,data->transforms.data(),
-                    uint32_t(data->transforms.size()),data->stableId,data->placementIds,&data->poolHandle);
-                data->poolPass=pass;
+                const auto& data=sourceOf(input,slot-firstSlot[input]);
+                slots[slot]=data->poolPass==pass ? data->poolBase
+                    : pool.FindUnchanged(data->poolHandle,data.get(),data->revision,uint32_t(data->transforms.size()));
             }
-            return data->poolBase;
-        };
-        if(tileInputs.size()<=inputCount) tileInputs.emplace_back();
-        auto& input=tileInputs[inputCount];
+        });
+    }
+    for(size_t input=0;input<tileDrawIndexes.size();++input)
+    {
+        const size_t end=input+1<inputBases.size() ? inputBases[input+1] : blockBases.size();
+        for(size_t slot=inputBases[input];slot<end;++slot)
+            if(blockBases[slot]==UINT32_MAX) blockBases[slot]=registerPlacements(sourceOf(input,slot-inputBases[input]));
+    }
+    const size_t inputCount=tileDrawIndexes.size();
+    if(tileInputs.size()<inputCount) tileInputs.resize(inputCount);
+    auto& inputs=tileInputs;
+    const auto& drawIndexes=tileDrawIndexes;
+    const auto& baseOf=inputBases;
+    const auto& blockBaseList=blockBases;
+    Engine::Rendering::RenderJobs::Get().For(inputCount, 64, [&](size_t inputIndex)
+    {
+        const auto& draw=preparedDraws[drawIndexes[inputIndex]];
+        auto& input=inputs[inputIndex];
         input.ranges.clear();
         input.base=0;
         input.slot=draw.drawData.objectIndex;
@@ -239,13 +288,12 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             // (SceneRendering reads tile rangeIndex*blocks+block). Records
             // address the pool directly, so the base stays 0.
             const auto& blocks=draw.mesh->GetInstanceBlocks();
-            bases.clear();
-            for(const auto& block:blocks) bases.push_back(registerPlacements(block.data));
+            const uint32_t first=baseOf[inputIndex];
             for(size_t range=0;range<draw.mesh->GetInstanceRanges().size();++range)
                 for(size_t block=0;block<blocks.size();++block)
-                    input.ranges.emplace_back(bases[block],uint32_t(blocks[block].data->transforms.size()));
+                    input.ranges.emplace_back(blockBaseList[first+block],uint32_t(blocks[block].data->transforms.size()));
         }
-        else input.base=registerPlacements(draw.mesh->GetInstanceData());
+        else input.base=blockBaseList[baseOf[inputIndex]];
         input.maximumLod=uint32_t(draw.gpuMaximumLod);
         input.world=draw.objectData.world;
         input.thin=draw.objectData.placementThin;
@@ -277,9 +325,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         if(!draw.mesh->UsesInstanceBlocks())
             for(const auto& range:draw.mesh->GetInstanceRanges())
                 input.ranges.emplace_back(range.firstInstance,range.instanceCount);
-        ++inputCount;
-        tileDrawIndexes.push_back(index);
-    }
+    });
     // Unused inputs past this frame's count go (their capacity with them).
     tileInputs.resize(inputCount);
     renderer.PassTimings().instanceTileInputMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
