@@ -82,6 +82,8 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
     kit->name = Text(json, "name");
     kit->material = Text(json, "material");
     kit->mergeCell = std::max(Number(json, "mergeCell", kit->mergeCell), 0.f);
+    kit->nearCell = std::max(Number(json, "nearCell", kit->nearCell), 0.f);
+    kit->nearMargin = std::max(Number(json, "nearMargin", kit->nearMargin), 1.f);
     kit->shadowDistance = std::max(Number(json, "shadowDistance", 0.f), 0.f);
     kit->shadowLod = static_cast<int>(Number(json, "shadowLod", -1.f));
     const auto& items = json["items"];
@@ -636,6 +638,8 @@ void RoadKit::FinishBuild(IGraphicsProvider* provider, Build& build)
                 {
                     InstancedPartDraws::Part draw{part.levels[size_t(band)], part.material, bands > 1 ? band : -1, bands,
                         item.lodDistances, &transforms, item.viewDistance, kit->mergeCell};
+                    draw.nearCell = kit->nearCell;
+                    draw.nearMargin = kit->nearMargin;
                     draw.shadowDistance = item.shadowDistance;
                     draw.shadowBand = bands > 1 && item.shadowLod >= 0 ? std::min(item.shadowLod, bands - 1) : -1;
                     parts.push_back(std::move(draw));

@@ -2756,6 +2756,8 @@
     ]
   },
   "mergeCell": 2048.0,
+  "nearCell": 256.0,
+  "nearMargin": 32.0,
   "groups": {
     "Parked cars": {
       "spacing": 6.5,
