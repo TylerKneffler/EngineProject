@@ -14,6 +14,7 @@
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
+#include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/Terrain.h"
@@ -77,6 +78,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             owned->materialRecords.clear();
             owned->textureOwners.clear();
             owned->terrainRecords.clear();
+            owned->occluders.clear();
             owned->constants.sky = {};
             owned->constants.photometry.clear();
             std::lock_guard lock(recycler->mutex);
@@ -106,6 +108,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
         packet->constants.frameSerial = factory->GetPreparedFrameSerial();
         packet->constants.frameSlot = factory->GetPreparedFrameSlot();
     }
+    packet->constants.boneBuffer = m_boneDataBuffer.get();
     if (!packet->constants.terrain)
         packet->constants.terrain = std::make_shared<TerrainFrame>();
     packet->constants.terrain->managers.clear();
@@ -156,6 +159,9 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     // The terrain items' draw records (A6), likewise.
     packet->terrainRecords.swap(m_frameTerrainRecords);
     m_frameTerrainRecords.clear();
+    // The occluders' CPU geometry (B2b), likewise.
+    packet->occluders.swap(m_frameOccluders);
+    m_frameOccluders.clear();
     // The sky and its environment lighting, and the lights' cookie and IES
     // textures (A5): resolved here, not while recording.
     packet->constants.sky = CaptureSky();
@@ -363,7 +369,45 @@ void SceneRenderer::SelectNativeFrameBuffers()
         frame.renderPasses.cursor = 0;
         frame.renderPasses.serial = frame.serial;
     }
-    m_activeFrameUploadContext = &frame;
+    // Preparation writes only the bone palette (PrepareFrameItems), into
+    // its own frame slot's: the m_bone* members are the prepared slot's. The
+    // other buffers are recording's (ActivateNativeFrameBuffers), so a
+    // recording of the previous frame running beside this preparation keeps
+    // its slot's (todo.md "frame as a pipeline", B2a).
+    m_preparedFrameUploadContext = &frame;
+    auto* selected = &frame.native;
+    if (selected == m_preparedBoneBuffers) return;
+    if (!m_preparedBoneBuffers)
+    {
+        m_preparedBoneBuffers = selected;
+        return;
+    }
+    const auto exchangeBones = [&](NativeFrameBuffers& slot)
+    {
+        using std::swap;
+        swap(m_boneDataBuffer, slot.bones);
+        swap(m_boneDataMapped, slot.bonesMapped);
+        swap(m_boneMatrixCapacity, slot.boneCapacity);
+    };
+    auto* previous = m_preparedBoneBuffers;
+    exchangeBones(*previous);
+    exchangeBones(*selected);
+    if (previous->bones && !m_boneDataBuffer)
+    {
+        m_boneDataBuffer = m_graphicsProvider->GetBufferFactory()->CreateBuffer(previous->bones->GetUsage(),
+            previous->bones->GetAccessMode(), previous->bones->GetSize(), nullptr,
+            previous->bones->GetElementStride());
+        m_boneDataMapped = m_boneDataBuffer ? m_boneDataBuffer->Map() : nullptr;
+        if (!m_boneDataMapped)
+            throw std::runtime_error("Failed to allocate native frame bone buffer");
+        m_boneMatrixCapacity = previous->boneCapacity;
+        ++frame.bufferAllocations;
+    }
+    m_preparedBoneBuffers = selected;
+}
+
+void SceneRenderer::ActivateNativeFrameBuffers(FrameUploadContext& frame)
+{
     auto* selected = &frame.native;
     if (selected == m_activeNativeFrameBuffers) return;
     if (!m_activeNativeFrameBuffers)
@@ -380,9 +424,6 @@ void SceneRenderer::SelectNativeFrameBuffers()
         swap(m_skyboxCBMapped, slot.skyboxMapped);
         swap(m_lightDataBuffer, slot.lights);
         swap(m_lightDataMapped, slot.lightsMapped);
-        swap(m_boneDataBuffer, slot.bones);
-        swap(m_boneDataMapped, slot.bonesMapped);
-        swap(m_boneMatrixCapacity, slot.boneCapacity);
         swap(m_clusterHeaderBuffer, slot.clusterHeaders);
         swap(m_clusterHeaderMapped, slot.clusterHeadersMapped);
         swap(m_clusterHeaderCapacity, slot.clusterHeaderCapacity);
@@ -411,9 +452,6 @@ void SceneRenderer::SelectNativeFrameBuffers()
     createLike(previous->grid, m_gridConstantBuffer, m_gridCBMapped);
     createLike(previous->skybox, m_skyboxConstantBuffer, m_skyboxCBMapped);
     createLike(previous->lights, m_lightDataBuffer, m_lightDataMapped);
-    createLike(previous->bones, m_boneDataBuffer, m_boneDataMapped);
-    if (m_boneDataBuffer && !m_boneMatrixCapacity)
-        m_boneMatrixCapacity = previous->boneCapacity;
     createLike(previous->portalAperture, m_portalApertureBuffer,
         m_portalApertureMapped);
     m_activeNativeFrameBuffers = selected;
@@ -663,6 +701,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     m_frameMaterialRecords.clear();
     m_frameTextureOwners.clear();
     m_frameTerrainRecords.clear();
+    m_frameOccluders.clear();
     // Shader errors the last recording found: set on the materials this
     // preparation holds (HoldFrameMaterialRecord).
     {
@@ -672,10 +711,9 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     ++m_materialPreparationSerial;
     m_preparedMaterialShaderSources.clear();
-    m_frameLightCount = 0;
     m_lastSkinnedObjectCount = 0;
 
-    if (!m_graphicsProvider || !m_lightDataMapped || !m_boneDataMapped)
+    if (!m_graphicsProvider || !m_boneDataMapped)
         return;
 
     const auto transformBegin=PrepareClock::now();
@@ -837,6 +875,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     HoldFrameMaterialRecords();
     // Terrain draw records (A6).
     HoldFrameTerrainRecords();
+    // Camera occluders' CPU geometry (B2b), before the occlusion build starts.
+    HoldFrameOccluders();
     m_lastPrepareTimings.transformsMs = transforms.totalMs + transformGatherMs;
     m_lastPrepareTimings.transformSnapshotMs = transforms.snapshotMs + transformGatherMs;
     m_lastPrepareTimings.transformComputeMs = transforms.computeMs;

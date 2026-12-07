@@ -15,6 +15,7 @@ Scene::RetiredGraphicsResources Scene::TakeRetiredGraphicsResources()
 {
     RetiredGraphicsResources retired;
     retired.objects.swap(m_retiredRenderObjects);
+    std::lock_guard<std::mutex> lock(m_retiredBuffersMutex);
     retired.buffers.swap(m_retiredRenderBuffers);
     retired.sharedBuffers.swap(m_retiredSharedRenderBuffers);
     return retired;
@@ -22,14 +23,23 @@ Scene::RetiredGraphicsResources Scene::TakeRetiredGraphicsResources()
 
 void Scene::RetireGraphicsBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
 {
-    if (buffer && m_deferGraphicsRetirement)
-        m_retiredRenderBuffers.push_back(std::move(buffer));
+    if (!buffer || !m_deferGraphicsRetirement) return;
+    std::lock_guard<std::mutex> lock(m_retiredBuffersMutex);
+    m_retiredRenderBuffers.push_back(std::move(buffer));
+}
+
+void Scene::QueueRetiredRenderBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
+{
+    if (!buffer) return;
+    std::lock_guard<std::mutex> lock(m_retiredBuffersMutex);
+    m_retiredRenderBuffers.push_back(std::move(buffer));
 }
 
 void Scene::RetireGraphicsBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
 {
-    if (buffer && m_deferGraphicsRetirement)
-        m_retiredSharedRenderBuffers.push_back(std::move(buffer));
+    if (!buffer || !m_deferGraphicsRetirement) return;
+    std::lock_guard<std::mutex> lock(m_retiredBuffersMutex);
+    m_retiredSharedRenderBuffers.push_back(std::move(buffer));
 }
 
 void Scene::RetireRenderObject(std::unique_ptr<Object> detached)

@@ -24,6 +24,9 @@ struct SceneRenderer::NativeRenderPacket
     // The terrain items' TerrainDrawRecords, each once (m_frameTerrainRecords),
     // with their layer arrays and paint maps (todo.md A6).
     std::vector<std::shared_ptr<const TerrainDrawRecord>> terrainRecords;
+    // The camera occluders' CPU geometry, each once (m_frameOccluders): the
+    // occlusion build reads these, not the meshes (todo.md B2b).
+    std::vector<std::shared_ptr<const OccluderGeometry>> occluders;
     // Persistent object slots in use when the frame was prepared: recording
     // sizes the upload buffers by it (preparation no longer grows them).
     uint32_t renderObjectSlotCount = 0;
