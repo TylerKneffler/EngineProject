@@ -17,7 +17,10 @@ problem (0.15 % of loaded triangles are drawn); the frame is a serial chain. Goa
 stage, not the sum: ~9.5 ms after A+B, less after C and D (estimates until measured).
 
 **Tools.** Bench: `sh .local/apocalypse/bench/ab80.sh tag:dx12[:ENV=..] ...` in interleaved pairs (runs minutes
-apart drift ~3 %), then `python .local/apocalypse/bench/stages.py tag ...`. Read inventory:
+apart drift ~3 %), then `python .local/apocalypse/bench/stages.py tag ...`. Since 2026-12-07 a run is 1800 frames and the view
+cycles normal / triangles / cost heat map, 2 s each (`GameBackendCapture --render-mode-cycle -1,5,3
+--render-mode-seconds 2`, `render_mode` per frame); stages.py's table uses the normal view's frames and
+adds a frame/GPU line per view (`CYCLE=` keeps the normal view throughout). Read inventory:
 `ENGINE_RECORDING_READ_AUDIT=<file>` (run-time scene reads during recording, with call sites) and
 `python tools/recording_reads.py [--stage back|front] [--type T] [--lines] [--audit file]` (source scan). Both
 counts must reach zero for a half before that half may overlap anything. Images: capture A/B, unchanged but

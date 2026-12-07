@@ -125,6 +125,21 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
             Number(value(), "consecutive frames per drive snapshot", 10000);
         else if (key == "--render-mode") options.renderMode =
             static_cast<int>(Number(value(), "render mode", 7, true));
+        else if (key == "--render-mode-cycle")
+        {
+            // Comma-separated modes, -1 the normal view (e.g. -1,5,3: normal, triangles, heat map).
+            const std::string list = value();
+            size_t at = 0;
+            options.renderModeCycle.clear();
+            while (at < list.size())
+            {
+                const size_t end = std::min(list.find(',', at), list.size());
+                if (end > at) options.renderModeCycle.push_back(std::clamp(std::stoi(list.substr(at, end - at)), -1, 7));
+                at = end + 1;
+            }
+        }
+        else if (key == "--render-mode-seconds") options.renderModeSeconds =
+            std::max(0.1f, std::stof(value()));
         else if (key == "--max-fps") options.maxFpsOverride = Number(value(), "max fps", 1000, true);
         else if (key == "--profile") options.profile = value();
         else if (key == "--require-terrain") options.requireTerrain = true;

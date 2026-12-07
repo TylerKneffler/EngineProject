@@ -76,6 +76,7 @@ struct GameBenchmarkFrameSample
     double renderSubmitWaitMs = 0;
     uint32_t width = 0, height = 0;
     float renderScale = 1.f;
+    int renderMode = -1;   // the game camera's view mode (GameBenchmarkOptions::renderModeCycle)
     Engine::Graphics::FrameTimingTelemetry gpu;
     GameBenchmarkSceneSample scene;
 };
