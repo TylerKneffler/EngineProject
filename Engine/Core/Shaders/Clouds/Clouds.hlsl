@@ -1,5 +1,5 @@
-// Volumetric cloud layer. CSMain ray-marches it at half resolution into a
-// buffer (one float4 of premultiplied radiance + alpha per half-res pixel);
+// Volumetric cloud layer. CSMain ray-marches it at a reduced resolution (resolutionDivisor) into a
+// buffer (one float4 of premultiplied radiance + alpha per grid pixel);
 // PSMain then upsamples that bilinearly and is blended (premultiplied alpha)
 // over the sky right after Skybox.hlsl, before the scene's surfaces, so
 // terrain and objects in front of it hide it. A flat layer between
@@ -23,7 +23,7 @@
 //   sunRadiance   rgb (sun intensity applied), w = max distance
 //   ambient       rgb sky light, w = shape scale (m)
 //   shape         x/z wind offset (m), y = detail, w = packed uint (asuint):
-//                 half-res width (bits 0-11), height (12-23), steps (24-31)
+//                 grid width (bits 0-11), height (12-23), steps (24-31)
 
 #ifdef VULKAN
 struct CloudConst
@@ -61,7 +61,7 @@ RWStructuredBuffer<float4> cloudOutput : register(u0); // compute write slot
 StructuredBuffer<float4> cloudSamples : register(t6);  // graphics slot 6
 #endif
 
-// Half-res grid width, height and march steps (shape.w bit-packed).
+// Grid width, height and march steps (shape.w bit-packed).
 uint3 CloudGrid()
 {
     const uint packed = asuint(shape.w);
@@ -248,7 +248,7 @@ float4 MarchClouds(float2 ndc, float2 pixel)
 }
 
 #if !defined(VULKAN) || defined(CLOUD_MARCH)
-// One thread per half-res pixel, rows along x.
+// One thread per grid pixel, rows along x.
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
@@ -268,7 +268,7 @@ float4 CloudSample(int2 pixel, uint3 grid)
     return cloudSamples[pixel.y * grid.x + pixel.x];
 }
 
-// Bilinear upsample of the half-res march (clouds are soft; their edges
+// Bilinear upsample of the reduced-resolution march (clouds are soft; their edges
 // against terrain are resolved at full resolution by the terrain drawn later).
 float4 PSMain(float4 position : SV_POSITION, float2 ndc : TEXCOORD0) : SV_TARGET
 {

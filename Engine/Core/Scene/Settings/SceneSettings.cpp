@@ -128,6 +128,7 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         cloudValue.Set("ambientIntensity", Engine::Serialization::JsonValue(clouds.ambientIntensity));
         cloudValue.Set("sunIntensity", Engine::Serialization::JsonValue(clouds.sunIntensity));
         cloudValue.Set("steps", Engine::Serialization::JsonValue(clouds.steps));
+        cloudValue.Set("resolutionDivisor", Engine::Serialization::JsonValue(clouds.resolutionDivisor));
         cloudValue.Set("maxDistance", Engine::Serialization::JsonValue(clouds.maxDistance));
         value.Set("volumetricClouds", cloudValue);
     }
@@ -374,6 +375,8 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         readFloat("sunIntensity", clouds.sunIntensity);
         if (const auto* steps = FindField(*cloudValue, "steps"))
             clouds.steps = steps->AsInt();
+        if (const auto* divisor = FindField(*cloudValue, "resolutionDivisor"))
+            clouds.resolutionDivisor = divisor->AsInt();
         readFloat("maxDistance", clouds.maxDistance);
         clouds.Normalize();
     }

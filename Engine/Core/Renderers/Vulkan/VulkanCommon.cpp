@@ -1,10 +1,15 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "VulkanCommon.h"
+#include <atomic>
 
 
 namespace Engine::Renderers
 {
+namespace { std::atomic<bool> g_pushDescriptors{false}; }
+bool VulkanPushDescriptorsEnabled() { return g_pushDescriptors.load(std::memory_order_relaxed); }
+void VulkanSetPushDescriptorsEnabled(bool enabled) { g_pushDescriptors.store(enabled, std::memory_order_relaxed); }
+
 uint32_t VulkanFindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeBits,
                               VkMemoryPropertyFlags required)
 {

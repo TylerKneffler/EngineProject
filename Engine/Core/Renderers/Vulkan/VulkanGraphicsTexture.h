@@ -36,12 +36,29 @@ public:
         bool srgb = true, uint32_t layers = 1, bool arrayView = false);
     std::shared_ptr<VulkanGraphicsTexture> CreateDepthTexture(
         uint32_t width, uint32_t height);
-    void Bind(
+    // Binds the material set for these slots (cached per frame slot) and returns it.
+    // `compatibility` names the family of identically defined pipeline layouts it was bound
+    // with (VulkanPipelineState::GetMaterialLayout).
+    VkDescriptorSet Bind(
         VkCommandBuffer commands,
         VkPipelineLayout pipelineLayout,
         const std::array<const VulkanGraphicsTexture*, 30>& textures,
-        const std::array<const VulkanGraphicsBuffer*, 10>& buffers);
+        const std::array<const VulkanGraphicsBuffer*, 10>& buffers,
+        VkDescriptorSetLayout compatibility = VK_NULL_HANDLE);
+    // Whether `set` is still the material set Bind last bound on this thread to `commands`
+    // for pipelines of this compatibility family, in the current frame (sets are recycled
+    // between frames). A context whose slots have not changed then skips Bind and its key
+    // (D1 stage 4).
+    bool IsBound(VkCommandBuffer commands, VkDescriptorSetLayout compatibility, VkDescriptorSet set) const;
+    // Another graphics set was bound on this thread's command buffer outside Bind (post-process).
+    static void ForgetBoundSet();
     VkDescriptorSetLayout GetDescriptorSetLayout() const { return m_layout; }
+    // Set 1 of the graphics pipeline layout: the per-draw storage buffers (see the constructor).
+    static constexpr uint32_t DrawBufferCount = 4;
+    static constexpr uint32_t DrawBufferBindings[DrawBufferCount] = { 11, 12, 46, 47 };
+    VkDescriptorSetLayout GetDrawSetLayout() const { return m_drawLayout; }
+    // Bound for an empty slot.
+    VkBuffer GetDummyBuffer() const { return m_dummyBuffer; }
     VkDevice GetDevice() const { return m_device; }
     VkPhysicalDevice GetPhysicalDevice() const { return m_physicalDevice; }
     void PrepareFrame(uint32_t frameSlot);
@@ -80,6 +97,7 @@ private:
     VkQueue m_queue = VK_NULL_HANDLE;
     uint32_t m_queueFamily = 0;
     VkDescriptorSetLayout m_layout = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_drawLayout = VK_NULL_HANDLE;
     VkSampler m_sampler = VK_NULL_HANDLE;
     VkBuffer m_dummyBuffer = VK_NULL_HANDLE;
     VkDeviceMemory m_dummyBufferMemory = VK_NULL_HANDLE;
@@ -98,6 +116,16 @@ private:
     };
     std::vector<DescriptorFrame> m_descriptorFrames;
     size_t m_descriptorFrame=0;
+    // Advances at every PrepareFrame: a set bound in an earlier frame may be recycled.
+    std::atomic<uint64_t> m_frameSerial{1};
+    struct BoundSet
+    {
+        VkCommandBuffer commands = VK_NULL_HANDLE;
+        VkDescriptorSetLayout compatibility = VK_NULL_HANDLE;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+        uint64_t frameSerial = 0;
+    };
+    static thread_local BoundSet s_boundSet;
     VkDescriptorPool CreateDescriptorPool(uint32_t setsPerPool);
     std::unordered_set<VulkanGraphicsTexture*> m_liveTextures;
     struct PendingUpload

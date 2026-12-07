@@ -853,6 +853,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                 cloudsChanged |= ui.SliderInt("Cloud March Steps", &clouds.steps, 8, 128);
                 ui.Tooltip("Samples per pixel through the layer. More steps resolve "
                     "thin clouds and edges at higher GPU cost.");
+                cloudsChanged |= ui.SliderInt("Cloud Resolution Divisor", &clouds.resolutionDivisor, 1, 4);
+                ui.Tooltip("The clouds are marched at 1/n of the view's size per axis and "
+                    "upsampled. 2 costs four times what 4 does; 1 is full resolution.");
                 cloudsChanged |= ui.DragFloat("Cloud Max Distance", &clouds.maxDistance,
                     100.f, 100.f, 200000.f);
                 ui.Tooltip("Clouds fade out toward this distance so the horizon "
