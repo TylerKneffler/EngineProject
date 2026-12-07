@@ -263,6 +263,9 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
             sharedPart.maximumLod = part.bands - 1;
             sharedPart.configure = configure;
             sharedPart.mergeCell = part.mergeCell;
+            sharedPart.nearCell = part.nearCell;
+            sharedPart.nearReach = part.cullDistance;
+            sharedPart.nearMargin = part.nearMargin;
             // The group box: the block's bounds grown as the renderer grows a
             // block for culling (the source's farthest local extent times the
             // largest placement scale), so the group never hides a block the

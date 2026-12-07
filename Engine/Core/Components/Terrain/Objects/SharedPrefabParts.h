@@ -47,8 +47,18 @@ public:
         // thousands of tiny blocks (a road kit's furniture, one per road)
         // costs each pass a few hundred block tests instead of thousands.
         float mergeCell = 0.f;
+        // Near listing (.md/city_notes.md "Hierarchical far city (C5)", stage 1). Metres (0: off):
+        // with a reach (the part's cull distance), every placement goes into a merged block per
+        // XZ cell of this size by its own position, and only cells within reach + nearMargin of
+        // the game camera are in the mesh's block list (dropped past reach + 2 * nearMargin).
+        // Placements past their cull distance are then neither block-tested nor sent to the GPU
+        // cull. Replaces mergeCell for the part. ENGINE_SHARED_PARTS_NEAR=0: off (A/B).
+        float nearCell = 0.f, nearReach = 0.f, nearMargin = 32.f;
     };
     static constexpr size_t MergeLimit = 64;
+    // Near listing in effect (ENGINE_SHARED_PARTS_NEAR, and fair-visibility LOD, so cull
+    // distances are world distances the listing can match).
+    static bool NearListingEnabled();
     using Handle = std::shared_ptr<void>;
 
     static bool Enabled();
@@ -57,7 +67,9 @@ public:
     static void Activate(const Handle& handle);
     static void Flush(Engine::Scene::Scene& scene);
 
-    struct Statistics { size_t objects = 0, blocks = 0, placements = 0; };
+    // nearCells / nearListed: near-listed parts' cells and those in their block lists;
+    // nearListedPlacements: the placements those listed cells hold.
+    struct Statistics { size_t objects = 0, blocks = 0, placements = 0, nearCells = 0, nearListed = 0, nearListedPlacements = 0; };
     Statistics GetStatistics() const;
 
 private:
@@ -88,10 +100,35 @@ private:
         std::vector<Slot> slots;
         std::unordered_map<uint64_t, size_t> looseSlot;
         std::map<Cell, size_t> cellSlot;
+        // Near listing (Part::nearCell): cells by placement position. A cell's merged block is
+        // built when it is first listed and dropped when a member changes; listed cells hold a
+        // cell slot (cellSlot) as merged cells do.
+        struct NearCell
+        {
+            std::vector<uint64_t> members;           // sorted ids of blocks with placements here
+            glm::vec3 minimum{0.f}, maximum{0.f};    // its placements' world boxes (may only grow until rebuilt)
+            bool hasBox = false, built = false, listed = false;
+            Mesh::InstanceBlock block;
+        };
+        float nearCell = 0.f, nearReach = 0.f, nearMargin = 32.f;
+        float sourceRadius = 0.f;                    // the source's farthest local extent
+        float nearSpill = 0.f;                       // how far any cell's box reaches past its square
+        std::map<Cell, NearCell> nearCells;
+        std::unordered_map<uint64_t, std::vector<Cell>> nearOf;   // block -> cells it has placements in
+        std::set<Cell> nearDirty;
+        glm::vec3 nearEye{0.f};
+        bool nearEvaluated = false;
+        bool Near() const;
     };
     static void AddSlot(Entry& entry, const Mesh::InstanceBlock& block, const Slot& slot);
     static void RemoveSlot(Entry& entry, size_t index);
     static Mesh::InstanceBlock MergeBlocks(const Entry& entry, const std::vector<uint64_t>& members);
+    // Near listing: a block's placements into their cells, a cell's merged block, and the
+    // listing around the camera (eye null: no game camera, every cell listed). True when the
+    // entry's block list changed.
+    static void PlaceNear(Entry& entry, uint64_t id, const Mesh::InstanceBlock& block);
+    static Mesh::InstanceBlock MergeNearCell(const Entry& entry, const Cell& cell, Entry::NearCell& nearCell);
+    static bool ListNear(Entry& entry, const glm::vec3* eye);
     struct Token
     {
         std::weak_ptr<SharedPrefabParts> registry;

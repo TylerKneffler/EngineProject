@@ -254,3 +254,57 @@ Proposal (phases):
 6. City import: `city_streets.py` builds the network from the centrelines (profiles from width, travel and
    parking lanes, direction) and the curb lines, replacing the street trails and curb boxes; park paths become
    narrow road profiles (no markings).
+
+## Hierarchical far city (C5)
+
+Plan item C5 of the frame pipeline (todo.md): the distant city loaded and tested as a few coarse things,
+not as every placement. Written 2026-12-06 from the code and the last Midtown loop bench (DX12, 1080p,
+`ab80/b2anw`, medians per frame): 762k placements in the funnel, 657k of them sent to the GPU cull,
+11.8k drawn; 435k rejected as outside the view, 142k past their draw distance, 144k occluded, 25k behind
+terrain (the ~570k of the todo item is outside + beyond). 62 far object blocks.
+
+**Where the placements come from (offline counts, `world.objects` and the kit):**
+
+| Content | Count | Loaded and tested |
+|---|---|---|
+| Road kit items (`RoadKit`, 3,037 roads; parked cars, abandoned traffic, rubbish, lights, signs) | all roads, always loaded | `SharedPrefabParts`, one entry per part and level (~180 entries); small per-road blocks merged per 2,048 m square (`mergeCell`). Items reach 40-600 m (`viewDistance`), so a square near the camera sent all its items, each level band separately, to the GPU cull |
+| Stand-in boxes ("Assembled buildings" 63.6k, "Buildings" 8.4k) | far object blocks (1 km, `farObjectBlockCells` 8) out to `farObjectRadius` 48 cells (6 km) | instanced per 256 m tile, CPU block test then per placement on the GPU; view distance 30 km |
+| Overgrowth trees (101.7k, `farObjects`) | far blocks as their last level, impostors past 4 km | as above |
+| Street trees (62.4k), park trees (33.2k) | the archive's templates have `farObjects` off, so only the loaded cells (3 rings, 384 m) draw them | near blocks |
+| Far meshes (`BuildingFarMeshes`) | per streamed cell inside the loaded rings, past `nearDistance` 150 m | one mesh per material per cell |
+
+**Stages:**
+
+1. **Road kit items listed only near the camera** (done 2026-12-06, not yet measured). `SharedPrefabParts`
+   entries with a cull distance (`nearReach`) put every placement into a merged block per `nearCell`
+   square (256 m) by its own position, and only squares whose placements' box lies within reach +
+   `nearMargin` (32 m) of the game camera are in the part's block list (dropped past reach + 2 margins;
+   re-listed when the camera moves half a margin, by looking up only the squares around it). A square's
+   merged block is built when first listed and kept; a road rebuild re-merges only its squares. Settings:
+   the kit's `nearCell` / `nearMargin` (`road_kit.json`, written by `tools/apocalypse_road_kit.py`; 0 turns it
+   off, back to `mergeCell`). A/B: `ENGINE_SHARED_PARTS_NEAR=0`. Off without fair-visibility LOD
+   (`ENGINE_FAIR_LOD=0`), where cull distances scale with quality and zoom. `ENGINE_SHARED_PARTS_LOG=1`
+   prints the listed near cells and their placements once a second. Expected: the funnel's placement
+   total and `instances_submitted` drop by the far kit items (totals are not comparable with older runs);
+   block tests per pass about the same (~20 squares per part instead of every 2 km square of the island).
+   Limits: other views (portals, probes) see kit items only near the game camera.
+2. **Stand-in boxes merged per ring, baked with the city.** Far blocks of boxes become one mesh per
+   material per 1 km block past ~1.5 km, and per 4 km block past ~4 km (the far-mesh vertex format and
+   material, `BuildingFarMesh`), baked offline from `world.objects` into the far-mesh cache next to
+   `FarBuildings` (a tool, like `tools/city_building_archive.py`; the engine only loads them). The
+   instanced boxes stay inside ~1.5 km, where occlusion per box pays. Scene settings: the ring distances.
+   Cuts 63k+ always-loaded placements and their per-tile tests to a few hundred draws.
+3. **Far-mesh cells merged per ring.** `BuildingFarMeshes` cells (one per streamed cell) merged again
+   into 1 km meshes once all their buildings are far, so the loaded rings past ~500 m are a few draws;
+   handover by the existing cell handover fade.
+4. **Trees past their near range:** overgrowth trees in far blocks as impostor batches per 1 km block
+   (one instanced draw per block and impostor, distance-listed like stage 1); decide with the user
+   whether street and park trees should reach past the loaded cells at all (their layer settings in the
+   scene say 900 m and far impostors, the archive templates say no far objects; the templates win in
+   `FarPlacements`).
+5. Rings switch with hysteresis on the simulation thread (C2: built on workers, applied when ready).
+
+What to check for stage 1: Midtown loop median and `instances_submitted` /
+`funnel_placement_*` with and without `ENGINE_SHARED_PARTS_NEAR=0`; views "Times Square street" and
+"Ruins partly collapsed view" identical but wind (no kit item missing at the edge of its view distance);
+cars and lights appearing at their view distance while the path camera moves (none pop in nearer).
