@@ -214,6 +214,10 @@ struct VolumetricCloudSettings
     // March steps per pixel (quality vs GPU cost) and the farthest cloud drawn.
     int steps = 48;
     float maxDistance = 30000.f;
+    // The march runs at 1/resolutionDivisor of the scene's size per axis and is upsampled
+    // bilinearly (clouds are soft; terrain and buildings drawn after them keep full-resolution
+    // edges). 2 marched a quarter of the pixels; 4 marches a sixteenth (D2, 2026-12-07).
+    int resolutionDivisor = 4;
 
     void Normalize()
     {
@@ -227,6 +231,7 @@ struct VolumetricCloudSettings
         ambientIntensity = std::max(0.f, ambientIntensity);
         sunIntensity = std::max(0.f, sunIntensity);
         steps = std::clamp(steps, 8, 128);
+        resolutionDivisor = std::clamp(resolutionDivisor, 1, 4);
         maxDistance = std::clamp(maxDistance, 100.f, 200000.f);
     }
 };

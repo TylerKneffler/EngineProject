@@ -94,6 +94,18 @@ private:
     std::array<const VulkanGraphicsTexture*, 30> m_textures{};
     // Graphics structured slots 6-8, 10-11, 14-15, 45-47.
     std::array<const VulkanGraphicsBuffer*, 10> m_structuredBuffers{};
+    // Identities of the slots above (a pointer may be reused by a new object).
+    std::array<uint64_t, 30> m_textureIdentities{};
+    std::array<uint64_t, 10> m_bufferIdentities{};
+    // The material set this context bound last, and whether a slot changed since.
+    VkDescriptorSet m_boundSet = VK_NULL_HANDLE;
+    bool m_slotsChanged = true;
+    // Binds the material set unless the bound one still matches the slots; false when it failed.
+    bool BindMaterial();
+    // Set 1: structured slots 10, 11, 45, 46 (VulkanTextureSystem::DrawBufferBindings), given
+    // with each draw rather than through the material set.
+    std::array<const VulkanGraphicsBuffer*, 4> m_drawBuffers{};
+    bool BindDrawBuffers();
     std::shared_ptr<VulkanOcclusionQueryState> m_occlusionState;
     std::shared_ptr<VulkanGpuTimingState> m_gpuTimings;
     uint64_t m_occlusionViewId = 0;

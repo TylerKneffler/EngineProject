@@ -80,9 +80,10 @@ struct InstanceTransform { float4 row0; float4 row1; float4 row2; };
 [[vk::push_constant]] DrawConstants draw;
 [[vk::binding(8, 0)]] StructuredBuffer<ObjectData> objects;
 [[vk::binding(9, 0)]] StructuredBuffer<float4x4> boneMatrices;
-[[vk::binding(11, 0)]] StructuredBuffer<float4> morphDeltas;
-[[vk::binding(12, 0)]] StructuredBuffer<float4> morphWeights;
-[[vk::binding(46, 0)]] StructuredBuffer<InstanceTransform> meshInstances;
+// Per-draw buffers in set 1, as Object/ObjectResources.hlsli.
+[[vk::binding(11, 1)]] StructuredBuffer<float4> morphDeltas;
+[[vk::binding(12, 1)]] StructuredBuffer<float4> morphWeights;
+[[vk::binding(46, 1)]] StructuredBuffer<InstanceTransform> meshInstances;
 #else
 cbuffer DrawBuffer : register(b0) { DrawConstants draw; };
 StructuredBuffer<ObjectData> objects : register(t7);

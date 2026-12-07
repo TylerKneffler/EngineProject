@@ -2,6 +2,8 @@
 
 #include "Core/Graphics/IGraphicsContext.h"
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <atomic>
 #include <iterator>
 #include <cstdlib>
@@ -93,6 +95,18 @@ public:
                     continue;
                 }
             }
+            struct OpTimer
+            {
+                size_t op = 0;
+                std::chrono::steady_clock::time_point start{};
+                bool on = ReplayProfile::Enabled();
+                explicit OpTimer(size_t value) : op(value) { if (on) start = std::chrono::steady_clock::now(); }
+                ~OpTimer()
+                {
+                    if (on) ReplayProfile::Get().Add(op, static_cast<uint64_t>(std::chrono::duration_cast<
+                        std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count()));
+                }
+            } opTimer(static_cast<size_t>(command.op));
             switch (command.op)
             {
             case Op::NativePhase: target.SetNativeTimingPhase(static_cast<NativePhase>(command.n[0])); break;
@@ -399,6 +413,33 @@ private:
         static const bool enabled = [] { const char* v = std::getenv("ENGINE_BATCH_BARRIERS"); return !(v && v[0] == '0'); }();
         return enabled;
     }
+    // ENGINE_REPLAY_PROFILE=1 (diagnostics): time per command op over all replays, printed to
+    // stderr at exit, to find what a backend's replay spends its time on.
+    struct ReplayProfile
+    {
+        static constexpr size_t Ops = 64;
+        std::atomic<uint64_t> nanoseconds[Ops]{};
+        std::atomic<uint64_t> counts[Ops]{};
+        static bool Enabled()
+        {
+            static const bool enabled = [] { const char* v = std::getenv("ENGINE_REPLAY_PROFILE"); return v && v[0] == '1'; }();
+            return enabled;
+        }
+        static ReplayProfile& Get() { static ReplayProfile profile; return profile; }
+        void Add(size_t op, uint64_t ns)
+        {
+            nanoseconds[op % Ops].fetch_add(ns, std::memory_order_relaxed);
+            counts[op % Ops].fetch_add(1, std::memory_order_relaxed);
+        }
+        ~ReplayProfile()
+        {
+            for (size_t op = 0; op < Ops; ++op)
+                if (const uint64_t count = counts[op].load())
+                    std::fprintf(stderr, "[ReplayProfile] op %2zu: %10.1f ms over %9llu calls (%.2f us each)\n",
+                        op, nanoseconds[op].load() / 1e6, static_cast<unsigned long long>(count),
+                        nanoseconds[op].load() / 1e3 / double(count));
+        }
+    };
     enum class Op : uint8_t
     {
         NativePhase, Pipeline, Stencil, PrepareConstants, ConstantBuffer,

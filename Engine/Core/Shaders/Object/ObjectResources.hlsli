@@ -121,10 +121,12 @@ struct PersistentInstance { float4 row0; float4 row1; float4 row2; uint4 identit
 [[vk::binding(7, 0)]] StructuredBuffer<SceneLightData> sceneLights;
 [[vk::binding(8, 0)]] StructuredBuffer<ObjectData> objects;
 [[vk::binding(9, 0)]] StructuredBuffer<float4x4> boneMatrices;
-[[vk::binding(11, 0)]] StructuredBuffer<float4> morphDeltas;
-[[vk::binding(12, 0)]] StructuredBuffer<float4> morphWeights;
-[[vk::binding(46, 0)]] StructuredBuffer<InstanceTransform> meshInstances;
-[[vk::binding(47, 0)]] StructuredBuffer<PersistentInstance> persistentInstances;
+// Per-draw buffers in set 1 (VulkanTextureSystem::GetDrawSetLayout), pushed with every draw:
+// set 0 (textures, scene buffers) then stays bound across a run of instance draws.
+[[vk::binding(11, 1)]] StructuredBuffer<float4> morphDeltas;
+[[vk::binding(12, 1)]] StructuredBuffer<float4> morphWeights;
+[[vk::binding(46, 1)]] StructuredBuffer<InstanceTransform> meshInstances;
+[[vk::binding(47, 1)]] StructuredBuffer<PersistentInstance> persistentInstances;
 [[vk::binding(48, 0)]] StructuredBuffer<uint> screenOcclusion;
 [[vk::binding(0, 0)]] Texture2D baseColorMap;
 [[vk::binding(1, 0)]] Texture2D metallicRoughnessMap;

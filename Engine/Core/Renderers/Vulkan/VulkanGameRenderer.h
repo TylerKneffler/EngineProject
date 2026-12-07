@@ -21,6 +21,10 @@ public:
     void Resize(uint32_t width, uint32_t height) override;
     uint32_t GetWidth() const override { return m_width; }
     uint32_t GetHeight() const override { return m_height; }
+    // The scene's size under the internal render scale; composition upscales it to the output.
+    uint32_t GetRenderWidth() const override { return m_renderWidth; }
+    uint32_t GetRenderHeight() const override { return m_renderHeight; }
+    void ApplyRenderScale(float scale) override;
     const char* GetBackendName() const override { return "vulkan"; }
     std::string GetGraphicsDeviceName() const override { return m_core.GetPhysicalDeviceName(); }
     void Clear(float r, float g, float b, float a = 1.0f) override;
@@ -65,6 +69,8 @@ private:
     bool m_workerCommandsReady = false;
     bool m_workerRecordingEnabled = false;
     uint32_t m_width = 0, m_height = 0;
+    uint32_t m_renderWidth = 0, m_renderHeight = 0;   // m_width x m_height under m_renderScale
+    void UpdateRenderExtent();
     bool m_renderPassActive = false;
     VulkanPostProcess m_postProcess;
     VkBuffer m_captureBuffer = VK_NULL_HANDLE;

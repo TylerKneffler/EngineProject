@@ -135,12 +135,26 @@ void VulkanRenderCore::CreateDevice()
     queueInfo.queueFamilyIndex = m_queueFamily;
     queueInfo.queueCount = 1;
     queueInfo.pQueuePriorities = &priority;
-    const char* extensions[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+    std::vector<const char*> extensions{ VK_KHR_SWAPCHAIN_EXTENSION_NAME };
+    // Push descriptors for the compute dispatches (thousands of cull dispatches a frame), when
+    // the device has them. ENGINE_VULKAN_PUSH_DESCRIPTORS=0: allocated sets as before (A/B).
+    bool pushDescriptors = false;
+    {
+        const char* value = std::getenv("ENGINE_VULKAN_PUSH_DESCRIPTORS");
+        uint32_t count = 0;
+        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> available(count);
+        vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &count, available.data());
+        pushDescriptors = !(value && value[0] == '0') &&
+            std::any_of(available.begin(), available.end(), [](const auto& ext)
+            { return std::strcmp(ext.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME) == 0; });
+        if (pushDescriptors) extensions.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+    }
     VkDeviceCreateInfo createInfo{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
     createInfo.queueCreateInfoCount = 1;
     createInfo.pQueueCreateInfos = &queueInfo;
-    createInfo.enabledExtensionCount = ARRAYSIZE(extensions);
-    createInfo.ppEnabledExtensionNames = extensions;
+    createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+    createInfo.ppEnabledExtensionNames = extensions.data();
     VkPhysicalDeviceFeatures supported{}, enabled{};
     vkGetPhysicalDeviceFeatures(m_physicalDevice, &supported);
     enabled.pipelineStatisticsQuery = supported.pipelineStatisticsQuery;
@@ -154,6 +168,7 @@ void VulkanRenderCore::CreateDevice()
     createInfo.pEnabledFeatures = &enabled;
     VkCheck(vkCreateDevice(m_physicalDevice, &createInfo, nullptr, &m_device), "vkCreateDevice");
     m_pipelineStatisticsEnabled = enabled.pipelineStatisticsQuery != VK_FALSE;
+    VulkanSetPushDescriptorsEnabled(pushDescriptors);
     vkGetDeviceQueue(m_device, m_queueFamily, 0, &m_queue);
 }
 

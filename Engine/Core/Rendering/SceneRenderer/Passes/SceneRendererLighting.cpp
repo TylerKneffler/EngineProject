@@ -596,10 +596,13 @@ void SceneRendererLighting::MarchVolumetricClouds(
         !renderer.m_cloudMarchPipeline || !renderer.m_skyboxCBMapped)
         return;
 
-    // Half resolution, rounded up; the grid size travels bit-packed in the
-    // constants (12 bits per axis).
-    const uint32_t width = std::min((viewportWidth + 1u) / 2u, 4095u);
-    const uint32_t height = std::min((viewportHeight + 1u) / 2u, 4095u);
+    // 1/resolutionDivisor of the view per axis, rounded up; the grid size
+    // travels bit-packed in the constants (12 bits per axis).
+    // ENGINE_CLOUD_DIVISOR overrides the setting for a run (A/B).
+    static const int divisorOverride = [] { const char* v = std::getenv("ENGINE_CLOUD_DIVISOR"); return v ? std::atoi(v) : 0; }();
+    const uint32_t divisor = static_cast<uint32_t>(std::clamp(divisorOverride ? divisorOverride : clouds.resolutionDivisor, 1, 4));
+    const uint32_t width = std::min((viewportWidth + divisor - 1u) / divisor, 4095u);
+    const uint32_t height = std::min((viewportHeight + divisor - 1u) / divisor, 4095u);
     const uint64_t count = static_cast<uint64_t>(width) * height;
     if (!renderer.m_cloudSamples || renderer.m_cloudSampleCapacity < count)
     {

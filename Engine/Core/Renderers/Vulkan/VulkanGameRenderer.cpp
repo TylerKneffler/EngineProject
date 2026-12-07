@@ -2,6 +2,7 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "VulkanGameRenderer.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
 
 namespace Engine::Renderers
 {
@@ -18,12 +19,13 @@ VulkanGameRenderer::~VulkanGameRenderer()
 bool VulkanGameRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
 {
     m_width = width; m_height = height;
+    UpdateRenderExtent();
     if (!m_core.Init(static_cast<HWND>(hwnd), width, height, true, m_graphicsDevice)) return false;
     m_provider = std::make_unique<VulkanGraphicsProvider>(
         m_core.GetPhysicalDevice(), m_core.GetDevice(), m_core.GetOffscreenRenderPass(),
         m_core.GetQueue(), m_core.GetQueueFamily(), m_core.PipelineStatisticsEnabled());
     m_postProcess.Init(m_core.GetPhysicalDevice(), m_core.GetDevice(),
-        m_core.GetOffscreenRenderPass(), m_core.GetMainRenderPass(), width, height);
+        m_core.GetOffscreenRenderPass(), m_core.GetMainRenderPass(), m_renderWidth, m_renderHeight);
     // The UI overlay draws inside the composition pass (EndFrame).
     m_provider->SetPresentationRenderPass(m_core.GetMainRenderPass());
     // The composition resolves TAA (VulkanPostProcess::RenderTemporal), so the
@@ -53,10 +55,35 @@ void VulkanGameRenderer::Resize(uint32_t width, uint32_t height)
     {
         m_core.WaitIdle();
         m_width = width; m_height = height;
+        UpdateRenderExtent();
         m_core.Resize(width, height);
-        m_postProcess.Resize(width, height);
+        m_postProcess.Resize(m_renderWidth, m_renderHeight);
         DestroySceneCapture();
     }
+}
+
+// The scene (its colour, depth, TAA history and bloom images) at the output size times the
+// render scale; the composition samples it over the whole output, upscaling it (as DX12's
+// UpdateRenderExtent). Vulkan drew full size whatever the preset said (D2, 2026-12-07).
+void VulkanGameRenderer::UpdateRenderExtent()
+{
+    const auto scaled = [scale = m_renderScale](uint32_t extent) {
+        return std::clamp(static_cast<uint32_t>(std::lround(static_cast<double>(extent) * scale)),
+            1u, std::max(1u, extent));
+    };
+    m_renderWidth = scaled(m_width);
+    m_renderHeight = scaled(m_height);
+}
+
+void VulkanGameRenderer::ApplyRenderScale(float scale)
+{
+    const float previous = m_renderScale;
+    SetRenderScale(scale);
+    if (m_renderScale == previous || !m_core.GetDevice()) return;
+    // Frames in flight still use the current images.
+    m_core.WaitIdle();
+    UpdateRenderExtent();
+    m_postProcess.Resize(m_renderWidth, m_renderHeight);
 }
 
 // Recording side of a pipelined frame: hand out the other recording slot,
@@ -199,12 +226,34 @@ void VulkanGameRenderer::RecordSceneCapture()
         vkGetBufferMemoryRequirements(device, m_captureBuffer, &requirements);
         VkMemoryAllocateInfo allocation{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
         allocation.allocationSize = requirements.size;
-        allocation.memoryTypeIndex = VulkanFindMemoryType(
-            m_core.GetPhysicalDevice(), requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        VkCheck(vkAllocateMemory(device, &allocation, nullptr,
-            &m_captureMemory), "vkAllocateMemory(scene capture)");
+        // Every host-visible, coherent type the buffer allows, cached ones first (the CPU reads
+        // it back). The allocation comes at the end of a run, under the most memory pressure: a
+        // Low-preset Midtown run failed it intermittently with OUT_OF_DEVICE_MEMORY (2026-12-07).
+        VkPhysicalDeviceMemoryProperties properties{};
+        vkGetPhysicalDeviceMemoryProperties(m_core.GetPhysicalDevice(), &properties);
+        constexpr VkMemoryPropertyFlags readable =
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        VkResult result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        for (const bool cached : { true, false })
+            for (uint32_t index = 0; index < properties.memoryTypeCount && result != VK_SUCCESS; ++index)
+            {
+                const VkMemoryPropertyFlags flags = properties.memoryTypes[index].propertyFlags;
+                if (!(requirements.memoryTypeBits & (1u << index)) || (flags & readable) != readable ||
+                    ((flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) != 0) != cached)
+                    continue;
+                allocation.memoryTypeIndex = index;
+                result = vkAllocateMemory(device, &allocation, nullptr, &m_captureMemory);
+            }
+        if (result != VK_SUCCESS)
+        {
+            const auto video = Engine::Rendering::DetailBudget::SampleVideoMemory();
+            std::fprintf(stderr, "[Vulkan] scene capture: %llu bytes failed in every host-visible type;"
+                " video memory %llu of %llu MB\n",
+                static_cast<unsigned long long>(allocation.allocationSize),
+                static_cast<unsigned long long>(video.usageBytes >> 20),
+                static_cast<unsigned long long>(video.budgetBytes >> 20));
+            VkCheck(result, "vkAllocateMemory(scene capture)");
+        }
         VkCheck(vkBindBufferMemory(device, m_captureBuffer,
             m_captureMemory, 0), "vkBindBufferMemory(scene capture)");
     }

@@ -23,7 +23,7 @@ VulkanMemoryArena::~VulkanMemoryArena()
 }
 
 bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDeviceSize alignment, Range& range,
-    bool mapped)
+    bool mapped, VkDeviceSize growBeyond)
 {
     if (size == 0 || size > LargestRange) return false;
     alignment = std::max<VkDeviceSize>(alignment, 1);
@@ -52,6 +52,15 @@ bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDevic
     for (size_t index = 0; index < m_blocks.size(); ++index)
         if (m_blocks[index].memory && m_blocks[index].type == memoryType &&
             (m_blocks[index].mapped != nullptr) == mapped && carve(index)) return true;
+    if (growBeyond != ~VkDeviceSize(0))
+    {
+        VkDeviceSize held = 0;
+        for (const auto& block : m_blocks)
+            if (block.memory && block.type == memoryType) held += BlockSize;
+        if (held + BlockSize > growBeyond) return false;
+        std::fprintf(stderr, "[Vulkan] memory type %u (capped): %llu of %llu MB in blocks\n", memoryType,
+            static_cast<unsigned long long>((held + BlockSize) >> 20), static_cast<unsigned long long>(growBeyond >> 20));
+    }
     // A new block (in a freed slot if there is one).
     VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     allocation.allocationSize = BlockSize;
@@ -376,6 +385,51 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateBu
     if (deviceLocal && sizeBytes && access == Engine::Graphics::IGraphicsBuffer::AccessMode::Default &&
         usage != Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer && (!initialData || m_queue))
         return CreateDeviceLocalBuffer(vkUsage, usage, sizeBytes, initialData, elementStride);
+    // Buffers the CPU fills each frame for the GPU to read (instance data, object records,
+    // dynamic geometry) in CPU-writable video memory where the GPU has it (resizable BAR):
+    // in system memory every vertex shader read crosses PCIe. Not constant buffers (their bytes
+    // are read back on the CPU for push constants, and CPU reads of this memory are slow) nor
+    // readback. ENGINE_VULKAN_REBAR_UPLOADS=0: system memory as before (A/B).
+    static const bool barUploads = [] {
+        const char* value = std::getenv("ENGINE_VULKAN_REBAR_UPLOADS");
+        return !(value && value[0] == '0');
+    }();
+    return CreateMappedBuffer(vkUsage, usage, access, sizeBytes, initialData, elementStride,
+        barUploads && access == Engine::Graphics::IGraphicsBuffer::AccessMode::Upload &&
+        usage != Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer);
+}
+
+const VulkanBufferFactory::BarMemory& VulkanBufferFactory::Bar()
+{
+    std::call_once(m_barOnce, [this] {
+        VkPhysicalDeviceMemoryProperties properties{};
+        vkGetPhysicalDeviceMemoryProperties(m_physicalDevice, &properties);
+        constexpr VkMemoryPropertyFlags wanted = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+        {
+            const auto& type = properties.memoryTypes[i];
+            const VkDeviceSize heap = properties.memoryHeaps[type.heapIndex].size;
+            if ((type.propertyFlags & wanted) == wanted && heap >= (VkDeviceSize(1) << 30))
+            {
+                // A quarter of video memory at most (engine-internal): textures and static
+                // geometry keep the rest. ENGINE_VULKAN_REBAR_MB: another cap (A/B).
+                VkDeviceSize share = heap / 4;
+                if (const char* value = std::getenv("ENGINE_VULKAN_REBAR_MB"))
+                    share = VkDeviceSize(std::max(0, std::atoi(value))) << 20;
+                m_bar = {i, share};
+                break;
+            }
+        }
+    });
+    return m_bar;
+}
+
+std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateMappedBuffer(
+    VkBufferUsageFlags vkUsage, Engine::Graphics::IGraphicsBuffer::Usage usage,
+    Engine::Graphics::IGraphicsBuffer::AccessMode access, uint64_t sizeBytes, const void* initialData,
+    uint32_t elementStride, bool deviceMemory)
+{
     VkBufferCreateInfo bufferInfo{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
     bufferInfo.size = sizeBytes;
     bufferInfo.usage = vkUsage;
@@ -384,13 +438,45 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateBu
     VkCheck(vkCreateBuffer(m_device, &bufferInfo, nullptr, &buffer), "vkCreateBuffer");
     VkMemoryRequirements requirements{};
     vkGetBufferMemoryRequirements(m_device, buffer, &requirements);
-    const uint32_t memoryType = VulkanFindMemoryType(m_physicalDevice, requirements.memoryTypeBits,
+    uint32_t memoryType = VulkanFindMemoryType(m_physicalDevice, requirements.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    // Buffers the CPU reads, constant buffers (SetConstantBuffer copies every draw's push
+    // constants out of them) and readback, in the cached host type where there is one: the
+    // first coherent type is write-combined, and every CPU read of it goes to memory uncached
+    // (D1 stage 4, 2026-12-07). ENGINE_VULKAN_CACHED_CPU_READS=0: as before (A/B).
+    static const bool cachedReads = [] {
+        const char* value = std::getenv("ENGINE_VULKAN_CACHED_CPU_READS");
+        return !(value && value[0] == '0');
+    }();
+    if (cachedReads && !deviceMemory && (usage == Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer ||
+        access == Engine::Graphics::IGraphicsBuffer::AccessMode::Readback))
+    {
+        VkPhysicalDeviceMemoryProperties properties{};
+        vkGetPhysicalDeviceMemoryProperties(m_physicalDevice, &properties);
+        constexpr VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+            if ((requirements.memoryTypeBits & (1u << i)) &&
+                (properties.memoryTypes[i].propertyFlags & cached) == cached &&
+                !(properties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+            {
+                memoryType = i;
+                break;
+            }
+    }
     // A range of a mapped arena block, or (too large, or no block to be had) its own memory.
+    // Video memory only as arena ranges within its share; anything else in system memory.
     VulkanMemoryArena::Range range;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     void* mapped = nullptr;
-    if (m_arena->Allocate(memoryType, requirements.size, requirements.alignment, range, true))
+    bool inBar = false;
+    if (deviceMemory)
+    {
+        const BarMemory& bar = Bar();
+        inBar = bar.type != UINT32_MAX && (requirements.memoryTypeBits & (1u << bar.type)) &&
+            m_arena->Allocate(bar.type, requirements.size, requirements.alignment, range, true, bar.share);
+    }
+    if (inBar || m_arena->Allocate(memoryType, requirements.size, requirements.alignment, range, true))
     {
         if (vkBindBufferMemory(m_device, buffer, range.memory, range.offset) != VK_SUCCESS)
         {
@@ -436,7 +522,9 @@ std::shared_ptr<VulkanUploadBatcher> VulkanBufferFactory::Batcher()
         if(!m_batcher)
         {
             m_batcher=std::make_shared<VulkanUploadBatcher>(m_device,m_queue,m_queueFamily,m_recycler,
-                [this](uint64_t size){ return CreateBuffer(Buffer::Usage::VertexBuffer,Buffer::AccessMode::Upload,size,nullptr); });
+                // Staging: written once, copied once; system memory, not the video memory uploads use.
+                [this](uint64_t size){ return CreateMappedBuffer(VK_BUFFER_USAGE_TRANSFER_SRC_BIT|VK_BUFFER_USAGE_TRANSFER_DST_BIT|
+                    VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,Buffer::Usage::VertexBuffer,Buffer::AccessMode::Upload,size,nullptr,0,false); });
             // The open batch reaches the queue before each frame (VulkanRenderCore::EndFrame).
             VulkanAddSubmitHook(this,[batcher=m_batcher]{ batcher->SubmitHoldingQueue(); });
         }

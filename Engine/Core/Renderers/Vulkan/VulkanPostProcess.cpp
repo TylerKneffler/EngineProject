@@ -4,6 +4,7 @@
 #include "VulkanPostProcess.h"
 #include "VulkanRenderCore.h"
 #include "VulkanRenderPassScope.h"
+#include "VulkanGraphicsTexture.h"
 
 #ifndef ENGINE_VULKAN_SHADER_PATH
 #define ENGINE_VULKAN_SHADER_PATH "VulkanShaders/"
@@ -382,6 +383,7 @@ void VulkanPostProcess::RenderBloom(VkCommandBuffer command)
         begin.clearValueCount = 1; begin.pClearValues = &clear;
         vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
         SetFlippedViewport(command, width, height);
+        VulkanTextureSystem::ForgetBoundSet();
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1, &source, 0, nullptr);
         const auto constants = Engine::Graphics::MakeBloomPassConstants(sourceWidth, sourceHeight);
         vkCmdPushConstants(command, m_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
@@ -416,6 +418,7 @@ VkDescriptorSet VulkanPostProcess::RenderExposure(VkCommandBuffer command,
         vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
         SetFlippedViewport(command, width, height);
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        VulkanTextureSystem::ForgetBoundSet();
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1, &source, 0, nullptr);
         vkCmdPushConstants(command, m_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
         vkCmdDraw(command, 3, 1, 0, 0);
@@ -476,6 +479,7 @@ void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
     vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
     SetFlippedViewport(command, m_width, m_height);
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_temporalPipeline);
+    VulkanTextureSystem::ForgetBoundSet();
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1,
         &m_temporalSets[m_historyIndex], 0, nullptr);
     const auto constants = Engine::Graphics::MakeTemporalConstants(settings, m_historyValid);
@@ -565,6 +569,7 @@ void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer 
     vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
     SetFlippedViewport(command, width, height);
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
+    VulkanTextureSystem::ForgetBoundSet();
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1, &composeSet, 0, nullptr);
     const auto constants = Engine::Graphics::MakeComposeConstants(settings, m_bloomLevels);
     vkCmdPushConstants(command, m_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
