@@ -144,7 +144,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
             renderer.RetireSceneBuffer(
                 std::move(iterator->objectBuffer));
         if (iterator->atlas)
-            renderer.m_retiredShadowTextures.push_back(std::move(iterator->atlas));
+            renderer.RetireRenderResource(renderer.m_retiredShadowTextures, std::move(iterator->atlas));
         iterator = renderer.m_portalShadowCache.erase(iterator);
     }
     if (renderer.m_realtimeShadowSettings.portalPolicy !=

@@ -206,14 +206,18 @@ two tool counts.
       `RecordingBoneBuffer()`), and recording swaps in the rest for its own slot
       (`ActivateNativeFrameBuffers` from `SelectRenderPassBuffers`). Preparation no longer resets
       `m_frameLightCount`. Ref views match b2front (wind only); Midtown 17.3 ms median (noise).
-    - `m_renderSpatialIndex` updated in place by prepare (SRFP ~778), queried by phase 7 shadow culling
-      (and phase 4); slot counts can exceed the packet's. Fix: double-buffer or a packet-held snapshot.
-    - `m_earlyCameraOcclusion` (holds a future): reset/started by prepare, waited on in phase 6. Fix: one
-      slot per frame serial.
+    - [x] Render spatial index: two, by frame serial parity (`SpatialIndex(serial)`); each diffs the
+      slot bounds against its own last update (2026-12-06).
+    - [x] Early camera occlusion: two slots by serial parity (`EarlyOcclusion(serial)`) under
+      `m_earlyCameraOcclusionMutex`; `EndNativePacketRecording(packet)` joins the packet's slot, prepare
+      joins only a build reading its live items; `m_preparedCameraOcclusionView` behind a mutex.
     - `m_warpedRenderMeshes`: prepare retires and rewrites buffers in place that phase 9 draws bind
       (front-half signal is off with warp volumes today). Fix: new buffer each change, packet-held.
     - `m_frameSpatialManipulatorScratch` read live by portal recording: use `RecordingConstants()->manipulators`.
-    - `m_retiredMaterialShaderPipelines`: `TakeRetiredGraphicsResources` takes it without the mutex.
+    - [x] `m_retiredMaterialShaderPipelines` and `m_retiredShadowTextures`: `RetireRenderResource` and
+      the take under `m_retiredRenderResourcesMutex` (2026-12-06).
+    - Warped buffers and live manipulators: only with portals/warp volumes, where the update keeps
+      waiting (`RecordsWithoutFrontHalfWait`).
     - [x] Scene retired buffers: recording pushed into `Scene::m_retiredRenderBuffers` (cluster growth,
       `RetireSceneBuffer`) beside the update's retire/take; now `Scene::QueueRetiredRenderBuffer` and
       `m_retiredBuffersMutex` (2026-12-06).
@@ -252,9 +256,15 @@ two tool counts.
     with manipulators, where the front-half signal is already withheld (keep the wait then);
     `ENGINE_VISIBILITY_OCCLUSION_MESHES=1` (A/B) still reads live meshes (keep the wait then too);
     `ENGINE_WIND_FRAME_STEP` reads the live frame index (capture override only).
-  - [ ] B2b next: the other B2a items above (spatial index, early occlusion slot per serial, warped
-    buffers, retired material pipelines), then drop the front-half wait (not with manipulators or
-    `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`).
+  - [x] Front-half wait can be dropped (2026-12-06): `SceneRenderer::RecordsWithoutFrontHalfWait` (not
+    with manipulators or `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`), `ENGINE_FRONT_HALF_WAIT=0`. Without the
+    wait: ref views match (wind only), `ENGINE_MESH_STATE_VERIFY=1` 0 mismatches and 0 instance data
+    edited in place. **Off by default**: no gain on the Midtown loop (DX12 medians: wait 16.5 / 17.3,
+    no wait 17.7 / 17.5 ms). The recording's wall time from launch to harvest is ~15.5 ms either way
+    (passes ~10.6 ms CPU): with the wait the update idles 3.7 ms before and 1.3 ms after, without it
+    0 and 4.0 ms, and its own time grows 5.2 → 6.0 ms beside the whole recording. Next: B3's per-stage
+    busy/idle numbers, to see where the recording's other ~5 ms go, then make it shorter; turn the
+    wait off once the recording is shorter than update + prepare.
 - [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with
   back-pressure (no stage two frames ahead); per-stage busy and idle time in the bench (`stage_idle_ms`), so
   the limiting stage is one number per frame.

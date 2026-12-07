@@ -773,18 +773,42 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
     return result;
 }
 
-void SceneRenderer::JoinEarlyCameraOcclusion()
+void SceneRenderer::EndNativePacketRecording(const NativeRenderPacket& packet)
 {
-    if (m_earlyCameraOcclusion.job.valid()) m_earlyCameraOcclusion.job.wait();
-    if (m_earlyCameraOcclusion.superseded.valid()) m_earlyCameraOcclusion.superseded.wait();
-    m_earlyCameraOcclusion = {};
+    JoinEarlyCameraOcclusion(packet.constants.frameSerial);
+}
+
+void SceneRenderer::JoinAllEarlyCameraOcclusion()
+{
+    JoinEarlyCameraOcclusion(0);
+    JoinEarlyCameraOcclusion(1);
+}
+
+void SceneRenderer::JoinEarlyCameraOcclusionReading(const void* items)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_earlyCameraOcclusionMutex);
+    for (uint64_t serial = 0; serial < 2; ++serial)
+        if (items && EarlyOcclusion(serial).items == items) JoinEarlyCameraOcclusion(serial);
+}
+
+void SceneRenderer::JoinEarlyCameraOcclusion(uint64_t serial)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_earlyCameraOcclusionMutex);
+    auto& early = EarlyOcclusion(serial);
+    if (early.job.valid()) early.job.wait();
+    if (early.superseded.valid()) early.superseded.wait();
+    early = {};
 }
 
 void SceneRenderer::StartPreparedCameraOcclusion()
 {
     // ENGINE_PREPARED_CAMERA_OCCLUSION=0 leaves the start to the shadow pass (A/B).
     static const bool enabled = ReadEnvFlag("ENGINE_PREPARED_CAMERA_OCCLUSION", true);
-    const auto last = m_preparedCameraOcclusionView;
+    PreparedCameraOcclusionView last;
+    {
+        std::lock_guard<std::mutex> lock(m_preparedCameraOcclusionViewMutex);
+        last = m_preparedCameraOcclusionView;
+    }
     if (!enabled || !last.camera || !last.width || !last.height || m_scene.m_mode2D ||
         !m_frameSpatialManipulatorScratch.empty() || !m_graphicsProvider ||
         !ReadEnvFlag("ENGINE_VISIBILITY_OCCLUSION_BUFFER", m_scene.settings.cpuOcclusionCulling) ||
@@ -799,20 +823,23 @@ void SceneRenderer::StartPreparedCameraOcclusion()
     const glm::mat4 viewProjection = proj * view;
     const glm::vec2 projectionScale(std::abs(proj[0][0]), std::abs(proj[1][1]));
     const float aspect = static_cast<float>(last.width) / static_cast<float>(last.height);
-    JoinEarlyCameraOcclusion();
-    m_earlyCameraOcclusion.camera = cam;
-    m_earlyCameraOcclusion.items = m_frameRenderItems.data();
-    m_earlyCameraOcclusion.itemCount = m_frameRenderItems.size();
-    m_earlyCameraOcclusion.serial = FrameSerial();
-    m_earlyCameraOcclusion.width = last.width;
-    m_earlyCameraOcclusion.height = last.height;
-    m_earlyCameraOcclusion.viewProjection = viewProjection;
-    m_earlyCameraOcclusion.projection = proj;
-    m_earlyCameraOcclusion.projectionScale = projectionScale;
-    m_earlyCameraOcclusion.aspect = aspect;
+    const uint64_t serial = FrameSerial();
+    std::lock_guard<std::recursive_mutex> earlyLock(m_earlyCameraOcclusionMutex);
+    JoinEarlyCameraOcclusion(serial);
+    auto& early = EarlyOcclusion(serial);
+    early.camera = cam;
+    early.items = m_frameRenderItems.data();
+    early.itemCount = m_frameRenderItems.size();
+    early.serial = serial;
+    early.width = last.width;
+    early.height = last.height;
+    early.viewProjection = viewProjection;
+    early.projection = proj;
+    early.projectionScale = projectionScale;
+    early.aspect = aspect;
     Engine::Rendering::RenderJobs::UrgentScope urgent;
-    m_earlyCameraOcclusion.job = Engine::Rendering::RenderJobs::Get().Submit(
-        [this, items = m_earlyCameraOcclusion.items, count = m_earlyCameraOcclusion.itemCount,
+    early.job = Engine::Rendering::RenderJobs::Get().Submit(
+        [this, items = early.items, count = early.itemCount,
             viewProjection, projectionScale, aspect]()
         { return BuildCameraOcclusionBuffer(items, count, viewProjection, projectionScale, aspect); });
 }
@@ -1121,6 +1148,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     slowRenderLog.Mark(2);
 
     const auto instanceSerial=FrameSerial();
+    // This frame's early camera occlusion build (preparation's or the shadow pass's).
+    auto& earlyOcclusion = EarlyOcclusion(instanceSerial);
     const bool newInstanceFrame=m_instanceViewSerial!=instanceSerial;
     if(m_instanceViewSerial!=instanceSerial) { m_instanceViewSerial=instanceSerial; m_instanceViewUses.clear(); }
     const uint32_t instanceViewOrdinal=m_instanceViewUses[{cam,shadowOnly}]++;
@@ -1462,7 +1491,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // An early job (frame preparation's or the shadow pass's) for exactly this view.
     const auto earlyMatches = [&](const glm::mat4& matrix)
     {
-        const auto& early = m_earlyCameraOcclusion;
+        const auto& early = earlyOcclusion;
         return early.job.valid() && early.camera == cam && early.serial == instanceSerial &&
             early.items == frameRenderItems.data() && early.itemCount == frameRenderItems.size() &&
             early.width == viewportWidth && early.height == viewportHeight &&
@@ -1471,21 +1500,26 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     if (!shadowOnly)
     {
         // Another camera's early job stays for that camera's pass.
-        if (m_earlyCameraOcclusion.job.valid() && m_earlyCameraOcclusion.camera == cam)
+        std::unique_lock<std::recursive_mutex> earlyLock(m_earlyCameraOcclusionMutex);
+        if (earlyOcclusion.job.valid() && earlyOcclusion.camera == cam)
         {
             const bool adopt = useTerrainOcclusion && occlusionBufferEnabled && earlyMatches(occlusionViewProjection);
-            auto early = std::move(m_earlyCameraOcclusion);
-            m_earlyCameraOcclusion = {};
+            auto early = std::move(earlyOcclusion);
+            earlyOcclusion = {};
             if (early.superseded.valid()) early.superseded.wait();
             if (adopt) occlusionBufferJob = std::move(early.job);
             else early.job.wait();
         }
+        earlyLock.unlock();
         // Frame preparation starts the next frame's buffer for this view when
         // the view is plainly the camera's own (StartPreparedCameraOcclusion).
-        m_preparedCameraOcclusionView = {};
-        if (useTerrainOcclusion && occlusionBufferEnabled && cameraOverride == cam &&
-            !cameraInsideInteriorOnlyWarp && !mode2D && frameManipulators.empty())
-            m_preparedCameraOcclusionView = {cam, aspect, viewportWidth, viewportHeight};
+        {
+            std::lock_guard<std::mutex> lock(m_preparedCameraOcclusionViewMutex);
+            m_preparedCameraOcclusionView = {};
+            if (useTerrainOcclusion && occlusionBufferEnabled && cameraOverride == cam &&
+                !cameraInsideInteriorOnlyWarp && !mode2D && frameManipulators.empty())
+                m_preparedCameraOcclusionView = {cam, aspect, viewportWidth, viewportHeight};
+        }
         // Urgent (JobScheduler::UrgentScope): this pass waits on it shortly.
         Engine::Rendering::RenderJobs::UrgentScope urgentOcclusion;
         if (!occlusionBufferJob.valid() && useTerrainOcclusion && occlusionBufferEnabled)
@@ -1497,16 +1531,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     else if (cameraOcclusionView && occlusionBufferEnabled &&
         ReadEnvFlag("ENGINE_EARLY_CAMERA_OCCLUSION", true) && !earlyMatches(viewProjection))
     {
-        JoinEarlyCameraOcclusion();
-        m_earlyCameraOcclusion.camera = cam;
-        m_earlyCameraOcclusion.serial = instanceSerial;
-        m_earlyCameraOcclusion.items = frameRenderItems.data();
-        m_earlyCameraOcclusion.itemCount = frameRenderItems.size();
-        m_earlyCameraOcclusion.width = viewportWidth;
-        m_earlyCameraOcclusion.height = viewportHeight;
-        m_earlyCameraOcclusion.viewProjection = viewProjection;
+        std::lock_guard<std::recursive_mutex> earlyLock(m_earlyCameraOcclusionMutex);
+        JoinEarlyCameraOcclusion(instanceSerial);
+        earlyOcclusion.camera = cam;
+        earlyOcclusion.serial = instanceSerial;
+        earlyOcclusion.items = frameRenderItems.data();
+        earlyOcclusion.itemCount = frameRenderItems.size();
+        earlyOcclusion.width = viewportWidth;
+        earlyOcclusion.height = viewportHeight;
+        earlyOcclusion.viewProjection = viewProjection;
         Engine::Rendering::RenderJobs::UrgentScope urgentOcclusion;
-        m_earlyCameraOcclusion.job = Engine::Rendering::RenderJobs::Get().Submit(
+        earlyOcclusion.job = Engine::Rendering::RenderJobs::Get().Submit(
             [this, items = frameRenderItems.data(), count = frameRenderItems.size(),
                 viewProjection, occlusionProjectionScale, occlusionAspect]()
             { return BuildCameraOcclusionBuffer(items, count, viewProjection,
@@ -2048,8 +2083,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     } cameraVisibilityFence{cameraVisibilityJob};
     if (terrainOcclusionEnabled || solidOcclusionEnabled)
         cameraVisibilityJob = Engine::Rendering::RenderJobs::Get().Submit(
-            [this, viewProjection] {
-                return m_renderSpatialIndex.QueryVisibleSlotsUncached(viewProjection);
+            [this, viewProjection, instanceSerial] {
+                return SpatialIndex(instanceSerial).QueryVisibleSlotsUncached(viewProjection);
             });
     const auto terrainPreparationStart=RenderClock::now();
     PassTimings().startupMs=std::chrono::duration<double,std::milli>(terrainPreparationStart-measurement.start).count();
@@ -2067,7 +2102,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         spatialQueryStatistics = query.statistics;
     }
     else if (useSpatialCandidates)
-        visibleRenderSlots = m_renderSpatialIndex.QueryVisibleSlots(viewProjection,
+        visibleRenderSlots = SpatialIndex(instanceSerial).QueryVisibleSlots(viewProjection,
             &spatialQueryStatistics);
     std::vector<uint32_t> candidateFrameItems;
     if (useSpatialCandidates)
@@ -3771,8 +3806,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     bool frontHalfReleased = false;
     if (frontHalfDone.signal && frameManipulators.empty() && !hasPortalViews && !terrainWarpActive)
     {
-        if (!shadowOnly && m_earlyCameraOcclusion.job.valid() && m_earlyCameraOcclusion.camera != cam)
-            m_earlyCameraOcclusion.job.wait();
+        if (!shadowOnly)
+        {
+            std::lock_guard<std::recursive_mutex> earlyLock(m_earlyCameraOcclusionMutex);
+            if (earlyOcclusion.job.valid() && earlyOcclusion.camera != cam) earlyOcclusion.job.wait();
+        }
         frontHalfDone.Fire();
         frontHalfReleased = true;
     }
@@ -5275,7 +5313,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         Engine::Rendering::RenderJobs::Get().For(shadowCascadeCount,1,[&](size_t cascade)
         {
             const auto frameVisible=hasPortalViews ? std::vector<uint8_t>{} :
-                m_renderSpatialIndex.QueryUncached(drawShadowViewProjections[cascade]);
+                SpatialIndex(instanceSerial).QueryUncached(drawShadowViewProjections[cascade]);
             auto& visible=cascadeVisible[cascade];
             visible.resize(preparedDraws.size(),0);
             for(size_t drawIndex=0;drawIndex<preparedDraws.size();++drawIndex)
@@ -5484,7 +5522,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if (!entry.atlas || entry.atlasResolution != portalResolution)
             {
                 if (entry.atlas)
-                    m_retiredShadowTextures.push_back(std::move(entry.atlas));
+                    RetireRenderResource(m_retiredShadowTextures, std::move(entry.atlas));
                 entry.atlas = textureFactory
                     ? textureFactory->CreateDepthTexture2D(
                         portalResolution, portalResolution)

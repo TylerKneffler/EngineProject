@@ -175,6 +175,18 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     return packet;
 }
 
+bool SceneRenderer::RecordsWithoutFrontHalfWait(const NativeRenderPacket& packet) const
+{
+    // Default: keep the wait. Without it the Midtown loop is no faster yet
+    // (2026-12-06, DX12: 17.5 vs 16.5-17.3 ms): the recording's wall time
+    // (~15.5 ms from launch to harvest) bounds the frame either way, and the
+    // update only moves its idle time from this wait to the harvest.
+    // ENGINE_FRONT_HALF_WAIT=0 drops it (A/B until recording is shorter).
+    static const bool keepWait = [] { const char* v = std::getenv("ENGINE_FRONT_HALF_WAIT"); return !(v && v[0] == '0'); }();
+    static const bool liveMeshOccluders = [] { const char* v = std::getenv("ENGINE_VISIBILITY_OCCLUSION_MESHES"); return v && v[0] == '1'; }();
+    return !keepWait && !liveMeshOccluders && packet.constants.manipulators.empty();
+}
+
 bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Camera& camera)
 {
     // ENGINE_CAMERA_LATE_LATCH=0 draws every frame with its prepared view (A/B).
@@ -228,7 +240,8 @@ bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Came
     }
     // The early occlusion build of the prepared view would not be adopted
     // (its view differs): start it again for the latched one.
-    auto& early = m_earlyCameraOcclusion;
+    std::lock_guard<std::recursive_mutex> earlyLock(m_earlyCameraOcclusionMutex);
+    auto& early = EarlyOcclusion(packet.constants.frameSerial);
     const glm::mat4 preparedViewProjection = early.projection * preparedView;
     if (early.job.valid() && early.camera == &camera &&
         std::memcmp(&early.viewProjection, &preparedViewProjection, sizeof(glm::mat4)) == 0)
@@ -459,8 +472,9 @@ void SceneRenderer::ActivateNativeFrameBuffers(FrameUploadContext& frame)
 
 void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
 {
-    // Frame items are about to change; no job may still read them.
-    JoinEarlyCameraOcclusion();
+    // Frame items are about to change; no job may still read them (a packet's
+    // items are joined with its recording: EndNativePacketRecording).
+    JoinEarlyCameraOcclusionReading(m_frameRenderItems.data());
     m_scene.AssertOwnerThread();
     using PrepareClock = std::chrono::steady_clock;
     const auto prepareBegin=PrepareClock::now();

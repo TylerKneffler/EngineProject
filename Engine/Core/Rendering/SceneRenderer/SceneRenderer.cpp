@@ -38,7 +38,7 @@ SceneRenderer::SceneRenderer(Scene& scene, IGraphicsProvider* graphicsProvider)
 SceneRenderer::~SceneRenderer()
 {
     // The camera occlusion job reads frame items owned by this renderer.
-    JoinEarlyCameraOcclusion();
+    JoinAllEarlyCameraOcclusion();
     m_scene.RemoveObserver(this);
 }
 
@@ -58,7 +58,7 @@ void SceneRenderer::OnStructureChanged(Object* owner)
 
 void SceneRenderer::OnBackgroundWorkFence()
 {
-    JoinEarlyCameraOcclusion();
+    JoinAllEarlyCameraOcclusion();
 }
 
 void SceneRenderer::OnSceneDestroying()
