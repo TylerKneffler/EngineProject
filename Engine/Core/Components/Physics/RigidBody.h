@@ -155,6 +155,13 @@ private:
         bool operator==(const EnsureStamp& other) const { return skeletons == other.skeletons; }
     };
     bool EnsureBodyIfChanged(const EnsureStamp& step);
+    // EnsureBodyIfChanged's answer when no input changed, without touching
+    // anything (safe on a worker): 1 ready, 0 no body, -1 run
+    // EnsureBodyIfChanged on the owner thread.
+    int CheckBodyUnchanged(const EnsureStamp& step) const;
+    // SyncBodyFromTransform would move the body.
+    bool NeedsTransformSync() const;
+    bool HasBulletState() const { return m_impl != nullptr; }
     void DestroyBody();
     void SyncBodyFromTransform();
     void SyncTransformFromBody();

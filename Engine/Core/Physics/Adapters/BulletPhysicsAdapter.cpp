@@ -117,6 +117,7 @@ struct BulletPhysicsAdapter::Impl
     bool profilingEnabled = false;
     uint64_t bodyRegistryRevision=UINT64_MAX,colliderRegistryRevision=UINT64_MAX,activityRevision=UINT64_MAX;
     std::vector<Engine::Components::RigidBody*> activeBodies;
+    std::vector<int8_t> bodyChecks;   // PrepareStep: per active body, CheckBodyUnchanged
     std::vector<Engine::Components::MeshObjectCollider*> activeColliders;
     std::vector<Engine::Components::Cloth*> preparedClothBodies;
     std::vector<Engine::Components::IKBone*> preparedIkBones;
@@ -855,10 +856,33 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
     // What every body's check depends on, scene-wide, taken once per step.
     Engine::Components::RigidBody::EnsureStamp ensureStamp;
     ensureStamp.skeletons=scene.GetComponentRevision<Engine::Components::Skeleton>();
-    for(auto* body:bodies)
+    // The unchanged check and the per-step resets touch only their own body:
+    // they run on the jobs (a serial walk over the city's ~thousands of static
+    // bodies was ~5 % of the simulation thread, 2026-12-06); Bullet work
+    // (EnsureBody, transform sync) stays here, in body order.
+    // ENGINE_PHYSICS_PARALLEL_CHECK=0: serial (A/B).
+    static const bool parallelCheck=[] { const char* v=std::getenv("ENGINE_PHYSICS_PARALLEL_CHECK"); return !(v && v[0]=='0'); }();
+    for(auto* body:bodies) if(!body->HasBulletState()) EnsureRigidBodyState(*body);
+    auto& checks=m_impl->bodyChecks;
+    checks.assign(bodies.size(),int8_t(-1));
+    const auto check=[&](size_t index)
     {
-        EnsureRigidBodyState(*body); body->m_isColliding=false; body->m_isGrounded=false; body->BeginOverlapFrame();
-        if(body->EnsureBodyIfChanged(ensureStamp) && (!Engine::Physics::IsDynamic(*body) || body->m_editorTransformChanged)) body->SyncBodyFromTransform();
+        auto* body=bodies[index];
+        body->m_isColliding=false; body->m_isGrounded=false; body->BeginOverlapFrame();
+        int8_t result=int8_t(body->CheckBodyUnchanged(ensureStamp));
+        // 2: ready and its transform must be synced.
+        if(result==1 && body->NeedsTransformSync() && (body->m_editorTransformChanged || !Engine::Physics::IsDynamic(*body))) result=2;
+        checks[index]=result;
+    };
+    if(parallelCheck && bodies.size()>512) Engine::Threading::JobScheduler::Get().For(bodies.size(),256,check);
+    else for(size_t index=0;index<bodies.size();++index) check(index);
+    for(size_t index=0;index<bodies.size();++index)
+    {
+        auto* body=bodies[index];
+        const int8_t result=checks[index];
+        if(result==2) body->SyncBodyFromTransform();
+        else if(result<0 && body->EnsureBodyIfChanged(ensureStamp) &&
+            (!Engine::Physics::IsDynamic(*body) || body->m_editorTransformChanged)) body->SyncBodyFromTransform();
     }
     auto& clothBodies=m_impl->preparedClothBodies;
     clothBodies=scene.GetComponents<Engine::Components::Cloth>();

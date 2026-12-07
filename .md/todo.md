@@ -336,6 +336,16 @@ two tool counts.
   updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh
   collider (`EnsureBody` + `PrepareStep` ~7 % of the thread); box shapes for walls and floors need a user
   decision.
+  - [x] Physics body check in parallel (2026-12-06): `PrepareStep` asks each body read-only on job workers
+    (`RigidBody::CheckBodyUnchanged`, `NeedsTransformSync`) and runs `EnsureBodyIfChanged`/sync serially only
+    for the bodies that need it (`ENGINE_PHYSICS_PARALLEL_CHECK=0` = serial). Midtown DX12: `physics_setup_ms`
+    0.70 -> 0.16, `simulation_update_ms` 3.25 -> 2.65; PrepareStep 7.2 % -> 2.5 % of the sim thread.
+  - [x] Near terrain object layers cached (2026-12-06): `UpdateNearObjects` keeps the loaded cells'
+    `TerrainObjectLayer` children (`m_nearLayers`), rebuilt when the layer component revision or the loaded
+    cells change, instead of walking every child of every loaded cell each frame. Midtown DX12 (2 pairs vs a
+    baseline exe): `simulation_update_ms` 2.58 -> 2.04, `update_objects_ms` 1.37 -> 0.94,
+    `stage_simulation_busy_ms` 9.6 -> 9.0 (medians); frame median ~0.1 ms lower (11.6 ms). Ref views unchanged.
+  - [ ] Left: streaming decisions as a job; building collider shapes (user decision).
 - [ ] C4 Allocations: `operator new` is 5.3 % of the simulation thread (per-frame vectors and maps,
   `PreparedDraw` construction); frame arenas for recording scratch.
 - [ ] C5 Less loaded: hierarchical far city. Far-mesh cells merged again per ring (256 m → 1 km → 4 km),

@@ -626,6 +626,30 @@ void TerrainManager::UpdateNearObjects()
     // ~4 % of the simulation thread on the Midtown loop, 2026-12-06).
     // ENGINE_NEAR_OBJECTS_SKIP=0: every frame in full (A/B).
     static const bool skipUnchanged = [] { const char* v = std::getenv("ENGINE_NEAR_OBJECTS_SKIP"); return !(v && v[0] == '0'); }();
+    {
+        uint64_t key = 1469598103934665603ull;
+        const auto mix = [&](uint64_t value) { key = (key ^ value) * 1099511628211ull; };
+        mix(scene->GetComponentRevision<TerrainObjectLayer>());
+        mix(m_loaded.size());
+        for (const auto& [cell, terrain] : m_loaded)
+        {
+            mix(uint64_t(uint32_t(cell.first))); mix(uint64_t(uint32_t(cell.second)));
+            mix(reinterpret_cast<uintptr_t>(terrain));
+            mix(reinterpret_cast<uintptr_t>(terrain ? terrain->Owner : nullptr));
+        }
+        if (key != m_nearLayersKey)
+        {
+            m_nearLayers.clear();
+            for (const auto& [cell, terrain] : m_loaded)
+            {
+                if (!terrain || !terrain->Owner) continue;
+                for (auto* child : terrain->Owner->Children)
+                    if (auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr)
+                        m_nearLayers.push_back({cell, child, layer});
+            }
+            m_nearLayersKey = key;
+        }
+    }
     uint64_t inputs = 1469598103934665603ull;
     {
         const auto mix = [&](uint64_t value) { inputs = (inputs ^ value) * 1099511628211ull; };
@@ -636,18 +660,17 @@ void TerrainManager::UpdateNearObjects()
             if (!terrain || !terrain->Owner) continue;
             mix(uint64_t(uint32_t(cell.first))); mix(uint64_t(uint32_t(cell.second)));
             mix(reinterpret_cast<uintptr_t>(terrain));
-            for (auto* child : terrain->Owner->Children)
-            {
-                auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
-                if (!layer) continue;
-                mix(reinterpret_cast<uintptr_t>(layer));
-                mix(layer->GetConfigurationRevision());
-                mix(layer->placements.size());
-                mix(std::hash<std::string>{}(layer->layerName));
-                mix(uint64_t(child->layer));
-                mix((layer->drawNear ? 1u : 0u) | (layer->conformToGround ? 2u : 0u) | (layer->snapToGround ? 4u : 0u) |
-                    (layer->HasPrefabPlacements() ? 8u : 0u) | (layer->suppressPrefabRendering ? 16u : 0u));
-            }
+        }
+        for (const auto& entry : m_nearLayers)
+        {
+            auto* layer = entry.layer;
+            mix(reinterpret_cast<uintptr_t>(layer));
+            mix(layer->GetConfigurationRevision());
+            mix(layer->placements.size());
+            mix(std::hash<std::string>{}(layer->layerName));
+            mix(uint64_t(entry.object->layer));
+            mix((layer->drawNear ? 1u : 0u) | (layer->conformToGround ? 2u : 0u) | (layer->snapToGround ? 4u : 0u) |
+                (layer->HasPrefabPlacements() ? 8u : 0u) | (layer->suppressPrefabRendering ? 16u : 0u));
         }
     }
     if (skipUnchanged && m_nearObjectsSettled && inputs == m_nearObjectsInputs) return;
@@ -656,13 +679,12 @@ void TerrainManager::UpdateNearObjects()
     struct Member { Cell cell; TerrainObjectLayer* layer; Engine::Core::Object* object; };
     std::map<std::pair<Cell, std::string>, std::vector<Member>> wanted;
     bool layersChanged = false;
-    for (const auto& [cell, terrain] : m_loaded)
+    for (const auto& entry : m_nearLayers)
     {
-        if (!terrain || !terrain->Owner) continue;
-        for (auto* child : terrain->Owner->Children)
+        const Cell cell = entry.cell;
+        auto* child = entry.object;
+        auto* layer = entry.layer;
         {
-            auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
-            if (!layer) continue;
             // Ground cover has its own renderer; only prefab placements batch.
             // Layers not drawn near (drawNear off) neither: their cells make no draws of them.
             const bool merge = active && layer->drawNear && !layer->conformToGround && !layer->snapToGround &&
