@@ -288,6 +288,10 @@ struct UIRenderer::Impl
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> vertexBuffer;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> whiteTexture;
     std::size_t vertexCapacity = 0;
+    // Last built list's sizes: the next list reserves them (the overlay's graphs
+    // are thousands of vertices, grown one line at a time otherwise).
+    std::size_t lastListVertices = 0;
+    std::size_t lastListSegments = 0;
     // Command-packet path: vertex buffers reused once no packet holds them
     // (a new upload buffer every frame cost ~0.5 ms of recording).
     // Replay may run on a recording thread: the pool and the immediate
@@ -303,19 +307,33 @@ struct UIRenderer::Impl
 
     // Resolved font paths per requested name: resolving touches the file
     // system (several stat calls) and ran for every text every frame.
-    std::unordered_map<std::string, std::filesystem::path> resolvedFonts;
+    struct ResolvedFont
+    {
+        std::filesystem::path path;
+        std::string normalized; // atlas key prefix
+        std::unordered_map<int, FontAtlas*> bySize;
+    };
+    std::unordered_map<std::string, ResolvedFont> resolvedFonts;
     FontAtlas* GetAtlas(const std::string& requested, float requestedPixelHeight)
     {
         auto resolved = resolvedFonts.find(requested);
         if (resolved == resolvedFonts.end())
-            resolved = resolvedFonts.emplace(requested, ResolveFontPath(requested)).first;
-        const std::filesystem::path& fontPath = resolved->second;
+        {
+            ResolvedFont font;
+            font.path = ResolveFontPath(requested);
+            font.normalized = font.path.lexically_normal().generic_string();
+            resolved = resolvedFonts.emplace(requested, std::move(font)).first;
+        }
+        ResolvedFont& resolvedFont = resolved->second;
+        const std::filesystem::path& fontPath = resolvedFont.path;
         if (fontPath.empty() || !provider || !provider->GetTextureFactory()) return nullptr;
         const int pixelHeight = std::clamp(
             static_cast<int>(std::lround(requestedPixelHeight)), 6, 256);
-        const std::string key = fontPath.lexically_normal().generic_string() +
-            "#" + std::to_string(pixelHeight);
-        if (auto found = atlases.find(key); found != atlases.end()) return found->second.get();
+        if (const auto known = resolvedFont.bySize.find(pixelHeight); known != resolvedFont.bySize.end())
+            return known->second;
+        const std::string key = resolvedFont.normalized + "#" + std::to_string(pixelHeight);
+        if (auto found = atlases.find(key); found != atlases.end())
+            return resolvedFont.bySize[pixelHeight] = found->second.get();
 
         const std::vector<unsigned char> fontData = ReadBinary(fontPath);
         if (fontData.empty()) return nullptr;
@@ -390,6 +408,7 @@ struct UIRenderer::Impl
         if (!atlas->texture) return nullptr;
         FontAtlas* result = atlas.get();
         atlases.emplace(key, std::move(atlas));
+        resolvedFont.bySize[pixelHeight] = result;
         return result;
     }
 };
@@ -593,6 +612,8 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
     list->viewportPixelHeight = viewportPixelHeight;
     std::vector<UIVertex>& vertices = list->vertices;
     std::vector<Engine::UI::UIDrawSegment>& segments = list->segments;
+    vertices.reserve(m_impl->lastListVertices + m_impl->lastListVertices / 8);
+    segments.reserve(m_impl->lastListSegments + 4);
 
     if (m_impl->whiteTexture)
     {
@@ -937,6 +958,8 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
         AppendSegment(segments, atlas->texture, firstVertex, count, true);
     }
     if (vertices.empty()) return nullptr;
+    m_impl->lastListVertices = vertices.size();
+    m_impl->lastListSegments = segments.size();
     return list;
 }
 

@@ -237,6 +237,8 @@ SharedPrefabPrototype::PreparedGeometry PrepareGeometry(std::vector<Mesh::Vertex
         : source->SetIndexedGeometry(std::move(vertices), std::move(indices));
     if (!valid)
         throw std::runtime_error("Invalid shared prefab geometry");
+    // Measured here, on the worker, not at its first draw (FillMeshDrawConfig).
+    if (Mesh::PrecomputeTextureUvWorldScale()) source->GetTextureUvWorldScale(0);
     // Static parts upload the lean SurfaceVertex when they can (Mesh::PrepareGpuVertices).
     bool surfaceFormat = false;
     auto buffer = Mesh::PrepareGpuVertices(source->GetVertices(), !source->HasMorphTargets(), surfaceFormat);

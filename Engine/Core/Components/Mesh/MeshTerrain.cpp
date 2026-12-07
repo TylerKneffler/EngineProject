@@ -123,6 +123,7 @@ Mesh::PreparedTerrainGeometry Mesh::PrepareTerrainGeometry(TerrainMeshData&& geo
         any = true;
     }
     result.prepared = any;
+    if (any && PrecomputeTextureUvWorldScale()) result.uvWorldScale = MeasureTextureUvWorldScale(data.vertices, data.indices);
     return result;
 }
 
@@ -133,8 +134,16 @@ bool Mesh::SetTerrainGeometry(PreparedTerrainGeometry&& prepared)
     ClearSurfaceOffsets();
     if (prepared.geometry.vertices.empty() || prepared.geometry.indices.empty())
         return false;
-    return InstallTerrainGeometry(std::move(prepared.geometry), false, false, false,
+    const bool installed = InstallTerrainGeometry(std::move(prepared.geometry), false, false, false,
         &prepared.boundsMin, &prepared.boundsMax);
+    // Measured with the preparation: not again at the first draw.
+    if (installed && prepared.uvWorldScale[0] > 0.f)
+    {
+        ++m_authoredGeometryRevision;
+        m_textureUvScale = prepared.uvWorldScale;
+        m_textureUvRevision = m_authoredGeometryRevision;
+    }
+    return installed;
 }
 
 bool Mesh::InstallTerrainGeometry(TerrainMeshData&& geometry, bool retainExpandedVertices,
