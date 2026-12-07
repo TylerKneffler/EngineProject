@@ -1,5 +1,6 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererMaterialShaders.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include <chrono>
 #include <stdexcept>
 #include "Core/Components/Materials/Material.h"
@@ -45,8 +46,8 @@ const Engine::Rendering::ShaderSourceCache::Source& SceneRendererMaterialShaders
     const Engine::Components::Material& material,
     const std::string& path)
 {
-    Scene& scene = renderer.GetScene();
-    scene.AssertOwnerThread();
+    // Preparation only (MaterialRenderRecord::shaderSource, prewarm): reads
+    // the material's file path and search paths.
     static const Engine::Rendering::ShaderSourceCache::Source builtin{};
     if(path.empty()) return builtin;
     std::lock_guard<std::mutex> cacheLock(renderer.m_materialShaderSourcesMutex);   // shared source cache
@@ -182,7 +183,8 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
 Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
     SceneRenderer& renderer,
     PreparedDraw& draw,
-    Engine::Components::Material* material,
+    const Engine::Components::Material* material,
+    const MaterialRenderRecord* record,
     Engine::Components::Mesh* mesh,
     Scene::IPipelineState* basePipeline,
     bool preview,
@@ -204,34 +206,33 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
     if (!shadowOnly && !preview && !wireframe && !sprite && mesh &&
         !terrain && !terrainCell && !mesh->HasMorphTargets() &&
         !mesh->HasSurfaceOffsets() && !skinJointCount &&
-        (IsFastFoliageSurface(material) ||
+        record && (record->fastFoliageSurface ||
             // Shared prefab parts (terrain layers) draw only batched, with the
             // draw's pipeline: resolve their surface shader here (fake
             // interiors on streamed kit buildings).
-            (material && !material->shader.empty() && mesh->UsesInstanceBlocks())))
+            (!record->shader.empty() && mesh->UsesInstanceBlocks())))
     {
         auto* formatBase = renderer.VertexFormatPipeline(pipeline, surface);
         std::unique_lock<std::mutex> foliageLock;
         if (foliagePipelinesMutex) foliageLock = std::unique_lock<std::mutex>(*foliagePipelinesMutex);
         auto [entry, inserted] = foliagePipelines.try_emplace(
-            std::make_pair(formatBase, material->shader));
+            std::make_pair(formatBase, record->shader));
         if (inserted)
             entry->second.first = ResolveMaterialShaderPipeline(renderer,
-                ResolveMaterialShaderSource(renderer, *material, material->shader),
-                formatBase, surface ? 2 : 0, false, "Auto", entry->second.second);
+                record->shaderSource, formatBase, surface ? 2 : 0, false, "Auto", entry->second.second);
         if (entry->second.first)
         {
             pipeline = entry->second.first;
             draw.surfaceShaderResolved = true;
         }
-        else material->shaderError = entry->second.second;
+        else renderer.ReportMaterialShaderError(material, entry->second.second);
     }
-    if (renderer.m_diagnosticOpaqueDepthEqual && !shadowOnly && material &&
+    if (renderer.m_diagnosticOpaqueDepthEqual && !shadowOnly && record &&
         !blended && !preview && !sprite && !terrain && !terrainCell)
     {
         std::string error;
         if (auto* equal = ResolveMaterialShaderPipeline(renderer,
-            ResolveMaterialShaderSource(renderer, *material, material->shader),
+            record->shaderSource,
             renderer.VertexFormatPipeline(pipeline, surface), surface ? 2 : 0, false,
             "DiagnosticDepthEqual", error))
         {

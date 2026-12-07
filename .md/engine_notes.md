@@ -836,6 +836,96 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
   update_objects +0.8 from contention), recording +0.4, GPU busy 48% → 55%. grass_test/spin_test Vulkan:
   neutral (5.0/5.4 ms). Verify 0 mismatches, no crashes; ref views vs a4s within wind (1.6-3.5% > 16).
   Next gains: commit out of the update (2.1 ms), front half packet-only (B2, 4 ms).
+- Plan A3 (2026-12-06): the UI as a draw list. `UI::UIDrawList` (Core/UI/UIDrawList.h): triangle-list vertices
+  already in NDC (position, uv, colour; the UI pipelines' layout), segments in draw order (first/count,
+  texture by `shared_ptr` owner, font or image pipeline), the aspect and pixel height it was built for; no
+  component pointers. `UIRenderer::BuildDrawList` (owner thread: `UILayout::Resolve`, images, line graphs,
+  buttons with pointer interaction, text wrap and glyph quads, clipping) and `UIRenderer::Replay` (any thread:
+  vertex upload into the pooled packet buffers, now under a mutex, and the draws); `Render` = both, for the
+  immediate paths. `SceneRenderer::PrepareUiOverlay` / `RecordUiOverlay`; `RenderUiOverlay` = both.
+  - Game (pipelined and serial): `PrepareFrame` finds the game camera and builds the list before the read
+    audit starts; `RecordFrame` replays it into the overlay packet after both passes. The B1 special case
+    (UI recorded on the owner thread in prepare) is removed: the overlay records in the recording job.
+    Editor Game view (play pipeline): built before its shadow pass, replayed after the colour pass.
+    In-scene UI (Scene view `sceneViewUiOverlay`, renderers without overlay pipelines, immediate
+    `Render3D`) still builds inside the camera pass, owner thread only.
+  - `Scene::PrepareNativeUiLayout` and the stored `UITextLayout` list (component pointers read by recording)
+    are gone, with the resolves at the end of `Game::Update` and after a scene load: the layout is resolved
+    once a frame where the list is built (plus `UpdateNativeInteraction` when buttons exist, as before).
+  - Run-time audit, Midtown serial: 830 → 335 accessor reads a frame; UI (Canvas, UIObject, UIText, UI
+    component lists, UILayout owner check) 495 → 0. Left: terrain material ~410 lookups (A6), spatial
+    manipulators 11, component lists of the packet capture. Source scan 639 → 640 (front 542, back 97 → 98:
+    the in-scene UI owner check); it does not scan UIRenderer.cpp.
+  - Images (1280x720, `ENGINE_PERF_OVERLAY_IN_CAPTURE=1`): ui_test vk/dx12 pipelined and pong vk identical
+    (mean 0); perf overlay on grass_test vk/dx12 same layout, differences only in live numbers and wind.
+    Serial runs now show the UI: before A3 ui_test/pong serial captured no UI at all, because
+    `RecordFrame` skips the camera pass (and the UI recorded in it) when the parallel shadow job has already
+    finished at the split check (todo.md A3 "Found"); after, serial = pipelined pixel for pixel.
+  - Midtown dx12 interleaved pairs (perf overlay on in the bench, recorded each frame, dropped from the
+    captured frame), mean/median: before 17.04/15.36, 17.68/16.11; after 17.21/15.61, 16.81/15.39: in the
+    noise band. Text layout is still rebuilt every frame (as before).
+- Plan A5 (2026-12-06): materials and textures resolved in prepare. `MaterialRenderRecord`
+  (Frame/MaterialRenderRecord.h): what recording reads of a Material, with the Material's field names, plus
+  per texture field the Texture (identity) and its GPU texture by `shared_ptr`, the custom shader's resolved
+  `ShaderSourceCache::Source`, the custom reflection environment (prepared) and `fastFoliageSurface`.
+  - `SceneRenderer::HoldFrameMaterialRecords` (end of `PrepareFrameItems`, before the camera occlusion
+    build) sets every frame item's `materialRecord` and `spriteGraphicsTexture`. A material's record is
+    rebuilt when its 64-bit key changes (as `MeshRenderState`): configuration revision, each texture field's
+    Texture and current GPU texture (streaming swaps it), shader source generation, reflection environment,
+    and a hash of the fields recording read live before A5 (shader, alpha mode, sidedness, shadows, edge,
+    alpha/LOD scalars, UV sets), because writers skip `MarkConfigurationDirty` (GrassField sets
+    `castsShadows`/`shader` every frame). Slot on the material (`Material::RenderRecordCache`), deduped per
+    frame by the mesh-state stamp. The packet holds the records (`materialRecords`) and sprite textures
+    (`textureOwners`); items and prepared draws carry raw pointers (retained draws take the frame's).
+  - Recording (draw loop, retained draws, shadow-only records, `ResolveMaterialRecord`, pipelines,
+    batching, footprints, visibility blockers, submission, tree stages, diagnostics) reads the record; the
+    Material pointer is identity only (cache keys). Owner checks in `ResolveMaterialRecord` and
+    `ResolveMaterialShaderSource` removed (the latter runs in prepare only now).
+  - Other textures: skybox and environment lighting in prepare (`CaptureSky` into `FrameConstants::sky`;
+    `FrameSky()` outside a packet resolves live), light cookie/IES textures for every snapshot light
+    (`FrameConstants::photometry`, `ResolvePhotometryTexture`), particle textures as GPU handles in the
+    particle snapshot (`textured` flag keeps the old "has a texture" parameter while one loads).
+  - Writes moved: `Material::shaderError` is reported (`ReportMaterialShaderError`, mutex) and applied in
+    the next prepare (one frame late; a held material without an error is cleared, also when not drawn).
+    `ResolveSkyboxTexture`'s members and `UpdateEnvironmentLighting` run in prepare only.
+  - Timing of changes: material texture handles are resolved after the frame's streaming publish, so
+    streamed mips show in the same frame as before (serial and pipelined). A physical-sky panorama rebuilt
+    during a frame shows one frame later. `MaterialPropertyMorph::Apply` now dirties the material when its
+    output changes (before, morphed colours did not reach the revision-keyed render material cache).
+  - Source scan: front Material 155 → 23 (all `PrepareTerrainMaterial`, A6), back 8 → 0; Texture front
+    6 → 4 (measurement grid, A6; skybox init and environment helpers not called while recording), back 8 → 4
+    (prepare-time helpers). recording_reads.py now skips `m_terrainVirtualTexture` (5 false Texture reads)
+    and `materialRecord`, and does not scan MaterialRenderRecord.cpp. Run-time audit (Midtown serial):
+    341 → 331 reads a frame, OwnerCheck 14.4 → 3.0; terrain ~304 (A6) and spatial manipulators 11 left.
+  - `ENGINE_MESH_STATE_VERIFY=1`: 0 mismatches. Images: ref views vs b1p and the before build within wind
+    (Times Square 5.4-6.2% > 16, leaf outlines only; after vs after 3.1%; Ruins 1.5-4%); grass_test and
+    spin_test Vulkan within run-to-run wind noise (spin after vs after 4-22%).
+  - Midtown dx12, three interleaved pairs, mean/median: before 16.45/15.02, 16.81/15.50, 17.41/16.23; after
+    17.46/16.21, 17.08/15.71, 17.43/15.80: in the noise band. command_record flat (10.46-10.94 before,
+    10.50-10.72 after); scene_prepare mean +0.4 ms (5.09-5.48 → 5.64-5.79), medians +0.2-0.7: the
+    per-material key in prepare. Keying on the revision only (after the writers dirty) would trim it.
+- Plan A6 (2026-12-06): terrain draw records. `TerrainDrawRecord` (Frame/TerrainDrawRecord.h): what a terrain
+  draw read from its Terrain / TerrainBatchAppearance, layer materials (packed layer params, macro colours,
+  map masks), parent cell (ground cover, paint map, VolumeTerrain steep layer) and the layer arrays, plus
+  shared owners of the three arrays and the paint map. `HoldFrameTerrainRecords` (after
+  `HoldFrameMaterialRecords`) builds one per terrain mesh each frame and keeps the previous `shared_ptr`
+  while the bytes match (~3 of ~290 change a frame in Midtown); the packet holds them (`terrainRecords`).
+  `PrepareTerrainMaterial` reads the record, the packet's `TerrainManagerFrame` and the pass flags.
+  - Cost found on the way: `Object::GetComponent` is a `dynamic_cast` per component (MSVC: slow); 2-4
+    lookups per item were 0.57 ms a frame. The slot caches the component pointers and rechecks them with
+    pointer compares and `typeid` (component counts, still listed, same dynamic type). The layer arrays'
+    `Acquire` (mutex + scan of every cached set, 0.18 ms) runs once per material set per frame. Build now
+    ~0.25 ms a frame (section timings; the bench noise, ±0.5 ms, hides it).
+  - Midtown run-time audit (serial): 331 → 27 recording-time reads a frame, terrain 304 → 0; left:
+    `GatherOrderedVolumes` (SpatialManipulator, 11), the packet's own captures, the camera's world matrix.
+    Images: Times Square 2.8 %, Ruins 4.0 % (all foliage, checked on the diff mask), grass_test 0.2 % outside
+    the overlay against the A3 capture.
+- Sim thread in Midtown (2026-12-06, pipelined; `ENGINE_UPDATE_TYPE_LOG=0.3`): ~10.6 ms busy, ~6.2 ms
+  waiting on the recording job (front half 3.9, commit fence 2.3). Busy: update ~4.3 (TerrainManager
+  streaming decisions 1.2-2.2, 681 TerrainObjectLayers 0.4, 56 VolumeTerrains 0.1, physics 1.3-1.5 with
+  nothing moving), prepare ~6 (commit 1.1, items 1.8, assets 0.7, prefabs 0.6, graphics 0.6, packet 0.6).
+  No gameplay simulation: a simulation-distance setting would save nothing yet. The perf overlay counted
+  recording as sim-thread time after B1; it now shows the busy time (fence waits as WAIT).
 
 ## Did not work / reverted
 

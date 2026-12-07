@@ -15,6 +15,7 @@
 #include "Core/Rendering/Diagnostics/DebugDrawTags.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Frame/RetainedDraws.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include <cstddef>
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererVisibility.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererLighting.h"
@@ -512,10 +513,26 @@ bool SceneRenderer::SupportsUiOverlay() const
 bool SceneRenderer::RenderUiOverlay(IGraphicsContext* context, uint32_t outputWidth, uint32_t outputHeight)
 {
     if (!context || !outputWidth || !outputHeight || !SupportsUiOverlay()) return false;
+    const auto list = PrepareUiOverlay(outputWidth, outputHeight);
+    return RecordUiOverlay(context, outputWidth, outputHeight, list.get());
+}
+
+std::shared_ptr<const Engine::UI::UIDrawList> SceneRenderer::PrepareUiOverlay(uint32_t outputWidth,
+    uint32_t outputHeight)
+{
+    if (!outputWidth || !outputHeight || !SupportsUiOverlay()) return nullptr;
+    return m_uiRenderer->BuildDrawList(*this, float(outputWidth) / float(outputHeight),
+        float(outputHeight), true);
+}
+
+bool SceneRenderer::RecordUiOverlay(IGraphicsContext* context, uint32_t outputWidth, uint32_t outputHeight,
+    const Engine::UI::UIDrawList* list) const
+{
+    if (!context || !outputWidth || !outputHeight || !SupportsUiOverlay()) return false;
+    if (!list || list->Empty()) return true;
     context->SetViewport({ 0.f, 0.f, float(outputWidth), float(outputHeight), 0.f, 1.f });
     context->SetScissorRect({ 0, 0, int32_t(outputWidth), int32_t(outputHeight) });
-    m_uiRenderer->Render(*this, context, float(outputWidth) / float(outputHeight),
-        float(outputHeight), true);
+    m_uiRenderer->Replay(context, *list, true);
     return true;
 }
 
@@ -672,7 +689,7 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
             if (!meshOccluders || !mesh->IsInstanced() || !data || !source ||
                 mesh->instanceLodBand < 0 || mesh->instanceLodBand != data->maximumLod ||
                 mesh->foliageWindStrength > 0.f || item.skinnedMesh || item.hasMorphTargets ||
-                !item.material || item.material->GetAlphaMode() !=
+                !item.materialRecord || item.materialRecord->alphaMode !=
                     Engine::Components::MaterialAlphaMode::Opaque ||
                 !source->HasBounds()) continue;
             const auto& vertices = source->GetVertices();
@@ -1818,7 +1835,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         shadowPrepared.Fire();
     }
 
-    const auto* skybox = shadowOnly ? nullptr : ResolveSkyboxTexture();
+    // The sky and its environment lighting, resolved in preparation (A5).
+    const FrameConstants::Sky frameSky = shadowOnly ? FrameConstants::Sky{} : FrameSky();
+    const void* const skybox = frameSky.texture;
     // Feed the detail budget the GPU time of the last resolved frame's
     // geometry passes. Stages are exclusive, so they sum without overlap.
     if (!shadowOnly && m_graphicsProvider)
@@ -2297,11 +2316,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const auto sceneAlphaLodParameters = sceneTextureLod.AlphaGpuParameters();
     const auto sceneTextureLodParameters = sceneTextureLod.GpuParameters();
     const auto applyTextureLod = [&](ObjectGPUData& data,
-        const Engine::Components::Material* material)
+        const MaterialRenderRecord* record)
     {
-        if (material && material->overrideTextureLod)
+        if (record && record->overrideTextureLod)
         {
-            const auto textureLod = Engine::Model::GraphicsQualitySettings::ResolveTexture(quality, material->textureLod);
+            const auto textureLod = Engine::Model::GraphicsQualitySettings::ResolveTexture(quality, record->textureLod);
             data.alphaLodParams = textureLod.AlphaGpuParameters();
             data.textureLodParams = textureLod.GpuParameters();
         }
@@ -2438,8 +2457,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             putFloat(FrameSettings().hdriIntensity);
             putFloat(FrameSettings().hdriExposure);
             putFloat(FrameSettings().hdriRotation);
-            putPointer(m_environmentMap.get());
-            putPointer(m_environmentMap ? m_environmentMap->GetSpecularTexture() : nullptr);
+            putPointer(frameSky.environment.get());
+            putPointer(frameSky.environmentSpecular);
             putPointer(m_brdfIntegrationLut.get());
             putPointer(m_emptyMorphDeltaBuffer.get());
             putPointer(m_emptyMorphWeightBuffer.get());
@@ -2487,7 +2506,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (mesh)
         {
             if (!shadowOnly && (mesh->shadowProxyOnly ||
-                (renderItem->material && renderItem->material->shadowCasterOnly))) return 0;
+                (renderItem->materialRecord && renderItem->materialRecord->shadowCasterOnly))) return 0;
             if (shadowOnly && mesh->dedicatedShadowProxy &&
                 !mesh->shadowProxyOnly) return 0;
             if(fixedShadowBand && mesh->instanceLodBand>=0 &&
@@ -2647,7 +2666,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 return 0;
         }
         Engine::Components::Sprite* sprite = renderItem->sprite;
+        // The material is identity only (retained keys, caches); what recording
+        // reads of it comes from its prepared record (A5).
         Engine::Components::Material* mat = renderItem->material;
+        const MaterialRenderRecord* const record = renderItem->materialRecord;
         const Engine::Rendering::BakedLightingData* bakedLighting =
             renderItem->bakedLighting;
         const bool belongsToPreview = renderItem->belongsToPreview;
@@ -2761,7 +2783,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             objectData.shadowCasterFade={casterFade.x,std::min(casterFade.x,casterFade.y),0.f,0.f};
             // Terrain with ground cover shades the wind's gust fronts over the
             // grass past the blades (Object.hlsl GrassGroundWind).
-            objectData.grassAnimation={(mesh && mesh->foliageWindStrength>0.f) || (mat && mat->shaderUsesTime) ||
+            objectData.grassAnimation={(mesh && mesh->foliageWindStrength>0.f) || (record && record->shaderUsesTime) ||
                     objectData.groundCoverColor.w>0.f
                     ? windTime:0.f,
                 // y: 1 grass bend, 2 tree wind (Mesh::foliageWindTree; ENGINE_TREE_WIND=0
@@ -2817,13 +2839,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.surfaceShaderResolved = false;
             // Workers share the view's foliage pipeline map.
             materialPipeline = SceneRendererMaterialShaders::ResolveObjectPipeline(
-                *this, draw, mat, mesh, materialPipeline, isPreview,
+                *this, draw, mat, record, mesh, materialPipeline, isPreview,
                 draw.blended, sprite != nullptr, wireframeMode, shadowOnly,
                 draw.terrain, draw.terrainCell,
                 renderItem->skinJointCount, foliagePipelines,
                 fastOnly ? &fastPipelineMutex : nullptr);
             // Opaque parallax with depth offset writes SV_DepthGreaterEqual.
-            if (mat && mat->parallaxDepthOffset &&
+            if (record && record->parallaxDepthOffset &&
                 (static_cast<uint32_t>(draw.objectData.materialParams.w) & 64u) &&
                 (materialPipeline == m_objectPipeline.get() ||
                  materialPipeline == m_objectDoubleSidedPipeline.get()))
@@ -2846,17 +2868,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         RetainedDraw* retainedEntry = nullptr;
         RetainedDrawSignature retainedSignature;
         bool retainedHit = false;
-        if (retainedView && mesh && mat && !sprite && !belongsToPreview &&
+        if (retainedView && mesh && mat && record && !sprite && !belongsToPreview &&
             !renderItem->terrainSurface && !mesh->UsesTerrainVertexFormat() &&
             !bakedStaticReceiver && !hasSceneLightProbeContributors &&
             !renderItem->warpedVertexBuffer && !renderItem->traversalChartPortal &&
             renderItem->skinJointCount == 0 && !mesh->GetPosedVertexBuffer() &&
             !mesh->HasMorphTargets() && !useSourceChartMesh(*renderItem))
         {
-            retainedSignature.materialRevision = mat->GetConfigurationRevision();
+            retainedSignature.materialRevision = record->revision;
             retainedSignature.lightingBand = lightingBand;
             retainedSignature.spatialManipulator = renderItem->spatialManipulator;
-            SceneRendererDrawPreparation::MaterialTextureIdentity(*mat, retainedSignature.textures);
+            SceneRendererDrawPreparation::MaterialTextureIdentity(*record, retainedSignature.textures);
             retainedSignature.flags = (beyondLightingDistance ? 1u : 0u) |
                 (allowNormalMapping ? 2u : 0u) | (allowParallaxMapping ? 4u : 0u) |
                 (allowSubsurfaceScattering ? 8u : 0u) | (allowEnvironmentDiffuse ? 16u : 0u) |
@@ -2886,6 +2908,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.objectMesh = renderItem->mesh;
             draw.meshConfig = renderItem->meshConfig;
             draw.meshState = renderItem->meshState;
+            // This frame's record: the retained one's may have been released.
+            draw.materialRecord = record;
             draw.gpuLod = renderItem->gpuLod;
             draw.gpuMaximumLod = renderItem->gpuMaximumLod;
             draw.gpuLodDistances = renderItem->gpuLodDistances;
@@ -2898,7 +2922,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.gpuLodDistances *= lodScale;
             draw.lodScale = lodScale;
             draw.castsShadow = shadowSelection.valid &&
-                (!sortedItem.blended || renderItem->blendedCaster) && mat->castsShadows;
+                (!sortedItem.blended || renderItem->blendedCaster) && record->castsShadows;
             const glm::vec2 casterFade = shadowCasterRange(draw.castsShadow);
             draw.occlusionCandidate = occlusionQueriesEnabled && !wireframeMode &&
                 !sortedItem.blended && renderItem->geometryFade.w < .5f;
@@ -2913,18 +2937,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             std::copy(atmosphereFog.begin(), atmosphereFog.end(), objectData.atmosphereFog);
             if (FrameSettings().hdriLightingEnabled && skybox &&
                 (allowEnvironmentDiffuse || allowReflections))
-                std::copy(m_environmentSH.begin(), m_environmentSH.end(), objectData.environmentSH);
+                std::copy(frameSky.environmentSH.begin(), frameSky.environmentSH.end(), objectData.environmentSH);
             objectData.viewProjection = viewProjection;
             objectData.sphereView = view;
             objectData.world = renderItem->world;
             objectData.traversalClipPlane = renderItem->traversalClipPlane;
             objectData.viewPositionAlphaCutoff = glm::vec4(cameraPosition,
                 objectData.viewPositionAlphaCutoff.w);
-            applyTextureLod(objectData, mat);
+            applyTextureLod(objectData, record);
             if (alphaMode == Engine::Components::MaterialAlphaMode::Mask)
             {
-                objectData.alphaLodParams.z = std::clamp(mat->alphaCoverageTransmission, 0.f, 1.f);
-                objectData.alphaLodParams.w = std::clamp(mat->alphaEdgeFade, 0.f, 2.f);
+                objectData.alphaLodParams.z = std::clamp(record->alphaCoverageTransmission, 0.f, 1.f);
+                objectData.alphaLodParams.w = std::clamp(record->alphaEdgeFade, 0.f, 2.f);
             }
             if (shadowSelection.valid) applyShadowReceiver(draw);
             const uint32_t qualityLightCount = beyondLightingDistance ? 0u :
@@ -2997,6 +3021,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         preparedDraw.meshState = renderItem->meshState;
         preparedDraw.mesh = mesh;
         preparedDraw.material = sprite ? nullptr : mat;
+        preparedDraw.materialRecord = sprite ? nullptr : record;
         if (mesh)
         {
             const auto* source = mesh->GetInstanceSource() ? mesh->GetInstanceSource() : mesh;
@@ -3005,7 +3030,6 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraw.treeGeometry = mesh->treeTimingGeometry || path.find("/Woodland/Oaks/") != std::string::npos ||
                 path.find("\\Woodland\\Oaks\\") != std::string::npos;
         }
-        if (!shadowOnly && mat) mat->shaderError.clear();
         preparedDraw.spatialManipulator = renderItem->spatialManipulator;
         preparedDraw.preview = isPreview;
         preparedDraw.terrain = mesh && mesh->UsesTerrainVertexFormat();
@@ -3013,12 +3037,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // (resolved once in frame preparation).
         preparedDraw.terrainCell = mesh && renderItem->terrainSurface;
         preparedDraw.blended = sortedItem.blended;
-        preparedDraw.pmxOutline = mat && mat->edgeEnabled &&
-            mat->edgeWidth > 0.f && mat->edgeColor.a > 0.f &&
+        preparedDraw.pmxOutline = record && record->edgeEnabled &&
+            record->edgeWidth > 0.f && record->edgeColor.a > 0.f &&
             !preparedDraw.terrain && !isPreview;
         preparedDraw.castsShadow = shadowSelection.valid && mesh && !sprite &&
             (!sortedItem.blended || renderItem->blendedCaster) && !belongsToPreview &&
-            (!mat || mat->castsShadows);
+            (!record || record->castsShadows);
         const glm::vec2 casterFade = shadowCasterRange(preparedDraw.castsShadow);
         if (shadowOnly)
         {
@@ -3047,7 +3071,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraw.objectData.placementThin=glm::vec4(mesh->placementThinStart,mesh->placementThinEnd,
                 mesh->placementThinMinimum,mesh->placementThinKeepWidth ? 1.f : 0.f);
             preparedDraw.objectData.viewPositionAlphaCutoff=glm::vec4(cameraPosition,.001f);
-            applyTextureLod(preparedDraw.objectData, mat);
+            applyTextureLod(preparedDraw.objectData, record);
             if(fixedShadowBand)
             {
                 // Camera distance must not reshape a fixed shadow proxy, via
@@ -3056,14 +3080,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 preparedDraw.objectData.textureLodParams=glm::vec4(0.f);
                 preparedDraw.objectData.alphaLodParams=glm::vec4(0.f);
             }
-            if (mat && mat->GetAlphaMode() ==
+            if (record && record->alphaMode ==
                 Engine::Components::MaterialAlphaMode::Mask)
             {
                 preparedDraw.objectData.alphaLodParams.z =
-                    std::clamp(mat->alphaCoverageTransmission, 0.f, 1.f);
+                    std::clamp(record->alphaCoverageTransmission, 0.f, 1.f);
                 // Edge-on fading follows the camera; shadow casters keep full cards.
                 preparedDraw.objectData.alphaLodParams.w = shadowOnly ? 0.f :
-                    std::clamp(mat->alphaEdgeFade, 0.f, 2.f);
+                    std::clamp(record->alphaEdgeFade, 0.f, 2.f);
             }
             preparedDraw.objectData.world = world;
             preparedDraw.objectData.viewProjection = viewProjection;
@@ -3086,29 +3110,29 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     static_cast<float>(mesh->GetVertexCount()), 0.f,
                     static_cast<float>(mesh->GetMorphDeltaStrideFloat4()) };
             }
-            if (mat && mat->GetAlphaMode() ==
+            if (record && record->alphaMode ==
                 Engine::Components::MaterialAlphaMode::Mask &&
                 !preparedDraw.terrainCell)
             {
                 uint32_t flags = 32u;
-                if (!mat->useVertexColors) flags |= 4096u;
+                if (!record->useVertexColors) flags |= 4096u;
                 // Keep impostor views turned the same way as the camera pass.
-                if (mat->impostorBillboard) flags |= 1024u;
-                preparedDraw.textures[0] = mat->baseColorTexture
-                    ? mat->baseColorTexture->GetGraphicsTexture() : nullptr;
+                if (record->impostorBillboard) flags |= 1024u;
+                preparedDraw.textures[0] =
+                    record->Graphics(MaterialRenderRecord::BaseColor);
                 if (preparedDraw.textures[0]) flags |= 1u;
                 preparedDraw.objectData.materialParams.w =
                     static_cast<float>(flags);
-                preparedDraw.objectData.baseColor.a = mat->baseColorAlpha;
+                preparedDraw.objectData.baseColor.a = record->baseColorAlpha;
                 preparedDraw.objectData.pmxTextureTint.a =
-                    mat->baseColorTextureTintAlpha;
+                    record->baseColorTextureTintAlpha;
                 preparedDraw.objectData.textureUvSets0.x =
-                    static_cast<float>(mat->baseColorUvSet);
+                    static_cast<float>(record->baseColorUvSet);
                 preparedDraw.objectData.viewPositionAlphaCutoff.w =
-                    mat->alphaCutoff;
+                    record->alphaCutoff;
             }
             preparedDraw.doubleSided = !preparedDraw.terrainCell &&
-                (mat && mat->doubleSided);
+                (record && record->doubleSided);
             // Independent prefab cards carry their authored caster sidedness.
             if (mesh->instanceLodBand>=0)
                 preparedDraw.shadowDoubleSided=preparedDraw.doubleSided;
@@ -3203,8 +3227,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Written straight into the draw record (zero-initialised by emplace_back).
         ObjectGPUData& objectData = preparedDraw.objectData;
         // Resolve probe/environment inputs before applying per-object materials.
-        objectData.lightingChannels.x = mat
-            ? static_cast<uint32_t>(mat->lightingChannels) : 0xffffffffu;
+        objectData.lightingChannels.x = record
+            ? static_cast<uint32_t>(record->lightingChannels) : 0xffffffffu;
         objectData.lightingClusterParams = glm::vec4(
             static_cast<float>(clusterTileSize),
             static_cast<float>(clusterTilesX),
@@ -3221,10 +3245,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 std::max(0.f, FrameSettings().hdriIntensity) *
                     std::exp2(std::clamp(FrameSettings().hdriExposure, -16.f, 16.f)),
                 glm::radians(FrameSettings().hdriRotation), 1.f, 1.f };
-            std::copy(m_environmentSH.begin(), m_environmentSH.end(),
+            std::copy(frameSky.environmentSH.begin(), frameSky.environmentSH.end(),
                 objectData.environmentSH);
-            preparedDraw.textures[6] = m_environmentMap
-                ? m_environmentMap->GetSpecularTexture() : nullptr;
+            preparedDraw.textures[6] = frameSky.environment
+                ? frameSky.environmentSpecular : nullptr;
             if (preparedDraw.textures[6])
                 objectData.reflectionEnvironmentParams.w = 1.f;
         }
@@ -3262,9 +3286,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
 
         if (sprite)
         {
-            const Engine::Components::Texture* texture = renderItem->spriteTexture;
-            const Engine::Graphics::IGraphicsTexture* graphicsTexture = texture
-                ? texture->GetGraphicsTexture() : nullptr;
+            // Resolved in preparation (HoldFrameMaterialRecords).
+            const Engine::Graphics::IGraphicsTexture* graphicsTexture =
+                renderItem->spriteGraphicsTexture;
             preparedDraw.textures[0] = graphicsTexture;
             objectData.baseColor = glm::vec4(sprite->tint,
                 std::clamp(sprite->alpha, 0.f, 1.f));
@@ -3286,12 +3310,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             alphaMode = Engine::Components::MaterialAlphaMode::Blend;
             doubleSided = true;
         }
-        else if (mat)
+        else if (mat && record)
         {
             // Material values and texture bindings are cached by revision and
             // lighting feature variant in SceneRendererDrawPreparation.
             SceneRendererDrawPreparation::ResolveAndApplyMaterialRecord(
-                *this, *mat, objectData, preparedDraw.textures,
+                *this, mat, *record, objectData, preparedDraw.textures,
                 cameraPosition, bakedIrradiance, allowNormalMapping, allowParallaxMapping,
                 allowSubsurfaceScattering, allowEnvironmentDiffuse,
                 allowReflections, doubleSided, alphaMode);
@@ -3328,14 +3352,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
         // Resolve after cached material assembly: scene settings must also affect
         // static objects and material-less meshes without rebuilding their assets.
-        applyTextureLod(objectData, mat);
-        if (alphaMode == Engine::Components::MaterialAlphaMode::Mask && mat)
+        applyTextureLod(objectData, record);
+        if (alphaMode == Engine::Components::MaterialAlphaMode::Mask && record)
         {
             objectData.alphaLodParams.z =
-                std::clamp(mat->alphaCoverageTransmission, 0.f, 1.f);
+                std::clamp(record->alphaCoverageTransmission, 0.f, 1.f);
             // Edge-on fading follows the camera; shadow casters keep full cards.
             objectData.alphaLodParams.w = shadowOnly ? 0.f :
-                std::clamp(mat->alphaEdgeFade, 0.f, 2.f);
+                std::clamp(record->alphaEdgeFade, 0.f, 2.f);
         }
         bool terrainShadowDoubleSided = doubleSided;
         // Height fields have a single upward-facing surface, including cached
@@ -3776,7 +3800,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // after terrain went dark).
             std::array<const Engine::Graphics::IGraphicsTexture*, 8> photometry{};
             for (size_t i = 0; i < photometryTextures.size() && i < photometry.size(); ++i)
-                photometry[i] = photometryTextures[i] ? photometryTextures[i]->GetGraphicsTexture() : nullptr;
+                photometry[i] = photometryTextures[i].get();
             for (auto& draw : preparedDraws)
             {
                 for (size_t i = 0; i < photometry.size(); ++i) draw.textures[16 + i] = photometry[i];
@@ -3947,7 +3971,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         for (const auto* o = draw.object; o; o = o->Parent) path = o->name + (path.empty() ? "" : "/" + path);
                         std::fprintf(out, "%s\t%s\t%s\t%p\t%u\n", path.c_str(),
                             draw.meshState ? draw.meshState->geometry.filePath.c_str() : "",
-                            draw.material ? draw.material->GetFilePath().c_str() : "",
+                            draw.materialRecord ? draw.materialRecord->filePath.c_str() : "",
                             static_cast<const void*>(draw.material), draw.indexCount / 3u);
                     }
                     std::fclose(out);
@@ -4739,7 +4763,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     PassTimings().traceGpuVisible+=buffers.completedGpuCandidates;
                 if (buffers.completedReadback && !buffers.readbackShadow && GpuMeshLogEnabled())
                     GpuMeshLogAdd((representative.object ? representative.object->name : std::string("?")) + " | " +
-                        (representative.material ? std::filesystem::path(representative.material->GetFilePath()).stem().string() : std::string()) +
+                        (representative.materialRecord ? std::filesystem::path(representative.materialRecord->filePath).stem().string() : std::string()) +
                         " lod" + std::to_string(residentLod) + " r" + std::to_string(rangeIndex),
                         buffers.completedGpuCandidates, sourceRange.vertexCount / 3u,
                         FrameSerial());
@@ -5701,7 +5725,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (draw.blended) return Stage::Transparent;
         // Bundled oak source geometry, including shared prefab instances.
         if (draw.treeGeometry)
-            return draw.material && draw.material->doubleSided ? Stage::TreeLeaves : Stage::TreeBark;
+            return draw.materialRecord && draw.materialRecord->doubleSided ? Stage::TreeLeaves : Stage::TreeBark;
         return Stage::Opaque;
     };
     PassOrdinaryDraws()=0;
@@ -5758,8 +5782,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const auto depthEligible = [&](const PreparedDraw& draw)
     {
         const auto flags = static_cast<uint32_t>(draw.objectData.materialParams.w);
-        return draw.mesh && draw.meshState->geometry.instanced && draw.material &&
-            draw.material->shader.empty() && !draw.blended && !draw.preview &&
+        return draw.mesh && draw.meshState->geometry.instanced && draw.materialRecord &&
+            draw.materialRecord->shader.empty() && !draw.blended && !draw.preview &&
             !draw.terrain && !draw.terrainCell && !draw.pmxOutline &&
             !draw.spatialManipulator && !draw.traversalChartPortal &&
             !draw.meshConfig.usesGrassShadowBudget && ((flags & 32u) || opaquePrepass) && !(flags & 64u) &&
@@ -6305,9 +6329,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Screen-space retained UI is a game-view pass. The scene editor camera
     // should inspect UI objects in the scene without applying runtime
     // fullscreen composition that anchors to the active viewport.
+    // In-scene UI (editor views; a renderer without the overlay pipelines)
+    // records on the scene's owner thread, which builds the draw list here.
+    // The game's overlay is built in preparation instead (PrepareUiOverlay).
     if (m_uiRenderer && (!includeEditorVisuals || FrameSettings().sceneViewUiOverlay) &&
-        !(m_uiDrawnAsOverlay && !includeEditorVisuals))
-        m_uiRenderer->Render(*this, context, aspect, static_cast<float>(viewportHeight));
+        !(m_uiDrawnAsOverlay && !includeEditorVisuals) && m_scene.IsOwnerThread())
+        m_uiRenderer->Render(*this, context, aspect, static_cast<float>(viewportHeight), false,
+            !t_recordingNativeCommands);
     slowRenderLog.Sub("c.ui");
     updatePortalShadowDebug();
     slowRenderLog.Sub("c.debug");

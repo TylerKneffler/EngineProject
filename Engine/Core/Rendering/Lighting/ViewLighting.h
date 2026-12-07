@@ -64,7 +64,7 @@ public:
 
     static void BindPhotometryTextures(
         Engine::Graphics::IGraphicsContext* context,
-        const std::array<std::shared_ptr<Engine::Components::Texture>, 8>& photometryTextures);
+        const std::array<std::shared_ptr<Engine::Graphics::IGraphicsTexture>, 8>& photometryTextures);
 
     // Packs SceneSettings::atmosphereFog for the object shaders
     // (AtmosphereFog.hlsli: fog0..fog3). All zero when fog is disabled.

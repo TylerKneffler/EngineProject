@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 #ifdef _WIN32
@@ -85,20 +86,21 @@ struct FontAtlas
     }
 };
 
-struct UIVertex
-{
-    glm::vec2 position{};
-    glm::vec2 uv{};
-    glm::vec4 color{ 1.f };
-};
+using UIVertex = Engine::UI::UIDrawVertex;
+static_assert(sizeof(UIVertex) == 32, "UI vertex layout (Initialize's input layout)");
 
-struct DrawSegment
+// Appends a run of vertices to the list's segments, merged with the last one
+// when it continues it with the same texture and pipeline.
+void AppendSegment(std::vector<Engine::UI::UIDrawSegment>& segments,
+    const std::shared_ptr<Engine::Graphics::IGraphicsTexture>& texture, uint32_t first, uint32_t count, bool font)
 {
-    Engine::Graphics::IGraphicsTexture* texture = nullptr;
-    uint32_t firstVertex = 0;
-    uint32_t vertexCount = 0;
-    bool fontSdf = false;
-};
+    if (!segments.empty() && segments.back().font == font &&
+        segments.back().texture.get() == texture.get() &&
+        segments.back().firstVertex + segments.back().vertexCount == first)
+        segments.back().vertexCount += count;
+    else
+        segments.push_back({ texture, first, count, font });
+}
 
 Engine::Model::UIRect Intersect(const Engine::Model::UIRect& first,
     const Engine::Model::UIRect& second)
@@ -288,6 +290,9 @@ struct UIRenderer::Impl
     std::size_t vertexCapacity = 0;
     // Command-packet path: vertex buffers reused once no packet holds them
     // (a new upload buffer every frame cost ~0.5 ms of recording).
+    // Replay may run on a recording thread: the pool and the immediate
+    // buffer are its own (building never touches them).
+    std::mutex bufferMutex;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsBuffer>> packetVertexBuffers;
     std::unordered_map<std::string, std::unique_ptr<FontAtlas>> atlases;
     glm::vec2 pointerPosition{};
@@ -538,22 +543,20 @@ bool UIRenderer::CaptureEmbeddedPointer(Engine::Core::NativeInputSnapshot& input
     return true;
 }
 
-void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
-    Engine::Graphics::IGraphicsContext* context, float viewportAspect, float viewportPixelHeight,
-    bool presentationTarget)
+std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
+    Engine::Rendering::SceneRenderer& renderer, float viewportAspect, float viewportPixelHeight,
+    bool updateInteraction)
 {
     Engine::Scene::Scene& scene = renderer.GetScene();
-    if (!IsReady() || !context || !m_impl->provider) return;
-    if (presentationTarget && !SupportsPresentationTarget()) return;
+    if (!IsReady() || !m_impl->provider) return nullptr;
+    scene.AssertOwnerThread();
     if(scene.GetComponents<Engine::Components::Canvas>().empty() &&
         scene.GetComponents<Engine::Components::UIText>().empty() &&
         scene.GetComponents<Engine::Components::UIImage>().empty() &&
         scene.GetComponents<Engine::Components::UIButton>().empty() &&
-        scene.GetComponents<Engine::Components::UILineGraph>().empty()) return;
+        scene.GetComponents<Engine::Components::UILineGraph>().empty()) return nullptr;
     const std::vector<Engine::Model::UITextLayout> items =
-        scene.IsOwnerThread() && !renderer.IsRecordingNativeCommands()
-        ? Engine::UI::UILayout::Resolve(scene, viewportAspect)
-        : scene.GetPreparedNativeUiLayout();
+        Engine::UI::UILayout::Resolve(scene, viewportAspect);
 
     glm::vec2 mouseClientPosition = m_impl->pointerPosition;
     glm::vec2 mouseClientSize = m_impl->pointerViewportSize;
@@ -585,11 +588,15 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
     }
 #endif
 
-    std::vector<UIVertex> vertices;
-    std::vector<DrawSegment> segments;
+    auto list = std::make_shared<Engine::UI::UIDrawList>();
+    list->viewportAspect = viewportAspect;
+    list->viewportPixelHeight = viewportPixelHeight;
+    std::vector<UIVertex>& vertices = list->vertices;
+    std::vector<Engine::UI::UIDrawSegment>& segments = list->segments;
 
     if (m_impl->whiteTexture)
     {
+        const auto& whiteTexture = m_impl->whiteTexture;
         std::vector<std::pair<Engine::Components::Canvas*, glm::vec2>> canvasSizes;
         for (auto* canvas : scene.GetComponents<Engine::Components::Canvas>())
         {
@@ -727,16 +734,10 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
                 std::numeric_limits<float>::infinity());
             AddQuad(vertices, x0, y0, x1, y1, u0, v0, u1, v1,
                 glm::vec4(image->color, std::clamp(image->alpha, 0.f, 1.f)), canvasSize);
-            auto* graphicsTexture = solidColorImage
-                ? m_impl->whiteTexture.get()
-                : const_cast<Engine::Graphics::IGraphicsTexture*>(
-                    texture->GetGraphicsTexture());
-            if (!segments.empty() && !segments.back().fontSdf &&
-                segments.back().texture == graphicsTexture &&
-                segments.back().firstVertex + segments.back().vertexCount == first)
-                segments.back().vertexCount += 6;
-            else
-                segments.push_back({ graphicsTexture, first, 6, false });
+            // The list holds the texture: a streaming swap or an unload
+            // before the replay leaves the recorded one alive.
+            AppendSegment(segments, solidColorImage ? whiteTexture : texture->GetGraphicsTextureOwner(),
+                first, 6, false);
         }
 
         // Line graphs: background, guides and one polyline per series, all
@@ -784,11 +785,7 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
             }
             const uint32_t count = static_cast<uint32_t>(vertices.size()) - first;
             if (!count) continue;
-            if (!segments.empty() && !segments.back().fontSdf &&
-                segments.back().texture == m_impl->whiteTexture.get() &&
-                segments.back().firstVertex + segments.back().vertexCount == first)
-                segments.back().vertexCount += count;
-            else segments.push_back({ m_impl->whiteTexture.get(), first, count, false });
+            AppendSegment(segments, whiteTexture, first, count, false);
         }
 
         const uint32_t firstButtonVertex = static_cast<uint32_t>(vertices.size());
@@ -829,8 +826,7 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
                 const glm::vec2 mousePosition(
                     mouseClientPosition.x * (canvasSize.x / std::max(1.f, mouseClientSize.x)),
                     mouseClientPosition.y * (canvasSize.y / std::max(1.f, mouseClientSize.y)));
-                if (scene.IsOwnerThread() && !renderer.IsRecordingNativeCommands() &&
-                    rect.width > 0.f && rect.height > 0.f)
+                if (updateInteraction && rect.width > 0.f && rect.height > 0.f)
                     button->SetPointerPosition({(mousePosition.x - rect.x) / rect.width,
                         (mousePosition.y - rect.y) / rect.height});
                 hovered = mousePosition.x >= rect.x && mousePosition.x <= rect.x + rect.width &&
@@ -838,7 +834,7 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
                     mousePosition.x >= clip.x && mousePosition.x <= clip.x + clip.width &&
                     mousePosition.y >= clip.y && mousePosition.y <= clip.y + clip.height;
             }
-            if (scene.IsOwnerThread() && !renderer.IsRecordingNativeCommands())
+            if (updateInteraction)
                 button->UpdateInteraction(hovered, mouseDown);
 
             const glm::vec3 rgb = !button->interactable
@@ -863,7 +859,7 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
 
         const uint32_t buttonCount = static_cast<uint32_t>(vertices.size()) - firstButtonVertex;
         if (buttonCount > 0)
-            segments.push_back({ m_impl->whiteTexture.get(), firstButtonVertex, buttonCount, false });
+            segments.push_back({ whiteTexture, firstButtonVertex, buttonCount, false });
     }
 
     for (const Engine::Model::UITextLayout& item : items)
@@ -938,14 +934,20 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
         }
         const uint32_t count = static_cast<uint32_t>(vertices.size()) - firstVertex;
         if (!count) continue;
-        if (!segments.empty() && segments.back().fontSdf &&
-            segments.back().texture == atlas->texture.get() &&
-            segments.back().firstVertex + segments.back().vertexCount == firstVertex)
-            segments.back().vertexCount += count;
-        else segments.push_back({ atlas->texture.get(), firstVertex, count, true });
+        AppendSegment(segments, atlas->texture, firstVertex, count, true);
     }
-    if (vertices.empty()) return;
+    if (vertices.empty()) return nullptr;
+    return list;
+}
 
+void UIRenderer::Replay(Engine::Graphics::IGraphicsContext* context, const Engine::UI::UIDrawList& list,
+    bool presentationTarget)
+{
+    if (!IsReady() || !context || !m_impl->provider || list.Empty()) return;
+    if (presentationTarget && !SupportsPresentationTarget()) return;
+    const std::vector<UIVertex>& vertices = list.vertices;
+
+    std::lock_guard bufferLock(m_impl->bufferMutex);
     auto* commandPacket = dynamic_cast<Engine::Graphics::GraphicsCommandPacket*>(context);
     std::shared_ptr<Engine::Graphics::IGraphicsBuffer> packetVertexBuffer;
     if (commandPacket)
@@ -1000,18 +1002,28 @@ void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
         commandPacket->RetainBuffer(std::move(packetVertexBuffer));
     bool activeFontPipeline = false;
     bool hasActivePipeline = false;
-    for (const DrawSegment& segment : segments)
+    for (const Engine::UI::UIDrawSegment& segment : list.segments)
     {
-        if (!hasActivePipeline || activeFontPipeline != segment.fontSdf)
+        if (!hasActivePipeline || activeFontPipeline != segment.font)
         {
-            activeFontPipeline = segment.fontSdf;
+            activeFontPipeline = segment.font;
             hasActivePipeline = true;
             context->SetPipeline(presentationTarget
                 ? (activeFontPipeline ? m_impl->outputFontPipeline.get() : m_impl->outputImagePipeline.get())
                 : (activeFontPipeline ? m_impl->fontPipeline.get() : m_impl->imagePipeline.get()));
         }
-        context->SetTexture(0, segment.texture);
+        context->SetTexture(0, segment.texture.get());
         context->DrawInstanced(segment.vertexCount, 1, segment.firstVertex, 0);
     }
+}
+
+void UIRenderer::Render(Engine::Rendering::SceneRenderer& renderer,
+    Engine::Graphics::IGraphicsContext* context, float viewportAspect, float viewportPixelHeight,
+    bool presentationTarget, bool updateInteraction)
+{
+    if (!IsReady() || !context || !m_impl->provider) return;
+    if (presentationTarget && !SupportsPresentationTarget()) return;
+    if (const auto list = BuildDrawList(renderer, viewportAspect, viewportPixelHeight, updateInteraction))
+        Replay(context, *list, presentationTarget);
 }
 }

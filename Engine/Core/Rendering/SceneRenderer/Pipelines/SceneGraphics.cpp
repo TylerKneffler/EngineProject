@@ -151,6 +151,30 @@ const Engine::Components::Texture* SceneRenderer::GetSkyboxPreviewTexture()
     return ResolveSkyboxTexture();
 }
 
+SceneRenderer::FrameConstants::Sky SceneRenderer::CaptureSky()
+{
+    // Owner thread: the skybox (acquiring, preparing) and its environment
+    // lighting (m_environmentMap / m_environmentSH), as the camera pass's
+    // skybox step did before A5.
+    FrameConstants::Sky sky;
+    const auto* skybox = ResolveSkyboxTexture();
+    UpdateEnvironmentLighting(skybox);
+    sky.texture = skybox;
+    sky.graphics = skybox ? skybox->GetGraphicsTextureOwner() : nullptr;
+    sky.physical = skybox && skybox == m_physicalSky.Panorama().get();
+    sky.environment = m_environmentMap;
+    sky.environmentSH = m_environmentSH;
+    sky.environmentSpecular = m_environmentMap ? m_environmentMap->GetSpecularTexture() : nullptr;
+    return sky;
+}
+
+const SceneRenderer::FrameConstants::Sky& SceneRenderer::FrameSky()
+{
+    if (const auto* constants = RecordingConstants()) return constants->sky;
+    m_liveSky = CaptureSky();
+    return m_liveSky;
+}
+
 void SceneRenderer::UpdateEnvironmentLighting(const Engine::Components::Texture* texture)
 {
     Engine::Rendering::SceneRendererPipelines::UpdateEnvironmentLighting(*this, texture);
