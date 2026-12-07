@@ -53,6 +53,9 @@ struct Engine::Components::RigidBody::Impl final : Engine::Physics::PhysicsCompo
     uint64_t checkedWorldRevision = 0;
     uint64_t checkedPortalRevision = 0;
     const Engine::Core::Object* checkedParent = nullptr;
+    // Prepared triangle shapes (MeshObjectCollider) held while the compound
+    // refers to them: declared first, released after it.
+    std::vector<std::shared_ptr<void>> preparedShapes;
     std::unique_ptr<btCompoundShape> compound;
     std::vector<std::unique_ptr<btCollisionShape>> shapes;
     std::vector<std::unique_ptr<btTriangleMesh>> triangleMeshes;
@@ -268,6 +271,40 @@ bool Engine::Components::RigidBody::EnsureBodyIfChanged(const EnsureStamp& step)
         impl.checkedPortalRevision = impl.portalLocalMeshRevision;
     }
     return ready;
+}
+
+namespace
+{
+struct PreparedTriangleShape
+{
+    std::unique_ptr<btTriangleMesh> triangles;
+    std::unique_ptr<btBvhTriangleMeshShape> shape;
+};
+}
+
+std::shared_ptr<void> Engine::Components::RigidBody::PrepareTriangleShape(const std::vector<glm::vec3>& points,
+    const std::vector<uint32_t>& indices, const glm::vec3& scale)
+{
+    auto prepared = std::make_shared<PreparedTriangleShape>();
+    prepared->triangles = std::make_unique<btTriangleMesh>();
+    const auto point = [&](uint32_t index) {
+        return btVector3(points[index].x * scale.x, points[index].y * scale.y, points[index].z * scale.z);
+    };
+    // As EnsureBody adds an indexed mesh's triangles.
+    for (size_t i = 0; i + 2 < indices.size(); i += 3)
+    {
+        if (indices[i] >= points.size() || indices[i + 1] >= points.size() || indices[i + 2] >= points.size())
+            continue;
+        prepared->triangles->addTriangle(point(indices[i]), point(indices[i + 1]), point(indices[i + 2]));
+    }
+    if (prepared->triangles->getNumTriangles() == 0) return nullptr;
+    prepared->shape = std::make_unique<btBvhTriangleMeshShape>(prepared->triangles.get(), true);
+    return prepared;
+}
+
+glm::vec3 Engine::Components::RigidBody::BodyScale(const Engine::Core::Object& object)
+{
+    return Engine::Physics::WorldScale(object);
 }
 
 bool Engine::Components::RigidBody::EnsureBody()
@@ -651,6 +688,16 @@ bool Engine::Components::RigidBody::EnsureBody()
                 hull->recalcLocalAabb();
                 shape = std::move(hull);
             }
+            else if (!useAnimated && meshCollider->m_preparedShape && meshCollider->m_preparedMesh == mesh &&
+                meshCollider->m_preparedRevision == mesh->GetAuthoredGeometryRevision() &&
+                meshCollider->m_preparedScale == scale)
+            {
+                // Built off the scene thread from these triangles at this scale.
+                const auto prepared = std::static_pointer_cast<PreparedTriangleShape>(meshCollider->m_preparedShape);
+                m_impl->compound->addChildShape(child, prepared->shape.get());
+                m_impl->preparedShapes.push_back(prepared);
+                continue;
+            }
             else
             {
                 auto triangles = std::make_unique<btTriangleMesh>();
@@ -837,6 +884,7 @@ void Engine::Components::RigidBody::DestroyBody()
     m_impl->compound.reset();
     m_impl->shapes.clear();
     m_impl->triangleMeshes.clear();
+    m_impl->preparedShapes.clear();
     m_impl->scene = nullptr;
     m_impl->configurationRevision = 0;
     m_impl->syncedWorldRevision = 0;

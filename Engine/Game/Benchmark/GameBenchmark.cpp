@@ -14,6 +14,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Buildings/BuildingFarMeshes.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
@@ -331,6 +332,12 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"prepare_graphics_ms\":" << p.graphicsPreparationMs
         << ",\"prepare_transforms_ms\":" << p.transformsMs
         << ",\"prepare_items_ms\":" << p.itemsMs
+        << ",\"prepare_item_validation_ms\":" << p.itemValidationMs
+        << ",\"prepare_item_textures_ms\":" << p.itemTexturesMs
+        << ",\"prepare_item_shaders_ms\":" << p.itemShadersMs
+        << ",\"prepare_item_mesh_state_ms\":" << p.itemMeshStateMs
+        << ",\"prepare_item_lod_ms\":" << p.itemLodMs
+        << ",\"prepare_item_bounds_ms\":" << p.itemBoundsMs
         << ",\"prepare_material_validation_ms\":" << p.itemValidationMs
         << ",\"prepare_material_textures_ms\":" << p.itemTexturesMs
         << ",\"prepare_material_shaders_ms\":" << p.itemShadersMs
@@ -400,6 +407,8 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"occlusion_hidden\":" << Engine::Rendering::OcclusionBuffer::LastFrameStatistics().hidden
         << ",\"texture_budget_mib\":" << Engine::Rendering::DetailBudget::Get().GetTextureBudgetStatus().budgetBytes / 1048576
         << ",\"texture_resident_mib\":" << Engine::Rendering::DetailBudget::Get().GetTextureBudgetStatus().textureBytes / 1048576
+        << ",\"texture_evictions_total\":" << Engine::Components::Texture::GetStreamingSnapshot().evictions
+        << ",\"texture_stream_upload_mib_total\":" << Engine::Components::Texture::GetStreamingSnapshot().uploadBytes / 1048576
         << ",\"vram_usage_mib\":" << Engine::Rendering::DetailBudget::Get().GetTextureBudgetStatus().vramUsageBytes / 1048576
         << ",\"gpu_timing_valid\":" << (s.gpu.gpuTimingsValid ? "true" : "false")
         << ",\"gpu_sample_id\":" << s.gpu.gpuSampleId

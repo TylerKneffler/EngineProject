@@ -125,6 +125,16 @@ public:
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
 
+    // A static, non-convex triangle collision shape (as a MeshObjectCollider
+    // builds one) of points scaled by scale, made on any thread; a collider
+    // takes it with MeshObjectCollider::SetPreparedTriangleShape. Null when
+    // no triangle is valid. A city building's 72k-triangle shape took ~50 ms
+    // on the scene thread (2026-12-07).
+    static std::shared_ptr<void> PrepareTriangleShape(const std::vector<glm::vec3>& points,
+        const std::vector<uint32_t>& indices, const glm::vec3& scale);
+    // The scale a body on this object applies to its colliders' geometry.
+    static glm::vec3 BodyScale(const Engine::Core::Object& object);
+
     // Transient residency gate used by terrain collision streaming. Suspension
     // removes the native body without disabling rendering or changing body settings.
     void SetCollisionSuspended(bool suspended);

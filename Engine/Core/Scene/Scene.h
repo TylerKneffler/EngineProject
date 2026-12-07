@@ -568,6 +568,19 @@ public:
     // component creation call this automatically; hierarchy editors should
     // use MoveObject so cached animation bindings stay coherent.
     uint64_t GetStructureRevision() const { return m_structureRevision; }
+    // Objects removed from the scene, in order, for state kept per object
+    // elsewhere (the renderer's object slots): the cursor after the last one,
+    // and each one removed since an earlier cursor. False when that history is
+    // gone (a whole-scene change, or more removals than the log keeps): the
+    // caller then checks every object it holds. Owner thread.
+    uint64_t RemovalCursor() const { return m_removalLogBase + m_removalLog.size(); }
+    template<class F> bool ForEachRemovedSince(uint64_t cursor, F&& visit) const
+    {
+        if (cursor < m_removalLogBase || cursor > RemovalCursor()) return false;
+        for (size_t index = size_t(cursor - m_removalLogBase); index < m_removalLog.size(); ++index)
+            visit(m_removalLog[index]);
+        return true;
+    }
     template<typename T> const std::vector<T*>& GetComponents() const
     { SceneReadAudit::Note("GetComponents", typeid(T).name()); return m_componentRegistry.Get<T>(m_objects); }
     template<class T> uint64_t GetComponentRevision() const { return m_componentRegistry.Revision<T>(m_objects); }
@@ -578,10 +591,25 @@ public:
     {
         AssertOwnerThread();
         if (++m_structureRevision == 0) ++m_structureRevision;
-        if(!owner) { m_componentRegistry.Reconcile(m_objects); m_updateRegistryFull=true; m_lifecycleFull=true; }
+        if(!owner)
+        {
+            m_componentRegistry.Reconcile(m_objects); m_updateRegistryFull=true; m_lifecycleFull=true;
+            // Unknown removals: every earlier cursor checks everything.
+            m_removalLogBase += m_removalLog.size() + 1; m_removalLog.clear();
+        }
         else
         {
-            if(removed) m_componentRegistry.Remove(owner); else m_componentRegistry.Changed(owner);
+            if(removed)
+            {
+                m_componentRegistry.Remove(owner);
+                if (m_removalLog.size() >= RemovalLogLimit)
+                {
+                    m_removalLogBase += m_removalLog.size() / 2;
+                    m_removalLog.erase(m_removalLog.begin(), m_removalLog.begin() + m_removalLog.size() / 2);
+                }
+                m_removalLog.push_back(owner);
+            }
+            else m_componentRegistry.Changed(owner);
             m_updateRegistryDirty.insert(owner);
             if(!removed) m_lifecyclePending.push_back(owner);
         }
@@ -722,6 +750,9 @@ private:
     size_t m_particleBudget = 100000;
     Engine::Runtime::Game* m_game = nullptr;
     uint64_t m_structureRevision = 1;
+    static constexpr size_t RemovalLogLimit = 65536;
+    std::vector<const Object*> m_removalLog;   // ForEachRemovedSince
+    uint64_t m_removalLogBase = 0;
     mutable Engine::Scene::ComponentRegistry m_componentRegistry;
     uint64_t m_physicsActivityRevision=0;
     uint64_t m_updateRegistryRevision = 0;

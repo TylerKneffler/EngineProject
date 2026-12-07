@@ -235,12 +235,13 @@ namespace
 // Material loaded from the field's file: reading, resolving and parsing it
 // each time was ~0.8 % of the simulation thread while moving (2026-11-28).
 // A file is looked at again at most once a second (its modification time),
-// so edits still show.
-Engine::Serialization::JsonValue ParseMaterialFile(const std::string& path)
+// so edits still show. The tree is shared read-only: copying it was most of
+// a cached load (2026-12-07).
+std::shared_ptr<const Engine::Serialization::JsonValue> ParseMaterialFile(const std::string& path)
 {
     struct Entry
     {
-        Engine::Serialization::JsonValue root;
+        std::shared_ptr<const Engine::Serialization::JsonValue> root;
         std::filesystem::file_time_type written{};
         std::chrono::steady_clock::time_point checked{};
     };
@@ -267,7 +268,8 @@ Engine::Serialization::JsonValue ParseMaterialFile(const std::string& path)
             return found->second.root;
         }
     }
-    Engine::Serialization::JsonValue root = Engine::Serialization::JsonParseFile(resolved);
+    auto root = std::make_shared<const Engine::Serialization::JsonValue>(
+        Engine::Serialization::JsonParseFile(resolved));
     std::lock_guard lock(mutex);
     auto& entry = cache[path];
     entry.root = root;
@@ -277,11 +279,38 @@ Engine::Serialization::JsonValue ParseMaterialFile(const std::string& path)
 }
 }
 
+namespace
+{
+// The texture keys of a material file and their colour space (the setters').
+const std::pair<const char*, bool> kMaterialTextureKeys[] = {
+    {"baseColorTexture", true}, {"sphereTexture", true}, {"toonTexture", true},
+    {"metallicRoughnessTexture", false}, {"normalTexture", false}, {"heightTexture", false},
+    {"occlusionTexture", false}, {"emissiveTexture", true}, {"subsurfaceThicknessTexture", false},
+};
+}
+
+void Material::PrewarmFile(const std::string& path)
+{
+    try
+    {
+        // What LoadFromFile's texture setters will ask: both path lookups and
+        // the texture's cache entry, so they hit (each first lookup asks the
+        // filesystem, ~0.1 ms of CPU, 2026-12-07).
+        const auto root = ParseMaterialFile(path);
+        for (const auto& [name, srgb] : kMaterialTextureKeys)
+            if (root->Has(name))
+                if (const auto resolved = ResolveTexturePath(path, (*root)[name].AsString()); !resolved.empty())
+                    Texture::Acquire(ResolveTexturePath(resolved), srgb);
+    }
+    catch (...) {}   // LoadFromFile reports it
+}
+
 bool Material::LoadFromFile(const std::string& path)
 {
     try
     {
-        const JsonValue root = ParseMaterialFile(path);
+        const auto parsed = ParseMaterialFile(path);
+        const JsonValue& root = *parsed;
         overrideTextureLod = false;
         textureLod = {};
         shader = ReadSurfaceShader(root);

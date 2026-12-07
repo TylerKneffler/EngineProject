@@ -330,7 +330,108 @@ two tool counts.
     it in registry order (2026-12-06; `ENGINE_TEXTURE_STREAM_PARALLEL=0` serial). prepare_assets 0.68 →
     0.42 ms, scene_prepare -0.3-0.5 ms; frames 12.17 / 11.75 vs 11.89 / 12.16 ms (noise), all runs of the
     session now under 12.5 ms median. Ref views wind only.
-  - [ ] Frame items updated on change instead of walked.
+  - [x] Building builds off the frame's path (2026-12-07). `ENGINE_PREFAB_LOAD_PROFILE=1` over the Midtown
+    loop: scene graphics preparation was 1036 ms, 849 ms of it `BuildingAssembly` (110 builds, up to 79 ms a
+    frame): streamed furnishing draws 307 (mesh uploads on taking a read mesh), `AssembleBuilding` 187,
+    `DrawParts` 92, colliders 69 (7 builds, up to 26 ms), shadow proxy 62. Now: part meshes read by
+    `InstancedPartDraws`' reader thread get their vertex buffer there where the factory allows it (DX12;
+    `ENGINE_PART_MESH_WORKER_BUFFERS=0`); a building keeps its placements until a setting changes
+    (`ENGINE_BUILDING_PLACEMENT_CACHE=0`); running, placements are assembled on a job and the building
+    builds when they arrive, its far mesh drawing it meanwhile (`ENGINE_BUILDING_ASYNC_ASSEMBLY=0`). Graphics
+    preparation 764 ms over the loop; 2 pairs vs all three off: `prepare_graphics_ms` mean 0.28/0.33 vs
+    0.45/0.62, p99 6.8/8.9 vs 12.7/18.6; frame medians 11.31/11.66 vs 11.40/12.44 ms. Ref views unchanged.
+    Bench frames now carry `texture_evictions_total` / `texture_stream_upload_mib_total` (the loop evicts
+    ~105 textures and uploads ~150 MB in 600 frames: streaming does not thrash; `UploadMipTail` in the
+    profile is the load).
+  - Spike frames left (`scene_prepare_ms` > 12, ~8 % of frames, frame p95 ~21 ms): frame items +4 ms
+    (instances updated 84 vs 4), graphics +3 (`SharedPrefabParts::Attach` creating a new shared part loads
+    its material and textures in place, 130 ms over the loop; `DrawParts` 107; colliders), commit +2.4,
+    prefabs +1.5, update +1.8.
+  - [x] Frame items' spike half (2026-12-07): bench frames now carry the item timers
+    (`prepare_item_{validation,textures,shaders,mesh_state,lod,bounds}_ms`). In spike frames 3 of the 4 extra
+    ms were `FillMeshDrawConfig` → `Mesh::GetTextureUvWorldScale`, measuring every triangle of a mesh at its
+    first draw (vehicles 2-5 ms, merged far meshes of ~1M vertices up to 16 ms; 672 ms over the loop). Now
+    measured where the geometry is made: `Mesh::LoadFromFile` (mostly loader threads), shared prefab geometry
+    (`PrepareGeometry`, worker), building part meshes (reader thread), far mesh merges
+    (`Mesh::PrepareTerrainGeometry`, carried in by `SetTerrainGeometry`) (`ENGINE_UV_SCALE_PRECOMPUTE=0`
+    off); what is left is measured in 2048-triangle chunks on the render jobs (`ENGINE_UV_SCALE_PARALLEL=0`
+    serial). First-draw measuring 672 → 14 ms over the loop. 2 pairs vs both off: frames over 20 ms 23/29 vs
+    37/38, frame p95 18.3/20.0 vs 22.4/22.5 ms, `prepare_items_ms` p99 5.3/7.0 vs 13.3/13.0; medians in noise
+    (11.46/12.17 vs 11.48/11.86).
+  - Checked, no gain (2026-12-07): new shared parts (`SharedPrefabParts::Attach`, ~500 a loop, 100 ms) are
+    mostly `Material::LoadFromFile` (75 ms: texture lookups 44, parse 29). Memoizing `Texture::Acquire`'s
+    `PathKey` (`std::filesystem::absolute`) and sharing the parsed material tree instead of a deep copy
+    changed nothing measurable: ~0.1 ms a call, the multi-ms maxima are preemption. Reverted.
+  - Spike frames now (frame > 18 ms, ~8 %): simulation busy 20 vs 9 ms, of it graphics +2.9 (`BuildingAssembly`
+    607 ms a loop: furnishing draws, `DrawParts` ~1 ms a build, colliders 7 builds up to 30 ms, shadow
+    proxy), update +2.4, prefabs +1.8, commit +1.7, items +1.1; recording +4 beside it.
+  - [x] Reused items fill their MeshDrawConfig in one parallel pass after the loop (2026-12-07,
+    `ENGINE_PARALLEL_ITEM_CONFIG=0` off): `prepare_items_ms` median 2.38 -> 2.18 ms in two interleaved
+    pairs; simulation busy and frame median within noise.
+  - [x] Building graphics preparation after the async work (2026-12-07, `ENGINE_PREFAB_LOAD_PROFILE=1`, temporary
+    stage timers): `BuildingAssembly` 550-610 ms a loop = furnishing draws 226-274 (`InstancedPartDraws::Build`:
+    `SharedPrefabParts::Attach` 147, of it ~500 new shared-part objects 90-108, of that the material load 68:
+    texture path lookups 44, parse 25), `DrawParts` 108, shadow proxy 46, shell draws 45-52, doors 25-32. The
+    material cost comes in bursts: ~100 new parts in the frame a building's furnishings arrive (up to 21 ms),
+    real CPU (`QueryThreadCycleTime` ~3,000 cycles/us), not preemption; each first lookup of a texture path asks
+    the filesystem (~0.1 ms). Now a part whose mesh is still loading has its material warmed on the mesh reader
+    ahead of the queued reads (`Material::PrewarmFile`: parse, both path lookups, `Texture::Acquire`;
+    `ENGINE_PART_MATERIAL_PREWARM=0` off), and the parsed material tree is shared instead of copied. Profiled
+    pairs: `BuildingAssembly` 494/499 vs 551/573 ms a loop, worst build 21/27 vs 31 ms; bench pairs: frame p95 and
+    frames over 20 ms within noise. Ref views wind only. A per-file texture memo was tried and dropped (misses
+    dominate). Left in the burst: `DrawParts` (~1 ms a build, up to 15) and `Attach` bookkeeping per block.
+  - [x] `BuildingAssembly::DrawParts` (2026-12-07): grouping the shell's placements by mesh was ~30 compares a
+    placement in ordered maps keyed by mesh paths (long shared prefixes); now each placement's mesh is numbered
+    once by hash, blocks gathered by (number, block) and the ordered map filled once per distinct key (part
+    order unchanged), and floor-kit props are looked up once per name. Profiled: grouping 64 -> 42 ms a loop,
+    furnishing loop 35 -> 25 (doors 24 -> 11, the first run's maximum a one-time load). Ref views wind only.
+  - [ ] One bench run (of ~25 on 2026-12-07) failed at 9 s, during loading: "Game benchmark failed: Access
+    violation - no RTTI data!" (MSVC `__non_rtti_object`: `typeid`/`dynamic_cast` of a dangling polymorphic
+    object, e.g. a deleted component in an object's list, `ComponentRegistry::Refresh`). Not reproduced in 13 more.
+    `ENGINE_CRASH_FIRST_CHANCE=1` now writes a dump and stack for the first caught access violations; run with it
+    when hunting.
+  - [x] The whole reused-item refresh in that parallel pass (2026-12-07): the loop copies the cached item (and
+    runs queued texture/shader work), the pass refreshes object values, material flags, fades, GPU LOD fields,
+    draw config and the mesh state (`Mesh::RenderState`, the item's own mesh), fresh states held in order after.
+    Sections measured first: serial loop 1.44 ms of 2.27, render-slot pass 0.44, validation 0.24. Two
+    interleaved pairs vs `ENGINE_PARALLEL_ITEM_CONFIG=0` (all serial): `prepare_items_ms` 1.74/1.77 vs 2.52/2.49,
+    simulation busy 7.96/7.99 vs 8.76/8.92 ms (medians), frame medians 11.41/11.17 vs 11.55/11.40; reuse counts
+    equal; ref views wind only.
+  - Checked, no gain (2026-12-07): render-slot lookups on the workers first (misses added serially after):
+    `prepare_items_ms` -0.05..0.1 ms, in noise. Reverted.
+  - [x] Render-slot cleanup from a scene removal log (2026-12-07): every structure change (most frames while
+    streaming) asked `Scene::GetObjectId` for every slot's owner, 2.7 % of the simulation thread. The scene now
+    logs removed objects (`Scene::RemovalCursor` / `ForEachRemovedSince`; a whole-scene change or more than 64k
+    removals since a cursor answers false and the caller checks everything) and only their slots go
+    (`ENGINE_SLOT_REMOVAL_LOG=0` old check). A temporary cross-check over 600+ cleanups found no slot either
+    way. Two pairs: `prepare_items_ms` 1.55/1.54 vs 1.83/1.92, simulation busy 7.81/7.94 vs 8.02/8.62 ms.
+  - [x] Material record keys hashed on the workers (2026-12-07): `HoldFrameMaterialRecords` was 6.3 % of the
+    simulation thread (profile `.local/routes/fly/c4`), the per-material key (~30 fields, two strings, nine
+    texture handles; cache misses) serially for every item. Now `MaterialRecordKey` runs per item in parallel,
+    the serial loop keeps stamps, shader errors and record builds; materials with a custom reflection
+    environment are keyed in the loop (`ENGINE_PARALLEL_MATERIAL_KEYS=0` off). Record builds equal in both
+    modes (7.3-7.8k a run). Two pairs: `scene_prepare_ms` 4.44/4.80 vs 4.79/5.16, simulation busy 7.48/7.97 vs
+    7.87/8.39 ms (medians).
+  - Simulation-thread profile after these (2026-12-07, Midtown loop, 38k samples): frame items 20.7 %
+    (incl. helping the parallel passes), `Texture::PublishQueued` 8.3 (StreamFrame 6.9, mip tails 3.0),
+    material records 6.3 (now parallel), `TerrainManager::Update` 6.3, terrain records 4.8
+    (`BuildTerrainDrawRecord` 3.8), UI overlay draw list 4.4 (the FPS overlay), `operator new` 4.4 (spread:
+    largest a per-frame material set in `PrepareRenderFrame` 0.7), `GetObjectId` 2.7 (fixed above),
+    `__std_fs_get_stats` 1.7 (once-a-second file stamps: `PrefabLod::LevelCount` 0.5, prefab path resolving
+    for spawned doors 0.9), bench `CollectScene` 3.4.
+  - [x] Prefab file checks and the overlay draw list (2026-12-07, simulation-thread profiles of the Midtown
+    loop): spawning a door asked the file system ~8 times (base path `exists`, two stamp pairs, `absolute`);
+    the answers are now kept a second per thread like `PrefabLod::LevelCount`, cleared when the engine writes
+    a prefab (`ENGINE_PREFAB_STAT_MEMO=0` asks every time). `SpawnDoors` 2.36 -> 0.66 %, file stats 1.68 ->
+    0.53 %. The UI draw list reserves the last list's size and keeps font atlases per resolved font and pixel
+    size (a path normalisation per text item before): `BuildDrawList` 4.36 -> 2.52 %. Output unchanged.
+  - Checked, no gain (2026-12-07): `PreparePrefabInstances` regroups every placement through string maps on
+    each frame a layer's build resumes (8 % of the simulation thread in a profile, 3.4 of it map lookups).
+    Keeping the grouping across resumes cut it to 3.2 % in the profile, but in two bench pairs only
+    `prepare_prefabs_ms` mean moved (0.55/0.56 vs 0.63/0.65; medians, frame equal). Reverted (it held
+    placement pointers across frames).
+  - [ ] Frame items updated on change instead of walked (now ~1.55 ms). Left: the item copy (~2,300 large
+    records a frame), the render-slot pass (0.44 ms, a hash lookup per item), validation (0.24, parallel).
 - [ ] C3 Update: terrain streaming decisions (`TerrainManager::Update` ~1 ms, far objects 0.75) as a job that
   publishes add/remove requests; physics `PrepareStep` only for bodies marked changed; worker-safe component
   updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh
@@ -345,7 +446,17 @@ two tool counts.
     cells change, instead of walking every child of every loaded cell each frame. Midtown DX12 (2 pairs vs a
     baseline exe): `simulation_update_ms` 2.58 -> 2.04, `update_objects_ms` 1.37 -> 0.94,
     `stage_simulation_busy_ms` 9.6 -> 9.0 (medians); frame median ~0.1 ms lower (11.6 ms). Ref views unchanged.
-  - [ ] Left: streaming decisions as a job; building collider shapes (user decision).
+  - [x] Building colliders off the scene thread (2026-12-07): a building's collider was 10-30 ms of triangle
+    gathering in its build plus 20-50 ms of Bullet BVH in `RigidBody::EnsureBody` (29k / 72k triangles). Now,
+    running, `BuildColliders` lists the pieces (paths, matrices) and a job gathers the triangles and builds
+    the shape (`RigidBody::PrepareTriangleShape`); the collider object is added when it lands
+    (`CollectColliders`) and its `MeshObjectCollider` hands the prepared shape to the body
+    (`SetPreparedTriangleShape`, used while mesh, geometry revision and `RigidBody::BodyScale` match).
+    `ENGINE_BUILDING_ASYNC_COLLIDERS=0`: in place. EnsureBody for them now < 0.5 ms. Unchanged inputs keep the
+    collider (key: placements, furnishings, scale), and a stream rebuild without colliders now removes the
+    old object (it stayed before). The loop's two collider builds fall in the bench warm-up: 2 pairs show
+    medians in noise (11.42/11.28 vs 12.21/11.37 ms), worst frames 36.5-38 vs 41.7-41.8 ms.
+  - [ ] Left: streaming decisions as a job; building collider shapes as boxes (user decision).
 - [ ] C4 Allocations: `operator new` is 5.3 % of the simulation thread (per-frame vectors and maps,
   `PreparedDraw` construction); frame arenas for recording scratch.
 - [ ] C5 Less loaded: hierarchical far city. Far-mesh cells merged again per ring (256 m → 1 km → 4 km),
@@ -360,6 +471,11 @@ two tool counts.
 - [ ] C6 DX12 leftovers: shadow batches kept 720 frames create buffers for each new key while streaming
   (`PersistentInstanceBatches::Acquire` ~2.7 %); texture creation is committed (`D3D12TextureFactory::Create`
   2 %, placed like buffers).
+  - Checked on the Midtown loop (2026-12-07, DX12, 600 frames): recording over 18 ms in 6 frames only; the
+    shadow cascades are already staggered (cascade 0 every frame, 1-3 never together: masks 1/9/5/3). The slow
+    frames are simulation-bound: the 30 slowest `scene_prepare_ms` average 18.8 vs 4.9 ms calm, spread over
+    graphics +4.9, update objects +2.5, commit +2.5, prefabs +2.3, assets +1.2, items +1.1 (150-360 instanced
+    items updated vs ~7). Batch buffer creation does not show in them; left until a profile names it.
 
 **D. GPU and render thread** (once A-C bring the CPU stages to ~8-9 ms, the GPU's 8.3 ms is next).
 - [ ] D1 GPU-driven submission: ExecuteIndirect draws (command = draw CBV, visible-list SRV, VBV, IBV, indexed

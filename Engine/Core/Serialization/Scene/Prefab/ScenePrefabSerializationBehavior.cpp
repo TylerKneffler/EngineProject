@@ -32,6 +32,9 @@
 #include "Core/Rendering/RenderJobs.h"
 #include <pugixml.hpp>
 #include <array>
+#include <atomic>
+#include <chrono>
+#include <unordered_map>
 #include <fstream>
 #include <future>
 #include <algorithm>
@@ -128,6 +131,13 @@ void RemoveRigBackedInlineData(JsonValue& object)
 }
 }
 
+namespace
+{
+// Bumped when the engine writes a prefab file, so a save is never answered from the
+// prefab path/stamp memo below.
+std::atomic<uint64_t> prefabStatGeneration { 1 };
+}
+
 bool SceneSerializer::SavePrefab(const Engine::Core::Object& object, const std::string& path,
     bool preserveRootTransform)
 {
@@ -178,7 +188,9 @@ std::function<bool()> SceneSerializer::PreparePrefabSave(
     if (!file)
         return false;
     file << Detail::SceneXmlBehavior::WriteDocument(root, "Prefab");
-    return file.good();
+    file.close();
+    prefabStatGeneration.fetch_add(1, std::memory_order_acq_rel);
+    return !file.fail();
     };
 }
 
@@ -201,7 +213,90 @@ std::string SceneSerializer::SavePrefabToString(const Engine::Core::Object& obje
 
 namespace
 {
+// File system answers for prefab paths, reused for a second on the calling thread
+// (doors and other spawned prefabs ask several times per instance; an edited file
+// is picked up within a second, as PrefabLod::LevelCount does).
+// ENGINE_PREFAB_STAT_MEMO=0 asks the file system every time.
+bool PrefabStatMemoEnabled()
+{
+    static const bool enabled = [] {
+        const char* value = std::getenv("ENGINE_PREFAB_STAT_MEMO");
+        return !value || std::string(value) != "0";
+    }();
+    return enabled;
+}
+
+template<class Value>
+struct PrefabStatMemoTable
+{
+    uint64_t generation = 0;
+    std::unordered_map<std::string, std::pair<std::chrono::steady_clock::time_point, Value>> entries;
+};
+
+template<class Value, class Compute>
+Value PrefabStatMemo(PrefabStatMemoTable<Value>& memo, const std::string& key, Compute&& compute)
+{
+    const uint64_t generation = prefabStatGeneration.load(std::memory_order_acquire);
+    if (memo.generation != generation || memo.entries.size() > 4096)
+    {
+        memo.entries.clear();
+        memo.generation = generation;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    auto& entry = memo.entries[key];
+    if (entry.first == std::chrono::steady_clock::time_point{} ||
+        now - entry.first >= std::chrono::seconds(1))
+    {
+        entry.second = compute();
+        entry.first = now;
+    }
+    return entry.second;
+}
+
+std::filesystem::path ResolveBasePrefabPathUncached(const std::string& path);
+
 std::filesystem::path ResolveBasePrefabPath(const std::string& path)
+{
+    if (!PrefabStatMemoEnabled()) return ResolveBasePrefabPathUncached(path);
+    thread_local PrefabStatMemoTable<std::filesystem::path> memo;
+    return PrefabStatMemo(memo, path, [&] { return ResolveBasePrefabPathUncached(path); });
+}
+
+struct PrefabFileStamp
+{
+    std::filesystem::file_time_type modified{};
+    std::uintmax_t size = 0;
+    bool valid = false;
+};
+
+PrefabFileStamp ReadPrefabFileStamp(const std::filesystem::path& file)
+{
+    PrefabFileStamp stamp;
+    std::error_code modifiedError, sizeError;
+    stamp.modified = std::filesystem::last_write_time(file, modifiedError);
+    stamp.size = std::filesystem::file_size(file, sizeError);
+    stamp.valid = !modifiedError && !sizeError;
+    return stamp;
+}
+
+PrefabFileStamp PrefabFileStampOf(const std::filesystem::path& file)
+{
+    if (!PrefabStatMemoEnabled()) return ReadPrefabFileStamp(file);
+    thread_local PrefabStatMemoTable<PrefabFileStamp> memo;
+    return PrefabStatMemo(memo, file.generic_string(), [&] { return ReadPrefabFileStamp(file); });
+}
+
+std::string PrefabDocumentKeyUncached(const std::filesystem::path& path);
+
+std::string PrefabDocumentKey(const std::filesystem::path& path)
+{
+    if (!PrefabStatMemoEnabled()) return PrefabDocumentKeyUncached(path);
+    // Pure path arithmetic plus the working directory: no staleness concern.
+    thread_local PrefabStatMemoTable<std::string> memo;
+    return PrefabStatMemo(memo, path.generic_string(), [&] { return PrefabDocumentKeyUncached(path); });
+}
+
+std::filesystem::path ResolveBasePrefabPathUncached(const std::string& path)
 {
     const std::filesystem::path requested(path);
     if (std::filesystem::exists(requested))
@@ -237,7 +332,7 @@ std::filesystem::path PrefabSourceFile(const std::filesystem::path& path)
     return std::filesystem::path(PrefabLod::Split(path.generic_string()).base);
 }
 
-std::string PrefabDocumentKey(const std::filesystem::path& path)
+std::string PrefabDocumentKeyUncached(const std::filesystem::path& path)
 {
     std::error_code error;
     auto absolute = std::filesystem::absolute(path, error);
@@ -319,10 +414,10 @@ constexpr std::uintmax_t LargePrefabCacheThresholdBytes = 1024 * 1024;
 std::shared_ptr<CachedPrefabDocument> FindCachedPrefabDocument(
     const std::filesystem::path& path, const std::string& key)
 {
-    std::error_code modifiedError, sizeError;
-    const auto modified = std::filesystem::last_write_time(PrefabSourceFile(path), modifiedError);
-    const auto size = std::filesystem::file_size(PrefabSourceFile(path), sizeError);
-    if (modifiedError || sizeError) return {};
+    const auto stamp = PrefabFileStampOf(PrefabSourceFile(path));
+    if (!stamp.valid) return {};
+    const auto modified = stamp.modified;
+    const auto size = stamp.size;
     if (largePrefabCache && largePrefabCache->key == key &&
         largePrefabCache->modified == modified && largePrefabCache->size == size)
         return largePrefabCache;
@@ -340,9 +435,9 @@ std::shared_ptr<CachedPrefabDocument> LoadPrefabDocumentCached(
     // Large scenes can place the same prefab hundreds of times. Keep a small
     // owner-thread cache of parsed documents, keyed by the file's current
     // version. Each instantiation still gets independent component objects.
-    std::error_code modifiedError, sizeError;
-    const auto modified = std::filesystem::last_write_time(PrefabSourceFile(path), modifiedError);
-    const auto size = std::filesystem::file_size(PrefabSourceFile(path), sizeError);
+    const auto stamp = PrefabFileStampOf(PrefabSourceFile(path));
+    const auto modified = stamp.modified;
+    const auto size = stamp.size;
     auto create = [&] {
         auto entry = std::make_shared<CachedPrefabDocument>();
         entry->key = key;
@@ -351,7 +446,7 @@ std::shared_ptr<CachedPrefabDocument> LoadPrefabDocumentCached(
         entry->document = parsed ? PreparedPrefab::CopyOrConsumeDocument(*parsed) : LoadPrefabDocument(path);
         return entry;
     };
-    if (modifiedError || sizeError)
+    if (!stamp.valid)
         return create();
     if (largePrefabCache && largePrefabCache->key == key &&
         largePrefabCache->modified == modified && largePrefabCache->size == size)
