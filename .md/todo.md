@@ -436,7 +436,7 @@ two tool counts.
   publishes add/remove requests; physics `PrepareStep` only for bodies marked changed; worker-safe component
   updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh
   collider (`EnsureBody` + `PrepareStep` ~7 % of the thread); box shapes for walls and floors need a user
-  decision.
+  decision (hybrid, done below).
   - [x] Physics body check in parallel (2026-12-06): `PrepareStep` asks each body read-only on job workers
     (`RigidBody::CheckBodyUnchanged`, `NeedsTransformSync`) and runs `EnsureBodyIfChanged`/sync serially only
     for the bodies that need it (`ENGINE_PHYSICS_PARALLEL_CHECK=0` = serial). Midtown DX12: `physics_setup_ms`
@@ -456,7 +456,39 @@ two tool counts.
     collider (key: placements, furnishings, scale), and a stream rebuild without colliders now removes the
     old object (it stayed before). The loop's two collider builds fall in the bench warm-up: 2 pairs show
     medians in noise (11.42/11.28 vs 12.21/11.37 ms), worst frames 36.5-38 vs 41.7-41.8 ms.
-  - [ ] Left: streaming decisions as a job; building collider shapes as boxes (user decision).
+  - Where `TerrainManager::Update` goes now (2026-12-07, low-spec PC, Midtown loop on Vulkan, temporary section
+    timers, per call during the loop): ~1.9-2.0 ms = distant terrain (`UpdateArchiveMap` → `UpdateFarTerrain`)
+    1.4 (node installs 1.0 at ~2.8 nodes a frame, selection 0.27, build preparation 0.07), `StreamCells` 0.35-0.46
+    (`TrimMemoryBudget` 0.24: `GetMemoryUsage` walks every far node's mesh though the budget subtracts them
+    again), far objects 0.08-0.11, near objects 0.02-0.05. Per distant node install: geometry 0.04, ready
+    (`CreateBuffer`/`OnAfterDeserialize`) 0.14 ms; near leaves and object creation are the rest.
+  - [x] Distant node selection on a worker (2026-12-07): split, 2:1 balance, seams and build order are
+    `TerrainManager::SelectFarNodes` over a snapshot (`FarSelectionInput`); in play it runs as a job and the
+    frame applies it when it lands (`ApplyFarSelection`), discarded if a cell's leaves were dropped or the far
+    terrain cleared meanwhile (`m_farSelectionGeneration`); editor and loading choose inline.
+    `ENGINE_FAR_SELECTION_ASYNC=0` old path. Vulkan pair: main-thread selection 0.265 -> 0.019 ms a frame
+    (each choice ~4 ms before, now the snapshot copy); frame medians equal (GPU-bound there). DX12 Low pairs
+    (selection rare there): medians 12.87/12.71 vs 12.76/12.67 ms. Captures unchanged. Not run:
+    `TerrainManagerTests`, `TerrainFarTileSchedulingTests` (sources not on this PC's `.local/tests`).
+  - [x] `TrimMemoryBudget` without far nodes (2026-12-07): `GetMemoryUsage(false)` skips the far-node walk the
+    budget subtracted again (trim and the load gate). Vulkan loop: 0.24 -> 0.02 ms a call.
+  - [x] Distant node installs prepared on the worker (2026-12-07): the build job runs
+    `Mesh::PrepareTerrainGeometry` (winding, bounds, UV scale) and the main thread installs it
+    (`SetTerrainGeometry(Prepared&&, static, defer)`) into the node's own static vertex buffer instead of the
+    content-hashing `AcquireMeshBuffer`; DX12 creates that buffer on the worker, Vulkan on the main thread
+    (device-local, batched upload). `ENGINE_FAR_PREPARED_INSTALL=0` old path. Vulkan loop: 0.28 -> 0.058 ms a
+    node, install total 426 -> 219 ms; GPU time and captures unchanged; DX12 Low median 12.7 ms.
+  - [x] Hybrid building colliders (user decision 2026-12-07): a piece whose mesh is a closed axis-aligned box
+    (`ClosedBox`: every triangle on a bounds face, each face covered 1x or 2x) and furnishing footprints
+    collide as `btBoxShape`s in a compound with one BVH of the remaining triangles
+    (`RigidBody::PrepareBoxesAndTriangles`); non-uniform body scale or `ENGINE_BUILDING_BOX_COLLIDERS=0` = all
+    triangles. Midtown: 1,722 and 634 boxes for the 2 near buildings, 28 % of their triangles. Test
+    `BuildingAssemblyTests` (`TestHybridColliders`): rays on a turned tenement agree with its triangles
+    2842/2842. The BrickTenement kit yields only `corner_inner` (corner_outer and roof_slab lack a bottom,
+    partitions their ends).
+  - [ ] Left: near leaf installs on Vulkan (~0.3 ms, no worker vertex buffers there); 72 % of collider
+    triangles are walls with window or door openings (would need per-piece box decomposition); A/B timing of
+    C3 on the fast machine.
 - [ ] C4 Allocations: `operator new` is 5.3 % of the simulation thread (per-frame vectors and maps,
   `PreparedDraw` construction); frame arenas for recording scratch.
 - [ ] C5 Less loaded: hierarchical far city. Far-mesh cells merged again per ring (256 m → 1 km → 4 km),
@@ -499,6 +531,11 @@ two tool counts.
   depth-only shadow pipelines for opaque casters; static shadow cascades cached; far-mesh glass (94 of 115
   far-mesh draws are glass materials; merging them needs a user decision); render scale and upscaling on
   Vulkan.
+  - Low-spec PC (RTX A2000 Laptop), Midtown loop, 2026-12-07, frame / GPU medians: Vulkan default 76.1 / 74.4 ms,
+    Vulkan Low 68.5 / 66.7, DX12 default 33.8 / 34.1, DX12 Low (`ENGINE_QUALITY_PRESET=3`, render scale 0.5)
+    12.6 / 12.7 (p95 15.0). Only `DX12GameRenderer` implements `ApplyRenderScale`: Vulkan draws full size
+    whatever the preset says. Vulkan ambient occlusion is 20.6 ms against 0.5 on DX12 (terrain 18.6 vs 12.2):
+    look at the Vulkan AO pass first.
 - [ ] D3 Spare GPU time under the target goes to quality through scene settings (render scale, shadow and
   view distances, near distance of the far meshes), not left idle.
 

@@ -146,6 +146,15 @@ public:
     // could look into and closes the rest (built and dropped within a few per frame, the
     // nearest first). Editor scenes keep every interior.
     static void UpdateInteriors(Engine::Scene::Scene& scene);
+    // A building's collision, as its colliders are made (any thread): pieces are module mesh
+    // paths placed by matrix (an empty path: a furnishing's unit footprint box). The triangles
+    // of every piece, indexed; and the physics shape (RigidBody::PrepareBoxesAndTriangles):
+    // pieces that are closed boxes as boxes, the rest as triangles.
+    using CollisionPiece = std::pair<std::string, glm::mat4>;
+    static void GatherCollisionTriangles(const std::vector<CollisionPiece>& pieces,
+        std::vector<glm::vec3>& points, std::vector<uint32_t>& indices);
+    static std::shared_ptr<void> PrepareCollisionShape(const std::vector<CollisionPiece>& pieces,
+        const glm::vec3& scale, size_t& boxes, size_t& shapeTriangles);
     static constexpr float InteriorNearDistance = 40.f;   // m: open whatever the view
     static constexpr double InteriorCloseDelay = 3.0;     // s out of view before closing
     static constexpr int InteriorChangesPerFrame = 3;
@@ -182,7 +191,7 @@ public:
     // The front's entrance bay (-1: the kit's rule).
     void SetEntranceColumn(int column);
 
-    struct Statistics { size_t placements = 0, parts = 0, objects = 0, colliderTriangles = 0, doors = 0; bool shared = false; };
+    struct Statistics { size_t placements = 0, parts = 0, objects = 0, colliderTriangles = 0, colliderBoxes = 0, doors = 0; bool shared = false; };
     const Statistics& GetStatistics() const { return m_statistics; }
     const std::string& GetError() const { return m_error; }
 
@@ -238,8 +247,9 @@ private:
     {
         std::vector<glm::vec3> points;
         std::vector<uint32_t> indices;
-        std::shared_ptr<void> shape;   // RigidBody::PrepareTriangleShape
+        std::shared_ptr<void> shape;   // RigidBody::PrepareBoxesAndTriangles
         glm::vec3 scale{1.f};
+        size_t boxes = 0, shapeTriangles = 0;   // of the shape: box pieces, triangles of the rest
     };
     std::future<ColliderBuild> m_colliderJob;
     uint64_t m_colliderGeneration = 0, m_colliderJobGeneration = 0;
