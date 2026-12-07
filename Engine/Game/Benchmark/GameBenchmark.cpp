@@ -354,6 +354,9 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"pipeline_front_wait_ms\":" << s.pipelineFrontWaitMs
         << ",\"pipeline_fence_wait_ms\":" << s.pipelineFenceWaitMs
         << ",\"pipeline_harvest_wait_ms\":" << s.pipelineHarvestWaitMs
+        << ",\"recording_slot_wait_ms\":" << s.recordingSlotWaitMs
+        << ",\"render_submit_wait_ms\":" << s.renderSubmitWaitMs
+        << ",\"recording_wall_ms\":" << s.recordingWallMs
         << ",\"scene_replay_ms\":" << s.replayMs
         << ",\"end_frame_ms\":" << s.endFrameMs
         << ",\"render_thread_ms\":" << s.renderThreadMs
@@ -404,6 +407,27 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
     if (s.gpu.gpuTimingsValid && s.gpu.gpuFrameMilliseconds > 0.0) m_log << s.gpu.gpuFrameMilliseconds; else m_log << "null";
     m_log << ",\"gpu_opaque_ms\":";
     if (s.gpu.gpuTimingsValid) m_log << s.gpu.OpaqueMilliseconds(); else m_log << "null";
+    {
+        // Stage busy and idle time (todo.md B3): each stage's own work in this
+        // frame and the rest of the frame interval; the limiting stage is the
+        // busiest. Simulation: its work items without the waits for the
+        // recording and for a recording slot. Recording: its wall time
+        // (pipelined) or command_record_ms. GPU only with valid timings.
+        const double simulation = std::max(0.0, s.updateWorkMs + s.prepareWorkMs - s.pipelineFrontWaitMs -
+            s.pipelineFenceWaitMs - s.pipelineHarvestWaitMs - s.recordingSlotWaitMs);
+        const double recording = s.recordingWallMs > 0.0 ? s.recordingWallMs : s.recordMs;
+        const double gpu = s.gpu.gpuTimingsValid ? s.gpu.gpuFrameMilliseconds : 0.0;
+        const std::pair<const char*, double> stages[] = {
+            {"simulation", simulation}, {"recording", recording}, {"render", s.renderThreadMs}, {"gpu", gpu}};
+        const auto* limiting = &stages[0];
+        for (const auto& stage : stages)
+        {
+            m_log << ",\"stage_" << stage.first << "_busy_ms\":" << stage.second
+                << ",\"stage_" << stage.first << "_idle_ms\":" << std::max(0.0, s.intervalMs - stage.second);
+            if (stage.second > limiting->second) limiting = &stage;
+        }
+        m_log << ",\"limiting_stage\":\"" << limiting->first << "\"";
+    }
     const auto gpuStage = [&](const char* name, Engine::Graphics::GpuTimingStage stage)
     {
         m_log << ",\"gpu_" << name << "_ms\":";

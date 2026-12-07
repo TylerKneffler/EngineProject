@@ -339,16 +339,22 @@ public:
     // previous frame may still be recording on another thread, reading the
     // scene, while the owner runs the next update. Changes recording could
     // still see (commits, immediate removals, background fences) wait for it
-    // first: FenceRenderReaders(site). ProbeRenderReaders(site) does not wait;
-    // it only reports (ENGINE_PIPELINE_FENCE_LOG) that a recording was in
-    // flight there, for mutations recording no longer reads. Both return at
-    // once on a recording thread (a read delegate) and without a fence.
-    using RenderReaderFence = std::function<void(const char* site, bool wait)>;
+    // first: FenceRenderReaders(site). FenceLiveRenderReaders(site) waits only
+    // for a recording that still reads the live scene (one that reads only its
+    // packet keeps what it draws alive: mesh states, retained buffers, retired
+    // objects; todo.md B3). ProbeRenderReaders(site) does not wait; it only
+    // reports (ENGINE_PIPELINE_FENCE_LOG) that a recording was in flight
+    // there. All return at once on a recording thread (a read delegate) and
+    // without a fence.
+    enum class RenderReaderWait { Probe, LiveReaders, All };
+    using RenderReaderFence = std::function<void(const char* site, RenderReaderWait wait)>;
     void SetRenderReaderFence(RenderReaderFence fence) { m_renderReaderFence = std::move(fence); }
     void FenceRenderReaders(const char* site) const
-    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, true); }
+    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, RenderReaderWait::All); }
+    void FenceLiveRenderReaders(const char* site) const
+    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, RenderReaderWait::LiveReaders); }
     void ProbeRenderReaders(const char* site) const
-    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, false); }
+    { if (m_renderReaderFence && t_readDelegate != this) m_renderReaderFence(site, RenderReaderWait::Probe); }
 
     // ---- Structure observers ---------------------------------------------------
     void AddObserver(ISceneObserver* observer);

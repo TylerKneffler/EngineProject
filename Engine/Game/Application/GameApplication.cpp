@@ -344,6 +344,12 @@ public:
             // Pipelined frame: waits for the recording thread (see
             // GameBenchmarkFrameSample).
             double frontHalfWaitMs = 0.0, fenceWaitMs = 0.0, harvestWaitMs = 0.0;
+            // Stage busy/idle (todo.md B3): the simulation thread's two work
+            // items whole (waits included), its wait for a recording slot (GPU
+            // fence, BeginRecording), and the harvested recording's wall time
+            // from launch to its end.
+            double updateWorkMs = 0.0, prepareWorkMs = 0.0, recordingSlotWaitMs = 0.0;
+            double recordingWallMs = 0.0;
             bool pipelined = false;   // recording ran on its own job
         } timings;
         std::chrono::steady_clock::time_point startedAt;
@@ -379,7 +385,8 @@ public:
     {
         if (collectBenchmark) m_scene.SetUpdateProfilingEnabled(true);
         if (m_pipelined)
-            m_scene.SetRenderReaderFence([this](const char* site, bool wait) { OnRenderReaderFence(site, wait); });
+            m_scene.SetRenderReaderFence([this](const char* site, ::Engine::Scene::Scene::RenderReaderWait wait)
+                { OnRenderReaderFence(site, wait); });
         m_worker = std::thread([this] { Run(); });
         m_scene.TransferOwnerTo(m_worker.get_id());
         {
@@ -510,6 +517,7 @@ private:
             if (m_stopping) break;
             const Work work = std::exchange(m_work, Work::None);
             lock.unlock();
+            const auto workStart = std::chrono::steady_clock::now();
             std::exception_ptr failure;
             try
             {
@@ -572,9 +580,17 @@ private:
                     // The scene snapshot that goes with the harvested frame
                     // (preparation publishes the next one).
                     auto recordedSnapshot = m_scene.GetPublishedSceneSnapshot();
+                    const auto beginRecordingSlot = [this]
+                    {
+                        if (!m_beginRecordingSlot) return;
+                        const auto slotStart = std::chrono::steady_clock::now();
+                        m_beginRecordingSlot();
+                        m_timings.recordingSlotWaitMs = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - slotStart).count();
+                    };
                     if (prepareFirst)
                     {
-                        if (m_beginRecordingSlot) m_beginRecordingSlot();
+                        beginRecordingSlot();
                         m_pendingFrame = PrepareFrame();
                     }
                     const auto harvestStart = std::chrono::steady_clock::now();
@@ -584,7 +600,7 @@ private:
                     if (recordedFrame) PublishRecorded(std::move(recorded), std::move(recordedSnapshot));
                     if (!prepareFirst)
                     {
-                        if (m_beginRecordingSlot) m_beginRecordingSlot();
+                        beginRecordingSlot();
                         m_pendingFrame = PrepareFrame();
                     }
                     // Retired after the recording: they go out with the frame
@@ -597,7 +613,10 @@ private:
             }
             catch (...) { failure = std::current_exception(); }
             ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr);
+            const double workMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - workStart).count();
             lock.lock();
+            (work == Work::Update ? m_timings.updateWorkMs : m_timings.prepareWorkMs) = workMs;
             m_failure = failure;
             if (work == Work::Update) m_updateCompleted = true;
             else m_completed = true;
@@ -835,6 +854,8 @@ private:
             frame.previousOcclusionCulled);
         const auto end = std::chrono::steady_clock::now();
         out.timings.resourceRetentionMs = std::chrono::duration<double, std::milli>(end - retainStart).count();
+        if (frame.frontHalf)
+            out.timings.recordingWallMs = std::chrono::duration<double, std::milli>(end - m_recordingStarted).count();
         // Serial: from the end of preparation; pipelined: packet preparation
         // plus this recording.
         out.timings.commandRecordingMs = frame.frontHalf
@@ -854,6 +875,7 @@ private:
         m_timings.shadowRecordingMs = recorded.timings.shadowRecordingMs;
         m_timings.cameraRecordingMs = recorded.timings.cameraRecordingMs;
         m_timings.resourceRetentionMs = recorded.timings.resourceRetentionMs;
+        m_timings.recordingWallMs = recorded.timings.recordingWallMs;
         m_timings.commandRecordingMs = recorded.timings.commandRecordingMs;
         m_postProcess = recorded.postProcess;
         if (m_collectBenchmark)
@@ -923,12 +945,21 @@ private:
     // ENGINE_PIPELINE_FENCE_LOG=1 counts, per site, the calls, those made
     // while a recording was in flight (the fence waited there, or a probe
     // would have) and the time waited; printed every 600 frames and at exit.
-    void OnRenderReaderFence(const char* site, bool wait)
+    // LiveReaders waits only when the recording in flight reads the live
+    // scene (not m_recordingBesidePrepare); ENGINE_LIVE_READER_FENCE=all
+    // waits as for All (A/B runs).
+    void OnRenderReaderFence(const char* site, ::Engine::Scene::Scene::RenderReaderWait mode)
     {
+        using Wait = ::Engine::Scene::Scene::RenderReaderWait;
         const bool inFlight = RecordingInFlight();
         static const bool log = [] {
             const char* value = std::getenv("ENGINE_PIPELINE_FENCE_LOG");
             return value && value[0] == '1'; }();
+        static const bool liveAsAll = [] {
+            const char* value = std::getenv("ENGINE_LIVE_READER_FENCE");
+            return value && std::string(value) == "all"; }();
+        const bool wait = mode == Wait::All ||
+            (mode == Wait::LiveReaders && (liveAsAll || !m_recordingBesidePrepare));
         double waitedMs = 0.0;
         if (wait && inFlight)
         {
@@ -939,7 +970,7 @@ private:
             m_timings.fenceWaitMs += waitedMs;
         }
         if (!log) return;
-        auto& entry = m_fenceLog[std::string(site) + (wait ? "" : " (probe)")];
+        auto& entry = m_fenceLog[std::string(site) + (wait ? "" : mode == Wait::Probe ? " (probe)" : " (packet: no wait)")];
         ++entry.calls;
         if (inFlight) { ++entry.inFlight; entry.waitedMs += waitedMs; }
     }
@@ -1209,6 +1240,7 @@ private:
     struct Packet
     {
         std::chrono::steady_clock::time_point startedAt;
+        double submitWaitMs = 0.0;   // SubmitAsync's wait for the render thread
         std::shared_ptr<const ::Engine::Scene::Scene::SceneSnapshot> snapshot;
         ::Engine::Scene::Scene::RetiredGraphicsResources retired;
         std::shared_ptr<const ::Engine::Graphics::GraphicsCommandPacket> computeCommands;
@@ -1247,7 +1279,12 @@ private:
 
     void SubmitAsync(Work work, Packet packet)
     {
+        // Back-pressure: the window thread (and the next update it starts)
+        // waits here while the render thread still has the last frame.
+        const auto waitStart = std::chrono::steady_clock::now();
         AwaitPending();
+        packet.submitWaitMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - waitStart).count();
         std::lock_guard lock(m_mutex);
         if (m_stopping)
             throw std::logic_error("Render handoff is stopping");
@@ -1453,6 +1490,11 @@ private:
                 sample.pipelineFrontWaitMs = packet.simulationTimings.frontHalfWaitMs;
                 sample.pipelineFenceWaitMs = packet.simulationTimings.fenceWaitMs;
                 sample.pipelineHarvestWaitMs = packet.simulationTimings.harvestWaitMs;
+                sample.updateWorkMs = packet.simulationTimings.updateWorkMs;
+                sample.prepareWorkMs = packet.simulationTimings.prepareWorkMs;
+                sample.recordingSlotWaitMs = packet.simulationTimings.recordingSlotWaitMs;
+                sample.recordingWallMs = packet.simulationTimings.recordingWallMs;
+                sample.renderSubmitWaitMs = packet.submitWaitMs;
                 sample.replayMs = sceneReplayMs;
                 sample.endFrameMs = endFrameMs;
                 sample.renderThreadMs = frameMs;

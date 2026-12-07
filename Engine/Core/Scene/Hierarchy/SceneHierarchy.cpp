@@ -709,8 +709,6 @@ void Scene::RemoveObjects(const std::vector<Engine::Core::Object*>& roots)
             if (root) RequestRemoveObject(root);
         return;
     }
-    // A frame still recording may draw these objects (pipelined frame).
-    FenceRenderReaders("Scene::RemoveObjects");
     // Several subtrees at once (a building's door leaves): one pass over the
     // scene's object list instead of one per subtree (each a ~50k-entry
     // search and erase in the city, 360 doors took 10 ms, 2026-12-05).
@@ -767,6 +765,12 @@ void Scene::RemoveObjects(const std::vector<Engine::Core::Object*>& roots)
     const bool retireRenderLeaf = m_deferGraphicsRetirement &&
         std::all_of(objectsToRemove.begin(), objectsToRemove.end(),
             [&](const Engine::Core::Object* current) { return current && retirable(current); });
+    // A frame still recording may draw these objects (pipelined frame). A
+    // retired subtree's storage outlives it (released behind the next frame's
+    // fence) and its components free nothing a packet recording reads (mesh
+    // states and material records own their buffers and textures).
+    if (retireRenderLeaf) FenceLiveRenderReaders("Scene::RemoveObjects (retired)");
+    else FenceRenderReaders("Scene::RemoveObjects");
     if (!retireRenderLeaf && m_beforeGpuResourceDestruction)
     {
         static const bool removalLog = std::getenv("ENGINE_COMMIT_LOG") != nullptr;
@@ -1093,7 +1097,10 @@ void Scene::CommitPendingObjectChanges()
                                                : !m_lifecyclePending.empty();
     const bool structural = queued || !m_pendingObjectAdditions.empty() ||
         !m_pendingObjectRemovals.empty() || lifecyclePending;
-    if (structural) FenceRenderReaders("Scene::CommitPendingObjectChanges");
+    // Additions, starts, queued mutations and released component lists are
+    // what the update itself does beside a recording; a packet-only recording
+    // does not read them. Removals fence on their own (RemoveObjects).
+    if (structural) FenceLiveRenderReaders("Scene::CommitPendingObjectChanges");
     else ProbeRenderReaders("Scene::CommitPendingObjectChanges (empty)");
     m_isCommitting = true;
     struct CommitGuard { bool& flag; ~CommitGuard() { flag = false; } } guard{m_isCommitting};

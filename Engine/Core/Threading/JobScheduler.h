@@ -66,6 +66,8 @@ class JobScheduler
         std::atomic<int> inside{0};
         std::exception_ptr failure;
         const void* context=nullptr;
+        // Started inside an UrgentScope (listed first, taken first).
+        bool urgent=false;
     };
 public:
     // Work some thread is about to wait on (the camera pass's occlusion
@@ -188,12 +190,24 @@ private:
         if(previous!=this)
         { if(worker) m_workerNs+=Ns(Clock::now()-started); else m_callerNs+=Ns(Clock::now()-started); }
     }
-    // The first listed loop that still has chunks to claim (under m_mutex).
+    // The loop a free worker joins (under m_mutex): an urgent one first,
+    // otherwise the open loop with the fewest workers inside, so loops that
+    // run at once share the workers. Taking the first listed loop sent every
+    // worker woken for the update's loops (beside the recording, todo.md B2a)
+    // into the recording's longer loops, and the update ran its own alone.
+    // ENGINE_JOB_LOOP_FAIR=0: the first listed loop (A/B).
     Loop* OpenLoop() const
     {
+        static const bool fair=[] { const char* v=std::getenv("ENGINE_JOB_LOOP_FAIR"); return !(v && v[0]=='0'); }();
+        Loop* best=nullptr;
         for(Loop* loop:m_loops)
-            if(loop->next.load(std::memory_order_relaxed)<loop->chunks) return loop;
-        return nullptr;
+        {
+            if(loop->next.load(std::memory_order_relaxed)>=loop->chunks) continue;
+            if(!fair || loop->urgent) return loop;
+            if(!best || loop->inside.load(std::memory_order_relaxed)<best->inside.load(std::memory_order_relaxed))
+                best=loop;
+        }
+        return best;
     }
     static bool LoopsEnabled()
     {
@@ -400,7 +414,7 @@ public:
             loop.body=const_cast<void*>(static_cast<const void*>(&function));
             loop.invoke=[](void* body,size_t first,size_t last)
             { auto& call=*static_cast<std::remove_reference_t<F>*>(body); for(size_t i=first;i<last;++i) call(i); };
-            loop.count=count; loop.context=s_context;
+            loop.count=count; loop.context=s_context; loop.urgent=s_urgent;
             loop.chunk=std::max(grain,(count+threads*4-1)/(threads*4));
             loop.chunks=(count+loop.chunk-1)/loop.chunk;
             loop.wakeBudget=int(std::min<size_t>(loop.chunks-1,m_workers.size()));

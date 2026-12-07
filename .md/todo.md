@@ -178,11 +178,10 @@ two tool counts.
   - [x] Fence debug mode `ENGINE_PIPELINE_FENCE_LOG=1` (`[PipelineFence]` per site: calls, in flight, ms).
   - [x] Removed (now probes): `TerrainManager::Update` (-1.2 ms), `TerrainObjectLayer::Update` (-1.4 ms).
     Midtown A/B pairs: 18.96/18.76 serial vs 17.01/16.79 pipelined mean (-1.9 ms; median 17.45 vs 15.4-15.9).
-  - [ ] Remaining fences: `Scene::CommitPendingObjectChanges` (kept; waits ~2.1 ms a frame in Midtown:
-    the update's commit meets the recording still in flight; moving the commit into prepare would free
-    it), immediate `Scene::RemoveObjects`, `Scene::FenceBackgroundWork`, `GrassBlades::Update` (dirty
-    branch only: GPU blade field buffer read by camera batching). The update also waits ~4 ms for the
-    front half (phases 1-5 still read the live scene: B2).
+  - [ ] Remaining fences: non-retired `Scene::RemoveObjects`, `Scene::FenceBackgroundWork`,
+    `GrassBlades::Update` (dirty branch only: GPU blade field buffer read by camera batching). The commit
+    and retired removals wait only for live-scene recordings since B3 (2026-12-06); the front-half wait
+    is gone since B2a.
   - [x] Empty commits skip the fence (2026-12-06): a commit with no queued mutations, additions, removals
     or pending starts neither waits nor releases the registry's retired lists. Midtown: 2 of 3 commits
     empty; fence wait 2.3 → 1.1 ms, update 6.7 → 5.7 ms, frame unchanged (interleaved pairs 17.72/18.07
@@ -273,6 +272,22 @@ two tool counts.
 - [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with
   back-pressure (no stage two frames ahead); per-stage busy and idle time in the bench (`stage_idle_ms`), so
   the limiting stage is one number per frame.
+  - [x] Stage numbers (2026-12-06): `stage_{simulation,recording,render,gpu}_{busy,idle}_ms` and
+    `limiting_stage` in frames.jsonl (simulation = update + prepare work without the recording waits),
+    `recording_slot_wait_ms`, `render_submit_wait_ms`, `recording_wall_ms`; `.local/apocalypse/bench/stages.py`.
+    Midtown: simulation limits 70 % of frames, GPU 14-19 %, recording 11-18 %.
+  - [x] Fair job loops (2026-12-06): a worker joins the urgent loop first, else the open loop with the
+    fewest workers (`ENGINE_JOB_LOOP_FAIR=0`: first listed). Recording ~0.4 ms shorter, frame within noise.
+  - [x] Commit fence (2026-12-06): the update was bimodal (2.5 vs 10-12 ms): structural commits
+    (`CommitPendingObjectChanges`) and retired removals waited for the recording in flight, 2.6 ms a frame
+    on average. Recording reads only its packet now (the last live read, the SpatialManipulator list in
+    `SelectRenderPassBuffers`, reads the packet's), so `Scene::FenceLiveRenderReaders` waits only for a
+    recording that still reads the live scene (portals, warp volumes, `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`);
+    non-retired removals and background fences still wait. `ENGINE_LIVE_READER_FENCE=all`: old waits.
+    Midtown DX12 pairs: 13.19 / 13.25 ms vs 16.43 / 15.44 (p95 23.7 vs 28-31). Packet verifier: 0 instance
+    data edited in place. Ref views: no object missing; road detail sharper and one shadow edge softer than
+    with the old waits (streaming/shadow cache state at the capture frame?), not explained yet.
+  - [ ] One-deep queue/back-pressure between the stages as written above (no stage two frames ahead).
 - [ ] B4 Input latency. Decided (user, 2026-12-06): late-latch the camera (newest mouse/camera input re-read
   just before recording; other input stays one frame later). Was: one more frame between input and image. The camera in
   the packet (A1) can be re-read from the newest input just before recording (late latch) for mouse look.
@@ -309,7 +324,12 @@ two tool counts.
   `PreparedDraw` construction); frame arenas for recording scratch.
 - [ ] C5 Less loaded: hierarchical far city. Far-mesh cells merged again per ring (256 m → 1 km → 4 km),
   holding the stand-in boxes (63k, always loaded), road kit items and street trees past their near range,
-  baked with the city; ~570k placements a frame are tested only to be rejected.
+  baked with the city; ~570k placements a frame are tested only to be rejected. Design and stages:
+  city_notes.md "Hierarchical far city (C5)".
+  - [x] Stage 1 merged (2026-12-06): road kit items listed per 256 m square near the camera only
+    (`nearCell` / `nearMargin` in road_kit.json; `ENGINE_SHARED_PARTS_NEAR=0` old path). Midtown DX12 pairs
+    15.61 / 15.46 ms vs 16.01 / 16.46, instances submitted 459k vs 658k, tile prepare 0.78 vs 0.99 ms; ref
+    views differ by wind only (pop-in while moving not looked at frame by frame).
 - [ ] C6 DX12 leftovers: shadow batches kept 720 frames create buffers for each new key while streaming
   (`PersistentInstanceBatches::Acquire` ~2.7 %); texture creation is committed (`D3D12TextureFactory::Create`
   2 %, placed like buffers).
@@ -324,8 +344,10 @@ two tool counts.
     draw (`IGraphicsContext::SubmitInstanceDraw`), DX12 draw-state filter during packet replays, batched
     buffer keep-alive. `ENGINE_D1=0` (or `ENGINE_PACKED_INSTANCE_DRAWS` / `ENGINE_DX12_DRAW_STATE_CACHE` /
     `ENGINE_DX12_BATCHED_RETAIN=0`) for the old path.
-  - [ ] Check stage 1: Midtown DX12 A/B pairs (`scene_replay_ms`, `render_thread_ms`, `command_record_ms`),
-    ref views and grass_test/landscape_demo images unchanged, MSAA on and off, editor Game view.
+  - [x] Stage 1 checked and merged (2026-12-06): Midtown DX12 pairs 15.50 / 15.23 ms vs `ENGINE_D1=0`
+    15.64 / 15.67, render thread 6.0 vs 6.9 ms, GPU unchanged; ref views with MSAA off and 4x differ by wind
+    only; Vulkan grass_test renders normally.
+  - [ ] Not checked: editor Game/Scene view on DX12, landscape_demo.
   - [ ] Stage 2 ExecuteIndirect runs, stage 3 bindless textures (DX12), stage 4 Vulkan bindless table and
     constant ring, stage 5 retained command records.
 - [ ] D2 GPU time: exclusive stage timing (a barrier between stages, A/B only) to split the 8.3 ms;
