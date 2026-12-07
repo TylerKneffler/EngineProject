@@ -332,8 +332,12 @@ void SceneRendererResources::SelectRenderPassBuffers(SceneRenderer& renderer, ui
     // SceneRenderer::m_objectPortalViews.
     // ENGINE_PORTAL_SLOTS_ALWAYS=1 reserves them in every scene (A/B runs).
     static const bool always = [] { const char* v = std::getenv("ENGINE_PORTAL_SLOTS_ALWAYS"); return v && v[0] == '1'; }();
-    renderer.m_wantedPortalViews = !always && scene.GetComponents<Engine::Components::SpatialManipulator>().empty()
-        ? 0u : SceneRenderer::kMaxPortalRenderViews;
+    // A packet recording reads the packet's manipulators, not the live list a
+    // commit may be changing beside it (todo.md B3).
+    const auto* recording = SceneRenderer::RecordingConstants();
+    const bool noManipulators = recording ? recording->manipulators.empty()
+        : scene.GetComponents<Engine::Components::SpatialManipulator>().empty();
+    renderer.m_wantedPortalViews = !always && noManipulators ? 0u : SceneRenderer::kMaxPortalRenderViews;
     const auto exchange = [&](SceneRenderer::RenderPassBuffers& buffers)
     {
         using std::swap;
