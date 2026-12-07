@@ -536,6 +536,16 @@ two tool counts.
     12.6 / 12.7 (p95 15.0). Only `DX12GameRenderer` implements `ApplyRenderScale`: Vulkan draws full size
     whatever the preset says. Vulkan ambient occlusion is 20.6 ms against 0.5 on DX12 (terrain 18.6 vs 12.2):
     look at the Vulkan AO pass first.
+  - [x] Vulkan GPU-only buffers in device memory (2026-12-07): `VulkanBufferFactory::CreateBuffer` put every
+    buffer in host-visible memory (system RAM on a discrete GPU), so compute outputs, the AO depth copy and
+    cull lists were read across PCIe. `AccessMode::Default` buffers (not constant buffers, whose bytes
+    `SetConstantBuffer` pushes from the CPU) are now device-local, initial data through the upload batcher
+    (its barrier now covers all later commands, not only vertex input). `ENGINE_VULKAN_DEVICE_LOCAL_BUFFERS=0`
+    old placement; `ENGINE_AMBIENT_OCCLUSION=0` turns AO off for A/B. Midtown loop on Vulkan (this PC):
+    frame median 72.9 -> 32.7 ms, GPU 70.9 -> 30.5 (AO 17.3 -> 0.8, terrain 17.6 -> 9.0, shadow 4.8 -> 2.8,
+    sky 2.5 -> 0.2), now level with DX12 default (33.8). Same view ("Ruins collapsed view") on/off: same
+    content, differences are clouds and shadow edges from scene time (frame times differ 2x); grass_test
+    renders normally. Not checked: the editor on Vulkan.
 - [ ] D3 Spare GPU time under the target goes to quality through scene settings (render scale, shadow and
   view distances, near distance of the far meshes), not left idle.
 
