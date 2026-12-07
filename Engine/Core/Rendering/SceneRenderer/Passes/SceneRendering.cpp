@@ -958,6 +958,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
     const auto& frameManipulators = RecordingConstants()
         ? RecordingConstants()->manipulators : m_frameSpatialManipulatorScratch;
+    // Per-slot recording state outside the renderer (instance pools and
+    // batches) follows this pass's frame, not the next prepared one.
+    if (auto* contexts = m_graphicsProvider ? m_graphicsProvider->GetContextFactory() : nullptr)
+        contexts->SetRecordingFrame(FrameSlot(), FrameSerial());
     const bool previousNativeRecording = t_recordingNativeCommands;
     t_recordingNativeCommands = nativePacket && m_scene.IsOwnerThread();
     struct NativeRecordingGuard

@@ -259,12 +259,17 @@ two tool counts.
   - [x] Front-half wait can be dropped (2026-12-06): `SceneRenderer::RecordsWithoutFrontHalfWait` (not
     with manipulators or `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`), `ENGINE_FRONT_HALF_WAIT=0`. Without the
     wait: ref views match (wind only), `ENGINE_MESH_STATE_VERIFY=1` 0 mismatches and 0 instance data
-    edited in place. **Off by default**: no gain on the Midtown loop (DX12 medians: wait 16.5 / 17.3,
-    no wait 17.7 / 17.5 ms). The recording's wall time from launch to harvest is ~15.5 ms either way
-    (passes ~10.6 ms CPU): with the wait the update idles 3.7 ms before and 1.3 ms after, without it
-    0 and 4.0 ms, and its own time grows 5.2 → 6.0 ms beside the whole recording. Next: B3's per-stage
-    busy/idle numbers, to see where the recording's other ~5 ms go, then make it shorter; turn the
-    wait off once the recording is shorter than update + prepare.
+    edited in place. Alone it gained nothing: preparation still harvested the recording first, so
+    only the update overlapped it (B2a was not in effect).
+  - [x] B2a in effect (2026-12-06): the prepare step prepares the next frame first and harvests after
+    (`ENGINE_PREPARE_BESIDE_RECORDING=0`: old order; harvest first anyway with portals/warp volumes).
+    Backend per-slot state recording uses outside the renderer (persistent instance pool and batches,
+    automatic instancing) follows `IGraphicsContextFactory::GetRecordingFrameSlot/Serial` (set by each
+    pass), not the prepared slot that `BeginRecording` advances. The harvested frame keeps its scene
+    snapshot. Midtown DX12 medians: old order 16.6 / 16.9, prepare beside 16.2 / 16.2 / 16.2, plus no
+    front-half wait (now the default) 15.5 / 15.7 ms. Ref views wind-only, verifiers clean.
+    Now the simulation thread is the bound: update 8.1-8.3 + prepare 6.0 ms. The update was 5.2 ms when
+    it did not overlap the recording: CPU contention (job workers, memory) to find with B3, then C2/C3.
 - [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with
   back-pressure (no stage two frames ahead); per-stage busy and idle time in the bench (`stage_idle_ms`), so
   the limiting stage is one number per frame.

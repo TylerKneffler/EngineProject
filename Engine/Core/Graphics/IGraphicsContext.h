@@ -367,6 +367,26 @@ public:
     // buffers may be reused only within this slot.
     virtual uint32_t GetPreparedFrameSlot() const { return 0; }
     virtual uint64_t GetPreparedFrameSerial() const { return 0; }
+    // The frame scene recording writes into (its packet's slot and serial),
+    // set by the scene renderer when a pass starts. With the pipelined frame
+    // the next frame may already be prepared (the prepared slot advanced)
+    // while this one records: per-slot recording state (instance pools and
+    // batches) keys by these. The prepared frame until a recording sets them.
+    void SetRecordingFrame(uint32_t slot, uint64_t serial)
+    {
+        m_recordingFrameSlot.store(slot, std::memory_order_relaxed);
+        m_recordingFrameSerial.store(serial, std::memory_order_release);
+    }
+    uint32_t GetRecordingFrameSlot() const
+    {
+        return m_recordingFrameSerial.load(std::memory_order_acquire)
+            ? m_recordingFrameSlot.load(std::memory_order_relaxed) : GetPreparedFrameSlot();
+    }
+    uint64_t GetRecordingFrameSerial() const
+    {
+        const uint64_t serial = m_recordingFrameSerial.load(std::memory_order_acquire);
+        return serial ? serial : GetPreparedFrameSerial();
+    }
     virtual void FinalizeFrame() {}
     virtual FrameTimingTelemetry GetFrameTimingTelemetry() const { return {}; }
     virtual void SetNativeCallTimingEnabled(bool) {}
@@ -393,5 +413,8 @@ public:
     // changing the factory's current frame stream.
     virtual std::unique_ptr<IGraphicsContext> CreateContextForCommandBuffer(void*)
     { return nullptr; }
+private:
+    std::atomic<uint32_t> m_recordingFrameSlot{0};
+    std::atomic<uint64_t> m_recordingFrameSerial{0};
 };
 }

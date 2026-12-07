@@ -62,8 +62,8 @@ public:
         uint64_t& uploadBytes)
     {
         auto* contexts=provider->GetContextFactory();
-        const auto slotIndex=contexts->GetPreparedFrameSlot();
-        const auto serial=contexts->GetPreparedFrameSerial();
+        const auto slotIndex=contexts->GetRecordingFrameSlot();
+        const auto serial=contexts->GetRecordingFrameSerial();
         if(m_slots.size()<=slotIndex) m_slots.resize(size_t(slotIndex)+1);
         auto& slot=m_slots[slotIndex];
         if(slot.serial!=serial)
