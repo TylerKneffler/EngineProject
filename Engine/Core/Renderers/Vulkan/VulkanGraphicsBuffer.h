@@ -209,6 +209,13 @@ public:
         uint64_t sizeBytes, const void* initialData) override;
     ~VulkanBufferFactory() override;
 private:
+    // The upload batcher, made with the first buffer that needs one; finished batches reaped.
+    std::shared_ptr<VulkanUploadBatcher> Batcher();
+    // A buffer in device-local memory (an arena range or its own), `initialData` copied in
+    // through the batcher. Not mappable.
+    std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateDeviceLocalBuffer(VkBufferUsageFlags vkUsage,
+        Engine::Graphics::IGraphicsBuffer::Usage usage, uint64_t sizeBytes, const void* initialData,
+        uint32_t elementStride);
     VkQueue m_queue;
     uint32_t m_queueFamily;
     VkPhysicalDevice m_physicalDevice;

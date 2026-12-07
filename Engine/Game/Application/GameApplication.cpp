@@ -1947,7 +1947,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     Engine::Rendering::DetailBudget::Get().Configure(settings.layers,
         settings.detailBudget);
     {
-        // Diagnostics: ENGINE_MSAA=1|2|4|8, ENGINE_FXAA, ENGINE_AUTO_EXPOSURE and
+        // Diagnostics: ENGINE_MSAA=1|2|4|8, ENGINE_FXAA, ENGINE_AUTO_EXPOSURE, ENGINE_AMBIENT_OCCLUSION and
         // ENGINE_GRASS_MIN_WIDTH=0|1 override the project's rendering effects,
         // e.g. for anti-aliasing A/B captures.
         auto effects = settings.renderingEffects;
@@ -1963,6 +1963,8 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             effects.antiAliasing.taaMotionFeedback = static_cast<float>(std::atof(value));
         if (const char* value = std::getenv("ENGINE_AUTO_EXPOSURE"))
             effects.postEffects.autoExposure = std::atoi(value) != 0;
+        if (const char* value = std::getenv("ENGINE_AMBIENT_OCCLUSION"))
+            effects.postEffects.ambientOcclusion = std::atoi(value) != 0;
         Engine::Rendering::RenderingEffects::Get().Configure(effects);
     }
     // Diagnostics: ENGINE_DETAIL_SCALE pins the global detail scale (the
