@@ -313,6 +313,7 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"width\":" << s.width << ",\"height\":" << s.height
         << ",\"render_scale\":" << s.renderScale
         << ",\"frame_interval_ms\":" << s.intervalMs
+        << ",\"render_mode\":" << s.renderMode
         << ",\"simulation_update_ms\":" << s.updateMs
         << ",\"scene_prepare_ms\":" << s.prepareMs
         << ",\"prepare_assets_ms\":" << p.assetPublicationMs

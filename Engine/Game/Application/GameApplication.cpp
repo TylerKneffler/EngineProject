@@ -74,7 +74,9 @@
 #endif
 
 // Benchmark-only scene view render mode for the game camera (-1 = normal).
-static int g_benchmarkRenderMode = -1;
+// The game camera's view mode for runs (renderMode, or the current renderModeCycle entry):
+// written by the main loop, read by recording.
+static std::atomic<int> g_benchmarkRenderMode{-1};
 
 
 namespace
@@ -368,6 +370,7 @@ public:
         double benchmarkCollectionMs = 0, intervalMs = 0, residencyWaitMs = 0;
         uint64_t benchmarkFrame = UINT64_MAX;
         bool flagged = false; // the flicker flag was pressed this frame
+        int renderMode = -1;  // the view mode this frame was recorded with (runs)
         // False: nothing recorded to show (the pipelined frame's first tick).
         bool hasFrame = true;
     };
@@ -772,7 +775,7 @@ private:
                 renderSystem.Render(frame.scene.get(), aspect,
                     gameCamera, false, frame.renderWidth,
                     frame.renderHeight, false,
-                    frame.drawPacket.get(), -1, g_benchmarkRenderMode);
+                    frame.drawPacket.get(), -1, g_benchmarkRenderMode.load(std::memory_order_relaxed));
             };
             if (ParallelShadowRecording(m_scene))
             {
@@ -1186,6 +1189,7 @@ public:
         packet.residencyWaitMs = tick.residencyWaitMs;
         packet.benchmarkFrame = tick.benchmarkFrame;
         packet.flagged = tick.flagged;
+        packet.renderMode = tick.renderMode;
         packet.width = width;
         packet.height = height;
         SubmitAsync(Work::Frame, std::move(packet));
@@ -1253,6 +1257,7 @@ private:
         double benchmarkCollectionMs = 0, intervalMs = 0, residencyWaitMs = 0;
         uint64_t benchmarkFrame = UINT64_MAX;
         bool flagged = false;
+        int renderMode = -1;
         uint32_t width = 0, height = 0;
         float renderScale = 1.f; // Work::RenderScale
     };
@@ -1504,6 +1509,7 @@ private:
                 sample.width = m_renderer.GetWidth();
                 sample.height = m_renderer.GetHeight();
                 sample.renderScale = m_renderer.GetRenderScale();
+                sample.renderMode = packet.renderMode;
                 sample.gpu = telemetry;
                 sample.scene = std::move(packet.benchmarkScene);
                 if (packet.benchmarkFrame == warmup && m_benchmarkOptions->onMeasurementStart)
@@ -2186,6 +2192,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     auto benchmarkWaitStart = std::chrono::steady_clock::now();
     double residencyWaitMs = 0;
     uint64_t benchmarkFrame = 0;
+    std::chrono::steady_clock::time_point renderModeCycleStart = std::chrono::steady_clock::now();
     // Flicker flag button state (window thread).
     const bool flagButton = benchmark ? benchmark->flagButton : [] {
         const char* value = std::getenv("ENGINE_FLICKER_BUTTON");
@@ -2429,6 +2436,17 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             if (benchmarkReady)
             {
                 tick.flagged = flagPressed;
+                // renderModeCycle: the view for this frame, by time since the first counted frame.
+                if (!benchmark->renderModeCycle.empty())
+                {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (benchmarkFrame == 0) renderModeCycleStart = now;
+                    const double seconds = std::chrono::duration<double>(now - renderModeCycleStart).count();
+                    const size_t step = size_t(seconds / std::max(0.1, double(benchmark->renderModeSeconds)));
+                    g_benchmarkRenderMode.store(benchmark->renderModeCycle[step % benchmark->renderModeCycle.size()],
+                        std::memory_order_relaxed);
+                }
+                tick.renderMode = g_benchmarkRenderMode.load(std::memory_order_relaxed);
                 tick.benchmarkFrame = benchmarkFrame++;
                 tick.residencyWaitMs = residencyWaitMs;
             }

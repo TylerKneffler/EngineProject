@@ -58,6 +58,11 @@ struct GameBenchmarkOptions
     // Scene view render mode for the game camera (-1 normal, 3 Performance
     // heat map); diagnostics only.
     int renderMode = -1;
+    // Cycle the game camera's view through these modes (as renderMode; -1 normal),
+    // renderModeSeconds each, from the first frame the run counts (warmup included).
+    // Each frame's mode is logged as render_mode. Empty: renderMode throughout.
+    std::vector<int> renderModeCycle;
+    float renderModeSeconds = 2.f;
     std::optional<uint32_t> maxFpsOverride;
     bool requireTerrain = false, requireStreamedCells = false, requireMovement = false;
     bool disableClusteredLighting = false;
