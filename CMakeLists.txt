@@ -2612,6 +2612,20 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CompoundColliderTests.cpp")
+    enable_testing()
+    add_executable(CompoundColliderTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CompoundColliderTests.cpp")
+    target_link_libraries(CompoundColliderTests PRIVATE Engine)
+    target_include_directories(CompoundColliderTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME CompoundColliderRegression
+        COMMAND CompoundColliderTests)
+    set_tests_properties(CompoundColliderRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainCapsuleTraversalTests.cpp")
     enable_testing()
     add_executable(TerrainCapsuleTraversalTests EXCLUDE_FROM_ALL

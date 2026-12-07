@@ -23,11 +23,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <unordered_map>
 
 namespace Engine::Rendering
@@ -275,6 +277,28 @@ void SceneRendererFramePreparation::PrepareFrameItems(
     }();
     static thread_local std::vector<uint32_t> reusedItems;
     reusedItems.clear();
+    // Retained records (todo.md C2, the dirty list's first stage): the
+    // parallel test above lists which cached items are unchanged; the loop
+    // only notes their cache entries (no ~600 B copy per item out of the
+    // hash map), the rebuilt items are appended as before, and one parallel
+    // pass after the loop copies, refreshes and slots the retained ones,
+    // which keep their render slot in the cache entry (no slot map lookup).
+    // ENGINE_FRAME_ITEM_DIRTY_LIST=0: the copy in the loop and a slot lookup
+    // per item (A/B). ENGINE_FRAME_ITEM_CHECK=1: look every slot up anyway
+    // and count the retained slots that differ (expected: none).
+    static const bool retainedRecords = []
+    {
+        const char* setting = std::getenv("ENGINE_FRAME_ITEM_DIRTY_LIST");
+        return !(setting && setting[0] == '0');
+    }();
+    static const bool checkRetainedSlots = []
+    {
+        const char* setting = std::getenv("ENGINE_FRAME_ITEM_CHECK");
+        return setting && setting[0] == '1';
+    }();
+    struct RetainedItem { const SceneRenderer::StaticRenderItemCache* entry; uint8_t work; };
+    static thread_local std::vector<RetainedItem> retainedItems;
+    retainedItems.clear();
     const auto refreshReused = [&](SceneRenderer::FrameRenderItem& item)
     {
         Engine::Components::Mesh* const mesh = item.mesh;   // the lookup's (staticItemUnchanged)
@@ -301,6 +325,10 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             }
         }
     };
+    const bool profiling = scene.IsUpdateProfilingEnabled();
+    const auto sinceMs = [](PrepareClock::time_point started)
+    { return std::chrono::duration<double, std::milli>(PrepareClock::now() - started).count(); };
+    auto partStarted = profiling ? PrepareClock::now() : PrepareClock::time_point{};
     for (const SceneRenderer::FrameComponentLookup& lookup : frameComponentLookupScratch)
     {
         Engine::Core::Object* candidate = lookup.object;
@@ -323,6 +351,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             mesh->IsReady() && mesh->IsEditorVisible() &&
             mesh->IsAnimationVisible() && !mesh->IsDrawnByOther())
         {
+            ++renderer.m_lastPrepareTimings.itemSerialTests;
             const auto cached = renderer.m_staticRenderItemCache.find(candidate);
             if (cached != renderer.m_staticRenderItemCache.end() &&
                 staticItemUnchanged(lookup, cached->second, worldRevision()))
@@ -332,9 +361,14 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         {
             // Built in place: the item is a large record and ~9,000 of
             // them take this path every frame on the landscape.
+            const uint8_t work = materialWork[lookupIndex(lookup)];
+            if (retainedRecords && parallelReused)
+            {
+                retainedItems.push_back({ entry, work });
+                continue;
+            }
             SceneRenderer::FrameRenderItem& item =
                 renderer.m_frameRenderItems.emplace_back(entry->item);
-            const uint8_t work = materialWork[lookupIndex(lookup)];
             if (parallelReused)
             {
                 // Queued texture or shader work here; the rest after the loop.
@@ -708,6 +742,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         }
     }
 
+    if (profiling) { renderer.m_lastPrepareTimings.itemLoopMs = sinceMs(partStarted); partStarted = PrepareClock::now(); }
     // A thread_local named inside the job would be each worker's own copy.
     if (const auto& reused = reusedItems; !reused.empty())
     {
@@ -733,6 +768,38 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             else ++renderer.m_lastPrepareTimings.staticRenderItemsReused;
         }
     }
+    // Retained records go after the rebuilt ones: copied, refreshed and given
+    // their mesh state in one parallel pass.
+    const size_t retainedBase = renderer.m_frameRenderItems.size();
+    if (const auto& retained = retainedItems; !retained.empty())
+    {
+        renderer.m_frameRenderItems.resize(retainedBase + retained.size());
+        static thread_local std::vector<std::shared_ptr<const Engine::Components::MeshRenderState>> retainedStates;
+        retainedStates.assign(retained.size(), nullptr);
+        auto& fresh = retainedStates;
+        const uint64_t stamp = renderer.m_frameMeshStateStamp;
+        Engine::Rendering::RenderJobs::Get().For(retained.size(), 64, [&](size_t index)
+        {
+            auto& item = renderer.m_frameRenderItems[retainedBase + index];
+            item = retained[index].entry->item;
+            refreshReused(item);
+            bool first = false;
+            const auto& state = item.mesh->RenderState(stamp, first);
+            item.meshState = state.get();
+            if (first) fresh[index] = state;
+        });
+        for (size_t index = 0; index < retained.size(); ++index)
+        {
+            auto& item = renderer.m_frameRenderItems[retainedBase + index];
+            // Texture and shader work queued by the parallel test (rare): serial.
+            if (const uint8_t work = retained[index].work)
+                PrepareItemMaterial(renderer, item, true, (work & NeedsTextures) != 0, (work & NeedsShaders) != 0);
+            if (fresh[index]) renderer.m_frameMeshStates.push_back(std::move(fresh[index]));
+            if (item.meshConfig.front.instanced) ++renderer.m_lastPrepareTimings.instancedRenderItemsReused;
+            else ++renderer.m_lastPrepareTimings.staticRenderItemsReused;
+        }
+    }
+    if (profiling) { renderer.m_lastPrepareTimings.itemRefreshMs = sinceMs(partStarted); partStarted = PrepareClock::now(); }
     if (boneDataChanged)
     {
         renderer.m_boneDataBuffer->FlushMappedWrites();
@@ -776,14 +843,27 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         const auto gone=[&](uintptr_t value) { return known ? removed.count(value) != 0 : !hasOwner(value); };
         for(auto it=renderer.m_renderObjectSlots.begin();it!=renderer.m_renderObjectSlots.end();)
             if(gone(std::get<0>(it->first)) || (std::get<2>(it->first) && !hasChart(charts,std::get<2>(it->first))))
-            { renderer.m_freeRenderObjectSlots.push_back(it->second); it=renderer.m_renderObjectSlots.erase(it); }
+            {
+                // A cached item must not keep a slot that is free again.
+                renderer.m_staticRenderItemCache.erase(reinterpret_cast<Engine::Core::Object*>(std::get<0>(it->first)));
+                renderer.m_freeRenderObjectSlots.push_back(it->second); it=renderer.m_renderObjectSlots.erase(it);
+            }
             else ++it;
         renderer.m_renderObjectSlotsRevision=scene.GetStructureRevision();
     }
+    if (profiling) { renderer.m_lastPrepareTimings.itemSlotCleanupMs = sinceMs(partStarted); partStarted = PrepareClock::now(); }
     renderer.m_frameItemsByRenderSlotOffsets.assign(
         size_t(renderer.m_renderObjectSlotCount) + 1u, 0u);
-    for(auto& item:renderer.m_frameRenderItems)
+    uint64_t retainedSlotMismatches = 0;
+    for(size_t itemIndex=0;itemIndex<renderer.m_frameRenderItems.size();++itemIndex)
     {
+        auto& item=renderer.m_frameRenderItems[itemIndex];
+        const SceneRenderer::StaticRenderItemCache* retained =
+            itemIndex >= retainedBase ? retainedItems[itemIndex - retainedBase].entry : nullptr;
+        if (retained && retained->slot != UINT32_MAX && !checkRetainedSlots)
+            item.objectSlot = retained->slot;
+        else
+        {
         SceneRenderer::RenderObjectKey key{uintptr_t(item.object),item.gpuLod,uintptr_t(item.traversalChartPortal),item.previousLod};
         auto found=renderer.m_renderObjectSlots.find(key);
         if(found==renderer.m_renderObjectSlots.end())
@@ -794,6 +874,12 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             found=renderer.m_renderObjectSlots.emplace(key,index).first;
         }
         item.objectSlot=found->second;
+        if (retained)
+        {
+            if (retained->slot != UINT32_MAX && retained->slot != item.objectSlot) ++retainedSlotMismatches;
+            retained->slot = item.objectSlot;
+        }
+        }
         // New render keys can grow the slot count while this frame is being
         // packed. Keep the offsets array large enough for every slot before
         // counting items into its [slot + 1] bucket.
@@ -812,6 +898,28 @@ void SceneRendererFramePreparation::PrepareFrameItems(
     {
         const uint32_t slot = renderer.m_frameRenderItems[index].objectSlot;
         renderer.m_frameItemsByRenderSlot[nextFrameItem[slot]++] = index;
+    }
+    if (profiling) renderer.m_lastPrepareTimings.itemSlotAssignMs = sinceMs(partStarted);
+    if (checkRetainedSlots)
+    {
+        static uint64_t checkedFrames = 0, mismatchedSlots = 0;
+        ++checkedFrames; mismatchedSlots += retainedSlotMismatches;
+        size_t duplicates = 0, terrainItems = 0;
+        {
+            std::set<SceneRenderer::RenderObjectKey> keys;
+            for (const auto& item : renderer.m_frameRenderItems)
+            {
+                if (!keys.insert({uintptr_t(item.object),item.gpuLod,uintptr_t(item.traversalChartPortal),item.previousLod}).second) ++duplicates;
+                if (item.terrainSurface) ++terrainItems;
+            }
+        }
+        if (checkedFrames % 100 == 0)
+            std::fprintf(stderr, "[FrameItems] items %zu, duplicate keys %zu, terrain %zu, retained %zu, base %zu\n",
+                renderer.m_frameRenderItems.size(), duplicates, terrainItems, retainedItems.size(), retainedBase);
+        if (retainedSlotMismatches || checkedFrames % 300 == 0)
+            std::fprintf(stderr, "[FrameItems] retained slot check: %llu frames, %llu mismatched slots (%llu this frame, %zu retained)\n",
+                (unsigned long long)checkedFrames, (unsigned long long)mismatchedSlots,
+                (unsigned long long)retainedSlotMismatches, retainedItems.size());
     }
     // The upload buffers belong to recording, which grows them to the
     // frame's slot count (SelectRenderPassBuffers); preparation must not

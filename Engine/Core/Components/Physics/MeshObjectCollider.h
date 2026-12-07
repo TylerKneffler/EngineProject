@@ -72,7 +72,9 @@ public:
     // Runtime only: a static triangle shape of this collider's mesh built off
     // the scene thread (RigidBody::PrepareTriangleShape). The body uses it in
     // place of building one while the mesh is the one it was made from, at the
-    // same geometry revision and body scale (RigidBody::BodyScale).
+    // same geometry revision and body scale (RigidBody::BodyScale). With a null
+    // mesh the shape stands alone (RigidBody::PrepareBoxesAndTriangles of boxes
+    // only): the body uses it at that scale and needs no Mesh.
     void SetPreparedTriangleShape(std::shared_ptr<void> shape, const void* mesh, uint64_t geometryRevision,
         const glm::vec3& scale)
     {

@@ -465,6 +465,7 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
     {
         out.Set("colliderCellSize", JsonValue(colliderCellSize));
         out.Set("colliderCellRadius", JsonValue(colliderCellRadius));
+        if (!compoundColliders) out.Set("compoundColliders", JsonValue(false));
     }
     JsonValue lodEntries = JsonValue::MakeArray(objectLods.size());
     for (const auto& [asset, settings] : objectLods)
@@ -554,6 +555,7 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
     if (!std::isfinite(colliderCellSize)) colliderCellSize = 0.f;
     colliderCellRadius = value.Has("colliderCellRadius")
         ? std::clamp(value["colliderCellRadius"].AsInt(), 0, 64) : 1;
+    compoundColliders = !value.Has("compoundColliders") || value["compoundColliders"].AsBool();
     {
         const std::string name = value.Has("layerName") ? value["layerName"].AsString() : layerName;
         snapToGround = value.Has("snapToGround") ? value["snapToGround"].AsBool()
@@ -659,6 +661,7 @@ void TerrainObjectLayer::InstallPrepared(TerrainObjectLayer&& source)
     if (!drawNear) suppressPrefabRendering = true;
     colliderCellSize = source.colliderCellSize;
     colliderCellRadius = source.colliderCellRadius;
+    compoundColliders = source.compoundColliders;
     snapToGround = source.snapToGround;
     screenLod1Pixels = source.screenLod1Pixels;
     screenLod2Pixels = source.screenLod2Pixels;
@@ -723,6 +726,9 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed |= ui.SliderInt("Collider squares around the camera", &colliderCellRadius, 0, 8);
         ui.Tooltip("1: the camera's square and the eight around it.");
         colliderCellRadius = std::clamp(colliderCellRadius, 0, 64);
+        changed |= ui.Checkbox("Compound colliders", &compoundColliders);
+        ui.Tooltip("On: a square's static box colliders become one object per body setting (a compound of the boxes) "
+            "instead of one object per collider per placement. Other colliders keep their own objects.");
     }
     changed |= ui.DragFloat("Object view distance (m)", &viewDistance,
         .25f, 1.f, 100000.f);
