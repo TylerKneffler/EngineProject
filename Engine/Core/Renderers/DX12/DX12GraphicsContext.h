@@ -2,6 +2,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <iterator>
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsTexture.h"
 #include "DX12GraphicsBuffer.h"
@@ -45,6 +46,19 @@ public:
         if (slot.seen.insert(resource).second)
             slot.owners.emplace_back(resource);
     }
+    // A context's collected owners in one lock (D1 stage 1: a lock and a set
+    // insert per buffer were ~8 % of the DX12 render thread). Duplicates (arena
+    // ranges share their chunk's resource) only hold one more reference.
+    void RetainBatch(std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& owners)
+    {
+        if (owners.empty()) return;
+        std::lock_guard lock(m_mutex);
+        if (m_slots.empty()) m_slots.resize(1);
+        auto& slot = m_slots[m_slot];
+        slot.owners.insert(slot.owners.end(), std::make_move_iterator(owners.begin()),
+            std::make_move_iterator(owners.end()));
+        owners.clear();
+    }
 private:
     struct Slot
     {
@@ -64,6 +78,7 @@ class D3D12GraphicsContext : public Engine::Graphics::IGraphicsContext
 {
 public:
     explicit D3D12GraphicsContext(ID3D12GraphicsCommandList* cmdList);
+    ~D3D12GraphicsContext() override;
     D3D12GraphicsContext(ID3D12GraphicsCommandList* cmdList,
         ID3D12RootSignature* rootSig,
         std::shared_ptr<D3D12OcclusionQueryState> occlusionState = {},
@@ -95,6 +110,11 @@ public:
     void EndComputePass() override;
     bool SupportsIndirectDraws() const override { return true; }
     bool DrawInstancesIndirect(const Engine::Graphics::IGraphicsBuffer*, uint64_t, bool) override;
+    void SubmitInstanceDraw(const Engine::Graphics::InstanceDrawCommand& command, bool draw = true) override;
+    // Packet replays skip binds that repeat the last one (D1 stage 1; see
+    // m_drawState). ENGINE_DX12_DRAW_STATE_CACHE=0: every bind reaches the list.
+    void BeginPacketReplay() override;
+    void EndPacketReplay() override;
     bool CopyBuffer(const Engine::Graphics::IGraphicsBuffer* source,
         Engine::Graphics::IGraphicsBuffer* destination,
         uint64_t bytes = 0) override;
@@ -179,6 +199,39 @@ private:
     {
         if (m_bufferOwners && resource) m_bufferOwners->Retain(resource);
     }
+    // Buffers first retained by this context this frame, handed to
+    // m_bufferOwners at the end of each packet replay and on destruction
+    // (ENGINE_DX12_BATCHED_RETAIN=0: one locked Retain each, as before).
+    std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> m_pendingRetains;
+    void FlushPendingRetains()
+    {
+        if (m_bufferOwners) m_bufferOwners->RetainBatch(m_pendingRetains);
+        else m_pendingRetains.clear();
+    }
+    // What this context last bound on its list, valid only while a packet
+    // replays (m_stateCache) and reset where the list may have changed
+    // behind it: compute pipelines, pass begin/end (their restore callbacks),
+    // the depth copy and scene ID pass, a descriptor heap change (tables).
+    // Root arguments survive pipeline changes under one root signature.
+    static constexpr uint32_t RootParameterCount = 49;
+    static constexpr uint64_t Unbound = ~0ull;
+    struct DrawState
+    {
+        const Engine::Graphics::IPipelineState* pipeline = nullptr;
+        uint32_t pipelineSamples = 0;
+        uint32_t sceneSamples = 0;   // DX12PostProcess::BoundSceneSamples; 0 unknown
+        uint64_t rootCbv0 = Unbound;
+        uint64_t rootSrv[RootParameterCount];
+        uint64_t tables[RootParameterCount];
+        D3D12_VERTEX_BUFFER_VIEW vertices0{};
+        bool vertices0Valid = false;
+        D3D12_INDEX_BUFFER_VIEW indices{};
+        bool indicesValid = false;
+        bool topology = false;
+    } m_drawState;
+    bool m_stateCache = false;
+    void InvalidateDrawState();
+    void InvalidateDrawTables();
     // The shader-visible heap last bound on this list (textures share one).
     ID3D12DescriptorHeap* m_boundTextureHeap = nullptr;
     // Open compute pass (BeginComputePass) and the buffers its storage
