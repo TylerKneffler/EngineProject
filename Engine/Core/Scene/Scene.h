@@ -318,6 +318,9 @@ public:
     // Native frame handoff serializes these calls with TakeRetiredGraphicsResources.
     void RetireGraphicsBuffer(std::unique_ptr<IGraphicsBuffer> buffer);
     void RetireGraphicsBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
+    // A buffer the renderer replaced while recording (any recording thread,
+    // beside the next update): always deferred, behind the frame fence.
+    void QueueRetiredRenderBuffer(std::unique_ptr<IGraphicsBuffer> buffer);
     // An object that is not in the scene and only carries render resources a
     // submitted frame may still draw (a recycled grass tile's old meshes). It
     // is released with the retired render leaves, behind the frame fence;
@@ -639,6 +642,9 @@ private:
     std::vector<std::unique_ptr<Object>> m_retiredRenderObjects;
     std::vector<std::unique_ptr<IGraphicsBuffer>> m_retiredRenderBuffers;
     std::vector<std::shared_ptr<IGraphicsBuffer>> m_retiredSharedRenderBuffers;
+    // Guards the two buffer lists: recording retires buffers beside the
+    // update that retires and takes them (todo.md "frame as a pipeline", B2a).
+    std::mutex m_retiredBuffersMutex;
     bool m_deferGraphicsRetirement = false;
     std::function<void()> m_beforeGpuResourceDestruction;
     RenderReaderFence m_renderReaderFence;
