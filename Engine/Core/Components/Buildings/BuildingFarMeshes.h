@@ -65,9 +65,11 @@ private:
         uint64_t key = 0;
         glm::vec3 minimum{0.f}, maximum{0.f};   // world bounds of its far mesh
         bool isFar = false;                        // its parts dropped (BuildingAssembly::SetFarDrawn)
-        // Valid during one Run only (set by its first pass over the cells).
+        // Looked up again when the scene's BuildingAssembly list changed
+        // (m_indexRevision): a removed building takes its assembly with it.
         Engine::Core::Object* frameObject = nullptr;
         BuildingAssembly* frameAssembly = nullptr;
+        uint64_t frameRevision = 0;
     };
     struct Cell
     {
@@ -95,6 +97,15 @@ private:
 
     std::map<uint64_t, Cell> m_cells;   // by cell object id
     Statistics m_statistics;
+    // The scene's buildings (owner, cell id, own id), rebuilt when the
+    // BuildingAssembly list changes; buildings by cell, rebuilt when that or
+    // the set of enabled buildings changes (was every frame: ~2 id lookups a
+    // building, 2026-12-06).
+    struct IndexedBuilding { Engine::Core::Object* owner = nullptr; uint64_t cell = 0, id = 0; };
+    std::vector<IndexedBuilding> m_index;
+    uint64_t m_indexRevision = 0, m_byCellEnabled = 0;
+    bool m_byCellValid = false;
+    std::map<uint64_t, std::vector<uint64_t>> m_byCell;
     // Jobs of cells unloaded while baking or merging: a std::async future
     // blocks in its destructor, so they wait here (released once ready)
     // instead of stalling the frame that unloads the cell (up to 15 ms).

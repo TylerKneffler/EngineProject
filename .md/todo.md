@@ -315,6 +315,22 @@ two tool counts.
   `StreamFrame` / committed texture creation build on workers into finished results; the frame applies what
   is ready, O(changes), and never `wait()`s. Written, to verify: unloaded far-mesh cells retire their
   futures (`BuildingFarMeshes::RetireFinishedJobs`). Frame items updated on change instead of walked (1.3 ms).
+  - Profile after B3 (2026-12-06, Midtown, `.local/routes/profile_sim.py --route "" --frames 1000`): the
+    simulation thread is 63 % `PrepareRenderFrame` (scene_prepare 8.3 ms mean, 7.0 median), 27 % update.
+    Inside prepare: frame items 21 % (`FillMeshDrawConfig` 5.6 % of it memory latency over every mesh,
+    `HoldFrameMeshState` 2.1, vector growth 1.7, `GetObjectId` 1.5), `Texture::PublishQueued` 10 %
+    (`StreamFrame`'s walk over every texture 4.6 % self, mip-tail uploads 3.8, `PollUploads` 1.3),
+    `PreparePrefabInstances` 6.1 (string-keyed map lookups of the periodic full checks),
+    `BuildingFarMeshes::Run` 4.9, material records 4.4 (live-field hash per material), terrain records
+    3.0, UI overlay draw list 3.2, `GameBenchmark::CollectScene` 2.8 (bench only).
+  - [x] `BuildingFarMeshes::Run`: building index and per-cell lists rebuilt only when the BuildingAssembly
+    list or the enabled set changes, object lookups only after the list changed (2026-12-06). Frame within
+    noise (12.69 vs 12.50 / 12.83 ms); ref views wind only.
+  - [x] `Texture::StreamFrame`: the per-texture demand pass runs on the render jobs, counts gathered after
+    it in registry order (2026-12-06; `ENGINE_TEXTURE_STREAM_PARALLEL=0` serial). prepare_assets 0.68 →
+    0.42 ms, scene_prepare -0.3-0.5 ms; frames 12.17 / 11.75 vs 11.89 / 12.16 ms (noise), all runs of the
+    session now under 12.5 ms median. Ref views wind only.
+  - [ ] Frame items updated on change instead of walked.
 - [ ] C3 Update: terrain streaming decisions (`TerrainManager::Update` ~1 ms, far objects 0.75) as a job that
   publishes add/remove requests; physics `PrepareStep` only for bodies marked changed; worker-safe component
   updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh

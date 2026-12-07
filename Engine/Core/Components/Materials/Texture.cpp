@@ -988,19 +988,41 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
     static std::vector<Candidate> candidates;
     candidates.clear();
     uint32_t decodes=0;
+    // The demand pass touches only its own texture: it runs on the render
+    // jobs (a walk over every texture was ~5 % of the simulation thread in
+    // the city, 2026-12-06); counts and candidates are gathered after it in
+    // registry order, so the result is the serial one. Factory estimates
+    // (rare: a new texture, an unsized allocation) stay on this thread.
+    // ENGINE_TEXTURE_STREAM_PARALLEL=0: serial (A/B).
+    struct Evaluated { uint64_t pinned=0, requested=0; float pixels=0, coverage=0; bool blocked=false, decoding=false, estimatePinned=false, candidate=false; };
+    static std::vector<Evaluated> evaluated;
+    evaluated.assign(textures.size(), Evaluated{});
     for (auto& texture:textures)
     {
         auto& t=*texture;
-        if(t.m_budgetDenied) ++s_streamSnapshot.blocked;
-        if (t.m_streamDecode.valid() || t.m_streamDecoded) ++decodes;
+        if (t.m_managed && t.m_preparedProvider==provider && t.m_mipAllocations.size()!=t.m_mipLevels)
+        {
+            t.m_mipAllocations.clear(); uint32_t w=t.m_width,h=t.m_height;
+            for (uint32_t mip=0;mip<t.m_mipLevels;++mip)
+            {
+                t.m_mipAllocations.push_back(factory->EstimateAllocationBytes(w,h,t.m_mipLevels-mip,t.m_format,t.m_srgb));
+                w=std::max(1u,w/2); h=std::max(1u,h/2);
+            }
+        }
+    }
+    const uint32_t cap=ResidentTextureDimensionCap();
+    const auto evaluate=[&](size_t index)
+    {
+        auto& t=*textures[index];
+        auto& out=evaluated[index];
+        out.blocked=t.m_budgetDenied;
+        out.decoding=t.m_streamDecode.valid() || t.m_streamDecoded;
         if(!t.m_managed && t.m_preparedProvider==provider && t.m_graphicsTexture)
         {
-            uint32_t w=t.m_width,h=t.m_height;
-            for(uint32_t mip=0;mip<t.m_residentFirstMip;++mip) {w=std::max(1u,w/2);h=std::max(1u,h/2);}
-            const auto allocation=t.m_graphicsTexture->GetAllocationSizeBytes();
-            s_streamSnapshot.pinnedBytes+=allocation ? allocation:factory->EstimateAllocationBytes(w,h,t.m_mipLevels-t.m_residentFirstMip,t.m_format,t.m_srgb);
+            out.pinned=t.m_graphicsTexture->GetAllocationSizeBytes();
+            out.estimatePinned=!out.pinned;
         }
-        if (!t.m_managed || t.m_preparedProvider!=provider) continue;
+        if (!t.m_managed || t.m_preparedProvider!=provider) return;
         if (t.m_pendingTexture && t.m_pendingTexture->IsUploadComplete())
         {
             t.m_graphicsTexture=std::move(t.m_pendingTexture);
@@ -1012,20 +1034,10 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
             catch (...) { t.m_streamDecoded.reset(); }
             if (!t.m_streamDecoded) t.m_decodeFailed=true;
         }
-        if (t.m_mipAllocations.size()!=t.m_mipLevels)
-        {
-            t.m_mipAllocations.clear(); uint32_t w=t.m_width,h=t.m_height;
-            for (uint32_t mip=0;mip<t.m_mipLevels;++mip)
-            {
-                t.m_mipAllocations.push_back(factory->EstimateAllocationBytes(w,h,t.m_mipLevels-mip,t.m_format,t.m_srgb));
-                w=std::max(1u,w/2); h=std::max(1u,h/2);
-            }
-        }
-        const float pixels=t.m_projectedPixels.exchange(0.f,std::memory_order_relaxed);
-        const float coverage=t.m_screenCoverage.exchange(0.f,std::memory_order_relaxed);
-        t.m_demandFirstMip=Engine::Rendering::TextureDemandMip(t.m_width,t.m_height,t.m_mipLevels,pixels,settings.prefetchMips);
+        out.pixels=t.m_projectedPixels.exchange(0.f,std::memory_order_relaxed);
+        out.coverage=t.m_screenCoverage.exchange(0.f,std::memory_order_relaxed);
+        t.m_demandFirstMip=Engine::Rendering::TextureDemandMip(t.m_width,t.m_height,t.m_mipLevels,out.pixels,settings.prefetchMips);
         uint32_t capMip=0,w=t.m_width,h=t.m_height;
-        const uint32_t cap=ResidentTextureDimensionCap();
         while (cap && std::max(w,h)>cap && capMip+1<t.m_mipLevels)
         { ++capMip; w=std::max(1u,w/2); h=std::max(1u,h/2); }
         t.m_demandFirstMip=std::max(t.m_demandFirstMip,capMip);
@@ -1033,8 +1045,28 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
         t.m_targetFirstMip=t.m_mipHistory.Update(providerFrame.frame,t.m_demandFirstMip,settings.holdFrames);
         w=t.m_width; h=t.m_height;
         for(uint32_t mip=0;mip<t.m_demandFirstMip;++mip) {w=std::max(1u,w/2);h=std::max(1u,h/2);}
-        s_streamSnapshot.requestedBytes+=Engine::Graphics::GraphicsTextureChainBytes(t.m_format,w,h,t.m_mipLevels-t.m_demandFirstMip);
-        candidates.push_back({texture.get(),pixels,coverage,t.m_targetFirstMip});
+        out.requested=Engine::Graphics::GraphicsTextureChainBytes(t.m_format,w,h,t.m_mipLevels-t.m_demandFirstMip);
+        out.candidate=true;
+    };
+    static const bool parallel=[] { const char* v=std::getenv("ENGINE_TEXTURE_STREAM_PARALLEL"); return !(v && v[0]=='0'); }();
+    if (parallel && textures.size()>256) Engine::Rendering::RenderJobs::Get().For(textures.size(),128,evaluate);
+    else for (size_t index=0;index<textures.size();++index) evaluate(index);
+    for (size_t index=0;index<textures.size();++index)
+    {
+        auto& t=*textures[index];
+        const auto& out=evaluated[index];
+        if(out.blocked) ++s_streamSnapshot.blocked;
+        if(out.decoding) ++decodes;
+        if(out.estimatePinned)
+        {
+            uint32_t w=t.m_width,h=t.m_height;
+            for(uint32_t mip=0;mip<t.m_residentFirstMip;++mip) {w=std::max(1u,w/2);h=std::max(1u,h/2);}
+            s_streamSnapshot.pinnedBytes+=factory->EstimateAllocationBytes(w,h,t.m_mipLevels-t.m_residentFirstMip,t.m_format,t.m_srgb);
+        }
+        else s_streamSnapshot.pinnedBytes+=out.pinned;
+        if(!out.candidate) continue;
+        s_streamSnapshot.requestedBytes+=out.requested;
+        candidates.push_back({textures[index].get(),out.pixels,out.coverage,t.m_targetFirstMip});
     }
     // Stable visual priority. Every texture has an already-admitted fallback;
     // pressure may override temporal holds but never removes that fallback.
