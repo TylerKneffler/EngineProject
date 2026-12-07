@@ -279,6 +279,12 @@ struct PreparedTriangleShape
 {
     std::unique_ptr<btTriangleMesh> triangles;
     std::unique_ptr<btBvhTriangleMeshShape> shape;
+    // PrepareBoxesAndTriangles: the boxes and the triangle shape as children of
+    // one compound (declared last: it goes first, before its children).
+    std::vector<std::unique_ptr<btBoxShape>> boxes;
+    std::unique_ptr<btCompoundShape> compound;
+    btCollisionShape* Root() const
+    { return compound ? static_cast<btCollisionShape*>(compound.get()) : shape.get(); }
 };
 }
 
@@ -299,6 +305,39 @@ std::shared_ptr<void> Engine::Components::RigidBody::PrepareTriangleShape(const 
     }
     if (prepared->triangles->getNumTriangles() == 0) return nullptr;
     prepared->shape = std::make_unique<btBvhTriangleMeshShape>(prepared->triangles.get(), true);
+    return prepared;
+}
+
+std::shared_ptr<void> Engine::Components::RigidBody::PrepareBoxesAndTriangles(const std::vector<PreparedBox>& boxes,
+    const std::vector<glm::vec3>& points, const std::vector<uint32_t>& indices, const glm::vec3& scale)
+{
+    auto prepared = indices.size() >= 3
+        ? std::static_pointer_cast<PreparedTriangleShape>(PrepareTriangleShape(points, indices, scale))
+        : nullptr;
+    if (boxes.empty()) return prepared;
+    if (!prepared) prepared = std::make_shared<PreparedTriangleShape>();
+    // Uniform by contract (the caller checked): one factor for centres and sizes.
+    const float factor = scale.x;
+    prepared->compound = std::make_unique<btCompoundShape>(true, int(boxes.size()) + 1);
+    prepared->boxes.reserve(boxes.size());
+    for (const PreparedBox& box : boxes)
+    {
+        const glm::vec3 half = glm::max(box.halfExtents * factor, glm::vec3(1e-3f));
+        auto shape = std::make_unique<btBoxShape>(btVector3(half.x, half.y, half.z));
+        shape->setMargin(std::min({0.04f, half.x, half.y, half.z}));
+        const glm::mat3& a = box.axes;
+        btTransform transform;
+        transform.setBasis(btMatrix3x3(a[0][0], a[1][0], a[2][0], a[0][1], a[1][1], a[2][1], a[0][2], a[1][2], a[2][2]));
+        transform.setOrigin(btVector3(box.center.x * factor, box.center.y * factor, box.center.z * factor));
+        prepared->compound->addChildShape(transform, shape.get());
+        prepared->boxes.push_back(std::move(shape));
+    }
+    if (prepared->shape)
+    {
+        btTransform identity;
+        identity.setIdentity();
+        prepared->compound->addChildShape(identity, prepared->shape.get());
+    }
     return prepared;
 }
 
@@ -694,7 +733,7 @@ bool Engine::Components::RigidBody::EnsureBody()
             {
                 // Built off the scene thread from these triangles at this scale.
                 const auto prepared = std::static_pointer_cast<PreparedTriangleShape>(meshCollider->m_preparedShape);
-                m_impl->compound->addChildShape(child, prepared->shape.get());
+                m_impl->compound->addChildShape(child, prepared->Root());
                 m_impl->preparedShapes.push_back(prepared);
                 continue;
             }

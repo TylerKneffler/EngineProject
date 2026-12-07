@@ -132,6 +132,20 @@ public:
     // on the scene thread (2026-12-07).
     static std::shared_ptr<void> PrepareTriangleShape(const std::vector<glm::vec3>& points,
         const std::vector<uint32_t>& indices, const glm::vec3& scale);
+    // An oriented box in the collider's frame (before the body scale).
+    struct PreparedBox
+    {
+        glm::vec3 center{0.f};
+        glm::mat3 axes{1.f};   // orthonormal columns
+        glm::vec3 halfExtents{0.f};
+    };
+    // The same with boxes beside the triangles (one compound): building pieces
+    // that are closed boxes collide as boxes instead of their 12 triangles each
+    // (user decision 2026-12-07: boxes where the piece is a box, triangles for
+    // the rest). Boxes need a uniform scale; with another the caller passes
+    // their triangles instead. Null when there is neither a box nor a triangle.
+    static std::shared_ptr<void> PrepareBoxesAndTriangles(const std::vector<PreparedBox>& boxes,
+        const std::vector<glm::vec3>& points, const std::vector<uint32_t>& indices, const glm::vec3& scale);
     // The scale a body on this object applies to its colliders' geometry.
     static glm::vec3 BodyScale(const Engine::Core::Object& object);
 

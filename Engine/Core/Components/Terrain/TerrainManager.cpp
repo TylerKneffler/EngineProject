@@ -372,7 +372,7 @@ bool TerrainManager::ReserveCacheWrite(const std::string& path,
     return false;
 }
 
-TerrainManager::MemoryUsage TerrainManager::GetMemoryUsage() const
+TerrainManager::MemoryUsage TerrainManager::GetMemoryUsage(bool includeFar) const
 {
     MemoryUsage usage;
     usage.cacheBytes = m_cacheReservedBytes.load();
@@ -402,6 +402,7 @@ TerrainManager::MemoryUsage TerrainManager::GetMemoryUsage() const
     usage.cpuBytes += m_farHeights.capacity() * sizeof(float);
     if (m_farHeightsSnapshot)
         usage.cpuBytes += m_farHeightsSnapshot->capacity() * sizeof(float);
+    if (includeFar)
     for (const auto& [key, node] : m_farNodes)
         if (node.mesh)
         {
@@ -453,7 +454,7 @@ void TerrainManager::TrimMemoryBudget(int centerX, int centerY)
     const uint64_t gpuLimit = static_cast<uint64_t>(std::max(1, gpuBudgetMiB)) << 20;
     for (;;)
     {
-        const auto usage = GetMemoryUsage();
+        const auto usage = GetMemoryUsage(false);
         if ((usage.CellCpuBytes() <= cpuLimit && usage.CellGpuBytes() <= gpuLimit) ||
             m_loaded.empty()) break;
         auto farthest = m_loaded.end();

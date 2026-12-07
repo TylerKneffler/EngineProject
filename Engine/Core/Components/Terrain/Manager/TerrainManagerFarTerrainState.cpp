@@ -129,6 +129,7 @@ void TerrainManager::ClearFarTerrain()
     m_farShown.clear();
     m_farBuildOrder.clear();
     m_farShownCells.clear();
+    ++m_farSelectionGeneration;
     m_farStepValid = false;
     m_farDirty = false;
     m_farHeights.clear();

@@ -18,6 +18,10 @@
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Components/Physics/RigidBody.h"
+#include "Core/Physics/Physics.h"
+#include "Core/Components/Physics/MeshObjectCollider.h"
+#include <glm/gtc/matrix_transform.hpp>
 #include "Core/Serialization/SceneSerializer.h"
 
 #include <glm/glm.hpp>
@@ -31,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <map>
 #include <string>
 
 using namespace Engine::Components;
@@ -1879,9 +1884,138 @@ void TestSharedPartsIncremental()
     Require(mesh->GetInstanceBlocks().empty() && mesh->Owner && !mesh->Owner->enabled);
 }
 
+// Hybrid colliders (user decision 2026-12-07): pieces that are closed boxes collide as boxes,
+// the rest as triangles. A tenement's assembled pieces, as BuildColliders lists them, turned and
+// moved like a placed building: some pieces become boxes, and rays through the physics world
+// hit where they hit the pieces' triangles.
+void TestHybridColliders()
+{
+    const auto kit = LoadBuildingKit("Assets/Buildings/Kits/BrickTenement/kit.json");
+    Require(kit != nullptr);
+    if (!kit) return;
+    // The L tenement of TestInteriors, with rooms: floors and partitions are the likely boxes.
+    BuildingAssemblySpec spec;
+    spec.floors = 4;
+    spec.seed = 21;
+    spec.tiers.push_back({0, {{0, 0}, {12, 0}, {12, -6}, {6, -6}, {6, -14}, {0, -14}},
+        {EdgeStreet, EdgeStreet, EdgeRear, EdgeRear, EdgeRear, EdgeStreet}, {}});
+    spec.interior = InteriorModular;
+    // The building turned 30 degrees and moved, as a placed building's frame would carry it.
+    const glm::mat4 frame = glm::rotate(glm::translate(glm::mat4(1.f), glm::vec3(3.f, 0.f, -2.f)),
+        glm::radians(30.f), glm::vec3(0.f, 1.f, 0.f));
+    std::vector<BuildingAssembly::CollisionPiece> pieces;
+    for (const auto& placement : AssembleBuilding(*kit, spec))
+    {
+        if (placement.overlay || placement.mesh.empty() || placement.role.rfind("interior.debris.", 0) == 0) continue;
+        if (placement.role.rfind("interior.prop.", 0) == 0) continue;   // furniture: footprints below
+        const bool interiorPiece = placement.role.rfind("core.", 0) == 0 ||
+            placement.role.rfind("interior.", 0) == 0 || placement.role == "prop.roof_tri";
+        if (!interiorPiece && placement.role.rfind("prop.", 0) == 0) continue;
+        // As BuildColliders: the shell at its last distance level.
+        std::string path = placement.mesh;
+        if (!interiorPiece)
+            if (const auto chain = kit->lods.find(path); chain != kit->lods.end())
+                for (auto level = chain->second.rbegin(); level != chain->second.rend(); ++level)
+                    if (!level->empty()) { path = *level; break; }
+        pieces.emplace_back(path, frame * placement.Matrix());
+    }
+    // Two furnishing footprints (unit boxes scaled to 1.2 x 0.9 x 0.6 m), as BuildColliders adds them.
+    pieces.emplace_back(std::string{}, glm::scale(frame * glm::translate(glm::mat4(1.f), {2.f, 0.f, -5.f}), {1.2f, .9f, .6f}));
+    pieces.emplace_back(std::string{}, glm::scale(frame * glm::translate(glm::mat4(1.f), {4.f, 3.f, -9.f}), {.8f, .9f, .8f}));
+    std::vector<glm::vec3> points;
+    std::vector<uint32_t> indices;
+    BuildingAssembly::GatherCollisionTriangles(pieces, points, indices);
+    size_t boxes = 0, shapeTriangles = 0;
+    auto shape = BuildingAssembly::PrepareCollisionShape(pieces, glm::vec3(1.f), boxes, shapeTriangles);
+    std::cout << "Hybrid colliders: " << indices.size() / 3 << " triangles; shape " << boxes << " boxes, "
+              << shapeTriangles << " triangles\n";
+    // This kit's only closed module is corner_inner (corner_outer and roof_slab lack a bottom,
+    // partitions their ends, the rest have openings): it and the two footprints become boxes.
+    Require(shape != nullptr && boxes >= 3 && shapeTriangles < indices.size() / 3);
+    if (!shape) return;
+
+    // The collider object as BuildingAssembly::AddColliderObject makes it.
+    Engine::Scene::Scene scene;
+    auto* object = scene.AddObject("Colliders");
+    std::vector<Mesh::Vertex> vertices(points.size());
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+        vertices[i].pos[0] = points[i].x; vertices[i].pos[1] = points[i].y; vertices[i].pos[2] = points[i].z;
+        vertices[i].normal[1] = 1.f;
+    }
+    auto* mesh = object->AddComponent<Mesh>();
+    Require(mesh->SetIndexedGeometry(std::move(vertices), std::vector<uint32_t>(indices)));
+    auto* collider = object->AddComponent<MeshObjectCollider>();
+    collider->convex = false;
+    collider->SetPreparedTriangleShape(std::move(shape), mesh, mesh->GetAuthoredGeometryRevision(), glm::vec3(1.f));
+    auto* body = object->AddComponent<RigidBody>();
+    body->bodyType = "Static";
+    body->useGravity = false;
+    scene.GetPhysics().Step(1.0 / 60.0);
+
+    const auto triangleHit = [&](glm::vec3 origin, glm::vec3 direction, float reach) {
+        float best = reach;
+        bool any = false;
+        for (size_t i = 0; i + 2 < indices.size(); i += 3)
+        {
+            const glm::vec3 a = points[indices[i]], b = points[indices[i + 1]], c = points[indices[i + 2]];
+            const glm::vec3 e1 = b - a, e2 = c - a, p = glm::cross(direction, e2);
+            const float det = glm::dot(e1, p);
+            if (std::abs(det) < 1e-9f) continue;
+            const glm::vec3 t = origin - a;
+            const float u = glm::dot(t, p) / det;
+            if (u < 0.f || u > 1.f) continue;
+            const glm::vec3 q = glm::cross(t, e1);
+            const float v = glm::dot(direction, q) / det;
+            if (v < 0.f || u + v > 1.f) continue;
+            const float distance = glm::dot(e2, q) / det;
+            if (distance > 0.f && distance < best) { best = distance; any = true; }
+        }
+        return any ? best : -1.f;
+    };
+    const auto physicsHit = [&](glm::vec3 origin, glm::vec3 direction, float reach) {
+        for (const auto& hit : scene.GetPhysics().RaycastAll(origin, direction, reach))
+            if (hit.object == object) return hit.distance;
+        return -1.f;
+    };
+    // Rays from all four sides and from above, across the building's bounds.
+    glm::vec3 low(1e9f), high(-1e9f);
+    for (const auto& point : points) { low = glm::min(low, point); high = glm::max(high, point); }
+    size_t rays = 0, agree = 0, hits = 0;
+    const auto compare = [&](glm::vec3 origin, glm::vec3 direction) {
+        const float reach = 200.f;
+        const float expected = triangleHit(origin, direction, reach);
+        const float found = physicsHit(origin, direction, reach);
+        ++rays;
+        if (expected >= 0.f) ++hits;
+        if ((expected < 0.f && found < 0.f) || (expected >= 0.f && found >= 0.f && std::abs(expected - found) < .08f))
+            ++agree;
+    };
+    for (float y = low.y + .37f; y < high.y; y += .83f)
+    {
+        for (float x = low.x + .21f; x < high.x; x += .61f)
+        {
+            compare({x, y, high.z + 20.f}, {0.f, 0.f, -1.f});
+            compare({x, y, low.z - 20.f}, {0.f, 0.f, 1.f});
+        }
+        for (float z = low.z + .29f; z < high.z; z += .67f)
+        {
+            compare({low.x - 20.f, y, z}, {1.f, 0.f, 0.f});
+            compare({high.x + 20.f, y, z}, {-1.f, 0.f, 0.f});
+        }
+    }
+    for (float x = low.x + .21f; x < high.x; x += .53f)
+        for (float z = low.z + .29f; z < high.z; z += .59f)
+            compare({x, high.y + 20.f, z}, {0.f, -1.f, 0.f});
+    std::cout << "Hybrid colliders: " << agree << " of " << rays << " rays agree (" << hits << " hit)\n";
+    Require(hits > 500);
+    Require(agree >= rays * 98 / 100);
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
+    TestHybridColliders();
     TestTenement();
     TestTower();
     TestComponentRoundTrip();

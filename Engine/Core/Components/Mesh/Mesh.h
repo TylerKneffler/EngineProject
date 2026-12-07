@@ -415,7 +415,8 @@ public:
     static std::array<float,2> MeasureTextureUvWorldScale(const std::vector<TerrainVertex>& vertices,
         const std::vector<uint32_t>& indices);
     static PreparedTerrainGeometry PrepareTerrainGeometry(TerrainMeshData&& geometry);
-    bool SetTerrainGeometry(PreparedTerrainGeometry&& prepared);
+    bool SetTerrainGeometry(PreparedTerrainGeometry&& prepared,
+        bool staticBuffers = false, bool deferBuffers = false);
     TerrainMeshData TakeTerrainGeometry();
     // Returns true only when CPU vertices, bounds, and the GPU buffer changed.
     bool SetDeformedVertices(const std::vector<Vertex>& vertices);

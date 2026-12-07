@@ -1148,7 +1148,53 @@ struct CollisionShape
 {
     std::vector<glm::vec3> points;
     std::vector<uint32_t> indices;
+    // A closed axis-aligned box (ClosedBox): it collides as a box, not as its triangles.
+    bool box = false;
+    glm::vec3 boxLow{0.f}, boxHigh{0.f};
 };
+// Every triangle on a face of the shape's bounds and each face covered whole, once or twice
+// (double-sided): a slab, a plain wall or floor piece at its last level. A wall with a window
+// or door opening is not (its faces fall short of their area), nor anything with a triangle
+// off the faces.
+bool ClosedBox(const std::vector<glm::vec3>& points, const std::vector<uint32_t>& indices,
+    glm::vec3& low, glm::vec3& high)
+{
+    if (indices.size() < 36 || points.empty()) return false;
+    low = high = points.front();
+    for (const auto& point : points) { low = glm::min(low, point); high = glm::max(high, point); }
+    const glm::vec3 extent = high - low;
+    const float largest = std::max({extent.x, extent.y, extent.z});
+    if (std::min({extent.x, extent.y, extent.z}) < 1e-3f) return false;   // flat: no volume to box
+    const float tolerance = std::max(1e-5f, largest * 1e-4f);
+    double area[6] = {};
+    for (size_t i = 0; i + 2 < indices.size(); i += 3)
+    {
+        if (indices[i] >= points.size() || indices[i + 1] >= points.size() || indices[i + 2] >= points.size())
+            return false;
+        const glm::vec3& a = points[indices[i]];
+        const glm::vec3& b = points[indices[i + 1]];
+        const glm::vec3& c = points[indices[i + 2]];
+        int face = -1;
+        for (int axis = 0; axis < 3 && face < 0; ++axis)
+            for (int side = 0; side < 2 && face < 0; ++side)
+            {
+                const float plane = side ? high[axis] : low[axis];
+                if (std::abs(a[axis] - plane) <= tolerance && std::abs(b[axis] - plane) <= tolerance &&
+                    std::abs(c[axis] - plane) <= tolerance)
+                    face = axis * 2 + side;
+            }
+        if (face < 0) return false;
+        area[face] += 0.5 * glm::length(glm::cross(b - a, c - a));
+    }
+    for (int face = 0; face < 6; ++face)
+    {
+        const int axis = face / 2;
+        const double whole = double(extent[(axis + 1) % 3]) * extent[(axis + 2) % 3];
+        const double ratio = area[face] / whole;
+        if (std::abs(ratio - 1.0) > .01 && std::abs(ratio - 2.0) > .02) return false;
+    }
+    return true;
+}
 std::shared_ptr<const CollisionShape> CollisionTriangles(const std::string& path)
 {
     static std::mutex mutex;
@@ -1196,6 +1242,7 @@ std::shared_ptr<const CollisionShape> CollisionTriangles(const std::string& path
         }
     }
     catch (const std::exception&) {}
+    shape->box = ClosedBox(shape->points, shape->indices, shape->boxLow, shape->boxHigh);
     cache[path] = shape;
     return shape;
 }
@@ -1505,6 +1552,9 @@ std::shared_ptr<const CollisionShape> FootprintBox()
         static const int faces[6][4] = {{0, 1, 2, 3}, {4, 7, 6, 5}, {0, 4, 5, 1}, {1, 5, 6, 2}, {2, 6, 7, 3}, {3, 7, 4, 0}};
         for (const auto& face : faces)
             for (const int k : {0, 1, 2, 0, 2, 3}) shape->indices.push_back(uint32_t(face[k]));
+        shape->box = true;
+        shape->boxLow = {-.5f, 0.f, 0.f};
+        shape->boxHigh = {.5f, 1.f, 1.f};
         return std::shared_ptr<const CollisionShape>(std::move(shape));
     }();
     return box;
@@ -1533,6 +1583,72 @@ void GatherColliderTriangles(const std::vector<ColliderPiece>& pieces, std::vect
         for (const uint32_t index : shape->indices) indices.push_back(first + index);
     }
 }
+// A box shape placed by an affine matrix without shear, as an oriented box in the building's
+// frame. False for a sheared or degenerate matrix (the piece then collides by its triangles).
+bool PlacedBox(const glm::mat4& matrix, const glm::vec3& low, const glm::vec3& high, RigidBody::PreparedBox& box)
+{
+    glm::vec3 axes[3] = {glm::vec3(matrix[0]), glm::vec3(matrix[1]), glm::vec3(matrix[2])};
+    glm::vec3 lengths;
+    for (int i = 0; i < 3; ++i)
+    {
+        lengths[i] = glm::length(axes[i]);
+        if (lengths[i] < 1e-6f) return false;
+        axes[i] /= lengths[i];
+    }
+    if (std::abs(glm::dot(axes[0], axes[1])) > 1e-3f || std::abs(glm::dot(axes[0], axes[2])) > 1e-3f ||
+        std::abs(glm::dot(axes[1], axes[2])) > 1e-3f) return false;
+    if (glm::dot(glm::cross(axes[0], axes[1]), axes[2]) < 0.f) axes[0] = -axes[0];   // mirrored: a box is symmetric
+    box.axes = glm::mat3(axes[0], axes[1], axes[2]);
+    box.center = glm::vec3(matrix * glm::vec4((low + high) * .5f, 1.f));
+    box.halfExtents = (high - low) * .5f * lengths;
+    return true;
+}
+// The physics shape of the pieces: boxes for the pieces that are closed boxes, one triangle
+// mesh for the rest (user decision 2026-12-07). Boxes need a uniform body scale; with another,
+// or ENGINE_BUILDING_BOX_COLLIDERS=0 (A/B), every piece is triangles as before. Any thread.
+void PrepareColliderShape(const std::vector<ColliderPiece>& pieces, const glm::vec3& scale,
+    std::shared_ptr<void>& shape, size_t& boxCount, size_t& triangleCount)
+{
+    static const bool boxes = [] { const char* v = std::getenv("ENGINE_BUILDING_BOX_COLLIDERS"); return !(v && v[0] == '0'); }();
+    const bool uniform = std::abs(scale.x - scale.y) <= 1e-4f * std::abs(scale.x) &&
+        std::abs(scale.x - scale.z) <= 1e-4f * std::abs(scale.x) && scale.x > 0.f;
+    std::vector<RigidBody::PreparedBox> placed;
+    std::vector<ColliderPiece> rest;
+    for (const auto& piece : pieces)
+    {
+        const auto source = piece.path.empty() ? FootprintBox() : CollisionTriangles(piece.path);
+        RigidBody::PreparedBox box;
+        if (boxes && uniform && source->box && PlacedBox(piece.matrix, source->boxLow, source->boxHigh, box))
+            placed.push_back(box);
+        else rest.push_back(piece);
+    }
+    std::vector<glm::vec3> points;
+    std::vector<uint32_t> indices;
+    GatherColliderTriangles(rest, points, indices);
+    boxCount = placed.size();
+    triangleCount = indices.size() / 3;
+    shape = RigidBody::PrepareBoxesAndTriangles(placed, points, indices, scale);
+}
+}
+
+void BuildingAssembly::GatherCollisionTriangles(const std::vector<CollisionPiece>& pieces,
+    std::vector<glm::vec3>& points, std::vector<uint32_t>& indices)
+{
+    std::vector<ColliderPiece> converted;
+    converted.reserve(pieces.size());
+    for (const auto& [path, matrix] : pieces) converted.push_back({path, matrix});
+    GatherColliderTriangles(converted, points, indices);
+}
+
+std::shared_ptr<void> BuildingAssembly::PrepareCollisionShape(const std::vector<CollisionPiece>& pieces,
+    const glm::vec3& scale, size_t& boxes, size_t& shapeTriangles)
+{
+    std::vector<ColliderPiece> converted;
+    converted.reserve(pieces.size());
+    for (const auto& [path, matrix] : pieces) converted.push_back({path, matrix});
+    std::shared_ptr<void> shape;
+    PrepareColliderShape(converted, scale, shape, boxes, shapeTriangles);
+    return shape;
 }
 
 void BuildingAssembly::RemoveColliders()
@@ -1544,6 +1660,7 @@ void BuildingAssembly::RemoveColliders()
         if (auto* object = Owner->GetScene()->FindObjectById(m_collision)) Owner->GetScene()->RemoveObject(object);
     m_collision = 0;
     m_statistics.colliderTriangles = 0;
+    m_statistics.colliderBoxes = 0;
 }
 
 void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
@@ -1594,7 +1711,7 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
         m_colliderJob = Engine::Rendering::RenderJobs::Get().Submit([pieces = std::move(pieces), scale] {
             ColliderBuild build;
             GatherColliderTriangles(pieces, build.points, build.indices);
-            if (build.indices.size() >= 3) build.shape = RigidBody::PrepareTriangleShape(build.points, build.indices, scale);
+            if (build.indices.size() >= 3) PrepareColliderShape(pieces, scale, build.shape, build.boxes, build.shapeTriangles);
             build.scale = scale;
             return build;
         });
@@ -1602,6 +1719,7 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
     }
     ColliderBuild build;
     GatherColliderTriangles(pieces, build.points, build.indices);
+    if (build.indices.size() >= 3) PrepareColliderShape(pieces, scale, build.shape, build.boxes, build.shapeTriangles);
     build.scale = scale;
     AddColliderObject(std::move(build));
 }
@@ -1637,6 +1755,7 @@ void BuildingAssembly::AddColliderObject(ColliderBuild&& build)
     object->runtimeOnly = true;
     scene->SetParentLocal(object, Owner);
     m_statistics.colliderTriangles = build.indices.size() / 3;
+    m_statistics.colliderBoxes = build.boxes;
     auto* mesh = object->AddComponent<Mesh>();
     mesh->SetIndexedGeometry(std::move(vertices), std::move(build.indices));
     mesh->SetAnimationVisible(false);   // collision only, never drawn
@@ -1650,8 +1769,8 @@ void BuildingAssembly::AddColliderObject(ColliderBuild&& build)
     body->friction = .9f;
     body->restitution = 0.f;
     m_collision = scene->GetObjectId(object);
-    std::fprintf(stderr, "[Buildings] %s: colliders, %zu triangles\n", Owner->name.c_str(),
-        m_statistics.colliderTriangles);
+    std::fprintf(stderr, "[Buildings] %s: colliders, %zu triangles (shape: %zu boxes, %zu triangles)\n",
+        Owner->name.c_str(), m_statistics.colliderTriangles, build.boxes, build.shapeTriangles);
 }
 
 JsonValue BuildingAssembly::Serialize() const
@@ -2087,8 +2206,8 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
     std::snprintf(status, sizeof(status), "%zu modules, %zu draws%s", m_statistics.placements,
         m_statistics.parts, m_statistics.shared ? " (shared)" : "");
     if (m_statistics.colliderTriangles)
-        std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu collider triangles",
-            m_statistics.colliderTriangles);
+        std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu collider triangles (%zu pieces as boxes)",
+            m_statistics.colliderTriangles, m_statistics.colliderBoxes);
     if (m_statistics.doors)
         std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu doors",
             m_statistics.doors);

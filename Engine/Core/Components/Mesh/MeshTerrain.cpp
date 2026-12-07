@@ -127,14 +127,15 @@ Mesh::PreparedTerrainGeometry Mesh::PrepareTerrainGeometry(TerrainMeshData&& geo
     return result;
 }
 
-bool Mesh::SetTerrainGeometry(PreparedTerrainGeometry&& prepared)
+bool Mesh::SetTerrainGeometry(PreparedTerrainGeometry&& prepared, bool staticBuffers, bool deferBuffers)
 {
-    if (!prepared.prepared) return SetTerrainGeometry(std::move(prepared.geometry));
+    if (!prepared.prepared)
+        return SetTerrainGeometry(std::move(prepared.geometry), false, staticBuffers, deferBuffers);
     ClearRuntimeLods();
     ClearSurfaceOffsets();
     if (prepared.geometry.vertices.empty() || prepared.geometry.indices.empty())
         return false;
-    const bool installed = InstallTerrainGeometry(std::move(prepared.geometry), false, false, false,
+    const bool installed = InstallTerrainGeometry(std::move(prepared.geometry), false, staticBuffers, deferBuffers,
         &prepared.boundsMin, &prepared.boundsMax);
     // Measured with the preparation: not again at the first draw.
     if (installed && prepared.uvWorldScale[0] > 0.f)

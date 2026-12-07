@@ -436,7 +436,10 @@ public:
         uint64_t CellCpuBytes() const { return cpuBytes - std::min(cpuBytes, farCpuBytes); }
         uint64_t CellGpuBytes() const { return gpuBytes - std::min(gpuBytes, farGpuBytes); }
     };
-    MemoryUsage GetMemoryUsage() const;
+    // includeFar false: the cells only (farCpuBytes / farGpuBytes stay 0, the
+    // Cell* values are the same). The load gate and the trim run each frame and
+    // need only those; walking every far node's mesh was ~0.24 ms (2026-12-07).
+    MemoryUsage GetMemoryUsage(bool includeFar = true) const;
     // Main-thread duration of the most recent near-terrain streaming update.
     // Commit subphases are included in commitMs, not added to totalMs again.
     struct StreamingTiming
@@ -1302,6 +1305,12 @@ private:
     struct FarVolumeMesh
     {
         Mesh::TerrainMeshData geometry;
+        // The geometry as the build job prepared it (winding, bounds, UV
+        // scale: Mesh::PrepareTerrainGeometry) when preparedOnWorker; the
+        // install then only moves it in (~0.09 ms a node of the main thread
+        // on the low-spec PC, 2026-12-07).
+        Mesh::PreparedTerrainGeometry prepared;
+        bool preparedOnWorker = false;
         // A near leaf's mesh instead (full vertices with the cell's paint).
         std::unique_ptr<Mesh> nearMesh;
         std::vector<uint32_t> occluderIndices;
@@ -1365,6 +1374,34 @@ private:
     std::map<FarVolumeKey, FarSeams> m_farSeams;   // by wanted key
     std::vector<FarVolumeKey> m_farWanted, m_farShown, m_farBuildOrder;
     std::set<Cell> m_farShownCells;
+    // The choice of distant nodes (split by distance or error, 2:1 balance,
+    // seams, build order) from a copy of its inputs, so in play it runs on a
+    // worker and the frame applies the result when it lands (todo.md C3: up
+    // to ~3.4 ms each time the viewer moved a step, 2026-12-07).
+    // ENGINE_FAR_SELECTION_ASYNC=0 chooses on the main thread (A/B).
+    struct FarSelectionInput
+    {
+        glm::dvec3 eye{0.0};
+        std::set<Cell> shownCells;
+        // The nodes shown, without their neighbours (FarVolumeKey::seams), sorted.
+        std::vector<FarVolumeKey> shownBare;
+        std::shared_ptr<const std::map<FarVolumeKey, float>> errors;
+        int halfExtentCells = 0;
+        float spanX = 0.f, spanZ = 0.f, detail = 1.f, threshold = 0.f;
+        double pixelsPerRadian = 1.0;
+    };
+    struct FarSelection
+    {
+        std::vector<FarVolumeKey> wanted, buildOrder;
+        std::vector<FarVolumeKey> measure;   // shapes met without a known error
+        std::map<FarVolumeKey, FarSeams> seams;
+    };
+    static FarSelection SelectFarNodes(const FarSelectionInput& input);
+    void ApplyFarSelection(FarSelection&& selection, float spanX, float spanZ);
+    std::future<FarSelection> m_farSelectionJob;
+    // Bumped when a chosen set may no longer be built (a cell's near leaves
+    // dropped, the far terrain cleared): a result chosen before is discarded.
+    uint64_t m_farSelectionGeneration = 0, m_farSelectionJobGeneration = 0;
     // Near leaves: each loaded cell's paint as the leaves
     // read it, by the cell's surface revision (an edit builds them again).
     std::map<Cell, std::pair<uint64_t, std::shared_ptr<const VolumeTerrain::Paint>>> m_nearPaint;

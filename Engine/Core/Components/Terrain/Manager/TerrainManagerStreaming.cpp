@@ -366,7 +366,7 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
     int loaded = 0;
     // Settled windows have no load requests; avoid walking all resident
     // meshes and locking both worker queues for a budget we will not use.
-    const auto beforeLoads = pending.empty() ? MemoryUsage{} : GetMemoryUsage();
+    const auto beforeLoads = pending.empty() ? MemoryUsage{} : GetMemoryUsage(false);
     const bool memoryFull =
         beforeLoads.CellCpuBytes() >= (static_cast<uint64_t>(std::max(1, cpuBudgetMiB)) << 20) ||
         beforeLoads.CellGpuBytes() >= (static_cast<uint64_t>(std::max(1, gpuBudgetMiB)) << 20);
@@ -548,7 +548,7 @@ bool TerrainManager::IsReadyForPlay() const
         }
     if (!GetFarObjectStatus().settled) { m_notReadyReason = "far objects"; return false; }
     if (m_farFading) { m_notReadyReason = "far terrain fading"; return false; }
-    if (m_farWanted != m_farShown) { m_notReadyReason = "far terrain set"; return false; }
+    if (m_farWanted != m_farShown || m_farSelectionJob.valid()) { m_notReadyReason = "far terrain set"; return false; }
     m_notReadyReason = "";
     return true;
 }

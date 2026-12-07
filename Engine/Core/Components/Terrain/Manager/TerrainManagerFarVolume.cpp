@@ -556,8 +556,20 @@ void TerrainManager::DropNearLeaves(Cell cell)
         it = m_farNodes.erase(it);
     }
     if (wanted) m_farWanted = m_farShown;   // chosen again without the cell
+    ++m_farSelectionGeneration;   // a choice in flight may hold its leaves
     m_nearPaint.erase(cell);
     m_farDirty = true;
+}
+
+// Distant nodes: geometry prepared by the build job and own static buffers on
+// every backend; ENGINE_FAR_PREPARED_INSTALL=0 restores the main-thread
+// preparation and the content-cached buffers where workers cannot make them (A/B).
+static bool FarPreparedInstall()
+{
+    static const bool enabled = [] {
+        const char* value = std::getenv("ENGINE_FAR_PREPARED_INSTALL");
+        return !(value && value[0] == '0'); }();
+    return enabled;
 }
 
 // SceneSettings::terrainSeamlessSwaps; ENGINE_TERRAIN_SEAMLESS_SWAPS=0/1 overrides.
@@ -566,6 +578,250 @@ static bool TerrainSeamlessSwaps(const Engine::Scene::Scene& scene)
     static const char* overrideValue = std::getenv("ENGINE_TERRAIN_SEAMLESS_SWAPS");
     if (overrideValue && overrideValue[0]) return overrideValue[0] != '0';
     return scene.settings.terrainSeamlessSwaps;
+}
+
+TerrainManager::FarSelection TerrainManager::SelectFarNodes(const FarSelectionInput& in)
+{
+    FarSelection result;
+    const glm::dvec3& eye = in.eye;
+    const std::set<Cell>& shownCells = in.shownCells;
+    const std::vector<FarVolumeKey>& shownBare = in.shownBare;
+    static const std::map<FarVolumeKey, float> noErrors;
+    const auto& errors = in.errors ? *in.errors : noErrors;
+    const int halfExtent = in.halfExtentCells;
+    const float spanX = in.spanX, spanZ = in.spanZ, detail = in.detail, threshold = in.threshold;
+    const double pixelsPerRadian = in.pixelsPerRadian;
+    const auto floorTo = [](int value, int step) {
+        return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
+    };
+    std::vector<FarVolumeKey> wanted;
+    std::vector<FarVolumeKey> measure;   // nodes whose error is not known yet
+    // Units (FarUnitsPerCell a cell).
+    const int first = (-halfExtent - 1) * FarUnitsPerCell, last = (halfExtent + 1) * FarUnitsPerCell;
+    const double unitSpanX = spanX / FarUnitsPerCell, unitSpanZ = spanZ / FarUnitsPerCell;
+    // The map itself (cells -h..h): nothing is drawn past it, and a node
+    // over its edge must have the edge on its grid lines, two or more of
+    // them inside (BuildFarVolumeNode meshes that part), or it splits.
+    const int mapLow = halfExtent > 0 ? -halfExtent * FarUnitsPerCell : first;
+    const int mapHigh = last;
+    const auto outsideMap = [&](const FarVolumeKey& key) {
+        return key.x + key.size <= mapLow || key.x >= mapHigh || key.z + key.size <= mapLow || key.z >= mapHigh;
+    };
+    const auto fitsMap = [&](const FarVolumeKey& key) {
+        const auto fits = [&](int start) {
+            const int from = mapLow - start, to = mapHigh - start;   // the map, from the node's start
+            for (const int offset : {from, to})
+                if (offset > 0 && offset < key.size && offset * NodeGrid % key.size != 0) return false;
+            const int inside = (std::min(to, key.size) - std::max(from, 0)) * NodeGrid / key.size;
+            return inside >= 2;
+        };
+        return fits(key.x) && fits(key.z);
+    };
+    // Visits a node: splits it near the viewer or over loaded cells.
+    const std::function<void(FarVolumeKey)> visit = [&](FarVolumeKey key) {
+        if (outsideMap(key)) return;
+        const double x0 = key.x * unitSpanX, x1 = (key.x + key.size) * unitSpanX;
+        const double z0 = key.z * unitSpanZ, z1 = (key.z + key.size) * unitSpanZ;
+        const double dx = std::max({x0 - eye.x, 0.0, eye.x - x1});
+        const double dz = std::max({z0 - eye.z, 0.0, eye.z - z1});
+        const double distance = std::sqrt(dx * dx + dz * dz);
+        bool overLoaded = false, insideLoaded = false;
+        for (const Cell cell : shownCells)
+            if (key.OverlapsCell(cell.first, cell.second))
+            {
+                overLoaded = true;
+                if (key.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }
+            }
+        // Inside a loaded cell the node is a near leaf, split by the same
+        // error; one over a cell's edge splits to cell size.
+        FarVolumeKey chosen = key;
+        chosen.nearShaded = insideLoaded;
+        // Hysteresis: a node shown whole splits only 13 % inside its
+        // split distance, one split (or new) merges only 15 % beyond it,
+        // so a camera near the boundary does not swap the set back and
+        // forth (each swap a cross-fade; user, 2026-11-27).
+        const bool shownWhole = std::binary_search(shownBare.begin(), shownBare.end(), chosen);
+        const double splitAt = detail * key.size * unitSpanX * (shownWhole ? 0.87 : 1.15);
+        bool split = distance < splitAt;
+        // Shape-driven (volumeScreenError): split while the node's error
+        // (against its children) projects past the threshold; the same
+        // hysteresis (a whole node splits 15 % past it, a split one
+        // merges 13 % inside it). Until measured, the distance rule.
+        if (threshold > 0.f && key.size > 1 && (!overLoaded || insideLoaded))
+        {
+            if (const auto found = errors.find(key.Shape()); found != errors.end())
+                split = double(found->second) * pixelsPerRadian / std::max(distance, 1.0) >
+                    threshold * (shownWhole ? 1.15 : 0.87);
+            else measure.push_back(key.Shape());
+        }
+        if (key.size > 1 && ((overLoaded && !insideLoaded) || split || !fitsMap(key)))
+        {
+            const int half = key.size / 2;
+            for (int cz = 0; cz < 2; ++cz)
+                for (int cx = 0; cx < 2; ++cx)
+                    visit({key.x + cx * half, key.z + cz * half, half});
+            return;
+        }
+        wanted.push_back(chosen);
+    };
+    for (int z = floorTo(first, TopNodeUnits); z < last; z += TopNodeUnits)
+        for (int x = floorTo(first, TopNodeUnits); x < last; x += TopNodeUnits)
+            visit({x, z, TopNodeUnits});
+    // 2:1 balance (todo.md "Unified terrain LOD", Phase 3): no tile more
+    // than twice the size of a tile along its edges or at its corners, so
+    // neighbours differ by at most one level (the seams and morphs assume
+    // it). Split until stable. ENGINE_FAR_BALANCE=0 skips it (A/B; the
+    // seams then leave cracks where neighbours differ more).
+    static const bool balanceTiles = [] {
+        const char* value = std::getenv("ENGINE_FAR_BALANCE");
+        return !(value && value[0] == '0'); }();
+    if (balanceTiles)
+    {
+        const int width = last - first;
+        std::vector<int> sizeAt;
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            sizeAt.assign(static_cast<size_t>(width) * width, 0);
+            const auto slot = [&](int cx, int cz) -> int* {
+                if (cx < first || cx >= last || cz < first || cz >= last) return nullptr;
+                return &sizeAt[static_cast<size_t>(cz - first) * width + (cx - first)];
+            };
+            for (const FarVolumeKey& key : wanted)
+                for (int cz = key.z; cz < key.z + key.size; ++cz)
+                    for (int cx = key.x; cx < key.x + key.size; ++cx)
+                        if (int* s = slot(cx, cz)) *s = key.size;
+            std::vector<FarVolumeKey> next;
+            next.reserve(wanted.size());
+            for (const FarVolumeKey& key : wanted)
+            {
+                bool split = false;
+                if (key.size > 1)
+                    for (int i = 0; i < key.size && !split; ++i)
+                        for (const auto [cx, cz] : {std::pair{key.x - 1, key.z + i}, std::pair{key.x + key.size, key.z + i},
+                                 std::pair{key.x + i, key.z - 1}, std::pair{key.x + i, key.z + key.size},
+                                 std::pair{key.x - 1, key.z - 1}, std::pair{key.x + key.size, key.z - 1},
+                                 std::pair{key.x - 1, key.z + key.size}, std::pair{key.x + key.size, key.z + key.size}})
+                            if (const int* s = slot(cx, cz); s && *s > 0 && *s * 2 < key.size) { split = true; break; }
+                if (!split) { next.push_back(key); continue; }
+                changed = true;
+                const int half = key.size / 2;
+                for (int cz = 0; cz < 2; ++cz)
+                    for (int cx = 0; cx < 2; ++cx)
+                    {
+                        FarVolumeKey child{key.x + cx * half, key.z + cz * half, half};
+                        if (outsideMap(child)) continue;
+                        bool insideLoaded = false;
+                        for (const Cell cell : shownCells)
+                            if (child.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }
+                        child.nearShaded = insideLoaded;
+                        next.push_back(child);
+                    }
+            }
+            wanted = std::move(next);
+        }
+    }
+    // How each node joins its neighbours (FarSeams), in its key: a node
+    // whose neighbours change is built again (both sets stay watertight).
+    {
+        const int width = last - first;
+        std::vector<int> owner(static_cast<size_t>(width) * width, -1);
+        const auto at = [&](int ux, int uz) -> int {
+            if (ux < first || ux >= last || uz < first || uz >= last) return -1;
+            return owner[static_cast<size_t>(uz - first) * width + (ux - first)];
+        };
+        for (size_t n = 0; n < wanted.size(); ++n)
+            for (int uz = wanted[n].z; uz < wanted[n].z + wanted[n].size; ++uz)
+                for (int ux = wanted[n].x; ux < wanted[n].x + wanted[n].size; ++ux)
+                    if (ux >= first && ux < last && uz >= first && uz < last)
+                        owner[static_cast<size_t>(uz - first) * width + (ux - first)] = static_cast<int>(n);
+        // Morph distance: where the parent (shown whole) would split, by
+        // its error (shape-driven) or by the distance rule; rounded to a
+        // metre so a tiny change of view does not build nodes again.
+        // ENGINE_FAR_MORPH=0: no per-vertex morph (A/B).
+        static const bool farMorph = [] {
+            const char* value = std::getenv("ENGINE_FAR_MORPH");
+            return !(value && value[0] == '0'); }();
+        const auto morphOf = [&](const FarVolumeKey& key) -> float {
+            if (!farMorph || key.size >= TopNodeUnits || (key.nearShaded && key.size >= FarUnitsPerCell)) return 0.f;
+            const int parentSize = key.size * 2;
+            FarVolumeKey parent;
+            parent.x = floorTo(key.x, parentSize);
+            parent.z = floorTo(key.z, parentSize);
+            parent.size = parentSize;
+            double distance = 0.0;
+            if (threshold > 0.f)
+            {
+                if (const auto found = errors.find(parent); found != errors.end())
+                    distance = double(found->second) * pixelsPerRadian / (threshold * 1.15);
+            }
+            else distance = double(detail) * parentSize * spanX / FarUnitsPerCell * 0.87;
+            return static_cast<float>(std::round(distance));
+        };
+        std::vector<float> morphs(wanted.size());
+        for (size_t n = 0; n < wanted.size(); ++n) morphs[n] = morphOf(wanted[n]);
+        for (size_t n = 0; n < wanted.size(); ++n)
+        {
+            FarVolumeKey& key = wanted[n];
+            FarSeams seams;
+            seams.relation[4] = FarSeams::Equal;
+            seams.morph[4] = morphs[n];
+            for (int dz = -1; dz <= 1; ++dz)
+                for (int dx = -1; dx <= 1; ++dx)
+                {
+                    if (!dx && !dz) continue;
+                    const size_t index = size_t((dz + 1) * 3 + dx + 1);
+                    const int other = at(dx < 0 ? key.x - 1 : dx > 0 ? key.x + key.size : key.x,
+                                         dz < 0 ? key.z - 1 : dz > 0 ? key.z + key.size : key.z);
+                    if (other < 0) continue;
+                    const int size = wanted[size_t(other)].size;
+                    if (size == key.size)
+                    {
+                        seams.relation[index] = FarSeams::Equal;
+                        seams.morph[index] = morphs[size_t(other)];
+                    }
+                    else if (size * 2 == key.size) seams.relation[index] = FarSeams::Finer;
+                    else if (size == key.size * 2) seams.relation[index] = FarSeams::Coarser;
+                }
+            key.seams = seams.Hash();
+            result.seams[key] = seams;
+        }
+    }
+    std::sort(wanted.begin(), wanted.end());
+    // Nearest first.
+    result.buildOrder = wanted;
+    std::sort(result.buildOrder.begin(), result.buildOrder.end(), [&](const FarVolumeKey& a, const FarVolumeKey& b) {
+        const auto centre = [&](const FarVolumeKey& k) {
+            return glm::dvec2((k.x + k.size * .5) * spanX - eye.x, (k.z + k.size * .5) * spanZ - eye.z);
+        };
+        return glm::length(centre(a)) < glm::length(centre(b));
+    });
+    result.wanted = std::move(wanted);
+    result.measure = std::move(measure);
+    return result;
+}
+
+void TerrainManager::ApplyFarSelection(FarSelection&& selection, float spanX, float spanZ)
+{
+    // Measure the nodes the choice met without an error (worker threads;
+    // their arrival chooses again).
+    for (const FarVolumeKey& key : selection.measure)
+    {
+        if (m_farErrorJobs.size() >= 16) break;
+        if (m_farErrorJobs.count(key)) continue;
+        auto input = std::make_shared<FarVolumeJobInput>();
+        input->key = key;
+        input->cellsX = cellsX; input->cellsY = cellsY;
+        input->spanX = spanX; input->spanZ = spanZ;
+        input->halfExtent = m_farHalfExtentCells;
+        input->grid = m_farHeightsSnapshot;
+        input->archive = m_farArchive;
+        input->patches = m_farPatchHeights;
+        m_farErrorJobs.emplace(key, std::async(std::launch::async, [input] { return MeasureFarNodeError(*input); }));
+    }
+    m_farSeams = std::move(selection.seams);
+    m_farWanted = std::move(selection.wanted);
+    m_farBuildOrder = std::move(selection.buildOrder);
 }
 
 void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
@@ -762,8 +1018,9 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
             appearance->materials = m_farLayerMaterials;
             appearance->textureTiling = m_farLayerTiling;
         }
-        node.vertexCount = built->geometry.vertices.size();
-        const bool hasGeometry = !built->geometry.indices.empty();
+        const Mesh::TerrainMeshData& builtGeometry = built->preparedOnWorker ? built->prepared.geometry : built->geometry;
+        node.vertexCount = builtGeometry.vertices.size();
+        const bool hasGeometry = !builtGeometry.indices.empty();
         auto* provider = scene->GetGraphicsProvider();
         auto* factory = provider ? provider->GetBufferFactory() : nullptr;
         // Own buffers, created without a wait: the vertex upload is recorded
@@ -771,10 +1028,16 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         // go in an upload buffer. The content-cached path (AcquireMeshBuffer)
         // hashed every vertex and waited for the copy: 6-14 ms of the main
         // thread for 1-4 nodes on each cell crossing (todo.md Step 0).
-        const bool ownBuffers = factory && factory->SupportsWorkerThreadStaticVertexBufferCreation();
+        // Backends without worker buffers create the static vertex buffer
+        // here (CreateStaticVertexBufferDeferred) instead of the content-cached
+        // path: hashing every vertex was ~0.23 ms a node on Vulkan (2026-12-07).
+        const bool ownBuffers = factory && (factory->SupportsWorkerThreadStaticVertexBufferCreation() ||
+            FarPreparedInstall());
         const auto geometryStart = FarClock::now();
         auto workerVertexBuffer = std::move(built->vertexBuffer);
-        const bool installed = hasGeometry && node.mesh->SetTerrainGeometry(std::move(built->geometry), false, true, ownBuffers);
+        const bool installed = hasGeometry && (built->preparedOnWorker
+            ? node.mesh->SetTerrainGeometry(std::move(built->prepared), true, ownBuffers)
+            : node.mesh->SetTerrainGeometry(std::move(built->geometry), false, true, ownBuffers));
         geometryMs += std::chrono::duration<double, std::milli>(FarClock::now() - geometryStart).count();
         if (installed)
         {
@@ -840,241 +1103,49 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
     const bool moved = !m_farStepValid ||
         glm::length(glm::dvec2(eye.x - m_farStep.x, eye.z - m_farStep.z)) >= stepMetres ||
         std::abs(eye.y - m_farStep.y) >= stepMetres;
-    if (!swapPending && (moved || loadedChanged || m_farDirty))
+    // A choice made on a worker: applied when it lands, unless the set it
+    // was made for has changed under it (then chosen again).
+    if (m_farSelectionJob.valid() &&
+        m_farSelectionJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+        FarSelection selection;
+        bool chosen = false;
+        try { selection = m_farSelectionJob.get(); chosen = true; }
+        catch (...) {}
+        m_farSelectionJob = {};
+        if (chosen && m_farSelectionJobGeneration == m_farSelectionGeneration && m_farWanted == m_farShown)
+            ApplyFarSelection(std::move(selection), spanX, spanZ);
+        else m_farDirty = true;
+    }
+    if (!swapPending && !m_farSelectionJob.valid() && (moved || loadedChanged || m_farDirty))
     {
         m_farStep = eye;
         m_farStepValid = true;
         m_farShownCells = shownCells;
         m_farDirty = false;
-        std::vector<FarVolumeKey> wanted;
-        std::vector<FarVolumeKey> measure;   // nodes whose error is not known yet
-        const float detail = FarDetail();
-        // Units (FarUnitsPerCell a cell).
-        const int first = (-m_farHalfExtentCells - 1) * FarUnitsPerCell, last = (m_farHalfExtentCells + 1) * FarUnitsPerCell;
-        const double unitSpanX = spanX / FarUnitsPerCell, unitSpanZ = spanZ / FarUnitsPerCell;
-        const auto floorTo = [](int value, int step) {
-            return value >= 0 ? value / step * step : -((-value + step - 1) / step) * step;
-        };
-        // The map itself (cells -h..h): nothing is drawn past it, and a node
-        // over its edge must have the edge on its grid lines, two or more of
-        // them inside (BuildFarVolumeNode meshes that part), or it splits.
-        const int mapLow = m_farHalfExtentCells > 0 ? -m_farHalfExtentCells * FarUnitsPerCell : first;
-        const int mapHigh = last;
-        const auto outsideMap = [&](const FarVolumeKey& key) {
-            return key.x + key.size <= mapLow || key.x >= mapHigh || key.z + key.size <= mapLow || key.z >= mapHigh;
-        };
-        const auto fitsMap = [&](const FarVolumeKey& key) {
-            const auto fits = [&](int start) {
-                const int from = mapLow - start, to = mapHigh - start;   // the map, from the node's start
-                for (const int offset : {from, to})
-                    if (offset > 0 && offset < key.size && offset * NodeGrid % key.size != 0) return false;
-                const int inside = (std::min(to, key.size) - std::max(from, 0)) * NodeGrid / key.size;
-                return inside >= 2;
-            };
-            return fits(key.x) && fits(key.z);
-        };
-        // The nodes shown, without their neighbours (FarVolumeKey::seams).
-        std::vector<FarVolumeKey> shownBare;
-        shownBare.reserve(m_farShown.size());
-        for (const FarVolumeKey& key : m_farShown) shownBare.push_back(key.Bare());
-        std::sort(shownBare.begin(), shownBare.end());
-        // Visits a node: splits it near the viewer or over loaded cells.
-        const std::function<void(FarVolumeKey)> visit = [&](FarVolumeKey key) {
-            if (outsideMap(key)) return;
-            const double x0 = key.x * unitSpanX, x1 = (key.x + key.size) * unitSpanX;
-            const double z0 = key.z * unitSpanZ, z1 = (key.z + key.size) * unitSpanZ;
-            const double dx = std::max({x0 - eye.x, 0.0, eye.x - x1});
-            const double dz = std::max({z0 - eye.z, 0.0, eye.z - z1});
-            const double distance = std::sqrt(dx * dx + dz * dz);
-            bool overLoaded = false, insideLoaded = false;
-            for (const Cell cell : shownCells)
-                if (key.OverlapsCell(cell.first, cell.second))
-                {
-                    overLoaded = true;
-                    if (key.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }
-                }
-            // Inside a loaded cell the node is a near leaf, split by the same
-            // error; one over a cell's edge splits to cell size.
-            FarVolumeKey chosen = key;
-            chosen.nearShaded = insideLoaded;
-            // Hysteresis: a node shown whole splits only 13 % inside its
-            // split distance, one split (or new) merges only 15 % beyond it,
-            // so a camera near the boundary does not swap the set back and
-            // forth (each swap a cross-fade; user, 2026-11-27).
-            const bool shownWhole = std::binary_search(shownBare.begin(), shownBare.end(), chosen);
-            const double splitAt = detail * key.size * unitSpanX * (shownWhole ? 0.87 : 1.15);
-            bool split = distance < splitAt;
-            // Shape-driven (volumeScreenError): split while the node's error
-            // (against its children) projects past the threshold; the same
-            // hysteresis (a whole node splits 15 % past it, a split one
-            // merges 13 % inside it). Until measured, the distance rule.
-            if (threshold > 0.f && key.size > 1 && (!overLoaded || insideLoaded))
-            {
-                if (const auto found = m_farNodeErrors.find(key.Shape()); found != m_farNodeErrors.end())
-                    split = double(found->second) * pixelsPerRadian / std::max(distance, 1.0) >
-                        threshold * (shownWhole ? 1.15 : 0.87);
-                else measure.push_back(key.Shape());
-            }
-            if (key.size > 1 && ((overLoaded && !insideLoaded) || split || !fitsMap(key)))
-            {
-                const int half = key.size / 2;
-                for (int cz = 0; cz < 2; ++cz)
-                    for (int cx = 0; cx < 2; ++cx)
-                        visit({key.x + cx * half, key.z + cz * half, half});
-                return;
-            }
-            wanted.push_back(chosen);
-        };
-        for (int z = floorTo(first, TopNodeUnits); z < last; z += TopNodeUnits)
-            for (int x = floorTo(first, TopNodeUnits); x < last; x += TopNodeUnits)
-                visit({x, z, TopNodeUnits});
-        // 2:1 balance (todo.md "Unified terrain LOD", Phase 3): no tile more
-        // than twice the size of a tile along its edges or at its corners, so
-        // neighbours differ by at most one level (the seams and morphs assume
-        // it). Split until stable. ENGINE_FAR_BALANCE=0 skips it (A/B; the
-        // seams then leave cracks where neighbours differ more).
-        static const bool balanceTiles = [] {
-            const char* value = std::getenv("ENGINE_FAR_BALANCE");
+        FarSelectionInput input;
+        input.eye = eye;
+        input.shownCells = shownCells;
+        input.shownBare.reserve(m_farShown.size());
+        for (const FarVolumeKey& key : m_farShown) input.shownBare.push_back(key.Bare());
+        std::sort(input.shownBare.begin(), input.shownBare.end());
+        input.errors = std::make_shared<const std::map<FarVolumeKey, float>>(m_farNodeErrors);
+        input.halfExtentCells = m_farHalfExtentCells;
+        input.spanX = spanX; input.spanZ = spanZ;
+        input.detail = FarDetail();
+        input.threshold = threshold;
+        input.pixelsPerRadian = pixelsPerRadian;
+        static const bool asyncSelection = [] {
+            const char* value = std::getenv("ENGINE_FAR_SELECTION_ASYNC");
             return !(value && value[0] == '0'); }();
-        if (balanceTiles)
+        // In play only: the editor and loading waits expect the set at once.
+        if (asyncSelection && scene->HasStarted())
         {
-            const int width = last - first;
-            std::vector<int> sizeAt;
-            for (bool changed = true; changed;)
-            {
-                changed = false;
-                sizeAt.assign(static_cast<size_t>(width) * width, 0);
-                const auto slot = [&](int cx, int cz) -> int* {
-                    if (cx < first || cx >= last || cz < first || cz >= last) return nullptr;
-                    return &sizeAt[static_cast<size_t>(cz - first) * width + (cx - first)];
-                };
-                for (const FarVolumeKey& key : wanted)
-                    for (int cz = key.z; cz < key.z + key.size; ++cz)
-                        for (int cx = key.x; cx < key.x + key.size; ++cx)
-                            if (int* s = slot(cx, cz)) *s = key.size;
-                std::vector<FarVolumeKey> next;
-                next.reserve(wanted.size());
-                for (const FarVolumeKey& key : wanted)
-                {
-                    bool split = false;
-                    if (key.size > 1)
-                        for (int i = 0; i < key.size && !split; ++i)
-                            for (const auto [cx, cz] : {std::pair{key.x - 1, key.z + i}, std::pair{key.x + key.size, key.z + i},
-                                     std::pair{key.x + i, key.z - 1}, std::pair{key.x + i, key.z + key.size},
-                                     std::pair{key.x - 1, key.z - 1}, std::pair{key.x + key.size, key.z - 1},
-                                     std::pair{key.x - 1, key.z + key.size}, std::pair{key.x + key.size, key.z + key.size}})
-                                if (const int* s = slot(cx, cz); s && *s > 0 && *s * 2 < key.size) { split = true; break; }
-                    if (!split) { next.push_back(key); continue; }
-                    changed = true;
-                    const int half = key.size / 2;
-                    for (int cz = 0; cz < 2; ++cz)
-                        for (int cx = 0; cx < 2; ++cx)
-                        {
-                            FarVolumeKey child{key.x + cx * half, key.z + cz * half, half};
-                            if (outsideMap(child)) continue;
-                            bool insideLoaded = false;
-                            for (const Cell cell : shownCells)
-                                if (child.InsideCell(cell.first, cell.second)) { insideLoaded = true; break; }
-                            child.nearShaded = insideLoaded;
-                            next.push_back(child);
-                        }
-                }
-                wanted = std::move(next);
-            }
+            m_farSelectionJobGeneration = m_farSelectionGeneration;
+            m_farSelectionJob = std::async(std::launch::async,
+                [input = std::move(input)] { return SelectFarNodes(input); });
         }
-        // Measure the nodes the choice met without an error (worker threads;
-        // their arrival chooses again).
-        for (const FarVolumeKey& key : measure)
-        {
-            if (m_farErrorJobs.size() >= 16) break;
-            if (m_farErrorJobs.count(key)) continue;
-            auto input = std::make_shared<FarVolumeJobInput>();
-            input->key = key;
-            input->cellsX = cellsX; input->cellsY = cellsY;
-            input->spanX = spanX; input->spanZ = spanZ;
-            input->halfExtent = m_farHalfExtentCells;
-            input->grid = m_farHeightsSnapshot;
-            input->archive = m_farArchive;
-            input->patches = m_farPatchHeights;
-            m_farErrorJobs.emplace(key, std::async(std::launch::async, [input] { return MeasureFarNodeError(*input); }));
-        }
-        // How each node joins its neighbours (FarSeams), in its key: a node
-        // whose neighbours change is built again (both sets stay watertight).
-        {
-            const int width = last - first;
-            std::vector<int> owner(static_cast<size_t>(width) * width, -1);
-            const auto at = [&](int ux, int uz) -> int {
-                if (ux < first || ux >= last || uz < first || uz >= last) return -1;
-                return owner[static_cast<size_t>(uz - first) * width + (ux - first)];
-            };
-            for (size_t n = 0; n < wanted.size(); ++n)
-                for (int uz = wanted[n].z; uz < wanted[n].z + wanted[n].size; ++uz)
-                    for (int ux = wanted[n].x; ux < wanted[n].x + wanted[n].size; ++ux)
-                        if (ux >= first && ux < last && uz >= first && uz < last)
-                            owner[static_cast<size_t>(uz - first) * width + (ux - first)] = static_cast<int>(n);
-            // Morph distance: where the parent (shown whole) would split, by
-            // its error (shape-driven) or by the distance rule; rounded to a
-            // metre so a tiny change of view does not build nodes again.
-            // ENGINE_FAR_MORPH=0: no per-vertex morph (A/B).
-            static const bool farMorph = [] {
-                const char* value = std::getenv("ENGINE_FAR_MORPH");
-                return !(value && value[0] == '0'); }();
-            const auto morphOf = [&](const FarVolumeKey& key) -> float {
-                if (!farMorph || key.size >= TopNodeUnits || (key.nearShaded && key.size >= FarUnitsPerCell)) return 0.f;
-                const int parentSize = key.size * 2;
-                FarVolumeKey parent;
-                parent.x = floorTo(key.x, parentSize);
-                parent.z = floorTo(key.z, parentSize);
-                parent.size = parentSize;
-                double distance = 0.0;
-                if (threshold > 0.f)
-                {
-                    if (const auto found = m_farNodeErrors.find(parent); found != m_farNodeErrors.end())
-                        distance = double(found->second) * pixelsPerRadian / (threshold * 1.15);
-                }
-                else distance = double(FarDetail()) * parentSize * spanX / FarUnitsPerCell * 0.87;
-                return static_cast<float>(std::round(distance));
-            };
-            std::vector<float> morphs(wanted.size());
-            for (size_t n = 0; n < wanted.size(); ++n) morphs[n] = morphOf(wanted[n]);
-            m_farSeams.clear();
-            for (size_t n = 0; n < wanted.size(); ++n)
-            {
-                FarVolumeKey& key = wanted[n];
-                FarSeams seams;
-                seams.relation[4] = FarSeams::Equal;
-                seams.morph[4] = morphs[n];
-                for (int dz = -1; dz <= 1; ++dz)
-                    for (int dx = -1; dx <= 1; ++dx)
-                    {
-                        if (!dx && !dz) continue;
-                        const size_t index = size_t((dz + 1) * 3 + dx + 1);
-                        const int other = at(dx < 0 ? key.x - 1 : dx > 0 ? key.x + key.size : key.x,
-                                             dz < 0 ? key.z - 1 : dz > 0 ? key.z + key.size : key.z);
-                        if (other < 0) continue;
-                        const int size = wanted[size_t(other)].size;
-                        if (size == key.size)
-                        {
-                            seams.relation[index] = FarSeams::Equal;
-                            seams.morph[index] = morphs[size_t(other)];
-                        }
-                        else if (size * 2 == key.size) seams.relation[index] = FarSeams::Finer;
-                        else if (size == key.size * 2) seams.relation[index] = FarSeams::Coarser;
-                    }
-                key.seams = seams.Hash();
-                m_farSeams[key] = seams;
-            }
-        }
-        std::sort(wanted.begin(), wanted.end());
-        m_farWanted = std::move(wanted);
-        // Nearest first.
-        m_farBuildOrder = m_farWanted;
-        std::sort(m_farBuildOrder.begin(), m_farBuildOrder.end(), [&](const FarVolumeKey& a, const FarVolumeKey& b) {
-            const auto centre = [&](const FarVolumeKey& k) {
-                return glm::dvec2((k.x + k.size * .5) * spanX - eye.x, (k.z + k.size * .5) * spanZ - eye.z);
-            };
-            return glm::length(centre(a)) < glm::length(centre(b));
-        });
+        else ApplyFarSelection(SelectFarNodes(input), spanX, spanZ);
     }
     m_lastFarUpdateTiming.selectionMs = std::chrono::duration<double, std::milli>(
         FarClock::now() - selectionStart).count();
@@ -1182,12 +1253,21 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
         node.job = std::async(std::launch::async, [input, jobFactory] {
             FarJobSlot slot;
             auto built = BuildFarVolumeNode(*input);
-            if (built && jobFactory && built->nearMesh)
+            // Winding, bounds and UV scale here, not at the install
+            // (ENGINE_FAR_PREPARED_INSTALL=0: at the install, as before).
+            if (built && !built->nearMesh && FarPreparedInstall())
+            {
+                built->prepared = Mesh::PrepareTerrainGeometry(std::move(built->geometry));
+                built->preparedOnWorker = true;
+            }
+            if (!built || !jobFactory) return built;
+            const Mesh::TerrainMeshData& geometry = built->preparedOnWorker ? built->prepared.geometry : built->geometry;
+            if (built->nearMesh)
                 built->vertexBuffer = jobFactory->CreateStaticVertexBuffer(
                     built->nearMesh->GetVertices().size() * sizeof(Mesh::Vertex), built->nearMesh->GetVertices().data());
-            else if (built && jobFactory && !built->geometry.indices.empty() && !built->geometry.vertices.empty())
+            else if (!geometry.indices.empty() && !geometry.vertices.empty())
                 built->vertexBuffer = jobFactory->CreateStaticVertexBuffer(
-                    built->geometry.vertices.size() * sizeof(Mesh::TerrainVertex), built->geometry.vertices.data());
+                    geometry.vertices.size() * sizeof(Mesh::TerrainVertex), geometry.vertices.data());
             return built;
         });
         ++m_lastFarUpdateTiming.queuedTiles;
