@@ -165,6 +165,43 @@ void Engine::Components::RigidBody::SetCollisionSuspended(bool suspended)
     }
 }
 
+int Engine::Components::RigidBody::CheckBodyUnchanged(const EnsureStamp& step) const
+{
+    if (!m_impl) return -1;
+    const Impl& impl = *m_impl;
+    const bool live = !m_collisionSuspended && Owner && Owner->GetScene() && Owner->IsEnabledInHierarchy();
+    if (!live && !impl.body) return 0;
+    if (!live) return -1;
+    const bool sameInputs = step == impl.checkedStep && impl.checkedParent == Owner->Parent &&
+        impl.checkedComponents.size() == Owner->Components.size() &&
+        std::equal(impl.checkedComponents.begin(), impl.checkedComponents.end(), Owner->Components.begin()) &&
+        impl.checkedWorldRevision == Owner->transform.GetWorldRevision() &&
+        impl.checkedPortalRevision == impl.portalLocalMeshRevision;
+    if (!sameInputs) return -1;
+    const auto sameColliders = [](const std::vector<std::pair<const Collider*, uint64_t>>& colliders)
+    {
+        for (const auto& [collider, revision] : colliders)
+            if (collider->GetConfigurationRevision() != revision) return false;
+        return true;
+    };
+    if (impl.checkedEmpty && !impl.body &&
+        impl.emptyConfigurationRevision == GetConfigurationRevision() && sameColliders(impl.emptyColliders))
+        return 0;
+    if (impl.checkedValid && impl.body &&
+        impl.configurationRevision == GetConfigurationRevision() &&
+        (!impl.ownerMesh || impl.ownerMeshRevision == impl.ownerMesh->GetConfigurationRevision()) &&
+        (!impl.colliderSkeleton ||
+            impl.colliderSkeletonRevision == impl.colliderSkeleton->GetConfigurationRevision()) &&
+        sameColliders(impl.colliders))
+        return 1;
+    return -1;
+}
+
+bool Engine::Components::RigidBody::NeedsTransformSync() const
+{
+    return m_impl && m_impl->body && Owner && m_impl->syncedWorldRevision != Owner->transform.GetWorldRevision();
+}
+
 bool Engine::Components::RigidBody::EnsureBodyIfChanged(const EnsureStamp& step)
 {
     if (!m_impl) return EnsureBody();

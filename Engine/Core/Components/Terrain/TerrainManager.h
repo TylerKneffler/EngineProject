@@ -1129,6 +1129,12 @@ private:
     // left every block built and prepared (then an unchanged hash skips the run).
     uint64_t m_nearObjectsInputs = 0;
     bool m_nearObjectsSettled = false;
+    // The loaded cells' TerrainObjectLayer children, kept while the loaded
+    // cells and the scene's TerrainObjectLayer list are the same (walking
+    // every child of every cell for them was most of UpdateNearObjects).
+    struct NearLayerEntry { Cell cell; Engine::Core::Object* object = nullptr; TerrainObjectLayer* layer = nullptr; };
+    std::vector<NearLayerEntry> m_nearLayers;
+    uint64_t m_nearLayersKey = 0;
     void UpdateNearObjects();
     // ENGINE_TRACK_TREES="x,z;x,z;...": each frame, one "[Track]" line per
     // point with the state of the placement nearest it (within 4 m): its
