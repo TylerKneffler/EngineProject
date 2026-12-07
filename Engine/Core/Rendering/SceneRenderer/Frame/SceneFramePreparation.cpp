@@ -177,14 +177,18 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
 
 bool SceneRenderer::RecordsWithoutFrontHalfWait(const NativeRenderPacket& packet) const
 {
-    // Default: keep the wait. Without it the Midtown loop is no faster yet
-    // (2026-12-06, DX12: 17.5 vs 16.5-17.3 ms): the recording's wall time
-    // (~15.5 ms from launch to harvest) bounds the frame either way, and the
-    // update only moves its idle time from this wait to the harvest.
-    // ENGINE_FRONT_HALF_WAIT=0 drops it (A/B until recording is shorter).
-    static const bool keepWait = [] { const char* v = std::getenv("ENGINE_FRONT_HALF_WAIT"); return !(v && v[0] == '0'); }();
+    // With the next frame prepared beside the recording (GameApplication,
+    // ENGINE_PREPARE_BESIDE_RECORDING) the Midtown loop gains ~0.6 ms without
+    // this wait (2026-12-06, DX12 medians 15.5/15.7 vs 16.2 ms).
+    // ENGINE_FRONT_HALF_WAIT=1 keeps it (A/B).
+    static const bool keepWait = [] { const char* v = std::getenv("ENGINE_FRONT_HALF_WAIT"); return v && v[0] == '1'; }();
+    return !keepWait && RecordsBesidePreparation(packet);
+}
+
+bool SceneRenderer::RecordsBesidePreparation(const NativeRenderPacket& packet) const
+{
     static const bool liveMeshOccluders = [] { const char* v = std::getenv("ENGINE_VISIBILITY_OCCLUSION_MESHES"); return v && v[0] == '1'; }();
-    return !keepWait && !liveMeshOccluders && packet.constants.manipulators.empty();
+    return !liveMeshOccluders && packet.constants.manipulators.empty();
 }
 
 bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Camera& camera)

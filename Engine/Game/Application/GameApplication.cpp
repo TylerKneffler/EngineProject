@@ -561,13 +561,32 @@ private:
                     // out now; this one is prepared (into the recording slot
                     // handed out here) and records beside the next update.
                     RecordedFrame recorded;
+                    // B2a: the next frame is prepared beside the recording
+                    // still running (both read only their own packets), then
+                    // the recording is harvested. Not when the recording
+                    // reads live scene state (portals, warp volumes) or with
+                    // ENGINE_PREPARE_BESIDE_RECORDING=0 (A/B): harvest first.
+                    static const bool prepareBesideRecording = [] {
+                        const char* v = std::getenv("ENGINE_PREPARE_BESIDE_RECORDING"); return !(v && v[0] == '0'); }();
+                    const bool prepareFirst = prepareBesideRecording && m_recording.valid() && m_recordingBesidePrepare;
+                    // The scene snapshot that goes with the harvested frame
+                    // (preparation publishes the next one).
+                    auto recordedSnapshot = m_scene.GetPublishedSceneSnapshot();
+                    if (prepareFirst)
+                    {
+                        if (m_beginRecordingSlot) m_beginRecordingSlot();
+                        m_pendingFrame = PrepareFrame();
+                    }
                     const auto harvestStart = std::chrono::steady_clock::now();
                     const bool recordedFrame = HarvestRecording(recorded);
                     m_timings.harvestWaitMs = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - harvestStart).count();
-                    if (recordedFrame) PublishRecorded(std::move(recorded));
-                    if (m_beginRecordingSlot) m_beginRecordingSlot();
-                    m_pendingFrame = PrepareFrame();
+                    if (recordedFrame) PublishRecorded(std::move(recorded), std::move(recordedSnapshot));
+                    if (!prepareFirst)
+                    {
+                        if (m_beginRecordingSlot) m_beginRecordingSlot();
+                        m_pendingFrame = PrepareFrame();
+                    }
                     // Retired after the recording: they go out with the frame
                     // recorded before their retirement, whose GPU work may
                     // still use them.
@@ -828,7 +847,8 @@ private:
         frame.drawPacket.reset();
     }
     // Owner thread, after a recording: the frame's results for FinishFrame.
-    void PublishRecorded(RecordedFrame recorded)
+    void PublishRecorded(RecordedFrame recorded,
+        std::shared_ptr<const ::Engine::Scene::Scene::SceneSnapshot> snapshot = nullptr)
     {
         m_timings.packetPreparationMs = recorded.timings.packetPreparationMs;
         m_timings.shadowRecordingMs = recorded.timings.shadowRecordingMs;
@@ -843,7 +863,7 @@ private:
             m_benchmarkCollectionMs = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - collectionStart).count();
         }
-        m_snapshot = m_scene.GetPublishedSceneSnapshot();
+        m_snapshot = snapshot ? std::move(snapshot) : m_scene.GetPublishedSceneSnapshot();
         m_computeCommands = std::move(recorded.compute);
         m_shadowCommands = std::move(recorded.shadow);
         m_sceneCommands = std::move(recorded.scene);
@@ -867,6 +887,8 @@ private:
                 *frame->drawPacket, *frame->gameCamera);
         auto latch = std::make_shared<FrontHalfLatch>();
         frame->frontHalf = latch;
+        m_recordingBesidePrepare = frame->drawPacket &&
+            Engine::Rendering::RenderSystem::For(m_scene).RecordsBesidePreparation(*frame->drawPacket);
         m_recorded = std::make_shared<RecordedFrame>();
         m_recordingStarted = launchStart;
         m_recording = std::async(std::launch::async, [this, frame, latch, out = m_recorded] {
@@ -876,8 +898,8 @@ private:
             struct ClearInput { ~ClearInput() { ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr); } } clearInput;
             RecordFrame(*frame, *out);
         });
-        // B2b: the front half reads only the packet too, so the update may
-        // skip this wait (RecordsWithoutFrontHalfWait: not yet by default).
+        // B2b: the front half reads only the packet too, so the update need
+        // not wait for it (still waits with portals or warp volumes).
         if (!frame->drawPacket ||
             !Engine::Rendering::RenderSystem::For(m_scene).RecordsWithoutFrontHalfWait(*frame->drawPacket))
             latch->Wait();
@@ -938,6 +960,9 @@ private:
     std::optional<PreparedFrame> m_pendingFrame;
     std::shared_ptr<RecordedFrame> m_recorded;
     std::future<void> m_recording;
+    // The recording in flight reads only its packet: the next frame may be
+    // prepared beside it (RecordsWithoutFrontHalfWait's conditions).
+    bool m_recordingBesidePrepare = false;
     std::chrono::steady_clock::time_point m_recordingStarted;
     bool m_hasFrame = true;
 
