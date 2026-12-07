@@ -235,6 +235,12 @@ while moving).
   (1000 m for now). Structure casts sun shadows, furnishings do not. A building with an interior gets no
   solid shadow proxy (it sat 0.5 m inside the walls and lit only a strip along walls and ceilings), so
   sunlight comes in through the windows.
+- **Nothing grows in the roadbed (user, 2026-12-07):** trees belong on sidewalks only, and weed patches
+  in the parking and travel lanes grew up through the road kit's parked and abandoned cars (which the
+  engine lays at slots of its own, so the overgrowth cannot dodge them one by one).
+  `apocalypse_overgrowth` now lays trees and weeds from the curb outward only (weeds 0.3 m past it) and
+  drops any tree, bush or weed inside any road's bed (`RoadBeds`: side streets crossing an avenue, the
+  inside of bends): 110,823 left out, 82,449 trees / 229,234 bushes / 635,729 weeds remain.
 - **Things inside the assembled buildings (2026-12-04):** overgrowth, ivy and roof furniture were
   laid out for the city's blockout boxes and kit-test buildings, so bushes, weeds and trees grew
   inside the assembled buildings (about 15,000, through floors and windows), ivy hung on walls that

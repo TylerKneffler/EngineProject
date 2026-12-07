@@ -301,12 +301,13 @@ void VulkanUploadBatcher::SubmitHoldingQueue()
     for (auto& batch : m_full)
     {
         VkCommandBuffer commands = batch->m_slot.commands;
-        // One barrier for the whole batch: its copies before vertex input of everything
-        // submitted after it (the frames).
+        // One barrier for the whole batch: its copies before any use by everything submitted
+        // after it (the frames): vertex input, and since device-local Default buffers come
+        // through here too, shader, index and indirect reads and later writes.
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
-        vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0,
+        barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0,
             1, &barrier, 0, nullptr, 0, nullptr);
         VkCheck(vkEndCommandBuffer(commands), "vkEndCommandBuffer(static geometry)");
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO}; submit.commandBufferCount = 1; submit.pCommandBuffers = &commands;
@@ -363,6 +364,18 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateBu
         case Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource: vkUsage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT; break;
         case Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer: vkUsage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT; break;
     }
+    // GPU-only buffers (compute outputs, depth copies, cull lists) in device memory, as D3D12's
+    // DEFAULT heap: host-visible memory is system RAM on a discrete GPU, and ambient occlusion
+    // read its depth copy across PCIe (17.5 of 72 ms a frame in Midtown, D2 2026-12-07).
+    // Constant buffers stay mapped: SetConstantBuffer pushes their bytes from the CPU.
+    // ENGINE_VULKAN_DEVICE_LOCAL_BUFFERS=0: every buffer host-visible as before (A/B).
+    static const bool deviceLocal = [] {
+        const char* value = std::getenv("ENGINE_VULKAN_DEVICE_LOCAL_BUFFERS");
+        return !(value && value[0] == '0');
+    }();
+    if (deviceLocal && sizeBytes && access == Engine::Graphics::IGraphicsBuffer::AccessMode::Default &&
+        usage != Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer && (!initialData || m_queue))
+        return CreateDeviceLocalBuffer(vkUsage, usage, sizeBytes, initialData, elementStride);
     VkBufferCreateInfo bufferInfo{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
     bufferInfo.size = sizeBytes;
     bufferInfo.usage = vkUsage;
@@ -407,9 +420,17 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateBu
 std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateStaticVertexBuffer(
     uint64_t sizeBytes, const void* initialData)
 {
-    using Buffer=Engine::Graphics::IGraphicsBuffer;
     if(!m_queue || !initialData || !sizeBytes)
         return IGraphicsBufferFactory::CreateStaticVertexBuffer(sizeBytes,initialData);
+    return CreateDeviceLocalBuffer(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+        VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer, sizeBytes,
+        initialData, 0);
+}
+
+std::shared_ptr<VulkanUploadBatcher> VulkanBufferFactory::Batcher()
+{
+    using Buffer=Engine::Graphics::IGraphicsBuffer;
+    std::shared_ptr<VulkanUploadBatcher> batcher;
     {
         std::lock_guard lock(m_batcherMutex);
         if(!m_batcher)
@@ -419,15 +440,25 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateSt
             // The open batch reaches the queue before each frame (VulkanRenderCore::EndFrame).
             VulkanAddSubmitHook(this,[batcher=m_batcher]{ batcher->SubmitHoldingQueue(); });
         }
+        batcher=m_batcher;
     }
     // Finished batches give back their staging memory.
-    m_batcher->Reap();
+    batcher->Reap();
+    return batcher;
+}
+
+std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateDeviceLocalBuffer(
+    VkBufferUsageFlags vkUsage, Engine::Graphics::IGraphicsBuffer::Usage usage, uint64_t sizeBytes,
+    const void* initialData, uint32_t elementStride)
+{
+    using Buffer=Engine::Graphics::IGraphicsBuffer;
+    const std::shared_ptr<VulkanUploadBatcher> batcher=initialData ? Batcher() : nullptr;
     VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     info.size=sizeBytes;
-    info.usage=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    info.usage=vkUsage;
     info.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer=VK_NULL_HANDLE;
-    VkCheck(vkCreateBuffer(m_device,&info,nullptr,&buffer),"vkCreateBuffer(static geometry)");
+    VkCheck(vkCreateBuffer(m_device,&info,nullptr,&buffer),"vkCreateBuffer(device local)");
     // Its memory: a range of an arena block, or (too large, or no block to be had) its own.
     VkDeviceMemory memory=VK_NULL_HANDLE;
     VulkanMemoryArena::Range range;
@@ -453,12 +484,13 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateSt
         throw;
     }
     auto destination=std::make_unique<VulkanGraphicsBuffer>(m_device,buffer,memory,
-        Buffer::Usage::VertexBuffer,Buffer::AccessMode::Default,sizeBytes,nullptr);
+        usage,Buffer::AccessMode::Default,sizeBytes,nullptr);
     if(arenaRange) destination->SetArenaRange(m_arena,range);
+    destination->SetElementStride(elementStride);
     // Batched: recorded with the other static buffers' copies and submitted when the batch is full
     // or before the next frame (VulkanUploadBatcher), not waited for: the frames' queue runs it
     // ahead of any draw that reads the buffer. Destroying the buffer waits for its batch.
-    destination->SetPendingUpload(m_batcher->Record(m_batcher,buffer,initialData,sizeBytes));
+    if(batcher) destination->SetPendingUpload(batcher->Record(batcher,buffer,initialData,sizeBytes));
     return destination;
 }
 

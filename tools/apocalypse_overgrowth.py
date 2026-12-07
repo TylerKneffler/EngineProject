@@ -3,12 +3,13 @@ object layers in the setting's own object archive (Assets/Apocalypse/Terrain/Man
 world.objects), streamed and drawn instanced with the terrain's cells like the city's
 street trees:
 
-  Overgrowth trees    saplings to grown trees through the sidewalks, a few through the
-                      roadway itself
+  Overgrowth trees    saplings to grown trees through the sidewalks (never in the
+                      roadbed, where the road kit leaves its cars)
   Overgrowth bushes   along the building line and the curb, along the edge of roads
                       without sidewalks
-  Overgrowth weeds    grass patches on the sidewalks, in the gutters and parking lanes,
-                      and here and there in the lanes
+  Overgrowth weeds    grass patches from the curb across the sidewalks (the shoulder of
+                      roads without one), not in the roadbed: they grew up through the
+                      road kit's parked and abandoned cars
   Overgrowth ivy      ivy sheets up from the foot of walls that face a street, hanging
                       from their roof edges and in curtains and clumps between
                       (tools/apocalypse_ivy.py makes the pieces)
@@ -54,17 +55,17 @@ TREE_KINDS = {
     "Oaks/Medium_oak_tree_002": (3, 0.9, 1.5), "Oaks/Medium_oak_tree_003": (3, 0.9, 1.5),
     "Oaks/Big_oak_tree_001": (0.7, 0.6, 0.9), "Oaks/Big_oak_tree_003": (0.7, 0.6, 0.9),
 }
-ROADWAY_TREES = ("Oaks/Sapling_oak_tree_001", "Oaks/Sapling_oak_tree_003", "Oaks/Small_oak_tree_001",
-                 "Oaks/Small_oak_tree_002", "Broadleaf/Broadleaf_upright_01", "Broadleaf/Broadleaf_slender_01")
 BUSH_KINDS = ["Bushes/Small_bush_1", "Bushes/Small_bush_2", "Bushes/Medium_bush_1", "Bushes/Medium_bush_2",
               "Bushes/Medium_bush_3", "Bushes/tall_bush_1", "Bushes/tall_bush_2", "Bushes/tall_bush_3",
               "Bushes/tall_bush_4"]
 WEED_KINDS = [f"Grass/MeadowPatch_0{k}" for k in (1, 2, 3, 4)]
-# Per layer: spacing of the slots along a side (m), the share filled, and for the
-# roadway's own slots the share filled.
-TREE_SPACING, TREE_CHANCE, TREE_ROADWAY_CHANCE = 12.0, 0.6, 0.14
+# Per layer: spacing of the slots along a side (m) and the share filled. Nothing grows in
+# the roadbed (user, 2026-12-07): trees stand on the sidewalks only, and the road kit's
+# parked cars and abandoned traffic fill the lanes.
+TREE_SPACING, TREE_CHANCE = 12.0, 0.6
 BUSH_SPACING, BUSH_CHANCE = 4.0, 0.6
-WEED_SPACING, WEED_CHANCE, WEED_ROADWAY_CHANCE = 2.0, 0.8, 0.4
+WEED_SPACING, WEED_CHANCE = 2.0, 0.8
+WEED_CURB_CLEAR = 0.3           # weed patches start this far past the curb line
 # Ivy on the walls that face a street (a road's centre line within STREET_REACH of the
 # wall): slots along the wall's foot, its roof edge (roofs up to IVY_ROOF_HEIGHT) and at
 # heights between (ledges), each with its spacing and share filled.
@@ -166,15 +167,12 @@ def lay_out(lanes, points, rng):
                 add(BUSHES, rng.choice(BUSH_KINDS), s, sign * across, rng.uniform(0.8, 1.7))
         for s in slots(WEED_SPACING):
             if rng.random() < WEED_CHANCE:
-                # From the gutter (the parking lane's outer part) across the sidewalk.
-                across = rng.uniform(half - min(2.0, half * 0.4), half + max(walk, 1.2))
+                # From the curb across the sidewalk (or the shoulder of a road without one).
+                # Not in the roadbed: the road kit parks cars and leaves traffic in its
+                # parking and travel lanes at slots of its own, and patches under them grew
+                # up through the cars (user, 2026-12-07).
+                across = rng.uniform(half + WEED_CURB_CLEAR, half + max(walk, 1.2))
                 add(WEEDS, rng.choice(WEED_KINDS), s, sign * across, rng.uniform(0.9, 2.0))
-    for s in slots(TREE_SPACING):
-        if rng.random() < TREE_ROADWAY_CHANCE:
-            add(TREES, rng.choice(ROADWAY_TREES), s, rng.uniform(-half + 1.0, half - 1.0), rng.uniform(0.9, 1.6))
-    for s in slots(WEED_SPACING):
-        if rng.random() < WEED_ROADWAY_CHANCE:
-            add(WEEDS, rng.choice(WEED_KINDS), s, rng.uniform(-half + 0.5, half - 0.5), rng.uniform(0.7, 1.5))
     return out
 
 
@@ -297,6 +295,32 @@ def layer_settings(text):
     return text[:start] + block + "\n          " + text[end:]
 
 
+class RoadBeds:
+    """The roadbeds of all roads (each segment widened by its half width), on a grid: a
+    placement laid out along one road can still land in another's bed where roads cross,
+    or in its own on the inside of a bend."""
+    CELL = 32.0
+
+    def __init__(self, scene_roads):
+        self.grid = {}
+        for lanes, points in scene_roads:
+            half = cross_section(lanes)[0]
+            for a, b in zip(points, points[1:]):
+                low_x, high_x = min(a[0], b[0]) - half, max(a[0], b[0]) + half
+                low_z, high_z = min(a[2], b[2]) - half, max(a[2], b[2]) + half
+                for gx in range(math.floor(low_x / self.CELL), math.floor(high_x / self.CELL) + 1):
+                    for gz in range(math.floor(low_z / self.CELL), math.floor(high_z / self.CELL) + 1):
+                        self.grid.setdefault((gx, gz), []).append((a[0], a[2], b[0], b[2], half))
+
+    def covers(self, x, z):
+        for ax, az, bx, bz, half in self.grid.get((math.floor(x / self.CELL), math.floor(z / self.CELL)), ()):
+            dx, dz = bx - ax, bz - az
+            t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1e-9)))
+            if math.hypot(x - (ax + t * dx), z - (az + t * dz)) < half:
+                return True
+        return False
+
+
 def apply(text):
     """Writes the layers into the archive from the scene's roads; returns the scene text
     with their settings and the counts."""
@@ -306,8 +330,10 @@ def apply(text):
     kept = {cell: [entry for entry in entries if entry[0] not in ours] for cell, entries in cells.items()}
     counts = dict.fromkeys(ours, 0)
     counts["inside buildings (left out)"] = 0
+    counts["in a roadbed (left out)"] = 0
     per_cell = {}
     scene_roads = roads(text)
+    beds = RoadBeds(scene_roads)
     # The assembled buildings (the setting's building archive): ivy grows on their walls, and
     # nothing grows inside them (the roads' layout knows only the street, not the lots).
     assembled = None
@@ -329,6 +355,10 @@ def apply(text):
                     continue
                 if assembled is not None and assembled.inside(x, z, y):
                     counts["inside buildings (left out)"] += 1
+                    continue
+                # Nothing in a roadbed: its lanes are the road kit's cars (user, 2026-12-07).
+                if beds.covers(x, z):
+                    counts["in a roadbed (left out)"] += 1
                     continue
                 per_cell.setdefault((cx, cz), {}).setdefault(layer, []).append(
                     (asset, (x - cx * span_x, y, z - cz * span_z), yaw, scale, stretch))
