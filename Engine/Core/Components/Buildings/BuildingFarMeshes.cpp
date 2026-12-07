@@ -113,6 +113,8 @@ void BuildingFarMeshes::OnDestroy()
 void BuildingFarMeshes::ReleaseAll()
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
+    m_index.clear(); m_byCell.clear();
+    m_indexRevision = 0; m_byCellValid = false;
     for (auto& [id, cell] : m_cells)
     {
         if (scene)
@@ -275,12 +277,29 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
     const glm::vec3 eye(camera->GetWorldPose().eye);
     const auto settings = Settings();
     // The scene's buildings by their cell (parent) object.
-    std::map<uint64_t, std::vector<uint64_t>> byCell;
-    for (auto* building : scene.GetComponents<BuildingAssembly>())
+    const uint64_t revision = scene.GetComponentRevision<BuildingAssembly>();
+    const bool indexChanged = revision != m_indexRevision;
+    if (indexChanged)
     {
-        if (!building || !building->Owner || !building->Owner->Parent || !building->Owner->IsEnabledInHierarchy()) continue;
-        byCell[scene.GetObjectId(building->Owner->Parent)].push_back(scene.GetObjectId(building->Owner));
+        m_index.clear();
+        for (auto* building : scene.GetComponents<BuildingAssembly>())
+            if (building && building->Owner && building->Owner->Parent)
+                m_index.push_back({building->Owner, scene.GetObjectId(building->Owner->Parent),
+                    scene.GetObjectId(building->Owner)});
+        m_indexRevision = revision;
     }
+    uint64_t enabled = 1469598103934665603ull;
+    for (size_t i = 0; i < m_index.size(); ++i)
+        if (m_index[i].owner->IsEnabledInHierarchy()) enabled = MixKey(enabled, i);
+    if (indexChanged || !m_byCellValid || enabled != m_byCellEnabled)
+    {
+        m_byCell.clear();
+        for (const auto& building : m_index)
+            if (building.owner->IsEnabledInHierarchy()) m_byCell[building.cell].push_back(building.id);
+        m_byCellEnabled = enabled;
+        m_byCellValid = true;
+    }
+    const auto& byCell = m_byCell;
     // Cells gone (unloaded) or changed.
     for (auto it = m_cells.begin(); it != m_cells.end();)
     {
@@ -383,9 +402,14 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
             // Looked up once a run: the loops below use these (no building
             // object is removed in between; 4 lookups a building were ~1/3 of
             // this function, 2026-12-06).
-            auto* object = scene.FindObjectById(building.object);
-            building.frameObject = object;
-            building.frameAssembly = object ? object->GetComponent<BuildingAssembly>() : nullptr;
+            if (building.frameRevision != revision || !building.frameObject)
+            {
+                building.frameObject = scene.FindObjectById(building.object);
+                building.frameAssembly = building.frameObject
+                    ? building.frameObject->GetComponent<BuildingAssembly>() : nullptr;
+                building.frameRevision = revision;
+            }
+            auto* object = building.frameObject;
             if (!object) continue;
             const auto& mesh = cell.data->buildings[i];
             TransformBox(object->transform.GetWorldMatrix(), mesh.minimum, mesh.maximum, building.minimum, building.maximum);
