@@ -67,6 +67,13 @@ struct GameBenchmarkFrameSample
     // halves, its fence waits for the rest of the recording, and the prepare
     // step's wait for the recording (harvest). Zero in the serial frame.
     double pipelineFrontWaitMs = 0, pipelineFenceWaitMs = 0, pipelineHarvestWaitMs = 0;
+    // Stage busy/idle (todo.md B3): the simulation thread's update and
+    // prepare work items (waits included), its wait for a recording slot,
+    // the recording's wall time and the window thread's wait to hand the
+    // frame to the render thread. The writer derives each stage's busy time
+    // and the limiting stage from these.
+    double updateWorkMs = 0, prepareWorkMs = 0, recordingSlotWaitMs = 0, recordingWallMs = 0;
+    double renderSubmitWaitMs = 0;
     uint32_t width = 0, height = 0;
     float renderScale = 1.f;
     Engine::Graphics::FrameTimingTelemetry gpu;
