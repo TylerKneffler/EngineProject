@@ -278,6 +278,9 @@ public:
         double itemsMs = 0.0;
         double itemValidationMs=0, itemTexturesMs=0, itemShadersMs=0;
         double itemMeshStateMs=0, itemBoundsMs=0, itemLodMs=0, itemBuildMs=0;
+        // PrepareFrameItems' parts: the item loop, the reused items' refresh, slot cleanup and assignment.
+        double itemLoopMs=0, itemRefreshMs=0, itemSlotCleanupMs=0, itemSlotAssignMs=0;
+        uint64_t itemSerialTests=0;   // cached items tested in the serial loop (not on the workers)
         uint64_t itemShaderRequests=0, itemShaderResolutions=0;
         double boneUploadMs = 0.0;
         double capacityMs = 0.0;
@@ -1283,6 +1286,11 @@ private:
         uint64_t instanceRevision = 0;
         const Engine::Components::Mesh* instanceSource = nullptr;
         uint64_t sourceGeometryRevision = 0;
+        // The item's render slot (m_renderObjectSlots of its key), once
+        // assigned: a reused item takes it without the map lookup (C2). The
+        // slot cleanup erases the entry whenever it frees one of the object's
+        // slots, so a kept slot is always the map's.
+        mutable uint32_t slot = UINT32_MAX;
     };
     std::unordered_map<Object*, StaticRenderItemCache> m_staticRenderItemCache;
     using RenderObjectKey=std::tuple<uintptr_t,int,uintptr_t,bool>;

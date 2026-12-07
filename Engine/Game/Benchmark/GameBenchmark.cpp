@@ -338,6 +338,12 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"prepare_item_mesh_state_ms\":" << p.itemMeshStateMs
         << ",\"prepare_item_lod_ms\":" << p.itemLodMs
         << ",\"prepare_item_bounds_ms\":" << p.itemBoundsMs
+        << ",\"prepare_item_loop_ms\":" << p.itemLoopMs
+        << ",\"prepare_item_refresh_ms\":" << p.itemRefreshMs
+        << ",\"prepare_item_slot_cleanup_ms\":" << p.itemSlotCleanupMs
+        << ",\"prepare_item_slot_assign_ms\":" << p.itemSlotAssignMs
+        << ",\"prepare_item_serial_tests\":" << p.itemSerialTests
+        << ",\"prepare_transform_structure_fallback\":" << p.transformStructureFallback
         << ",\"prepare_material_validation_ms\":" << p.itemValidationMs
         << ",\"prepare_material_textures_ms\":" << p.itemTexturesMs
         << ",\"prepare_material_shaders_ms\":" << p.itemShadersMs

@@ -141,6 +141,9 @@ public:
         // degrees, by a hash of the road, the row and the slot.
         float chance = 1.f;
         float jitter = 0.f, across = 0.f, yawJitter = 0.f;
+        // Degrees about the foot added to every placement of the row: 180 turns a
+        // lane's cars to face along the path on the left side (a one-way road).
+        float yaw = 0.f;
     };
     struct Item
     {

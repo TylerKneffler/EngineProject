@@ -155,10 +155,10 @@
             <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json" RoadKit.junctions="Signalized">
               <RoadKit.rows>
                 <item item="Street light" from="0" to="-1" side="0" spacing="30" offset="-1" />
-                <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.35" jitter="1" across="0.15" yawJitter="4" />
+                <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.8" jitter="1" across="0.15" yawJitter="4" />
                 <item item="Sidewalk rubbish" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.3" jitter="3.5" across="0.8" yawJitter="180" />
-                <item item="Abandoned traffic" from="0" to="-1" side="-1" spacing="0" offset="1.65" chance="0.1" jitter="3" across="0.5" yawJitter="22" />
-                <item item="Abandoned traffic" from="0" to="-1" side="1" spacing="0" offset="1.65" chance="0.1" jitter="3" across="0.5" yawJitter="22" />
+                <item item="Abandoned traffic" from="0" to="-1" side="-1" spacing="0" offset="1.65" chance="0.5" jitter="3" across="0.5" yawJitter="22" />
+                <item item="Abandoned traffic" from="0" to="-1" side="1" spacing="0" offset="1.65" chance="0.5" jitter="3" across="0.5" yawJitter="22" />
               </RoadKit.rows>
             </components:RoadKit>
           </components>
@@ -195,12 +195,12 @@
             <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json" RoadKit.junctions="Signalized">
               <RoadKit.rows>
                 <item item="Street light" from="0" to="-1" side="0" spacing="30" offset="-1" />
-                <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.35" jitter="1" across="0.15" yawJitter="4" />
+                <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.8" jitter="1" across="0.15" yawJitter="4" />
                 <item item="Sidewalk rubbish" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.3" jitter="3.5" across="0.8" yawJitter="180" />
-                <item item="Abandoned traffic" from="0" to="-1" side="-1" spacing="0" offset="4.5" chance="0.1" jitter="3" across="0.5" yawJitter="22" />
-                <item item="Abandoned traffic" from="0" to="-1" side="-1" spacing="0" offset="1.5" chance="0.1" jitter="3" across="0.5" yawJitter="22" />
-                <item item="Abandoned traffic" from="0" to="-1" side="1" spacing="0" offset="1.5" chance="0.1" jitter="3" across="0.5" yawJitter="22" />
-                <item item="Abandoned traffic" from="0" to="-1" side="1" spacing="0" offset="4.5" chance="0.1" jitter="3" across="0.5" yawJitter="22" />
+                <item item="Jammed traffic" from="0" to="-1" side="-1" spacing="0" offset="4.5" chance="0.95" jitter="0.25" across="0.35" yawJitter="8" yaw="180" />
+                <item item="Jammed traffic" from="0" to="-1" side="-1" spacing="0" offset="1.5" chance="0.95" jitter="0.25" across="0.35" yawJitter="8" yaw="180" />
+                <item item="Jammed traffic" from="0" to="-1" side="1" spacing="0" offset="1.5" chance="0.95" jitter="0.25" across="0.35" yawJitter="8" />
+                <item item="Jammed traffic" from="0" to="-1" side="1" spacing="0" offset="4.5" chance="0.95" jitter="0.25" across="0.35" yawJitter="8" />
               </RoadKit.rows>
             </components:RoadKit>
           </components>

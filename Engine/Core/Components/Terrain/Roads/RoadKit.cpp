@@ -418,7 +418,7 @@ std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
                     for (const auto& member : members->items)
                         if ((pick -= member.second) < 0.f) { name = &member.first; break; }
                 }
-                place(*name, at, side, row.offset, (random(slot, side, 3) * 2.f - 1.f) * row.yawJitter, 1, int(i),
+                place(*name, at, side, row.offset, row.yaw + (random(slot, side, 3) * 2.f - 1.f) * row.yawJitter, 1, int(i),
                     (random(slot, side, 4) * 2.f - 1.f) * row.across);
             }
     }
@@ -706,7 +706,7 @@ JsonValue RoadKit::Serialize() const
                 .Set("to", JsonValue(row.to)).Set("side", JsonValue(row.side)).Set("spacing", JsonValue(row.spacing))
                 .Set("offset", JsonValue(row.offset)).Set("chance", JsonValue(row.chance))
                 .Set("jitter", JsonValue(row.jitter)).Set("across", JsonValue(row.across))
-                .Set("yawJitter", JsonValue(row.yawJitter)));
+                .Set("yawJitter", JsonValue(row.yawJitter)).Set("yaw", JsonValue(row.yaw)));
         out.Set("rows", std::move(list));
     }
     if (!items.empty())
@@ -749,7 +749,7 @@ void RoadKit::Deserialize(const JsonValue& value)
         rows.push_back({Text(entry, "item"), Number(entry, "from", 0.f), Number(entry, "to", -1.f),
             entry["side"].IsNumber() ? entry["side"].AsInt() : 0, Number(entry, "spacing", 0.f),
             Number(entry, "offset", -1.f), Number(entry, "chance", 1.f), Number(entry, "jitter", 0.f),
-            Number(entry, "across", 0.f), Number(entry, "yawJitter", 0.f)});
+            Number(entry, "across", 0.f), Number(entry, "yawJitter", 0.f), Number(entry, "yaw", 0.f)});
     }
     items.clear();
     const auto& itemList = value["items"];
@@ -888,6 +888,8 @@ bool RoadKit::DrawProperties(Engine::Core::IInspectorUi& ui)
             changed |= ui.DragFloat("Jitter along (m)", &row.jitter, .05f, 0.f, 100.f);
             changed |= ui.DragFloat("Jitter across (m)", &row.across, .05f, 0.f, 20.f);
             changed |= ui.DragFloat("Jitter yaw (degrees)", &row.yawJitter, .5f, 0.f, 180.f);
+            changed |= ui.DragFloat("Yaw (degrees)", &row.yaw, 1.f, -180.f, 180.f);
+            ui.Tooltip("Turns every item of the row about its foot (180: cars in a lane facing along the path on the left side).");
             if (ui.Button("Remove row")) remove = int(i);
             ui.PopId();
         }

@@ -9,8 +9,8 @@ Writes Engine/Core/Assets/Apocalypse/Roads/road_kit.json:
     "parking": in the parking lane, along the curb) and "<name> lane" (anchor "centre":
     a row's offset from the centre line puts it in a travel lane);
   - street props of Assets/Apocalypse/Props/Prefabs on the sidewalk (anchor "curb");
-  - groups a row draws from by weight: "Parked cars", "Abandoned traffic", "Sidewalk
-    rubbish", "Wrecks";
+  - groups a row draws from by weight: "Parked cars", "Abandoned traffic", "Jammed
+    traffic" (avenues), "Sidewalk rubbish", "Wrecks";
   - the base kit's junction rule sets.
 An item made from a prefab carries the prefab's parts: each part's material and the mesh
 of every detail level, and the prefab's level distances.
@@ -18,6 +18,8 @@ of every detail level, and the prefab's level distances.
 rows(lanes, sidewalks) gives a road's rows for the setting from its lane spec: used by
 tools/build_apocalypse_city.py for the city's roads and tools/apocalypse_test_scene.py.
 The amounts are the ROWS table; every value is a RoadKit row property in the inspector.
+Dense traffic (.md/todo.md, 2026-12-07) goes through these rows, not merged meshes: kit
+vehicles are instanced per type, so draws follow the ~20 vehicle types, not the car count.
 
 Usage: python tools/apocalypse_road_kit.py
 """
@@ -86,6 +88,15 @@ GROUPS = {
         "Van_92 lane": 2, "Sedan_Rusty lane": 2, "Pickup_Pack lane": 1.5, "Truck_Box_95 lane": 1.2,
         "Bus_Transit lane": 1, "Police_Car lane": 0.7, "Wreck_Burnt_A lane": 1.5, "Wreck_Burnt_B lane": 1.5,
         "Wreck_Burnt_SUV lane": 1, "Wreck_Rusted_Sedan lane": 0.7}),
+    # Avenues (AVENUE_LANES travel lanes or more): bumper to bumper, the same types as the
+    # abandoned traffic but no bus or box truck (longer than a slot). The longest member is
+    # 5.4 m (Police_Car; tools/apocalypse_vehicle_models.py lengths): 6.5 m slots less
+    # twice the 0.25 m jitter leave at least 0.6 m between bumpers.
+    "Jammed traffic": (6.5, {
+        "Taxi_CrownVic lane": 9, "Sedan_CrownVic lane": 3, "Sedan_Pack_A lane": 3, "Hatch_Pack_A lane": 3,
+        "Hatch_95 lane": 2, "SUV_Pack lane": 3, "SUV_Dusty lane": 2, "Wagon_84 lane": 2, "Minivan_Pack lane": 2,
+        "Van_92 lane": 2, "Sedan_Rusty lane": 2, "Pickup_Pack lane": 1.5, "Police_Car lane": 0.5,
+        "Wreck_Burnt_A lane": 1, "Wreck_Burnt_B lane": 1, "Wreck_Burnt_SUV lane": 0.7, "Wreck_Rusted_Sedan lane": 0.7}),
     "Wrecks": (14.0, {
         "Wreck_Burnt_A lane": 4, "Wreck_Burnt_B lane": 4, "Wreck_Burnt_SUV lane": 3, "Wreck_Sedan_Red lane": 3,
         "Wreck_Rusted_Sedan lane": 2.5, "Truck_Box_95 lane": 1, "Bus_Transit lane": 0.5, "Police_Car lane": 0.4}),
@@ -96,12 +107,16 @@ GROUPS = {
 }
 # A road's rows in the setting: group -> chance (share of slots filled), jitter along (m),
 # jitter across (m), yaw jitter (degrees). "lane" rows are one per travel lane.
+# Dense traffic (2026-12-07): parked 0.35 -> 0.8, abandoned 0.10 -> 0.5, jammed on avenues.
 ROWS = {
-    "Parked cars": (0.35, 1.0, 0.15, 4.0),
-    "Abandoned traffic": (0.10, 3.0, 0.5, 22.0),
+    "Parked cars": (0.8, 1.0, 0.15, 4.0),
+    "Abandoned traffic": (0.5, 3.0, 0.5, 22.0),
+    "Jammed traffic": (0.95, 0.25, 0.35, 8.0),     # avenues: every travel lane
     "Sidewalk rubbish": (0.30, 3.5, 0.8, 180.0),
     "Wrecks": (0.12, 5.0, 0.8, 40.0),          # roads without sidewalks (highways), per lane
 }
+# Travel lanes from which a road with sidewalks is an avenue (its lanes get "Jammed traffic").
+AVENUE_LANES = 4
 
 
 def prefab_item(path, anchor, offset, yaw, view):
@@ -163,31 +178,39 @@ def write():
 
 
 def travel_lanes(lanes):
-    """(side, metres from the roadbed's centre) of each travel lane of a lane spec
-    ("W3 P2.4 T3.3< T3.3> P2.4 W3": letter, width, direction)."""
-    bed = [(token[0], float(token[1:].rstrip("<>"))) for token in lanes.replace("&lt;", "<").replace("&gt;", ">").split()
-           if token[0] != "W"]
-    half = sum(width for _, width in bed) / 2
+    """(side, metres from the roadbed's centre, direction) of each travel lane of a lane spec
+    ("W3 P2.4 T3.3< T3.3> P2.4 W3": letter, width, direction; direction +1 ">" along the
+    path, -1 "<" against it, 0 none)."""
+    bed = [(token[0], float(token[1:].rstrip("<>")), (token[-1] == ">") - (token[-1] == "<"))
+           for token in lanes.replace("&lt;", "<").replace("&gt;", ">").split() if token[0] != "W"]
+    half = sum(width for _, width, _ in bed) / 2
     out, x = [], -half
-    for kind, width in bed:
+    for kind, width, direction in bed:
         if kind == "T":
             centre = x + width / 2
-            out.append((1 if centre >= 0 else -1, abs(centre)))
+            out.append((1 if centre >= 0 else -1, abs(centre), direction))
         x += width
     return out
 
 
 def rows(lanes, sidewalks=True):
     """The setting's rows for a road: attribute dicts of RoadKit.rows items."""
-    def row(group, side, offset=-1.0):
+    def row(group, side, offset=-1.0, turn=0.0):
         chance, jitter, across, yaw = ROWS[group]
-        return {"item": group, "from": "0", "to": "-1", "side": str(side), "spacing": "0", "offset": f"{offset:g}",
-                "chance": f"{chance:g}", "jitter": f"{jitter:g}", "across": f"{across:g}", "yawJitter": f"{yaw:g}"}
+        out = {"item": group, "from": "0", "to": "-1", "side": str(side), "spacing": "0", "offset": f"{offset:g}",
+               "chance": f"{chance:g}", "jitter": f"{jitter:g}", "across": f"{across:g}", "yawJitter": f"{yaw:g}"}
+        if turn:
+            out["yaw"] = f"{turn:g}"
+        return out
     out = []
     if sidewalks:
         out += [row("Parked cars", 0), row("Sidewalk rubbish", 0)]
-    for side, offset in travel_lanes(lanes):
-        out.append(row("Abandoned traffic" if sidewalks else "Wrecks", side, round(offset, 2)))
+    travel = travel_lanes(lanes)
+    traffic = "Wrecks" if not sidewalks else "Jammed traffic" if len(travel) >= AVENUE_LANES else "Abandoned traffic"
+    for side, offset, direction in travel:
+        # A row's cars face along the path on the right side, against it on the left: a lane
+        # whose direction is the other way (one-way roads) turns them round (RoadKit row yaw).
+        out.append(row(traffic, side, round(offset, 2), 180.0 if direction and direction != side else 0.0))
     return out
 
 

@@ -91,6 +91,10 @@ SharedPrefabParts::Handle SharedPrefabParts::Attach(Engine::Scene::Scene& scene,
         // World-space blocks: the object stays at the origin, unparented.
         object = scene.AddObject("Shared prefab part: " + part.name);
         object->runtimeOnly = true;
+        // It never moves (placements are in its blocks): static, so frame
+        // preparation tests its cached item on the workers even in frames
+        // whose transform hierarchy was not prepared (todo.md C2).
+        object->isStatic = true;
         object->layer = part.projectLayer;
         object->enabled = false;
         object->transform.position = {0, 0, 0};
