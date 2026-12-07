@@ -55,6 +55,8 @@ void SceneRendererResources::Initialize(SceneRenderer& renderer, Engine::Graphic
     renderer.m_frameUploadContexts.clear();
     renderer.m_activeFrameUploadContext = nullptr;
     renderer.m_activeNativeFrameBuffers = nullptr;
+    renderer.m_preparedBoneBuffers = nullptr;
+    renderer.m_preparedFrameUploadContext = nullptr;
     renderer.m_activeRenderPassBuffers = nullptr;
 
     renderer.m_graphicsProvider = graphicsProvider;
@@ -318,6 +320,10 @@ void SceneRendererResources::SelectRenderPassBuffers(SceneRenderer& renderer, ui
         frame.allocatorGrowths = 0;
     }
     renderer.m_activeFrameUploadContext = &frame;
+    // This recording's slot of the per-frame buffers (preparation keeps the
+    // bones of the frame it prepares).
+    // (Slots only when preparation chose one: deferred retirement.)
+    if (renderer.m_preparedFrameUploadContext) renderer.ActivateNativeFrameBuffers(frame);
     auto& slot = frame.renderPasses;
     if (slot.serial != serial) { slot.serial = serial; slot.cursor = 0; }
     if (slot.passes.size() <= slot.cursor) slot.passes.push_back(std::make_unique<SceneRenderer::RenderPassBuffers>());
@@ -394,10 +400,10 @@ void SceneRendererResources::EnsureSkinPaletteCapacity(SceneRenderer& renderer, 
     renderer.m_boneDataBuffer = std::move(buffer);
     renderer.m_boneDataMapped = mapped;
     renderer.m_boneMatrixCapacity = capacity;
-    if (renderer.m_activeFrameUploadContext)
+    if (renderer.m_preparedFrameUploadContext)
     {
-        ++renderer.m_activeFrameUploadContext->bufferAllocations;
-        ++renderer.m_activeFrameUploadContext->allocatorGrowths;
+        ++renderer.m_preparedFrameUploadContext->bufferAllocations;
+        ++renderer.m_preparedFrameUploadContext->allocatorGrowths;
     }
 }
 }

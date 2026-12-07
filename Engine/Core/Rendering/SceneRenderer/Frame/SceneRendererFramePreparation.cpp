@@ -50,6 +50,27 @@ struct PrepareItemTimer
             PrepareClock::now() - started).count();
     }
 };
+
+// Values recording reads from the item's object and components, copied every
+// frame (cached items included: layer, baked values and sprite colour change
+// without invalidating the static item cache), so the front half of
+// recording never reads them live (todo.md "frame as a pipeline", B2b).
+// Item: SceneRenderer::FrameRenderItem (private; deduced).
+template<class Item> void RefreshFrameItemValues(Item& item)
+{
+    item.objectLayer = item.object ? item.object->layer : 0;
+    if (const auto* baked = item.bakedLighting)
+    {
+        item.baked.irradiance = baked->irradiance;
+        item.baked.directionalIrradiance = baked->directionalIrradiance;
+        item.baked.lightDirection = baked->lightDirection;
+        item.baked.version = baked->version;
+        item.baked.valid = baked->valid;
+    }
+    else item.baked = {};
+    if (item.sprite)
+        item.spriteColor = glm::vec4(item.sprite->tint, std::clamp(item.sprite->alpha, 0.f, 1.f));
+}
 }
 
 Engine::Components::Material::ShaderPrewarmEpoch SceneRendererFramePreparation::ShaderPrewarmEpoch(
@@ -270,6 +291,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             // them take this path every frame on the landscape.
             SceneRenderer::FrameRenderItem& item =
                 renderer.m_frameRenderItems.emplace_back(entry->item);
+            RefreshFrameItemValues(item);
             PrepareItemMaterial(renderer, item, true,
                 (materialWork[lookupIndex(lookup)] & NeedsTextures) != 0,
                 (materialWork[lookupIndex(lookup)] & NeedsShaders) != 0);
@@ -319,6 +341,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         item.spatialManipulator = lookup.spatialManipulator;
         item.skinnedMesh = lookup.skinnedMesh;
         item.bakedLighting = lookup.bakedLighting;
+        RefreshFrameItemValues(item);
         item.castsShadows = !lookup.material || lookup.material->castsShadows;
         item.terrainCell = lookup.terrain != nullptr;
         item.terrainSurface = item.terrainCell;

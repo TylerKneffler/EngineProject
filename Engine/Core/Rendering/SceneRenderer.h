@@ -52,6 +52,7 @@ struct ParticleFrame;
 struct TerrainFrame;
 struct MaterialRenderRecord;
 struct TerrainDrawRecord;
+struct OccluderGeometry;
 class SceneInstanceBatching;
 class ScenePortalRendering;
 class ScenePortalViewScheduling;
@@ -178,6 +179,9 @@ public:
         // current values, which advance when the next frame is prepared.
         uint64_t frameSerial = 0;
         uint32_t frameSlot = 0;
+        // The prepared slot's bone palette (PrepareFrameItems wrote it);
+        // recording binds it, not m_boneDataBuffer (the next preparation's).
+        IGraphicsBuffer* boneBuffer = nullptr;
         uint64_t materialPreparationSerial = 0;
         // m_frameSpatialManipulatorScratch as prepared (the components are
         // still read live; A2 "warp volumes").
@@ -548,7 +552,6 @@ private:
     // Scene GPU-resource lifetime the passes share (Scene keeps these because
     // components retire their own buffers there too).
     bool DefersGraphicsRetirement() const { return m_scene.m_deferGraphicsRetirement; }
-    std::vector<std::unique_ptr<IGraphicsBuffer>>& RetiredSceneBuffers() { return m_scene.m_retiredRenderBuffers; }
     const Engine::Components::TransformHierarchy& SceneTransforms() const { return m_scene.m_transformHierarchy; }
 
     Scene& m_scene;
@@ -677,7 +680,7 @@ public:
 private:
     std::unique_lock<std::recursive_mutex> LockRecordingShared() { return std::unique_lock<std::recursive_mutex>(m_recordingMutex); }
     template<class Buffer> void RetireSceneBuffer(Buffer&& buffer)
-    { auto lock = LockRecordingShared(); RetiredSceneBuffers().push_back(std::forward<Buffer>(buffer)); }
+    { m_scene.QueueRetiredRenderBuffer(std::unique_ptr<IGraphicsBuffer>(std::forward<Buffer>(buffer))); }
     std::unique_ptr<IPipelineState> m_particlePipeline;
     std::unique_ptr<IPipelineState> m_particleAlphaPipeline;
     std::unique_ptr<IPipelineState> m_particlePortalPipeline;
@@ -1095,13 +1098,26 @@ private:
         int gpuLod = -1, gpuMaximumLod = 0;
         glm::vec2 gpuLodDistances{0};
         Object* object = nullptr;
+        // The object's project layer (its LOD scale and detail cost weight).
+        int objectLayer = 0;
         Engine::Components::Mesh* mesh = nullptr;
         Engine::Components::Sprite* sprite = nullptr;
         Engine::Components::Material* material = nullptr;
         Engine::Components::SpatialManipulator* spatialManipulator = nullptr;
         Engine::Components::SkinnedMesh* skinnedMesh = nullptr;
+        // Identity only (static item cache key): recording reads `baked`.
         const Engine::Rendering::BakedLightingData* bakedLighting = nullptr;
+        // The object's BakedLightingData values, copied every frame
+        // (RefreshFrameItemValues) so recording never reads the component.
+        struct BakedValues
+        {
+            glm::vec3 irradiance{0.f}, directionalIrradiance{0.f}, lightDirection{0.f, 1.f, 0.f};
+            int version = 3;
+            bool valid = false;
+        } baked;
         IGraphicsBuffer* spriteVertexBuffer = nullptr;
+        // The sprite's tint and alpha (RefreshFrameItemValues).
+        glm::vec4 spriteColor{1.f};
         const Engine::Components::Texture* spriteTexture = nullptr;
         // spriteTexture's GPU texture when the item was prepared (A5; the
         // packet holds it: m_frameTextureOwners).
@@ -1155,6 +1171,10 @@ private:
         // HoldFrameTerrainRecords); recording reads it, not the Terrain,
         // TerrainBatchAppearance or layer materials. Null for other items.
         const TerrainDrawRecord* terrainRecord = nullptr;
+        // A camera occluder's geometry this frame (B2b; HoldFrameOccluders):
+        // the occlusion build reads it, not the mesh's CPU vectors. Null for
+        // items that do not occlude.
+        const OccluderGeometry* occluder = nullptr;
     };
 
     std::vector<FrameRenderItem> m_frameRenderItems;
@@ -1198,6 +1218,15 @@ private:
     };
     std::unordered_map<const void*, TerrainRecordSlot> m_terrainRecordCache;
     std::vector<std::shared_ptr<const TerrainDrawRecord>> m_frameTerrainRecords;
+    // Every camera occluder item's OccluderGeometry (B2b, end of
+    // PrepareRenderFrame): one per mesh, copied again only when its geometry
+    // changed; entries of meshes no longer drawn are pruned. Held like the
+    // terrain records, then by the packet (occluders).
+    void HoldFrameOccluders();
+    struct OccluderSlot { std::shared_ptr<const OccluderGeometry> geometry; uint64_t stamp = 0; };
+    std::unordered_map<const void*, OccluderSlot> m_occluderCache;
+    std::vector<std::shared_ptr<const OccluderGeometry>> m_frameOccluders;
+    uint64_t m_occluderStamp = 0, m_occluderBuilds = 0;
     uint64_t m_terrainRecordStamp = 0, m_terrainRecordBuilds = 0;
     void HoldFrameTerrainRecords();
     // Fills `record` from the item's components; false: not a terrain draw.
@@ -1373,9 +1402,21 @@ private:
     };
     std::vector<std::unique_ptr<FrameUploadContext>> m_frameUploadContexts;
     FrameUploadContext* m_activeFrameUploadContext=nullptr;
+    // Recording's slot (lights, clusters, grid, skybox, portal aperture in
+    // the members; ActivateNativeFrameBuffers) and preparation's (bones in
+    // the members; SelectNativeFrameBuffers): two frames in flight at once.
     NativeFrameBuffers* m_activeNativeFrameBuffers = nullptr;
+    NativeFrameBuffers* m_preparedBoneBuffers = nullptr;
+    FrameUploadContext* m_preparedFrameUploadContext = nullptr;
     RenderPassBuffers* m_activeRenderPassBuffers=nullptr;
     void SelectNativeFrameBuffers();
+    void ActivateNativeFrameBuffers(FrameUploadContext& frame);
+    // The bone palette a draw binds: the packet's while recording one.
+    IGraphicsBuffer* RecordingBoneBuffer() const
+    {
+        if (const auto* constants = RecordingConstants()) return constants->boneBuffer;
+        return m_boneDataBuffer.get();
+    }
     void RecordFrameUploadBytes(uint64_t bytes)
     { if (m_activeFrameUploadContext) m_activeFrameUploadContext->uploadedBytes += bytes; }
     void SelectRenderPassBuffers(uint32_t requiredObjectSlots);

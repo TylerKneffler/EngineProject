@@ -29,6 +29,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
+#include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
@@ -489,13 +490,13 @@ template<class FrameItem> bool IsFunnelMesh(const FrameItem& item)
 {
     if (!item.mesh && !item.sprite) return false;
     if (item.terrainSurface || item.terrainCell || item.gpuLod > 0 || item.previousLod) return false;
-    return !item.mesh || (!item.mesh->IsInstanced() && !item.mesh->UsesTerrainVertexFormat());
+    return !item.mesh || (!item.meshConfig.front.instanced && !item.meshConfig.front.terrainFormat);
 }
 template<class FrameItem> uint64_t FunnelMeshTriangles(const FrameItem& item)
 {
     if (!item.mesh) return 2;
-    const uint32_t indices = item.mesh->GetIndexCount();
-    return (indices ? indices : item.mesh->GetVertexCount()) / 3u;
+    const auto& front = item.meshConfig.front;
+    return (front.indexCount ? front.indexCount : front.vertexCount) / 3u;
 }
 }
 
@@ -656,35 +657,37 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
     {
         if (!item.mesh || item.blended || item.warpedVertexBuffer || item.traversalChartPortal)
             continue;
-        if (!item.terrainSurface)
+        // Terrain surfaces and building occlusion boxes: their geometry as
+        // prepared (OccluderGeometry, B2b), not the mesh's CPU vectors.
+        if (const auto* geometry = item.occluder)
         {
-            const auto* mesh = item.mesh;
-            if (mesh->cameraOccluderBackFaces && !mesh->IsInstanced())
+            if (item.hasBounds && Engine::Rendering::SceneRendererViewPreparation::IsOutsideViewFrustum(
+                item, item.world, viewProjection)) continue;
+            Engine::Rendering::OcclusionBuffer::Occluder occluder;
+            occluder.vertices = geometry->positions.data();
+            occluder.vertexStride = sizeof(glm::vec3);
+            occluder.vertexCount = geometry->positions.size();
+            occluder.indices = geometry->indices.data();
+            occluder.indexCount = geometry->indices.size();
+            occluder.world = item.world;
+            occluder.boundsMinimum = item.boundsMinimum;
+            occluder.boundsMaximum = item.boundsMaximum;
+            occluder.hasBounds = item.hasBounds;
+            occluder.revision = geometry->revision;
+            if (geometry->backFacesOnly)
             {
-                // A building's occlusion box (BuildingAssembly::occluder): its far side.
-                const auto& vertices = mesh->GetVertices();
-                const auto& indices = mesh->occluderIndices.empty() ? mesh->GetIndices() : mesh->occluderIndices;
-                if (vertices.empty() || indices.size() < 3 || !item.hasBounds) continue;
-                if (Engine::Rendering::SceneRendererViewPreparation::IsOutsideViewFrustum(
-                    item, item.world, viewProjection)) continue;
-                Engine::Rendering::OcclusionBuffer::Occluder occluder;
-                occluder.vertices = vertices.data();
-                occluder.vertexStride = sizeof(vertices.front());
-                occluder.vertexCount = vertices.size();
-                occluder.indices = indices.data();
-                occluder.indexCount = indices.size();
-                occluder.world = item.world;
-                occluder.boundsMinimum = item.boundsMinimum;
-                occluder.boundsMaximum = item.boundsMaximum;
-                occluder.hasBounds = true;
                 occluder.minimumPixels = MeshOccluderPixels;
                 occluder.backFacesOnly = true;
-                occluder.revision = (mesh->GetCpuGeometryRevision() * 0x9E3779B97F4A7C15ull +
-                    mesh->GetAuthoredGeometryRevision()) ^ 0xB0CCull;
-                occluders.push_back(occluder);
                 ++meshOccluderCount;
-                continue;
             }
+            occluders.push_back(occluder);
+            continue;
+        }
+        if (!item.terrainSurface)
+        {
+            // Large opaque placements (ENGINE_VISIBILITY_OCCLUSION_MESHES=1, an
+            // A/B mode): still read from the live instance source.
+            const auto* mesh = item.mesh;
             const auto& data = mesh->GetInstanceData();
             const auto* source = mesh->GetInstanceSource();
             if (!meshOccluders || !mesh->IsInstanced() || !data || !source ||
@@ -750,39 +753,6 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
             }
             continue;
         }
-        if (item.mesh->IsInstanced()) continue;
-        const auto& indices = item.mesh->GetIndices();
-        if (indices.size() < 3) continue;
-        if (item.hasBounds && Engine::Rendering::SceneRendererViewPreparation::IsOutsideViewFrustum(
-            item, item.world, viewProjection)) continue;
-        Engine::Rendering::OcclusionBuffer::Occluder occluder;
-        const auto& terrainVertices = item.mesh->GetTerrainVertices();
-        const auto& vertices = item.mesh->GetVertices();
-        if (!terrainVertices.empty())
-        {
-            occluder.vertices = terrainVertices.data();
-            occluder.vertexStride = sizeof(terrainVertices.front());
-            occluder.vertexCount = terrainVertices.size();
-        }
-        else if (!vertices.empty())
-        {
-            occluder.vertices = vertices.data();
-            occluder.vertexStride = sizeof(vertices.front());
-            occluder.vertexCount = vertices.size();
-        }
-        else continue;
-        const auto& occluderIndices = item.mesh->occluderIndices;
-        if (!occluderIndices.empty() && item.mesh->occluderVertexCount > 0)
-            occluder.vertexCount = std::min(occluder.vertexCount, item.mesh->occluderVertexCount);
-        occluder.indices = occluderIndices.empty() ? indices.data() : occluderIndices.data();
-        occluder.indexCount = occluderIndices.empty() ? indices.size() : occluderIndices.size();
-        occluder.world = item.world;
-        occluder.boundsMinimum = item.boundsMinimum;
-        occluder.boundsMaximum = item.boundsMaximum;
-        occluder.hasBounds = item.hasBounds;
-        occluder.revision = item.mesh->GetCpuGeometryRevision() * 0x9E3779B97F4A7C15ull +
-            item.mesh->GetAuthoredGeometryRevision();
-        occluders.push_back(occluder);
     }
     OcclusionBufferResult result;
     result.meshOccluders = meshOccluderCount;
@@ -1655,7 +1625,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             photometryTextures);
     m_shadowDebugSnapshot.enabled = m_realtimeShadowSettings.enabled;
 
-    auto clusterLock = LockRecordingShared();   // retires buffers, shared scene list
+    // Buffers the cluster build replaces: handed to the scene after it.
+    std::vector<std::unique_ptr<IGraphicsBuffer>> clusterRetiredBuffers;
+    auto clusterLock = LockRecordingShared();   // cluster buffers and scratch
     const auto clusterConfig = Engine::Rendering::ViewLighting::PrepareClusteredLighting(
         m_graphicsProvider,
         view,
@@ -1675,12 +1647,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_clusterLightIndexCapacity,
         m_clusterHeaderScratch,
         m_clusterLightIndexScratch,
-        m_scene.m_retiredRenderBuffers,
+        clusterRetiredBuffers,
         m_directionalClusterLayouts,
         &PassTimings().clusterPreparationMs,
         &PassTimings().clusterUploadBytes,
         &PassTimings().clusterCacheHits);
     clusterLock.unlock();
+    for (auto& retired : clusterRetiredBuffers) m_scene.QueueRetiredRenderBuffer(std::move(retired));
     RecordFrameUploadBytes(PassTimings().clusterUploadBytes);
     const uint32_t clusterTileSize = std::clamp(m_distanceLightingSettings.clusterTileSize, 16u, 256u);
     const float clusterNear = std::max(0.001f, cameraProjection.nearPlane);
@@ -2571,7 +2544,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // LOD priority (Rendering/LodPriority.h): distances an object or its
         // layer pinned are only ever pushed out by these.
         const float lodScale = Engine::Rendering::LodPriority::SceneScale(lodQuality * viewCoverageScale *
-            Engine::Rendering::DetailBudget::Get().LayerLodScale(obj ? obj->layer : 0),
+            Engine::Rendering::DetailBudget::Get().LayerLodScale(renderItem->objectLayer),
             mesh && (mf.ownLodDistances || mf.lodDetailPinned));
         // The item's prepared instance data (MeshRenderState), null when not instanced.
         Engine::Components::Mesh::InstanceData* const instanceData =
@@ -2590,7 +2563,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 group.world = renderItem->world;
                 group.localCenter = (mf.sourceBoundsMinimum + mf.sourceBoundsMaximum) * .5f;
                 group.localRadius = glm::length(mf.sourceBoundsMaximum - mf.sourceBoundsMinimum) * .5f;
-                const int layer = obj ? obj->layer : 0;
+                const int layer = renderItem->objectLayer;
                 group.weight = layer >= 0 && static_cast<size_t>(layer) < detailCostLayers.size()
                     ? std::max(0.f, detailCostLayers[static_cast<size_t>(layer)].budgetWeight) : 1.f;
                 // Foliage lets about half the view through.
@@ -2682,12 +2655,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // reads of it comes from its prepared record (A5).
         Engine::Components::Material* mat = renderItem->material;
         const MaterialRenderRecord* const record = renderItem->materialRecord;
-        const Engine::Rendering::BakedLightingData* bakedLighting =
-            renderItem->bakedLighting;
+        // Copied in preparation (RefreshFrameItemValues).
+        const auto& baked = renderItem->baked;
         const bool belongsToPreview = renderItem->belongsToPreview;
         const bool isPreview = belongsToPreview;
         // Resolve one compact lighting policy for material, shadow, and size gates.
-        const bool bakedStaticReceiver = bakedLighting && bakedLighting->valid;
+        const bool bakedStaticReceiver = baked.valid;
         const auto lightingPolicy =
             SceneRendererDrawPreparation::ResolveLightingPolicy(
                 m_distanceLightingSettings,
@@ -3164,11 +3137,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Version 3 and later bake lighting into generated material assets.
         // Keep the component values for inspection, but do not add them again
         // at runtime or the baked result would be double-lit.
-        const bool usesLegacyProbeBake = bakedLighting && bakedLighting->valid &&
-            bakedLighting->version < 3 && !(mesh&&mf.useLightProbes);
+        const bool usesLegacyProbeBake = baked.valid &&
+            baked.version < 3 && !(mesh&&mf.useLightProbes);
         const bool usesInterpolatedProbes=mesh&&mf.useLightProbes;
         const bool evaluateProbeLighting = hasSceneLightProbeContributors &&
-            (usesInterpolatedProbes||!bakedLighting||!bakedLighting->valid);
+            (usesInterpolatedProbes||!baked.valid);
         const auto resolveProbeLighting = [&]()
         {
             return evaluateProbeLighting
@@ -3183,7 +3156,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const Engine::Components::ProbeLightingSample probeLighting = resolveProbeLighting();
         const glm::vec3 bakedIrradiance =
             usesLegacyProbeBake
-                ? bakedLighting->irradiance
+                ? baked.irradiance
                 : (probeLighting.valid
                     ? probeLighting.irradiance : glm::vec3(0.f));
         const bool useSourceChart = useSourceChartMesh(*renderItem);
@@ -3262,8 +3235,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const Engine::Graphics::IGraphicsTexture* graphicsTexture =
                 renderItem->spriteGraphicsTexture;
             preparedDraw.textures[0] = graphicsTexture;
-            objectData.baseColor = glm::vec4(sprite->tint,
-                std::clamp(sprite->alpha, 0.f, 1.f));
+            objectData.baseColor = renderItem->spriteColor;
             objectData.ambientUnlit = { 0.f, 0.f, 0.f, 1.f };
             objectData.emissiveOcclusion = { 0.f, 0.f, 0.f, 1.f };
             // Sprites use the base-colour texture and alpha testing in addition
@@ -3347,8 +3319,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (usesLegacyProbeBake)
         {
             objectData.bakedDirectional = glm::vec4(
-                bakedLighting->directionalIrradiance, 0.f);
-            objectData.bakedLightDirection = glm::vec4(bakedLighting->lightDirection, 1.f);
+                baked.directionalIrradiance, 0.f);
+            objectData.bakedLightDirection = glm::vec4(baked.lightDirection, 1.f);
         }
         else if (probeLighting.valid)
         {
@@ -3955,7 +3927,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     if(!shadowOnly)
     {
         context->SetStructuredBuffer(6,m_lightDataBuffer.get()); context->SetStructuredBuffer(7,m_objectDataBuffer.get());
-        context->SetStructuredBuffer(8,m_boneDataBuffer.get()); context->SetStructuredBuffer(10,m_emptyMorphDeltaBuffer.get());
+        context->SetStructuredBuffer(8,RecordingBoneBuffer()); context->SetStructuredBuffer(10,m_emptyMorphDeltaBuffer.get());
         context->SetStructuredBuffer(11,m_emptyMorphWeightBuffer.get());
         // The material shader declares these buffers even when its clustered
         // branch is disabled. Bind valid zero data so DX12 never leaves the
@@ -5424,7 +5396,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
         context->SetStructuredBuffer(6, m_lightDataBuffer.get());
         context->SetStructuredBuffer(7, m_shadowObjectDataBuffer.get());
-        context->SetStructuredBuffer(8, m_boneDataBuffer.get());
+        context->SetStructuredBuffer(8, RecordingBoneBuffer());
         context->PrepareConstantBuffer(m_shadowConstantBuffer.get(),
             static_cast<uint64_t>(shadowCascadeCount) * m_objectCapacity * kCBStride);
         const auto shadowRecordsEnd = std::chrono::steady_clock::now();
@@ -5595,7 +5567,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 continue;
             context->SetStructuredBuffer(6, m_lightDataBuffer.get());
             context->SetStructuredBuffer(7, entry.objectBuffer.get());
-            context->SetStructuredBuffer(8, m_boneDataBuffer.get());
+            context->SetStructuredBuffer(8, RecordingBoneBuffer());
             const uint32_t tileResolution = portalCascades.count > 1u
                 ? portalResolution / 2u : portalResolution;
             for (uint32_t cascade = 0; cascade < portalCascades.count; ++cascade)

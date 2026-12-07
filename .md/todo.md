@@ -200,10 +200,12 @@ two tool counts.
   ~4 ms for the front-half signal. Both are needed for the gain.
   - [ ] B2a shared state, written by prepare and read by phases 6-9 (map 2026-12-06; SR = Passes/
     SceneRendering.cpp, SFP = Frame/SceneFramePreparation.cpp, SRFP = Frame/SceneRendererFramePreparation.cpp):
-    - Native frame buffers (light, bone, cluster, portal aperture, grid and skybox constants; unique_ptr +
-      mapped pointer members): swapped by `SelectNativeFrameBuffers` (SFP ~286-331), bone buffer grown by
-      `EnsureSkinPaletteCapacity`, bone matrices written in `PrepareFrameItems`; bound in phases 6-9 and
-      ScenePortalRendering. Fix: the packet or a per-pass context names its slot's `NativeFrameBuffers`.
+    - [x] Native frame buffers (light, bone, cluster, portal aperture, grid and skybox constants): done
+      2026-12-06. Preparation swaps only the bones into the members (`SelectNativeFrameBuffers`, its slot),
+      the packet carries that slot's bone buffer (`FrameConstants::boneBuffer`, bound through
+      `RecordingBoneBuffer()`), and recording swaps in the rest for its own slot
+      (`ActivateNativeFrameBuffers` from `SelectRenderPassBuffers`). Preparation no longer resets
+      `m_frameLightCount`. Ref views match b2front (wind only); Midtown 17.3 ms median (noise).
     - `m_renderSpatialIndex` updated in place by prepare (SRFP ~778), queried by phase 7 shadow culling
       (and phase 4); slot counts can exceed the packet's. Fix: double-buffer or a packet-held snapshot.
     - `m_earlyCameraOcclusion` (holds a future): reset/started by prepare, waited on in phase 6. Fix: one
@@ -212,6 +214,9 @@ two tool counts.
       (front-half signal is off with warp volumes today). Fix: new buffer each change, packet-held.
     - `m_frameSpatialManipulatorScratch` read live by portal recording: use `RecordingConstants()->manipulators`.
     - `m_retiredMaterialShaderPipelines`: `TakeRetiredGraphicsResources` takes it without the mutex.
+    - [x] Scene retired buffers: recording pushed into `Scene::m_retiredRenderBuffers` (cluster growth,
+      `RetireSceneBuffer`) beside the update's retire/take; now `Scene::QueueRetiredRenderBuffer` and
+      `m_retiredBuffersMutex` (2026-12-06).
     - `m_activeFrameUploadContext` and statistics (`m_frameLightCount`, ...): stats only, per-pass pointer.
     - `m_preparedCameraOcclusionView`: written in phase 3, read by the next prepare: fine only while
       prepare starts after the front-half signal.
@@ -229,10 +234,27 @@ two tool counts.
   - [x] Terrain sun shadow map captured in preparation (`TerrainManagerFrame::sunShadow`, owner held by
     the packet) for the frame's sun; recording no longer calls `GetSunShadowMap`. The other TerrainManager
     "reads" in the scan are the packet's `TerrainManagerFrame` (same member names).
-  - [ ] B2b next: occluder CPU geometry into the state (the early occlusion build is the last live Mesh
-    reader), then Camera 17, Object 14, Scene 12, Environment 10, SpatialManipulator 9, BakedLighting 7,
-    Sprite 4, Texture 4 (source scan; check each against the packet first), the live light list
-    (`m_lightDataMapped`/`m_frameLightCount`, B2a item 1); then drop the front-half wait.
+  - [x] Occluder CPU geometry (2026-12-06): `Frame/OccluderGeometry.h` (positions and triangle indices,
+    occlusion-cache revision, back-faces flag), copied once per mesh in preparation
+    (`SceneRenderer::HoldFrameOccluders`, kept while the mesh's CPU/authored revisions and source vectors
+    are unchanged, dropped 240 frames after its last use), held by the packet (`occluders`) and pointed to
+    by `FrameRenderItem::occluder`. `BuildCameraOcclusionBuffer` rasterizes only these (building boxes and
+    terrain surfaces); the `ENGINE_VISIBILITY_OCCLUSION_MESHES=1` instanced-placement path still reads
+    live meshes (A/B only). Midtown: 471 meshes, 15 MB, occlusion counts unchanged, build 0.67 → 0.52 ms,
+    loop median 16.9 ms (b2b 16.6, noise). landscape_demo Vista: ~4 MB; renders the same (wind and clouds
+    only).
+  - [x] Item values recording read from live objects (2026-12-06): object layer (LOD scale, detail cost
+    weight), BakedLightingData values and sprite colour are copied onto the frame item every frame
+    (`RefreshFrameItemValues`, cached items too); the visibility funnel reads `meshConfig.front`.
+    Remaining scan hits checked: Camera/Scene/Environment/Texture are fallbacks for packet-less renders,
+    owner-thread prepare-end code (`StartPreparedCameraOcclusion`, `CaptureSky`) or debug paths (trace,
+    DRED tags, heat names, verifiers); Sprite getters return constants; SpatialManipulator reads only run
+    with manipulators, where the front-half signal is already withheld (keep the wait then);
+    `ENGINE_VISIBILITY_OCCLUSION_MESHES=1` (A/B) still reads live meshes (keep the wait then too);
+    `ENGINE_WIND_FRAME_STEP` reads the live frame index (capture override only).
+  - [ ] B2b next: the other B2a items above (spatial index, early occlusion slot per serial, warped
+    buffers, retired material pipelines), then drop the front-half wait (not with manipulators or
+    `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`).
 - [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with
   back-pressure (no stage two frames ahead); per-stage busy and idle time in the bench (`stage_idle_ms`), so
   the limiting stage is one number per frame.

@@ -555,7 +555,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
                         context->SetStructuredBuffer(6, renderer.m_lightDataBuffer.get());
                         context->SetStructuredBuffer(7,
                             renderer.m_portalObjectDataBuffer.get());
-                        context->SetStructuredBuffer(8, renderer.m_boneDataBuffer.get());
+                        context->SetStructuredBuffer(8, renderer.RecordingBoneBuffer());
 
                         for (const PreparedDraw& draw : preparedDraws)
                         {
@@ -773,7 +773,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
 
             context->SetStructuredBuffer(6, renderer.m_lightDataBuffer.get());
             context->SetStructuredBuffer(7, renderer.m_portalObjectDataBuffer.get());
-            context->SetStructuredBuffer(8, renderer.m_boneDataBuffer.get());
+            context->SetStructuredBuffer(8, renderer.RecordingBoneBuffer());
 
             for (const PreparedDraw& draw : preparedDraws)
             {
@@ -852,7 +852,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         renderer.RecordFrameUploadBytes(restoredBytes);
         context->SetStructuredBuffer(6, renderer.m_lightDataBuffer.get());
         context->SetStructuredBuffer(7, renderer.m_objectDataBuffer.get());
-        context->SetStructuredBuffer(8, renderer.m_boneDataBuffer.get());
+        context->SetStructuredBuffer(8, renderer.RecordingBoneBuffer());
     }
 
     if (includeEditorVisuals && settings.portalDebugVisuals)
@@ -875,7 +875,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
                     continue;
                 context->SetStructuredBuffer(6, renderer.m_lightDataBuffer.get());
                 context->SetStructuredBuffer(7, renderer.m_objectDataBuffer.get());
-                context->SetStructuredBuffer(8, renderer.m_boneDataBuffer.get());
+                context->SetStructuredBuffer(8, renderer.RecordingBoneBuffer());
                 context->SetPipeline(portalDebugPipeline);
                 context->SetConstantBuffer(0, renderer.m_objectConstantBuffer.get(),
                     static_cast<uint64_t>(pass.constantBufferSlot) * SceneRenderer::kCBStride);
