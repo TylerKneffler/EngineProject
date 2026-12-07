@@ -45,6 +45,12 @@ SHADOW_LOD = 1
 # mergeCell). This kit has some 180 parts (vehicles by paint and level); at the base kit's
 # 512 m the city's blocks cost 10 ms of draw recording a frame (Times Square, 2026-12-03).
 MERGE_CELL = 2048.0
+# Metres (RoadKitDefinition::nearCell / nearMargin, .md/city_notes.md "Hierarchical far city
+# (C5)"): items are merged per square of this size by position, and only squares within their
+# view distance + margin of the camera are drawn or tested (with mergeCell alone a 2 km block
+# sent all its items to the GPU cull, most of them past their view distance). 0: off.
+NEAR_CELL = 256.0
+NEAR_MARGIN = 32.0
 
 STREET = ASSETS / "Apocalypse" / "Street" / "Prefabs"
 # Base kit item -> (prefab folder, prefab, yaw) of the model that replaces its blockout mesh.
@@ -117,6 +123,8 @@ def write():
     kit = json.loads(BASE_KIT.read_text(encoding="utf-8"))
     kit["name"] = "Abandoned city streets"
     kit["mergeCell"] = MERGE_CELL
+    kit["nearCell"] = NEAR_CELL
+    kit["nearMargin"] = NEAR_MARGIN
     kit["shadowDistance"] = SHADOW_DISTANCE
     kit["shadowLod"] = SHADOW_LOD
     items = kit["items"]

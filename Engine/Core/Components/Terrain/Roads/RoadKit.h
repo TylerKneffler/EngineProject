@@ -75,6 +75,12 @@ struct RoadKitDefinition
     // paints and detail levels) takes larger squares; placements are still
     // culled one by one on the GPU.
     float mergeCell = 512.f;
+    // Metres ("nearCell", "nearMargin"; .md/city_notes.md "Hierarchical far city (C5)"): items
+    // with a view distance are merged per square of nearCell instead, by each placement's own
+    // position, and only squares within the view distance + nearMargin of the game camera are
+    // drawn or tested at all (dropped past view distance + 2 * nearMargin). 0: off (mergeCell).
+    float nearCell = 256.f;
+    float nearMargin = 32.f;
     // Every item's sun shadow range and level unless it sets its own (Item).
     float shadowDistance = 0.f;
     int shadowLod = -1;
