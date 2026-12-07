@@ -38,6 +38,9 @@ public:
         // instance, on the GPU); 0: any distance.
         float cullDistance = 0.f;
         float mergeCell = 0.f;       // shared parts: SharedPrefabParts::Part::mergeCell
+        // Shared parts with a cullDistance: SharedPrefabParts::Part::nearCell / nearMargin
+        // (listed only near the camera; nearCell 0: off).
+        float nearCell = 0.f, nearMargin = 32.f;
         bool castShadows = true;     // false: no sun shadows (pieces inside a closed shell)
         // Sun shadows: placements cast out to this distance from the camera (0: any; on the
         // GPU, fading over the last tenth), and only `shadowBand` casts, at every distance
