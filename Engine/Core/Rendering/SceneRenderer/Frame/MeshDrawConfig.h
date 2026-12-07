@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 
 namespace Engine::Components { class Mesh; }
+namespace Engine::Graphics { class IGraphicsBuffer; }
 namespace Engine::Rendering
 {
 struct GpuBladeField;
@@ -50,6 +51,45 @@ struct MeshDrawConfig
     bool distanceLodOverride = false;
     bool hasMorphTargets = false;
     bool hasSurfaceOffsets = false;
+    // What recording phases 1-5 read (plan B2, the rest of A4): placement,
+    // wind, shadow-proxy, LOD-band and format settings. Zeroed before filling
+    // (compared bytewise).
+    struct Front
+    {
+        // Deformation buffers the mesh owns (unique_ptr there, so raw here:
+        // removing a drawn mesh fences recording, todo.md A8).
+        Engine::Graphics::IGraphicsBuffer* posedVertexBuffer = nullptr;   // GetPosedVertexBuffer
+        Engine::Graphics::IGraphicsBuffer* morphDeltaBuffer = nullptr;    // GetMorphDeltaBuffer
+        Engine::Graphics::IGraphicsBuffer* morphWeightBuffer = nullptr;   // GetMorphWeightBuffer
+        // The instance source's bounds (GetInstanceSource(), else the mesh
+        // itself) and element count (indices, else vertices).
+        glm::vec3 sourceBoundsMinimum{0.f}, sourceBoundsMaximum{0.f};
+        uint32_t sourceElements = 0;
+        // The source mesh's address, identity only (cache keys); never dereferenced.
+        const void* sourceIdentity = nullptr;
+        // The source's GetTextureUvWorldScale(0/1) (texture footprints), filled
+        // when it has bounds and no morph targets or surface offsets.
+        float sourceUvWorldScale[2] = {0.f, 0.f};
+        bool sourceHasBounds = false;
+        bool sourceHasMorphTargets = false, sourceHasSurfaceOffsets = false;
+        glm::vec4 runtimeGeometryFade{0.f};          // Mesh::GetRuntimeGeometryFade()
+        glm::vec2 instanceLodDistances{0.f};
+        float foliageWindStrength = 0.f;
+        float farShadowMinDistance = 0.f;
+        float placementFadeStart = 0.f, placementFadeEnd = 0.f;
+        float placementThinStart = 0.f, placementThinEnd = 0.f, placementThinMinimum = 1.f;
+        uint32_t activeMorphTargetCount = 0, morphDeltaStrideFloat4 = 0;
+        uint32_t vertexCount = 0, indexCount = 0, vertexStride = 0;
+        int fixedShadowLodBand = -1;
+        bool instanced = false;                      // Mesh::IsInstanced
+        bool hasInstanceSource = false;              // Mesh::GetInstanceSource() != null
+        bool surfaceFormat = false, terrainFormat = false;
+        bool portalPoseSnapshot = false;
+        bool foliageWindTree = false, useLightProbes = false, treeTimingGeometry = false;
+        bool farShadowCaster = false, dedicatedShadowProxy = false, shadowProxyOnly = false;
+        bool perPlacementLod = false, ownLodDistances = false, lodDetailPinned = false;
+        bool gpuLodSelection = false, placementThinKeepWidth = false;
+    } front;
 };
 
 // drawn: the frame item's mesh (null: a sprite, the config is cleared);

@@ -1081,8 +1081,20 @@ void Scene::CommitPendingObjectChanges()
     AssertOwnerThread();
     if (m_isUpdating || m_isCommitting) return;
     // Commits add, start and remove objects and release the component lists
-    // a frame still recording may hold (pipelined frame).
-    FenceRenderReaders("Scene::CommitPendingObjectChanges");
+    // a frame still recording may hold (pipelined frame). A commit with none
+    // of that to do neither waits for the recording nor releases the lists
+    // (retired lists wait for the next commit with work).
+    bool queued = false;
+    {
+        std::lock_guard<std::mutex> lock(m_queuedSceneMutationsMutex);
+        queued = !m_queuedSceneMutations.empty();
+    }
+    const bool lifecyclePending = m_hasStarted ? m_lifecycleRevision != m_structureRevision
+                                               : !m_lifecyclePending.empty();
+    const bool structural = queued || !m_pendingObjectAdditions.empty() ||
+        !m_pendingObjectRemovals.empty() || lifecyclePending;
+    if (structural) FenceRenderReaders("Scene::CommitPendingObjectChanges");
+    else ProbeRenderReaders("Scene::CommitPendingObjectChanges (empty)");
     m_isCommitting = true;
     struct CommitGuard { bool& flag; ~CommitGuard() { flag = false; } } guard{m_isCommitting};
     std::vector<QueuedSceneMutation> commands;
@@ -1142,7 +1154,7 @@ void Scene::CommitPendingObjectChanges()
     const size_t objectsBeforeRemoval = m_objects.size();
     FlushPendingObjectRemovals();
     const auto c4 = CommitClock::now();
-    m_componentRegistry.ReleaseSnapshots();
+    if (structural) m_componentRegistry.ReleaseSnapshots();
     if (!m_suppressSceneSnapshotPublication)
         PublishSceneSnapshot();
     if (commitLog)

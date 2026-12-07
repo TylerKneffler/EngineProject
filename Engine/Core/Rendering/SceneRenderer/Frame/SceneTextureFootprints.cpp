@@ -4,6 +4,7 @@
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/Textures/TextureFootprint.h"
 #include "Core/Rendering/Visibility/RenderBoundsCache.h"
 #include "Core/Rendering/RenderJobs.h"
@@ -23,7 +24,9 @@ constexpr size_t kInstancesPerChunk = 512;
 
 struct FootprintDraw
 {
-    const Engine::Components::Mesh* mesh = nullptr; // bounds source; null = no estimate
+    // The instance source's (else the mesh's) local bounds; valid false = no estimate.
+    glm::vec3 boundsMinimum{0.f}, boundsMaximum{0.f};
+    bool valid = false;
     float uvScale = 0.f;
     bool instanced = false;
     uint64_t stateHash = 0; // instanced only: inputs of the projection besides the view
@@ -96,26 +99,32 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
     for(size_t index=0;index<preparedDraws.size();++index)
     {
         const auto& draw=preparedDraws[index];
-        const auto* mesh=draw.mesh && draw.mesh->IsInstanced() ? draw.mesh->GetInstanceSource():draw.mesh;
-        if(!(mesh && mesh->HasBounds() && draw.objectData.skinParams.y<=0.f &&
-            !mesh->HasMorphTargets() && !mesh->HasSurfaceOffsets() &&
+        // The draw's prepared config and state, not the live mesh (plan B2):
+        // the instance source's bounds and UV scale, else the mesh's own.
+        const auto& front=draw.meshFront;
+        const auto* state=draw.meshState;
+        if(!(draw.mesh && state && front.sourceIdentity && front.sourceHasBounds && draw.objectData.skinParams.y<=0.f &&
+            !front.sourceHasMorphTargets && !front.sourceHasSurfaceOffsets &&
             (!draw.materialRecord || draw.materialRecord->shader.empty())))
             continue;
-        float uvScale=mesh->GetTextureUvWorldScale();
+        float uvScale=front.sourceUvWorldScale[0];
         const auto* record=draw.materialRecord;
         if(record && (record->baseColorUvSet || record->normalUvSet ||
             record->metallicRoughnessUvSet || record->occlusionUvSet ||
             record->emissiveUvSet || record->heightUvSet))
-            uvScale=std::max(uvScale,mesh->GetTextureUvWorldScale(1));
+            uvScale=std::max(uvScale,front.sourceUvWorldScale[1]);
         if(draw.terrain || draw.terrainCell) uvScale=uvScale*1.5f/std::max(1.f,draw.objectData.textureUvSets1.z);
         auto& footprintDraw=draws[index];
-        footprintDraw.mesh=mesh;
+        footprintDraw.valid=true;
+        footprintDraw.boundsMinimum=front.sourceBoundsMinimum;
+        footprintDraw.boundsMaximum=front.sourceBoundsMaximum;
         footprintDraw.uvScale=uvScale;
-        footprintDraw.instanced=draw.mesh->IsInstanced() && draw.mesh->GetInstanceData();
+        const auto* instanceData=state->geometry.instanceData.get();
+        footprintDraw.instanced=front.instanced && instanceData;
         if(footprintDraw.instanced)
         {
             uint64_t hash=1469598103934665603ull;
-            HashBytes(hash,mesh);
+            HashBytes(hash,front.sourceIdentity);
             HashBytes(hash,draw.objectData.world);
             HashBytes(hash,draw.objectData.textureUvSets1);
             HashBytes(hash,uvScale);
@@ -127,9 +136,9 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
             // every shared part's blocks, a cache slot per chunk) was ~4 ms a
             // camera view in the city (2026-12-06). A draw seen for the first
             // time walks at once.
-            if(view && draw.mesh->GetInstanceData())
+            if(view && instanceData)
             {
-                const auto* stub=draw.mesh->GetInstanceData().get();
+                const auto* stub=instanceData;
                 auto& result=sourceEntry(stub,stub->revision,hash).drawAggregate;
                 FootprintChunk chunk{index,0,0};
                 chunk.project=false;
@@ -146,7 +155,7 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                 chunks.push_back(chunk);
             }
             std::vector<const Engine::Components::Mesh::InstanceData*> sources;
-            if(draw.mesh->UsesInstanceBlocks())
+            if(state->usesInstanceBlocks)
             {
                 // A shared part spans every loaded cell: only blocks the camera
                 // or a shadow cascade can see ask for texture detail (a
@@ -171,7 +180,7 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                 bool identityWorld=true;
                 for(int c=0;c<4 && identityWorld;++c) for(int r=0;r<4;++r)
                     if(std::abs(draw.objectData.world[c][r]-(c==r ? 1.f:0.f))>1e-5f) { identityWorld=false; break; }
-                for(const auto& block:draw.mesh->GetInstanceBlocks())
+                for(const auto& block:state->InstanceBlocks())
                 {
                     bool seen=!outside(viewProjection,block.minimum,block.maximum);
                     if(draw.castsShadow)
@@ -215,7 +224,7 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                     sources.push_back(block.data.get());
                 }
             }
-            else sources.push_back(draw.mesh->GetInstanceData().get());
+            else sources.push_back(instanceData);
             for(const auto* source:sources)
             {
             const auto& instanceData=*source;
@@ -261,9 +270,8 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
         auto& chunk=chunks[projected[projectedIndex]];
         const auto& draw=preparedDraws[chunk.draw];
         const auto& footprintDraw=draws[chunk.draw];
-        const auto* mesh=footprintDraw.mesh;
         const auto footprint=[&](const glm::mat4& world,float& covered,bool shadows) {
-            auto low=mesh->GetBoundsMin(),high=mesh->GetBoundsMax();
+            auto low=footprintDraw.boundsMinimum,high=footprintDraw.boundsMaximum;
             auto projectionWorld=world;
             float units=footprintDraw.uvScale;
             if((draw.terrain || draw.terrainCell) && draw.objectData.textureUvSets1.x>0.f)
@@ -339,7 +347,7 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
                     for(size_t instance=chunk.begin;instance<chunk.end;++instance)
                     {
                         const auto world=instanceWorld(instance);
-                        const auto box=Engine::Rendering::TransformBounds(mesh->GetBoundsMin(),mesh->GetBoundsMax(),world);
+                        const auto box=Engine::Rendering::TransformBounds(footprintDraw.boundsMinimum,footprintDraw.boundsMaximum,world);
                         const float scale=std::max({glm::length(glm::vec3(world[0])),
                             glm::length(glm::vec3(world[1])),glm::length(glm::vec3(world[2]))});
                         auto& group=bounds->groups[(instance-chunk.begin)/groupSize];
@@ -492,7 +500,7 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
     std::vector<float> pixels(preparedDraws.size(),std::numeric_limits<float>::infinity());
     std::vector<float> coverage(preparedDraws.size(),1.f);
     for(size_t index=0;index<draws.size();++index)
-        if(draws[index].mesh) pixels[index]=coverage[index]=0.f; // no instances: no demand
+        if(draws[index].valid) pixels[index]=coverage[index]=0.f; // no instances: no demand
     for(size_t index=0;index<chunks.size();)
     {
         const size_t drawIndex=chunks[index].draw;

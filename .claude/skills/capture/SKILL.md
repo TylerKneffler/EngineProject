@@ -1,6 +1,6 @@
 ---
 name: capture
-description: Render a scene with GameBackendCapture and look at the image, or A/B two runs (before/after a change). Use to check any visual change (rendering, shaders, terrain, foliage, roads) on this low-spec PC. Arguments - scene (grass_test, spin_test, road_test) and optionally "ab".
+description: Render a scene with GameBackendCapture and look at the image, or A/B two runs (before/after a change). Use to check any visual change (rendering, shaders, terrain, foliage, roads) on this low-spec PC. Arguments - scene (grass_test, landscape_demo, road_test) and optionally "ab".
 ---
 
 # Capture and look
@@ -9,18 +9,19 @@ Arguments: `$ARGUMENTS` (scene name, default `grass_test`; `ab` for a before/aft
 
 ## Rules
 
-- Default to `grass_test`, `spin_test` or `road_test`, and **always pass `--scene`**: without it
-  GameBackendCapture loads landscape_demo.
+- Default to `grass_test`, `landscape_demo` or `road_test`, and **always pass `--scene`** (it also
+  makes the choice explicit when the scene is landscape_demo, the tool's default).
 - Always `--backend vulkan` (DX11 recompiles shaders for minutes at startup).
 
 ## Steps
 
 1. **Scene.** Paths (from the repo root):
    - grass_test: `Engine/Core/Assets/Scenes/terrain/grass_test.scene`
-   - spin_test: `Engine/Core/Assets/Scenes/terrain/spin_test.scene`
+   - landscape_demo: `Engine/Core/Assets/Scenes/terrain/landscape_demo.scene` (trees, forests, impostors
+     over the whole landscape): add `--viewpoint ForestEdge` (others: Vista, ForestFloor, Backlit, Trail,
+     Cliffs, MeadowSlope) and `--wait-for-residency 60`. About 30 s a run here; scripts start after ~11 s.
    - road_test: `Engine/Core/Assets/Scenes/Roads/road_test.scene` (city roads: add `--viewpoint "City street view"`)
-   grass_test and spin_test are generated and may be missing: build them with
-   `python tools/build_grass_test_scene.py`, then for spin_test `python tools/build_spin_test_scene.py`.
+   grass_test is generated and may be missing: build it with `python tools/build_grass_test_scene.py`.
 2. **Build** (in the background; it is EXCLUDE_FROM_ALL, so a normal build leaves it stale):
    `cmake --build --preset devoptimized --target GameBackendCapture`
    Shader edits also need `--target VulkanShaders`.
@@ -30,7 +31,8 @@ Arguments: `$ARGUMENTS` (scene name, default `grass_test`; `ab` for a before/aft
    ```
    grass_test needs `--warmup 600` (far trees are pale impostors until streamed). Exit code 2 means the
    capture's validity checks failed: read the log, don't trust the image.
-4. **Look.** `python tools/capture_view.py .local/captures/<scene>-<label>` writes `capture.png`; open it
+4. **Look.** `python tools/capture_view.py <folder with capture.ppm>` writes `capture.png` (the tool puts
+   the frame in a run subfolder of `--out`: pass that subfolder); open it
    with the Read tool and describe what you see.
 
 ## A/B (`ab`)
