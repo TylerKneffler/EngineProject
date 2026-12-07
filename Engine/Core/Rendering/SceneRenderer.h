@@ -346,8 +346,11 @@ public:
     // whole recording of `packet`, not only beside its back half. False when
     // recording still reads live scene state: portals and warp volumes
     // (manipulators, warped buffers) or ENGINE_VISIBILITY_OCCLUSION_MESHES=1
-    // (live instance sources). Off by default for now: ENGINE_FRONT_HALF_WAIT=0 (A/B).
+    // (live instance sources). ENGINE_FRONT_HALF_WAIT=1 keeps the wait (A/B).
     bool RecordsWithoutFrontHalfWait(const NativeRenderPacket& packet) const;
+    // Whether the next frame may be prepared while `packet` still records
+    // (todo.md B2a): the same conditions without the A/B wait switch.
+    bool RecordsBesidePreparation(const NativeRenderPacket& packet) const;
     void RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
         Engine::Graphics::GraphicsCommandPacket& commands) const;
     // ENGINE_MESH_STATE_VERIFY=1, after a pipelined frame recorded beside the

@@ -118,10 +118,10 @@ public:
     } stats;
     void BeginFrame(Graphics::IGraphicsProvider* provider)
     {
-        auto* contexts=provider->GetContextFactory(); const auto serial=contexts->GetPreparedFrameSerial();
+        auto* contexts=provider->GetContextFactory(); const auto serial=contexts->GetRecordingFrameSerial();
         if(serial==m_serial) return;
         m_serial=serial; stats={}; ++m_frameEpoch;
-        const auto slot=contexts->GetPreparedFrameSlot();
+        const auto slot=contexts->GetRecordingFrameSlot();
         if(m_slots.size()<=slot) m_slots.resize(size_t(slot)+1);
         // The provider has waited this slot's fence before publishing its serial.
         m_currentSlot=slot;
@@ -319,7 +319,7 @@ public:
     }
     Graphics::IGraphicsBuffer* Upload(Graphics::IGraphicsProvider* provider)
     {
-        const auto index=provider->GetContextFactory()->GetPreparedFrameSlot();
+        const auto index=provider->GetContextFactory()->GetRecordingFrameSlot();
         if(m_slots.size()<=index) m_slots.resize(size_t(index)+1);
         auto& slot=m_slots[index];
         const size_t required=std::max<size_t>(64,m_records.size())*sizeof(PersistentInstance);

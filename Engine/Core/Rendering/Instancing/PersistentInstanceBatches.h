@@ -118,7 +118,7 @@ private:
     // read the first time a frame asks.
     Slot& CurrentSlot(Graphics::IGraphicsProvider* provider)
     {
-        auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetPreparedFrameSlot(); const auto serial=contexts->GetPreparedFrameSerial();
+        auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetRecordingFrameSlot(); const auto serial=contexts->GetRecordingFrameSerial();
         if(m_slots.size()<=index) m_slots.resize(size_t(index)+1);
         auto& slot=m_slots[index];
         if(slot.serial!=serial)
@@ -190,8 +190,8 @@ public:
     Prefetch Lookup(Graphics::IGraphicsProvider* provider,const Key& key,
         const std::vector<InstanceTileRecord>& tiles) const
     {
-        auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetPreparedFrameSlot();
-        if(index>=m_slots.size() || m_slots[index].serial!=contexts->GetPreparedFrameSerial()) return {};
+        auto* contexts=provider->GetContextFactory(); const auto index=contexts->GetRecordingFrameSlot();
+        if(index>=m_slots.size() || m_slots[index].serial!=contexts->GetRecordingFrameSerial()) return {};
         const auto& batches=m_slots[index].batches;
         const auto found=batches.find(key);
         if(found==batches.end()) return {};
