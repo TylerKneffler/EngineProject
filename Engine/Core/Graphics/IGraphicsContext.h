@@ -150,6 +150,41 @@ struct TextureReadbackSlot
     static TextureReadbackSlot& Get() { static TextureReadbackSlot slot; return slot; }
 };
 
+// D1 GPU-driven submission, stage 1 (engine_notes.md "D1 GPU-driven
+// submission"). A/B switches, all on by default; ENGINE_D1=0 turns every
+// stage-1 path off at once (the old per-call recording and replay).
+inline bool D1SubmissionSwitch(const char* name)
+{
+    const char* all = std::getenv("ENGINE_D1");
+    if (all && all[0] == '0') return false;
+    const char* value = std::getenv(name);
+    return !(value && value[0] == '0');
+}
+// One packet command per prepared instance draw (IGraphicsContext::
+// SubmitInstanceDraw) instead of eight setters and a draw.
+// ENGINE_PACKED_INSTANCE_DRAWS=0: the setters, recorded one by one.
+inline bool PackedInstanceDrawsEnabled()
+{
+    static const bool enabled = D1SubmissionSwitch("ENGINE_PACKED_INSTANCE_DRAWS");
+    return enabled;
+}
+
+// Everything one prepared instance draw binds and draws
+// (Rendering/Instancing/PreparedInstanceDraw.h).
+struct InstanceDrawCommand
+{
+    const IPipelineState* pipeline = nullptr;
+    const IGraphicsBuffer* constants = nullptr;     // b0
+    const IGraphicsBuffer* visible = nullptr;       // t45; indirect arguments at offset 0
+    const IGraphicsBuffer* placements = nullptr;    // t46
+    const IGraphicsBuffer* morphDelta = nullptr;    // t10
+    const IGraphicsBuffer* morphWeights = nullptr;  // t11
+    const IGraphicsBuffer* vertices = nullptr;
+    const IGraphicsBuffer* indices = nullptr;
+    uint32_t stride = 0, indexCount = 0, elementCount = 0, firstElement = 0, instanceCount = 0;
+    bool indirect = false;
+};
+
 class IGraphicsContext
 {
 public:
@@ -218,6 +253,31 @@ public:
     { return false; }
     virtual bool SupportsIndirectDraws() const { return false; }
     virtual bool DrawInstancesIndirect(const IGraphicsBuffer*, uint64_t, bool) { return false; }
+    // One prepared instance draw: its bindings in the order
+    // PreparedInstanceDraw::Submit always used, then (with `draw`) the draw.
+    // Without `draw` only the bindings, as a packet replay does for a draw an
+    // occlusion decision skips. Backends may override to bind more cheaply.
+    virtual void SubmitInstanceDraw(const InstanceDrawCommand& command, bool draw = true)
+    {
+        SetPipeline(command.pipeline);
+        SetConstantBuffer(0, command.constants);
+        SetStructuredBuffer(45, command.visible);
+        SetStructuredBuffer(46, command.placements);
+        SetStructuredBuffer(10, command.morphDelta);
+        SetStructuredBuffer(11, command.morphWeights);
+        SetVertexBuffer(0, command.vertices, command.stride, 0);
+        if (command.indices) SetIndexBuffer(command.indices, command.indexCount, 0);
+        if (!draw) return;
+        if (command.indirect) DrawInstancesIndirect(command.visible, 0, command.indices != nullptr);
+        else if (command.indices) DrawIndexedInstanced(command.elementCount, command.instanceCount, command.firstElement, 0, 0);
+        else DrawInstanced(command.elementCount, command.instanceCount, command.firstElement, 0);
+    }
+    // Around GraphicsCommandPacket::Replay: between the two, only the packet
+    // drives this context's command stream (host code runs before or after,
+    // or inside the pass-restore callbacks the backend knows about), so a
+    // backend may skip binds that repeat what it bound last.
+    virtual void BeginPacketReplay() {}
+    virtual void EndPacketReplay() {}
     // Debug readback of a texture's first subresource (ENGINE_SHADOW_DUMP: the
     // sun's shadow atlas): Request records a copy into a CPU-readable buffer
     // (one at a time); Take returns false until the copy has surely completed

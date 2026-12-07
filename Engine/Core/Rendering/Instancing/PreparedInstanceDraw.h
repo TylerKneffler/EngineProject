@@ -27,6 +27,26 @@ struct PreparedInstanceDraw
         const Graphics::IGraphicsBuffer* emptyMorphDelta,
         const Graphics::IGraphicsBuffer* emptyMorphWeights) const
     {
+        if (Graphics::PackedInstanceDrawsEnabled())
+        {
+            Graphics::InstanceDrawCommand command;
+            command.pipeline = pipeline;
+            command.constants = constants;
+            command.visible = visible;
+            command.placements = placements;
+            command.morphDelta = emptyMorphDelta;
+            command.morphWeights = emptyMorphWeights;
+            command.vertices = vertices;
+            command.indices = indices;
+            command.stride = stride;
+            command.indexCount = indexCount;
+            command.elementCount = elementCount;
+            command.firstElement = firstElement;
+            command.instanceCount = instanceCount;
+            command.indirect = indirect;
+            context.SubmitInstanceDraw(command);
+            return;
+        }
         context.SetPipeline(pipeline);
         context.SetConstantBuffer(0, constants);
         context.SetStructuredBuffer(45, visible);
