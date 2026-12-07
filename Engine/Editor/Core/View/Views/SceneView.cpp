@@ -2531,7 +2531,6 @@ void SceneView::RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& sh
     const auto started=Clock::now();
     if (!m_scene) return;
     Engine::Editor::EditorViewState::For(*m_scene).UpdateCameraFollow();
-    m_scene->PrepareNativeUiLayout(m_aspect);
     const auto setupEnd=Clock::now();
     Engine::Rendering::RenderSystem::For(*m_scene).Render(&shadow, m_aspect, nullptr, false, GetWidth(), GetHeight(), true, packet);
     const auto shadowEnd=Clock::now();

@@ -1,4 +1,8 @@
 #include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneRendererLighting.h"
+#include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererMaterialShaders.h"
+#include "Core/Rendering/Lighting/EnvironmentMap.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererParticles.h"
 #include "pch.h"
 #include <climits>
@@ -69,6 +73,11 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             std::unique_ptr<NativeRenderPacket> owned(released);
             // Drop the buffer references now; keep the vectors' storage.
             owned->meshStates.clear();
+            owned->materialRecords.clear();
+            owned->textureOwners.clear();
+            owned->terrainRecords.clear();
+            owned->constants.sky = {};
+            owned->constants.photometry.clear();
             std::lock_guard lock(recycler->mutex);
             if (recycler->free.size() < 4) recycler->free.push_back(std::move(owned));
         });
@@ -121,6 +130,24 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     // the recycled list becomes the next frame's storage.
     packet->meshStates.swap(m_frameMeshStates);
     m_frameMeshStates.clear();
+    // The items' material records and sprite textures (A5), likewise.
+    packet->materialRecords.swap(m_frameMaterialRecords);
+    m_frameMaterialRecords.clear();
+    packet->textureOwners.swap(m_frameTextureOwners);
+    m_frameTextureOwners.clear();
+    // The terrain items' draw records (A6), likewise.
+    packet->terrainRecords.swap(m_frameTerrainRecords);
+    m_frameTerrainRecords.clear();
+    // The sky and its environment lighting, and the lights' cookie and IES
+    // textures (A5): resolved here, not while recording.
+    packet->constants.sky = CaptureSky();
+    packet->constants.photometry.clear();
+    for (const auto& light : packet->constants.lights)
+        for (const std::string* path : { &light.cookieTexture, &light.iesProfileTexture })
+            if (!path->empty() && std::none_of(packet->constants.photometry.begin(),
+                    packet->constants.photometry.end(), [&](const auto& entry) { return entry.first == *path; }))
+                packet->constants.photometry.emplace_back(*path,
+                    SceneRendererLighting::ResolvePhotometryTexture(*this, *path));
     return packet;
 }
 
@@ -545,6 +572,16 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         m_frameMeshStates.clear();
         m_frameMeshStateStamp = stamps.fetch_add(1, std::memory_order_relaxed) + 1;
     }
+    m_frameMaterialRecords.clear();
+    m_frameTextureOwners.clear();
+    m_frameTerrainRecords.clear();
+    // Shader errors the last recording found: set on the materials this
+    // preparation holds (HoldFrameMaterialRecord).
+    {
+        std::lock_guard lock(m_recordedShaderErrorsMutex);
+        m_appliedShaderErrors.clear();
+        m_appliedShaderErrors.swap(m_recordedShaderErrors);
+    }
     ++m_materialPreparationSerial;
     m_preparedMaterialShaderSources.clear();
     m_frameLightCount = 0;
@@ -708,6 +745,10 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
             ++cache;
     }
     Engine::Rendering::SceneRendererFramePreparation::PrepareFrameItems(*this, warpRevision, hasActiveWarpVolume, preparedTransforms, warpSnapshot);
+    // Material records and sprite textures for recording (A5).
+    HoldFrameMaterialRecords();
+    // Terrain draw records (A6).
+    HoldFrameTerrainRecords();
     m_lastPrepareTimings.transformsMs = transforms.totalMs + transformGatherMs;
     m_lastPrepareTimings.transformSnapshotMs = transforms.snapshotMs + transformGatherMs;
     m_lastPrepareTimings.transformComputeMs = transforms.computeMs;

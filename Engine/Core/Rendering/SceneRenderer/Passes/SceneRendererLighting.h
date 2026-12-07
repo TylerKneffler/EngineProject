@@ -31,8 +31,16 @@ public:
         glm::vec3 terrainSunDirection{ 0.f, 1.f, 0.f };
         glm::vec3 terrainSunRadiance{ 0.f };
         int terrainSunIndex = -1;
-        std::array<std::shared_ptr<Engine::Components::Texture>, 8> photometryTextures{};
+        // Cookies (0-3) and IES profiles (4-7) as GPU textures (A5: from the
+        // packet's FrameConstants::photometry while recording).
+        std::array<std::shared_ptr<Engine::Graphics::IGraphicsTexture>, 8> photometryTextures{};
     };
+
+    // A cookie or IES profile path's GPU texture, or a white stand-in while it
+    // is missing or still loading (owner thread: acquires and queues the
+    // Texture). Preparation fills FrameConstants::photometry with it.
+    static std::shared_ptr<Engine::Graphics::IGraphicsTexture> ResolvePhotometryTexture(
+        SceneRenderer& renderer, const std::string& path);
 
     static ViewLightingState ResolveViewLighting(
         SceneRenderer& renderer,

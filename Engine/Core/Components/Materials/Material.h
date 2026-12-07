@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+namespace Engine::Rendering { struct MaterialRenderRecord; }
+
 namespace Engine::Components
 {
 class Texture;
@@ -443,7 +445,19 @@ public:
     void PrepareGraphicsResources(IGraphicsProvider* graphicsProvider) override
     { PrepareTextures(graphicsProvider); }
 
+    // The renderer's immutable snapshot of this material for recording
+    // (Rendering/SceneRenderer/Frame/MaterialRenderRecord.h, todo.md A5): built
+    // and keyed by SceneRenderer::HoldFrameMaterialRecord in frame preparation,
+    // owner thread only. `stamp` marks the frame preparation that last held it.
+    struct RenderRecordSlot
+    {
+        std::shared_ptr<const Engine::Rendering::MaterialRenderRecord> record;
+        uint64_t key = 0, stamp = 0;
+    };
+    RenderRecordSlot& RenderRecordCache() const { return m_renderRecord; }
+
 private:
+    mutable RenderRecordSlot m_renderRecord;
     bool m_validationCached=false;
     std::array<float,43> m_validatedFloats{};
     std::array<int,6> m_validatedUvSets{};

@@ -222,7 +222,7 @@ ViewLighting::ClusterLightingConfig ViewLighting::PrepareClusteredLighting(
 
 void ViewLighting::BindPhotometryTextures(
     Engine::Graphics::IGraphicsContext* context,
-    const std::array<std::shared_ptr<Engine::Components::Texture>, 8>& photometryTextures)
+    const std::array<std::shared_ptr<Engine::Graphics::IGraphicsTexture>, 8>& photometryTextures)
 {
     if (!context)
         return;
@@ -230,9 +230,9 @@ void ViewLighting::BindPhotometryTextures(
     for (uint32_t index = 0; index < photometryTextures.size(); ++index)
     {
         if (photometryTextures[index])
-            photometryTextures[index]->RequestMipFootprint(std::numeric_limits<float>::infinity());
-        context->SetTexture(16u + index, photometryTextures[index]
-            ? photometryTextures[index]->GetGraphicsTexture() : nullptr);
+            Engine::Components::Texture::RequestGraphicsFootprint(photometryTextures[index].get(),
+                std::numeric_limits<float>::infinity());
+        context->SetTexture(16u + index, photometryTextures[index].get());
     }
 }
 

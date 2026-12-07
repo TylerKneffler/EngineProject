@@ -74,7 +74,9 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
     const auto& ensureRecordsUploaded = input.ensureRecordsUploaded;
     const auto& resolvePortalTarget = input.resolvePortalTarget;
     const auto& settings = renderer.FrameSettings();
-    const auto* skybox = renderer.ResolveSkyboxTexture();
+    // The sky resolved in preparation (A5): the packet's while recording.
+    const auto frameSky = renderer.FrameSky();
+    const Engine::Graphics::IGraphicsTexture* skybox = frameSky.graphics.get();
     using RenderClock = std::chrono::steady_clock;
     using PortalShadowCacheEntry = SceneRenderer::PortalShadowCacheEntry;
     ensureRecordsUploaded();
@@ -323,7 +325,7 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         ViewLighting::SkyboxConstants skyboxData{};
         ViewLighting::SetSkyboxRays(skyboxData, proj,
             glm::mat4(glm::mat3(portalJob.mappedView)));
-        const bool physicalSky = skybox && skybox == renderer.m_physicalSky.Panorama().get();
+        const bool physicalSky = frameSky.texture && frameSky.physical;
         skyboxData.displayParams = {
             renderer.FrameMode2D() ? 1.f : 0.f,
             physicalSky ? settings.physicalSky.skyIntensity : std::exp2(settings.hdriExposure),
@@ -406,13 +408,12 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
         // connected chart and hide missing region content.
         if (portalJob.contentScopeRoot)
             return;
-        if (!skybox || !skybox->GetGraphicsTexture() ||
-            !renderer.m_portalSkyboxStencilReadPipeline)
+        if (!skybox || !renderer.m_portalSkyboxStencilReadPipeline)
             return;
         context->SetPipeline(renderer.m_portalSkyboxStencilReadPipeline.get());
         context->SetConstantBuffer(0, renderer.m_skyboxConstantBuffer.get(),
             portalJob.skyboxConstantBufferOffset);
-        context->SetTexture(0, skybox->GetGraphicsTexture());
+        context->SetTexture(0, skybox);
         context->DrawInstanced(3, 1, 0, 0);
     };
     const auto portalTexture = [&](const PortalViewJob& portalJob,

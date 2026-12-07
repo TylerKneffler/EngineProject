@@ -69,6 +69,14 @@ void SceneRendererParticles::RecordGpuSimulation(SceneRenderer& renderer, IGraph
 
 namespace
 {
+// An emitter texture's GPU texture as the frame is prepared (todo.md A5):
+// recording binds it without reading the Texture.
+std::shared_ptr<Engine::Graphics::IGraphicsTexture> GraphicsTextureOf(
+    const std::shared_ptr<Engine::Components::Texture>& texture)
+{
+    return texture ? texture->GetGraphicsTextureOwner() : nullptr;
+}
+
 // The frame's particle snapshot: the packet's while recording a packet
 // (SceneRenderer::RecordingConstants), else one taken from the live scene
 // once per prepared frame serial (immediate paths).
@@ -104,11 +112,13 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
         Object* const object = emitter->Owner;
         if (!object || !object->IsEnabledInHierarchy()) continue;
         if (emitter->GetGpuDrawBuffer())
-            frame.gpuEmitters.push_back({ emitter, object,
-                emitter->PrepareTexture(renderer.m_graphicsProvider),
+        {
+            const auto texture = emitter->PrepareTexture(renderer.m_graphicsProvider);
+            frame.gpuEmitters.push_back({ emitter, object, GraphicsTextureOf(texture),
                 std::clamp(emitter->opacity, 0.f, 1.f),
                 emitter->blendMode == static_cast<int>(
-                    Engine::Components::ParticleEmitter::BlendMode::Alpha) });
+                    Engine::Components::ParticleEmitter::BlendMode::Alpha), texture != nullptr });
+        }
         if (records.size() >= RenderLimit) continue;
         const uint32_t batchFirst = static_cast<uint32_t>(records.size());
         const glm::mat4 world = object->transform.GetWorldMatrix();
@@ -162,12 +172,14 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
         });
         const uint32_t batchCount = static_cast<uint32_t>(records.size()) - batchFirst;
         if (batchCount)
-            frame.batches.push_back({ batchFirst, batchCount,
-                emitter->PrepareTexture(renderer.m_graphicsProvider),
+        {
+            const auto texture = emitter->PrepareTexture(renderer.m_graphicsProvider);
+            frame.batches.push_back({ batchFirst, batchCount, GraphicsTextureOf(texture),
                 emitter->blendMode == static_cast<int>(
                     Engine::Components::ParticleEmitter::BlendMode::Alpha),
                 object, std::max(0.f, emitter->softness),
-                std::max(0.f, emitter->nearFadeDistance) });
+                std::max(0.f, emitter->nearFadeDistance), texture != nullptr });
+        }
     }
 }
 
@@ -201,7 +213,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         const auto& records = frame.records;
         for (const auto& batch : frame.batches)
             slot.batches.push_back({ batch.first, batch.count, batch.texture, batch.alphaBlend,
-                batch.owner, batch.softness, batch.nearFadeDistance });
+                batch.owner, batch.softness, batch.nearFadeDistance, batch.textured });
         for (const auto& surface : frame.fluidSurfaces)
         {
             auto buffer = bufferFactory->CreateBuffer(
@@ -308,7 +320,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         if (portalView && !scene.IsObjectInSpatialRegion(batch.owner,
             contentScopeRoot)) continue;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
-        constants.particleParams.x = batch.texture ? 1.f : 0.f;
+        constants.particleParams.x = batch.textured ? 1.f : 0.f;
         constants.particleParams.z = 0.f;
         constants.particleParams.w = batch.alphaBlend ? 1.f : 0.f;
         // Particle.hlsl SoftParticleFade: w lanes of the camera axes.
@@ -325,10 +337,9 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetConstantBuffer(0, slot.constants.get(), offset);
         context->SetStructuredBuffer(7, fogBuffer);
         if (sceneDepth) context->SetStructuredBuffer(8, sceneDepth);
-        if(batch.texture) Engine::Components::Texture::RequestGraphicsFootprint(batch.texture->GetGraphicsTexture(),
+        if(batch.texture) Engine::Components::Texture::RequestGraphicsFootprint(batch.texture.get(),
             std::numeric_limits<float>::infinity()); // CPU/GPU particle size varies after preparation.
-        context->SetTexture(0, batch.texture
-            ? batch.texture->GetGraphicsTexture() : nullptr);
+        context->SetTexture(0, batch.texture.get());
         context->SetVertexBuffer(0, slot.vertices.get(), sizeof(ParticleGPUData),
             static_cast<uint64_t>(batch.first) * sizeof(ParticleGPUData));
         context->DrawInstanced(6, batch.count);
@@ -364,7 +375,7 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         if (!emitter->GetGpuDrawBuffer()) continue;
         const auto& texture = gpu.texture;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
-        constants.particleParams.x = texture ? 1.f : 0.f;
+        constants.particleParams.x = gpu.textured ? 1.f : 0.f;
         constants.particleParams.y = gpu.opacity;
         constants.particleParams.z = 0.f;
         const bool alpha = gpu.alphaBlend;
@@ -378,8 +389,8 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
             : (alpha ? renderer.m_particleGpuAlphaPipeline.get()
                 : renderer.m_particleGpuPipeline.get()));
         context->SetConstantBuffer(0, slot.constants.get(), offset);
-        if(texture) Engine::Components::Texture::RequestGraphicsFootprint(texture->GetGraphicsTexture(),std::numeric_limits<float>::infinity());
-        context->SetTexture(0, texture ? texture->GetGraphicsTexture() : nullptr);
+        if(texture) Engine::Components::Texture::RequestGraphicsFootprint(texture.get(),std::numeric_limits<float>::infinity());
+        context->SetTexture(0, texture.get());
         context->SetStructuredBuffer(6, emitter->GetGpuDrawBuffer());
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, emitter->GetGpuDrawCapacity());

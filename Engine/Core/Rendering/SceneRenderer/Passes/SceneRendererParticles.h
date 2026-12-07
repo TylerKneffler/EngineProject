@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-namespace Engine::Graphics { class IGraphicsContext; }
+namespace Engine::Graphics { class IGraphicsContext; class IGraphicsTexture; }
 namespace Engine::Core { class Object; }
 namespace Engine::Components { class Texture; class ParticleEmitter; }
 namespace Engine::Scene { class Scene; }
@@ -21,10 +21,12 @@ struct ParticleFrame
     struct Batch
     {
         uint32_t first = 0, count = 0;
-        std::shared_ptr<Engine::Components::Texture> texture;
+        // The emitter texture's GPU texture when the frame was prepared (A5).
+        std::shared_ptr<Engine::Graphics::IGraphicsTexture> texture;
         bool alphaBlend = false;
         const Engine::Core::Object* owner = nullptr;   // portal region test only
         float softness = 0.f, nearFadeDistance = 0.f;
+        bool textured = false;   // the emitter has a texture (resident or not)
     };
     struct FluidSample { glm::vec4 positionAge, velocityLife, colorSize; glm::uvec4 meta; };
     struct FluidSurface
@@ -38,9 +40,10 @@ struct ParticleFrame
     {
         const Engine::Components::ParticleEmitter* emitter = nullptr;   // its GPU draw buffer
         const Engine::Core::Object* owner = nullptr;
-        std::shared_ptr<Engine::Components::Texture> texture;
+        std::shared_ptr<Engine::Graphics::IGraphicsTexture> texture;   // as Batch::texture
         float opacity = 0.f;
         bool alphaBlend = false;
+        bool textured = false;   // as Batch::textured
     };
     std::vector<Record> records;
     std::vector<Batch> batches;

@@ -1,4 +1,5 @@
 #include "Core/Rendering/SceneRenderer.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include <cstdlib>
 #include "Core/Rendering/SceneRenderer/Frame/SceneInstanceBatching.h"
 #include "Core/Rendering/RenderUtilities.h"
@@ -56,9 +57,9 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         // (instance blocks) batch regardless: the ordinary path has no
         // placements for them, so they would not draw at all (shadows, or a
         // shader still compiling, use the base pipeline).
-        const bool custom = draw.material &&
-            !IsFastFoliageSurface(draw.material) &&
-            !draw.material->shader.empty() && !draw.surfaceShaderResolved &&
+        const bool custom = draw.materialRecord &&
+            !draw.materialRecord->fastFoliageSurface &&
+            !draw.materialRecord->shader.empty() && !draw.surfaceShaderResolved &&
             !(draw.meshState && draw.meshState->usesInstanceBlocks);
         // The draw's mesh as prepared (MeshRenderState), not the live mesh.
         const auto* instanceData = draw.meshState && draw.meshState->geometry.instanced

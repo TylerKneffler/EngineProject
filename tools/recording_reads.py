@@ -33,9 +33,11 @@ ROOT = Path(__file__).resolve().parents[1]
 RENDERER = ROOT / "Engine/Core/Rendering/SceneRenderer"
 # Frame preparation runs before recording; lighting bake and resource creation are not per frame.
 # MeshDrawConfig.cpp fills the per-frame mesh config in preparation (recording calls it only for
-# ENGINE_MESH_STATE_VERIFY).
+# ENGINE_MESH_STATE_VERIFY). MaterialRenderRecord.cpp and TerrainDrawRecord.cpp build the material
+# and terrain draw records in preparation.
 NOT_RECORDING = {"SceneFramePreparation.cpp", "SceneRendererFramePreparation.cpp", "SceneLightingBake.cpp",
-                 "SceneGraphics.cpp", "SceneRendererResources.cpp", "MeshDrawConfig.cpp"}
+                 "SceneGraphics.cpp", "SceneRendererResources.cpp", "MeshDrawConfig.cpp",
+                 "MaterialRenderRecord.cpp", "TerrainDrawRecord.cpp"}
 
 # With --stage: the sources of view and draw preparation (the front half); the
 # rest (batching, LOD selection, uploads, passes, portals) is the back half.
@@ -79,6 +81,10 @@ IGNORE = re.compile(
     r"replay\w*|band|arrays|instanceData|geometry|blockData|runData|dx11\w+|contexts|lodPolicy|constants|"
     r"nativePacket|lightingBand|drawTarget|decisions|textures|full|white|"
     r"output|input|key|value|ptr|p|a|b|x|e|c|s|t|\w*[iI]mpl|m_\w+|\w*Graphics\w*|\w*Storage|\w*Arena")
+
+# Receivers whose names look like scene types but are renderer state: the terrain
+# virtual texture (a renderer member) and a draw's prepared MaterialRenderRecord.
+NOT_SCENE = {"m_terrainVirtualTexture", "materialRecord"}
 
 DEREF = re.compile(r"\b([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)")
 SCENE = re.compile(r"\b(?:m_scene|scene)\s*(?:\.|->)\s*([A-Za-z_]\w*)")
@@ -128,6 +134,8 @@ def scan(stage):
             for receiver, member in DEREF.findall(line):
                 if member == "GetRuntimeLodMesh":
                     continue   # counted above, whatever the receiver
+                if receiver in NOT_SCENE:
+                    continue
                 kind = classify(receiver)
                 if kind:
                     reads[kind][member].append(where)

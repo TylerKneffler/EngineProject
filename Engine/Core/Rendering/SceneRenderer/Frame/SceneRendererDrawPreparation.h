@@ -32,7 +32,10 @@ struct PreparedDraw
     // The frame item's MeshRenderState (mesh's geometry and instancing as
     // prepared): the back half and the shadow pass read it, not `mesh`.
     const Engine::Components::MeshRenderState* meshState = nullptr;
+    // The draw's Material: identity only (cache and batch keys), never read
+    // while recording; its fields are materialRecord's (todo.md A5).
     Engine::Components::Material* material = nullptr;
+    const MaterialRenderRecord* materialRecord = nullptr;
     Engine::Graphics::IGraphicsBuffer* vertexBuffer = nullptr;
     Engine::Graphics::IGraphicsBuffer* indexBuffer = nullptr;
     Engine::Graphics::IGraphicsBuffer* shadowVertexBuffer = nullptr;
@@ -137,9 +140,12 @@ public:
         const SceneRenderer::FrameRenderItem& item,
         bool useSourceChart,
         bool useSoftSurface);
+    // From the draw's MaterialRenderRecord (any thread holding the camera
+    // recording lock); materialKey keys the render material cache.
     static ResolvedMaterialRecord ResolveMaterialRecord(
         SceneRenderer& renderer,
-        Engine::Components::Material& material,
+        const Engine::Components::Material* materialKey,
+        const MaterialRenderRecord& material,
         const ObjectGPUData& environmentSeed,
         const std::array<const Engine::Graphics::IGraphicsTexture*, 30>& textures,
         const glm::vec3& cameraPosition,
@@ -160,7 +166,8 @@ public:
     // objectData, as the separate calls had it.
     static void ResolveAndApplyMaterialRecord(
         SceneRenderer& renderer,
-        Engine::Components::Material& material,
+        const Engine::Components::Material* materialKey,
+        const MaterialRenderRecord& material,
         ObjectGPUData& objectData,
         std::array<const Engine::Graphics::IGraphicsTexture*, 30>& textures,
         const glm::vec3& cameraPosition,
@@ -172,9 +179,10 @@ public:
         bool allowReflections,
         bool& doubleSided,
         Engine::Components::MaterialAlphaMode& alphaMode);
-    // The GPU textures a material's texture fields resolve to right now
-    // (retained draw records compare them; streaming swaps them).
-    static void MaterialTextureIdentity(const Engine::Components::Material& material,
+    // The GPU textures a material's texture fields resolved to when its
+    // record was built this frame (retained draw records compare them;
+    // streaming swaps them).
+    static void MaterialTextureIdentity(const MaterialRenderRecord& material,
         std::array<const void*, 9>& textures);
     static void PrepareTerrainMaterial(
         SceneRenderer& renderer,

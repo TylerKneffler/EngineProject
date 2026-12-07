@@ -157,19 +157,20 @@ void GameView::RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& sha
     auto* camera = m_scene->FindGameCamera();
     if (!camera) camera = m_scene->editorCamera.GetComponent<Engine::Components::Camera>();
     if (!camera) return;
-    m_scene->PrepareNativeUiLayout(m_aspect);
     ApplyInternalRenderScale();
-    const auto setupEnd=Clock::now();
     auto& renderSystem = Engine::Rendering::RenderSystem::For(*m_scene);
+    // As the standalone game: UI goes on the composed view, not into color;
+    // its draw list is built here (owner thread), the overlay replays it.
+    const bool uiOverlay = overlay && DrawsUiAsOverlay();
+    const auto uiDrawList = uiOverlay ? renderSystem.PrepareUiOverlay(GetWidth(), GetHeight()) : nullptr;
+    const auto setupEnd=Clock::now();
     renderSystem.Render(&shadow, m_aspect, camera, false, GetRenderWidth(), GetRenderHeight(), true, packet);
     const auto shadowEnd=Clock::now();
-    // As the standalone game: UI goes on the composed view, not into color.
-    const bool uiOverlay = overlay && DrawsUiAsOverlay();
     renderSystem.SetUiDrawnAsOverlay(uiOverlay);
     renderSystem.Render(&color, m_aspect, camera, false, GetRenderWidth(), GetRenderHeight(), false, packet);
     renderSystem.SetUiDrawnAsOverlay(false);
     if (uiOverlay)
-        renderSystem.RenderUiOverlay(overlay, GetWidth(), GetHeight());
+        renderSystem.RecordUiOverlay(overlay, GetWidth(), GetHeight(), uiDrawList.get());
     if(timings) {
         timings->setupMs=std::chrono::duration<double,std::milli>(setupEnd-started).count();
         timings->shadowMs=std::chrono::duration<double,std::milli>(shadowEnd-setupEnd).count();

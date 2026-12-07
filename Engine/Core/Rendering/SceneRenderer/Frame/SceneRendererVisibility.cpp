@@ -1,4 +1,5 @@
 #include "Core/Rendering/SceneRenderer.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererVisibility.h"
 
 #include "Core/Rendering/RenderUtilities.h"
@@ -297,9 +298,9 @@ void SceneRendererVisibility::PrepareTerrainOcclusion(
             (item.completeTerrainFootprint || item.terrainCell))
             terrainBlockers.push_back(*footprint);
         if (!solidOcclusionEnabled || !item.mesh || item.terrainSurface ||
-            item.blended || !item.material ||
-            item.material->doubleSided ||
-            item.material->GetAlphaMode() !=
+            item.blended || !item.materialRecord ||
+            item.materialRecord->doubleSided ||
+            item.materialRecord->alphaMode !=
                 Engine::Components::MaterialAlphaMode::Opaque ||
             item.mesh->GetDeformationBoundsPadding() > 0.f)
             continue;

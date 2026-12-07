@@ -794,13 +794,14 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     SampleDetail(scene);
     for (const auto& sample : samples)
     {
-        // Simulation thread: update, preparation and the whole recording
-        // (the shadow pass runs on a worker beside the camera's).
-        const double mainMs = sample.updateMs + sample.prepareMs + sample.recordMs;
+        // Simulation thread: update and preparation, and the recording when
+        // it runs here (serial frame; pipelined, it is a job of its own);
+        // the update's fence waits for that job count as WAIT, not work.
+        const double mainMs = sample.SimMs();
         Average(AvgFrame, sample.frameMs);
-        Average(AvgUpdate, sample.updateMs);
+        Average(AvgUpdate, std::max(0.0, sample.updateMs - sample.fenceWaitMs));
         Average(AvgPrepare, sample.prepareMs);
-        Average(AvgRecord, sample.recordMs);
+        Average(AvgRecord, sample.pipelined ? 0.0 : sample.recordMs);
         Average(AvgShadow, sample.shadowRecordMs);
         Average(AvgRenderThread, sample.renderThreadMs);
         Average(AvgPrepareWait, sample.prepareWaitMs);
@@ -835,12 +836,13 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
     if (m_window.empty() || m_textAgeMs < 250.0) return;
     m_textAgeMs = 0.0;
     // Averages over the last second; p99 and spikes over the graph's span.
-    double frameSum = 0, gpu = 0, update = 0, prepare = 0, record = 0;
+    double frameSum = 0, gpu = 0, update = 0, sim = 0;
     size_t count = 0, gpuCount = 0;
     for (auto it = m_window.rbegin(); it != m_window.rend() && frameSum < 1000.0; ++it, ++count)
     {
         frameSum += it->frameMs;
-        update += it->updateMs; prepare += it->prepareMs; record += it->recordMs;
+        update += std::max(0.0, it->updateMs - it->fenceWaitMs);
+        sim += it->SimMs();
         if (it->gpuValid) ++gpuCount, gpu += it->gpuMs;
     }
     const double n = double(std::max<size_t>(count, 1)), g = double(std::max<size_t>(gpuCount, 1));
@@ -854,7 +856,7 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         over50 += sample.frameMs > 50.0 ? 1 : 0;
     }
     const double frameMs = frameSum / n;
-    const double mainMs = (update + prepare + record) / n;
+    const double mainMs = sim / n;
     std::vector<std::string> values(SlotCount);
     values[FpsSlot] = Number("%.0f FPS", frameMs > 0 ? 1000.0 / frameMs : 0.0);
     values[FrameSlot] = Number("%.1f MS", frameMs) + Number("   P99 %.1f", Percentile(frames, .99)) + SampleCpu();

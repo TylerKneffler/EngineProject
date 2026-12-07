@@ -43,12 +43,15 @@
 #include <vector>
 
 namespace Engine::Renderers { class UIRenderer; }
+namespace Engine::UI { struct UIDrawList; }
 namespace Engine::Components { class RoadKit; struct MeshRenderState; }
 
 namespace Engine::Rendering
 {
 struct ParticleFrame;
 struct TerrainFrame;
+struct MaterialRenderRecord;
+struct TerrainDrawRecord;
 class SceneInstanceBatching;
 class ScenePortalRendering;
 class ScenePortalViewScheduling;
@@ -186,6 +189,22 @@ public:
         // The near/far cell handover grid the terrain manager published in its
         // update (B1: the next update publishes again while this frame records).
         CellHandover handover;
+        // The sky and its environment lighting (A5): resolved in preparation
+        // (ResolveSkyboxTexture, UpdateEnvironmentLighting), not while recording.
+        struct Sky
+        {
+            // The skybox Texture (identity only, never dereferenced while
+            // recording); null for no skybox (2D, disabled).
+            const void* texture = nullptr;
+            std::shared_ptr<Engine::Graphics::IGraphicsTexture> graphics;
+            bool physical = false;   // the physical sky's panorama
+            std::shared_ptr<EnvironmentMap> environment;   // m_environmentMap
+            std::array<glm::vec4, 9> environmentSH{};        // m_environmentSH
+            const Engine::Graphics::IGraphicsTexture* environmentSpecular = nullptr;
+        } sky;
+        // Light cookie and IES textures of the snapshot's lights by path (A5),
+        // with the white stand-in for one still loading.
+        std::vector<std::pair<std::string, std::shared_ptr<Engine::Graphics::IGraphicsTexture>>> photometry;
     };
     static const FrameConstants* RecordingConstants()
     {
@@ -234,6 +253,9 @@ public:
         const auto* constants = RecordingConstants();
         return constants ? constants->elapsedTime : m_scene.GetElapsedTime();
     }
+    // The packet's sky while recording; elsewhere (preparation, the editor's
+    // immediate paths) resolved live now (owner thread).
+    const FrameConstants::Sky& FrameSky();
 
     // Opt-in alpha-prepass experiment. Never serialized or enabled by policy.
     void SetDiagnosticOpaqueDepthEqual(bool enabled) { m_diagnosticOpaqueDepthEqual = enabled; }
@@ -463,8 +485,16 @@ public:
     // Records the scene's UI for the presented image: full output viewport,
     // text rasterized for outputHeight pixels. False when the renderer has
     // no presentation-target UI pipelines (the caller should then not set
-    // SetUiDrawnAsOverlay).
+    // SetUiDrawnAsOverlay). Owner thread: PrepareUiOverlay + RecordUiOverlay.
     bool RenderUiOverlay(IGraphicsContext* context, uint32_t outputWidth, uint32_t outputHeight);
+    // The two halves (todo.md A3): the owner thread builds the frame's UI draw
+    // list in preparation (layout, button interaction, text runs; null when
+    // there is no UI); recording replays it on any thread without reading the
+    // scene. RecordUiOverlay with a null list records nothing but still
+    // reports whether the overlay is supported.
+    std::shared_ptr<const Engine::UI::UIDrawList> PrepareUiOverlay(uint32_t outputWidth, uint32_t outputHeight);
+    bool RecordUiOverlay(IGraphicsContext* context, uint32_t outputWidth, uint32_t outputHeight,
+        const Engine::UI::UIDrawList* list) const;
     bool SupportsUiOverlay() const;
     void CaptureEmbeddedUiInput(Engine::Core::NativeInputSnapshot& input) const;
     Engine::Model::BakeResult BakeLighting(
@@ -525,11 +555,12 @@ private:
         {
             uint32_t first = 0;
             uint32_t count = 0;
-            std::shared_ptr<Engine::Components::Texture> texture;
+            std::shared_ptr<Engine::Graphics::IGraphicsTexture> texture;   // ParticleFrame::Batch
             bool alphaBlend = false;
             const Object* owner = nullptr;
             float softness = 0.f;         // ParticleEmitter::softness
             float nearFadeDistance = 0.f; // ParticleEmitter::nearFadeDistance
+            bool textured = false;
         };
         struct FluidSurfaceBatch
         {
@@ -1064,6 +1095,9 @@ private:
         const Engine::Rendering::BakedLightingData* bakedLighting = nullptr;
         IGraphicsBuffer* spriteVertexBuffer = nullptr;
         const Engine::Components::Texture* spriteTexture = nullptr;
+        // spriteTexture's GPU texture when the item was prepared (A5; the
+        // packet holds it: m_frameTextureOwners).
+        const Engine::Graphics::IGraphicsTexture* spriteGraphicsTexture = nullptr;
         // When a mesh crosses a nonlinear warp boundary, this buffer holds
         // the per-vertex mapped positions, normals and tangents.  It is a
         // renderer-owned view of the authored mesh, never the mesh itself.
@@ -1106,9 +1140,71 @@ private:
         // not the live mesh. The native packet holds it (meshStates);
         // without a packet the mesh does until its next RenderState().
         const Engine::Components::MeshRenderState* meshState = nullptr;
+        // material's MaterialRenderRecord this frame (A5; HoldFrameMaterialRecord);
+        // recording reads it, not the live material. Null without a material.
+        const MaterialRenderRecord* materialRecord = nullptr;
+        // A terrain surface's TerrainDrawRecord this frame (A6;
+        // HoldFrameTerrainRecords); recording reads it, not the Terrain,
+        // TerrainBatchAppearance or layer materials. Null for other items.
+        const TerrainDrawRecord* terrainRecord = nullptr;
     };
 
     std::vector<FrameRenderItem> m_frameRenderItems;
+    // The MaterialRenderRecords this frame's items point to, each once (the
+    // mesh states' stamp), and the GPU textures of sprites: held like
+    // m_frameMeshStates, then by the packet (todo.md A5).
+    std::vector<std::shared_ptr<const MaterialRenderRecord>> m_frameMaterialRecords;
+    std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>> m_frameTextureOwners;
+    uint64_t m_materialRecordBuilds = 0;
+    // material's current record, rebuilt here when its key changed; held for
+    // this frame (owner thread, frame preparation).
+    const MaterialRenderRecord* HoldFrameMaterialRecord(Engine::Components::Material& material);
+    // Every frame item's materialRecord and sprite texture (end of PrepareRenderFrame).
+    void HoldFrameMaterialRecords();
+    // Every terrain item's terrainRecord (A6): built from the object's
+    // components each frame, the previous record kept when nothing changed
+    // (one per mesh: an object's LOD meshes may differ in vertex format;
+    // entries of meshes no longer drawn are pruned). Held like the material
+    // records, then by the packet (terrainRecords).
+    struct TerrainRecordSlot
+    {
+        std::shared_ptr<const TerrainDrawRecord> record;
+        uint64_t stamp = 0;
+        // The item's components as last looked up (GetComponent is a
+        // dynamic_cast per component: ~1.8 us an item a frame in Midtown).
+        // Reused while the object, its parent and their component lists are
+        // unchanged (same counts, cached components still listed).
+        struct Components
+        {
+            const Engine::Core::Object* object = nullptr;
+            const Engine::Core::Object* parent = nullptr;
+            size_t objectCount = 0, parentCount = 0;
+            Engine::Core::Component* terrain = nullptr;        // Terrain on the object
+            Engine::Core::Component* batch = nullptr;          // TerrainBatchAppearance on the object
+            Engine::Core::Component* parentTerrain = nullptr;  // Terrain on the parent (volume chunk's cell)
+            Engine::Core::Component* parentVolume = nullptr;   // VolumeTerrain on the parent
+            // Their dynamic types when looked up (a listed pointer is live,
+            // but could be another component reusing the address).
+            const std::type_info* types[4] = {};
+        } components;
+    };
+    std::unordered_map<const void*, TerrainRecordSlot> m_terrainRecordCache;
+    std::vector<std::shared_ptr<const TerrainDrawRecord>> m_frameTerrainRecords;
+    uint64_t m_terrainRecordStamp = 0, m_terrainRecordBuilds = 0;
+    void HoldFrameTerrainRecords();
+    // Fills `record` from the item's components; false: not a terrain draw.
+    static bool BuildTerrainDrawRecord(const FrameRenderItem& item, IGraphicsProvider* provider,
+        TerrainRecordSlot::Components& components, TerrainDrawRecord& record);
+    // Material::shaderError found while recording (A5): recording reports it
+    // here (any thread), the next preparation sets it on the held materials
+    // (and clears it on those without one). Keys are never dereferenced.
+    std::mutex m_recordedShaderErrorsMutex;
+    std::unordered_map<const Engine::Components::Material*, std::string> m_recordedShaderErrors;
+    std::unordered_map<const Engine::Components::Material*, std::string> m_appliedShaderErrors;
+    void ReportMaterialShaderError(const Engine::Components::Material* material, const std::string& error);
+    // The sky resolved live (FrameSky outside a recorded pass).
+    FrameConstants::Sky m_liveSky;
+    FrameConstants::Sky CaptureSky();
     // The MeshRenderStates this frame's items point to, each once (a stamp on
     // the state per prepared frame): they live until the packet that takes
     // them is released (or the next preparation, without a packet), even when

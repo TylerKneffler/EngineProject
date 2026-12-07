@@ -92,6 +92,8 @@ public:
     const std::vector<uint8_t>& GetPixels() const;
     bool IsSrgb() const { return m_srgb; }
     const IGraphicsTexture* GetGraphicsTexture() const { return m_graphicsTexture.get(); }
+    // Shared ownership, for a frame's draw data that outlives a swap (UI draw list).
+    std::shared_ptr<IGraphicsTexture> GetGraphicsTextureOwner() const { return m_graphicsTexture; }
     bool IsPreparedFor(const IGraphicsProvider* provider) const
     {
         return provider && !m_forceFull && m_preparedProvider==provider && m_graphicsTexture &&

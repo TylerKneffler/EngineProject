@@ -57,6 +57,21 @@ two tool counts.
     while recording), far building meshes.
 - [ ] A3 UI: `UIRenderer::Render` and `UILayout::Resolve` walk Canvas/UIObject/UIText while recording (~540
   lookups a frame). Resolve the layout in prepare into a UI draw list that the overlay pass replays.
+  - [x] Game overlay (2026-12-06; engine_notes.md "Plan A3"): `UI::UIDrawList` (Core/UI/UIDrawList.h: NDC
+    vertices, segments with shared texture owners and font/image pipeline) built by
+    `SceneRenderer::PrepareUiOverlay` in `PrepareFrame` (owner thread, before the read audit), replayed by
+    `RecordUiOverlay` in `RecordFrame`, pipelined and serial alike: the B1 special case (UI recorded on the
+    owner in prepare) is gone. Editor Game view (play pipeline) builds before its passes and replays after.
+    `Scene::PrepareNativeUiLayout` and its stored layout removed. Recording-time UI reads 495 → 0 a frame.
+  - [ ] Left: in-scene UI (editor Scene view with `sceneViewUiOverlay`, Game view without the overlay
+    pipelines, immediate `Render3D`) still builds and replays inside the camera pass on the owner thread
+    (`UIRenderer::Render`); nothing records it off the owner today. Text layout (wrap, glyph quads) is
+    rebuilt every frame as before; a per-text cache keyed on text, font, size and rect if it shows up.
+  - [x] Found and fixed (2026-12-06): `RecordFrame` with parallel shadow recording skipped the camera pass
+    when the shadow job had already finished at the split check (`wait_for(0) == ready` → only
+    `shadowJob.get()`), meant for a failed shadow pass. Tiny scenes (ui_test, pong) recorded no camera
+    pass in most frames (serial runs lost their UI that way before A3; likely also the blank `a1tm` bench
+    run). The branch now records the camera after `shadowJob.get()`.
 - [ ] A4 Mesh render state, the largest piece: the back half reads 27 Mesh members (instance ranges, blocks,
   data and buffer, LOD band, bounds, flags), the front half 58. `Mesh` publishes an immutable
   `MeshRenderState`, replaced when its configuration or geometry revision changes; frame items hold it and
@@ -86,9 +101,31 @@ two tool counts.
   revision in prepare (`m_renderMaterialCache` exists), so recording reads records only. `Texture::Prepare` /
   `GetGraphicsTexture` at record time become texture handles resolved in prepare; the packet keeps the GPU
   textures alive across the next prepare's streaming swap.
+  - [x] Material records (2026-12-06; engine_notes.md "Plan A5"): `MaterialRenderRecord` per material, rebuilt
+    in prepare when its key changes; frame items and prepared draws carry it, the packet holds the records and
+    through them the GPU textures. Recording reads no Material (source scan front 155 → 23, all
+    `PrepareTerrainMaterial`; back 8 → 0); owner checks in `ResolveMaterialRecord` /
+    `ResolveMaterialShaderSource` removed (run-time OwnerCheck 14.4 → 3.0 a frame).
+  - [x] Texture handles: material, sprite, particle, light cookie/IES and skybox textures resolved in prepare
+    (`FrameConstants::sky`, `photometry`); skybox and environment lighting resolved in prepare (`CaptureSky`).
+  - [x] Recording-time writes moved: `Material::shaderError` reported to the renderer and applied in the next
+    prepare; skybox members (`ResolveSkyboxTexture`) and `UpdateEnvironmentLighting` run in prepare only.
+  - [ ] Left: `PrepareTerrainMaterial`'s material reads and measurement-grid texture (with A6); the per-frame
+    live-field hash in the record key exists because writers skip `MarkConfigurationDirty` (GrassField
+    `castsShadows`/`shader` every frame): make them dirty the material, then key on the revision only.
+    `RequestGraphicsFootprint` calls in recording stay (A7 "texture footprints").
 - [ ] A6 Terrain draws: `PrepareTerrainMaterial` looks up Terrain, TerrainBatchAppearance and TerrainManager
   per terrain draw (~400 a frame), and terrain draws are never retained (~200 rebuilds a pass). A per-cell
   terrain draw record built in prepare when the cell or its paint changes.
+  - [x] Terrain draw records (2026-12-06; engine_notes.md "Plan A6"): `TerrainDrawRecord`
+    (Frame/TerrainDrawRecord.h) per terrain item, built in prepare (`HoldFrameTerrainRecords`), kept while
+    its bytes are unchanged, held by the packet (`terrainRecords`: layer arrays and paint map owners).
+    `PrepareTerrainMaterial` reads only the record, the packet's `TerrainManagerFrame` and the pass flags.
+    Midtown run-time audit 331 → 27 reads a frame (terrain 304 → 0); images unchanged but wind.
+  - [ ] Left: terrain draws are still never retained (rebuilt every pass; the stable record pointer allows
+    it now); `TerrainFrame::Find` walks `Object::Parent` while recording; the measurement-grid texture
+    (debug) is acquired while recording. Record build ~0.25 ms a frame in prepare (290 items): reading the
+    layer materials each frame; a revision on Terrain/batch/material fields would make it O(changes).
 - [ ] A7 Renderer state with one owner each. Prepare and recording share `SceneRenderer` members: the spatial
   index and bounds cache (rebuilt in `PrepareSpatialBounds`, queried by `Render`), the static item cache,
   retained draws, the persistent instance pool and batches, the frame upload buffers
