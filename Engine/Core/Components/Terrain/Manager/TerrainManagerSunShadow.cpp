@@ -175,6 +175,7 @@ TerrainManager::SunShadowMap TerrainManager::GetSunShadowMap(
         const glm::dvec3 origin = Owner->transform.GetWorldPositionD();
         const float sizeX = float(side - 1) * spanX, sizeZ = float(side - 1) * spanZ;
         result.texture = m_sunShadowTexture.get();
+        result.owner = m_sunShadowTexture;
         result.mapping = glm::vec4(
             float(origin.x) - float(m_farHalfExtentCells) * spanX,
             float(origin.z) - float(m_farHalfExtentCells) * spanZ,
