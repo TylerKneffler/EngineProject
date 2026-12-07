@@ -927,6 +927,65 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
   No gameplay simulation: a simulation-distance setting would save nothing yet. The perf overlay counted
   recording as sim-thread time after B1; it now shows the busy time (fence waits as WAIT).
 
+## D1 GPU-driven submission
+
+Plan item D1 (todo.md "Performance: the frame as a pipeline"). Written 2026-12-06 from the code and the
+2026-12-06 profiles; no run on the dev PC behind the stage-1 numbers yet (the main session benches it).
+
+**Where the DX12 render thread goes** (Midtown, b2anw run: `scene_replay_ms` ~5.0, `render_thread_ms` ~6.5
+median; ~2,300 draws, ~700 of them foliage-prepass draws, ~100 terrain, ~50 ordinary meshes: nearly all
+draws are `PreparedInstanceDraw`s). Each instance draw was 9 packet commands (pipeline, b0, t45 visible
+list, t46 placements, t10/t11 empty morph buffers, VB, IB, `ExecuteIndirect` of one draw), each a ~150 B
+`Command`, a virtual call and a D3D12 call. Render-thread profile (2026-12-06 afternoon, inclusive):
+`Replay` 80 %, `D3D12BufferFrameOwners::Retain` 8.2 (a lock and a set insert per buffer first bound in a
+frame), `SetVertexBuffer` 7.1 (mostly that retain), `SetPipeline` 6.0 (of it `BoundSceneSamples` 2.9: a
+mutex and a map find per call), `SetTexture` 4.9, `SetConstantBuffer` 4.3, `SetStructuredBuffer` 3.4,
+`DrawInstancesIndirect` 2.8; the compute side (`CopyBuffers` 8.6, `PrepareComputePass` 5.2,
+`StorageBarriers` 4.8) is the culls' and stays. Vulkan: `SetConstantBuffer` ~20 % (push constants) and
+`VulkanTextureSystem::Bind` ~20 % (a ~600 B key of 30 views and 10 buffers hashed per draw).
+
+**Stages** (each alone, image unchanged, A/B switch; `ENGINE_D1=0` turns all of stage 1 off):
+1. Fewer and cheaper binds (done 2026-12-06, branch pipeline-d1, not yet measured):
+   - `IGraphicsContext::SubmitInstanceDraw(InstanceDrawCommand)`: `PreparedInstanceDraw::Submit` hands the
+     whole draw to the context; `GraphicsCommandPacket` records it as one command (record in a side array),
+     so a packet holds 1 command instead of 9 per instance draw; the default implementation calls the same
+     setters in the same order (DX11, Vulkan unchanged). An occlusion-skipped replay still applies the
+     bindings, as before. `ENGINE_PACKED_INSTANCE_DRAWS=0`: the setters one by one.
+   - DX12 draw-state filter while a packet replays (`BeginPacketReplay`/`EndPacketReplay`): the context
+     skips a pipeline (same pipeline and sample count), root CBV b0, root SRVs, descriptor tables, vertex
+     buffer 0, index buffer and topology that repeat what it bound last; the scene sample count is read
+     once (not a mutex per `SetPipeline`). Reset at every replay start and end, at compute pipelines (one
+     PSO slot), pass begin/end (their restore callbacks), the depth copy, the scene ID pass, and tables on a
+     heap change. `MakeDrawReadable` barriers and keep-alive still run per bind.
+     `ENGINE_DX12_DRAW_STATE_CACHE=0`: every bind reaches the list.
+   - Batched keep-alive: a context collects the buffers it is first to retain this frame and hands them to
+     `D3D12BufferFrameOwners` under one lock at the end of each replay (and on destruction); no set insert.
+     `ENGINE_DX12_BATCHED_RETAIN=0`: one locked retain each.
+   Expected: per instance draw ~4 D3D12 calls instead of ~10 (t46/t10/t11, topology and mostly the pipeline
+   repeat within a group), no lock per bind; render thread perhaps -1 to -1.5 ms (estimate).
+2. ExecuteIndirect runs for instance draws (DX12). Command signature: root CBV b0, root SRV t45, VBV, IBV,
+   DRAW_INDEXED (68 B stride, created against the material root signature). One `ExecuteIndirect` per run of
+   instance draws with the same pipeline, textures, placements pool and morph buffers (MaxCommandCount =
+   run length). The draw arguments sit in each visible list's header (instance count accumulated by the
+   cull's atomics), so a small gather dispatch at the end of the cull compute pass copies each run member's
+   5 argument words from its job output (`InstanceCullJob::offsets.y` in the arena chunk) into the run's
+   command records; the CPU part (addresses) goes into an upload ring, rewritten only for changed batches
+   (persistent batches keep their records). The prepass replay uses the compacted lists (a second record
+   array). Prerequisite: draws grouped by pipeline/texture run in the recording (already mostly the case
+   inside automatic groups). Target: ~1 call per run instead of ~4 per draw.
+3. Bindless textures (DX12 first). Material textures as indices: per `MaterialRenderRecord` a contiguous
+   descriptor block in the shared heap (copied once per record revision), bound as one table; then SM 6.6
+   `ResourceDescriptorHeap` indices in the object/instance constants so runs (stage 2) cross materials and
+   the texture binds leave the draw loop entirely. Object.hlsl change: follow the shader guide, behaviour
+   checked by capture (not hash-identical by design).
+4. Vulkan: one bindless sampled-image array (descriptor indexing, updated on texture create/destroy) with the
+   stage-3 indices, so `VulkanTextureSystem::Bind` no longer builds and hashes a key per draw; per-frame
+   constant ring (one dynamic-offset uniform buffer per frame) instead of push constants copied from mapped
+   memory per draw; `vkCmdDrawIndexedIndirect` with drawCount for runs sharing vertex/index buffers.
+5. Recording: unchanged persistent instance batches keep their command records between frames, so the
+   recording thread emits only changed batches (with C1).
+Target after 1-3: render thread 4.7 → ~2 ms, recording smaller by the per-draw commands.
+
 ## Did not work / reverted
 
 - Foliage depth pre-pass off (2026-11-21, to free GPU time): leaves went 1.0 → 4.8 ms on the field walk and

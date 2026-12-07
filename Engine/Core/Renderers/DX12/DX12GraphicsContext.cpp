@@ -308,9 +308,81 @@ struct D3D12IndirectSignatures
     }
 };
 
+namespace
+{
+bool DrawStateCacheEnabled()
+{
+    static const bool enabled = Engine::Graphics::D1SubmissionSwitch("ENGINE_DX12_DRAW_STATE_CACHE");
+    return enabled;
+}
+bool BatchedRetainEnabled()
+{
+    static const bool enabled = Engine::Graphics::D1SubmissionSwitch("ENGINE_DX12_BATCHED_RETAIN");
+    return enabled;
+}
+}
+
 D3D12GraphicsContext::D3D12GraphicsContext(ID3D12GraphicsCommandList* cmdList)
     : m_cmdList(cmdList)
 {
+    InvalidateDrawState();
+}
+
+D3D12GraphicsContext::~D3D12GraphicsContext()
+{
+    FlushPendingRetains();
+}
+
+void D3D12GraphicsContext::InvalidateDrawTables()
+{
+    std::fill(std::begin(m_drawState.tables), std::end(m_drawState.tables), Unbound);
+}
+
+void D3D12GraphicsContext::InvalidateDrawState()
+{
+    m_drawState.pipeline = nullptr;
+    m_drawState.pipelineSamples = 0;
+    m_drawState.sceneSamples = 0;
+    m_drawState.rootCbv0 = Unbound;
+    std::fill(std::begin(m_drawState.rootSrv), std::end(m_drawState.rootSrv), Unbound);
+    InvalidateDrawTables();
+    m_drawState.vertices0Valid = false;
+    m_drawState.indicesValid = false;
+    m_drawState.topology = false;
+}
+
+void D3D12GraphicsContext::BeginPacketReplay()
+{
+    // Host code may have used the list since the last replay.
+    InvalidateDrawState();
+    m_stateCache = DrawStateCacheEnabled();
+}
+
+void D3D12GraphicsContext::EndPacketReplay()
+{
+    m_stateCache = false;
+    InvalidateDrawState();
+    FlushPendingRetains();
+}
+
+void D3D12GraphicsContext::SubmitInstanceDraw(const Engine::Graphics::InstanceDrawCommand& command, bool draw)
+{
+    // IGraphicsContext::SubmitInstanceDraw's order, without virtual calls.
+    D3D12GraphicsContext::SetPipeline(command.pipeline);
+    D3D12GraphicsContext::SetConstantBuffer(0, command.constants);
+    D3D12GraphicsContext::SetStructuredBuffer(45, command.visible);
+    D3D12GraphicsContext::SetStructuredBuffer(46, command.placements);
+    D3D12GraphicsContext::SetStructuredBuffer(10, command.morphDelta);
+    D3D12GraphicsContext::SetStructuredBuffer(11, command.morphWeights);
+    D3D12GraphicsContext::SetVertexBuffer(0, command.vertices, command.stride, 0);
+    if (command.indices) D3D12GraphicsContext::SetIndexBuffer(command.indices, command.indexCount, 0);
+    if (!draw) return;
+    if (command.indirect)
+        D3D12GraphicsContext::DrawInstancesIndirect(command.visible, 0, command.indices != nullptr);
+    else if (command.indices)
+        D3D12GraphicsContext::DrawIndexedInstanced(command.elementCount, command.instanceCount, command.firstElement, 0, 0);
+    else
+        D3D12GraphicsContext::DrawInstanced(command.elementCount, command.instanceCount, command.firstElement, 0);
 }
 
 D3D12GraphicsContext::D3D12GraphicsContext(ID3D12GraphicsCommandList* cmdList,
@@ -324,6 +396,7 @@ D3D12GraphicsContext::D3D12GraphicsContext(ID3D12GraphicsCommandList* cmdList,
       m_occlusionState(std::move(occlusionState)), m_gpuTimings(std::move(gpuTimings)), m_indirectSignatures(std::move(indirectSignatures)), m_nullTexture(std::move(nullTexture)),
       m_nullArrayTexture(std::move(nullArrayTexture))
 {
+    InvalidateDrawState();
     // Set the root signature immediately if provided
     if (m_cmdList && m_rootSignature)
     {
@@ -444,23 +517,42 @@ void D3D12GraphicsContext::SetPipeline(const Engine::Graphics::IPipelineState* p
 {
     if (!pipeline || !m_cmdList) return;
 
+    uint32_t samples = 0;
+    if (m_stateCache)
+    {
+        // The bound scene's sample count changes only in host code (pass
+        // restore callbacks), after which the state is invalidated.
+        if (!m_drawState.sceneSamples)
+            m_drawState.sceneSamples = DX12PostProcess::BoundSceneSamples(m_cmdList);
+        samples = m_activeDepthTarget ? 1u : m_drawState.sceneSamples;
+        if (pipeline == m_drawState.pipeline && samples == m_drawState.pipelineSamples) return;
+    }
     auto* nativeHandle = static_cast<ID3D12PipelineState*>(const_cast<void*>(pipeline->GetNativeHandle()));
     // Match the bound target's sample count: the MSAA scene target outside
     // depth-only passes (shadow maps are always single-sample).
     if (auto* state = dynamic_cast<const D3D12PipelineState*>(pipeline))
-        nativeHandle = state->ForSamples(m_activeDepthTarget ? 1u
+        nativeHandle = state->ForSamples(m_stateCache ? samples : m_activeDepthTarget ? 1u
             : DX12PostProcess::BoundSceneSamples(m_cmdList));
     if (nativeHandle)
     {
         m_cmdList->SetPipelineState(nativeHandle);
+        m_drawState.pipeline = m_stateCache ? pipeline : nullptr;
+        m_drawState.pipelineSamples = samples;
     }
 }
 
 void D3D12GraphicsContext::RetainBuffer(const D3D12GraphicsBuffer* buffer)
 {
     if (!m_bufferOwners || !buffer) return;
-    if (buffer->MarkRetained(m_bufferOwners->Generation()))
+    if (!buffer->MarkRetained(m_bufferOwners->Generation())) return;
+    if (!BatchedRetainEnabled())
+    {
         m_bufferOwners->Retain(buffer->GetResource());
+        return;
+    }
+    // Arena ranges bound one after another often share their chunk.
+    if (!m_pendingRetains.empty() && m_pendingRetains.back().Get() == buffer->GetResource()) return;
+    m_pendingRetains.emplace_back(buffer->GetResource());
 }
 
 void D3D12GraphicsContext::SetConstantBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer, uint64_t offset)
@@ -470,6 +562,11 @@ void D3D12GraphicsContext::SetConstantBuffer(uint32_t slot, const Engine::Graphi
     auto* d3dBuffer = static_cast<D3D12GraphicsBuffer*>(const_cast<Engine::Graphics::IGraphicsBuffer*>(buffer));
     RetainBuffer(d3dBuffer);
     D3D12_GPU_VIRTUAL_ADDRESS gpuAddr = d3dBuffer->GetGPUVirtualAddress() + offset;
+    if (m_stateCache && slot == 0)
+    {
+        if (m_drawState.rootCbv0 == gpuAddr) return;
+        m_drawState.rootCbv0 = gpuAddr;
+    }
     m_cmdList->SetGraphicsRootConstantBufferView(slot, gpuAddr);
 }
 
@@ -485,6 +582,15 @@ void D3D12GraphicsContext::SetVertexBuffer(uint32_t slot, const Engine::Graphics
     vbv.SizeInBytes = static_cast<UINT>(d3dBuffer->GetSize() - offset);
     vbv.StrideInBytes = stride;
 
+    if (m_stateCache && slot == 0)
+    {
+        auto& bound = m_drawState.vertices0;
+        if (m_drawState.vertices0Valid && bound.BufferLocation == vbv.BufferLocation &&
+            bound.SizeInBytes == vbv.SizeInBytes && bound.StrideInBytes == vbv.StrideInBytes)
+            return;
+        bound = vbv;
+        m_drawState.vertices0Valid = true;
+    }
     m_cmdList->IASetVertexBuffers(slot, 1, &vbv);
 }
 
@@ -500,8 +606,17 @@ void D3D12GraphicsContext::SetIndexBuffer(const Engine::Graphics::IGraphicsBuffe
     ibv.SizeInBytes = static_cast<UINT>(d3dBuffer->GetSize() - offset);
     ibv.Format = DXGI_FORMAT_R32_UINT;
 
-    m_cmdList->IASetIndexBuffer(&ibv);
     m_indexCount = indexCount;
+    if (m_stateCache)
+    {
+        auto& bound = m_drawState.indices;
+        if (m_drawState.indicesValid && bound.BufferLocation == ibv.BufferLocation &&
+            bound.SizeInBytes == ibv.SizeInBytes)
+            return;
+        bound = ibv;
+        m_drawState.indicesValid = true;
+    }
+    m_cmdList->IASetIndexBuffer(&ibv);
 }
 
 namespace
@@ -552,6 +667,11 @@ void D3D12GraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Grap
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     // Root parameters 7-9 and 11-12 are root SRVs matching t6-t8/t10-t11.
     const uint32_t rootParameter = slot + 1;
+    if (m_stateCache)
+    {
+        if (m_drawState.rootSrv[rootParameter] == structured->GetGPUVirtualAddress()) return;
+        m_drawState.rootSrv[rootParameter] = structured->GetGPUVirtualAddress();
+    }
     m_cmdList->SetGraphicsRootShaderResourceView(
         rootParameter, structured->GetGPUVirtualAddress());
 }
@@ -597,6 +717,7 @@ bool D3D12GraphicsContext::SetComputePipeline(
     m_cmdList->SetComputeRootSignature(compute->GetRootSignature());
     m_cmdList->SetPipelineState(static_cast<ID3D12PipelineState*>(
         compute->GetNativeHandle()));
+    m_drawState.pipeline = nullptr;   // one pipeline slot for graphics and compute
     return true;
 }
 
@@ -754,6 +875,7 @@ void D3D12GraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* des
     const uint32_t pitch = Engine::Graphics::SceneDepthRowPitch(width);
     if (destination->GetSize() < uint64_t(pitch) * height * 4u) return;
     RetainBuffer(native);
+    InvalidateDrawState();   // pipeline and descriptor heap below
     if (depthDesc.SampleDesc.Count > 1u)
     {
         Microsoft::WRL::ComPtr<ID3D12Device> device;
@@ -909,6 +1031,7 @@ bool D3D12GraphicsContext::BeginSceneIdPass()
     m_cmdList->ClearRenderTargetView(rtv, zero, 0, nullptr);
     m_cmdList->OMSetRenderTargets(1, &rtv, FALSE, &m_sceneDsv);
     m_sceneIdTexture = target->texture.Get();
+    InvalidateDrawState();
     return true;
 }
 
@@ -953,6 +1076,7 @@ bool D3D12GraphicsContext::EndSceneIdPass(Engine::Graphics::IGraphicsBuffer* des
         copied = true;
     }
     if (m_restoreDepthOnlyPass) m_restoreDepthOnlyPass();
+    InvalidateDrawState();   // the host's restore may rebind anything
     return copied;
 }
 
@@ -1134,7 +1258,11 @@ bool D3D12GraphicsContext::DrawInstancesIndirect(const Engine::Graphics::IGraphi
     if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
     RetainBuffer(native);
     MakeDrawReadable(m_cmdList, native, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
-    m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    if (!m_drawState.topology)
+    {
+        m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        m_drawState.topology = m_stateCache;
+    }
     m_cmdList->ExecuteIndirect(m_indirectSignatures->signatures[indexed?1:0].Get(),1,native->GetResource(),
         native->GetResourceOffset()+offset,nullptr,0);
     return true;
@@ -1207,13 +1335,19 @@ void D3D12GraphicsContext::SetTexture(uint32_t slot, const Engine::Graphics::IGr
         ID3D12DescriptorHeap* heaps[] = { nativeTexture->GetHeap() };
         m_cmdList->SetDescriptorHeaps(1, heaps);
         m_boundTextureHeap = nativeTexture->GetHeap();
+        InvalidateDrawTables();   // a heap change leaves the tables undefined
     }
     const uint32_t rootParameter = terrainArray ? slot + 16 : virtualTextureArray ? slot + 8 :
         slot == 10 ? 26 : slot == 11 ? 27 :
         slot >= 16 ? slot + 2 : slot == 6 ? 10 :
         (slot == 7 ? 13 : (slot == 8 ? 14 : (slot == 9 ? 17 : slot + 1)));
-    m_cmdList->SetGraphicsRootDescriptorTable(
-        rootParameter, nativeTexture->GetGpuHandle());
+    const auto handle = nativeTexture->GetGpuHandle();
+    if (m_stateCache && rootParameter < RootParameterCount)
+    {
+        if (m_drawState.tables[rootParameter] == handle.ptr) return;
+        m_drawState.tables[rootParameter] = handle.ptr;
+    }
+    m_cmdList->SetGraphicsRootDescriptorTable(rootParameter, handle);
 }
 
 bool D3D12GraphicsContext::BeginDepthOnlyPass(
@@ -1238,6 +1372,7 @@ bool D3D12GraphicsContext::BeginDepthOnlyPass(
         m_cmdList->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH,
             clearDepth, 0, 0, nullptr);
     m_activeDepthTarget = depth;
+    InvalidateDrawState();
     return true;
 }
 
@@ -1262,6 +1397,7 @@ void D3D12GraphicsContext::EndDepthOnlyPass()
     m_cmdList->ResourceBarrier(1, &barrier);
     m_activeDepthTarget = nullptr;
     if(m_restoreDepthOnlyPass) m_restoreDepthOnlyPass();
+    InvalidateDrawState();   // the host's restore may rebind anything
 }
 
 bool D3D12GraphicsContext::BeginColorPass(const Engine::Graphics::IGraphicsTexture* const* targets,
@@ -1311,6 +1447,7 @@ bool D3D12GraphicsContext::BeginColorPass(const Engine::Graphics::IGraphicsTextu
     m_activeColorCount = count;
     m_activeColorSlice = slice;
     m_activeColorDepth = depth;
+    InvalidateDrawState();
     return true;
 }
 
@@ -1355,6 +1492,7 @@ void D3D12GraphicsContext::EndColorPass()
     m_activeColorCount = 0;
     m_activeColorDepth = nullptr;
     if (m_restoreDepthOnlyPass) m_restoreDepthOnlyPass();
+    InvalidateDrawState();   // the host's restore may rebind anything
 }
 
 void D3D12GraphicsContext::SetStencilReference(uint32_t reference)
@@ -1412,7 +1550,11 @@ void D3D12GraphicsContext::DrawInstanced(
     if (!m_cmdList) return;
     if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
     // D3D12 requires primitive topology to be set before drawing
-    m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    if (!m_drawState.topology)
+    {
+        m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        m_drawState.topology = m_stateCache;
+    }
     m_cmdList->DrawInstanced(vertexCountPerInstance, instanceCount, startVertexLocation, startInstanceLocation);
 }
 
@@ -1425,7 +1567,11 @@ void D3D12GraphicsContext::DrawIndexedInstanced(
 {
     if (!m_cmdList) return;
     if (m_inComputePass) EndComputePass();   // a pass left open: its outputs readable
-    m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    if (!m_drawState.topology)
+    {
+        m_cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        m_drawState.topology = m_stateCache;
+    }
     m_cmdList->DrawIndexedInstanced(indexCountPerInstance, instanceCount, startIndexLocation, baseVertexLocation, startInstanceLocation);
 }
 
