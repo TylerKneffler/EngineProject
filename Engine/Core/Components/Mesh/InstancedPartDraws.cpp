@@ -4,6 +4,8 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshInstanceLayerData.h"
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
+#include "Core/Graphics/IGraphicsProvider.h"
+#include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 
@@ -15,7 +17,9 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <functional>
 #include <map>
+#include <set>
 #include <mutex>
 #include <thread>
 #include <stdexcept>
@@ -35,13 +39,26 @@ std::string Stem(const std::string& path)
 
 namespace
 {
+// A mesh read on the reader thread. Where the factory may create static
+// vertex buffers off the scene thread (SupportsWorkerThreadStaticVertexBufferCreation),
+// its vertex buffer is made there too and the index bytes prepared, so taking
+// it only publishes the buffers (a city block's furnishings arrive at once:
+// their uploads were most of a streamed building build, 2026-12-06).
+struct LoadedMesh
+{
+    std::shared_ptr<Mesh> mesh;
+    std::shared_ptr<Engine::Graphics::IGraphicsBuffer> vertexBuffer;
+    Engine::Rendering::PreparedMeshBuffer indices;
+    bool surfaceFormat = false;
+};
 // Shared meshes by provider and path: the drawn ones (weak: freed when no
 // draw holds them) and those loading on a worker (file read and parse; the
-// graphics resources are made on the scene thread when the mesh is taken).
+// graphics resources are made on the scene thread when the mesh is taken,
+// or only published there, see LoadedMesh).
 struct SharedMeshSlot
 {
     std::weak_ptr<Mesh> mesh;
-    std::shared_future<std::shared_ptr<Mesh>> loading;
+    std::shared_future<LoadedMesh> loading;
 };
 std::mutex& SharedMeshMutex() { static std::mutex mutex; return mutex; }
 std::map<std::pair<Engine::Graphics::IGraphicsProvider*, std::string>, SharedMeshSlot>& SharedMeshes()
@@ -55,6 +72,33 @@ std::shared_ptr<Mesh> ReadMesh(const std::string& path)
     mesh->LoadFromFile(path);
     return mesh;
 }
+// ENGINE_PART_MESH_WORKER_BUFFERS=0: vertex buffers made on the scene thread (A/B).
+LoadedMesh ReadMeshForProvider(const std::string& path, Engine::Graphics::IGraphicsBufferFactory* factory)
+{
+    static const bool workerBuffers = [] { const char* v = std::getenv("ENGINE_PART_MESH_WORKER_BUFFERS"); return !(v && v[0] == '0'); }();
+    LoadedMesh loaded;
+    loaded.mesh = ReadMesh(path);
+    const auto& mesh = *loaded.mesh;
+    // Measured here, not at its first draw (FillMeshDrawConfig on the scene thread).
+    if (Mesh::PrecomputeTextureUvWorldScale()) mesh.GetTextureUvWorldScale(0);
+    if (!workerBuffers || !factory || !factory->SupportsWorkerThreadStaticVertexBufferCreation() ||
+        mesh.HasMorphTargets() || mesh.GetVertices().empty()) return loaded;
+    try
+    {
+        bool surface = false;
+        auto vertices = Mesh::PrepareGpuVertices(mesh.GetVertices(), true, surface);
+        const uint32_t stride = surface ? uint32_t(sizeof(Engine::Model::SurfaceVertex)) : uint32_t(sizeof(Mesh::Vertex));
+        loaded.vertexBuffer = Engine::Rendering::AcquireMeshBuffer(factory,
+            Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer, vertices.bytes.data(), vertices.bytes.size(),
+            stride, &vertices);
+        loaded.surfaceFormat = surface;
+        if (loaded.vertexBuffer && mesh.GetIndexCount())
+            loaded.indices = Engine::Rendering::PrepareMeshBuffer(mesh.GetIndices().data(),
+                mesh.GetIndices().size() * sizeof(uint32_t));
+    }
+    catch (const std::exception&) { loaded.vertexBuffer.reset(); }   // made on the scene thread instead
+    return loaded;
+}
 // One background thread reads requested meshes in order. Not the shared job
 // pool: hundreds of queued reads there held up the scene thread's own
 // parallel work (road kit layouts, far meshes) behind them.
@@ -62,9 +106,10 @@ class MeshReader
 {
 public:
     static MeshReader& Get() { static MeshReader reader; return reader; }
-    std::shared_future<std::shared_ptr<Mesh>> Read(const std::string& path)
+    std::shared_future<LoadedMesh> Read(const std::string& path, Engine::Graphics::IGraphicsBufferFactory* factory)
     {
-        auto task = std::make_shared<std::packaged_task<std::shared_ptr<Mesh>()>>([path] { return ReadMesh(path); });
+        auto task = std::make_shared<std::packaged_task<LoadedMesh()>>([path, factory] {
+            return ReadMeshForProvider(path, factory); });
         auto result = task->get_future().share();
         {
             std::lock_guard lock(m_mutex);
@@ -72,6 +117,19 @@ public:
         }
         m_wake.notify_one();
         return result;
+    }
+    // Ahead of the queued reads: a part's material, warmed while its mesh
+    // still loads, is ready before the part is built (see Build).
+    void Prewarm(std::function<void()> work)
+    {
+        auto task = std::make_shared<std::packaged_task<LoadedMesh()>>([work = std::move(work)] {
+            work();
+            return LoadedMesh{}; });
+        {
+            std::lock_guard lock(m_mutex);
+            m_queue.push_front(std::move(task));
+        }
+        m_wake.notify_one();
     }
     ~MeshReader()
     {
@@ -89,7 +147,7 @@ private:
     {
         while (true)
         {
-            std::shared_ptr<std::packaged_task<std::shared_ptr<Mesh>()>> task;
+            std::shared_ptr<std::packaged_task<LoadedMesh()>> task;
             {
                 std::unique_lock lock(m_mutex);
                 m_wake.wait(lock, [this] { return m_stopping || !m_queue.empty(); });
@@ -102,15 +160,19 @@ private:
     }
     std::mutex m_mutex;
     std::condition_variable m_wake;
-    std::deque<std::shared_ptr<std::packaged_task<std::shared_ptr<Mesh>()>>> m_queue;
+    std::deque<std::shared_ptr<std::packaged_task<LoadedMesh()>>> m_queue;
     bool m_stopping = false;
     std::thread m_thread;
 };
 // Graphics resources for a mesh read on a worker; it becomes the drawn one.
 std::shared_ptr<Mesh> TakeLoaded(SharedMeshSlot& slot, Engine::Graphics::IGraphicsProvider* provider, const std::string& path)
 {
-    auto mesh = slot.loading.get();   // rethrows a read failure
+    auto loaded = slot.loading.get();   // rethrows a read failure
     slot.loading = {};
+    auto mesh = std::move(loaded.mesh);
+    if (loaded.vertexBuffer)
+        mesh->InstallPreparedStaticVertexBuffer(std::move(loaded.vertexBuffer), provider->GetBufferFactory(),
+            loaded.indices.bytes.empty() ? nullptr : &loaded.indices, loaded.surfaceFormat);
     mesh->PrepareGraphicsResources(provider);
     if (!mesh->IsReady()) throw std::runtime_error("mesh is not graphics-ready: " + path);
     slot.mesh = mesh;
@@ -140,7 +202,7 @@ std::shared_ptr<Mesh> InstancedPartDraws::RequestSharedMesh(Engine::Graphics::IG
     if (auto mesh = slot.mesh.lock()) return mesh;
     if (!slot.loading.valid())
     {
-        slot.loading = MeshReader::Get().Read(path);
+        slot.loading = MeshReader::Get().Read(path, provider ? provider->GetBufferFactory() : nullptr);
         return nullptr;
     }
     if (slot.loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return nullptr;
@@ -203,6 +265,15 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
         {
             if (std::find(m_waitingMeshes.begin(), m_waitingMeshes.end(), part.mesh) == m_waitingMeshes.end())
                 m_waitingMeshes.push_back(part.mesh);
+            // Its material is read and its textures found on the reader meanwhile:
+            // a building's furnishings make ~100 new shared parts in the frame
+            // their meshes arrive, each loading its material, and the first
+            // lookup of each texture path was most of it (up to ~15 ms a frame
+            // on the Midtown loop, 2026-12-07). ENGINE_PART_MATERIAL_PREWARM=0 off.
+            static const bool prewarm = [] { const char* v = std::getenv("ENGINE_PART_MATERIAL_PREWARM"); return !(v && v[0] == '0'); }();
+            static std::set<std::string> prewarmed;   // scene thread only
+            if (prewarm && !part.material.empty() && prewarmed.insert(part.material).second)
+                MeshReader::Get().Prewarm([material = part.material] { Material::PrewarmFile(material); });
             continue;
         }
         auto& data = records[{part.transforms, part.bands}];

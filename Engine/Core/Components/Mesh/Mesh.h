@@ -404,8 +404,16 @@ public:
     {
         TerrainMeshData geometry;
         glm::vec3 boundsMin{0.f}, boundsMax{0.f};
+        // GetTextureUvWorldScale's values, measured with the rest (worker).
+        std::array<float,2> uvWorldScale{0.f, 0.f};
         bool prepared = false;
     };
+    // Loaders and workers measure GetTextureUvWorldScale with the geometry
+    // (ENGINE_UV_SCALE_PRECOMPUTE=0: at the first draw only).
+    static bool PrecomputeTextureUvWorldScale();
+    // GetTextureUvWorldScale's measure, for geometry prepared off the mesh.
+    static std::array<float,2> MeasureTextureUvWorldScale(const std::vector<TerrainVertex>& vertices,
+        const std::vector<uint32_t>& indices);
     static PreparedTerrainGeometry PrepareTerrainGeometry(TerrainMeshData&& geometry);
     bool SetTerrainGeometry(PreparedTerrainGeometry&& prepared);
     TerrainMeshData TakeTerrainGeometry();

@@ -1201,7 +1201,9 @@ private:
     uint64_t m_materialRecordBuilds = 0;
     // material's current record, rebuilt here when its key changed; held for
     // this frame (owner thread, frame preparation).
-    const MaterialRenderRecord* HoldFrameMaterialRecord(Engine::Components::Material& material);
+    // precomputedKey: the material's record key from MaterialRecordKey this frame (0: computed here).
+    const MaterialRenderRecord* HoldFrameMaterialRecord(Engine::Components::Material& material,
+        uint64_t precomputedKey = 0);
     // Every frame item's materialRecord and sprite texture (end of PrepareRenderFrame).
     void HoldFrameMaterialRecords();
     // Every terrain item's terrainRecord (A6): built from the object's
@@ -1288,6 +1290,7 @@ private:
     std::vector<uint32_t> m_freeRenderObjectSlots;
     uint32_t m_renderObjectSlotCount=0;
     uint64_t m_renderObjectSlotsRevision=UINT64_MAX;
+    uint64_t m_renderObjectSlotsRemovalCursor=0;   // Scene::RemovalCursor at the last slot cleanup
 
     struct FrameComponentLookup
     {

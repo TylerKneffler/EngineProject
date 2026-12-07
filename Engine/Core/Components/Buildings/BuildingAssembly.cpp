@@ -1,3 +1,4 @@
+#include "Core/Rendering/RenderJobs.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
 
 #include "Core/Components/Buildings/Door.h"
@@ -242,6 +243,60 @@ std::vector<BuildingModulePlacement> BuildingAssembly::Assemble() const
     if (!FurnishingsBuilt())
         placements.erase(std::remove_if(placements.begin(), placements.end(), IsFurnishing), placements.end());
     return placements;
+}
+
+uint64_t BuildingAssembly::PlacementsKey() const
+{
+    // Signature covers the spec but for the values below (and adds the provider,
+    // sharing and pose, which placements do not depend on).
+    uint64_t hash = Signature(nullptr, false);
+    MixValue(hash, foundation);
+    MixValue(hash, entranceDrop);
+    MixValue(hash, ruinOpenings);
+    return hash | 1;   // never 0 (0: none kept)
+}
+
+const std::vector<BuildingModulePlacement>& BuildingAssembly::AllPlacements()
+{
+    // ENGINE_BUILDING_PLACEMENT_CACHE=0: assembled on every build (A/B).
+    static const bool cache = [] { const char* v = std::getenv("ENGINE_BUILDING_PLACEMENT_CACHE"); return !(v && v[0] == '0'); }();
+    const uint64_t key = PlacementsKey();
+    if (!cache || key != m_placementsKey)
+    {
+        const auto kit = Kit();
+        m_placements = kit ? AssembleBuilding(*kit, Spec()) : std::vector<BuildingModulePlacement>{};
+        m_placementsKey = kit ? key : 0;
+    }
+    return m_placements;
+}
+
+bool BuildingAssembly::PlacementsReady()
+{
+    static const bool async = [] { const char* v = std::getenv("ENGINE_BUILDING_ASYNC_ASSEMBLY"); return !(v && v[0] == '0'); }();
+    if (!async) return true;
+    const uint64_t key = PlacementsKey();
+    if (key == m_placementsKey || key == m_assemblyFailedKey) return true;   // failed: Build reports it
+    if (m_assembling.valid() && m_assemblingKey == key) return false;      // on its way
+    const auto kit = Kit();
+    if (!kit) return true;
+    m_assemblingKey = key;
+    m_assembling = Engine::Rendering::RenderJobs::Get().Submit([kit, spec = Spec()] { return AssembleBuilding(*kit, spec); });
+    return false;
+}
+
+void BuildingAssembly::CollectAssembly()
+{
+    if (!m_assembling.valid() || m_assembling.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    try
+    {
+        auto placements = m_assembling.get();
+        // Gone far meanwhile: nothing to build (Clear released the placements).
+        if (m_farDrawn) return;
+        m_placements = std::move(placements);
+        m_placementsKey = m_assemblingKey;
+    }
+    catch (...) { m_assemblyFailedKey = m_assemblingKey; }
+    if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
 }
 
 bool BuildingAssembly::MakeOutline()
@@ -499,10 +554,7 @@ void BuildingAssembly::RebuildStream()
 
 void BuildingAssembly::ClearStream()
 {
-    if (m_collision && Owner && Owner->GetScene())
-        if (auto* object = Owner->GetScene()->FindObjectById(m_collision)) Owner->GetScene()->RemoveObject(object);
-    m_collision = 0;
-    m_statistics.colliderTriangles = 0;
+    RemoveColliders();
     ClearDoors();
     m_doorSpots.clear();
     m_streamDraws.Clear(Owner);
@@ -518,6 +570,8 @@ void BuildingAssembly::Clear()
     m_shadowProxy = 0;
     m_draws.Clear(Owner);
     m_statistics = {};
+    std::vector<BuildingModulePlacement>().swap(m_placements);
+    m_placementsKey = 0;
 }
 
 void BuildingAssembly::OnAfterDeserialize(IGraphicsProvider* provider)
@@ -575,6 +629,8 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
         m_doorsBuilt = doorSignature;
         return;
     }
+    // Running, a building's placements are assembled on a job before it builds.
+    if (scene->HasStarted() && !PlacementsReady()) return;
     // Only the streamed part changed (the camera came near or left): the shell stays.
     try
     {
@@ -637,6 +693,7 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
     // Furniture the floor kits do not have: drawn as the placement's own mesh, with the
     // streamed draws (it comes and goes with the furnishings).
     auto& streamByMesh = holder->streamByMesh;
+    std::unordered_map<std::string_view, const BuildingFloorKitDefinition::Prop*> propsByRole[2];
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
@@ -646,7 +703,11 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
             // Furniture and debris only within the interior distance; the rooms stay.
             drawnOwn[i] = true;
             if (!furnished) continue;
-            const auto* prop = findProp(role.substr(role.find('.', 9) + 1), placement.floor);
+            // One lookup per prop name and floor kit (a building repeats a few dozen props).
+            auto& known = propsByRole[floorKitOf(placement.floor, 0) == floorKits[0].get() ? 0 : 1];
+            const auto [cached, first] = known.try_emplace(std::string_view(role), nullptr);
+            if (first) cached->second = findProp(role.substr(role.find('.', 9) + 1), placement.floor);
+            const auto* prop = cached->second;
             if (!prop || prop->parts.empty())
             {
                 if (!placement.mesh.empty()) streamByMesh[placement.mesh].push_back(placement.Matrix());
@@ -671,24 +732,32 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
 
     // Meshes placed only inside the shell (floors, cores, floor-kit rooms and props) cast no
     // sun shadows: the walls round them already do, and shadow passes have no occlusion culling.
-    std::map<std::string, bool> inside, furnishing;
-    std::map<std::string, size_t> counts;
+    // Each placement's mesh numbered once (one hash): the paths share long prefixes, and
+    // ordered maps keyed by them were ~30 string compares a placement (2026-12-07).
+    struct MeshGroup { const std::string* mesh; bool inside = true, furnishing = true; size_t count = 0; };
+    std::unordered_map<std::string_view, uint32_t> meshIds;
+    std::vector<MeshGroup> groups;
+    std::vector<uint32_t> groupOf(placements.size(), 0);
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
         if (drawnOwn[i] || !shell) continue;   // the shell's pieces: kept on a streamed rebuild
         const bool interiorPiece = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
-        const auto [entry, added] = inside.emplace(placement.mesh, interiorPiece);
-        if (!added) entry->second = entry->second && interiorPiece;
         // Furnishings (props, debris, door leaves) cast no sun shadows; the structure inside
         // (floors, partitions, landings, the stair core) does, so sun through a window lands
         // on the floor of that room only.
         const bool furnishingPiece = placement.role.rfind("interior.prop.", 0) == 0 ||
             placement.role.rfind("interior.debris.", 0) == 0 || placement.role.rfind("interior.door", 0) == 0;
-        const auto [kind, first] = furnishing.emplace(placement.mesh, furnishingPiece);
-        if (!first) kind->second = kind->second && furnishingPiece;
-        ++counts[placement.mesh];
+        const auto [id, added] = meshIds.try_emplace(std::string_view(placement.mesh), uint32_t(groups.size()));
+        if (added) groups.push_back({&placement.mesh});
+        auto& group = groups[id->second];
+        group.inside = group.inside && interiorPiece;
+        group.furnishing = group.furnishing && furnishingPiece;
+        ++group.count;
+        groupOf[i] = id->second;
     }
+    std::map<std::string, bool> furnishing;
+    for (const auto& group : groups) furnishing.emplace(*group.mesh, group.furnishing);
     // Placements of each mesh, in the building's frame. An interior mesh's placements are split
     // by floor: each floor is its own placement block, which the renderer culls as a whole (out
     // of view, past the distance, behind another building's occluder) before testing any of its
@@ -699,16 +768,21 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
             std::max(kit->floor, .5f)));
     };
     auto& byMesh = holder->byMesh;
+    std::unordered_map<uint64_t, std::vector<glm::mat4>> blocks;   // (mesh number, block)
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
         if (drawnOwn[i] || !shell) continue;   // the shell's pieces: kept on a streamed rebuild
-        const bool split = inside[placement.mesh] && counts[placement.mesh] >= SplitFrom;
+        const auto& group = groups[groupOf[i]];
+        const bool split = group.inside && group.count >= SplitFrom;
         // Basement windows (below the ground floor, nothing behind them): their own block, so
         // their glass keeps the kit's fake rooms when the floors above show real ones.
         const int block = placement.role == "basement.window" ? -2 : split ? floorOf(placement.position.y) : -1;
-        byMesh[{placement.mesh, block}].push_back(placement.Matrix());
+        blocks[uint64_t(groupOf[i]) << 32 | uint32_t(block)].push_back(placement.Matrix());
     }
+    // In the order the parts have always come in (by mesh path, then block).
+    for (auto& [key, transforms] : blocks)
+        byMesh[{*groups[size_t(key >> 32)].mesh, int(int32_t(uint32_t(key)))}] = std::move(transforms);
     // The floor kits' own parts, by part (its mesh and material), split by floor like the rest.
     std::map<const BuildingFloorKitDefinition::Part*, size_t> ownCounts;
     for (const auto& entry : own) ++ownCounts[entry.part];
@@ -844,7 +918,17 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     }
     m_error.clear();
     const auto spec = Spec();
-    const auto placements = Assemble();
+    // Assemble(), from the kept placements.
+    const auto& all = AllPlacements();
+    std::vector<BuildingModulePlacement> unfurnished;
+    const bool furnished = FurnishingsBuilt();
+    if (!furnished)
+    {
+        unfurnished.reserve(all.size());
+        for (const auto& placement : all)
+            if (!IsFurnishing(placement)) unfurnished.push_back(placement);
+    }
+    const auto& placements = furnished ? all : unfurnished;
     if (shell)
     {
         m_statistics.placements = placements.size();
@@ -885,6 +969,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     if (BuiltInterior() != InteriorNone && colliders && Owner->GetScene()->HasStarted() &&
         (m_collidersOpen || !(colliderDistance > 0.f)))
         BuildColliders(*kit, placements);
+    else RemoveColliders();   // a rebuild without them leaves none behind
 }
 
 void BuildingAssembly::BuildDoorLeaves(IGraphicsProvider* provider, bool shared)
@@ -893,7 +978,8 @@ void BuildingAssembly::BuildDoorLeaves(IGraphicsProvider* provider, bool shared)
     const auto kit = LoadBuildingKit(kitAsset, &error);
     if (!kit) throw std::runtime_error(error.empty() ? "no kit" : error);
     const bool leavesDrawn = LeavesDrawn();
-    const auto parts = DrawParts(*kit, Assemble(), false, false,
+    // Assemble() from the kept placements: DrawParts with furnished=false leaves furnishings out.
+    const auto parts = DrawParts(*kit, AllPlacements(), false, false,
         !leavesDrawn && InteriorDoorObjects(), !leavesDrawn && KitDoorObjects());
     std::vector<InstancedPartDraws::Part> draws;
     for (const auto& part : parts)
@@ -956,13 +1042,21 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
 {
     if (!scene.HasStarted()) return;   // the editor keeps every interior
     auto* camera = scene.FindGameCamera();
-    if (!camera || !camera->Owner) return;
+    if (!camera || !camera->Owner)
+    {
+        for (auto* building : scene.GetComponents<BuildingAssembly>()) { building->CollectAssembly(); building->CollectColliders(); }
+        return;
+    }
     // The camera's eye and view direction, and a cone round it holding the whole view at any
     // aspect up to 21:9, with a margin (turning a little never finds a closed interior).
     const auto pose = camera->GetWorldPose();
     const glm::vec3 eye(pose.eye);
     const glm::dvec3 look = pose.target - pose.eye;
-    if (glm::length(look) < 1e-9) return;
+    if (glm::length(look) < 1e-9)
+    {
+        for (auto* building : scene.GetComponents<BuildingAssembly>()) { building->CollectAssembly(); building->CollectColliders(); }
+        return;
+    }
     const glm::vec3 forward(glm::normalize(look));
     const float halfFov = glm::radians(std::clamp(camera->fov, 1.f, 179.f)) * .5f;
     const float cone = std::min(glm::radians(89.f), std::atan(std::tan(halfFov) * std::sqrt(1.f + 2.4f * 2.4f)) +
@@ -972,6 +1066,8 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     std::vector<Change> changes;
     for (auto* building : scene.GetComponents<BuildingAssembly>())
     {
+        building->CollectAssembly();
+        building->CollectColliders();
         building->BuildArrivedMeshes();
         if (building->m_doorSpawnNext < building->m_doorSpots.size() && !building->m_farDrawn)
             building->SpawnDoors(scene.GetGraphicsProvider());
@@ -1395,18 +1491,14 @@ void BuildingAssembly::BuildShadowProxy(IGraphicsProvider* provider, const Build
     m_shadowProxy = scene->GetObjectId(object);
 }
 
-void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
-    const std::vector<BuildingModulePlacement>& placements)
+namespace
 {
-    // The shell's pieces at their last distance level (the openings stay, the trims go), the
-    // floors, the core (its stairs) and the floor kits' partitions and doors in full, their
-    // furniture as footprint blocks (waist high), roof props and overlays left out.
-    // Indexed: each placed piece's welded corners once (a soup of full render vertices was most
-    // of a building's collider cost, 2026-12-04).
-    struct Piece { std::shared_ptr<const CollisionShape> shape; glm::mat4 matrix; };
-    std::vector<Piece> pieces;
-    size_t pointCount = 0, indexCount = 0;
-    // A furnishing's footprint (x centred, z 0..depth) as a closed box 0.9 m high, unit size.
+// A collider piece: a module's collision triangles (path) or, for a furnishing, the unit
+// footprint box (empty path), placed by matrix.
+struct ColliderPiece { std::string path; glm::mat4 matrix; };
+// A furnishing's footprint (x centred, z 0..depth) as a closed box 0.9 m high, unit size.
+std::shared_ptr<const CollisionShape> FootprintBox()
+{
     static const auto box = [] {
         auto shape = std::make_shared<CollisionShape>();
         shape->points = {{-.5f, 0, 0}, {.5f, 0, 0}, {.5f, 0, 1}, {-.5f, 0, 1}, {-.5f, 1, 0}, {.5f, 1, 0}, {.5f, 1, 1}, {-.5f, 1, 1}};
@@ -1415,60 +1507,143 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
             for (const int k : {0, 1, 2, 0, 2, 3}) shape->indices.push_back(uint32_t(face[k]));
         return std::shared_ptr<const CollisionShape>(std::move(shape));
     }();
+    return box;
+}
+// The pieces' triangles in the building's frame, indexed. Any thread (CollisionTriangles
+// keeps its own lock).
+void GatherColliderTriangles(const std::vector<ColliderPiece>& pieces, std::vector<glm::vec3>& points,
+    std::vector<uint32_t>& indices)
+{
+    std::vector<std::pair<std::shared_ptr<const CollisionShape>, const glm::mat4*>> shapes;
+    size_t pointCount = 0, indexCount = 0;
+    for (const auto& piece : pieces)
+    {
+        auto shape = piece.path.empty() ? FootprintBox() : CollisionTriangles(piece.path);
+        if (shape->indices.empty()) continue;
+        pointCount += shape->points.size();
+        indexCount += shape->indices.size();
+        shapes.emplace_back(std::move(shape), &piece.matrix);
+    }
+    points.reserve(pointCount);
+    indices.reserve(indexCount);
+    for (const auto& [shape, matrix] : shapes)
+    {
+        const uint32_t first = uint32_t(points.size());
+        for (const auto& point : shape->points) points.push_back(glm::vec3(*matrix * glm::vec4(point, 1.f)));
+        for (const uint32_t index : shape->indices) indices.push_back(first + index);
+    }
+}
+}
+
+void BuildingAssembly::RemoveColliders()
+{
+    ++m_colliderGeneration;   // a collider job under way is dropped when it lands
+    m_colliderJob = {};
+    m_colliderKey = 0;
+    if (m_collision && Owner && Owner->GetScene())
+        if (auto* object = Owner->GetScene()->FindObjectById(m_collision)) Owner->GetScene()->RemoveObject(object);
+    m_collision = 0;
+    m_statistics.colliderTriangles = 0;
+}
+
+void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
+    const std::vector<BuildingModulePlacement>& placements)
+{
+    // The shell's pieces at their last distance level (the openings stay, the trims go), the
+    // floors, the core (its stairs) and the floor kits' partitions and doors in full, their
+    // furniture as footprint blocks (waist high), roof props and overlays left out.
+    // Indexed: each placed piece's welded corners once (a soup of full render vertices was most
+    // of a building's collider cost, 2026-12-04).
+    const bool furnished = FurnishingsBuilt();
+    const glm::vec3 scale = RigidBody::BodyScale(*Owner);
+    // The same placements, furnishings and scale: the collider there (or on its way) stays.
+    uint64_t key = m_placementsKey;
+    MixValue(key, furnished);
+    MixValue(key, scale);
+    key |= 1;
+    if (key == m_colliderKey && (m_collision || m_colliderJob.valid())) return;
+    RemoveColliders();
+    m_colliderKey = key;
+    std::vector<ColliderPiece> pieces;
     for (const auto& placement : placements)
     {
         if (placement.overlay || placement.role.rfind("interior.debris.", 0) == 0) continue;   // debris: walked over
         if (placement.role.rfind("interior.prop.", 0) == 0)
         {
-            if (!FurnishingsBuilt()) continue;   // not there yet: no blocks either
-            pieces.push_back({box, glm::scale(placement.Matrix(), {placement.size.x, .9f, placement.size.y})});
+            if (!furnished) continue;   // not there yet: no blocks either
+            pieces.push_back({{}, glm::scale(placement.Matrix(), {placement.size.x, .9f, placement.size.y})});
+            continue;
         }
-        else
-        {
-            const bool interiorPiece = placement.role.rfind("core.", 0) == 0 ||
-                placement.role.rfind("interior.", 0) == 0 || placement.role == "prop.roof_tri";
-            if (!interiorPiece && placement.role.rfind("prop.", 0) == 0) continue;
-            std::string path = placement.mesh;
-            if (!interiorPiece)
-                if (const auto chain = kit.lods.find(path); chain != kit.lods.end())
-                    for (auto level = chain->second.rbegin(); level != chain->second.rend(); ++level)
-                        if (!level->empty()) { path = *level; break; }
-            auto shape = CollisionTriangles(path);
-            if (shape->indices.empty()) continue;
-            pieces.push_back({std::move(shape), placement.Matrix()});
-        }
-        pointCount += pieces.back().shape->points.size();
-        indexCount += pieces.back().shape->indices.size();
+        const bool interiorPiece = placement.role.rfind("core.", 0) == 0 ||
+            placement.role.rfind("interior.", 0) == 0 || placement.role == "prop.roof_tri";
+        if (!interiorPiece && placement.role.rfind("prop.", 0) == 0) continue;
+        std::string path = placement.mesh;
+        if (!interiorPiece)
+            if (const auto chain = kit.lods.find(path); chain != kit.lods.end())
+                for (auto level = chain->second.rbegin(); level != chain->second.rend(); ++level)
+                    if (!level->empty()) { path = *level; break; }
+        pieces.push_back({std::move(path), placement.Matrix()});
     }
-    if (indexCount < 3) return;
-    std::vector<Mesh::Vertex> vertices;
-    std::vector<uint32_t> indices;
-    vertices.reserve(pointCount);
-    indices.reserve(indexCount);
-    for (const auto& piece : pieces)
+    // Running, the triangles and their physics shape are made on a job (a city building's
+    // took 20-70 ms on the scene thread, 2026-12-07) and the collider object is added when
+    // they land (CollectColliders). ENGINE_BUILDING_ASYNC_COLLIDERS=0: in place (A/B).
+    static const bool async = [] { const char* v = std::getenv("ENGINE_BUILDING_ASYNC_COLLIDERS"); return !(v && v[0] == '0'); }();
+    if (async && Owner->GetScene()->HasStarted())
     {
-        const uint32_t first = uint32_t(vertices.size());
-        for (const auto& point : piece.shape->points)
-        {
-            const glm::vec3 p(piece.matrix * glm::vec4(point, 1.f));
-            Mesh::Vertex& vertex = vertices.emplace_back();
-            vertex.pos[0] = p.x;
-            vertex.pos[1] = p.y;
-            vertex.pos[2] = p.z;
-            vertex.normal[1] = 1.f;
-        }
-        for (const uint32_t index : piece.shape->indices) indices.push_back(first + index);
+        m_colliderJobGeneration = m_colliderGeneration;
+        m_colliderJob = Engine::Rendering::RenderJobs::Get().Submit([pieces = std::move(pieces), scale] {
+            ColliderBuild build;
+            GatherColliderTriangles(pieces, build.points, build.indices);
+            if (build.indices.size() >= 3) build.shape = RigidBody::PrepareTriangleShape(build.points, build.indices, scale);
+            build.scale = scale;
+            return build;
+        });
+        return;
+    }
+    ColliderBuild build;
+    GatherColliderTriangles(pieces, build.points, build.indices);
+    build.scale = scale;
+    AddColliderObject(std::move(build));
+}
+
+void BuildingAssembly::CollectColliders()
+{
+    if (!m_colliderJob.valid() || m_colliderJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    ColliderBuild build;
+    try { build = m_colliderJob.get(); }
+    catch (const std::exception& failure)
+    {
+        std::fprintf(stderr, "[Buildings] %s colliders: %s\n", Owner ? Owner->name.c_str() : "?", failure.what());
+        return;
+    }
+    // Asked for again or cleared meanwhile: not this one.
+    if (m_colliderJobGeneration != m_colliderGeneration || m_farDrawn || !Owner || !Owner->GetScene()) return;
+    AddColliderObject(std::move(build));
+}
+
+void BuildingAssembly::AddColliderObject(ColliderBuild&& build)
+{
+    if (build.indices.size() < 3) return;
+    std::vector<Mesh::Vertex> vertices(build.points.size());
+    for (size_t i = 0; i < build.points.size(); ++i)
+    {
+        vertices[i].pos[0] = build.points[i].x;
+        vertices[i].pos[1] = build.points[i].y;
+        vertices[i].pos[2] = build.points[i].z;
+        vertices[i].normal[1] = 1.f;
     }
     auto* scene = Owner->GetScene();
     auto* object = scene->AddObject(Owner->name + " colliders");
     object->runtimeOnly = true;
     scene->SetParentLocal(object, Owner);
-    m_statistics.colliderTriangles = indices.size() / 3;
+    m_statistics.colliderTriangles = build.indices.size() / 3;
     auto* mesh = object->AddComponent<Mesh>();
-    mesh->SetIndexedGeometry(std::move(vertices), std::move(indices));
+    mesh->SetIndexedGeometry(std::move(vertices), std::move(build.indices));
     mesh->SetAnimationVisible(false);   // collision only, never drawn
     auto* collider = object->AddComponent<MeshObjectCollider>();
     collider->convex = false;
+    if (build.shape)
+        collider->SetPreparedTriangleShape(std::move(build.shape), mesh, mesh->GetAuthoredGeometryRevision(), build.scale);
     auto* body = object->AddComponent<RigidBody>();
     body->bodyType = "Static";
     body->useGravity = false;

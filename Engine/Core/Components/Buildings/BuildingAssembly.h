@@ -1,4 +1,5 @@
 #pragma once
+#include <future>
 
 #include "Core/Components/Buildings/BuildingAssembler.h"
 #include "Core/Components/Component.h"
@@ -232,6 +233,20 @@ private:
     bool LeavesDrawn() const;
     void BuildDoorLeaves(IGraphicsProvider* provider, bool shared);
     uint64_t m_collision = 0;   // the runtime collision object (0: none)
+    // Running, colliders are made on a job (BuildColliders) and added when it is done.
+    struct ColliderBuild
+    {
+        std::vector<glm::vec3> points;
+        std::vector<uint32_t> indices;
+        std::shared_ptr<void> shape;   // RigidBody::PrepareTriangleShape
+        glm::vec3 scale{1.f};
+    };
+    std::future<ColliderBuild> m_colliderJob;
+    uint64_t m_colliderGeneration = 0, m_colliderJobGeneration = 0;
+    uint64_t m_colliderKey = 0;   // placements, furnishings and scale of the colliders there or coming
+    void RemoveColliders();
+    void CollectColliders();
+    void AddColliderObject(ColliderBuild&& build);
     uint64_t m_shadowProxy = 0; // the runtime shadow proxy object (0: none)
     std::vector<uint64_t> m_doors;  // the runtime door objects (kit doors)
     // Where the kit's doors go (building frame), made with the modules; their objects are made
@@ -262,6 +277,22 @@ private:
     void SpawnDoors(IGraphicsProvider* provider);
     size_t m_doorSpawnNext = 0;
     void ClearDoors();
+    // Every module placement (furnishings included) of the last build, kept for the
+    // builds that follow until a setting or kit changes (PlacementsKey): a streamed
+    // rebuild (interior distance, door leaves, arrived meshes) does not assemble the
+    // building again (1-2 ms each in the city, 2026-12-06). Released by Clear.
+    const std::vector<BuildingModulePlacement>& AllPlacements();
+    uint64_t PlacementsKey() const;
+    std::vector<BuildingModulePlacement> m_placements;
+    uint64_t m_placementsKey = 0;
+    // Running, placements to make (a building coming near) are assembled on a job;
+    // PrepareGraphicsResources builds once they arrived (CollectAssembly, from
+    // UpdateInteriors), the far mesh drawing the building meanwhile (ShowsParts).
+    // ENGINE_BUILDING_ASYNC_ASSEMBLY=0: assembled in place (A/B).
+    bool PlacementsReady();
+    void CollectAssembly();
+    std::future<std::vector<BuildingModulePlacement>> m_assembling;
+    uint64_t m_assemblingKey = 0, m_assemblyFailedKey = 0;
     uint64_t m_built = 0, m_streamBuilt = 0;
     static constexpr uint64_t FarBuilt = 2;   // m_built while far drawn (signatures are odd)
     bool m_farDrawn = false;

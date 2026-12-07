@@ -1802,6 +1802,19 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
 {
     const auto startupStart = std::chrono::steady_clock::now();
     SetUnhandledExceptionFilter(WriteCrashDump);
+    // ENGINE_CRASH_FIRST_CHANCE=1 (debugging): also dump the first access
+    // violations that are caught later (MSVC turns one inside typeid or
+    // dynamic_cast of a dangling object into std::__non_rtti_object, which
+    // the benchmark reports as "Access violation - no RTTI data!" with no stack).
+    if (const char* firstChance = std::getenv("ENGINE_CRASH_FIRST_CHANCE"); firstChance && firstChance[0] == '1')
+        AddVectoredExceptionHandler(1, [](EXCEPTION_POINTERS* exception) -> LONG
+        {
+            static std::atomic<int> written{0};
+            if (exception && exception->ExceptionRecord &&
+                exception->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && written++ < 3)
+                WriteCrashDump(exception);
+            return EXCEPTION_CONTINUE_SEARCH;
+        });
     // Render at the display's real pixel size. A DPI-unaware process on a
     // scaled display (125 % here) gets a virtualized, smaller screen: the
     // game drew 1536 x 960 and Windows stretched it to 1920 x 1200, blurring

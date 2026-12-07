@@ -386,6 +386,9 @@ public:
     int heightUvSet = 0;
 
     bool LoadFromFile(const std::string& path);
+    // Any thread: reads the file and finds its textures ahead of LoadFromFile,
+    // which then finds them cached (a streamed building's new materials).
+    static void PrewarmFile(const std::string& path);
     bool SaveToFile(const std::string& path) const;
     const std::string& GetFilePath() const { return m_filePath; }
     void SetBaseColorTexture(const std::string& path);

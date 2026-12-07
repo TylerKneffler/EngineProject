@@ -3,6 +3,7 @@
 #include "Core/Components/Physics/Collider.h"
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,20 @@ public:
     const std::vector<Contact>& GetContacts() const { return m_contacts; }
     uint64_t GetContactRevision() const { return m_contactRevision; }
 
+    // Runtime only: a static triangle shape of this collider's mesh built off
+    // the scene thread (RigidBody::PrepareTriangleShape). The body uses it in
+    // place of building one while the mesh is the one it was made from, at the
+    // same geometry revision and body scale (RigidBody::BodyScale).
+    void SetPreparedTriangleShape(std::shared_ptr<void> shape, const void* mesh, uint64_t geometryRevision,
+        const glm::vec3& scale)
+    {
+        m_preparedShape = std::move(shape);
+        m_preparedMesh = mesh;
+        m_preparedRevision = geometryRevision;
+        m_preparedScale = scale;
+        MarkConfigurationDirty();
+    }
+
 private:
     struct QueryNode
     {
@@ -81,6 +96,11 @@ private:
 
     friend class Engine::Physics::Physics;
     friend class Engine::Physics::BulletPhysicsAdapter;
+    friend class RigidBody;
+    std::shared_ptr<void> m_preparedShape;
+    const void* m_preparedMesh = nullptr;
+    uint64_t m_preparedRevision = 0;
+    glm::vec3 m_preparedScale{0.f};
     bool IsActiveForBody(const RigidBody* body) const;
     void BeginContactFrame();
     void RecordContact(const RigidBody* other, uint64_t contactId,

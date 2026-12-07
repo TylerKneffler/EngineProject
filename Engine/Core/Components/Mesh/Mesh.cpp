@@ -1,3 +1,4 @@
+#include "Core/Rendering/RenderJobs.h"
 #include "Mesh.h"
 #include "Core/Components/Terrain/Data/TerrainSurfaceWinding.h"
 #include "Core/Rendering/Instancing/SharedMeshBuffers.h"
@@ -9,6 +10,7 @@
 #include "Core/Inspection/IInspectorUi.h"
 #include <fstream>
 #include <algorithm>
+#include <exception>
 #include <sstream>
 #include <array>
 #include <filesystem>
@@ -31,41 +33,79 @@
 
 namespace Engine::Components
 {
+namespace
+{
+// The largest world length per UV unit over a mesh's triangles, UV sets 0 and 1
+// (Mesh::GetTextureUvWorldScale). Large meshes are measured in chunks on the
+// render jobs, each chunk's maximum combined after (the same result): a mesh's
+// first draw measured every triangle on the simulation thread, up to 14 ms a
+// frame in the city (2026-12-07). ENGINE_UV_SCALE_PARALLEL=0: serial (A/B).
+template<class V> std::array<float,2> MeasureUvWorldScale(const std::vector<V>& vertices, const std::vector<uint32_t>& indices)
+{
+    static const bool parallel=[] { const char* v=std::getenv("ENGINE_UV_SCALE_PARALLEL"); return !(v && v[0]=='0'); }();
+    const size_t count=indices.empty() ? vertices.size():indices.size();
+    const auto range=[&](size_t first,size_t last,glm::vec2& scale) {
+        for(size_t triangle=first;triangle+2<last;triangle+=3)
+        {
+            const size_t ia=indices.empty()?triangle:indices[triangle];
+            const size_t ib=indices.empty()?triangle+1:indices[triangle+1];
+            const size_t ic=indices.empty()?triangle+2:indices[triangle+2];
+            if(std::max({ia,ib,ic})>=vertices.size()) continue;
+            const auto& a=vertices[ia];const auto& b=vertices[ib];const auto& c=vertices[ic];
+            const glm::vec3 e1(b.pos[0]-a.pos[0],b.pos[1]-a.pos[1],b.pos[2]-a.pos[2]);
+            const glm::vec3 e2(c.pos[0]-a.pos[0],c.pos[1]-a.pos[1],c.pos[2]-a.pos[2]);
+            for(uint32_t set=0;set<2;++set)
+            {
+                const auto uv=[&](const V& v) {
+                    if constexpr(std::is_same_v<V,Mesh::Vertex>)
+                        if(set) return glm::vec2(v.uv1[0],v.uv1[1]);
+                    return glm::vec2(v.uv[0],v.uv[1]);
+                };
+                const glm::vec2 u=uv(b)-uv(a),v=uv(c)-uv(a);
+                const float determinant=u.x*v.y-u.y*v.x;
+                if(std::abs(determinant)<1e-12f) continue;
+                const glm::vec3 du=(e1*v.y-e2*u.y)/determinant;
+                const glm::vec3 dv=(e2*u.x-e1*v.x)/determinant;
+                scale[set]=std::max(scale[set],std::sqrt(glm::dot(du,du)+glm::dot(dv,dv)));
+            }
+        }
+    };
+    std::array<float,2> result{0.f,0.f};
+    constexpr size_t ChunkTriangles=2048;
+    const size_t chunks=(count/3+ChunkTriangles-1)/ChunkTriangles;
+    if(!parallel || chunks<2) { glm::vec2 scale(0.f); range(0,count,scale); result={scale[0],scale[1]}; }
+    else
+    {
+        std::vector<glm::vec2> scales(chunks,glm::vec2(0.f));
+        Engine::Rendering::RenderJobs::Get().For(chunks,1,[&](size_t chunk) {
+            range(chunk*ChunkTriangles*3,std::min(count,(chunk+1)*ChunkTriangles*3),scales[chunk]); });
+        for(const auto& scale:scales)
+            for(int set=0;set<2;++set) result[set]=std::max(result[set],scale[set]);
+    }
+    for(auto& scale:result) if(!(scale>0.f) || !std::isfinite(scale)) scale=std::numeric_limits<float>::infinity();
+    return result;
+}
+}
+
+bool Mesh::PrecomputeTextureUvWorldScale()
+{
+    // ENGINE_UV_SCALE_PRECOMPUTE=0: measured at the first draw only (A/B).
+    static const bool enabled=[] { const char* v=std::getenv("ENGINE_UV_SCALE_PRECOMPUTE"); return !(v && v[0]=='0'); }();
+    return enabled;
+}
+
+std::array<float,2> Mesh::MeasureTextureUvWorldScale(const std::vector<TerrainVertex>& vertices, const std::vector<uint32_t>& indices)
+{
+    return MeasureUvWorldScale(vertices,indices);
+}
+
 float Mesh::GetTextureUvWorldScale(uint32_t uvSet) const
 {
     if (m_instanceSource) return m_instanceSource->GetTextureUvWorldScale(uvSet);
     if (m_textureUvRevision != m_authoredGeometryRevision)
     {
-        m_textureUvScale={0.f,0.f};
-        const auto measure=[&](const auto& vertices) {
-            const size_t count=m_indices.empty() ? vertices.size():m_indices.size();
-            for(size_t triangle=0;triangle+2<count;triangle+=3)
-            {
-                const size_t ia=m_indices.empty()?triangle:m_indices[triangle];
-                const size_t ib=m_indices.empty()?triangle+1:m_indices[triangle+1];
-                const size_t ic=m_indices.empty()?triangle+2:m_indices[triangle+2];
-                if(std::max({ia,ib,ic})>=vertices.size()) continue;
-                const auto& a=vertices[ia];const auto& b=vertices[ib];const auto& c=vertices[ic];
-                const glm::vec3 e1(b.pos[0]-a.pos[0],b.pos[1]-a.pos[1],b.pos[2]-a.pos[2]);
-                const glm::vec3 e2(c.pos[0]-a.pos[0],c.pos[1]-a.pos[1],c.pos[2]-a.pos[2]);
-                for(uint32_t set=0;set<2;++set)
-                {
-                    const auto uv=[&](const auto& v) {
-                        if constexpr(std::is_same_v<std::decay_t<decltype(v)>,Vertex>)
-                            if(set) return glm::vec2(v.uv1[0],v.uv1[1]);
-                        return glm::vec2(v.uv[0],v.uv[1]);
-                    };
-                    const glm::vec2 u=uv(b)-uv(a),v=uv(c)-uv(a);
-                    const float determinant=u.x*v.y-u.y*v.x;
-                    if(std::abs(determinant)<1e-12f) continue;
-                    const glm::vec3 du=(e1*v.y-e2*u.y)/determinant;
-                    const glm::vec3 dv=(e2*u.x-e1*v.x)/determinant;
-                    m_textureUvScale[set]=std::max(m_textureUvScale[set],std::sqrt(glm::dot(du,du)+glm::dot(dv,dv)));
-                }
-            }
-        };
-        if(!m_terrainVertices.empty()) measure(m_terrainVertices); else measure(m_vertices);
-        for(auto& scale:m_textureUvScale) if(!(scale>0.f) || !std::isfinite(scale)) scale=std::numeric_limits<float>::infinity();
+        m_textureUvScale=!m_terrainVertices.empty() ? MeasureUvWorldScale(m_terrainVertices,m_indices)
+            : MeasureUvWorldScale(m_vertices,m_indices);
         m_textureUvRevision=m_authoredGeometryRevision;
     }
     return m_textureUvScale[std::min(1u,uvSet)];
@@ -567,6 +607,20 @@ void Mesh::LoadFromFile(const std::string& path)
     ReplaceIndexBuffer({});
     m_filePath = path;  // store for serialization
     m_fileGeometryDeferred = false;
+    // The UV world scale is measured here, on the loading thread (mostly a
+    // worker), not at the mesh's first draw (FillMeshDrawConfig on the scene
+    // thread: 2-20 ms for a streamed vehicle in the city, 2026-12-07).
+    struct MeasureOnExit
+    {
+        const Mesh& mesh;
+        int exceptions = std::uncaught_exceptions();
+        ~MeasureOnExit()
+        {
+            if (PrecomputeTextureUvWorldScale() && std::uncaught_exceptions() == exceptions && !mesh.m_fileGeometryDeferred &&
+                (!mesh.m_vertices.empty() || !mesh.m_terrainVertices.empty()))
+                mesh.GetTextureUvWorldScale(0);
+        }
+    } measureOnExit{*this};
     const std::filesystem::path resolvedPath = ResolveFilePath(path);
     if (resolvedPath.filename() == "sphere.obj")
     {

@@ -5,6 +5,7 @@
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
+#include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/RenderUtilities.h"
 
 #include <atomic>
@@ -74,6 +75,27 @@ void AddLiveFields(KeyHash& key, const Material& material)
         (uint64_t(uint8_t(material.emissiveUvSet)) << 32) | (uint64_t(uint8_t(material.heightUvSet)) << 40)));
 }
 
+// The record's key: everything a record copies or resolves that can change
+// without the material's configuration revision. Read only.
+uint64_t MaterialRecordKey(const Material& material, uint64_t shaderGeneration, const EnvironmentMap* environment)
+{
+    KeyHash key;
+    key.Add(material.GetConfigurationRevision());
+    AddLiveFields(key, material);
+    for (const auto field : kTextureFields)
+    {
+        const auto& texture = material.*field;
+        key.Add(texture.get());
+        key.Add(texture ? static_cast<const void*>(texture->GetGraphicsTexture()) : nullptr);
+    }
+    // A custom shader's source follows file edits (ShaderSourceCache::Poll
+    // bumps the generation and marks its entries for a recheck).
+    if (!material.shader.empty()) key.Add(shaderGeneration);
+    key.Add(static_cast<const void*>(environment));
+    key.Add(environment ? static_cast<const void*>(environment->GetSpecularTexture()) : nullptr);
+    return key.value | 1;   // never 0 (HoldFrameMaterialRecord: no precomputed key)
+}
+
 // The custom reflection environment the record would read (SceneRendererPipelines::
 // ResolveReflectionEnvironment), prepared; null without one.
 std::shared_ptr<EnvironmentMap> ReflectionEnvironment(const Material& material,
@@ -88,7 +110,8 @@ std::shared_ptr<EnvironmentMap> ReflectionEnvironment(const Material& material,
 }
 }
 
-const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Components::Material& material)
+const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Components::Material& material,
+    uint64_t precomputedKey)
 {
     auto& slot = material.RenderRecordCache();
     if (slot.record && slot.stamp == m_frameMeshStateStamp) return slot.record.get();
@@ -102,24 +125,12 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
     }
     else if (!material.shaderError.empty()) material.shaderError.clear();
 
-    KeyHash key;
-    key.Add(material.GetConfigurationRevision());
-    AddLiveFields(key, material);
-    for (const auto field : kTextureFields)
-    {
-        const auto& texture = material.*field;
-        key.Add(texture.get());
-        key.Add(texture ? static_cast<const void*>(texture->GetGraphicsTexture()) : nullptr);
-    }
-    // A custom shader's source follows file edits (ShaderSourceCache::Poll
-    // bumps the generation and marks its entries for a recheck).
-    if (!material.shader.empty())
-        key.Add(static_cast<uint64_t>(m_materialShaderSources.Generation()));
+    // Prepared here (it may load): a material with one never takes a precomputed key.
     auto environment = ReflectionEnvironment(material, m_graphicsProvider);
-    key.Add(environment.get());
-    key.Add(environment ? static_cast<const void*>(environment->GetSpecularTexture()) : nullptr);
+    const uint64_t key = precomputedKey && !material.useCustomReflectionEnvironment ? precomputedKey
+        : MaterialRecordKey(material, uint64_t(m_materialShaderSources.Generation()), environment.get());
 
-    if (!slot.record || slot.key != key.value)
+    if (!slot.record || slot.key != key)
     {
         auto record = std::make_shared<MaterialRenderRecord>();
         auto& r = *record;
@@ -221,7 +232,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.overrideTextureLod = material.overrideTextureLod;
         r.textureLod = material.textureLod;
         slot.record = std::move(record);
-        slot.key = key.value;
+        slot.key = key;
         ++m_materialRecordBuilds;
     }
     slot.stamp = m_frameMeshStateStamp;
@@ -231,9 +242,35 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
 
 void SceneRenderer::HoldFrameMaterialRecords()
 {
-    for (auto& item : m_frameRenderItems)
+    // The keys are hashed on the workers first: ~30 fields, two strings and
+    // nine texture handles per material, mostly cache misses, were 6 % of the
+    // simulation thread on the Midtown loop (2026-12-07). A material on several
+    // items is hashed for each (read only). The loop below keeps the stamps,
+    // shader errors and record builds. ENGINE_PARALLEL_MATERIAL_KEYS=0 hashes
+    // in the loop (A/B runs).
+    static const bool parallelKeys = []
     {
-        item.materialRecord = item.material ? HoldFrameMaterialRecord(*item.material) : nullptr;
+        const char* setting = std::getenv("ENGINE_PARALLEL_MATERIAL_KEYS");
+        return !(setting && setting[0] == '0');
+    }();
+    static thread_local std::vector<uint64_t> keys;
+    keys.assign(parallelKeys ? m_frameRenderItems.size() : 0, 0);
+    if (parallelKeys)
+    {
+        auto& precomputed = keys;
+        const uint64_t generation = uint64_t(m_materialShaderSources.Generation());
+        RenderJobs::Get().For(m_frameRenderItems.size(), 128, [&](size_t index)
+        {
+            const auto* material = m_frameRenderItems[index].material;
+            if (material && !material->useCustomReflectionEnvironment)
+                precomputed[index] = MaterialRecordKey(*material, generation, nullptr);
+        });
+    }
+    for (size_t index = 0; index < m_frameRenderItems.size(); ++index)
+    {
+        auto& item = m_frameRenderItems[index];
+        item.materialRecord = item.material ? HoldFrameMaterialRecord(*item.material,
+            parallelKeys ? keys[index] : 0) : nullptr;
         item.spriteGraphicsTexture = nullptr;
         if (item.spriteTexture)
             if (auto owner = item.spriteTexture->GetGraphicsTextureOwner())

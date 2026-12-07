@@ -258,6 +258,49 @@ void SceneRendererFramePreparation::PrepareFrameItems(
     std::unordered_map<const Engine::Components::Skeleton*,
         std::vector<glm::mat4>> jointSkinMatrices;
     bool boneDataChanged = false;
+    // A reused item is copied from the cache, then refreshed every frame from
+    // its object, mesh and material (values that change without invalidating
+    // the cache). The refresh reads only its own object's components: each
+    // lookup entry is a different object, the material is read, not written
+    // (texture and shader work stays in the loop), and the UV scale its draw
+    // config asks for is cached for the geometry revision the reuse test
+    // matched. Its mesh state (Mesh::RenderState) is the item's own mesh's
+    // too. So the loop only copies and the refresh runs in one parallel pass
+    // after it: ~2,300 items on the Midtown loop, mostly cache misses
+    // (2026-12-07). ENGINE_PARALLEL_ITEM_CONFIG=0 refreshes them in the loop.
+    static const bool parallelReused = []
+    {
+        const char* setting = std::getenv("ENGINE_PARALLEL_ITEM_CONFIG");
+        return !(setting && setting[0] == '0');
+    }();
+    static thread_local std::vector<uint32_t> reusedItems;
+    reusedItems.clear();
+    const auto refreshReused = [&](SceneRenderer::FrameRenderItem& item)
+    {
+        Engine::Components::Mesh* const mesh = item.mesh;   // the lookup's (staticItemUnchanged)
+        RefreshFrameItemValues(item);
+        PrepareItemMaterial(renderer, item, true, false, false);   // the item's material flags
+        item.geometryFade = mesh->GetRuntimeGeometryFade();
+        item.shadowCasterFade = { std::max(0.f, mesh->runtimeShadowDistance), std::max(0.f, mesh->runtimeShadowFadeWidth) };
+        // Every frame: its fields change without a configuration revision.
+        Engine::Rendering::FillMeshDrawConfig(item.meshConfig, item.mesh, mesh, false);
+        if (mesh->IsInstanced())
+        {
+            item.gpuMaximumLod = 0;
+            item.gpuLodDistances = { 0, 0 };
+            if ((mesh->gpuLodSelection || mesh->screenLodSelection) && item.object != renderer.GetViewOverlays().selectedObject &&
+                mesh != renderer.GetViewOverlays().selectedMesh && mesh != renderer.GetViewOverlays().weightPaintMesh &&
+                mesh->IsRuntimeLodResident(0) && mesh->IsRuntimeLodResident(1) &&
+                (!item.material || Engine::Rendering::IsFastFoliageSurface(item.material) ||
+                    item.material->shader.empty()))
+            {
+                item.gpuMaximumLod = mesh->IsRuntimeLodResident(2) ? 2 : 1;
+                item.gpuLodDistances = { std::max(0.f, mesh->gpuLod1Distance), std::max(mesh->gpuLod1Distance, mesh->gpuLod2Distance) };
+                if (item.gpuMaximumLod == 1) item.gpuLodDistances.y = 1.e20f;
+                item.geometryFade = { mesh->lodTransitionWidth, item.gpuLodDistances.x, item.gpuLodDistances.y, 2.f + mesh->GetRuntimeVisibility() };
+            }
+        }
+    };
     for (const SceneRenderer::FrameComponentLookup& lookup : frameComponentLookupScratch)
     {
         Engine::Core::Object* candidate = lookup.object;
@@ -291,33 +334,19 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             // them take this path every frame on the landscape.
             SceneRenderer::FrameRenderItem& item =
                 renderer.m_frameRenderItems.emplace_back(entry->item);
-            RefreshFrameItemValues(item);
-            PrepareItemMaterial(renderer, item, true,
-                (materialWork[lookupIndex(lookup)] & NeedsTextures) != 0,
-                (materialWork[lookupIndex(lookup)] & NeedsShaders) != 0);
-            item.geometryFade = mesh->GetRuntimeGeometryFade();
-            item.shadowCasterFade = { std::max(0.f, mesh->runtimeShadowDistance), std::max(0.f, mesh->runtimeShadowFadeWidth) };
-            // Every frame: its fields change without a configuration revision.
-            Engine::Rendering::FillMeshDrawConfig(item.meshConfig, item.mesh, mesh, false);
-            // Rebuilt only when one of its keys changed (Mesh::RenderState).
-            item.meshState = item.mesh ? renderer.HoldFrameMeshState(*item.mesh) : nullptr;
-            if (mesh->IsInstanced())
+            const uint8_t work = materialWork[lookupIndex(lookup)];
+            if (parallelReused)
             {
-                item.gpuMaximumLod = 0;
-                item.gpuLodDistances = { 0, 0 };
-                if ((mesh->gpuLodSelection || mesh->screenLodSelection) && candidate != renderer.GetViewOverlays().selectedObject &&
-                    mesh != renderer.GetViewOverlays().selectedMesh && mesh != renderer.GetViewOverlays().weightPaintMesh &&
-                    mesh->IsRuntimeLodResident(0) && mesh->IsRuntimeLodResident(1) &&
-                    (!item.material || Engine::Rendering::IsFastFoliageSurface(item.material) ||
-                        item.material->shader.empty()))
-                {
-                    item.gpuMaximumLod = mesh->IsRuntimeLodResident(2) ? 2 : 1;
-                    item.gpuLodDistances = { std::max(0.f, mesh->gpuLod1Distance), std::max(mesh->gpuLod1Distance, mesh->gpuLod2Distance) };
-                    if (item.gpuMaximumLod == 1) item.gpuLodDistances.y = 1.e20f;
-                    item.geometryFade = { mesh->lodTransitionWidth, item.gpuLodDistances.x, item.gpuLodDistances.y, 2.f + mesh->GetRuntimeVisibility() };
-                }
-                ++renderer.m_lastPrepareTimings.instancedRenderItemsReused;
+                // Queued texture or shader work here; the rest after the loop.
+                if (work) PrepareItemMaterial(renderer, item, true, (work & NeedsTextures) != 0, (work & NeedsShaders) != 0);
+                reusedItems.push_back(uint32_t(renderer.m_frameRenderItems.size() - 1));
+                continue;
             }
+            PrepareItemMaterial(renderer, item, true, (work & NeedsTextures) != 0, (work & NeedsShaders) != 0);
+            refreshReused(item);
+            // Rebuilt only when one of its keys changed (Mesh::RenderState).
+            item.meshState = renderer.HoldFrameMeshState(*item.mesh);
+            if (mesh->IsInstanced()) ++renderer.m_lastPrepareTimings.instancedRenderItemsReused;
             else ++renderer.m_lastPrepareTimings.staticRenderItemsReused;
             continue;
         }
@@ -679,6 +708,31 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         }
     }
 
+    // A thread_local named inside the job would be each worker's own copy.
+    if (const auto& reused = reusedItems; !reused.empty())
+    {
+        // States first taken this frame are held by the frame (HoldFrameMeshState), in order after.
+        static thread_local std::vector<std::shared_ptr<const Engine::Components::MeshRenderState>> freshStates;
+        freshStates.assign(reused.size(), nullptr);
+        auto& fresh = freshStates;
+        const uint64_t stamp = renderer.m_frameMeshStateStamp;
+        Engine::Rendering::RenderJobs::Get().For(reused.size(), 64, [&](size_t index)
+        {
+            auto& item = renderer.m_frameRenderItems[reused[index]];
+            refreshReused(item);
+            bool first = false;
+            const auto& state = item.mesh->RenderState(stamp, first);
+            item.meshState = state.get();
+            if (first) fresh[index] = state;
+        });
+        for (size_t index = 0; index < reused.size(); ++index)
+        {
+            if (fresh[index]) renderer.m_frameMeshStates.push_back(std::move(fresh[index]));
+            if (renderer.m_frameRenderItems[reused[index]].meshConfig.front.instanced)
+                ++renderer.m_lastPrepareTimings.instancedRenderItemsReused;
+            else ++renderer.m_lastPrepareTimings.staticRenderItemsReused;
+        }
+    }
     if (boneDataChanged)
     {
         renderer.m_boneDataBuffer->FlushMappedWrites();
@@ -704,8 +758,24 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         const auto& owners=renderer.GetScene();
         const auto hasOwner=[&](uintptr_t value)
         { return owners.GetObjectId(reinterpret_cast<const Engine::Core::Object*>(value))!=0; };
+        // Only the objects the scene removed since the last cleanup lose their
+        // slots: asking the scene about every slot's owner was 2.7 % of the
+        // simulation thread on the Midtown loop (2026-12-07). Without that
+        // history (Scene::ForEachRemovedSince false) every owner is asked.
+        // ENGINE_SLOT_REMOVAL_LOG=0 always asks every owner (A/B runs).
+        static const bool removalLog = []
+        {
+            const char* setting = std::getenv("ENGINE_SLOT_REMOVAL_LOG");
+            return !(setting && setting[0] == '0');
+        }();
+        static thread_local std::unordered_set<uintptr_t> removed;
+        removed.clear();
+        const bool known = removalLog && owners.ForEachRemovedSince(renderer.m_renderObjectSlotsRemovalCursor,
+            [&](const Engine::Core::Object* object) { removed.insert(uintptr_t(object)); });
+        renderer.m_renderObjectSlotsRemovalCursor = owners.RemovalCursor();
+        const auto gone=[&](uintptr_t value) { return known ? removed.count(value) != 0 : !hasOwner(value); };
         for(auto it=renderer.m_renderObjectSlots.begin();it!=renderer.m_renderObjectSlots.end();)
-            if(!hasOwner(std::get<0>(it->first)) || (std::get<2>(it->first) && !hasChart(charts,std::get<2>(it->first))))
+            if(gone(std::get<0>(it->first)) || (std::get<2>(it->first) && !hasChart(charts,std::get<2>(it->first))))
             { renderer.m_freeRenderObjectSlots.push_back(it->second); it=renderer.m_renderObjectSlots.erase(it); }
             else ++it;
         renderer.m_renderObjectSlotsRevision=scene.GetStructureRevision();
