@@ -20,10 +20,11 @@ before starting it.
 
 ## Dev machine limits (this PC is low-spec; the game targets a stronger one)
 
-- Check rendering changes in small scenes: `Scenes/terrain/grass_test.scene` (terrain, grass,
-  foliage), `Scenes/terrain/spin_test.scene` (trees and impostors), `Scenes/Roads/road_test.scene` view
-  "City excerpt" (city roads, curbs, paint). grass_test and spin_test are generated: rebuild them with
-  `tools/build_grass_test_scene.py` / `tools/build_spin_test_scene.py` when missing.
+- Check rendering changes in these scenes: `Scenes/terrain/grass_test.scene` (terrain, grass,
+  foliage), `Scenes/terrain/landscape_demo.scene` with `--viewpoint ForestEdge` (or another saved
+  viewpoint: Vista, ForestFloor, Trail, Cliffs; the whole landscape with forests, trees at every LOD and
+  impostors), `Scenes/Roads/road_test.scene` view "City excerpt" (city roads, curbs, paint). grass_test is
+  generated: rebuild it with `tools/build_grass_test_scene.py` when missing.
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - Don't spend turns on performance timing here; numbers from this PC are not representative. Size runtime

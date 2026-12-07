@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/RenderUtilities.h"
 
 namespace Engine::Rendering
@@ -204,13 +205,14 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveObjectPipeline(
     // buffer's format: the lean static one when the draw uses it.
     const bool surface = draw.surfaceFormat && !terrain;
     if (!shadowOnly && !preview && !wireframe && !sprite && mesh &&
-        !terrain && !terrainCell && !mesh->HasMorphTargets() &&
-        !mesh->HasSurfaceOffsets() && !skinJointCount &&
+        !terrain && !terrainCell && !draw.meshConfig.hasMorphTargets &&
+        !draw.meshConfig.hasSurfaceOffsets && !skinJointCount &&
         record && (record->fastFoliageSurface ||
             // Shared prefab parts (terrain layers) draw only batched, with the
             // draw's pipeline: resolve their surface shader here (fake
-            // interiors on streamed kit buildings).
-            (!record->shader.empty() && mesh->UsesInstanceBlocks())))
+            // interiors on streamed kit buildings). The draw's prepared
+            // config and state, not the live mesh (plan B2).
+            (!record->shader.empty() && draw.meshState && draw.meshState->usesInstanceBlocks)))
     {
         auto* formatBase = renderer.VertexFormatPipeline(pipeline, surface);
         std::unique_lock<std::mutex> foliageLock;

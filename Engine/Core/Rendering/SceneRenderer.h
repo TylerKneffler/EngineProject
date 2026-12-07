@@ -330,6 +330,14 @@ public:
     // After the last pass that reads a native packet's items: an occlusion job
     // frame preparation started and no camera pass adopted still reads them.
     void EndNativePacketRecording() { JoinEarlyCameraOcclusion(); }
+    // Pipelined frame, late latch (todo.md B4): just before `packet` records
+    // (owner thread, before the next update runs), points the packet's
+    // snapshot of `camera` along the look its object's CameraLateLatch
+    // component gives for the newest input; the early occlusion build
+    // preparation started restarts with that view. Only for a view that is
+    // the camera's own (no spatial manipulators, not 2D, target-based look).
+    // True when the view changed.
+    bool LateLatchCamera(const NativeRenderPacket& packet, const Engine::Components::Camera& camera);
     void RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
         Engine::Graphics::GraphicsCommandPacket& commands) const;
     // ENGINE_MESH_STATE_VERIFY=1, after a pipelined frame recorded beside the
@@ -1279,6 +1287,13 @@ private:
         uint64_t serial = 0;
         uint32_t width = 0, height = 0;
         glm::mat4 viewProjection{ 1.f };
+        // What restarting it with another view needs (LateLatchCamera).
+        glm::mat4 projection{ 1.f };
+        glm::vec2 projectionScale{ 1.f };
+        float aspect = 1.f;
+        // A build the late latch replaced: still reads the items, joined with
+        // the slot (its result is dropped).
+        std::future<OcclusionBufferResult> superseded;
     } m_earlyCameraOcclusion;
     void JoinEarlyCameraOcclusion();
     // The last game camera pass that built an occlusion buffer, with a view

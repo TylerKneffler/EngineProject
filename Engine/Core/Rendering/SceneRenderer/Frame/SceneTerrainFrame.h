@@ -17,7 +17,10 @@ struct TerrainManagerFrame
 {
     using Manager = Engine::Components::TerrainManager;
     const Engine::Core::Object* owner = nullptr;   // matched against a draw's ancestors
-    Manager* manager = nullptr;                    // the sun shadow map (still read while recording)
+    Manager* manager = nullptr;                    // identity only; never read while recording
+    // Long-range sun shadow (Manager::GetSunShadowMap) for the frame's sun,
+    // when longRangeShadows; polled and requested here, on the owner thread.
+    Manager::SunShadowMap sunShadow;
     int volumeSteepLayer = 0;
     Manager::DistantCover distantCover;
     bool distantGrass = false, reliefMapping = false, reliefShadows = false;
@@ -36,7 +39,9 @@ struct TerrainManagerFrame
     float virtualTextureTexelMillimetres = 0.f;
 
     // Owner thread: builds or polls the manager's maps as the draws did.
-    static TerrainManagerFrame Capture(Manager& manager, Engine::Graphics::IGraphicsProvider* provider)
+    // sunDirection: towards the frame's terrain sun (zero = none).
+    static TerrainManagerFrame Capture(Manager& manager, Engine::Graphics::IGraphicsProvider* provider,
+        const glm::vec3& sunDirection = glm::vec3(0.f))
     {
         TerrainManagerFrame frame;
         frame.owner = manager.Owner;
@@ -70,6 +75,8 @@ struct TerrainManagerFrame
         frame.virtualTextureResolution = manager.virtualTextureResolution;
         frame.virtualTextureTexelMillimetres = manager.virtualTextureTexelMillimetres;
         if (manager.Owner) frame.origin = manager.Owner->transform.GetWorldPositionD();
+        if (frame.longRangeShadows && glm::dot(sunDirection, sunDirection) > 1e-8f)
+            frame.sunShadow = manager.GetSunShadowMap(provider, sunDirection);
         return frame;
     }
 };

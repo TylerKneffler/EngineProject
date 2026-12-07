@@ -1,12 +1,13 @@
 #pragma once
 #include "Core/Components/Script.h"
+#include "Core/Components/Camera/CameraLateLatch.h"
 #include "Core/Components/PropertyMacros.h"
 #include <glm/glm.hpp>
 
 // FirstPersonController — simple free-look movement for a camera-bearing player.
 // It uses the owning object's yaw/pitch transform and supports WASD movement,
 // mouse look, and optional sprint.
-class FirstPersonController : public Engine::Core::Script
+class FirstPersonController : public Engine::Core::Script, public Engine::Components::CameraLateLatch
 {
 public:
     FirstPersonController();
@@ -50,10 +51,23 @@ public:
     void Update() override;
     void Disabled() override;
     bool WaitsForWorld() const override { return true; }
+    // Mouse look for the newest input, for the pipelined frame's late latch.
+    bool LateLatchLook(glm::vec3& forward, glm::vec3& up) const override;
 
 private:
     bool m_wasPointerReleased = false;
     void UpdateLook();
+    // The look anchor and this tick's mouse delta (raw counts, else the
+    // cursor's offset from the anchor); reads only the input snapshot.
+    bool ReadLookDelta(POINT& lookAnchor, float& deltaX, float& deltaY) const;
+    struct LookResult
+    {
+        glm::vec3 forward{0.f, 0.f, 1.f}, cameraUp{0.f, 1.f, 0.f}, worldPosition{0.f};
+        glm::mat3 worldBasis{1.f};   // the body's upright basis (yaw only)
+        bool hasBody = false;
+    };
+    // The look after (deltaX, deltaY) from lookForward; changes nothing.
+    void ComputeLook(const glm::vec3& lookForward, float deltaX, float deltaY, LookResult& look) const;
     void UpdateMovement(float deltaTime);
     void SetCursorLock(bool locked);
     bool IsApplicationFocused() const;

@@ -19,10 +19,12 @@ paths:
   `cmake --build --preset devoptimized --target GameBackendCapture`. A stale binary paired with a newer
   shader once rendered garbage and froze the PC (layout mismatch); compare the exe timestamp to the last
   engine build if unsure.
-- Use `--backend vulkan` and a small scene (`grass_test`, `spin_test`, `road_test`). Run with `--help` for flags.
+- Use `--backend vulkan` and a check scene (`grass_test`, `landscape_demo` with `--viewpoint`, `road_test`). Run with `--help` for flags.
 - `grass_test`: `--warmup 600` (far trees show as pale impostors until streamed). For same-pose A/B
   comparisons use `--look-yaw N` without `--drive-forward`: turning is per frame, walking per second, so
-  drives at different frame rates end in different places.
+  drives at different frame rates end in different places. The scripted click that starts the look lands
+  at warmup + 5 frames: the warmup must outlast the scene's script start (`[Play] world ready ... scripts
+  start` in the log), or the camera never turns (`--warmup 600` works on the check scenes).
 - Always pass `--scene`: without it the tool loads landscape_demo.
 - Run long captures in the background under a time limit, and look at the images before reporting. The
   tool writes `capture.ppm`; `python tools/capture_view.py <dir> [<dir2>]` turns it into a PNG and, for

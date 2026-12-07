@@ -856,6 +856,13 @@ private:
         const auto launchStart = std::chrono::steady_clock::now();
         auto frame = std::make_shared<PreparedFrame>(std::move(*m_pendingFrame));
         m_pendingFrame.reset();
+        // Late latch (todo.md B4, user decision 2026-12-06): this tick's input
+        // (m_input, current here) turns the frame's camera as the update below
+        // will, so mouse look reaches the image without the pipeline's extra
+        // frame. Before recording starts and before the update changes anything.
+        if (frame->gameCamera && frame->drawPacket)
+            Engine::Rendering::RenderSystem::For(m_scene).LateLatchCamera(
+                *frame->drawPacket, *frame->gameCamera);
         auto latch = std::make_shared<FrontHalfLatch>();
         frame->frontHalf = latch;
         m_recorded = std::make_shared<RecordedFrame>();

@@ -211,8 +211,9 @@ void VerifyMeshRenderStates(const std::vector<Engine::Rendering::PreparedDraw>& 
         if (draw.meshState && draw.shadowMeshLod >= 0)
         {
             const auto* level = draw.meshState->Lod(draw.shadowMeshLod);
-            if (!level || !draw.shadowMesh || level->VertexBuffer() != draw.shadowMesh->GetGraphicsBuffer() ||
-                level->instanced != draw.shadowMesh->IsInstanced())
+            const auto* live = draw.mesh->GetRuntimeLodMesh(draw.shadowMeshLod);
+            if (!level || !live || level->VertexBuffer() != live->GetGraphicsBuffer() ||
+                level->instanced != live->IsInstanced())
                 bits |= uint64_t(1) << 33;
         }
         if (draw.frameItemIndex < items.size() && items[draw.frameItemIndex].mesh == draw.mesh &&
@@ -805,6 +806,7 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
 void SceneRenderer::JoinEarlyCameraOcclusion()
 {
     if (m_earlyCameraOcclusion.job.valid()) m_earlyCameraOcclusion.job.wait();
+    if (m_earlyCameraOcclusion.superseded.valid()) m_earlyCameraOcclusion.superseded.wait();
     m_earlyCameraOcclusion = {};
 }
 
@@ -835,6 +837,9 @@ void SceneRenderer::StartPreparedCameraOcclusion()
     m_earlyCameraOcclusion.width = last.width;
     m_earlyCameraOcclusion.height = last.height;
     m_earlyCameraOcclusion.viewProjection = viewProjection;
+    m_earlyCameraOcclusion.projection = proj;
+    m_earlyCameraOcclusion.projectionScale = projectionScale;
+    m_earlyCameraOcclusion.aspect = aspect;
     Engine::Rendering::RenderJobs::UrgentScope urgent;
     m_earlyCameraOcclusion.job = Engine::Rendering::RenderJobs::Get().Submit(
         [this, items = m_earlyCameraOcclusion.items, count = m_earlyCameraOcclusion.itemCount,
@@ -1501,6 +1506,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const bool adopt = useTerrainOcclusion && occlusionBufferEnabled && earlyMatches(occlusionViewProjection);
             auto early = std::move(m_earlyCameraOcclusion);
             m_earlyCameraOcclusion = {};
+            if (early.superseded.valid()) early.superseded.wait();
             if (adopt) occlusionBufferJob = std::move(early.job);
             else early.job.wait();
         }
@@ -1521,8 +1527,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     else if (cameraOcclusionView && occlusionBufferEnabled &&
         ReadEnvFlag("ENGINE_EARLY_CAMERA_OCCLUSION", true) && !earlyMatches(viewProjection))
     {
-        if (m_earlyCameraOcclusion.job.valid()) m_earlyCameraOcclusion.job.wait();
-        m_earlyCameraOcclusion = {};
+        JoinEarlyCameraOcclusion();
         m_earlyCameraOcclusion.camera = cam;
         m_earlyCameraOcclusion.serial = instanceSerial;
         m_earlyCameraOcclusion.items = frameRenderItems.data();
@@ -1548,9 +1553,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // fading in at the range edge used to switch every tile of its batch to
     // tile-level bands for the fade (0.35 s), and plants whose own band
     // differed from their tile's vanished and popped back (2026-11-24).
-    const auto perPlacementFade = [&](glm::vec4& fade, const Engine::Components::Mesh* mesh)
+    const auto perPlacementFade = [&](glm::vec4& fade, const Engine::Rendering::MeshDrawConfig::Front* mesh)
     {
-        if (!shadowOnly && !hasPortalViews && mesh && mesh->perPlacementLod && mesh->IsInstanced() &&
+        if (!shadowOnly && !hasPortalViews && mesh && mesh->perPlacementLod && mesh->instanced &&
             fade.w >= 2.f && fade.w < 3.5f)
             // Plain distance (6), not screen coverage (7): ground cover
             // distances are authored for the plants as placed, and scaling
@@ -2500,28 +2505,34 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const FrameRenderItem* renderItem = sortedItem.source;
         UINT slot=renderItem->objectSlot;
         Engine::Core::Object* obj = renderItem->object;
+        // Identity only (keys, dumps, the serial run's caches): what this body
+        // reads of the mesh is the item's MeshDrawConfig and MeshRenderState
+        // (plan B2: phases 1-5 read only the packet).
         Engine::Components::Mesh* mesh = renderItem->mesh;
+        const auto& meshConfig = renderItem->meshConfig;
+        const auto& mf = meshConfig.front;
+        const Engine::Components::MeshRenderState* const meshState = renderItem->meshState;
         const bool fixedShadowBand = shadowOnly && mesh &&
-            mesh->fixedShadowLodBand>=0;
+            mf.fixedShadowLodBand>=0;
         if (mesh)
         {
-            if (!shadowOnly && (mesh->shadowProxyOnly ||
+            if (!shadowOnly && (mf.shadowProxyOnly ||
                 (renderItem->materialRecord && renderItem->materialRecord->shadowCasterOnly))) return 0;
-            if (shadowOnly && mesh->dedicatedShadowProxy &&
-                !mesh->shadowProxyOnly) return 0;
-            if(fixedShadowBand && mesh->instanceLodBand>=0 &&
-                mesh->instanceLodBand!=mesh->fixedShadowLodBand &&
-                !mesh->farShadowCaster) return 0;
+            if (shadowOnly && mf.dedicatedShadowProxy &&
+                !mf.shadowProxyOnly) return 0;
+            if(fixedShadowBand && meshConfig.instanceLodBand>=0 &&
+                meshConfig.instanceLodBand!=mf.fixedShadowLodBand &&
+                !mf.farShadowCaster) return 0;
             // Non-casters and casters out of their own range fail the
             // castsShadow test below anyway (budgets only shorten ranges);
             // reject them before any per-draw preparation.
             if (shadowOnly && (!renderItem->castsShadows || (sortedItem.blended && !renderItem->blendedCaster)))
                 return 0;
-            if (shadowOnly && renderItem->shadowCasterFade.x > 0.f && mesh->HasBounds())
+            if (shadowOnly && renderItem->shadowCasterFade.x > 0.f && meshConfig.hasBounds)
             {
                 const float range = renderItem->shadowCasterFade.x * quality.shadows;
                 const auto bounds = Engine::Rendering::TransformBounds(
-                    mesh->GetBoundsMin(), mesh->GetBoundsMax(), renderItem->world);
+                    meshConfig.boundsMinimum, meshConfig.boundsMaximum, renderItem->world);
                 const auto delta = glm::clamp(cameraPosition, bounds.minimum,
                     bounds.maximum) - cameraPosition;
                 if (glm::dot(delta, delta) > range * range) return 0;
@@ -2529,23 +2540,23 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Only explicitly instanced tiles and terrain: ordinary objects
             // join automatic batches, whose shared per-frame state must see
             // the same shadow membership every frame.
-            if (skipFarOnlyCasters && mesh->HasBounds() &&
-                (mesh->IsInstanced() || renderItem->terrainSurface))
+            if (skipFarOnlyCasters && meshConfig.hasBounds &&
+                (mf.instanced || renderItem->terrainSurface))
             {
-                if (mesh->farShadowCaster && mesh->farShadowMinDistance >= nearCasterRange)
+                if (mf.farShadowCaster && mf.farShadowMinDistance >= nearCasterRange)
                     return 0;
                 const auto bounds = Engine::Rendering::TransformBounds(
-                    mesh->GetBoundsMin(), mesh->GetBoundsMax(), renderItem->world);
+                    meshConfig.boundsMinimum, meshConfig.boundsMaximum, renderItem->world);
                 const auto delta = glm::clamp(cameraPosition, bounds.minimum,
                     bounds.maximum) - cameraPosition;
                 if (glm::dot(delta, delta) > nearCasterRange * nearCasterRange)
                     return 0;
             }
         }
-        if (!shadowOnly && mesh && mesh->HasBounds() && (quality.viewDistance < 1.f || quality.vegetation < 1.f)) {
-            const auto bounds = Engine::Rendering::TransformBounds(mesh->GetBoundsMin(), mesh->GetBoundsMax(), renderItem->world);
+        if (!shadowOnly && mesh && meshConfig.hasBounds && (quality.viewDistance < 1.f || quality.vegetation < 1.f)) {
+            const auto bounds = Engine::Rendering::TransformBounds(meshConfig.boundsMinimum, meshConfig.boundsMaximum, renderItem->world);
             const auto delta = glm::clamp(cameraPosition, bounds.minimum, bounds.maximum) - cameraPosition;
-            const bool deforming = mesh->GetDeformationBoundsPadding() > 0.f;
+            const bool deforming = meshConfig.deformationBoundsPadding > 0.f;
             // Fair visibility: vegetation reaches as far on every quality setting.
             const float range = cameraProjection.farPlane * quality.viewDistance *
                 (deforming && !Engine::Rendering::FairVisibilityLod() ? quality.vegetation : 1.f);
@@ -2561,28 +2572,29 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // layer pinned are only ever pushed out by these.
         const float lodScale = Engine::Rendering::LodPriority::SceneScale(lodQuality * viewCoverageScale *
             Engine::Rendering::DetailBudget::Get().LayerLodScale(obj ? obj->layer : 0),
-            mesh && (mesh->ownLodDistances || mesh->lodDetailPinned));
+            mesh && (mf.ownLodDistances || mf.lodDetailPinned));
+        // The item's prepared instance data (MeshRenderState), null when not instanced.
+        Engine::Components::Mesh::InstanceData* const instanceData =
+            meshState ? meshState->geometry.instanceData.get() : nullptr;
         // Every visible LOD band of an instanced tile feeds the cost model
         // with its unscaled distance range and triangle count. Bands of one
         // tile share placements, so they share one group.
-        if (collectDetailCost && mesh && mesh->instanceLodBand >= 0 && mesh->IsInstanced() &&
-            mesh->GetInstanceData() && mesh->GetInstanceSource() &&
-            mesh->GetInstanceSource()->HasBounds())
+        if (collectDetailCost && mesh && meshConfig.instanceLodBand >= 0 && mf.instanced &&
+            instanceData && mf.hasInstanceSource && mf.sourceHasBounds)
         {
-            const auto* data = mesh->GetInstanceData().get();
+            const auto* data = instanceData;
             const auto [found, inserted] = detailCostGroups.try_emplace(data, detailCostInput.groups.size());
             if (inserted)
             {
                 auto& group = detailCostInput.groups.emplace_back();
-                const auto* source = mesh->GetInstanceSource();
                 group.world = renderItem->world;
-                group.localCenter = (source->GetBoundsMin() + source->GetBoundsMax()) * .5f;
-                group.localRadius = glm::length(source->GetBoundsMax() - source->GetBoundsMin()) * .5f;
+                group.localCenter = (mf.sourceBoundsMinimum + mf.sourceBoundsMaximum) * .5f;
+                group.localRadius = glm::length(mf.sourceBoundsMaximum - mf.sourceBoundsMinimum) * .5f;
                 const int layer = obj ? obj->layer : 0;
                 group.weight = layer >= 0 && static_cast<size_t>(layer) < detailCostLayers.size()
                     ? std::max(0.f, detailCostLayers[static_cast<size_t>(layer)].budgetWeight) : 1.f;
                 // Foliage lets about half the view through.
-                group.opacity = mesh->foliageWindStrength > 0.f ? .5f : 1.f;
+                group.opacity = mf.foliageWindStrength > 0.f ? .5f : 1.f;
                 static_assert(sizeof(Engine::Rendering::DetailCostInput::Rows) ==
                     sizeof(Engine::Components::Mesh::InstanceTransform));
                 auto& collector = GetDetailCostCollector();
@@ -2601,13 +2613,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 snapshot.launch = collector.launch;
                 group.transforms = snapshot.transforms;
             }
-            const glm::vec2 distances = mesh->instanceLodDistances * quality.geometry * viewCoverageScale;
-            const int band = mesh->instanceLodBand;
+            const glm::vec2 distances = mf.instanceLodDistances * quality.geometry * viewCoverageScale;
+            const int band = meshConfig.instanceLodBand;
             Engine::Rendering::DetailCostInput::Band costBand;
             costBand.start = band == 0 ? 0.f : band == 1 ? distances.x : distances.y;
             costBand.end = band == 0 ? distances.x : band == 1 ? distances.y : 1.e20f;
-            if (mesh->instanceLodDistances.y >= 1.e19f && band == 1) costBand.end = 1.e20f;
-            const uint32_t elements = mesh->GetIndexCount() ? mesh->GetIndexCount() : mesh->GetVertexCount();
+            if (mf.instanceLodDistances.y >= 1.e19f && band == 1) costBand.end = 1.e20f;
+            const uint32_t elements = mf.indexCount ? mf.indexCount : mf.vertexCount;
             costBand.triangles = elements / 3.0;
             detailCostInput.groups[found->second].bands.push_back(costBand);
         }
@@ -2615,11 +2627,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // dither under 0.5 m), so a band whose distance range misses the
         // block's bounds draws nothing. Skipping it here saves recording the
         // near bands of every distant forest block.
-        if (!shadowOnly && !hasPortalViews && mesh && mesh->instanceLodBand >= 0 &&
-            mesh->HasBounds())
+        if (!shadowOnly && !hasPortalViews && mesh && meshConfig.instanceLodBand >= 0 &&
+            meshConfig.hasBounds)
         {
             const auto bounds = Engine::Rendering::TransformBounds(
-                mesh->GetBoundsMin(), mesh->GetBoundsMax(), renderItem->world);
+                meshConfig.boundsMinimum, meshConfig.boundsMaximum, renderItem->world);
             const glm::vec3 nearest = glm::clamp(cameraPosition,
                 bounds.minimum, bounds.maximum) - cameraPosition;
             const glm::vec3 farthest = glm::max(glm::abs(bounds.minimum - cameraPosition),
@@ -2633,12 +2645,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // the widened dissolve: its trees lost that band's pixels and
             // vanished mid-transition when moving fast (user, 2026-11-27).
             glm::vec2 scales(1.f);
-            if (mesh->GetInstanceData() && fastOnly)
+            if (instanceData && fastOnly)
             {
                 // Workers read the cache without the recording mutex (the
                 // shadow pass holds it, and nothing writes the cache while
                 // they run); a missing or stale entry is the serial run's.
-                const auto* data = mesh->GetInstanceData().get();
+                const auto* data = instanceData;
                 if (placementCoverageLod)
                 {
                     const auto found = m_placementLodScaleRanges.find(data->lodIdentity);
@@ -2649,18 +2661,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     scales = { found->second.minimum, found->second.maximum };
                 }
             }
-            else if (mesh->GetInstanceData())
-                scales = placementLodScaleRange(*mesh->GetInstanceData());
-            const glm::vec2 band = mesh->instanceLodDistances * lodScale;
+            else if (instanceData)
+                scales = placementLodScaleRange(*instanceData);
+            const glm::vec2 band = mf.instanceLodDistances * lodScale;
             const float margin = (std::max(6.f, lodFadeHalf(std::max(band.x, band.y))) + .5f) * scales.y;
-            const int lod = mesh->instanceLodBand;
+            const int lod = meshConfig.instanceLodBand;
             // A placement scaled by s keeps a band out to s times its distance.
             const float bandStart = (lod == 0 ? 0.f : lod == 1 ? band.x : band.y) * scales.x;
             const float bandEnd = lod == 0 ? band.x * scales.y : lod == 1 ? band.y * scales.y : 1.e30f;
             if (reviewLod >= 0.f)
             {
                 if (!Engine::Rendering::ReviewBandVisible(lod, reviewLod,
-                    mesh->instanceLodDistances.y >= 1.e19f ? 1 : 2)) return 0;
+                    mf.instanceLodDistances.y >= 1.e19f ? 1 : 2)) return 0;
             }
             else if (nearDistance > bandEnd + margin || farDistance < bandStart - margin)
                 return 0;
@@ -2713,7 +2725,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(budget<=0.f) castsShadow=false;
                 else if(casterFade.x<=0.f || budget<casterFade.x) casterFade.x=budget;
             }
-            else if(mesh && mesh->foliageWindStrength>0.f)
+            else if(mesh && mf.foliageWindStrength>0.f)
             {
                 // ENGINE_FOLIAGE_CASTER_DISTANCE=<m> overrides it for A/B runs.
                 static const float foliageOverride=[]{ const char* v=std::getenv("ENGINE_FOLIAGE_CASTER_DISTANCE"); return v ? float(std::atof(v)) : -1.f; }();
@@ -2721,9 +2733,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(budget<=0.f) castsShadow=false;
                 else if(casterFade.x<=0.f || budget<casterFade.x) casterFade.x=budget;
             }
-            if(castsShadow && casterFade.x>0.f && mesh->HasBounds())
+            if(castsShadow && casterFade.x>0.f && meshConfig.hasBounds)
             {
-                const auto bounds=Engine::Rendering::TransformBounds(mesh->GetBoundsMin(),mesh->GetBoundsMax(),renderItem->world);
+                const auto bounds=Engine::Rendering::TransformBounds(meshConfig.boundsMinimum,meshConfig.boundsMaximum,renderItem->world);
                 const auto delta=glm::clamp(cameraPosition,bounds.minimum,bounds.maximum)-cameraPosition;
                 castsShadow=glm::dot(delta,delta)<=casterFade.x*casterFade.x;
             }
@@ -2772,31 +2784,31 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const DrawCBData drawData{ slot,
                 forceUnlitMode ? 0u : qualityLightCount,
                 (clusteredLightingEnabled ? kClusteredLightingFlag : 0u) |
-                    (mesh && mesh->IsInstanced() ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u), 0u };
+                    (mesh && mf.instanced ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u), 0u };
             draw.drawData = drawData;
-            objectData.geometryFade = mesh && mesh->instanceLodBand>=0 ? glm::vec4(float(mesh->instanceLodBand),draw.gpuLodDistances.x,draw.gpuLodDistances.y,instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mesh->GetRuntimeGeometryFade():renderItem->geometryFade, lodScale);
+            objectData.geometryFade = mesh && meshConfig.instanceLodBand>=0 ? glm::vec4(float(meshConfig.instanceLodBand),draw.gpuLodDistances.x,draw.gpuLodDistances.y,instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mf.runtimeGeometryFade:renderItem->geometryFade, lodScale);
             if (objectData.geometryFade.w >= 2.f && !Engine::Rendering::FairVisibilityLod()) {
                 objectData.geometryFade.y *= quality.geometry;
                 objectData.geometryFade.z *= quality.geometry;
             }
-            perPlacementFade(objectData.geometryFade, mesh);
+            perPlacementFade(objectData.geometryFade, mesh ? &mf : nullptr);
             objectData.shadowCasterFade={casterFade.x,std::min(casterFade.x,casterFade.y),0.f,0.f};
             // Terrain with ground cover shades the wind's gust fronts over the
             // grass past the blades (Object.hlsl GrassGroundWind).
-            objectData.grassAnimation={(mesh && mesh->foliageWindStrength>0.f) || (record && record->shaderUsesTime) ||
+            objectData.grassAnimation={(mesh && mf.foliageWindStrength>0.f) || (record && record->shaderUsesTime) ||
                     objectData.groundCoverColor.w>0.f
                     ? windTime:0.f,
                 // y: 1 grass bend, 2 tree wind (Mesh::foliageWindTree; ENGINE_TREE_WIND=0
                 // turns tree wind off for A/B captures).
-                mesh && mesh->foliageWindStrength>0.f && !(mesh->foliageWindTree && !TreeWindEnabled())
-                    ? (mesh->foliageWindTree ? 2.f : 1.f) : 0.f,
-                mesh && mesh->foliageWindStrength>0.f ? std::clamp(mesh->foliageWindStrength,0.f,1.f):1.f, 0.f};
+                mesh && mf.foliageWindStrength>0.f && !(mf.foliageWindTree && !TreeWindEnabled())
+                    ? (mf.foliageWindTree ? 2.f : 1.f) : 0.f,
+                mesh && mf.foliageWindStrength>0.f ? std::clamp(mf.foliageWindStrength,0.f,1.f):1.f, 0.f};
             objectData.grassAnimation.w = static_cast<float>(grassInteraction.count);
             // zw: grass minimum blade width in pixels, and the world size of one
             // pixel per unit of view depth (perspective only), for Object.hlsl.
-            objectData.placementThin = mesh ? glm::vec4(mesh->placementThinStart, mesh->placementThinEnd,
-                mesh->placementThinMinimum, mesh->placementThinKeepWidth ? 1.f : 0.f) : glm::vec4(0.f, 0.f, 1.f, 0.f);
-            objectData.placementFade = mesh ? glm::vec4(mesh->placementFadeStart, mesh->placementFadeEnd,
+            objectData.placementThin = mesh ? glm::vec4(mf.placementThinStart, mf.placementThinEnd,
+                mf.placementThinMinimum, mf.placementThinKeepWidth ? 1.f : 0.f) : glm::vec4(0.f, 0.f, 1.f, 0.f);
+            objectData.placementFade = mesh ? glm::vec4(mf.placementFadeStart, mf.placementFadeEnd,
                 grassMinimumPixels, grassPixelSize) : glm::vec4(0.f);
             std::copy(grassInteraction.data.begin(), grassInteraction.data.end(), objectData.grassCapsules);
             draw.traversalChartPortal = renderItem->traversalChartPortal;
@@ -2834,7 +2846,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const auto pipelineResolveStart = fastOnly ? RenderClock::time_point{} : RenderClock::now();
             // The buffer BindObjectGeometry binds below (warped, posed or the
             // mesh's own) decides the vertex format custom shaders are built for.
-            draw.surfaceFormat = !sprite && mesh && mesh->UsesSurfaceVertexFormat() &&
+            draw.surfaceFormat = !sprite && mesh && mf.surfaceFormat &&
                 !(!useSourceChart && renderItem->warpedVertexBuffer) && !useSoftSurface;
             draw.surfaceShaderResolved = false;
             // Workers share the view's foliage pipeline map.
@@ -2869,11 +2881,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         RetainedDrawSignature retainedSignature;
         bool retainedHit = false;
         if (retainedView && mesh && mat && record && !sprite && !belongsToPreview &&
-            !renderItem->terrainSurface && !mesh->UsesTerrainVertexFormat() &&
+            !renderItem->terrainSurface && !mf.terrainFormat &&
             !bakedStaticReceiver && !hasSceneLightProbeContributors &&
             !renderItem->warpedVertexBuffer && !renderItem->traversalChartPortal &&
-            renderItem->skinJointCount == 0 && !mesh->GetPosedVertexBuffer() &&
-            !mesh->HasMorphTargets() && !useSourceChartMesh(*renderItem))
+            renderItem->skinJointCount == 0 && !mf.posedVertexBuffer &&
+            !meshConfig.hasMorphTargets && !useSourceChartMesh(*renderItem))
         {
             retainedSignature.materialRevision = record->revision;
             retainedSignature.lightingBand = lightingBand;
@@ -2913,11 +2925,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.gpuLod = renderItem->gpuLod;
             draw.gpuMaximumLod = renderItem->gpuMaximumLod;
             draw.gpuLodDistances = renderItem->gpuLodDistances;
-            if (mesh->instanceLodBand >= 0)
+            if (meshConfig.instanceLodBand >= 0)
             {
-                draw.gpuLod = mesh->instanceLodBand;
+                draw.gpuLod = meshConfig.instanceLodBand;
                 draw.gpuMaximumLod = 2;
-                draw.gpuLodDistances = mesh->instanceLodDistances;
+                draw.gpuLodDistances = mf.instanceLodDistances;
             }
             draw.gpuLodDistances *= lodScale;
             draw.lodScale = lodScale;
@@ -3006,11 +3018,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         preparedDraw.gpuLod=renderItem->gpuLod;
         preparedDraw.gpuMaximumLod=renderItem->gpuMaximumLod;
         preparedDraw.gpuLodDistances=renderItem->gpuLodDistances;
-        if (mesh && mesh->instanceLodBand>=0)
+        if (mesh && meshConfig.instanceLodBand>=0)
         {
-            preparedDraw.gpuLod=mesh->instanceLodBand;
+            preparedDraw.gpuLod=meshConfig.instanceLodBand;
             preparedDraw.gpuMaximumLod=2;
-            preparedDraw.gpuLodDistances=mesh->instanceLodDistances;
+            preparedDraw.gpuLodDistances=mf.instanceLodDistances;
             if(fixedShadowBand) preparedDraw.gpuLod=-1;
         }
         preparedDraw.gpuLodDistances *= lodScale;
@@ -3024,15 +3036,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         preparedDraw.materialRecord = sprite ? nullptr : record;
         if (mesh)
         {
-            const auto* source = mesh->GetInstanceSource() ? mesh->GetInstanceSource() : mesh;
-            const auto& path = source->GetFilePath();
             // Explicit scope of the bundled forest audit; wind may be disabled.
-            preparedDraw.treeGeometry = mesh->treeTimingGeometry || path.find("/Woodland/Oaks/") != std::string::npos ||
-                path.find("\\Woodland\\Oaks\\") != std::string::npos;
+            preparedDraw.treeGeometry = mf.treeTimingGeometry;
         }
         preparedDraw.spatialManipulator = renderItem->spatialManipulator;
         preparedDraw.preview = isPreview;
-        preparedDraw.terrain = mesh && mesh->UsesTerrainVertexFormat();
+        preparedDraw.terrain = mesh && mf.terrainFormat;
         // terrainSurface: the object has a Terrain or TerrainBatchAppearance
         // (resolved once in frame preparation).
         preparedDraw.terrainCell = mesh && renderItem->terrainSurface;
@@ -3057,19 +3066,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const glm::mat4 world = useSourceChart
                 ? sourceChartWorld(*renderItem) : renderItem->world;
             const bool useSoftSurface = !GetViewOverlays().meshEditPose &&
-                mesh->GetPosedVertexBuffer() &&
-                !mesh->IsPortalPoseSnapshot() &&
+                mf.posedVertexBuffer &&
+                !mf.portalPoseSnapshot &&
                 (useSourceChart || !renderItem->warpedVertexBuffer);
-            preparedDraw.objectData.geometryFade=mesh->instanceLodBand>=0 ? glm::vec4(float(mesh->instanceLodBand),scaledShadowLodDistances(preparedDraw.gpuLodDistances),instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mesh->GetRuntimeGeometryFade():renderItem->geometryFade, lodScale);
-            perPlacementFade(preparedDraw.objectData.geometryFade, mesh);
+            preparedDraw.objectData.geometryFade=meshConfig.instanceLodBand>=0 ? glm::vec4(float(meshConfig.instanceLodBand),scaledShadowLodDistances(preparedDraw.gpuLodDistances),instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mf.runtimeGeometryFade:renderItem->geometryFade, lodScale);
+            perPlacementFade(preparedDraw.objectData.geometryFade, mesh ? &mf : nullptr);
             // w: a far caster's minimum distance (Mesh::farShadowMinDistance);
             // Object.hlsl fades it in where the fixed band fades out.
             preparedDraw.objectData.shadowCasterFade={casterFade.x,std::min(casterFade.x,casterFade.y),1.f,
-                mesh->farShadowCaster ? mesh->farShadowMinDistance * quality.shadows : 0.f};
+                mf.farShadowCaster ? mf.farShadowMinDistance * quality.shadows : 0.f};
             preparedDraw.objectData.grassAnimation={0.f,0.f,0.f,0.f};
-            preparedDraw.objectData.placementFade=glm::vec4(mesh->placementFadeStart,mesh->placementFadeEnd,0.f,0.f);
-            preparedDraw.objectData.placementThin=glm::vec4(mesh->placementThinStart,mesh->placementThinEnd,
-                mesh->placementThinMinimum,mesh->placementThinKeepWidth ? 1.f : 0.f);
+            preparedDraw.objectData.placementFade=glm::vec4(mf.placementFadeStart,mf.placementFadeEnd,0.f,0.f);
+            preparedDraw.objectData.placementThin=glm::vec4(mf.placementThinStart,mf.placementThinEnd,
+                mf.placementThinMinimum,mf.placementThinKeepWidth ? 1.f : 0.f);
             preparedDraw.objectData.viewPositionAlphaCutoff=glm::vec4(cameraPosition,.001f);
             applyTextureLod(preparedDraw.objectData, record);
             if(fixedShadowBand)
@@ -3099,16 +3108,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     static_cast<float>(renderItem->skinPaletteOffset),
                     static_cast<float>(renderItem->skinJointCount), 0.f, 0.f };
             if (!useSoftSurface && !GetViewOverlays().meshEditPose &&
-                !mesh->IsPortalPoseSnapshot() && mesh->HasMorphTargets() &&
-                mesh->GetMorphDeltaBuffer() && mesh->GetMorphWeightBuffer() &&
+                !mf.portalPoseSnapshot && meshConfig.hasMorphTargets &&
+                mf.morphDeltaBuffer && mf.morphWeightBuffer &&
                 (useSourceChart || !renderItem->warpedVertexBuffer))
             {
-                preparedDraw.morphDeltaBuffer = mesh->GetMorphDeltaBuffer();
-                preparedDraw.morphWeightBuffer = mesh->GetMorphWeightBuffer();
+                preparedDraw.morphDeltaBuffer = mf.morphDeltaBuffer;
+                preparedDraw.morphWeightBuffer = mf.morphWeightBuffer;
                 preparedDraw.objectData.morphParams = {
-                    static_cast<float>(mesh->GetActiveMorphTargetCount()),
-                    static_cast<float>(mesh->GetVertexCount()), 0.f,
-                    static_cast<float>(mesh->GetMorphDeltaStrideFloat4()) };
+                    static_cast<float>(mf.activeMorphTargetCount),
+                    static_cast<float>(mf.vertexCount), 0.f,
+                    static_cast<float>(mf.morphDeltaStrideFloat4) };
             }
             if (record && record->alphaMode ==
                 Engine::Components::MaterialAlphaMode::Mask &&
@@ -3134,50 +3143,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraw.doubleSided = !preparedDraw.terrainCell &&
                 (record && record->doubleSided);
             // Independent prefab cards carry their authored caster sidedness.
-            if (mesh->instanceLodBand>=0)
+            if (meshConfig.instanceLodBand>=0)
                 preparedDraw.shadowDoubleSided=preparedDraw.doubleSided;
-            preparedDraw.drawData = { slot, 0u, mesh->IsInstanced() ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u, 0u };
+            preparedDraw.drawData = { slot, 0u, mf.instanced ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u, 0u };
             preparedDraw.traversalChartPortal =
                 renderItem->traversalChartPortal;
-            preparedDraw.vertexBuffer = !useSourceChart &&
-                renderItem->warpedVertexBuffer
-                ? renderItem->warpedVertexBuffer
-                : (useSoftSurface ? mesh->GetPosedVertexBuffer()
-                    : mesh->GetGraphicsBuffer());
-            // A posed or warped buffer holds full vertices whatever the mesh's own is.
-            preparedDraw.surfaceFormat = mesh->UsesSurfaceVertexFormat() &&
-                preparedDraw.vertexBuffer == mesh->GetGraphicsBuffer();
-            preparedDraw.vertexStride = mesh->UsesSurfaceVertexFormat() && !preparedDraw.surfaceFormat
-                ? uint32_t(sizeof(Engine::Components::Mesh::Vertex)) : mesh->GetVertexStride();
-            preparedDraw.vertexCount = mesh->GetVertexCount();
-            preparedDraw.shadowMesh = mesh;
-            preparedDraw.shadowMeshLod = -1;
-            if (!mesh->IsInstanced() && preparedDraw.gpuLod > 0 &&
-                mesh->gpuLodSelection)
-            {
-                if (auto* runtimeShadowMesh =
-                    mesh->GetRuntimeLodMesh(preparedDraw.gpuLod))
-                {
-                    preparedDraw.shadowMesh = runtimeShadowMesh;
-                    preparedDraw.shadowMeshLod = preparedDraw.gpuLod;
-                }
-            }
-            preparedDraw.shadowVertexBuffer = preparedDraw.shadowMesh->GetGraphicsBuffer();
-            preparedDraw.shadowVertexStride = preparedDraw.shadowMesh->GetVertexStride();
-            preparedDraw.shadowSurfaceFormat = preparedDraw.shadowMesh->UsesSurfaceVertexFormat();
-            preparedDraw.shadowVertexCount = preparedDraw.shadowMesh->GetVertexCount();
-            if (!useSourceChart && !renderItem->warpedVertexBuffer &&
-                mesh->GetIndexBuffer())
-            {
-                preparedDraw.indexBuffer = mesh->GetIndexBuffer();
-                preparedDraw.indexCount = mesh->GetIndexCount();
-            }
-            if (!useSourceChart && !renderItem->warpedVertexBuffer &&
-                preparedDraw.shadowMesh->GetIndexBuffer())
-            {
-                preparedDraw.shadowIndexBuffer = preparedDraw.shadowMesh->GetIndexBuffer();
-                preparedDraw.shadowIndexCount = preparedDraw.shadowMesh->GetIndexCount();
-            }
+            SceneRendererDrawPreparation::BindObjectGeometry(
+                preparedDraw, *renderItem, useSourceChart, useSoftSurface);
             ++slot;
             return 0;
         }
@@ -3193,8 +3165,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Keep the component values for inspection, but do not add them again
         // at runtime or the baked result would be double-lit.
         const bool usesLegacyProbeBake = bakedLighting && bakedLighting->valid &&
-            bakedLighting->version < 3 && !(mesh&&mesh->useLightProbes);
-        const bool usesInterpolatedProbes=mesh&&mesh->useLightProbes;
+            bakedLighting->version < 3 && !(mesh&&mf.useLightProbes);
+        const bool usesInterpolatedProbes=mesh&&mf.useLightProbes;
         const bool evaluateProbeLighting = hasSceneLightProbeContributors &&
             (usesInterpolatedProbes||!bakedLighting||!bakedLighting->valid);
         const auto resolveProbeLighting = [&]()
@@ -3258,8 +3230,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         objectData.traversalClipPlane = renderItem->traversalClipPlane;
         objectData.spriteUvRect = { 0.f, 0.f, 1.f, 1.f };
         const bool useSoftSurface = !GetViewOverlays().meshEditPose && mesh &&
-            mesh->GetPosedVertexBuffer() &&
-            !mesh->IsPortalPoseSnapshot() &&
+            mf.posedVertexBuffer &&
+            !mf.portalPoseSnapshot &&
             (useSourceChart || !renderItem->warpedVertexBuffer);
         if (renderItem->skinJointCount > 0 && !useSoftSurface)
         {
@@ -3268,17 +3240,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static_cast<float>(renderItem->skinJointCount), 0.f, 0.f };
         }
         const bool useGpuMorphs = !useSoftSurface && !GetViewOverlays().meshEditPose && mesh && !sprite &&
-            !mesh->IsPortalPoseSnapshot() && mesh->HasMorphTargets() &&
-            mesh->GetMorphDeltaBuffer() && mesh->GetMorphWeightBuffer() &&
+            !mf.portalPoseSnapshot && meshConfig.hasMorphTargets &&
+            mf.morphDeltaBuffer && mf.morphWeightBuffer &&
             (useSourceChart || !renderItem->warpedVertexBuffer);
         if (useGpuMorphs)
         {
-            preparedDraw.morphDeltaBuffer = mesh->GetMorphDeltaBuffer();
-            preparedDraw.morphWeightBuffer = mesh->GetMorphWeightBuffer();
+            preparedDraw.morphDeltaBuffer = mf.morphDeltaBuffer;
+            preparedDraw.morphWeightBuffer = mf.morphWeightBuffer;
             objectData.morphParams = {
-                static_cast<float>(mesh->GetActiveMorphTargetCount()),
-                static_cast<float>(mesh->GetVertexCount()), 0.f,
-                static_cast<float>(mesh->GetMorphDeltaStrideFloat4()) };
+                static_cast<float>(mf.activeMorphTargetCount),
+                static_cast<float>(mf.vertexCount), 0.f,
+                static_cast<float>(mf.morphDeltaStrideFloat4) };
         }
         section(1);
         Engine::Components::MaterialAlphaMode alphaMode = Engine::Components::MaterialAlphaMode::Opaque;
@@ -3408,26 +3380,25 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             objectData.bakedLightDirection = glm::vec4(terrainSunDirection, 0.f);
             // Long-range sun shadow from the far height grid. Terrain leaves
             // material slots 0-5 empty, so the map borrows slot 4.
-            Engine::Components::TerrainManager* terrainManager = nullptr;
+            // The packet's map (captured in prepare for the frame's sun); the
+            // live manager only on the immediate paths.
+            Engine::Components::TerrainManager::SunShadowMap sunShadow;
             if (terrainSunIndex >= 0 && renderItem->object)
             {
                 if (const auto* constants = RecordingConstants(); constants && constants->terrain)
                 {
-                    const auto* managerFrame = constants->terrain->Find(renderItem->object);
-                    terrainManager = managerFrame && managerFrame->longRangeShadows ? managerFrame->manager : nullptr;
+                    if (const auto* managerFrame = constants->terrain->Find(renderItem->object))
+                        sunShadow = managerFrame->sunShadow;
                 }
                 else if (auto* manager = renderItem->object->GetComponentInParent<
                         Engine::Components::TerrainManager>(); manager && manager->longRangeShadows)
-                    terrainManager = manager;
+                {
+                    // Camera passes only (terrain lighting): the camera lock.
+                    std::lock_guard<std::recursive_mutex> sunShadowLock(m_cameraRecordingMutex);
+                    sunShadow = manager->GetSunShadowMap(m_graphicsProvider, terrainSunDirection);
+                }
             }
-            if (terrainManager)
             {
-                // Camera passes only (terrain lighting): the camera lock. The
-                // map is still read from the live manager (it follows this
-                // view's sun direction): left for A6.
-                std::unique_lock<std::recursive_mutex> sunShadowLock(m_cameraRecordingMutex);
-                const auto sunShadow = terrainManager->GetSunShadowMap(m_graphicsProvider, terrainSunDirection);
-                sunShadowLock.unlock();
                 if (sunShadow.texture)
                 {
                     preparedDraw.textures[4] = sunShadow.texture;
@@ -3456,28 +3427,27 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             glm::vec3 boundsMin(-0.5f, -0.5f, 0.f), boundsMax(0.5f, 0.5f, 0.f);
             if (mesh)
             {
-                const uint64_t perInstance = mesh->GetIndexCount()
-                    ? mesh->GetIndexCount() : mesh->GetVertexCount();
-                if (mesh->IsInstanced())
-                    for (const auto& range : mesh->GetInstanceRanges())
+                const uint64_t perInstance = mf.indexCount ? mf.indexCount : mf.vertexCount;
+                if (mf.instanced && meshState)
+                    for (const auto& range : meshState->geometry.instanceRanges)
                         heat.vertexElements += static_cast<uint64_t>(
                             range.vertexCount ? range.vertexCount : perInstance) *
                             range.instanceCount;
                 else
                     heat.vertexElements = perInstance;
-                if (mesh->HasBounds())
+                if (meshConfig.hasBounds)
                 {
-                    boundsMin = mesh->GetBoundsMin();
-                    boundsMax = mesh->GetBoundsMax();
+                    boundsMin = meshConfig.boundsMinimum;
+                    boundsMax = meshConfig.boundsMaximum;
                 }
             }
             else if (sprite)
                 heat.vertexElements = 6;
             heat.vertexShaderWeight = 1.f +
                 (renderItem->skinJointCount > 0 && !useSoftSurface ? 1.5f : 0.f) +
-                (useGpuMorphs ? 0.25f * static_cast<float>(mesh->GetActiveMorphTargetCount()) : 0.f) +
-                (mesh && mesh->foliageWindStrength > 0.f ? 0.5f : 0.f);
-            heat.projectedPixels = (mesh && !mesh->HasBounds()) ? 0.f :
+                (useGpuMorphs ? 0.25f * static_cast<float>(mf.activeMorphTargetCount) : 0.f) +
+                (mesh && mf.foliageWindStrength > 0.f ? 0.5f : 0.f);
+            heat.projectedPixels = (mesh && !meshConfig.hasBounds) ? 0.f :
                 PerformanceHeatMap::ProjectedPixels(boundsMin, boundsMax,
                     world, viewProjection, viewportWidth, viewportHeight);
             const uint32_t materialFlags =
@@ -3706,16 +3676,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         {
             if (draw.objectData.morphParams.z > 0.f) continue;
             draw.objectData.morphParams.z = -100.f;
-            const auto* mesh = draw.mesh;
-            if (!mesh || mesh->instanceLodBand >= 0 || draw.frameItemIndex >= frameRenderItems.size())
+            const auto& mf = draw.meshConfig.front;
+            if (!draw.mesh || draw.meshConfig.instanceLodBand >= 0 || draw.frameItemIndex >= frameRenderItems.size())
                 continue;
-            const auto* source = mesh->IsInstanced() ? mesh->GetInstanceSource() : mesh;
-            if (!source || !source->HasBounds()) continue;
-            const uint32_t elements = source->GetIndexCount() ? source->GetIndexCount() : source->GetVertexCount();
+            if ((mf.instanced && !mf.hasInstanceSource) || !mf.sourceHasBounds) continue;
+            const uint32_t elements = mf.sourceElements;
             if (elements < 3) continue;
             const auto& item = frameRenderItems[draw.frameItemIndex];
-            const glm::mat4 world = mesh->IsInstanced() ? glm::mat4(1.f) : item.world;
-            const auto bounds = Engine::Rendering::TransformBounds(source->GetBoundsMin(), source->GetBoundsMax(), world);
+            const glm::mat4 world = mf.instanced ? glm::mat4(1.f) : item.world;
+            const auto bounds = Engine::Rendering::TransformBounds(mf.sourceBoundsMinimum, mf.sourceBoundsMaximum, world);
             const glm::vec3 size = glm::max(bounds.maximum - bounds.minimum, glm::vec3(1.e-3f));
             const float area = item.terrainSurface ? size.x * size.z
                 : size.x * size.y + size.y * size.z + size.z * size.x;

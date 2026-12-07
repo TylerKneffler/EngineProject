@@ -24,6 +24,7 @@
 #include "Core/Components/Buildings/BuildingFarMeshes.h"
 #include "Core/Components/Buildings/BuildingKit.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Camera/CameraLateLatch.h"
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Roads/TerrainTrails.h"
@@ -108,9 +109,26 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     if (!packet->constants.terrain)
         packet->constants.terrain = std::make_shared<TerrainFrame>();
     packet->constants.terrain->managers.clear();
-    for (auto* manager : m_scene.GetComponents<Engine::Components::TerrainManager>())
-        packet->constants.terrain->managers.push_back(
-            TerrainManagerFrame::Capture(*manager, m_graphicsProvider));
+    {
+        // The terrain sun as view lighting picks it (SceneRendererLighting::
+        // ResolveViewLighting: the brightest directional light), for the
+        // long-range sun shadow map captured with the manager.
+        glm::vec3 sunDirection(0.f);
+        float sunRadiance = -1.f;
+        for (const auto& light : packet->constants.lights)
+        {
+            if (light.variants[0].empty()) continue;
+            const auto& data = light.variants[0].front().data;
+            if (std::abs(data.params.y - 1.f) >= .25f) continue;
+            const float radiance = glm::length(glm::vec3(data.colorIntensity) * data.colorIntensity.w);
+            if (radiance <= sunRadiance) continue;
+            sunRadiance = radiance;
+            sunDirection = glm::normalize(glm::vec3(data.positionRange));
+        }
+        for (auto* manager : m_scene.GetComponents<Engine::Components::TerrainManager>())
+            packet->constants.terrain->managers.push_back(
+                TerrainManagerFrame::Capture(*manager, m_graphicsProvider, sunDirection));
+    }
     if (!packet->constants.particles)
         packet->constants.particles = std::make_shared<ParticleFrame>();
     Engine::Rendering::SceneRendererParticles::Snapshot(*this, *packet->constants.particles);
@@ -149,6 +167,76 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
                 packet->constants.photometry.emplace_back(*path,
                     SceneRendererLighting::ResolvePhotometryTexture(*this, *path));
     return packet;
+}
+
+bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Camera& camera)
+{
+    // ENGINE_CAMERA_LATE_LATCH=0 draws every frame with its prepared view (A/B).
+    static const bool enabled = ReadEnvFlag("ENGINE_CAMERA_LATE_LATCH", true);
+    static const bool log = ReadEnvFlag("ENGINE_CAMERA_LATE_LATCH_LOG", false);
+    static uint64_t skipped[3] = {};
+    const auto skip = [&](int reason)
+    {
+        if (log && ++skipped[reason] % 120 == 1)
+            std::fprintf(stderr, "[CameraLateLatch] skipped: %s (%llu)\n",
+                reason == 0 ? "view not the camera's own (2D, warp volumes, transform rotation)"
+                : reason == 1 ? "no CameraLateLatch component" : "no look change",
+                static_cast<unsigned long long>(skipped[reason]));
+        return false;
+    };
+    if (!enabled) return false;
+    if (!camera.Owner || camera.useTransformRotation ||
+        packet.constants.mode2D || !packet.constants.manipulators.empty())
+        return skip(0);
+    const auto* latch = camera.Owner->GetComponent<Engine::Components::CameraLateLatch>();
+    glm::vec3 forward(0.f), up(0.f);
+    if (!latch) return skip(1);
+    if (!latch->LateLatchLook(forward, up)) return skip(2);
+    // The packet is not yet shared: its recording starts after this call.
+    auto& constants = const_cast<FrameConstants&>(packet.constants);
+    CameraSnapshot* snapshot = nullptr;
+    for (auto& candidate : constants.cameras)
+        if (candidate.camera == &camera) snapshot = &candidate;
+    if (!snapshot || !snapshot->hasOwner) return false;
+    // The eye the frame was prepared with; the look as the controller sets
+    // Camera::target (a distant point along it).
+    const glm::mat4 preparedView = snapshot->view;
+    const glm::vec3 eye(glm::inverse(preparedView)[3]);
+    const glm::mat4 view = glm::lookAtLH(eye, eye + forward * 1000.f, up);
+    snapshot->view = view;
+    if (snapshot->hasEmbeddedView) snapshot->embeddedView = view;
+    // ENGINE_CAMERA_LATE_LATCH_LOG=1: the turn the latch added, every 60
+    // latches, and why frames were not latched.
+    if (log)
+    {
+        static uint64_t latches = 0;
+        static double degrees = 0.0;
+        const glm::vec3 before = glm::transpose(glm::mat3(preparedView))[2];
+        degrees += glm::degrees(std::acos(std::clamp(glm::dot(glm::normalize(before), forward), -1.f, 1.f)));
+        if (++latches % 60 == 0)
+        {
+            std::fprintf(stderr, "[CameraLateLatch] %llu latches, mean turn %.3f deg\n",
+                static_cast<unsigned long long>(latches), degrees / 60.0);
+            degrees = 0.0;
+        }
+    }
+    // The early occlusion build of the prepared view would not be adopted
+    // (its view differs): start it again for the latched one.
+    auto& early = m_earlyCameraOcclusion;
+    const glm::mat4 preparedViewProjection = early.projection * preparedView;
+    if (early.job.valid() && early.camera == &camera &&
+        std::memcmp(&early.viewProjection, &preparedViewProjection, sizeof(glm::mat4)) == 0)
+    {
+        if (early.superseded.valid()) early.superseded.wait();
+        early.superseded = std::move(early.job);
+        early.viewProjection = early.projection * view;
+        Engine::Rendering::RenderJobs::UrgentScope urgent;
+        early.job = Engine::Rendering::RenderJobs::Get().Submit(
+            [this, items = early.items, count = early.itemCount, viewProjection = early.viewProjection,
+                projectionScale = early.projectionScale, aspect = early.aspect]()
+            { return BuildCameraOcclusionBuffer(items, count, viewProjection, projectionScale, aspect); });
+    }
+    return true;
 }
 
 SceneRenderer::CameraSnapshot SceneRenderer::CaptureCameraSnapshot(const Camera& camera) const

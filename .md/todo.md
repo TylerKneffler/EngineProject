@@ -183,6 +183,11 @@ two tool counts.
     it), immediate `Scene::RemoveObjects`, `Scene::FenceBackgroundWork`, `GrassBlades::Update` (dirty
     branch only: GPU blade field buffer read by camera batching). The update also waits ~4 ms for the
     front half (phases 1-5 still read the live scene: B2).
+  - [x] Empty commits skip the fence (2026-12-06): a commit with no queued mutations, additions, removals
+    or pending starts neither waits nor releases the registry's retired lists. Midtown: 2 of 3 commits
+    empty; fence wait 2.3 → 1.1 ms, update 6.7 → 5.7 ms, frame unchanged (interleaved pairs 17.72/18.07
+    always-fence vs 18.45/18.20): the frame is recording (10.6) + prepare (6.3) in sequence, the update
+    already hidden behind the back half. Prepare beside recording (B2) is the next frame-time gain.
   - [ ] Occluder CPU vertices: not moved into the state; the early occlusion build stays inside the front
     half (an unadopted job is joined before the signal), which is the fence for them.
   - [ ] Known gaps: a resize or render-scale change between prepare and record records one frame at the
@@ -190,11 +195,61 @@ two tool counts.
     `ENGINE_PIPELINED_UPDATE=0`).
 - [ ] B2 The front half packet-only too (A3, A5, A6, rest of A4): update + prepare of frame N+1 beside
   recording of frame N. Frame ≈ max(update + prepare 8.2, recording 9.0).
+  Two parts (2026-12-06 Midtown: update ~5.7, prepare ~6.3, recording ~10.6): B2a prepare N+1 beside
+  recording phases 6-9, B2b the front half (phases 1-5) reads only the packet so the update stops waiting
+  ~4 ms for the front-half signal. Both are needed for the gain.
+  - [ ] B2a shared state, written by prepare and read by phases 6-9 (map 2026-12-06; SR = Passes/
+    SceneRendering.cpp, SFP = Frame/SceneFramePreparation.cpp, SRFP = Frame/SceneRendererFramePreparation.cpp):
+    - Native frame buffers (light, bone, cluster, portal aperture, grid and skybox constants; unique_ptr +
+      mapped pointer members): swapped by `SelectNativeFrameBuffers` (SFP ~286-331), bone buffer grown by
+      `EnsureSkinPaletteCapacity`, bone matrices written in `PrepareFrameItems`; bound in phases 6-9 and
+      ScenePortalRendering. Fix: the packet or a per-pass context names its slot's `NativeFrameBuffers`.
+    - `m_renderSpatialIndex` updated in place by prepare (SRFP ~778), queried by phase 7 shadow culling
+      (and phase 4); slot counts can exceed the packet's. Fix: double-buffer or a packet-held snapshot.
+    - `m_earlyCameraOcclusion` (holds a future): reset/started by prepare, waited on in phase 6. Fix: one
+      slot per frame serial.
+    - `m_warpedRenderMeshes`: prepare retires and rewrites buffers in place that phase 9 draws bind
+      (front-half signal is off with warp volumes today). Fix: new buffer each change, packet-held.
+    - `m_frameSpatialManipulatorScratch` read live by portal recording: use `RecordingConstants()->manipulators`.
+    - `m_retiredMaterialShaderPipelines`: `TakeRetiredGraphicsResources` takes it without the mutex.
+    - `m_activeFrameUploadContext` and statistics (`m_frameLightCount`, ...): stats only, per-pass pointer.
+    - `m_preparedCameraOcclusionView`: written in phase 3, read by the next prepare: fine only while
+      prepare starts after the front-half signal.
+    - Already safe: packet-moved items and records, prepare-only caches (static items, terrain records,
+      slots, lookups), recording-only caches under the recording mutexes. Outside the renderer:
+      `PreparePrefabInstances` edits live `InstanceData` in place (`VerifyPacketInstanceData` detects it).
+  - [x] B2b front half, Mesh (2026-12-06): phase 5 (`prepareItem`, `BindObjectGeometry` and the shadow
+    path that duplicated it, `ResolveObjectPipeline`, projected-size and solid-blocker tests, debug
+    heat/density, texture footprints) reads `MeshDrawConfig::front` (placement, wind, shadow proxy,
+    formats, counts, deformation buffers, instance-source bounds/UV scale) and `MeshRenderState`
+    (buffers, LOD levels, instance data and blocks). The UV-scale cache the footprints filled while
+    recording is now filled in preparation. Front-half source scan 353 → 153 reads (Mesh 231 → 31: the
+    occluder build). `ENGINE_MESH_STATE_VERIFY=1` 0 mismatches (Midtown loop, ref views); ref views
+    match a6 (wind only).
+  - [x] Terrain sun shadow map captured in preparation (`TerrainManagerFrame::sunShadow`, owner held by
+    the packet) for the frame's sun; recording no longer calls `GetSunShadowMap`. The other TerrainManager
+    "reads" in the scan are the packet's `TerrainManagerFrame` (same member names).
+  - [ ] B2b next: occluder CPU geometry into the state (the early occlusion build is the last live Mesh
+    reader), then Camera 17, Object 14, Scene 12, Environment 10, SpatialManipulator 9, BakedLighting 7,
+    Sprite 4, Texture 4 (source scan; check each against the packet first), the live light list
+    (`m_lightDataMapped`/`m_frameLightCount`, B2a item 1); then drop the front-half wait.
 - [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with
   back-pressure (no stage two frames ahead); per-stage busy and idle time in the bench (`stage_idle_ms`), so
   the limiting stage is one number per frame.
-- [ ] B4 Input latency (user decision before B2 ships): one more frame between input and image. The camera in
+- [ ] B4 Input latency. Decided (user, 2026-12-06): late-latch the camera (newest mouse/camera input re-read
+  just before recording; other input stays one frame later). Was: one more frame between input and image. The camera in
   the packet (A1) can be re-read from the newest input just before recording (late latch) for mouse look.
+  - [x] Late latch (2026-12-06): `Components/Camera/CameraLateLatch.h` (interface a look controller
+    implements; `FirstPersonController` does, its look math split into a side-effect-free
+    `ComputeLook`); `SceneRenderer::LateLatchCamera` turns the packet's camera snapshot just before
+    recording launches (start of the next update, its input current) and restarts the prepared early
+    occlusion build with the latched view (the old one is joined as `superseded`). Only for the camera's
+    own view (no warp volumes, not 2D, target look). `ENGINE_CAMERA_LATE_LATCH=0` off (A/B),
+    `ENGINE_CAMERA_LATE_LATCH_LOG=1` logs the added turn and skip reasons. spin_test `--look-yaw 20`
+    (`--warmup 600`: the scripted click must land after the scripts start): every frame latched, mean
+    turn 2.85° = the next update's.
+  - [ ] Not checked: physical mouse feel in Game.exe (user); occlusion adoption after a latch in a scene
+    with a look-controlled camera and occlusion (Midtown's camera is a path camera, never latched).
 - [ ] B5 Editor: Play uses the same stages; edit mode keeps the serial path (UI code mutates the scene at any
   time).
 

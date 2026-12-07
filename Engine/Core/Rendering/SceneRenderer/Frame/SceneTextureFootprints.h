@@ -10,7 +10,11 @@ namespace Engine::Rendering
 // still being edited: fades, levels, groups). Same member names.
 struct FootprintSource
 {
-    const Engine::Components::Mesh* mesh = nullptr;
+    const Engine::Components::Mesh* mesh = nullptr;   // identity only (non-null: a mesh draw)
+    // The draw's MeshDrawConfig::front and MeshRenderState (held by the packet):
+    // read in place of the live mesh (plan B2).
+    MeshDrawConfig::Front meshFront;
+    const Engine::Components::MeshRenderState* meshState = nullptr;
     const MaterialRenderRecord* materialRecord = nullptr;   // held by the packet; joined within the view
     struct { glm::mat4 world{1.f}; glm::vec4 textureUvSets1{0.f}; glm::vec4 skinParams{0.f}; } objectData;
     bool terrain = false, terrainCell = false, castsShadow = false;
@@ -28,6 +32,8 @@ public:
             const auto& draw = draws[i];
             auto& source = sources[i];
             source.mesh = draw.mesh;
+            source.meshFront = draw.meshConfig.front;
+            source.meshState = draw.meshState;
             source.materialRecord = draw.materialRecord;
             source.objectData.world = draw.objectData.world;
             source.objectData.textureUvSets1 = draw.objectData.textureUvSets1;

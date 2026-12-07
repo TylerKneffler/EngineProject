@@ -148,27 +148,13 @@ void FirstPersonController::Update()
     UpdateMovement(dt);
 }
 
-void FirstPersonController::UpdateLook()
+bool FirstPersonController::ReadLookDelta(POINT& lookAnchor, float& deltaX, float& deltaY) const
 {
-    if (!m_cursorLocked || !Owner)
-        return;
-
-    POINT lookAnchor{};
     if (!GetLookAnchor(lookAnchor))
-        return;
-
+        return false;
     POINT cursor{};
     if (!Engine::Core::ReadNativeCursorPosition(cursor))
-        return;
-
-    if (!m_hasLastCursorPosition)
-    {
-        Engine::Core::RequestNativeCursorPosition(lookAnchor);
-        m_lastCursorPosition = lookAnchor;
-        m_hasLastCursorPosition = true;
-        return;
-    }
-
+        return false;
     // Polling an absolute cursor eventually produces no movement at a monitor
     // edge. Treat the client centre as a relative-input anchor and restore it
     // after every sample, giving mouse-look an unlimited range while capture
@@ -178,30 +164,22 @@ void FirstPersonController::UpdateLook()
     // capture and the re-centring after the update (several ms a frame).
     long rawX = 0, rawY = 0;
     const bool raw = Engine::Core::ReadNativeRawMouseDelta(rawX, rawY);
-    const float deltaX = static_cast<float>(raw ? rawX : cursor.x - lookAnchor.x);
-    const float deltaY = static_cast<float>(raw ? rawY : cursor.y - lookAnchor.y);
-    Engine::Core::RequestNativeCursorPosition(lookAnchor);
-    m_lastCursorPosition = lookAnchor;
-    SetSystemCursorVisible(false);
+    deltaX = static_cast<float>(raw ? rawX : cursor.x - lookAnchor.x);
+    deltaY = static_cast<float>(raw ? rawY : cursor.y - lookAnchor.y);
+    return true;
+}
 
+void FirstPersonController::ComputeLook(const glm::vec3& lookForward, float deltaX, float deltaY,
+    LookResult& look) const
+{
     auto* body = Owner->GetComponent<Engine::Components::RigidBody>();
     const glm::vec3 gravityDown = body
         ? body->GetGravityDirection() : glm::vec3(0.f, -1.f, 0.f);
     const glm::vec3 gravityUp = -gravityDown;
     const glm::mat4 ownerWorld = Owner->transform.GetWorldMatrix();
-    const glm::vec3 worldPosition = glm::vec3(ownerWorld[3]);
-    Engine::Components::Camera* camera =
-        Owner->GetComponent<Engine::Components::Camera>();
-    if (!m_hasLookForward)
-    {
-        m_lookForward = camera && !camera->useTransformRotation
-            ? SafeNormalize(camera->target - worldPosition,
-                SafeNormalize(glm::vec3(ownerWorld[2]),
-                    PerpendicularForward(gravityUp)))
-            : SafeNormalize(glm::vec3(ownerWorld[2]),
-                PerpendicularForward(gravityUp));
-        m_hasLookForward = true;
-    }
+    look.worldPosition = glm::vec3(ownerWorld[3]);
+    look.hasBody = body != nullptr;
+    glm::vec3 forward = lookForward;
 
     // Portal traversal intentionally remaps the body's whole gravity frame
     // after controller update. Carry that external frame change into the
@@ -222,12 +200,10 @@ void FirstPersonController::UpdateLook()
         currentBodyBasis[1] = gravityUp;
         currentBodyBasis[2] = currentBodyForward;
         if (m_hasBodyFrame)
-            m_lookForward = SafeNormalize(
-                currentBodyBasis * glm::transpose(m_lastBodyBasis) *
-                    m_lookForward,
+            forward = SafeNormalize(
+                currentBodyBasis * glm::transpose(m_lastBodyBasis) * forward,
                 currentBodyForward);
     }
-    glm::vec3 forward = m_lookForward;
 
     // Windows cursor X grows to the right. A positive rotation around the
     // gravity-up axis turns the engine's +Z forward direction to the right.
@@ -251,9 +227,8 @@ void FirstPersonController::UpdateLook()
         forward = SafeNormalize(glm::angleAxis(targetPitch - currentPitch, right) *
             forward, forward);
     right = SafeNormalize(glm::cross(gravityUp, forward), right);
-    const glm::vec3 cameraUp = SafeNormalize(glm::cross(forward, right),
-        gravityUp);
-    m_lookForward = forward;
+    look.forward = forward;
+    look.cameraUp = SafeNormalize(glm::cross(forward, right), gravityUp);
 
     // Pitch changes the view only. Keep the physical capsule aligned to its
     // gravity frame so stair and ledge contacts cannot roll or spin it.
@@ -261,16 +236,81 @@ void FirstPersonController::UpdateLook()
         glm::dot(forward, gravityUp), PerpendicularForward(gravityUp));
     const glm::vec3 bodyRight = SafeNormalize(
         glm::cross(gravityUp, bodyForward), right);
-    glm::mat3 worldBasis(1.f);
-    worldBasis[0] = bodyRight;
-    worldBasis[1] = gravityUp;
-    worldBasis[2] = bodyForward;
-    const glm::quat worldRotation = glm::normalize(glm::quat_cast(worldBasis));
-    if (body)
+    look.worldBasis = glm::mat3(1.f);
+    look.worldBasis[0] = bodyRight;
+    look.worldBasis[1] = gravityUp;
+    look.worldBasis[2] = bodyForward;
+}
+
+bool FirstPersonController::LateLatchLook(glm::vec3& forward, glm::vec3& up) const
+{
+    // Update's gates (pointer released, focus, Escape, suspended input) and
+    // UpdateLook's own: only a look the next update applies.
+    if (!Owner || !m_cursorLocked || pointerReleased || m_inputSuspended ||
+        !m_hasLastCursorPosition || !m_hasLookForward ||
+        !IsApplicationFocused() || IsKeyDown(VK_ESCAPE))
+        return false;
+    POINT lookAnchor{};
+    float deltaX = 0.f, deltaY = 0.f;
+    if (!ReadLookDelta(lookAnchor, deltaX, deltaY) || (deltaX == 0.f && deltaY == 0.f))
+        return false;
+    LookResult look;
+    ComputeLook(m_lookForward, deltaX, deltaY, look);
+    forward = look.forward;
+    up = look.cameraUp;
+    return true;
+}
+
+void FirstPersonController::UpdateLook()
+{
+    if (!m_cursorLocked || !Owner)
+        return;
+
+    POINT lookAnchor{};
+    float deltaX = 0.f, deltaY = 0.f;
+    if (!ReadLookDelta(lookAnchor, deltaX, deltaY))
+        return;
+
+    if (!m_hasLastCursorPosition)
     {
-        body->SetWorldPose(worldPosition, worldRotation);
+        Engine::Core::RequestNativeCursorPosition(lookAnchor);
+        m_lastCursorPosition = lookAnchor;
+        m_hasLastCursorPosition = true;
+        return;
+    }
+
+    Engine::Core::RequestNativeCursorPosition(lookAnchor);
+    m_lastCursorPosition = lookAnchor;
+    SetSystemCursorVisible(false);
+
+    Engine::Components::Camera* camera =
+        Owner->GetComponent<Engine::Components::Camera>();
+    if (!m_hasLookForward)
+    {
+        const glm::mat4 ownerWorld = Owner->transform.GetWorldMatrix();
+        const glm::vec3 worldPosition = glm::vec3(ownerWorld[3]);
+        auto* body = Owner->GetComponent<Engine::Components::RigidBody>();
+        const glm::vec3 gravityUp = body
+            ? -body->GetGravityDirection() : glm::vec3(0.f, 1.f, 0.f);
+        m_lookForward = camera && !camera->useTransformRotation
+            ? SafeNormalize(camera->target - worldPosition,
+                SafeNormalize(glm::vec3(ownerWorld[2]),
+                    PerpendicularForward(gravityUp)))
+            : SafeNormalize(glm::vec3(ownerWorld[2]),
+                PerpendicularForward(gravityUp));
+        m_hasLookForward = true;
+    }
+
+    LookResult look;
+    ComputeLook(m_lookForward, deltaX, deltaY, look);
+    m_lookForward = look.forward;
+    const glm::quat worldRotation = glm::normalize(glm::quat_cast(look.worldBasis));
+    if (look.hasBody)
+    {
+        auto* body = Owner->GetComponent<Engine::Components::RigidBody>();
+        body->SetWorldPose(look.worldPosition, worldRotation);
         body->SetAngularVelocity(glm::vec3(0.f));
-        m_lastBodyBasis = worldBasis;
+        m_lastBodyBasis = look.worldBasis;
         m_hasBodyFrame = true;
     }
     else
@@ -281,8 +321,8 @@ void FirstPersonController::UpdateLook()
         camera->useTransformRotation = false;
         // Camera::target is a world-space point. Keep it distant so movement
         // performed later in the physics tick cannot noticeably bend the view.
-        camera->target = worldPosition + forward * 1000.f;
-        camera->up = cameraUp;
+        camera->target = look.worldPosition + look.forward * 1000.f;
+        camera->up = look.cameraUp;
     }
 }
 

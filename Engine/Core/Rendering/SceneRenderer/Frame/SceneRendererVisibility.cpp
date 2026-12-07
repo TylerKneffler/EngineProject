@@ -302,7 +302,7 @@ void SceneRendererVisibility::PrepareTerrainOcclusion(
             item.materialRecord->doubleSided ||
             item.materialRecord->alphaMode !=
                 Engine::Components::MaterialAlphaMode::Opaque ||
-            item.mesh->GetDeformationBoundsPadding() > 0.f)
+            item.meshConfig.deformationBoundsPadding > 0.f)
             continue;
         solidBlockers.push_back(*footprint);
     }

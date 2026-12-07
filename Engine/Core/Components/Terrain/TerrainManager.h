@@ -274,6 +274,8 @@ public:
     struct SunShadowMap
     {
         const Engine::Graphics::IGraphicsTexture* texture = nullptr;
+        // Keeps `texture` alive for a prepared frame (the next map replaces it).
+        std::shared_ptr<Engine::Graphics::IGraphicsTexture> owner;
         // World X/Z of the map's corner, and 1 / extent along X and Z.
         glm::vec4 mapping{ 0.f };
     };

@@ -3,6 +3,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 
 #include <cstring>
+#include <string>
 
 namespace Engine::Rendering
 {
@@ -10,7 +11,72 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
     const Engine::Components::Mesh* owner, bool previousLod)
 {
     config = MeshDrawConfig{};
+    std::memset(&config.front, 0, sizeof(config.front));
+    config.front.placementThinMinimum = 1.f;
+    config.front.fixedShadowLodBand = -1;
     if (!drawn) return;
+    {
+        auto& f = config.front;
+        f.posedVertexBuffer = drawn->GetPosedVertexBuffer();
+        f.morphDeltaBuffer = drawn->GetMorphDeltaBuffer();
+        f.morphWeightBuffer = drawn->GetMorphWeightBuffer();
+        if (const auto* source = drawn->GetInstanceSource() ? drawn->GetInstanceSource() : drawn)
+        {
+            f.sourceHasBounds = source->HasBounds();
+            if (f.sourceHasBounds)
+            {
+                f.sourceBoundsMinimum = source->GetBoundsMin();
+                f.sourceBoundsMaximum = source->GetBoundsMax();
+            }
+            f.sourceElements = source->GetIndexCount() ? source->GetIndexCount() : source->GetVertexCount();
+            f.sourceIdentity = source;
+            f.sourceHasMorphTargets = source->HasMorphTargets();
+            f.sourceHasSurfaceOffsets = source->HasSurfaceOffsets();
+            // Cached on the mesh by geometry revision (computed here, on the
+            // owner thread, not while recording).
+            if (f.sourceHasBounds && !f.sourceHasMorphTargets && !f.sourceHasSurfaceOffsets)
+            {
+                f.sourceUvWorldScale[0] = source->GetTextureUvWorldScale(0);
+                f.sourceUvWorldScale[1] = source->GetTextureUvWorldScale(1);
+            }
+            // The tree-timing scope also takes the bundled oaks by path
+            // (PreparedDraw::treeGeometry).
+            const auto& path = source->GetFilePath();
+            f.treeTimingGeometry = drawn->treeTimingGeometry ||
+                path.find("/Woodland/Oaks/") != std::string::npos ||
+                path.find("\\Woodland\\Oaks\\") != std::string::npos;
+        }
+        f.runtimeGeometryFade = drawn->GetRuntimeGeometryFade();
+        f.instanceLodDistances = drawn->instanceLodDistances;
+        f.foliageWindStrength = drawn->foliageWindStrength;
+        f.farShadowMinDistance = drawn->farShadowMinDistance;
+        f.placementFadeStart = drawn->placementFadeStart;
+        f.placementFadeEnd = drawn->placementFadeEnd;
+        f.placementThinStart = drawn->placementThinStart;
+        f.placementThinEnd = drawn->placementThinEnd;
+        f.placementThinMinimum = drawn->placementThinMinimum;
+        f.activeMorphTargetCount = drawn->GetActiveMorphTargetCount();
+        f.morphDeltaStrideFloat4 = drawn->GetMorphDeltaStrideFloat4();
+        f.vertexCount = drawn->GetVertexCount();
+        f.indexCount = drawn->GetIndexCount();
+        f.vertexStride = drawn->GetVertexStride();
+        f.fixedShadowLodBand = drawn->fixedShadowLodBand;
+        f.instanced = drawn->IsInstanced();
+        f.hasInstanceSource = drawn->GetInstanceSource() != nullptr;
+        f.surfaceFormat = drawn->UsesSurfaceVertexFormat();
+        f.terrainFormat = drawn->UsesTerrainVertexFormat();
+        f.portalPoseSnapshot = drawn->IsPortalPoseSnapshot();
+        f.foliageWindTree = drawn->foliageWindTree;
+        f.useLightProbes = drawn->useLightProbes;
+        f.farShadowCaster = drawn->farShadowCaster;
+        f.dedicatedShadowProxy = drawn->dedicatedShadowProxy;
+        f.shadowProxyOnly = drawn->shadowProxyOnly;
+        f.perPlacementLod = drawn->perPlacementLod;
+        f.ownLodDistances = drawn->ownLodDistances;
+        f.lodDetailPinned = drawn->lodDetailPinned;
+        f.gpuLodSelection = drawn->gpuLodSelection;
+        f.placementThinKeepWidth = drawn->placementThinKeepWidth;
+    }
     if (!owner) owner = drawn;
     config.hasBounds = drawn->HasBounds();
     config.deformationBoundsPadding = drawn->GetDeformationBoundsPadding();
@@ -58,7 +124,7 @@ constexpr const char* kFieldNames[] = {
     "finalLodCullDistance", "ownerFinalLodCullDistance", "screenLodPixels", "instanceLodBand",
     "handoverRole", "hasBounds", "hasLodBounds", "usesGrassShadowBudget", "useBoundsForShadowCulling",
     "cullAfterLastLod", "ownerCullAfterLastLod", "screenLodSelection", "distanceLodOverride",
-    "hasMorphTargets", "hasSurfaceOffsets", "ownerFullElements" };
+    "hasMorphTargets", "hasSurfaceOffsets", "ownerFullElements", "front" };
 }
 
 uint32_t CompareMeshDrawConfig(const MeshDrawConfig& a, const MeshDrawConfig& b)
@@ -87,7 +153,8 @@ uint32_t CompareMeshDrawConfig(const MeshDrawConfig& a, const MeshDrawConfig& b)
     test(a.hasMorphTargets != b.hasMorphTargets);
     test(a.hasSurfaceOffsets != b.hasSurfaceOffsets);
     test(a.ownerFullElements != b.ownerFullElements);
-    static_assert(sizeof(kFieldNames) / sizeof(kFieldNames[0]) == 21);
+    test(Differs(a.front, b.front));
+    static_assert(sizeof(kFieldNames) / sizeof(kFieldNames[0]) == 22);
     return bits;
 }
 

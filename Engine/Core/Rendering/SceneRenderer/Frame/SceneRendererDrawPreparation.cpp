@@ -73,11 +73,13 @@ bool SceneRendererDrawPreparation::IsBelowProjectedSizeThreshold(
     uint32_t viewportHeight,
     float minimumProjectedPixels)
 {
+    // The item's prepared config, not the live mesh (plan B2).
+    const auto& config = item.source->meshConfig;
     if (shadowOnly || minimumProjectedPixels <= 0.f || !mesh ||
-        !mesh->HasBounds() || hasSprite || belongsToPreview)
+        !config.hasBounds || hasSprite || belongsToPreview)
         return false;
     const auto bounds = Engine::Rendering::TransformBounds(
-        mesh->GetBoundsMin(), mesh->GetBoundsMax(), item.source->world);
+        config.boundsMinimum, config.boundsMaximum, item.source->world);
     const glm::vec3 extent = (bounds.maximum - bounds.minimum) * 0.5f;
     const float radius = glm::length(extent);
     if (radius <= 0.f)
@@ -142,60 +144,54 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
     bool useSourceChart,
     bool useSoftSurface)
 {
-    auto* mesh = item.mesh;
+    // The mesh's geometry as prepared (MeshRenderState) and its config, not
+    // the live mesh (plan B2: phases 1-5 read only the packet).
     auto* sprite = item.sprite;
+    const auto& front = item.meshConfig.front;
+    const auto* state = !sprite && item.mesh ? item.meshState : nullptr;
+    const auto* geometry = state ? &state->geometry : nullptr;
+    auto* const ownBuffer = geometry ? geometry->VertexBuffer() : nullptr;
     draw.vertexBuffer = sprite
         ? item.spriteVertexBuffer
         : (!useSourceChart && item.warpedVertexBuffer
             ? item.warpedVertexBuffer
-            : (mesh ? (useSoftSurface ? mesh->GetPosedVertexBuffer()
-                : mesh->GetGraphicsBuffer()) : nullptr));
+            : (geometry ? (useSoftSurface ? front.posedVertexBuffer : ownBuffer) : nullptr));
     // A posed or warped buffer holds full vertices whatever the mesh's own is.
-    draw.surfaceFormat = !sprite && mesh && mesh->UsesSurfaceVertexFormat() &&
-        draw.vertexBuffer == mesh->GetGraphicsBuffer();
+    draw.surfaceFormat = geometry && front.surfaceFormat && draw.vertexBuffer == ownBuffer;
     draw.vertexStride = sprite
         ? sprite->GetVertexStride()
-        : (mesh->UsesSurfaceVertexFormat() && !draw.surfaceFormat
-            ? uint32_t(sizeof(Engine::Components::Mesh::Vertex)) : mesh->GetVertexStride());
+        : (front.surfaceFormat && !draw.surfaceFormat
+            ? uint32_t(sizeof(Engine::Components::Mesh::Vertex)) : front.vertexStride);
     draw.vertexCount = sprite
-        ? sprite->GetVertexCount() : mesh->GetVertexCount();
-    draw.shadowMesh = mesh;
+        ? sprite->GetVertexCount() : front.vertexCount;
+    // shadowMesh marks a mesh draw; its level's geometry is state->Lod(shadowMeshLod).
+    draw.shadowMesh = sprite ? nullptr : item.mesh;
     draw.shadowMeshLod = -1;
-    if (!sprite && mesh && !mesh->IsInstanced() &&
-        draw.gpuLod > 0 && mesh->gpuLodSelection)
+    const auto* shadowGeometry = geometry;
+    if (geometry && !front.instanced && draw.gpuLod > 0 && front.gpuLodSelection)
     {
-        if (auto* runtimeShadowMesh = mesh->GetRuntimeLodMesh(draw.gpuLod))
+        if (const auto* level = state->Lod(draw.gpuLod))
         {
-            draw.shadowMesh = runtimeShadowMesh;
+            shadowGeometry = level;
             draw.shadowMeshLod = draw.gpuLod;
         }
     }
-    draw.shadowVertexBuffer = sprite
-        ? draw.vertexBuffer
-        : (draw.shadowMesh ? draw.shadowMesh->GetGraphicsBuffer()
-            : draw.vertexBuffer);
-    draw.shadowVertexStride = sprite
-        ? draw.vertexStride
-        : (draw.shadowMesh ? draw.shadowMesh->GetVertexStride()
-            : draw.vertexStride);
-    draw.shadowSurfaceFormat = !sprite && (draw.shadowMesh
-        ? draw.shadowMesh->UsesSurfaceVertexFormat() : draw.surfaceFormat);
-    draw.shadowVertexCount = sprite
-        ? draw.vertexCount
-        : (draw.shadowMesh ? draw.shadowMesh->GetVertexCount()
-            : draw.vertexCount);
+    draw.shadowVertexBuffer = shadowGeometry ? shadowGeometry->VertexBuffer() : draw.vertexBuffer;
+    draw.shadowVertexStride = shadowGeometry ? shadowGeometry->vertexStride : draw.vertexStride;
+    draw.shadowSurfaceFormat = shadowGeometry ? shadowGeometry->surfaceFormat
+        : !sprite && draw.surfaceFormat;
+    draw.shadowVertexCount = shadowGeometry ? shadowGeometry->vertexCount : draw.vertexCount;
     const bool usesDirectMeshBuffer = !sprite && !useSourceChart &&
         !item.warpedVertexBuffer;
-    if (usesDirectMeshBuffer && mesh && mesh->GetIndexBuffer())
+    if (usesDirectMeshBuffer && geometry && geometry->IndexBuffer())
     {
-        draw.indexBuffer = mesh->GetIndexBuffer();
-        draw.indexCount = mesh->GetIndexCount();
+        draw.indexBuffer = geometry->IndexBuffer();
+        draw.indexCount = geometry->indexCount;
     }
-    if (usesDirectMeshBuffer && draw.shadowMesh &&
-        draw.shadowMesh->GetIndexBuffer())
+    if (usesDirectMeshBuffer && shadowGeometry && shadowGeometry->IndexBuffer())
     {
-        draw.shadowIndexBuffer = draw.shadowMesh->GetIndexBuffer();
-        draw.shadowIndexCount = draw.shadowMesh->GetIndexCount();
+        draw.shadowIndexBuffer = shadowGeometry->IndexBuffer();
+        draw.shadowIndexCount = shadowGeometry->indexCount;
     }
 }
 
