@@ -106,7 +106,7 @@ void SceneRendererMaterialShaders::PublishMaterialShaderPipelines(SceneRenderer&
             // The new pipeline replaces the one drawn meanwhile (queued frames
             // may still reference it). On an error the old one keeps drawing.
             if (cached.previous && cached.pipeline)
-                renderer.m_retiredMaterialShaderPipelines.push_back(std::move(cached.previous));
+                renderer.RetireRenderResource(renderer.m_retiredMaterialShaderPipelines, std::move(cached.previous));
         }
         catch (const std::exception& exception) { cached.error = exception.what(); }
         ++published;
@@ -153,7 +153,7 @@ Scene::IPipelineState* SceneRendererMaterialShaders::ResolveMaterialShaderPipeli
     if (cached.pipeline)
     {
         if (cached.previous)
-            renderer.m_retiredMaterialShaderPipelines.push_back(std::move(cached.previous));
+            renderer.RetireRenderResource(renderer.m_retiredMaterialShaderPipelines, std::move(cached.previous));
         cached.previous = std::move(cached.pipeline);
     }
     cached.sourceStamp = stamp;
