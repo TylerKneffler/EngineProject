@@ -22,6 +22,7 @@ public:
     void Reset()
     {
         m_commandCount = 0;
+        m_instanceDrawCount = 0;
         m_ownedBuffers.clear();
         m_sharedBuffers.clear();
         m_ownedTextures.clear();
@@ -45,6 +46,13 @@ public:
         unsigned skippedColorPasses = 0;
         bool skipOccludedDraw = false;
         uint32_t occlusionCulled = 0;
+        // Begin/EndPacketReplay around the loop, also when a command throws.
+        struct ReplayScope
+        {
+            IGraphicsContext& target;
+            explicit ReplayScope(IGraphicsContext& context) : target(context) { target.BeginPacketReplay(); }
+            ~ReplayScope() { target.EndPacketReplay(); }
+        } replayScope(target);
         for (size_t index = 0; index < m_commandCount; ++index)
         {
             const Command& command = m_commands[index];
@@ -78,6 +86,12 @@ public:
                     command.op == Op::DrawIndirect ||
                     command.op == Op::BeginOcclusionQuery)
                     continue;
+                // Bindings still apply, as the separate setters did.
+                if (command.op == Op::InstanceDraw)
+                {
+                    target.SubmitInstanceDraw(m_instanceDraws[command.n[0]], false);
+                    continue;
+                }
             }
             switch (command.op)
             {
@@ -133,6 +147,7 @@ public:
                     target.CopySceneDepth(static_cast<IGraphicsBuffer*>(command.mutablePointer),
                         static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]));
                 break;
+            case Op::InstanceDraw: target.SubmitInstanceDraw(m_instanceDraws[command.n[0]]); break;
             case Op::DrawIndirect: target.DrawInstancesIndirect(static_cast<const IGraphicsBuffer*>(command.pointer), command.n[0], command.n[1] != 0); break;
             case Op::CopyBuffer:
             {
@@ -267,6 +282,18 @@ public:
     bool SupportsIndirectDraws() const override { return true; }
     bool DrawInstancesIndirect(const IGraphicsBuffer* buffer, uint64_t offset, bool indexed) override
     { if (!buffer) return false; TrackBuffer(buffer); auto& c = Add(Op::DrawIndirect); c.pointer = buffer; c.n[0] = offset; c.n[1] = indexed; return true; }
+    // One command for the whole prepared instance draw (D1 stage 1): the
+    // record lives in a side array, the command holds its index.
+    void SubmitInstanceDraw(const InstanceDrawCommand& draw, bool submit = true) override
+    {
+        if (!submit) { IGraphicsContext::SubmitInstanceDraw(draw, false); return; }
+        TrackBuffer(draw.constants); TrackBuffer(draw.visible); TrackBuffer(draw.placements);
+        TrackBuffer(draw.morphDelta); TrackBuffer(draw.morphWeights); TrackBuffer(draw.vertices);
+        if (draw.indices) TrackBuffer(draw.indices);
+        if (m_instanceDrawCount == m_instanceDraws.size()) m_instanceDraws.emplace_back();
+        m_instanceDraws[m_instanceDrawCount] = draw;
+        Add(Op::InstanceDraw).n[0] = m_instanceDrawCount++;
+    }
     bool CopyBuffer(const IGraphicsBuffer* source, IGraphicsBuffer* destination, uint64_t size = 0) override
     { if (!source || !destination) return false; TrackBuffer(source); TrackBuffer(destination); auto& c = Add(Op::CopyBuffer); c.pointer = source; c.mutablePointer = destination; c.n[0] = size; return true; }
     bool CopyBufferRegion(const IGraphicsBuffer* source, uint64_t sourceOffset, IGraphicsBuffer* destination,
@@ -383,7 +410,8 @@ private:
         BeginColorPass, EndColorPass, ClearColorPassRectangle,
         Draw, DrawIndexed, BeginOcclusionFrame, OcclusionDecision,
         BeginOcclusionQuery, EndOcclusionQuery,
-        BeginGpuTiming, EndGpuTiming, Transition, DebugMarker, TextureReadback, TakeTextureReadback
+        BeginGpuTiming, EndGpuTiming, Transition, DebugMarker, TextureReadback, TakeTextureReadback,
+        InstanceDraw
     };
     struct Command
     {
@@ -438,6 +466,8 @@ private:
     uint32_t m_recentBuffer = 0;
     std::vector<Command> m_commands;
     size_t m_commandCount = 0;
+    std::vector<InstanceDrawCommand> m_instanceDraws;
+    size_t m_instanceDrawCount = 0;
     std::vector<std::unique_ptr<IGraphicsBuffer>> m_ownedBuffers;
     std::vector<std::shared_ptr<const IGraphicsBuffer>> m_sharedBuffers;
     std::vector<std::shared_ptr<const IGraphicsTexture>> m_ownedTextures;

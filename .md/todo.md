@@ -319,6 +319,15 @@ two tool counts.
   args; one call per pipeline/texture run) and bindless textures (indices with the object data); on Vulkan a
   bindless table and one per-frame constant ring in place of `VulkanTextureSystem::Bind` /
   `SetConstantBuffer` hashing (~40 % of its render thread). Render thread 4.7 → ~2 ms, smaller recording.
+  Staged design: engine_notes.md "D1 GPU-driven submission".
+  - [x] Stage 1, fewer and cheaper binds (2026-12-06, branch pipeline-d1): one packet command per instance
+    draw (`IGraphicsContext::SubmitInstanceDraw`), DX12 draw-state filter during packet replays, batched
+    buffer keep-alive. `ENGINE_D1=0` (or `ENGINE_PACKED_INSTANCE_DRAWS` / `ENGINE_DX12_DRAW_STATE_CACHE` /
+    `ENGINE_DX12_BATCHED_RETAIN=0`) for the old path.
+  - [ ] Check stage 1: Midtown DX12 A/B pairs (`scene_replay_ms`, `render_thread_ms`, `command_record_ms`),
+    ref views and grass_test/landscape_demo images unchanged, MSAA on and off, editor Game view.
+  - [ ] Stage 2 ExecuteIndirect runs, stage 3 bindless textures (DX12), stage 4 Vulkan bindless table and
+    constant ring, stage 5 retained command records.
 - [ ] D2 GPU time: exclusive stage timing (a barrier between stages, A/B only) to split the 8.3 ms;
   depth-only shadow pipelines for opaque casters; static shadow cascades cached; far-mesh glass (94 of 115
   far-mesh draws are glass materials; merging them needs a user decision); render scale and upscaling on
