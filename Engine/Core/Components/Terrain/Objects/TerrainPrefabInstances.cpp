@@ -13,12 +13,14 @@
 #include "Core/Components/Mesh/MeshInstanceSourceSet.h"
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
+#include "Core/Components/Physics/MeshObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Camera/Camera.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
@@ -1715,6 +1717,23 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                 entry.local = collider.local;
                 entry.collider = collider.collider;
                 if (collider.hasBody) entry.body = collider.body;
+                // Compound candidate: an enabled box on a static, non-trigger body (or none).
+                PrimitiveObjectCollider probe;
+                probe.Deserialize(entry.collider);
+                std::string kind = probe.shape;
+                std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+                std::string bodyType = "static";
+                bool trigger = false;
+                if (entry.body.IsObject())
+                {
+                    if (entry.body.Has("bodyType")) bodyType = entry.body["bodyType"].AsString();
+                    std::transform(bodyType.begin(), bodyType.end(), bodyType.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+                    trigger = entry.body.Has("isTrigger") && entry.body["isTrigger"].AsBool();
+                }
+                entry.box = probe.collisionEnabled && (kind == "box" || kind == "cube") && bodyType == "static" && !trigger;
+                entry.boxCenter = probe.center;
+                entry.boxSize = glm::abs(probe.size);
+                entry.bodyKey = entry.body.IsObject() ? Engine::Serialization::JsonWriteCompact(entry.body) : std::string();
                 templates.push_back(std::move(entry));
             }
             std::set<std::string> assets;
@@ -1778,6 +1797,40 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
 
 // --- collider streaming (colliderCellSize > 0) ---------------------------------
 
+namespace
+{
+// ENGINE_COMPOUND_COLLIDERS=0: every streamed collider its own object (A/B runs).
+const bool compoundEnabled = []
+{
+    const char* value = std::getenv("ENGINE_COMPOUND_COLLIDERS");
+    return !(value && value[0] == '0');
+}();
+
+// A box collider (centre and size in its frame) under matrix as an oriented box in the
+// matrix's parent frame; false when the matrix shears it (then it keeps its own object).
+bool PlacedColliderBox(const glm::mat4& matrix, const glm::vec3& center, const glm::vec3& size,
+    Engine::Components::RigidBody::PreparedBox& box)
+{
+    glm::vec3 axes[3];
+    glm::vec3 lengths;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const glm::vec3 column(matrix[axis]);
+        lengths[axis] = glm::length(column);
+        if (!(lengths[axis] > 1e-6f) || !std::isfinite(lengths[axis])) return false;
+        axes[axis] = column / lengths[axis];
+    }
+    if (std::abs(glm::dot(axes[0], axes[1])) > 1e-3f || std::abs(glm::dot(axes[0], axes[2])) > 1e-3f ||
+        std::abs(glm::dot(axes[1], axes[2])) > 1e-3f)
+        return false;
+    if (glm::dot(glm::cross(axes[0], axes[1]), axes[2]) < 0.f) axes[0] = -axes[0];   // mirrored: a box is symmetric
+    box.axes = glm::mat3(axes[0], axes[1], axes[2]);
+    box.center = glm::vec3(matrix * glm::vec4(center, 1.f));
+    box.halfExtents = size * .5f * lengths;
+    return true;
+}
+}
+
 void TerrainObjectLayer::ClearColliderCells()
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
@@ -1787,6 +1840,26 @@ void TerrainObjectLayer::ClearColliderCells()
                 if (auto* object = scene->FindObjectById(id)) scene->RemoveObject(object);
     m_colliderCells.clear();
     m_colliderCentre = {-0x7fffffff, -0x7fffffff};
+}
+
+size_t TerrainObjectLayer::GetStreamedColliderBoxCount() const
+{
+    size_t boxes = 0;
+    for (const auto& [cell, entry] : m_colliderCells) boxes += entry.boxes;
+    return boxes;
+}
+
+bool TerrainObjectLayer::FindColliderPlacement(uint64_t objectId, uint32_t childIndex, uint32_t& placement) const
+{
+    for (const auto& [cell, entry] : m_colliderCells)
+        for (const auto& compound : entry.compounds)
+            if (compound.object == objectId)
+            {
+                if (childIndex >= compound.placements.size()) return false;
+                placement = compound.placements[childIndex];
+                return true;
+            }
+    return false;
 }
 
 size_t TerrainObjectLayer::GetStreamedColliderCount(size_t* enabled) const
@@ -1878,6 +1951,45 @@ void TerrainObjectLayer::Update()
             auto& cell = m_colliderCells[key];
             if (cell.enabled) continue;
             if (cell.objects.empty())
+            {
+                // One object per collider and placement (the fallback, and every collider
+                // with compoundColliders off).
+                const auto makeObject = [&](const ColliderTemplate& entry, const glm::mat4& matrix)
+                {
+                    auto* object = scene->AddObject("Prefab collider");
+                    object->runtimeOnly = true;
+                    object->layer = Owner->layer;
+                    object->enabled = false;
+                    if (!scene->SetParentLocal(object, Owner))
+                    {
+                        scene->RemoveObject(object);
+                        return;
+                    }
+                    object->transform.position = glm::vec3(matrix[3]);
+                    glm::mat3 rotation(matrix);
+                    glm::vec3 axisScale(1.f);
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        axisScale[axis] = std::max(glm::length(rotation[axis]), 1.e-6f);
+                        rotation[axis] /= axisScale[axis];
+                    }
+                    object->transform.rotation = glm::eulerAngles(glm::quat_cast(rotation));
+                    object->transform.scale = axisScale;
+                    object->AddComponent<PrimitiveObjectCollider>()->Deserialize(entry.collider);
+                    auto* body = object->AddComponent<RigidBody>();
+                    if (entry.body.IsObject()) body->Deserialize(entry.body);
+                    else body->bodyType = "Static";
+                    cell.objects.push_back(scene->GetObjectId(object));
+                };
+                // Compounds: boxes in the layer's frame; a body on an object at the layer's
+                // origin scales them by the layer's world scale, which must be uniform.
+                const glm::vec3 layerScale = RigidBody::BodyScale(*Owner);
+                const bool uniform = layerScale.x > 0.f &&
+                    std::abs(layerScale.x - layerScale.y) <= 1e-4f * layerScale.x &&
+                    std::abs(layerScale.x - layerScale.z) <= 1e-4f * layerScale.x;
+                const bool compound = compoundColliders && compoundEnabled && uniform;
+                struct Group { const JsonValue* body = nullptr; std::vector<RigidBody::PreparedBox> boxes; std::vector<uint32_t> placements; };
+                std::map<std::string, Group> groups;
                 for (const uint32_t index : indexed->second)
                 {
                     const auto& placement = placements[index];
@@ -1886,33 +1998,48 @@ void TerrainObjectLayer::Update()
                     const glm::mat4 placementMatrix = PlacementTransform(placement);
                     for (const auto& entry : templates->second)
                     {
-                        auto* object = scene->AddObject("Prefab collider");
-                        object->runtimeOnly = true;
-                        object->layer = Owner->layer;
-                        object->enabled = false;
-                        if (!scene->SetParentLocal(object, Owner))
+                        const glm::mat4 matrix = placementMatrix * entry.local;
+                        RigidBody::PreparedBox box;
+                        if (compound && entry.box && PlacedColliderBox(matrix, entry.boxCenter, entry.boxSize, box))
                         {
-                            scene->RemoveObject(object);
+                            auto& group = groups[entry.bodyKey];
+                            group.body = &entry.body;
+                            group.boxes.push_back(box);
+                            group.placements.push_back(index);
                             continue;
                         }
-                        const glm::mat4 matrix = placementMatrix * entry.local;
-                        object->transform.position = glm::vec3(matrix[3]);
-                        glm::mat3 rotation(matrix);
-                        glm::vec3 axisScale(1.f);
-                        for (int axis = 0; axis < 3; ++axis)
-                        {
-                            axisScale[axis] = std::max(glm::length(rotation[axis]), 1.e-6f);
-                            rotation[axis] /= axisScale[axis];
-                        }
-                        object->transform.rotation = glm::eulerAngles(glm::quat_cast(rotation));
-                        object->transform.scale = axisScale;
-                        object->AddComponent<PrimitiveObjectCollider>()->Deserialize(entry.collider);
-                        auto* body = object->AddComponent<RigidBody>();
-                        if (entry.body.IsObject()) body->Deserialize(entry.body);
-                        else body->bodyType = "Static";
-                        cell.objects.push_back(scene->GetObjectId(object));
+                        makeObject(entry, matrix);
                     }
                 }
+                for (auto& [key, group] : groups)
+                {
+                    auto shape = RigidBody::PrepareBoxesAndTriangles(group.boxes, {}, {}, layerScale);
+                    if (!shape) continue;
+                    auto* object = scene->AddObject("Prefab colliders (compound)");
+                    object->runtimeOnly = true;
+                    object->isStatic = true;
+                    object->layer = Owner->layer;
+                    object->enabled = false;
+                    if (!scene->SetParentLocal(object, Owner))
+                    {
+                        scene->RemoveObject(object);
+                        continue;
+                    }
+                    object->transform.position = glm::vec3(0.f);
+                    object->transform.rotation = glm::vec3(0.f);
+                    object->transform.scale = glm::vec3(1.f);
+                    auto* collider = object->AddComponent<MeshObjectCollider>();
+                    collider->convex = false;
+                    collider->SetPreparedTriangleShape(std::move(shape), nullptr, 0, layerScale);
+                    auto* body = object->AddComponent<RigidBody>();
+                    if (group.body && group.body->IsObject()) body->Deserialize(*group.body);
+                    body->bodyType = "Static";
+                    const uint64_t id = scene->GetObjectId(object);
+                    cell.objects.push_back(id);
+                    cell.boxes += group.boxes.size();
+                    cell.compounds.push_back({id, std::move(group.placements)});
+                }
+            }
             for (const auto id : cell.objects)
                 if (auto* object = scene->FindObjectById(id)) object->enabled = true;
             cell.enabled = true;

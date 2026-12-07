@@ -436,6 +436,21 @@ two tool counts.
     mesh, material, visibility, LOD) put its slot on the list; prepare rewrites only those records and keeps
     the rest from the last frame (records stay in place, keyed by a stable slot, so the render-slot hash
     lookup goes too). A/B switch to the full walk; check records are equal in both modes over a loop.
+    - [x] Stage 1, retained records (2026-12-07, RTX 4090, DX12 Midtown loop, two interleaved pairs,
+      medians): the parallel unchanged-test is the change list; the serial loop only notes the cached
+      entries of unchanged items, one parallel pass copies, refreshes and slots them after the rebuilt ones,
+      and each cache entry keeps its render slot (slot cleanup erases the entry when it frees a slot of the
+      object), so no slot-map lookup. Shared prefab part objects are `isStatic` (they never move), so their
+      test runs on the workers in frames without a prepared hierarchy (most frames while streaming: ~1,430
+      serial tests a frame before, 0 now). `prepare_items_ms` 1.80 -> 1.23-1.26 (loop 0.92 -> 0.24, slot
+      assignment 0.17 -> 0.05, refresh 0.20 -> 0.45 as it now holds the copy); frame unchanged (recording
+      limits). `ENGINE_FRAME_ITEM_DIRTY_LIST=0` old path; `ENGINE_FRAME_ITEM_CHECK=1` looks every slot up
+      anyway and logs mismatches and duplicate item keys: 0 over 900 frames; camera-visible items equal in
+      both modes (1,511-1,512). New bench fields `prepare_item_loop/refresh/slot_cleanup/slot_assign_ms`,
+      `prepare_item_serial_tests`, `prepare_transform_structure_fallback`.
+    - [ ] Stage 2: push-style dirty marking (transform, mesh, material, visibility, LOD) instead of the
+      polled test, and the per-frame refresh only for marked items (the refresh rewrites every record today:
+      fades, material flags, mesh state); then double-buffered records so unchanged ones are not copied.
 - [ ] C3 Update: terrain streaming decisions (`TerrainManager::Update` ~1 ms, far objects 0.75) as a job that
   publishes add/remove requests; physics `PrepareStep` only for bodies marked changed; worker-safe component
   updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh
@@ -565,8 +580,15 @@ two tool counts.
   - [x] Cloud march grid divisor (2026-12-07): scene setting `volumetricClouds.resolutionDivisor` (1-4, default
     4, was a fixed 2; inspector "Cloud Resolution Divisor"; `ENGINE_CLOUD_DIVISOR` A/B). Clouds 4.22 -> 1.37 ms;
     Hudson overlook sky at 4 vs 2 differs by mean 1.25/255, no visible change.
-  - [ ] Vulkan render thread is 27 ms on Midtown vs ~6 on DX12: D1 stage 4 (bindless table, constant ring)
-    is the larger CPU gain on Vulkan.
+  - [x] Vulkan render thread, first part of D1 stage 4 (2026-12-07, benched on the RTX 4090, Midtown loop,
+    interleaved pairs, medians): constant buffers in cached host memory (the push-constant copy read
+    write-combined memory every draw; `ENGINE_VULKAN_CACHED_CPU_READS=0` off) render thread 11.30 / 10.96 ->
+    8.80 / 8.51 ms, frame 13.07 / 12.47 -> 11.35 / 11.19; material-set bind filter (no key build and hash
+    when the slots did not change; `ENGINE_VULKAN_BIND_FILTER=0`) render thread 8.49 / 9.14 -> 8.09 / 8.29;
+    per-draw buffers as push descriptors (`ENGINE_VULKAN_PUSH_DESCRIPTORS=0`) 8.93 -> ~8.2. Ruins collapsed
+    view with all three off vs on: differences are wind in the leaves only. Vulkan now 11.2 ms vs DX12
+    10.67 (render thread 8.5 vs 5.5); recording (~9.5 ms) limits most frames on both.
+  - [ ] Vulkan render thread still ~3 ms over DX12: the rest of D1 stage 4 (bindless table, constant ring).
 - [ ] D3 Spare GPU time under the target goes to quality through scene settings (render scale, shadow and
   view distances, near distance of the far meshes), not left idle.
 
@@ -687,7 +709,7 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
 - [ ] Performance: the avenue view measured 25 ms (40 fps) on 2026-12-04 with one-bay towers, 40 vehicle
   types and ivy, from 13 ms before them. Road kit rows trimmed to about twenty vehicle types; measure
   again, then the tower modules and the ivy sheets.
-- [ ] Dense traffic on the city's streets (user, 2026-12-07; not started). Through the road kit rows, not
+- [ ] Dense traffic on the city's streets (user, 2026-12-07). Through the road kit rows, not
   by merging a street's cars into one mesh: kit vehicles are already instanced per type (one draw per type,
   part and level, GPU level pick and cull per car), so a merged street would lose per-car LOD and culling
   and cost more; draw cost follows vehicle types, not car count. Steps: raise the `ROWS` chances in
@@ -695,6 +717,41 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   traffic" group for avenues with tighter spacing, same ~20 types; regenerate the kit and the city's roads
   (`tools/build_apocalypse_city.py`), values stay RoadKit row properties; capture an avenue view on
   Vulkan and note the triangle and instance cost (for the target machine).
+  - [x] Rows (2026-12-07): parked 0.8, abandoned 0.5, "Jammed traffic" bumper to bumper on roads with
+    4+ travel lanes (6.5 m slots, chance 0.95, jitter 0.25 m, same 20 types); RoadKit row `yaw` turns one-way lanes' cars to face one way.
+    Kit and both setting scenes' road rows regenerated (rows only; apocalypse_notes.md phase 2).
+    Expected vehicles ~90k -> ~297k city-wide (jammed ~84k).
+  - [x] Measured (2026-12-07, RTX 4090, fog off): "Times Square street" on Vulkan 11.6 ms median, 7th Ave
+    jammed lane to lane, no overlaps. Midtown loop DX12 frame 10.36 -> 10.63 ms, GPU 7.6 -> 8.3, placement
+    triangles drawn 2.4M -> 5.1M, shadow triangles 0.17M -> 0.39M, draws 2,238 -> 2,244 (types, not cars);
+    Vulkan 11.19 -> 11.57 ms; world ready 12.2 -> 12.9 s (kit layout at load).
+- [ ] Combined prefabs (user, 2026-12-07: "street lamps, lights etc. should be 1 object with a combined
+  mesh"). Audit done (apocalypse_notes.md "Prefab parts and scene objects"): already so. Every street
+  prefab is one object with one atlas-baked mesh per level and no Light; only booth, shelter and vehicle
+  glass (alpha blend) is a second part, and parts are shared scene-wide (`SharedPrefabParts`), so no
+  prefab makes objects per placement and merging changes ~0 objects. The per-placement objects are
+  streamed colliders, one object per collider per placement near the camera (Midtown loop: ~590
+  enabled + ~580 disabled). Proposed, for the user to pick:
+  - [x] Compound colliders built (user, 2026-12-07): `TerrainObjectLayer::compoundColliders` (on; inspector
+    "Compound colliders", saved only when off; `ENGINE_COMPOUND_COLLIDERS=0` A/B) puts a square's static
+    box colliders into one object per body setting, a boxes-only compound (`RigidBody::PrepareBoxesAndTriangles`
+    on a `MeshObjectCollider` that now takes a prepared shape without a Mesh); other colliders and sheared
+    boxes keep their own objects; `FindColliderPlacement(object, child)` gives a hit's placement.
+    `CompoundColliderTests` (bodies rest on both boxes, fall through the gap, scale 1 and 2). DX12 Midtown
+    loop, RTX 4090, two pairs: streamed collider objects 803 -> 60, physics 0.54-0.56 -> 0.24-0.25 ms,
+    simulation update 1.79-1.86 -> 1.50-1.54, simulation stage busy -0.5 ms. Not checked by hand: walking
+    into props in Game.exe. The ~480 disabled items in frame preparation are not colliders (no mesh);
+    still open which objects they are.
+  - engine (proposal, now built above): `TerrainObjectLayer` collider streaming makes one static body per (layer, collider square)
+    with a compound of the placements' boxes (RigidBody already builds box compounds,
+    `PrepareBoxesAndTriangles`) instead of an object each: ~1,170 objects on the loop down to ~100
+    (~50 enabled; offline estimate). About 200 lines and a unit test; a hit then reports the square's object, not the prop
+    (a child-index to placement map if gameplay needs the prop);
+  - content: sidewalk sheds collide as a solid 2.9 x 3.7 x 3.5 m box (you cannot walk under them;
+    39 % of the loop's colliders): a deck-only box instead; roof units and water tanks (20 %) without
+    colliders if roofs are out of reach;
+  - optional: glass baked opaque into the body atlas for vehicles and booths (~95 shared objects
+    city-wide; loses see-through windows).
 - [ ] Remodelling in Blender beyond vehicles (apocalypse_notes.md "Remodelling in Blender", order to
   confirm): street furniture, facade kit detail pieces, roof props and furniture, landmarks.
 - [ ] Phase 3, the setting's kits: ruined copies of the facade kits under `Assets/Apocalypse/Kits`,

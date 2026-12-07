@@ -690,6 +690,16 @@ bool Engine::Components::RigidBody::EnsureBody()
                 mesh->UsesTerrainVertexFormat() &&
                 !mesh->GetTerrainVertices().empty() &&
                 !mesh->GetIndices().empty();
+            // A prepared shape made without a mesh (boxes only, e.g. a terrain layer's
+            // compound of placement colliders): taken as it is at the scale it was made for.
+            if (!mesh && !useAnimated && meshCollider->m_preparedShape && !meshCollider->m_preparedMesh &&
+                meshCollider->m_preparedScale == scale)
+            {
+                const auto prepared = std::static_pointer_cast<PreparedTriangleShape>(meshCollider->m_preparedShape);
+                m_impl->compound->addChildShape(child, prepared->Root());
+                m_impl->preparedShapes.push_back(prepared);
+                continue;
+            }
             if (!mesh || (mesh->GetVertices().empty() && !indexedTerrain))
                 continue;
 

@@ -180,6 +180,13 @@ public:
     // removed once the camera is two squares further away. Saved only when on.
     float colliderCellSize = 0.f;
     int colliderCellRadius = 1;
+    // Streamed colliders of a square that are static boxes (every city prop's) become one
+    // object per square and body setting, a compound of the boxes, instead of an object per
+    // collider per placement (~1,170 objects on the Midtown loop, user 2026-12-07). A hit
+    // then reports the square's object (FindColliderPlacement gives the placement). Other
+    // colliders keep their own objects. Saved only when off; ENGINE_COMPOUND_COLLIDERS=0
+    // turns it off for a run (A/B).
+    bool compoundColliders = true;
     float screenLod1Pixels = 300.f, screenLod2Pixels = 80.f;
     float screenLodHysteresis = .1f;
     float shadowDistance = 8.f;
@@ -273,6 +280,11 @@ public:
     void Update() override;
     // Collider objects that exist now and how many are enabled (streaming).
     size_t GetStreamedColliderCount(size_t* enabled = nullptr) const;
+    // Boxes held by compound collider objects now (compoundColliders).
+    size_t GetStreamedColliderBoxCount() const;
+    // The placement a compound collider object's box (its physics child index) came from;
+    // false when the object is no compound of this layer.
+    bool FindColliderPlacement(uint64_t objectId, uint32_t childIndex, uint32_t& placement) const;
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     void InstallPrepared(TerrainObjectLayer&& source);
@@ -314,10 +326,24 @@ private:
     {
         glm::mat4 local{1.f};
         JsonValue collider, body;
+        // A static, non-trigger box (compoundColliders): its centre and size in the
+        // collider's frame, and its body settings as text (one compound per setting).
+        bool box = false;
+        glm::vec3 boxCenter{0.f}, boxSize{1.f};
+        std::string bodyKey;
     };
     std::map<std::string, std::vector<ColliderTemplate>> m_colliderTemplates;
     uint64_t m_colliderTemplatesRevision = 1;
-    struct ColliderCell { std::vector<uint64_t> objects; bool enabled = false; };
+    // A compound object's boxes in order (the physics child index) and the placement
+    // each came from.
+    struct ColliderCompound { uint64_t object = 0; std::vector<uint32_t> placements; };
+    struct ColliderCell
+    {
+        std::vector<uint64_t> objects;
+        std::vector<ColliderCompound> compounds;
+        size_t boxes = 0;
+        bool enabled = false;
+    };
     std::map<std::pair<int,int>, ColliderCell> m_colliderCells;
     std::map<std::pair<int,int>, std::vector<uint32_t>> m_colliderIndex;
     uint64_t m_colliderIndexRevision = UINT64_MAX, m_colliderIndexTemplates = 0;

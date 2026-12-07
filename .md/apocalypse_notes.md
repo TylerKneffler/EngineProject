@@ -130,6 +130,16 @@ be items.
 - `tools/apocalypse_road_kits.py` gives every road of the setting's scene its rows from the road's class
   (avenue: jammed lanes; side street: parked cars and rubbish; highway: wrecks and barriers), as
   `city_road_kits.py` does for the base city. Hand edits in the editor's road kit tool are kept.
+- Dense traffic (2026-12-07): through the rows, not merged meshes (kit vehicles are instanced per type,
+  so draws follow the ~20 types, not the car count). `ROWS`: parked 0.35 -> 0.8, abandoned 0.10 -> 0.5;
+  roads with sidewalks and 4+ travel lanes (`AVENUE_LANES`, 385 of 3,037 roads) get "Jammed traffic" in
+  every lane, bumper to bumper: 6.5 m slots, chance 0.95, jitter along 0.25 m, the abandoned traffic's
+  types without the bus and box truck (longest member 5.4 m, Police_Car: at least 0.6 m between bumpers). New RoadKit row property `yaw` (degrees, default 0): lanes whose direction
+  is against their side's (one-way roads, `Road.lanes` `>`/`<`) get 180, so a one-way avenue's cars all
+  face one way (before, the left half faced oncoming). Expected vehicles in the city (row math, junctions
+  estimated): ~90k -> ~297k (parked 72k -> 165k, abandoned 16k -> 46k, jammed 84k, wrecks 1.7k), 20 types.
+  Applied to the committed scenes' rows only (the full `build_apocalypse_city.py` run would also re-lay
+  the buildings and need a new far mesh bake); the next full run gives the same rows.
 
 ### Phase 3: the setting's kits (content, some shader work)
 
@@ -305,6 +315,26 @@ while moving).
   (`BoxFacadeMapping`). The assembled buildings' stand-in boxes are fitted to their building's roof
   (`fit_stand_ins`, run after the archive is written), so the roofline no longer jumps when a cell
   loads.
+- **Prefab parts and scene objects (audit 2026-12-07, branch city-prefab-merge):** the city's prefabs
+  are already "one object, combined mesh": the street models' importer bakes every opaque material of
+  a model into one atlas (one `Body` mesh per level), so every street light, signal, sign, hydrant,
+  basket, bench, rack, meter, kiosk and roof unit is one object with one Mesh and one Material; none
+  carries a Light. Only PhoneBooth_Glass, BusShelter_Glass, StreetLight_Davit (not placed) and the 29
+  vehicles keep a second part, their alpha-blended glass, which one Mesh cannot share with the opaque
+  body (one Material per Mesh, no submeshes). Neither draw path makes objects per placement: RoadKit
+  items (lights, signals, signs, hydrants, baskets, cars) and the archive layers draw through
+  `SharedPrefabParts`, one scene object per distinct (geometry, material, level, shadow role) for the
+  whole scene, so a prefab's part count costs a few objects city-wide, not per instance (a vehicle type:
+  2 parts x 3 levels). RoadKit ignores prefab colliders (kit items do not collide).
+  The per-instance objects are the archive layers' streamed colliders: `TerrainObjectLayer::Update`
+  makes one "Prefab collider" object (PrimitiveObjectCollider + RigidBody) per collider per placement in
+  the 3 x 3 cells round the camera and keeps them disabled out to 3 cells. Offline on the Midtown loop
+  (world.objects, 128 m cells, the loop's 96 points): ~590 enabled and ~580 disabled collider objects on
+  average (max 883 / 1,120), 5,900 made over a lap; sidewalk sheds 39 %, roof units and water tanks
+  20 %, assembled-building boxes 11 %, bike racks, meters and baskets most of the rest. City-wide
+  167k placements carry a collider. The lever is there, not in the meshes (todo.md "Setting: abandoned
+  city", item "Combined prefabs"). Glass made opaque and baked into the body atlas would drop ~3 shared
+  objects per vehicle or booth type (~95 city-wide) at the cost of see-through windows.
 - **Vehicles, next (2026-12-03):** the generated set (`tools/apocalypse_vehicles.py`) is a stand-in. Each
   vehicle is to be modelled in Blender by script (.claude/rules/modelling-assets.md): the taxi first, shown in the
   test scene for the user's go-ahead, then the others; the road kit's items are swapped as they land.
