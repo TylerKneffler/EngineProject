@@ -345,7 +345,8 @@ two tool counts.
   - [x] Stage 1 merged (2026-12-06): road kit items listed per 256 m square near the camera only
     (`nearCell` / `nearMargin` in road_kit.json; `ENGINE_SHARED_PARTS_NEAR=0` old path). Midtown DX12 pairs
     15.61 / 15.46 ms vs 16.01 / 16.46, instances submitted 459k vs 658k, tile prepare 0.78 vs 0.99 ms; ref
-    views differ by wind only (pop-in while moving not looked at frame by frame).
+    views differ by wind only. Pop-in (2026-12-06): 12 consecutive-frame pairs along the loop
+    (`--capture-every 50 --capture-burst 2`) show motion edges only, no object appearing or vanishing.
 - [ ] C6 DX12 leftovers: shadow batches kept 720 frames create buffers for each new key while streaming
   (`PersistentInstanceBatches::Acquire` ~2.7 %); texture creation is committed (`D3D12TextureFactory::Create`
   2 %, placed like buffers).
@@ -363,7 +364,9 @@ two tool counts.
   - [x] Stage 1 checked and merged (2026-12-06): Midtown DX12 pairs 15.50 / 15.23 ms vs `ENGINE_D1=0`
     15.64 / 15.67, render thread 6.0 vs 6.9 ms, GPU unchanged; ref views with MSAA off and 4x differ by wind
     only; Vulkan grass_test renders normally.
-  - [ ] Not checked: editor Game/Scene view on DX12, landscape_demo.
+  - [x] landscape_demo ForestEdge on DX12 (2026-12-06): on vs `ENGINE_D1=0` differs exactly as much as two
+    runs with D1 on (30.8 % of pixels, run-to-run variation), so D1 adds nothing.
+  - [ ] Not checked: editor Game/Scene view on DX12.
   - [ ] Stage 2 ExecuteIndirect runs, stage 3 bindless textures (DX12), stage 4 Vulkan bindless table and
     constant ring, stage 5 retained command records.
 - [ ] D2 GPU time: exclusive stage timing (a barrier between stages, A/B only) to split the 8.3 ms;
