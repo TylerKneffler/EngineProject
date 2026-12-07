@@ -66,8 +66,21 @@ VkDescriptorPool VulkanTextureSystem::CreateDescriptorPool(uint32_t setsPerPool)
     return pool;
 
 }
+thread_local VulkanTextureSystem::BoundSet VulkanTextureSystem::s_boundSet{};
+
+bool VulkanTextureSystem::IsBound(VkCommandBuffer commands, VkDescriptorSetLayout compatibility,
+    VkDescriptorSet set) const
+{
+    return set && compatibility && s_boundSet.set == set && s_boundSet.commands == commands &&
+        s_boundSet.compatibility == compatibility &&
+        s_boundSet.frameSerial == m_frameSerial.load(std::memory_order_relaxed);
+}
+
+void VulkanTextureSystem::ForgetBoundSet() { s_boundSet = {}; }
+
 void VulkanTextureSystem::PrepareFrame(uint32_t frameSlot)
 {
+    m_frameSerial.fetch_add(1, std::memory_order_relaxed);
     PollUploads();
     if(m_descriptorFrames.size()<=frameSlot) m_descriptorFrames.resize(size_t(frameSlot)+1);
     m_descriptorFrame=frameSlot;
@@ -188,6 +201,24 @@ VulkanTextureSystem::VulkanTextureSystem(
     layoutInfo.pBindings = bindings;
     VkCheck(vkCreateDescriptorSetLayout(
         m_device, &layoutInfo, nullptr, &m_layout), "vkCreateDescriptorSetLayout");
+    // Set 1: the per-draw buffers (morph deltas and weights, visible list, placements; structured
+    // slots 10, 11, 45, 46 at bindings 11, 12, 46, 47), pushed with each draw when the device has
+    // push descriptors (D1 stage 4). Set 0 keeps its bindings 11, 12, 46, 47 unused.
+    VkDescriptorSetLayoutBinding drawBindings[DrawBufferCount]{};
+    for (uint32_t index = 0; index < DrawBufferCount; ++index)
+    {
+        drawBindings[index].binding = DrawBufferBindings[index];
+        drawBindings[index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        drawBindings[index].descriptorCount = 1;
+        drawBindings[index].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo drawLayoutInfo{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+    drawLayoutInfo.bindingCount = DrawBufferCount;
+    drawLayoutInfo.pBindings = drawBindings;
+    if (VulkanPushDescriptorsEnabled())
+        drawLayoutInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    VkCheck(vkCreateDescriptorSetLayout(m_device, &drawLayoutInfo, nullptr, &m_drawLayout),
+        "vkCreateDescriptorSetLayout(draw)");
 
     PrepareFrame(0);
 
@@ -278,6 +309,8 @@ void VulkanTextureSystem::Shutdown()
     for(auto& frame:m_descriptorFrames) for(auto pool:frame.pools) vkDestroyDescriptorPool(m_device,pool,nullptr);
     m_descriptorFrames.clear();
     if (m_layout) vkDestroyDescriptorSetLayout(m_device, m_layout, nullptr);
+    if (m_drawLayout) vkDestroyDescriptorSetLayout(m_device, m_drawLayout, nullptr);
+    m_drawLayout = VK_NULL_HANDLE;
     m_dummyBuffer = VK_NULL_HANDLE;
     m_dummyBufferMemory = VK_NULL_HANDLE;
     m_sampler = VK_NULL_HANDLE;
@@ -584,11 +617,12 @@ std::shared_ptr<VulkanGraphicsTexture> VulkanTextureSystem::CreateDepthTexture(
     return texture;
 }
 
-void VulkanTextureSystem::Bind(
+VkDescriptorSet VulkanTextureSystem::Bind(
     VkCommandBuffer commands,
     VkPipelineLayout pipelineLayout,
     const std::array<const VulkanGraphicsTexture*, 30>& textures,
-    const std::array<const VulkanGraphicsBuffer*, 10>& buffers)
+    const std::array<const VulkanGraphicsBuffer*, 10>& buffers,
+    VkDescriptorSetLayout compatibility)
 {
     auto& frame=m_descriptorFrames[m_descriptorFrame];
     TextureKey key{};
@@ -743,6 +777,8 @@ void VulkanTextureSystem::Bind(
     vkCmdBindDescriptorSets(
         commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout,
         0, 1, &set, 0, nullptr);
+    s_boundSet = { commands, compatibility, set, m_frameSerial.load(std::memory_order_relaxed) };
+    return set;
 }
 
 VulkanGraphicsTexture::VulkanGraphicsTexture(

@@ -9,16 +9,21 @@ namespace Engine::Renderers
 class VulkanPipelineState : public Engine::Graphics::IPipelineState
 {
 public:
-    VulkanPipelineState(VkDevice device, VkPipeline pipeline, VkPipelineLayout layout)
-        : m_device(device), m_pipeline(pipeline), m_layout(layout) {}
+    VulkanPipelineState(VkDevice device, VkPipeline pipeline, VkPipelineLayout layout,
+        VkDescriptorSetLayout materialLayout = VK_NULL_HANDLE)
+        : m_device(device), m_pipeline(pipeline), m_layout(layout), m_materialLayout(materialLayout) {}
     ~VulkanPipelineState() override;
     void* GetNativeHandle() const override { return reinterpret_cast<void*>(m_pipeline); }
     VkPipeline GetPipeline() const { return m_pipeline; }
     VkPipelineLayout GetLayout() const { return m_layout; }
+    // Pipelines built with the same material set layout have identically defined (compatible)
+    // pipeline layouts: a set bound for one stays bound for the next (VulkanTextureSystem::IsBound).
+    VkDescriptorSetLayout GetMaterialLayout() const { return m_materialLayout; }
 private:
     VkDevice m_device;
     VkPipeline m_pipeline;
     VkPipelineLayout m_layout;
+    VkDescriptorSetLayout m_materialLayout = VK_NULL_HANDLE;
 };
 
 class VulkanComputePipeline final : public Engine::Graphics::IPipelineState
@@ -47,9 +52,10 @@ public:
     VulkanPipelineStateBuilder(
         VkDevice device,
         VkRenderPass renderPass,
-        VkDescriptorSetLayout materialLayout, VkRenderPass presentationPass = VK_NULL_HANDLE)
+        VkDescriptorSetLayout materialLayout, VkRenderPass presentationPass = VK_NULL_HANDLE,
+        VkDescriptorSetLayout drawLayout = VK_NULL_HANDLE)
         : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout),
-          m_presentationPass(presentationPass) {}
+          m_presentationPass(presentationPass), m_drawLayout(drawLayout) {}
     Engine::Graphics::IPipelineStateBuilder& SetVertexShader(const Engine::Graphics::IShader* shader) override;
     Engine::Graphics::IPipelineStateBuilder& SetPixelShader(const Engine::Graphics::IShader* shader) override;
     Engine::Graphics::IPipelineStateBuilder& SetFillMode(bool wireframe) override;
@@ -93,6 +99,8 @@ private:
     VkRenderPass m_renderPass;
     VkDescriptorSetLayout m_materialLayout;
     VkRenderPass m_presentationPass = VK_NULL_HANDLE;
+    // Set 1, the per-draw buffers (VulkanTextureSystem::GetDrawSetLayout).
+    VkDescriptorSetLayout m_drawLayout = VK_NULL_HANDLE;
     std::vector<uint8_t> m_vs;
     std::vector<uint8_t> m_ps;
     std::vector<VkVertexInputBindingDescription> m_bindings;
@@ -129,12 +137,13 @@ public:
     VulkanPipelineStateFactory(
         VkDevice device,
         VkRenderPass renderPass,
-        VkDescriptorSetLayout materialLayout)
-        : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout) {}
+        VkDescriptorSetLayout materialLayout, VkDescriptorSetLayout drawLayout = VK_NULL_HANDLE)
+        : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout),
+          m_drawLayout(drawLayout) {}
     std::unique_ptr<Engine::Graphics::IPipelineStateBuilder> CreateBuilder() override
     {
         return std::make_unique<VulkanPipelineStateBuilder>(
-            m_device, m_renderPass, m_materialLayout, m_presentationPass);
+            m_device, m_renderPass, m_materialLayout, m_presentationPass, m_drawLayout);
     }
     // Render pass of the presented image (game renderer composition pass);
     // SetPresentationTarget builds against it.
@@ -145,6 +154,7 @@ private:
     VkDevice m_device;
     VkRenderPass m_renderPass;
     VkDescriptorSetLayout m_materialLayout;
+    VkDescriptorSetLayout m_drawLayout = VK_NULL_HANDLE;
     VkRenderPass m_presentationPass = VK_NULL_HANDLE;
 };
 }

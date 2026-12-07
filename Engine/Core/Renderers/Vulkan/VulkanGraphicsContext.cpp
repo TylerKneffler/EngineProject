@@ -24,10 +24,12 @@ struct VulkanComputeDescriptorArena
         {
             VkDescriptorPoolSize size{};
             size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            size.descriptorCount = 4 * 8192; // four storage buffers per compute set
+            // Four storage buffers per set: compute dispatches and, without push descriptors,
+            // every draw's set 1 too.
+            size.descriptorCount = 4 * 16384;
             VkDescriptorPoolCreateInfo info{
                 VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-            info.maxSets = 8192;
+            info.maxSets = 16384;
             info.poolSizeCount = 1;
             info.pPoolSizes = &size;
             VkCheck(vkCreateDescriptorPool(device, &info, nullptr, &pool),
@@ -490,8 +492,15 @@ void VulkanGraphicsContext::SetIndexBuffer(const Engine::Graphics::IGraphicsBuff
 void VulkanGraphicsContext::SetTexture(uint32_t slot, const Engine::Graphics::IGraphicsTexture* texture)
 {
     RetainTexture(texture);
-    if (slot < m_textures.size())
-        m_textures[slot] = dynamic_cast<const VulkanGraphicsTexture*>(texture);
+    if (slot >= m_textures.size()) return;
+    const auto* native = dynamic_cast<const VulkanGraphicsTexture*>(texture);
+    const uint64_t identity = native ? native->GetIdentity() : 0;
+    if (m_textures[slot] != native || m_textureIdentities[slot] != identity)
+    {
+        m_textures[slot] = native;
+        m_textureIdentities[slot] = identity;
+        m_slotsChanged = true;
+    }
 }
 
 bool VulkanGraphicsContext::BeginDepthOnlyPass(
@@ -539,6 +548,15 @@ void VulkanGraphicsContext::EndDepthOnlyPass()
 
 void VulkanGraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer)
 {
+    // Per-draw buffers: set 1, not part of the material set's key.
+    switch (slot)
+    {
+    case 10: m_drawBuffers[0] = dynamic_cast<const VulkanGraphicsBuffer*>(buffer); return;
+    case 11: m_drawBuffers[1] = dynamic_cast<const VulkanGraphicsBuffer*>(buffer); return;
+    case 45: m_drawBuffers[2] = dynamic_cast<const VulkanGraphicsBuffer*>(buffer); return;
+    case 46: m_drawBuffers[3] = dynamic_cast<const VulkanGraphicsBuffer*>(buffer); return;
+    default: break;
+    }
     size_t index = 0;
     if (slot >= 6 && slot <= 8)
         index = slot - 6;
@@ -550,7 +568,80 @@ void VulkanGraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Gra
         index = slot-38;
     else
         return;
-    m_structuredBuffers[index] = dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
+    const auto* native = dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
+    const uint64_t identity = native ? native->GetIdentity() : 0;
+    if (m_structuredBuffers[index] != native || m_bufferIdentities[index] != identity)
+    {
+        m_structuredBuffers[index] = native;
+        m_bufferIdentities[index] = identity;
+        m_slotsChanged = true;
+    }
+}
+
+// The material set (textures and structured buffers) for the next draw. Draws repeat the same
+// slots far more often than they change them (instance runs, foliage prepass), and building and
+// hashing the ~600 B key per draw was ~20 % of the Vulkan render thread (D1 stage 4, 2026-12-07).
+// ENGINE_VULKAN_BIND_FILTER=0: every draw goes through VulkanTextureSystem::Bind (A/B).
+bool VulkanGraphicsContext::BindMaterial()
+{
+    if (!m_textureSystem || !m_pipeline) return true;
+    static const bool filter = [] {
+        const char* value = std::getenv("ENGINE_VULKAN_BIND_FILTER");
+        return !(value && value[0] == '0');
+    }();
+    const VkPipelineLayout layout = m_pipeline->GetLayout();
+    const VkDescriptorSetLayout compatibility = m_pipeline->GetMaterialLayout();
+    if (filter && !m_slotsChanged && m_textureSystem->IsBound(m_commandBuffer, compatibility, m_boundSet))
+        return BindDrawBuffers();
+    try
+    {
+        m_boundSet = m_textureSystem->Bind(m_commandBuffer, layout, m_textures, m_structuredBuffers,
+            compatibility);
+        m_slotsChanged = false;
+    }
+    catch (const std::exception& error)
+    {
+        OutputDebugStringA((std::string("[Vulkan] Material binding failed: ") +
+            error.what() + "\n").c_str());
+        m_boundSet = VK_NULL_HANDLE;
+        return false;
+    }
+    return BindDrawBuffers();
+}
+
+// The per-draw buffers (set 1) with every draw: pushed into the command buffer, or (without
+// push descriptors) a set from the per-frame arena, as the compute dispatches.
+bool VulkanGraphicsContext::BindDrawBuffers()
+{
+    const VkDescriptorSetLayout drawLayout = m_textureSystem->GetDrawSetLayout();
+    if (!drawLayout || !m_pipeline->GetMaterialLayout()) return true;
+    VkDescriptorBufferInfo buffers[VulkanTextureSystem::DrawBufferCount]{};
+    VkWriteDescriptorSet writes[VulkanTextureSystem::DrawBufferCount]{};
+    for (uint32_t index = 0; index < VulkanTextureSystem::DrawBufferCount; ++index)
+    {
+        const VulkanGraphicsBuffer* buffer = m_drawBuffers[index];
+        buffers[index] = { buffer ? buffer->GetBuffer() : m_textureSystem->GetDummyBuffer(), 0,
+            buffer ? buffer->GetSize() : 16 };
+        writes[index] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        writes[index].dstBinding = VulkanTextureSystem::DrawBufferBindings[index];
+        writes[index].descriptorCount = 1;
+        writes[index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[index].pBufferInfo = &buffers[index];
+    }
+    if (VulkanPushDescriptorsEnabled())
+    {
+        vkCmdPushDescriptorSetKHR(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            m_pipeline->GetLayout(), 1, VulkanTextureSystem::DrawBufferCount, writes);
+        return true;
+    }
+    if (!m_computeDescriptors) return false;
+    const VkDescriptorSet set = m_computeDescriptors->Allocate(drawLayout);
+    if (!set) return false;
+    for (auto& write : writes) write.dstSet = set;
+    vkUpdateDescriptorSets(m_computeDescriptors->device, VulkanTextureSystem::DrawBufferCount, writes, 0, nullptr);
+    vkCmdBindDescriptorSets(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+        m_pipeline->GetLayout(), 1, 1, &set, 0, nullptr);
+    return true;
 }
 
 bool VulkanGraphicsContext::BeginComputePass()
@@ -643,8 +734,7 @@ bool VulkanGraphicsContext::DrawInstancesIndirect(const Engine::Graphics::IGraph
 {
     const auto* native=dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
     if (!m_commandBuffer || !native || offset+(indexed?20u:16u)>buffer->GetSize()) return false;
-    if (m_textureSystem && m_pipeline)
-        m_textureSystem->Bind(m_commandBuffer,m_pipeline->GetLayout(),m_textures,m_structuredBuffers);
+    if (!BindMaterial()) return false;
     const bool statistics=m_gpuTimings && m_gpuTimings->BeginDraw(m_commandBuffer);
     if(indexed) vkCmdDrawIndexedIndirect(m_commandBuffer,native->GetBuffer(),offset,1,20);
     else vkCmdDrawIndirect(m_commandBuffer,native->GetBuffer(),offset,1,16);
@@ -693,9 +783,6 @@ void VulkanGraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
     if (!m_commandBuffer || !m_computePipeline || !m_computeDescriptors ||
         !m_computeWrite || !x || !y || !z) return;
     const VulkanGraphicsBuffer* read = m_computeRead ? m_computeRead : m_computeWrite;
-    VkDescriptorSet set = m_computeDescriptors->Allocate(
-        m_computePipeline->GetSetLayout());
-    if (!set) return;
     VkDescriptorBufferInfo buffers[4]{};
     buffers[0] = { read->GetBuffer(), 0, VK_WHOLE_SIZE };
     buffers[1] = { m_computeWrite->GetBuffer(), 0, VK_WHOLE_SIZE };
@@ -705,15 +792,26 @@ void VulkanGraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
     for (uint32_t index = 0; index < 4; ++index)
     {
         writes[index] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-        writes[index].dstSet = set;
         writes[index].dstBinding = index;
         writes[index].descriptorCount = 1;
         writes[index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         writes[index].pBufferInfo = &buffers[index];
     }
-    vkUpdateDescriptorSets(m_computeDescriptors->device, 4, writes, 0, nullptr);
-    vkCmdBindDescriptorSets(m_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-        m_computePipeline->GetLayout(), 0, 1, &set, 0, nullptr);
+    // Pushed into the command buffer: no set to allocate and write per dispatch (the culls
+    // dispatch ~2,800 times a frame in Midtown; 1.7 us each with sets, D1 stage 4).
+    if (VulkanPushDescriptorsEnabled())
+        vkCmdPushDescriptorSetKHR(m_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+            m_computePipeline->GetLayout(), 0, 4, writes);
+    else
+    {
+        VkDescriptorSet set = m_computeDescriptors->Allocate(
+            m_computePipeline->GetSetLayout());
+        if (!set) return;
+        for (auto& write : writes) write.dstSet = set;
+        vkUpdateDescriptorSets(m_computeDescriptors->device, 4, writes, 0, nullptr);
+        vkCmdBindDescriptorSets(m_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+            m_computePipeline->GetLayout(), 0, 1, &set, 0, nullptr);
+    }
     vkCmdDispatch(m_commandBuffer, x, y, z);
 }
 
@@ -838,36 +936,14 @@ void VulkanGraphicsContext::SetScissorRect(const ScissorRect& value)
 
 void VulkanGraphicsContext::DrawInstanced(uint32_t vertices, uint32_t instances, uint32_t firstVertex, uint32_t firstInstance)
 {
-    try
-    {
-        if (m_textureSystem && m_pipeline)
-            m_textureSystem->Bind(m_commandBuffer, m_pipeline->GetLayout(), m_textures,
-                m_structuredBuffers);
-    }
-    catch (const std::exception& error)
-    {
-        OutputDebugStringA((std::string("[Vulkan] Material binding failed: ") +
-            error.what() + "\n").c_str());
-        return;
-    }
+    if (!BindMaterial()) return;
     const bool statistics=m_gpuTimings && m_gpuTimings->BeginDraw(m_commandBuffer);
     vkCmdDraw(m_commandBuffer, vertices, instances, firstVertex, firstInstance);
     if(statistics) m_gpuTimings->EndDraw(m_commandBuffer);
 }
 void VulkanGraphicsContext::DrawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance)
 {
-    try
-    {
-        if (m_textureSystem && m_pipeline)
-            m_textureSystem->Bind(m_commandBuffer, m_pipeline->GetLayout(), m_textures,
-                m_structuredBuffers);
-    }
-    catch (const std::exception& error)
-    {
-        OutputDebugStringA((std::string("[Vulkan] Material binding failed: ") +
-            error.what() + "\n").c_str());
-        return;
-    }
+    if (!BindMaterial()) return;
     const bool statistics=m_gpuTimings && m_gpuTimings->BeginDraw(m_commandBuffer);
     vkCmdDrawIndexed(m_commandBuffer, indices, instances, firstIndex, vertexOffset, firstInstance);
     if(statistics) m_gpuTimings->EndDraw(m_commandBuffer);

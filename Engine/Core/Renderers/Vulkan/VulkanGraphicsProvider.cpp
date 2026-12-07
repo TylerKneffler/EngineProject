@@ -20,7 +20,8 @@ VulkanGraphicsProvider::VulkanGraphicsProvider(
         physicalDevice, device, queue, queueFamily);
     m_bufferFactory = std::make_unique<VulkanBufferFactory>(physicalDevice, device, queue, queueFamily);
     m_pipelineFactory = std::make_unique<VulkanPipelineStateFactory>(
-        device, renderPass, m_textureSystem->GetDescriptorSetLayout());
+        device, renderPass, m_textureSystem->GetDescriptorSetLayout(),
+        m_textureSystem->GetDrawSetLayout());
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(physicalDevice, &properties);
     uint32_t queueFamilyCount = 0;

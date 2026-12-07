@@ -32,6 +32,9 @@ VulkanPipelineStateFactory::CreateComputePipeline(
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
     setInfo.bindingCount = 4;
     setInfo.pBindings = bindings;
+    // Pushed per dispatch (VulkanGraphicsContext::DispatchCompute) when the device allows it.
+    if (VulkanPushDescriptorsEnabled())
+        setInfo.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
     VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
     if (vkCreateDescriptorSetLayout(m_device, &setInfo, nullptr,
         &setLayout) != VK_SUCCESS) return nullptr;
@@ -224,8 +227,9 @@ std::unique_ptr<Engine::Graphics::IPipelineState> VulkanPipelineStateBuilder::Bu
         dynamic.dynamicStateCount = ARRAYSIZE(states); dynamic.pDynamicStates = states;
         VkPushConstantRange push{}; push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT; push.size = 128;
         VkPipelineLayoutCreateInfo layoutInfo{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
-        layoutInfo.setLayoutCount = m_materialLayout ? 1u : 0u;
-        layoutInfo.pSetLayouts = m_materialLayout ? &m_materialLayout : nullptr;
+        const VkDescriptorSetLayout setLayouts[] = { m_materialLayout, m_drawLayout };
+        layoutInfo.setLayoutCount = !m_materialLayout ? 0u : m_drawLayout ? 2u : 1u;
+        layoutInfo.pSetLayouts = m_materialLayout ? setLayouts : nullptr;
         layoutInfo.pushConstantRangeCount = 1; layoutInfo.pPushConstantRanges = &push;
         VkPipelineLayout layout = VK_NULL_HANDLE;
         VkCheck(vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &layout), "vkCreatePipelineLayout");
@@ -239,7 +243,7 @@ std::unique_ptr<Engine::Graphics::IPipelineState> VulkanPipelineStateBuilder::Bu
         VkResult result = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline);
         vkDestroyShaderModule(m_device, vs, nullptr); vkDestroyShaderModule(m_device, ps, nullptr);
         if (result != VK_SUCCESS) { vkDestroyPipelineLayout(m_device, layout, nullptr); VkCheck(result, "vkCreateGraphicsPipelines"); }
-        return std::make_unique<VulkanPipelineState>(m_device, pipeline, layout);
+        return std::make_unique<VulkanPipelineState>(m_device, pipeline, layout, m_materialLayout);
     }
     catch (const std::exception& error) { m_lastError = error.what(); return nullptr; }
 }

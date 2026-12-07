@@ -29,8 +29,9 @@ public:
     // A range of `size` bytes at `alignment` in memory of `memoryType` (`mapped`: a host-visible
     // type, its blocks kept mapped). False: too large for a block, or no new block could be made
     // (the caller allocates the buffer its own memory).
+    // `growBeyond`: a new block is made only while the type's blocks stay within that many bytes.
     bool Allocate(uint32_t memoryType, VkDeviceSize size, VkDeviceSize alignment, Range& range,
-        bool mapped = false);
+        bool mapped = false, VkDeviceSize growBeyond = ~VkDeviceSize(0));
     void Free(const Range& range);
     // Engine-internal sizes, not settings.
     static constexpr VkDeviceSize BlockSize = VkDeviceSize(64) << 20;
@@ -209,6 +210,18 @@ public:
         uint64_t sizeBytes, const void* initialData) override;
     ~VulkanBufferFactory() override;
 private:
+    // A mapped buffer. `deviceMemory`: in the CPU-writable part of video memory (resizable BAR)
+    // when the GPU offers it, else (or past its share) system memory.
+    std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateMappedBuffer(VkBufferUsageFlags vkUsage,
+        Engine::Graphics::IGraphicsBuffer::Usage usage, Engine::Graphics::IGraphicsBuffer::AccessMode access,
+        uint64_t sizeBytes, const void* initialData, uint32_t elementStride, bool deviceMemory);
+    // The memory type that is device-local, host-visible and coherent over a heap of 1 GiB or
+    // more (resizable BAR, not the 256 MiB window), and how much of it uploads may hold; type
+    // UINT32_MAX when there is none.
+    struct BarMemory { uint32_t type = UINT32_MAX; VkDeviceSize share = 0; };
+    const BarMemory& Bar();
+    BarMemory m_bar;
+    std::once_flag m_barOnce;
     // The upload batcher, made with the first buffer that needs one; finished batches reaped.
     std::shared_ptr<VulkanUploadBatcher> Batcher();
     // A buffer in device-local memory (an arena range or its own), `initialData` copied in

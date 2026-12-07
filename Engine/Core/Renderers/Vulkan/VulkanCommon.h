@@ -19,6 +19,12 @@ inline void VkCheck(VkResult result, const char* operation)
 uint32_t VulkanFindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeBits,
                               VkMemoryPropertyFlags required);
 
+// Whether the device enabled VK_KHR_push_descriptor (VulkanRenderCore::CreateDevice): compute
+// pipelines then push their four storage buffers per dispatch instead of allocating and
+// writing a descriptor set (D1 stage 4). Set before any pipeline is created.
+bool VulkanPushDescriptorsEnabled();
+void VulkanSetPushDescriptorsEnabled(bool enabled);
+
 struct VulkanImageResource
 {
     VkImage image = VK_NULL_HANDLE;

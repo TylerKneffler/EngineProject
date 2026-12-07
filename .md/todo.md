@@ -432,6 +432,10 @@ two tool counts.
     placement pointers across frames).
   - [ ] Frame items updated on change instead of walked (now ~1.55 ms). Left: the item copy (~2,300 large
     records a frame), the render-slot pass (0.44 ms, a hash lookup per item), validation (0.24, parallel).
+    Approach (user, 2026-12-07): a dirty list. Components that change a frame item's inputs (transform,
+    mesh, material, visibility, LOD) put its slot on the list; prepare rewrites only those records and keeps
+    the rest from the last frame (records stay in place, keyed by a stable slot, so the render-slot hash
+    lookup goes too). A/B switch to the full walk; check records are equal in both modes over a loop.
 - [ ] C3 Update: terrain streaming decisions (`TerrainManager::Update` ~1 ms, far objects 0.75) as a job that
   publishes add/remove requests; physics `PrepareStep` only for bodies marked changed; worker-safe component
   updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh
@@ -546,6 +550,23 @@ two tool counts.
     sky 2.5 -> 0.2), now level with DX12 default (33.8). Same view ("Ruins collapsed view") on/off: same
     content, differences are clouds and shadow edges from scene time (frame times differ 2x); grass_test
     renders normally. Not checked: the editor on Vulkan.
+  - [x] Vulkan per-frame upload buffers in ReBAR memory (2026-12-07): `AccessMode::Upload` buffers (not
+    constant buffers) take arena ranges in the DEVICE_LOCAL|HOST_VISIBLE type when its heap is >= 1 GiB, up to a
+    quarter of that heap (`ENGINE_VULKAN_REBAR_MB` caps it, `ENGINE_VULKAN_REBAR_UPLOADS=0` off), else system
+    memory; staging stays in system memory. Midtown loop with the regenerated overgrowth (~950k plants), this PC:
+    frame median 56.4 -> 45.8 ms, GPU 45.9 -> 35.3, render thread 34.3 -> 27.1; uses ~256 MB of the 991 MB cap.
+  - [x] Vulkan render scale (2026-12-07): `VulkanGameRenderer::ApplyRenderScale` sizes the scene, TAA history and
+    bloom images to the scaled extent; composition upsamples. `ENGINE_RENDER_SCALE=0.5` on Midtown: GPU 35.3 ->
+    28.1 ms (opaque 17.6 -> 10.8, terrain 8.4 -> 2.9; shadows, independent of render size, unchanged).
+    Low preset (`ENGINE_QUALITY_PRESET=3`): frame 45.8 -> 36.7 ms, GPU 35.3 -> 22.5; image upscaled correctly.
+    The capture readback buffer is allocated on the last frame; it failed twice with OUT_OF_DEVICE_MEMORY in
+    300-frame Low runs (passed in three others), so it now tries every host-visible coherent type, cached
+    first, and logs video memory when all fail. Not checked: the editor views with render scale on Vulkan.
+  - [x] Cloud march grid divisor (2026-12-07): scene setting `volumetricClouds.resolutionDivisor` (1-4, default
+    4, was a fixed 2; inspector "Cloud Resolution Divisor"; `ENGINE_CLOUD_DIVISOR` A/B). Clouds 4.22 -> 1.37 ms;
+    Hudson overlook sky at 4 vs 2 differs by mean 1.25/255, no visible change.
+  - [ ] Vulkan render thread is 27 ms on Midtown vs ~6 on DX12: D1 stage 4 (bindless table, constant ring)
+    is the larger CPU gain on Vulkan.
 - [ ] D3 Spare GPU time under the target goes to quality through scene settings (render scale, shadow and
   view distances, near distance of the far meshes), not left idle.
 
@@ -666,6 +687,14 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
 - [ ] Performance: the avenue view measured 25 ms (40 fps) on 2026-12-04 with one-bay towers, 40 vehicle
   types and ivy, from 13 ms before them. Road kit rows trimmed to about twenty vehicle types; measure
   again, then the tower modules and the ivy sheets.
+- [ ] Dense traffic on the city's streets (user, 2026-12-07; not started). Through the road kit rows, not
+  by merging a street's cars into one mesh: kit vehicles are already instanced per type (one draw per type,
+  part and level, GPU level pick and cull per car), so a merged street would lose per-car LOD and culling
+  and cost more; draw cost follows vehicle types, not car count. Steps: raise the `ROWS` chances in
+  `tools/apocalypse_road_kit.py` (abandoned traffic 0.10 -> ~0.5, parked 0.35 -> ~0.8); maybe a "Jammed
+  traffic" group for avenues with tighter spacing, same ~20 types; regenerate the kit and the city's roads
+  (`tools/build_apocalypse_city.py`), values stay RoadKit row properties; capture an avenue view on
+  Vulkan and note the triangle and instance cost (for the target machine).
 - [ ] Remodelling in Blender beyond vehicles (apocalypse_notes.md "Remodelling in Blender", order to
   confirm): street furniture, facade kit detail pieces, roof props and furniture, landmarks.
 - [ ] Phase 3, the setting's kits: ruined copies of the facade kits under `Assets/Apocalypse/Kits`,
