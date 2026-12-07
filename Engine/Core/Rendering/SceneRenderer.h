@@ -333,7 +333,7 @@ public:
     std::shared_ptr<const NativeRenderPacket> TakeNativeRenderPacket();
     // After the last pass that reads a native packet's items: an occlusion job
     // frame preparation started and no camera pass adopted still reads them.
-    void EndNativePacketRecording() { JoinEarlyCameraOcclusion(); }
+    void EndNativePacketRecording(const NativeRenderPacket& packet);
     // Pipelined frame, late latch (todo.md B4): just before `packet` records
     // (owner thread, before the next update runs), points the packet's
     // snapshot of `camera` along the look its object's CameraLateLatch
@@ -342,6 +342,12 @@ public:
     // the camera's own (no spatial manipulators, not 2D, target-based look).
     // True when the view changed.
     bool LateLatchCamera(const NativeRenderPacket& packet, const Engine::Components::Camera& camera);
+    // Pipelined frame (todo.md B2b): whether the update may run beside the
+    // whole recording of `packet`, not only beside its back half. False when
+    // recording still reads live scene state: portals and warp volumes
+    // (manipulators, warped buffers) or ENGINE_VISIBILITY_OCCLUSION_MESHES=1
+    // (live instance sources). Off by default for now: ENGINE_FRONT_HALF_WAIT=0 (A/B).
+    bool RecordsWithoutFrontHalfWait(const NativeRenderPacket& packet) const;
     void RetainNativePacketMeshBuffers(const NativeRenderPacket& packet,
         Engine::Graphics::GraphicsCommandPacket& commands) const;
     // ENGINE_MESH_STATE_VERIFY=1, after a pipelined frame recorded beside the
@@ -916,6 +922,12 @@ private:
     std::unordered_map<std::string, MaterialShaderPipeline> m_materialShaderPipelines;
     // Preserve pipelines referenced by earlier queued frames after source edits.
     std::vector<std::unique_ptr<IPipelineState>> m_retiredMaterialShaderPipelines;
+    // Guards m_retiredMaterialShaderPipelines and m_retiredShadowTextures:
+    // recording retires into them beside the update that takes them
+    // (TakeRetiredGraphicsResources; todo.md "frame as a pipeline", B2a).
+    std::mutex m_retiredRenderResourcesMutex;
+    template<class Resource, class List> void RetireRenderResource(List& list, Resource&& resource)
+    { std::lock_guard<std::mutex> lock(m_retiredRenderResourcesMutex); list.push_back(std::forward<Resource>(resource)); }
     IPipelineState* ResolveMaterialShaderPipeline(const Engine::Rendering::ShaderSourceCache::Source& source,
         IPipelineState* base, int vertexFormat, bool overlay,
         const std::string& blendMode, std::string& error);
@@ -1323,8 +1335,20 @@ private:
         // A build the late latch replaced: still reads the items, joined with
         // the slot (its result is dropped).
         std::future<OcclusionBufferResult> superseded;
-    } m_earlyCameraOcclusion;
-    void JoinEarlyCameraOcclusion();
+    };
+    // One per frame serial parity: preparation of frame N+1 starts its build
+    // while the recording of frame N may still adopt or join its own
+    // (todo.md "frame as a pipeline", B2a).
+    EarlyCameraOcclusion m_earlyCameraOcclusionSlots[2];
+    EarlyCameraOcclusion& EarlyOcclusion(uint64_t serial) { return m_earlyCameraOcclusionSlots[serial & 1u]; }
+    // Held while a slot is started, adopted, restarted or joined (the camera
+    // pass of frame N and the preparation of N+1 may touch the slots at once).
+    std::recursive_mutex m_earlyCameraOcclusionMutex;
+    void JoinEarlyCameraOcclusion(uint64_t serial);
+    // Every slot (teardown, background work fence).
+    void JoinAllEarlyCameraOcclusion();
+    // The build, if any, that reads `items` (the immediate path's live items).
+    void JoinEarlyCameraOcclusionReading(const void* items);
     // The last game camera pass that built an occlusion buffer, with a view
     // that is plainly the camera's own (no spatial charts, not 2D): frame
     // preparation starts the next frame's buffer for it as soon as the items
@@ -1335,8 +1359,15 @@ private:
         float aspect = 0.f;
         uint32_t width = 0, height = 0;
     } m_preparedCameraOcclusionView;
+    // Written by the camera pass, read by the next preparation (which may run
+    // beside it once the update no longer waits for the front half).
+    std::mutex m_preparedCameraOcclusionViewMutex;
     void StartPreparedCameraOcclusion();
-    Engine::Rendering::RenderSpatialIndex m_renderSpatialIndex;
+    // One per frame serial parity: preparation updates frame N+1's while the
+    // recording of frame N queries its own (todo.md "frame as a pipeline",
+    // B2a). Each diffs the slot bounds against its own last update.
+    Engine::Rendering::RenderSpatialIndex m_renderSpatialIndexSlots[2];
+    Engine::Rendering::RenderSpatialIndex& SpatialIndex(uint64_t serial) { return m_renderSpatialIndexSlots[serial & 1u]; }
     Engine::Rendering::RenderBoundsCache m_worldBoundsCache;
     // Spatial index positions follow persistent draw slots, not the compact
     // frame draw order, which changes during LOD fades and visibility changes.

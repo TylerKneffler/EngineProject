@@ -798,7 +798,7 @@ void SceneRendererFramePreparation::PrepareSpatialBounds(SceneRenderer& renderer
     }
     renderer.m_lastPrepareTimings.spatialActiveSlots = renderer.m_frameRenderItems.size();
     renderer.m_lastPrepareTimings.spatialRetainedSlots = renderer.m_spatialSlotBounds.size();
-    const auto spatial = renderer.m_renderSpatialIndex.Update(renderer.m_spatialSlotBounds);
+    const auto spatial = renderer.SpatialIndex(renderer.FrameSerial()).Update(renderer.m_spatialSlotBounds);
     renderer.m_lastPrepareTimings.spatialIndexMs = spatial.totalMs; renderer.m_lastPrepareTimings.spatialCompareMs = spatial.compareMs;
     renderer.m_lastPrepareTimings.spatialRefitMs = spatial.refitMs; renderer.m_lastPrepareTimings.spatialBuildMs = spatial.buildMs;
     renderer.m_lastPrepareTimings.spatialChangedBounds = spatial.changedBounds; renderer.m_lastPrepareTimings.spatialReusedBounds = spatial.reusedBounds;

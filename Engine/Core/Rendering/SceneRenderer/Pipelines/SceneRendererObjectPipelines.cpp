@@ -122,7 +122,10 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
     renderer.m_materialShaderBytecode.clear();
     ++renderer.m_materialShaderBytecodeEpoch;
     if (!renderer.DefersGraphicsRetirement())
+    {
+        std::lock_guard<std::mutex> lock(renderer.m_retiredRenderResourcesMutex);
         renderer.m_retiredMaterialShaderPipelines.clear();
+    }
 
     enum class PortalStencilMode
     {

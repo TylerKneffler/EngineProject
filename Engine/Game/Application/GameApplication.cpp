@@ -590,7 +590,8 @@ private:
         // the packet's items.
         if (m_pendingFrame)
         {
-            Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
+            if (m_pendingFrame->drawPacket)
+                Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording(*m_pendingFrame->drawPacket);
             m_pendingFrame.reset();
         }
         LogRenderReaderFences(true);
@@ -804,7 +805,8 @@ private:
                     frame.input.clientWidth, frame.input.clientHeight, frame.ui.get());
         }
         if (frame.frontHalf) frame.frontHalf->Release();
-        Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
+        if (frame.drawPacket)
+            Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording(*frame.drawPacket);
         if (frame.frontHalf)
             Engine::Rendering::RenderSystem::For(m_scene).VerifyPacketInstanceData(*frame.drawPacket);
         const auto retainStart = std::chrono::steady_clock::now();
@@ -874,7 +876,11 @@ private:
             struct ClearInput { ~ClearInput() { ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr); } } clearInput;
             RecordFrame(*frame, *out);
         });
-        latch->Wait();
+        // B2b: the front half reads only the packet too, so the update may
+        // skip this wait (RecordsWithoutFrontHalfWait: not yet by default).
+        if (!frame->drawPacket ||
+            !Engine::Rendering::RenderSystem::For(m_scene).RecordsWithoutFrontHalfWait(*frame->drawPacket))
+            latch->Wait();
         m_timings.frontHalfWaitMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - launchStart).count();
     }

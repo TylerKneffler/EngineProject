@@ -257,6 +257,7 @@ void SceneRenderer::BuildObjectPipeline()
 
 void SceneRenderer::TakeRetiredGraphicsResources(RetiredGraphicsResources& retired)
 {
+    std::lock_guard<std::mutex> lock(m_retiredRenderResourcesMutex);
     for (auto& pipeline : m_retiredMaterialShaderPipelines)
         retired.pipelines.push_back(std::move(pipeline));
     m_retiredMaterialShaderPipelines.clear();
