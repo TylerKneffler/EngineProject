@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Scene/Scene.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -41,6 +42,17 @@ public:
         // wait for the simulation thread's packet.
         double recordMs = 0.0, prepareWaitMs = 0.0;
         double renderThreadMs = 0.0;
+        // Pipelined frame (B1): recording runs on its own job, beside the
+        // next update, so it is not simulation-thread time; the update's
+        // waits for it (fences inside the update) are idle, not work.
+        bool pipelined = false;
+        double fenceWaitMs = 0.0;
+        // Simulation-thread busy time: update and preparation (and the
+        // recording when it runs on this thread), without the fence waits.
+        double SimMs() const
+        {
+            return std::max(0.0, updateMs - fenceWaitMs) + prepareMs + (pipelined ? 0.0 : recordMs);
+        }
         // Every GpuTimingStage, by index.
         double gpuStageMs[16] = {};
         uint32_t width = 0, height = 0;

@@ -1,4 +1,5 @@
 #include "Core/Rendering/SceneRenderer/Frame/SceneTextureFootprints.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include <cstdlib>
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
@@ -98,12 +99,13 @@ void SceneTextureFootprints::Request(const std::vector<FootprintSource>& prepare
         const auto* mesh=draw.mesh && draw.mesh->IsInstanced() ? draw.mesh->GetInstanceSource():draw.mesh;
         if(!(mesh && mesh->HasBounds() && draw.objectData.skinParams.y<=0.f &&
             !mesh->HasMorphTargets() && !mesh->HasSurfaceOffsets() &&
-            (!draw.material || draw.material->shader.empty())))
+            (!draw.materialRecord || draw.materialRecord->shader.empty())))
             continue;
         float uvScale=mesh->GetTextureUvWorldScale();
-        if(draw.material && (draw.material->baseColorUvSet || draw.material->normalUvSet ||
-            draw.material->metallicRoughnessUvSet || draw.material->occlusionUvSet ||
-            draw.material->emissiveUvSet || draw.material->heightUvSet))
+        const auto* record=draw.materialRecord;
+        if(record && (record->baseColorUvSet || record->normalUvSet ||
+            record->metallicRoughnessUvSet || record->occlusionUvSet ||
+            record->emissiveUvSet || record->heightUvSet))
             uvScale=std::max(uvScale,mesh->GetTextureUvWorldScale(1));
         if(draw.terrain || draw.terrainCell) uvScale=uvScale*1.5f/std::max(1.f,draw.objectData.textureUvSets1.z);
         auto& footprintDraw=draws[index];

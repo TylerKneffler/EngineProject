@@ -33,7 +33,9 @@ public:
     static Scene::IPipelineState* ResolveObjectPipeline(
         SceneRenderer& renderer,
         PreparedDraw& draw,
-        Engine::Components::Material* material,
+        // Identity only (shader error reports); recording reads the record.
+        const Engine::Components::Material* material,
+        const MaterialRenderRecord* record,
         Engine::Components::Mesh* mesh,
         Scene::IPipelineState* basePipeline,
         bool preview,

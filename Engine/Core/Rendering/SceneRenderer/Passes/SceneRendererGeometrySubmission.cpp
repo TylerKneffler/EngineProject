@@ -1,4 +1,5 @@
 #include "Core/Rendering/SceneRenderer.h"
+#include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererGeometrySubmission.h"
 
 #include "Core/Components/Mesh/Mesh.h"
@@ -195,17 +196,17 @@ void SceneRendererGeometrySubmission::SubmitMaterialGeometry(
     const std::function<void()>& restoreState)
 {
     auto* pipeline = base;
-    if (draw.material && !draw.material->shader.empty() &&
+    if (draw.materialRecord && !draw.materialRecord->shader.empty() &&
         !draw.surfaceShaderResolved)
     {
         std::string error;
         if (auto* custom = m_renderer.ResolveMaterialShaderPipeline(
-            m_renderer.ResolveMaterialShaderSource(*draw.material,
-                draw.material->shader),
+            draw.materialRecord->shaderSource,
             base, draw.terrain ? 1 : draw.surfaceFormat ? 2 : 0, false, "Auto", error))
             pipeline = custom;
+        // Shown on the material from the next preparation.
         if (!error.empty())
-            draw.material->shaderError = error;
+            m_renderer.ReportMaterialShaderError(draw.material, error);
     }
     m_context->SetPipeline(pipeline);
     if (restoreState)

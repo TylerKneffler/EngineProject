@@ -82,19 +82,24 @@ void MaterialPropertyMorph::Apply()
         material->toonTint = state.toonTint;
         material->alphaMode = state.alphaMode;
     };
-    if (m_applied &&
-        glm::all(glm::equal(material->diffuseColor, m_output.diffuse)) &&
-        material->baseColorAlpha == m_output.alpha &&
-        glm::all(glm::equal(material->specularColor, m_output.specular)) &&
-        material->shininess == m_output.shininess &&
-        glm::all(glm::equal(material->ambientColor, m_output.ambient)) &&
-        glm::all(glm::equal(glm::vec4(material->baseColorTextureTint,
-            material->baseColorTextureTintAlpha), m_output.textureTint)) &&
-        glm::all(glm::equal(material->edgeColor, m_output.edgeColor)) &&
-        material->edgeWidth == m_output.edgeWidth &&
-        glm::all(glm::equal(material->sphereTint, m_output.sphereTint)) &&
-        glm::all(glm::equal(material->toonTint, m_output.toonTint)) &&
-        material->alphaMode == m_output.alphaMode)
+    // Whether the material's morphed fields hold a state's values.
+    const auto holds = [&](const State& state)
+    {
+        return glm::all(glm::equal(material->diffuseColor, state.diffuse)) &&
+            material->baseColorAlpha == state.alpha &&
+            glm::all(glm::equal(material->specularColor, state.specular)) &&
+            material->shininess == state.shininess &&
+            glm::all(glm::equal(material->ambientColor, state.ambient)) &&
+            glm::all(glm::equal(glm::vec4(material->baseColorTextureTint,
+                material->baseColorTextureTintAlpha), state.textureTint)) &&
+            glm::all(glm::equal(material->edgeColor, state.edgeColor)) &&
+            material->edgeWidth == state.edgeWidth &&
+            glm::all(glm::equal(material->sphereTint, state.sphereTint)) &&
+            glm::all(glm::equal(material->toonTint, state.toonTint)) &&
+            material->alphaMode == state.alphaMode;
+    };
+    const State entry = capture();
+    if (m_applied && holds(m_output))
         restore(m_input);
     m_input = capture();
     m_applied = false;
@@ -150,6 +155,9 @@ void MaterialPropertyMorph::Apply()
         material->baseColorTextureTintAlpha < .999f)
         material->alphaMode = "Blend";
     m_output = capture();
+    // Renderers rebuild a material's data on a revision change (A5: the
+    // frame's MaterialRenderRecord), so a changed result must dirty it.
+    if (!holds(entry)) material->MarkConfigurationDirty();
 }
 
 bool MaterialPropertyMorph::DrawProperties(Engine::Core::IInspectorUi& ui)

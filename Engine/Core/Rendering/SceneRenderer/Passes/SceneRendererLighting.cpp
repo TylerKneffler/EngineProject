@@ -18,6 +18,31 @@
 namespace Engine::Rendering
 {
 using Scene = Engine::Scene::Scene;
+std::shared_ptr<Engine::Graphics::IGraphicsTexture> SceneRendererLighting::ResolvePhotometryTexture(
+    SceneRenderer& renderer, const std::string& path)
+{
+    // Cookie and IES paths are portable asset paths ("Assets/Textures/..."),
+    // resolved like mesh and material paths. Unresolved, they loaded only when
+    // the working directory was the asset root; from anywhere else the decode
+    // failed, the null texture was bound and it multiplied the light by zero
+    // (the landscape's sun with its cloud-shadow cookie went dark).
+    thread_local std::unordered_map<std::string, std::string> resolvedPaths;
+    auto found = resolvedPaths.find(path);
+    if (found == resolvedPaths.end())
+        found = resolvedPaths.emplace(path, Engine::Components::Mesh::ResolveFilePath(path)).first;
+    auto texture = Engine::Components::Texture::Acquire(found->second, false);
+    texture->Prepare(renderer.m_graphicsProvider);
+    if (texture->GetGraphicsTexture()) return texture->GetGraphicsTextureOwner();
+    // A cookie or profile that is missing or still loading must not black
+    // out its light: a white texel stands in until the real one is resident.
+    thread_local std::shared_ptr<Engine::Components::Texture> white;
+    if (!white)
+        white = Engine::Components::Texture::CreateFromPixels("Lighting.WhitePhotometry", 1, 1, 1,
+            Engine::Graphics::GraphicsTextureFormat::Rgba8, { 255, 255, 255, 255 }, false);
+    if (white && !white->GetGraphicsTexture()) white->PrepareImmediate(renderer.m_graphicsProvider);
+    return white ? white->GetGraphicsTextureOwner() : nullptr;
+}
+
 SceneRendererLighting::ViewLightingState SceneRendererLighting::ResolveViewLighting(
     SceneRenderer& renderer,
     const glm::vec3& cameraPosition,
@@ -49,45 +74,28 @@ SceneRendererLighting::ViewLightingState SceneRendererLighting::ResolveViewLight
         state.terrainSunIndex = static_cast<int>(index);
     }
 
-    // Cookie and IES paths are portable asset paths ("Assets/Textures/..."),
-    // resolved like mesh and material paths. Unresolved, they loaded only when
-    // the working directory was the asset root; from anywhere else the decode
-    // failed, the null texture was bound and it multiplied the light by zero
-    // (the landscape's sun with its cloud-shadow cookie went dark).
-    thread_local std::unordered_map<std::string, std::string> resolvedPaths;
-    const auto acquire = [&](const std::string& path)
+    // The packet's textures while recording (A5); resolved here otherwise.
+    const auto* constants = SceneRenderer::RecordingConstants();
+    const auto texture = [&](const std::string& path) -> std::shared_ptr<Engine::Graphics::IGraphicsTexture>
     {
-        auto found = resolvedPaths.find(path);
-        if (found == resolvedPaths.end())
-            found = resolvedPaths.emplace(path, Engine::Components::Mesh::ResolveFilePath(path)).first;
-        auto texture = Engine::Components::Texture::Acquire(found->second, false);
-        texture->Prepare(renderer.m_graphicsProvider);
-        return texture;
-    };
-    // A cookie or profile that is missing or still loading must not black
-    // out its light: a white texel stands in until the real one is resident.
-    const auto usable = [&](std::shared_ptr<Engine::Components::Texture> texture)
-    {
-        if (texture->GetGraphicsTexture()) return texture;
-        thread_local std::shared_ptr<Engine::Components::Texture> white;
-        if (!white)
-            white = Engine::Components::Texture::CreateFromPixels("Lighting.WhitePhotometry", 1, 1, 1,
-                Engine::Graphics::GraphicsTextureFormat::Rgba8, { 255, 255, 255, 255 }, false);
-        if (white && !white->GetGraphicsTexture()) white->PrepareImmediate(renderer.m_graphicsProvider);
-        return white ? white : texture;
+        if (!constants) return ResolvePhotometryTexture(renderer, path);
+        for (const auto& [prepared, graphics] : constants->photometry)
+            if (prepared == path) return graphics;
+        return nullptr;
     };
     for (size_t index = 0; index < cookiePaths.size(); ++index)
     {
         if (!cookiePaths[index].empty())
-            state.photometryTextures[index] = usable(acquire(cookiePaths[index]));
+            state.photometryTextures[index] = texture(cookiePaths[index]);
         if (!iesPaths[index].empty())
-            state.photometryTextures[index + 4u] = usable(acquire(iesPaths[index]));
+            state.photometryTextures[index + 4u] = texture(iesPaths[index]);
     }
 
     for (uint32_t index = 0; index < state.photometryTextures.size(); ++index)
     {
         if (state.photometryTextures[index])
-            state.photometryTextures[index]->RequestMipFootprint(std::numeric_limits<float>::infinity());
+            Engine::Components::Texture::RequestGraphicsFootprint(state.photometryTextures[index].get(),
+                std::numeric_limits<float>::infinity());
     }
 
     (void)cameraPosition;
@@ -670,18 +678,15 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
     if (!shadowOnly)
         ResolveSkySun(renderer, sunDirection, sunRadiance,
             renderer.m_skySunDirection, renderer.m_skySunRadiance);
-    const Engine::Components::Texture* skybox = shadowOnly
-        ? nullptr
-        : renderer.ResolveSkyboxTexture();
-    if (!shadowOnly)
-        renderer.UpdateEnvironmentLighting(skybox);
+    // Resolved with its environment lighting in preparation (A5): the packet's.
+    const SceneRenderer::FrameConstants::Sky* sky = shadowOnly ? nullptr : &renderer.FrameSky();
+    const Engine::Graphics::IGraphicsTexture* skybox = sky ? sky->graphics.get() : nullptr;
 
-    if (!shadowOnly && skybox && skybox->GetGraphicsTexture() && renderer.m_skyboxPipeline)
+    if (!shadowOnly && skybox && renderer.m_skyboxPipeline)
     {
         // A panorama repeat spans the full environment, beyond the camera FOV.
         Engine::Components::Texture::RequestGraphicsFootprint(
-            skybox->GetGraphicsTexture(),
-            4.f * float(std::max(viewportWidth, viewportHeight)));
+            skybox, 4.f * float(std::max(viewportWidth, viewportHeight)));
 
         ViewLighting::SkyboxConstants skyboxData{};
         skyboxData.sunDirection = renderer.m_skySunDirection;
@@ -695,7 +700,7 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
                 renderer.FrameSettings().atmosphereFog.skyDistance, cameraPosition.y);
         // The physical panorama is world-space radiance: no HDRI exposure
         // or rotation, just its own intensity.
-        const bool physicalSky = skybox == renderer.m_physicalSky.Panorama().get();
+        const bool physicalSky = sky->physical;
         skyboxData.displayParams = {
             renderer.FrameMode2D() ? 1.f : 0.f,
             physicalSky ? renderer.FrameSettings().physicalSky.skyIntensity
@@ -707,7 +712,7 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
         std::memcpy(renderer.m_skyboxCBMapped, &skyboxData, sizeof(skyboxData));
         context->SetPipeline(renderer.m_skyboxPipeline.get());
         context->SetConstantBuffer(0, renderer.m_skyboxConstantBuffer.get(), 0);
-        context->SetTexture(0, skybox->GetGraphicsTexture());
+        context->SetTexture(0, skybox);
         context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::Sky);
         context->DrawInstanced(3, 1, 0, 0);
 

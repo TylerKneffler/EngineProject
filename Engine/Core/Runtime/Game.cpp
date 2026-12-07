@@ -367,22 +367,15 @@ void Game::Update(float deltaTime)
     const auto t2 = Clock::now();
     m_staticMotionWatch.Check(m_scene);
     const auto t3 = Clock::now();
-    if (const auto* input = Engine::Core::CurrentNativeInputSnapshot())
-    {
-        if (input->clientWidth && input->clientHeight)
-            m_scene.PrepareNativeUiLayout(static_cast<float>(input->clientWidth) /
-                static_cast<float>(input->clientHeight));
-        else
-            m_scene.ClearPreparedNativeUiLayout();
-    }
-    const auto t4 = Clock::now();
+    // The UI layout is resolved where the frame's UI draw list is built
+    // (SceneRenderer::PrepareUiOverlay, in render preparation).
     m_scene.EnforceParticleBudget();
     if (commitLog)
     {
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         if (ms(t0, Clock::now()) > 3.0)
-            std::printf("[Commit] end pass %.1f, commit %.1f, static watch %.1f, ui layout %.1f, particles %.1f ms\n",
-                ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4), ms(t4, Clock::now()));
+            std::printf("[Commit] end pass %.1f, commit %.1f, static watch %.1f, particles %.1f ms\n",
+                ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, Clock::now()));
     }
     if (profiling)
     {

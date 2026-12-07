@@ -238,7 +238,6 @@ public:
     // them (Object::isStatic); their world matrices are settled once here and
     // read lazily from their own caches.
     const std::vector<Engine::Components::Transform*>& GatherPreparedTransforms();
-    void ClearPreparedNativeUiLayout() { m_preparedNativeUiLayout.clear(); }
 
     bool UpdateSpatialScripts(bool editor=false) { return m_spatialUpdates.Tick(*this,editor); }
     const auto& GetSpatialUpdateScheduler() const { return m_spatialUpdates; }
@@ -300,11 +299,6 @@ public:
     }
     bool HasPendingGraphicsPreparation() const { return m_graphicsPreparationPending; }
     void ProcessGraphicsPreparation(IGraphicsProvider* graphicsProvider);
-    // Native UI layout writes computed component rectangles on the scene owner.
-    // The render worker reads this prepared layout until the frame completes.
-    void PrepareNativeUiLayout(float viewportAspect);
-    const std::vector<Engine::Model::UITextLayout>& GetPreparedNativeUiLayout() const
-    { return m_preparedNativeUiLayout; }
     struct RetiredGraphicsResources
     {
         // Detached built-in render-only leaves retain their full mesh/texture
@@ -648,7 +642,6 @@ private:
     bool m_deferGraphicsRetirement = false;
     std::function<void()> m_beforeGpuResourceDestruction;
     RenderReaderFence m_renderReaderFence;
-    std::vector<Engine::Model::UITextLayout> m_preparedNativeUiLayout;
     std::unique_ptr<Engine::Physics::Physics> m_physics;
 
     Engine::Components::TransformHierarchy m_transformHierarchy;

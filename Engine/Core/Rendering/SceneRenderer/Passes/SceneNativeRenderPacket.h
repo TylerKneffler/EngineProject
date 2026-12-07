@@ -15,6 +15,15 @@ struct SceneRenderer::NativeRenderPacket
     // levels' geometry alive while recording and the GPU read them, whatever
     // the next update does to the meshes (todo.md A4).
     std::vector<std::shared_ptr<const Engine::Components::MeshRenderState>> meshStates;
+    // The items' MaterialRenderRecords, each once (m_frameMaterialRecords), and
+    // the sprites' GPU textures: through them the GPU textures recording binds
+    // stay alive whatever the next preparation's texture streaming swaps in
+    // (todo.md A5).
+    std::vector<std::shared_ptr<const MaterialRenderRecord>> materialRecords;
+    std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>> textureOwners;
+    // The terrain items' TerrainDrawRecords, each once (m_frameTerrainRecords),
+    // with their layer arrays and paint maps (todo.md A6).
+    std::vector<std::shared_ptr<const TerrainDrawRecord>> terrainRecords;
     // Persistent object slots in use when the frame was prepared: recording
     // sizes the upload buffers by it (preparation no longer grows them).
     uint32_t renderObjectSlotCount = 0;

@@ -25,9 +25,6 @@
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Physics/Physics.h"
 #include "Core/Physics/IPhysicsAdapter.h"
-#include "Core/Renderers/UIRenderer.h"
-#include "Core/UI/UILayout.h"
-#include "Core/Components/UI/Canvas.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Threading/ComponentUpdateScheduler.h"
 #include "Core/Threading/JobScheduler.h"
@@ -958,7 +955,6 @@ void Scene::ClearObjects()
     }
     m_pendingObjectAdditions.clear();
     m_pendingObjectRemovals.clear();
-    m_preparedNativeUiLayout.clear();
     m_physics->Reset();
     for (const auto& object : m_objects)
         DisconnectSpatialManipulators(object.get());
@@ -971,17 +967,6 @@ void Scene::ClearObjects()
     m_componentSnapshotCache.clear();
     NotifyStructureChanged();
     CommitPendingObjectChanges();
-}
-
-void Scene::PrepareNativeUiLayout(float viewportAspect)
-{
-    AssertOwnerThread();
-    if (GetComponents<Engine::Components::Canvas>().empty())
-    {
-        m_preparedNativeUiLayout.clear();
-        return;
-    }
-    m_preparedNativeUiLayout = Engine::UI::UILayout::Resolve(*this, viewportAspect);
 }
 
 Engine::Threading::JobScheduler::Handle Scene::ScheduleSceneJob(

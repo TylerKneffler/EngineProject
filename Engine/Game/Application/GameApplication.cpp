@@ -344,6 +344,7 @@ public:
             // Pipelined frame: waits for the recording thread (see
             // GameBenchmarkFrameSample).
             double frontHalfWaitMs = 0.0, fenceWaitMs = 0.0, harvestWaitMs = 0.0;
+            bool pipelined = false;   // recording ran on its own job
         } timings;
         std::chrono::steady_clock::time_point startedAt;
         ::Engine::Core::NativeInputSnapshot input;
@@ -540,13 +541,10 @@ private:
                         game->Update(m_deltaTime);
                     if (m_flagOverlay) UpdateFlagOverlay();
                     if (m_performanceOverlay) m_performanceOverlay->Update(m_scene);
-                    if (m_scene.GetGame() && m_scene.GetGame()->ProcessPendingSceneLoad() &&
-                        m_input.clientWidth && m_input.clientHeight)
-                        m_scene.PrepareNativeUiLayout(
-                            static_cast<float>(m_input.clientWidth) /
-                            static_cast<float>(m_input.clientHeight));
+                    if (m_scene.GetGame()) m_scene.GetGame()->ProcessPendingSceneLoad();
                     m_timings.simulationUpdateMs = std::chrono::duration<double,
                         std::milli>(std::chrono::steady_clock::now() - updateStart).count();
+                    m_timings.pipelined = m_pipelined;
                 }
                 else if (!m_pipelined)
                 {
@@ -636,7 +634,9 @@ private:
         // Captured on the owner thread (no FindGameCamera while recording).
         ::Engine::Components::Camera* gameCamera = nullptr;
         bool uiOverlay = false;
-        bool overlayRecorded = false;   // pipelined: the UI went into `overlay` in PrepareFrame
+        // The UI overlay's draw list (todo.md A3), built in PrepareFrame;
+        // recording replays it into `overlay`.
+        std::shared_ptr<const ::Engine::UI::UIDrawList> ui;
         std::chrono::steady_clock::time_point packetPrepared;
         double packetPreparationMs = 0;
         std::shared_ptr<FrontHalfLatch> frontHalf;   // pipelined recording only
@@ -648,8 +648,8 @@ private:
         TickResult::Timings timings;
     };
     // Owner thread: the camera-independent scene walk, the frame's packets
-    // and what recording needs from the live scene (the game camera; the UI
-    // overlay when pipelined, as it reads live UI components).
+    // and what recording needs from the live scene (the game camera, the UI
+    // overlay's draw list).
     PreparedFrame PrepareFrame()
     {
         PreparedFrame frame;
@@ -661,6 +661,20 @@ private:
         const auto recordStart = std::chrono::steady_clock::now();
         m_timings.scenePreparationMs = std::chrono::duration<double,
             std::milli>(recordStart - prepareStart).count();
+        // The game camera, and the UI drawn over it as a draw list (layout,
+        // button interaction, text runs): preparation, before the read audit.
+        if (m_input.clientWidth && m_input.clientHeight)
+            frame.gameCamera = m_scene.FindGameCamera();
+        if (frame.gameCamera)
+        {
+            auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
+            // UI goes on the presented image after post-processing (no TAA /
+            // FXAA / bloom / upscale on text), when the renderer has the
+            // pipelines.
+            frame.uiOverlay = renderSystem.SupportsUiOverlay();
+            if (frame.uiOverlay)
+                frame.ui = renderSystem.PrepareUiOverlay(m_input.clientWidth, m_input.clientHeight);
+        }
         // Recording read audit (todo.md "Performance: the frame as a pipeline"): scene reads from here
         // to the end of recording are listed (RecordFrame ends it). Pipelined,
         // the window also holds the next update's reads: audit serial runs.
@@ -680,8 +694,6 @@ private:
             frame.renderWidth = m_renderWidth;
             frame.renderHeight = m_renderHeight;
             frame.previousOcclusionCulled = m_previousOcclusionCulled;
-            if (m_input.clientWidth && m_input.clientHeight)
-                frame.gameCamera = m_scene.FindGameCamera();
             if (frame.gameCamera)
             {
                 auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
@@ -690,17 +702,7 @@ private:
                 renderSystem.SetDetailResolutionScale(
                     m_renderHeight ? static_cast<float>(m_input.clientHeight) /
                         static_cast<float>(m_renderHeight) : 1.f);
-                // UI goes on the presented image after post-
-                // processing (no TAA / FXAA / bloom / upscale on
-                // text), when the renderer has the pipelines.
-                frame.uiOverlay = renderSystem.SupportsUiOverlay();
                 renderSystem.SetUiDrawnAsOverlay(frame.uiOverlay);
-                if (m_pipelined && frame.uiOverlay)
-                {
-                    renderSystem.RenderUiOverlay(frame.overlay.get(),
-                        m_input.clientWidth, m_input.clientHeight);
-                    frame.overlayRecorded = true;
-                }
             }
         }
         catch (...) { ::Engine::Scene::SceneReadAudit::End(); throw; }
@@ -717,7 +719,6 @@ private:
             const float aspect = static_cast<float>(frame.input.clientWidth) /
                 static_cast<float>(frame.input.clientHeight);
             auto& renderSystem = Engine::Rendering::RenderSystem::For(m_scene);
-            const bool uiOverlay = frame.uiOverlay && !frame.overlayRecorded;
             // Pipelined: each pass tells the waiting update when its front
             // half is done (SceneRenderer::t_frontHalfSignal).
             auto* frontHalf = frame.frontHalf ? &frame.frontHalf->arrive : nullptr;
@@ -733,9 +734,6 @@ private:
                     gameCamera, false, frame.renderWidth,
                     frame.renderHeight, false,
                     frame.drawPacket.get(), -1, g_benchmarkRenderMode);
-                if (uiOverlay)
-                    renderSystem.RenderUiOverlay(frame.overlay.get(),
-                        frame.input.clientWidth, frame.input.clientHeight);
             };
             if (ParallelShadowRecording(m_scene))
             {
@@ -759,9 +757,15 @@ private:
                 preparedFuture.wait();
                 const auto split = std::chrono::steady_clock::now();
                 // A shadow pass that failed before the split
-                // throws here, before the camera records.
+                // throws here, before the camera records; one that
+                // already finished leaves the camera on its own
+                // (it used to skip the camera pass: blank frames in
+                // small scenes and the odd bench run).
                 if (shadowJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                {
                     shadowJob.get();
+                    renderCamera();
+                }
                 else
                 {
                     struct ShareBuffers {
@@ -793,6 +797,11 @@ private:
                 out.timings.cameraRecordingMs = std::chrono::duration<double,
                     std::milli>(std::chrono::steady_clock::now() - shadowRecorded).count();
             }
+            // The UI over the presented image: its draw list from PrepareFrame,
+            // replayed here without reading the scene (todo.md A3).
+            if (frame.uiOverlay)
+                renderSystem.RecordUiOverlay(frame.overlay.get(),
+                    frame.input.clientWidth, frame.input.clientHeight, frame.ui.get());
         }
         if (frame.frontHalf) frame.frontHalf->Release();
         Engine::Rendering::RenderSystem::For(m_scene).EndNativePacketRecording();
@@ -1377,6 +1386,8 @@ private:
             sample.shadowRecordMs = packet.simulationTimings.shadowRecordingMs;
             sample.recordMs = packet.simulationTimings.commandRecordingMs;
             sample.prepareWaitMs = packet.simulationTimings.prepareHandoffWaitMs;
+            sample.pipelined = packet.simulationTimings.pipelined;
+            sample.fenceWaitMs = packet.simulationTimings.fenceWaitMs;
             for (size_t i = 0; i < telemetry.gpuMilliseconds.size() && i < std::size(sample.gpuStageMs); ++i)
                 sample.gpuStageMs[i] = telemetry.gpuMilliseconds[i];
             sample.renderThreadMs = frameMs;

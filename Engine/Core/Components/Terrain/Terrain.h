@@ -176,6 +176,12 @@ public:
     // GPU copy of the paint map: a two-slice RGBA8 array (layers 0-3, 4-5)
     // with mips, re-uploaded after edits. Null without a paint map.
     const Engine::Graphics::IGraphicsTexture* GetPaintTexture(IGraphicsProvider* provider);
+    // The same, shared: a frame's terrain draw record holds it (plan A6).
+    std::shared_ptr<Engine::Graphics::IGraphicsTexture> GetPaintTextureOwner(IGraphicsProvider* provider)
+    {
+        const auto* texture = GetPaintTexture(provider);
+        return texture && texture == m_paintTexture.get() ? m_paintTexture : nullptr;
+    }
     // Call after writing paintWeights directly (seam stitching), then Rebuild.
     void NotifyPaintChanged() { m_paintTextureDirty = true; }
     std::string bakedAssetPath;

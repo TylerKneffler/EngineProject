@@ -11,7 +11,7 @@ namespace Engine::Rendering
 struct FootprintSource
 {
     const Engine::Components::Mesh* mesh = nullptr;
-    const Engine::Components::Material* material = nullptr;
+    const MaterialRenderRecord* materialRecord = nullptr;   // held by the packet; joined within the view
     struct { glm::mat4 world{1.f}; glm::vec4 textureUvSets1{0.f}; glm::vec4 skinParams{0.f}; } objectData;
     bool terrain = false, terrainCell = false, castsShadow = false;
     std::array<const Engine::Graphics::IGraphicsTexture*, 30> textures{};
@@ -28,7 +28,7 @@ public:
             const auto& draw = draws[i];
             auto& source = sources[i];
             source.mesh = draw.mesh;
-            source.material = draw.material;
+            source.materialRecord = draw.materialRecord;
             source.objectData.world = draw.objectData.world;
             source.objectData.textureUvSets1 = draw.objectData.textureUvSets1;
             source.objectData.skinParams = draw.objectData.skinParams;
