@@ -154,8 +154,8 @@ BuildingFarMeshes::BuildingFarMeshes()
     SetTypeName(COMPONENT_TYPE_NAME(BuildingFarMeshes));
     singlecomponent = true;
     RegisterField("enabled", enabled, "Far buildings");
-    RegisterFieldTooltip("enabled", "Distant assembled buildings draw as their far meshes (merged, simplified, "
-        "furnished inside) instead of their parts.");
+    RegisterFieldTooltip("enabled", "Distant assembled buildings draw as their far meshes (merged, simplified "
+        "shells; floors behind clear glass in the nearer levels, no furniture) instead of their parts.");
     RegisterField("nearDistance", nearDistance, "Far buildings");
     RegisterFieldTooltip("nearDistance", "Buildings nearer the game camera than this (m) draw their own parts, "
         "interiors, doors and colliders; farther ones their far mesh.");
@@ -172,8 +172,12 @@ BuildingFarMeshes::BuildingFarMeshes()
     RegisterFieldTooltip("level2Cluster", "The coarsest level's simplification cell (m): what cells beyond the loaded "
         "ones draw (distantDistance).");
     RegisterField("glassColour", glassColour, "Far buildings");
-    RegisterFieldTooltip("glassColour", "Window glass in the far meshes (linear colour): far meshes are the shell only, "
-        "so glass is merged opaque. Changing it (or a level) rebakes the far meshes.");
+    RegisterFieldTooltip("glassColour", "Window glass in the far levels without floors (linear colour): there glass is "
+        "merged opaque. Changing it (or a level) rebakes the far meshes.");
+    RegisterField("floorLevels", floorLevels, "Far buildings");
+    RegisterFieldTooltip("floorLevels", "Far levels that show the floor slabs of a building with an interior through its clear "
+        "glass (furniture stays out): 2 = levels 0 and 1, 0 = none (all glass opaque). Changing it rebakes the far "
+        "meshes.");
     RegisterField("mergeVertexLimit", mergeVertexLimit, "Far buildings");
     RegisterFieldTooltip("mergeVertexLimit", "Most vertices in one merged far mesh object; a cell holding more splits "
         "into several.");
@@ -198,6 +202,7 @@ BuildingFarMeshSettings BuildingFarMeshes::Settings() const
     BuildingFarMeshSettings settings;
     settings.levels = {{level0Sample, level0Cluster}, {level1Sample, level1Cluster}, {level2Sample, level2Cluster}};
     settings.glassColour = glassColour;
+    settings.floorLevels = floorLevels;
     return settings;
 }
 

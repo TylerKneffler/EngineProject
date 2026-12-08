@@ -6106,3 +6106,15 @@ open items below were folded into it). Kept here as written.
   (`.local/apocalypse/models/`: glb, `sources.md`, renders in `preview/`): a Crown Victoria taxi game prop
   with interior (34k triangles), a town bus with seats, burned-out car scans (3.4k), wrecked and abandoned
   car, van and truck scans. Waiting on the user: use these with author credits?
+
+## 2026-12-08: floating overgrowth
+
+- [x] Floating grass (user, 2026-12-08: "latest run shows the floating grass"): the overgrowth's trees,
+  bushes and weeds took their height from the road's centre line plus 0.13 m; the road's points sit on the
+  terrain, but the ground between them and across the street does not follow straight lines, and the
+  sidewalks are terrain (RoadProfile.h), so 459,520 of 940,961 stood more than 0.3 m off (median +0.13,
+  p95 +1.8, p5 -2.1 m, up to 27 m). `tools/apocalypse_overgrowth.py` now settles each on the height archive
+  at its own spot; `--settle` did that once to `world.objects` (other layers byte-identical): all within
+  +-3 cm (the archive's 1/16 m step). Checked with the new `tools/ground_gap_overlay.py` on the Times Square
+  street view (RTX A2000 laptop, Vulkan, low preset): 36 of 54 weeds, 13 of 20 bushes and 3 of 6 trees
+  floated (+0.3 m typical, +1.15 m largest), afterwards all on the ground.

@@ -690,6 +690,14 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   - [ ] High loop p95 30 ms (DX12, RTX 4090): scene prepare spikes in frames 1000-1400 (graphics 12 ms,
     commit 12 ms, prefabs 6 ms mean over the worst 90 frames); not looked into yet.
   - [x] Old far-mesh cache files (2,597, LFS) removed; new bake committed.
+  - [ ] Far meshes show floors through clear glass (2026-12-08, user report: dark far shells hid the
+    interiors past 150 m): done in code (`floorLevels`, key revision 3, `TestFarMeshFloors`; buildings_notes
+    "Floors behind clear glass"); apocalypse far meshes rebaked and committed (2,727 cells, 2,125 MB, was
+    2,194). Checked on the dev laptop (RTX A2000, Vulkan, low preset, 1280x720): Times Square street view,
+    far meshes draw (render mode 8 green); floors behind the glass not made out at that size in the fog.
+    Open, on the RTX 4090 PC: look at towers 150-400 m away for the floors; bench the walk against
+    11.8-12.0 ms / p95 18 ms (DX12); towers may show through between floors (no cores in the far meshes).
+    The base city's `.local` far cache rebakes on first run.
   - [ ] Base city far meshes: bake again (shell only) and check captures at Times Square and the Midtown
     walk's end.
 
@@ -836,6 +844,12 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   archive); the setting's ground materials (`tools/apocalypse_ground.py`: cracked asphalt Asphalt021,
   stained paving, weathered curb); dust haze through the height fog with light shafts (the physical sky's
   aerial perspective off). Open: lushness paint, dead trees, rubble, ivy on facades (agent at work).
+- [ ] City on the dev laptop (RTX A2000 Laptop, 4 GB; 2026-12-08): at the default preset the Times Square
+  view runs out of video memory (`vkAllocateMemory(static geometry)` / `(scene capture)`, VkResult -2) in
+  2 of 3 Vulkan captures; the low preset (`ENGINE_QUALITY_PRESET=3`) runs. After such a failed frame the
+  game crashes tearing the scene down (`Scene::~Scene` -> `Component::~Component` erasing from the
+  scene's component snapshot cache, `TerrainBatchAppearance` destructor): the failure is now logged
+  ("[Game] simulation frame failed"), the teardown crash is not fixed.
 - [ ] Building decay follow-ups (first decay tier done 2026-12-03): flat roofs come out almost all moss;
   broken and boarded windows.
 - [ ] Phase 5, atmosphere tuned against the look targets; performance pass on the Midtown loop.

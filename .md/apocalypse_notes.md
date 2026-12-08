@@ -251,6 +251,12 @@ while moving).
   `apocalypse_overgrowth` now lays trees and weeds from the curb outward only (weeds 0.3 m past it) and
   drops any tree, bush or weed inside any road's bed (`RoadBeds`: side streets crossing an avenue, the
   inside of bends): 110,823 left out, 82,449 trees / 229,234 bushes / 635,729 weeds remain.
+- **Overgrowth on the ground (2026-12-08):** trees, bushes and weeds stand on the terrain under each
+  (`settle()` in `apocalypse_overgrowth`, from the height archive; `--settle` redoes only that on the
+  archive as it is, keeping editor edits). Heights taken along the road's centre line floated half of them
+  more than 0.3 m (up to 27 m): the road's points meet the terrain only at themselves, and sidewalks are
+  terrain. Check a view with `python tools/ground_gap_overlay.py <capture run folder>` (rings and dotted
+  lines from each root to the terrain; needs a capture from 2026-12-08 on, which records the camera).
 - **Things inside the assembled buildings (2026-12-04):** overgrowth, ivy and roof furniture were
   laid out for the city's blockout boxes and kit-test buildings, so bushes, weeds and trees grew
   inside the assembled buildings (about 15,000, through floors and windows), ivy hung on walls that

@@ -1927,6 +1927,80 @@ void TestRuinOpenings()
 // small blocks merged per cell, a cell's merged block kept while its members stay the same.
 // The far mesh cache file keeps what was baked: positions within the quantization step,
 // indices exactly, colours and kept surfaces with their material and UVs.
+// Far meshes of a building with an interior keep its floor slabs and clear glass (its own
+// surface) in the levels below floorLevels, never its furniture; the last level and a building
+// without an interior merge the glass opaque as before.
+void TestFarMeshFloors()
+{
+    const auto tenement = LoadBuildingKit("Assets/Buildings/Kits/BrickTenement/kit.json");
+    Require(tenement != nullptr && !tenement->clearGlassMaterial.empty());
+    if (!tenement || tenement->clearGlassMaterial.empty()) return;
+    BuildingAssembly building;
+    building.floors = 5;
+    building.seed = 7;
+    building.interior = InteriorModular;
+    building.tiers.push_back({0, {{0, 0}, {14, 0}, {14, -16}, {0, -16}},
+        {EdgeStreet, EdgeStreet, EdgeRear, EdgeStreet}, {}});
+    BuildingFarMeshSettings settings;
+    const auto bake = [&](const BuildingAssembly& b, int floorLevels) {
+        settings.floorLevels = floorLevels;
+        BuildingFarMesh mesh;
+        std::string error;
+        Require(BakeBuildingFarMesh(b, settings, mesh, error));
+        Require(mesh.levels.size() == settings.levels.size());
+        return mesh;
+    };
+    const auto clearGlass = [&](const BuildingFarMeshLevel& level) {
+        size_t triangles = 0;
+        for (const auto& surface : level.surfaces)
+            if (surface.material == tenement->clearGlassMaterial) triangles += surface.indices.size() / 3;
+        return triangles;
+    };
+    // Upward-facing opaque area inside the walls between the ground and the roof: the floors.
+    const auto floorArea = [&](const BuildingFarMeshLevel& level, float top) {
+        double area = 0.0;
+        for (size_t i = 0; i + 2 < level.indices.size(); i += 3)
+        {
+            glm::vec3 p[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                const auto& v = level.vertices[level.indices[i + size_t(k)]];
+                p[k] = {v.pos[0], v.pos[1], v.pos[2]};
+            }
+            const glm::vec3 face = glm::cross(p[1] - p[0], p[2] - p[0]);
+            const glm::vec3 centre = (p[0] + p[1] + p[2]) / 3.f;
+            if (face.y > 0.f && glm::abs(face.y) > .9f * glm::length(face) && centre.y > 1.f &&
+                centre.y < top - 1.f && centre.x > 1.f && centre.x < 13.f && centre.z < -1.f && centre.z > -15.f)
+                area += .5 * glm::length(face);
+        }
+        return area;
+    };
+    const auto open = bake(building, 2), closed = bake(building, 0);
+    const size_t last = settings.levels.size() - 1;
+    std::cout << "Far mesh floors: level 0 floor area " << floorArea(open.levels[0], open.maximum.y) << " m2 (closed "
+              << floorArea(closed.levels[0], closed.maximum.y) << "), clear glass " << clearGlass(open.levels[0]) << " / "
+              << clearGlass(open.levels[1]) << " / " << clearGlass(open.levels[last]) << " triangles; level 0 "
+              << open.levels[0].Triangles() << " vs " << closed.levels[0].Triangles() << " triangles\n";
+    // The upper floors (4 over the ground) laid inside, over what the shell has there (the roof
+    // under its parapet): at least 3 x 12 x 14 m more.
+    Require(floorArea(open.levels[0], open.maximum.y) - floorArea(closed.levels[0], closed.maximum.y) > 3.0 * 12.0 * 14.0);
+    Require(clearGlass(open.levels[0]) > 0 && clearGlass(open.levels[1]) > 0);
+    Require(clearGlass(open.levels[last]) == 0 && clearGlass(closed.levels[0]) == 0);
+    Require(open.levels[last].Triangles() == closed.levels[last].Triangles());
+    // No furniture: a Modular interior's props would add thousands of triangles over the floors.
+    Require(open.levels[0].Triangles() < closed.levels[0].Triangles() * 2);
+    // Without an interior: unchanged by floorLevels (glass merged opaque, no floors).
+    // floorLevels is part of the key (a change rebakes).
+    settings.floorLevels = 2;
+    const uint64_t key2 = BuildingFarMeshKey(building, settings);
+    settings.floorLevels = 0;
+    Require(key2 != BuildingFarMeshKey(building, settings));
+    building.interior = InteriorNone;
+    const auto shellOpen = bake(building, 2), shellClosed = bake(building, 0);
+    Require(clearGlass(shellOpen.levels[0]) == 0);
+    Require(shellOpen.levels[0].Triangles() == shellClosed.levels[0].Triangles());
+}
+
 void TestFarMeshCellRoundTrip()
 {
     BuildingFarMeshCell cell;
@@ -2197,6 +2271,7 @@ int main()
     TestRuinOpenings();
     TestSharedPartsIncremental();
     TestFarMeshCellRoundTrip();
+    TestFarMeshFloors();
     ReportHlodBudget();
     if (g_failures)
     {

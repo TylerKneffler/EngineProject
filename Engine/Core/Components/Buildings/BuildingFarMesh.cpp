@@ -251,12 +251,15 @@ uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarM
     const std::string text = Engine::Serialization::JsonWriteCompact(record);
     uint64_t hash = 1469598103934665603ull;
     for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
-    hash = Mix(hash, 2);   // format revision (2: shell only, glass merged opaque)
+    // Format revision (2: shell only, glass merged opaque; 3: floors behind clear glass in the
+    // levels below floorLevels).
+    hash = Mix(hash, 3);
     {
         uint32_t bits[3];
         std::memcpy(bits, &settings.glassColour, 12);
         hash = Mix(Mix(Mix(hash, bits[0]), bits[1]), bits[2]);
     }
+    hash = Mix(hash, uint64_t(std::max(settings.floorLevels, 0)));
     for (const auto& level : settings.levels)
     {
         uint32_t bits[2];
@@ -273,30 +276,46 @@ bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMesh
     result = {};
     const auto kit = building.Kit();
     if (!kit) { error = "no kit"; return false; }
-    // The shell only: what shows from outside past the near distance (facades, corners,
-    // roofs, rooftop stair heads). Rooms, furniture and stair cores stay behind the glass,
-    // which is merged opaque, so they would only add triangles.
-    auto placements = building.Assemble();
-    placements.erase(std::remove_if(placements.begin(), placements.end(), [](const BuildingModulePlacement& placement) {
-        const auto& role = placement.role;
-        return role.rfind("interior", 0) == 0 || (role.rfind("core", 0) == 0 && role != "core.top");
-    }), placements.end());
-    const auto parts = building.DrawParts(*kit, placements, true, false, false, false);
-    bool first = true;
-    for (const auto& levelSettings : settings.levels)
+    // The shell: what shows from outside past the near distance (facades, corners, roofs,
+    // rooftop stair heads). A building with an interior also keeps its floor slabs, seen through
+    // its clear glass in the levels below floorLevels (its glass is clear there: DrawParts picks
+    // the kit's clear glass for it). Furniture, partitions and stair cores stay out: they only
+    // add triangles at these distances.
+    const bool clearGlass = building.BuiltInterior() != InteriorNone && !kit->clearGlassMaterial.empty();
+    const int floorLevels = clearGlass ? std::max(settings.floorLevels, 0) : 0;
+    std::vector<BuildingModulePlacement> placements, floors;
+    for (auto& placement : building.Assemble())
     {
+        const auto& role = placement.role;
+        if (role == "interior.floor")
+        {
+            if (floorLevels > 0) floors.push_back(std::move(placement));
+        }
+        else if (role.rfind("interior", 0) != 0 && (role.rfind("core", 0) != 0 || role == "core.top"))
+            placements.push_back(std::move(placement));
+    }
+    const auto shellParts = building.DrawParts(*kit, placements, true, false, false, false);
+    const auto floorParts = floors.empty() ? std::vector<BuildingAssembly::DrawPart>{}
+        : building.DrawParts(*kit, floors, true, false, false, false);
+    bool first = true;
+    for (size_t levelIndex = 0; levelIndex < settings.levels.size(); ++levelIndex)
+    {
+        const auto& levelSettings = settings.levels[levelIndex];
+        const bool open = int(levelIndex) < floorLevels;   // floors behind clear glass
         BuildingFarMeshLevel level;
         Clusterer clusterer(levelSettings.cluster);
         std::map<std::string, size_t> surfaceOf;
-        for (const auto& part : parts)
+        for (const auto* list : {&shellParts, &floorParts})
+        for (const auto& part : *list)
         {
+            if (list == &floorParts && !open) break;
             if (!part.transforms || part.transforms->empty() || !PartShows(part, levelSettings.sampleDistance)) continue;
             const auto source = LoadSource(part.mesh);
             const auto surface = LoadSurface(part.material);
             if (source->indices.empty()) continue;
             if (first) result.sourceTriangles += uint64_t(source->indices.size() / 3) * part.transforms->size();
             BuildingFarMeshLevel::Surface* kept = nullptr;
-            if (surface->kept)
+            if (surface->kept || (open && surface->glass))
             {
                 auto [entry, added] = surfaceOf.try_emplace(part.material, level.surfaces.size());
                 if (added) level.surfaces.push_back({part.material, {}, {}});
