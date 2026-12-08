@@ -909,6 +909,24 @@ def table(mb, x0, x1, z0, z1, height=0.74, top=WOOD_LIGHT, legs=STEEL):
             box(mb, x, x + 0.04, 0.0, height - 0.04, z, z + 0.04, legs, skip={"-y"})
 
 
+ELEVATOR_WIDTH, ELEVATOR_HEIGHT = 1.3, 2.35   # an elevator's doors in their frame (1.0 x 2.15 m car door)
+CABIN_STEEL = (0.66, 0.67, 0.68)
+
+
+def elevator_doors(mb, w=ELEVATOR_WIDTH, d=0.1):
+    """An elevator's landing doors on the core's front wall (back at z = 0, facing +z): a
+    steel frame round two closed sliding leaves, a floor indicator over it and a call button
+    beside it. Generated like the door frame (a flat architectural piece, not furniture)."""
+    h, f = ELEVATOR_HEIGHT, 0.08
+    box(mb, -w / 2, -w / 2 + f, 0.0, h, 0.0, d, STEEL, skip={"-y"})
+    box(mb, w / 2 - f, w / 2, 0.0, h, 0.0, d, STEEL, skip={"-y"})
+    box(mb, -w / 2, w / 2, h - 0.15, h, 0.0, d, STEEL)
+    for x0, x1 in ((-w / 2 + f, -0.005), (0.005, w / 2 - f)):
+        box(mb, x0, x1, 0.0, h - 0.15, 0.0, d * 0.5, CABIN_STEEL, skip={"-y"})
+    box(mb, -0.2, 0.2, h - 0.13, h - 0.03, d, d + 0.01, SCREEN)               # floor indicator
+    box(mb, w / 2 - 0.07, w / 2 - 0.01, 1.0, 1.2, d, d + 0.015, SCREEN)        # call buttons on the jamb
+
+
 def floor_props():
     """name -> (mesh, (width, depth)): every prop the floor kits use."""
     props = {}
@@ -1069,6 +1087,41 @@ def floor_props():
         box(mb, -w / 2, w / 2, 0.0, 0.6, 0.0, d, CONCRETE, skip={"-y"})
         prism(mb, 0.0, d / 2, 0.34, 0.6, 1.7, 8, LEAF_GREEN)
 
+    @prop("cubicle", (1.7, 1.7))
+    def _(mb, w, d):
+        # A workstation: a desk against its back panel, a low panel on the left and a short
+        # one on the right (the way in), the chair at the desk facing the panel.
+        panel = 1.2
+        box(mb, -w / 2, w / 2, 0.0, panel, 0.0, 0.05, FABRIC_GREY, skip={"-y"})
+        box(mb, -w / 2, -w / 2 + 0.05, 0.0, panel, 0.05, d - 0.05, FABRIC_GREY, skip={"-y"})
+        box(mb, w / 2 - 0.05, w / 2, 0.0, panel, 0.05, 0.8, FABRIC_GREY, skip={"-y"})
+        box(mb, -w / 2 + 0.05, w / 2 - 0.05, 0.7, 0.74, 0.05, 0.75, WOOD_LIGHT)
+        box(mb, -w / 2 + 0.05, -w / 2 + 0.75, 0.7, 0.74, 0.75, 1.3, WOOD_LIGHT)
+        box(mb, -w / 2 + 0.08, -w / 2 + 0.5, 0.0, 0.7, 0.1, 0.6, STEEL, skip={"-y"})   # drawers
+        box(mb, -0.3, 0.3, 0.76, 1.14, 0.2, 0.23, SCREEN)
+        chair(mb, 0.1, 1.15, -1)
+
+    @prop("elevator_doors", (ELEVATOR_WIDTH, 0.12))
+    def _(mb, w, d):
+        elevator_doors(mb, ELEVATOR_WIDTH, d)
+
+    @prop("toilet_stall", (1.0, 1.6))
+    def _(mb, w, d):
+        # A stall: side panels on legs, the toilet against the back, the door standing open.
+        for x in (-w / 2, w / 2 - 0.03):
+            box(mb, x, x + 0.03, 0.15, 2.0, 0.0, d, FRAME_WHITE)
+        box(mb, -0.2, 0.2, 0.0, 0.8, 0.0, 0.18, CERAMIC, skip={"-y"})
+        box(mb, -0.18, 0.18, 0.0, 0.42, 0.18, 0.7, CERAMIC, skip={"-y"})
+        box(mb, -w / 2 + 0.03, -w / 2 + 0.06, 0.15, 2.0, d - 0.65, d, FRAME_WHITE)   # door, open inward
+
+    @prop("restroom_sinks", (1.8, 0.55))
+    def _(mb, w, d):
+        box(mb, -w / 2, w / 2, 0.78, 0.84, 0.0, d, COUNTER_TOP)
+        box(mb, -w / 2, w / 2, 0.0, 0.78, 0.0, 0.08, COUNTER_TOP, skip={"-y"})
+        for x in (-0.45, 0.45):
+            box(mb, x - 0.2, x + 0.2, 0.84, 0.85, 0.12, 0.42, CERAMIC)
+        box(mb, -w / 2, w / 2, 1.1, 1.9, 0.0, 0.02, (0.70, 0.76, 0.80))   # mirror
+
     @prop("desk_pair", (1.6, 2.6))
     def _(mb, w, d):
         table(mb, -w / 2, w / 2, 0.6, 2.0)
@@ -1096,6 +1149,8 @@ FLOOR_KITS = {
             {"name": "Bathroom", "weight": 1, "minWidth": 1.6, "minDepth": 2.0,
              "props": [("bathtub", "back", 0.5), ("toilet", "left", 0.35), ("vanity", "right", 0.35)]},
         ],
+        # Elevators beside the stair door where the core is a tower's (a walk-up's is too narrow).
+        "items": [("elevator_doors", "coreWall", (1.3, 0.0)), ("elevator_doors", "coreWall", (2.7, 0.0))],
     },
     "Offices": {
         "name": "Offices", "use": "office", "layout": "corridor",
@@ -1110,11 +1165,45 @@ FLOOR_KITS = {
              "props": [("storage_shelf", "back", 0.5), ("storage_shelf", "left", 0.5),
                        ("storage_shelf", "right", 0.5)]},
         ],
+        "items": [("elevator_doors", "coreWall", (1.3, 0.0)), ("elevator_doors", "coreWall", (2.7, 0.0))],
     },
     "OpenOffice": {
         "name": "Open office", "use": "office", "layout": "open",
         "items": [("reception", "core", (4.2, 2.6)), ("planter", "front", (6.0, 0.0)),
-                  ("desk_pair", "rows", (2.6, 3.6))],
+                  ("desk_pair", "rows", (2.6, 3.6)),
+                  ("elevator_doors", "coreWall", (1.3, 0.0)), ("elevator_doors", "coreWall", (2.7, 0.0))],
+    },
+    # A high-rise office floor (the tower kits' upper floors): the floor behind the core's front
+    # line is rooms (meeting rooms, restrooms, offices, a pantry, a copy room) opening onto the
+    # open floor in front, which is rows of desks and cubicles behind a strip of planters along
+    # the windows; elevators either side of the stair door.
+    "OfficeTower": {
+        "name": "Office tower floor", "use": "office", "layout": "open",
+        "corridor": 1.8, "roomWidth": 4.2, "roomDepth": 7.0, "minDepth": 2.6,
+        "rooms": [
+            {"name": "Meeting room", "weight": 3, "minWidth": 3.2, "minDepth": 3.6,
+             "props": [("meeting_table", "centre", 0.5), ("tv_stand", "back", 0.5), ("planter", "front", 0.95)]},
+            {"name": "Restrooms", "weight": 3, "minWidth": 3.2, "minDepth": 3.0,
+             "props": [("toilet_stall", "back", 0.1), ("toilet_stall", "back", 0.5), ("toilet_stall", "back", 0.9),
+                       ("restroom_sinks", "front", 0.8)]},
+            {"name": "Office", "weight": 2, "minWidth": 2.6, "minDepth": 3.0,
+             "props": [("desk", "back", 0.5), ("bookshelf", "left", 0.5), ("planter", "right", 0.85)]},
+            {"name": "Pantry", "weight": 1, "minWidth": 2.6, "minDepth": 2.6,
+             "props": [("kitchen", "back", 0.5), ("dining_table", "centre", 0.5)]},
+            {"name": "Copy room", "weight": 1, "minWidth": 2.0, "minDepth": 2.4,
+             "props": [("storage_shelf", "back", 0.5), ("storage_shelf", "left", 0.5)]},
+        ],
+        "items": [("planter", "front", (7.0, 0.0)), ("desk_pair", "rows", (2.8, 7.2)),
+                  ("cubicle", "rows", (1.8, 3.6)),
+                  ("elevator_doors", "coreWall", (1.3, 0.0)), ("elevator_doors", "coreWall", (2.7, 0.0))],
+    },
+    # A tower's ground floor: the security desk before the core, elevators either side of the
+    # stair door, benches along the glass, sofas and planters on the floor.
+    "TowerLobby": {
+        "name": "Tower lobby", "use": "lobby", "layout": "open",
+        "items": [("reception", "core", (4.0, 3.0)),
+                  ("elevator_doors", "coreWall", (1.3, 0.0)), ("elevator_doors", "coreWall", (2.7, 0.0)),
+                  ("bench", "front", (5.0, 0.0)), ("sofa", "rows", (8.0, 6.0)), ("planter", "rows", (6.0, 6.0))],
     },
     "Shop": {
         "name": "Shop", "use": "retail", "layout": "open",
@@ -1124,7 +1213,8 @@ FLOOR_KITS = {
     "Lobby": {
         "name": "Lobby", "use": "lobby", "layout": "open",
         "items": [("reception", "core", (4.0, 3.0)), ("bench", "front", (4.5, 0.0)),
-                  ("planter", "rows", (9.0, 8.0))],
+                  ("planter", "rows", (9.0, 8.0)),
+                  ("elevator_doors", "coreWall", (1.3, 0.0)), ("elevator_doors", "coreWall", (2.7, 0.0))],
     },
 }
 
@@ -1133,10 +1223,15 @@ FLOOR_KIT_USE = {
     "BrickTenement": ("Shop", "Apartments"),
     "Brownstone": ("Apartments", "Apartments"),
     "CastIronLoft": ("Shop", "OpenOffice"),
-    "GlassTowerModernist": ("Lobby", "Offices"),
-    "GlassTowerContemporary": ("Lobby", "OpenOffice"),
+    "GlassTowerModernist": ("TowerLobby", "OfficeTower"),
+    "GlassTowerContemporary": ("TowerLobby", "OfficeTower"),
     "GlassResidential": ("Lobby", "Apartments"),
 }
+# The tower kits' versions of an office building's floor kits (city_assembly.floor_kit_settings).
+TOWER_FLOOR_KITS = {"Offices": "OfficeTower", "Lobby": "TowerLobby"}
+# Every kit building's interior unless it sets its own (kit.json "interior",
+# BuildingAssembly.interior -1): Modular, furnished from the floor kits above.
+DEFAULT_INTERIOR = 3
 
 
 def floor_kit_path(folder):
@@ -1169,9 +1264,10 @@ def write_floor_kits():
                 used.update(prop for prop, _, _ in room["props"])
                 kit["rooms"].append(entry)
         if "items" in spec:
-            # "core": an offset from the core's door (along the front, out toward it); "front" and
-            # "rows": the spacing along the front and between rows.
-            kit["items"] = [{"prop": prop, "at": at, ("offset" if at == "core" else "spacing"): list(spacing)}
+            # "core": an offset from the core's door (along the front, out toward it); "coreWall": a
+            # pair on the core's front wall, offset either side of its door; "front" and "rows":
+            # the spacing along the front and between rows.
+            kit["items"] = [{"prop": prop, "at": at, ("offset" if at in ("core", "coreWall") else "spacing"): list(spacing)}
                             for prop, at, spacing in spec["items"]]
             used.update(prop for prop, _, _ in spec["items"])
         kit["props"] = {name: shared[name] for name in sorted(used)}
@@ -1279,6 +1375,7 @@ def write_kits():
         kit, modules = with_interior(make())
         ground_kit, upper_kit = FLOOR_KIT_USE[folder]
         kit["floorKits"] = {"ground": floor_kit_path(ground_kit), "upper": floor_kit_path(upper_kit)}
+        kit["interior"] = DEFAULT_INTERIOR
         # Distance levels: the same modules without the trims under each threshold.
         levels = []
         for threshold in LOD_THRESHOLDS:

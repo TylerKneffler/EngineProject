@@ -70,11 +70,13 @@ public:
     bool MakeOutline();
     // Rebuilds after the tiers (or floors) changed in place.
     void OutlineChanged() { Rebuild(); }
-    // What is built inside (BuildingInterior: 0 the shell, 1 floors,
-    // 2 floors and a stair core, 3 those furnished from floor kits). With an interior the
-    // glass is clear and, in a running scene, the building gets colliders (shell, floors,
-    // stairs, partitions, furniture) when `colliders` is on.
-    int interior = InteriorNone;
+    // What is built inside (BuildingInterior: -1 the facade kit's default (kit.json
+    // "interior": Modular for every kit, so every building has an interior without setup),
+    // 0 the shell, 1 floors, 2 floors and a stair core, 3 those furnished from floor kits).
+    // A hero building sets its own. With an interior the glass is clear and, in a running
+    // scene, the building gets colliders (shell, floors, stairs, partitions, furniture) when
+    // `colliders` is on.
+    int interior = InteriorKit;
     // Modular: the floor kits of the ground floor and of the floors above (floorkit.json
     // paths; "": the facade kit's for its land use).
     std::string groundFloorKit, floorKit;
@@ -97,8 +99,11 @@ public:
     // `interiorDistance` (m) of the camera and in its view (or within InteriorNearDistance, so
     // turning round finds them there). Zoom never moves that distance (fair visibility: what
     // hides a player inside is the same zoomed in or not). 0: always furnished.
+    // The distance is measured to each floor (its storey's height band over the footprint),
+    // so a tall tower furnishes only the floors within reach (FloorsWithin).
     float interiorDistance = 1000.f;
-    // Its colliders only within this distance of the camera (m; 0: always with the interior).
+    // Its colliders (and interior door objects) only within this distance of the camera (m;
+    // 0: always with the interior), measured to each floor like the interior distance.
     float colliderDistance = 60.f;
     // Running: the building draws every door leaf (the kit's and the interior's) with its modules,
     // at its state, near or far. Within this distance of the camera (m) the kit's doors are also
@@ -127,8 +132,16 @@ public:
     bool occluder = true;
 
     BuildingAssemblySpec Spec() const;
-    // The interior as built (its structure: always `interior`).
+    // The interior as built: `interior`, or the kit's default when it is InteriorKit.
     int BuiltInterior() const;
+    // Running: the floors furnished now and those with colliders and door objects (first,
+    // last; first > last: none). Everything in the editor or with the distance 0.
+    glm::ivec2 FurnishedFloors() const { return m_furnishedFloors; }
+    glm::ivec2 ColliderFloors() const { return m_colliderFloors; }
+    // The floors whose storeys come within `reach` of a point in the building's frame
+    // (sideways to the footprint's circle, up and down to the storey's height band), first
+    // and last (first > last: none); every floor when reach is 0 or reaches them all.
+    glm::ivec2 FloorsWithin(const glm::vec3& point, float reach);
     // Whether its furnishings are built now: always in the editor; running, while open.
     bool FurnishingsBuilt() const;
     bool InteriorOpen() const { return m_interiorOpen; }
@@ -159,6 +172,10 @@ public:
     static constexpr double InteriorCloseDelay = 3.0;     // s out of view before closing
     static constexpr int InteriorChangesPerFrame = 3;
     static constexpr int DoorChangesPerFrame = 4;      // buildings whose doors come or go a frame
+    // Floors built past the ones within reach, above and below, so a camera climbing the
+    // stairs rebuilds every few floors, not at each (and twice this before it shrinks).
+    static constexpr int FloorWindowMargin = 2;
+    static glm::ivec2 AllFloors() { return {-(1 << 20), 1 << 20}; }
     std::shared_ptr<const BuildingKitDefinition> Kit() const;
     // The module placements (building frame), empty when the kit cannot be read.
     std::vector<BuildingModulePlacement> Assemble() const;
@@ -310,6 +327,16 @@ private:
     double m_lastWanted = -1.0;                 // when it last wanted its interior (s)
     glm::vec3 m_boundsCentre{0.f};              // the building's bounding sphere (its frame)
     float m_boundsRadius = -1.f;
+    // With the bounds: the footprint's circle (x, z; its frame), the kit's storey heights and
+    // the interior as built (UpdateInteriors reads them a frame for every building).
+    glm::vec2 m_footprintCentre{0.f};
+    float m_footprintRadius = 0.f, m_groundHeight = 3.6f, m_floorHeight = 3.f;
+    int m_resolvedInterior = InteriorNone;
+    // Running: the floors furnished, and with colliders and interior door objects.
+    glm::ivec2 m_furnishedFloors{-(1 << 20), 1 << 20}, m_colliderFloors{-(1 << 20), 1 << 20};
+    static bool FloorIn(glm::ivec2 floors, int floor) { return floors.x <= floor && floor <= floors.y; }
+    // The floor a height in the building's frame stands in (ground floor 0, basements below).
+    int FloorAt(float y) const;
     Statistics m_statistics;
     std::string m_error;
     std::string m_selectedRole;   // inspector: the role whose module a new bay override uses

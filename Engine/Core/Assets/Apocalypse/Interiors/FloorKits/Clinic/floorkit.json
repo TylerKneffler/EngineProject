@@ -149,6 +149,24 @@
       ]
     }
   ],
+  "items": [
+    {
+      "prop": "ElevatorDoors",
+      "at": "coreWall",
+      "offset": [
+        1.3,
+        0.0
+      ]
+    },
+    {
+      "prop": "ElevatorDoors",
+      "at": "coreWall",
+      "offset": [
+        2.7,
+        0.0
+      ]
+    }
+  ],
   "props": {
     "Bench_Slat": {
       "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD0.mesh",
@@ -337,6 +355,14 @@
           ]
         }
       ]
+    },
+    "ElevatorDoors": {
+      "mesh": "Assets/Apocalypse/Interiors/Pieces/elevator_doors.mesh",
+      "size": [
+        1.3,
+        0.12
+      ],
+      "height": 2.35
     },
     "Filing_Grey": {
       "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD0.mesh",
