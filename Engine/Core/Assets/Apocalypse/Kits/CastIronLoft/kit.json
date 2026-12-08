@@ -40,6 +40,7 @@
     "corner.inner": "Assets/Apocalypse/Kits/CastIronLoft/Modules/corner_inner.mesh",
     "core.stair": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_stair.mesh",
     "core.top": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_top.mesh",
+    "ground.service": "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service.mesh",
     "core.flight": "Assets/Apocalypse/Kits/CastIronLoft/Modules/core_flight.mesh"
   },
   "options": {
@@ -90,31 +91,31 @@
   "lods": {
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_trim.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights_trim.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey_trim.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop_trim.mesh",
@@ -122,7 +123,7 @@
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door_trim.mesh",
@@ -130,7 +131,7 @@
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate_trim.mesh",
@@ -138,7 +139,7 @@
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey_trim.mesh",
@@ -146,11 +147,19 @@
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance.mesh",
-      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_lod1.mesh"
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_card.mesh"
     ],
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_trim.mesh": [
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_trim.mesh",
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_trim_lod1.mesh"
+    ],
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service.mesh": [
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service.mesh",
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service_lod1.mesh"
+    ],
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service_trim.mesh": [
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service_trim.mesh",
+      "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service_trim_lod1.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh",
@@ -253,6 +262,7 @@
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance.mesh": "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_trim.mesh",
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/crown_cornice.mesh": "Assets/Apocalypse/Kits/CastIronLoft/Modules/crown_cornice_trim.mesh",
     "Assets/Apocalypse/Kits/CastIronLoft/Modules/crown_cornice__grey.mesh": "Assets/Apocalypse/Kits/CastIronLoft/Modules/crown_cornice__grey_trim.mesh",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service.mesh": "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service_trim.mesh",
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead.mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead_trim.mesh",
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney.mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney_trim.mesh"
   },
@@ -327,6 +337,23 @@
         "type": "PanelGlazedGreen"
       }
     ],
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_service.mesh": [
+      {
+        "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
+        "position": [
+          1.06,
+          0.9,
+          -0.12
+        ],
+        "yaw": 0.0,
+        "hinge": "left",
+        "size": [
+          0.88,
+          2.03
+        ],
+        "type": "SteelGrey"
+      }
+    ],
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead.mesh": [
       {
         "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
@@ -370,5 +397,15 @@
       "Assets/Apocalypse/Kits/CastIronLoft/Modules/ruin_end_R.mesh": "Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_R_Plaster_LOD0.mesh"
     },
     "innerMaterial": "Assets/Apocalypse/Ruins/Materials/ruin_plaster.material"
+  },
+  "lodMaterials": {
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__three_lights_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window__grey_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__door_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__gate_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_shop__grey_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/CastIronLoft/Modules/ground_entrance_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/CastIronLoft/Materials/far_cards.material"
   }
 }

@@ -18,6 +18,12 @@
   "overlays": {
     "overlay.fire_escape": 2
   },
+  "overlayRules": {
+    "overlay.fire_escape": {
+      "chance": 0.85,
+      "front": 0.6
+    }
+  },
   "pieces": {
     "wall": 0.35,
     "crownDepth": 0.55,
@@ -45,6 +51,7 @@
     "overlay.fire_escape": "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
     "core.stair": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_stair.mesh",
     "core.top": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_top.mesh",
+    "ground.service": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh",
     "core.flight": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_flight.mesh"
   },
   "options": {
@@ -113,71 +120,71 @@
   "lods": {
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_trim.mesh",
@@ -185,11 +192,11 @@
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_lod1.mesh"
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_card.mesh"
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh",
-      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim_lod1.mesh"
+      ""
     ],
     "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice.mesh",
@@ -218,6 +225,14 @@
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh",
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank_lod1.mesh"
+    ],
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate.mesh": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_card.mesh"
+    ],
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh",
+      ""
     ]
   },
   "lodDistances": [
@@ -336,7 +351,8 @@
     "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice.mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice_trim.mesh",
     "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green_trim.mesh",
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead.mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead_trim.mesh",
-    "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney.mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney_trim.mesh"
+    "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney.mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney_trim.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh"
   },
   "trimOnly": [
     "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_corner.mesh",
@@ -427,6 +443,23 @@
         ],
         "type": "SteelGrey"
       }
+    ],
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh": [
+      {
+        "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
+        "position": [
+          0.51,
+          0.54,
+          -0.12
+        ],
+        "yaw": 0.0,
+        "hinge": "left",
+        "size": [
+          0.88,
+          2.03
+        ],
+        "type": "SteelGrey"
+      }
     ]
   },
   "plinth": {
@@ -454,5 +487,18 @@
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ruin_end_R.mesh": "Assets/Apocalypse/Ruins/Meshes/WallEnd_Brick_R_Plaster_LOD0.mesh"
     },
     "innerMaterial": "Assets/Apocalypse/Ruins/Materials/ruin_plaster.material"
+  },
+  "lodMaterials": {
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material"
   }
 }

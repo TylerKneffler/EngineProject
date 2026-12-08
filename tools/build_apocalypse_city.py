@@ -28,7 +28,9 @@ The kit city's scene, changed as text so everything else stays as it is:
   - ruined buildings (tools/apocalypse_ruin_rule.py, settings in Assets/Apocalypse/Ruins/
     ruin_rule.json): seeded district noise and a per-building hash pick kit buildings
     to stand damaged, lose their top floors or collapse, and lay ruin pieces on them in
-    two object layers ("Ruins", "Ruin debris"); two viewpoints look at ruins.
+    two object layers ("Ruins", "Ruin debris"); two viewpoints look at ruins;
+  - its alleys (tools/apocalypse_alleys.py): gates and chain-link fences, some open, across
+    their mouths, electrical wires strung between their walls, dumpsters and bags along them.
 It still shares the kit city's building records, meshes and textures (read only).
 
 Re-running replaces the scene: changes made to it by hand in the editor are lost, so
@@ -44,6 +46,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import apocalypse_alleys   # noqa: E402
 import apocalypse_buildings   # noqa: E402
 import apocalypse_ground   # noqa: E402
 import apocalypse_overgrowth   # noqa: E402
@@ -212,6 +215,11 @@ def main():
     # The setting's own decayed building materials and prefabs (tools/apocalypse_buildings.py).
     body, buildings = apocalypse_buildings.apply(body)
     print("buildings: " + buildings)
+    # The alleys between the standing buildings (tools/apocalypse_alleys.py): gates and fences at
+    # their mouths, wires across them, bins and bags along them; after the ruins (a collapsed
+    # building has no walls to string wires to).
+    body, alleys = apocalypse_alleys.apply(body)
+    print("alleys: " + apocalypse_alleys.summary(alleys))
     # The setting's own ground: cracked asphalt, stained paving, weathered curbs (tools/apocalypse_ground.py).
     body, ground = apocalypse_ground.apply(body)
     print("ground: " + ground)

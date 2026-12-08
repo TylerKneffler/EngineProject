@@ -20,6 +20,9 @@
 //                          (e.g. Assets/Models/Woodland/Rocks/Meshes)
 //   --prefab-dir <dir>     write <name>.prefab here (LOD1..n in Mesh.lodMeshes)
 //   --material <asset>     Material.materialAsset written into the prefabs
+//   --material-index <k>   keep only the faces on the nodes' k-th material (a model whose
+//                          parts use two texture sets: cook each as its own prop); the
+//                          pivot still comes from all their faces, so the parts line up
 //
 // Geometry is converted to metres, Y up, with V flipped like the engine's FBX
 // importer. Simplification is quadric edge collapse (Garland-Heckbert) that
@@ -63,6 +66,10 @@ struct Geometry
 {
     std::string name;
     std::vector<SourceVertex> corners; // unindexed triangle list
+    // Bounds of every face of the appended nodes, the ones a material filter left out too
+    // (the pivot; unset: the corners' own bounds).
+    bool hasExtent = false;
+    float extentMin[3]{}, extentMax[3]{};
 };
 
 int Fail(const std::string& message)
@@ -81,7 +88,7 @@ std::vector<int> ParseList(const std::string& text)
     return values;
 }
 
-void AppendNode(const ufbx_node& node, Geometry& geometry)
+void AppendNode(const ufbx_node& node, Geometry& geometry, int materialIndex = -1)
 {
     const ufbx_mesh& mesh = *node.mesh;
     const ufbx_matrix normalMatrix = ufbx_matrix_for_normals(&node.geometry_to_world);
@@ -96,6 +103,22 @@ void AppendNode(const ufbx_node& node, Geometry& geometry)
     {
         const uint32_t count = ufbx_triangulate_face(triangles.data(), triangles.size(),
             &mesh, mesh.faces.data[face]);
+        const bool kept = materialIndex < 0 || (face < mesh.face_material.count &&
+            int(mesh.face_material.data[face]) == materialIndex);
+        if (materialIndex >= 0)
+            for (uint32_t k = 0; k < count * 3; ++k)
+            {
+                const ufbx_vec3 p = ufbx_transform_position(&node.geometry_to_world,
+                    ufbx_get_vertex_vec3(&mesh.vertex_position, triangles[k]));
+                const float xyz[3]{float(p.x), float(p.y), float(p.z)};
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    geometry.extentMin[axis] = geometry.hasExtent ? std::min(geometry.extentMin[axis], xyz[axis]) : xyz[axis];
+                    geometry.extentMax[axis] = geometry.hasExtent ? std::max(geometry.extentMax[axis], xyz[axis]) : xyz[axis];
+                }
+                geometry.hasExtent = true;
+            }
+        if (!kept) continue;
         for (uint32_t triangle = 0; triangle < count; ++triangle)
             for (int corner = 0; corner < 3; ++corner)
             {
@@ -523,6 +546,8 @@ bool Cook(Geometry geometry, const fs::path& meshDir, const std::string& name,
     FillMissingNormals(geometry.corners);
     float minimum[3], maximum[3];
     Bounds(geometry.corners, minimum, maximum);
+    if (geometry.hasExtent)
+        for (int axis = 0; axis < 3; ++axis) { minimum[axis] = geometry.extentMin[axis]; maximum[axis] = geometry.extentMax[axis]; }
     // Ground pivot: centred in X/Z, base lowered by `sink` of the height.
     const float height = maximum[1] - minimum[1];
     const double diagonal = scale * std::sqrt(double(maximum[0] - minimum[0]) * (maximum[0] - minimum[0]) +
@@ -579,6 +604,7 @@ int main(int argc, char** argv)
     fs::path source, meshDir, prefabDir;
     std::string name, meshAsset, material;
     std::vector<int> lods{3000, 900, 250}, only;
+    int materialIndex = -1;
     bool list = false, split = false;
     float scale = 1.f, sink = .04f, maxError = .01f;
     for (int i = 1; i < argc; ++i)
@@ -596,6 +622,7 @@ int main(int argc, char** argv)
         else if (arg == "--mesh-asset") meshAsset = next();
         else if (arg == "--prefab-dir") prefabDir = next();
         else if (arg == "--material") material = next();
+        else if (arg == "--material-index") materialIndex = std::stoi(next());
         else if (!arg.empty() && arg[0] == '-') return Fail("unknown option " + arg);
         else if (source.empty()) source = arg;
         else if (meshDir.empty()) meshDir = arg;
@@ -604,7 +631,7 @@ int main(int argc, char** argv)
     if (source.empty() || (!list && meshDir.empty()))
         return Fail("usage: PropCook <source.fbx|obj> <outMeshDir> [--list] [--split] [--only i,j] "
             "[--name prefix] [--lods 3000,900,250] [--scale s] [--sink f] [--max-error f] "
-            "[--mesh-asset Assets/...] [--prefab-dir dir] [--material asset]");
+            "[--mesh-asset Assets/...] [--prefab-dir dir] [--material asset] [--material-index k]");
     if (lods.empty() || scale <= 0.f) return Fail("--lods needs at least one target and --scale must be positive");
     if (!prefabDir.empty() && (meshAsset.empty() || material.empty()))
         return Fail("--prefab-dir needs --mesh-asset and --material");
@@ -652,7 +679,7 @@ int main(int argc, char** argv)
         Geometry geometry{name, {}};
         for (size_t i = 0; i < nodes.size(); ++i)
             if (only.empty() || std::find(only.begin(), only.end(), int(i)) != only.end())
-                AppendNode(*nodes[i], geometry);
+                AppendNode(*nodes[i], geometry, materialIndex);
         if (geometry.corners.empty()) return Fail("--only matched no nodes");
         return Cook(std::move(geometry), meshDir, name, lods, scale, sink, maxError, meshAsset,
             prefabDir, material) ? 0 : 1;
@@ -662,7 +689,7 @@ int main(int argc, char** argv)
     {
         if (!only.empty() && std::find(only.begin(), only.end(), int(i)) == only.end()) continue;
         Geometry geometry{nodes[i]->name.data, {}};
-        AppendNode(*nodes[i], geometry);
+        AppendNode(*nodes[i], geometry, materialIndex);
         char suffix[16];
         std::snprintf(suffix, sizeof(suffix), "_%02d", written + 1);
         if (!Cook(std::move(geometry), meshDir, name + suffix, lods, scale, sink, maxError, meshAsset,

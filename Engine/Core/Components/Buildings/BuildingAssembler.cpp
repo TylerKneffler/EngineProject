@@ -226,6 +226,7 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
             choice.offset = {entry["offset"].ArrayAt(0).AsFloat(), entry["offset"].ArrayAt(1).AsFloat()};
         if (!choice.mesh.empty()) kit->overlayChoices[overlayChoices.ObjectKey(i)] = choice;
     }
+    kit->lodMaterials = TextMap(json["lodMaterials"]);
     kit->material = Text(json, "material");
     kit->glassMaterial = Text(json, "glassMaterial");
     kit->trimMaterial = Text(json, "trimMaterial");
@@ -564,9 +565,18 @@ struct FloorPlan
     bool entrance = false;                              // the ground floor's entrance...
     float entranceU = 0.f;                              // ...at this u on the front
     std::vector<float> grid;                            // the front's bay lines (u): partitions snap to them
+    // The other outside walls' bay lines (piers), where a partition meets a wall with windows:
+    // backGrid (u) the walls behind the plan's middle, for the back rooms' partitions; sideGrid (n)
+    // the walls across the front's line, for the walls along the corridor and between a row of
+    // rooms. A partition within pierReach of a line stands on the pier, not across a window.
+    std::vector<float> backGrid, sideGrid;
+    float pierReach = .25f;
     float y = 0.f, ceiling = 3.f;                       // floor top, ceiling underside
     int floor = 0;
     std::map<int, std::string> roomTypes;               // this floor's rooms' types by hand
+    // The ways in from the outside doors (service doors) as boxes (u, n): partitions stop short
+    // of them, props keep out of them.
+    std::vector<std::pair<glm::vec2, glm::vec2>> outsideWays;
 
     glm::vec2 At(float a, float b) const { return u * a + n * b; }
     float U(glm::vec2 p) const { return glm::dot(p, u); }
@@ -799,6 +809,48 @@ struct Rect
     }
 };
 
+// A corridor floor's corridor: its middle (n) and half its width. In front of the core's door
+// (else through the middle of the plan), the kit's width; where side walls have windows, moved
+// on (forward from the core, either way without one) and widened as little as puts both its
+// walls on the side walls' piers (up to a bay on, 1 m wider; a bay's middle always lies within a
+// bay).
+struct CorridorBand { float middle = 0.f, half = 0.f; };
+CorridorBand CorridorOf(const BuildingFloorKitDefinition& kit, const FloorPlan& plan)
+{
+    const float half = kit.corridor * .5f;
+    float middle = plan.coreFront + half;
+    if (!plan.core)
+    {
+        float low = std::numeric_limits<float>::max(), high = -low;
+        for (const auto& p : *plan.inside) { low = std::min(low, plan.N(p)); high = std::max(high, plan.N(p)); }
+        middle = (low + high) * .5f;
+    }
+    if (plan.sideGrid.empty()) return {middle, half};
+    const auto onPier = [&](float n) {
+        return std::any_of(plan.sideGrid.begin(), plan.sideGrid.end(), [&](float g) { return std::abs(g - n) <= plan.pierReach; });
+    };
+    CorridorBand best{middle, half};
+    float bestScore = std::numeric_limits<float>::max();
+    const float reach = std::max(plan.pierReach / .15f, 1.f);   // a bay
+    for (int i = 0; .05f * float(i) <= reach && .05f * float(i) < bestScore; ++i)
+        for (const float sign : {1.f, -1.f})
+        {
+            const float shift = .05f * float(i) * sign;
+            if (sign < 0.f && (plan.core || i == 0)) continue;
+            for (int k = 0; k <= 10; ++k)
+            {
+                const float wider = .1f * float(k);
+                // With a core the corridor's back wall stays at or ahead of the core's front.
+                const float m = plan.core ? middle + shift + wider * .5f : middle + shift;
+                const float h = half + wider * .5f;
+                const int misses = (onPier(m - h) ? 0 : 1) + (onPier(m + h) ? 0 : 1);
+                const float score = float(misses) * 100.f + std::abs(shift) + wider;
+                if (score < bestScore) { bestScore = score; best = {m, h}; }
+            }
+        }
+    return best;
+}
+
 class FloorFurnisher
 {
 public:
@@ -820,12 +872,41 @@ private:
     int m_room = 0;
     std::map<std::string, int> m_used;   // room types laid on this floor
 
-    // A partition from a along dir (unit), `length` long, from the floor to `top`.
+    // A partition from a along dir (unit), `length` long, from the floor to `top`; left open where
+    // it crosses the way in from an outside door.
     void Wall(glm::vec2 a, glm::vec2 dir, float length, float bottom, float top)
     {
         if (length < .02f || top - bottom < .02f) return;
-        Put(m_out, m_kit.partitionMesh, "interior.partition", {a.x, bottom, a.y}, std::atan2(-dir.y, dir.x),
-            {length, top - bottom, 1.f}, FaceNone, m_room, m_plan.floor);
+        std::vector<std::pair<float, float>> cuts;   // spans of the wall (from a) inside a way
+        const glm::vec2 p(m_plan.U(a), m_plan.N(a)), d(m_plan.U(dir), m_plan.N(dir));
+        for (const auto& [lo, hi] : m_plan.outsideWays)
+        {
+            float t0 = 0.f, t1 = length;
+            bool crosses = true;
+            for (int k = 0; k < 2 && crosses; ++k)
+            {
+                if (std::abs(d[k]) < 1e-6f) { crosses = p[k] > lo[k] && p[k] < hi[k]; continue; }
+                float ta = (lo[k] - p[k]) / d[k], tb = (hi[k] - p[k]) / d[k];
+                if (ta > tb) std::swap(ta, tb);
+                t0 = std::max(t0, ta);
+                t1 = std::min(t1, tb);
+            }
+            if (crosses && t1 > t0) cuts.emplace_back(t0, t1);
+        }
+        std::sort(cuts.begin(), cuts.end());
+        const auto piece = [&](float from, float to) {
+            if (to - from < .02f) return;
+            const glm::vec2 start = a + dir * from;
+            Put(m_out, m_kit.partitionMesh, "interior.partition", {start.x, bottom, start.y}, std::atan2(-dir.y, dir.x),
+                {to - from, top - bottom, 1.f}, FaceNone, m_room, m_plan.floor);
+        };
+        float from = 0.f;
+        for (const auto& [c0, c1] : cuts)
+        {
+            if (c0 > from) piece(from, c0);
+            from = std::max(from, c1);
+        }
+        if (from < length) piece(from, length);
     }
     // A partition with a door `at` from its start (its leaf opens to the wall's left of dir:
     // the room the wall faces); without a door piece or room for one, a plain wall.
@@ -855,21 +936,17 @@ private:
     // --- corridor: rooms both sides of a corridor in front of the core ---------------
     void FurnishCorridor()
     {
-        const float half = m_kit.corridor * .5f;
-        float middle = m_plan.coreFront + half;
-        if (!m_plan.core)
-        {
-            // No core: the corridor through the middle of the plan.
-            float low = std::numeric_limits<float>::max(), high = -low;
-            for (const auto& p : *m_plan.inside) { low = std::min(low, m_plan.N(p)); high = std::max(high, m_plan.N(p)); }
-            middle = (low + high) * .5f;
-        }
+        const auto band = CorridorOf(m_kit, m_plan);
+        const float half = band.half, middle = band.middle;
         for (const float side : {1.f, -1.f})
         {
             const float line = middle + side * half;
             // The floor along the corridor's wall (a hair into the rooms' side, so the core's
-            // front, on the back wall's line, cuts it).
-            const auto crossings = m_plan.CrossingsAlongU(line + side * .05f);
+            // front, on the back wall's line, cuts it). A corridor moved on from the core's front
+            // (CorridorOf) finds its back rooms along the core's front all the same: the strip it
+            // leaves in front of the core stays open to the corridor.
+            const float along = side < 0.f && m_plan.core ? std::min(line, m_plan.coreFront) : line;
+            const auto crossings = m_plan.CrossingsAlongU(along + side * .05f);
             for (size_t k = 0; k + 1 < crossings.size(); k += 2)
                 Side(crossings[k], crossings[k + 1], line, side);
         }
@@ -883,15 +960,16 @@ private:
         const glm::vec2 inward = m_plan.n * side;
         const auto depth = [&](float a) { return m_plan.Ray(m_plan.At(a, line), inward); };
         if (!(depth((ua + ub) * .5f) >= m_kit.minDepth)) return;   // too shallow: open to the corridor
-        // Rooms about roomWidth wide; their partitions snap to the front's bay lines (piers,
-        // not windows) when one is near.
+        // Rooms about roomWidth wide; their partitions snap to the bay lines (piers, not windows)
+        // of the wall they meet when one is near: the front's, the back rooms' the back walls'.
+        const auto& grid = side < 0.f && !m_plan.backGrid.empty() ? m_plan.backGrid : m_plan.grid;
         const int count = std::max(1, int(std::lround(length / m_kit.roomWidth)));
         std::vector<float> bounds{ua};
         for (int k = 1; k < count; ++k)
         {
             float split = ua + length * float(k) / float(count);
             float snapped = split, nearest = .25f * length / float(count);
-            for (float g : m_plan.grid)
+            for (float g : grid)
                 if (std::abs(g - split) < nearest) { nearest = std::abs(g - split); snapped = g; }
             if (snapped - bounds.back() >= 1.8f && ub - snapped >= 1.8f) split = snapped;
             if (split - bounds.back() >= 1.5f && ub - split >= 1.5f) bounds.push_back(split);
@@ -902,6 +980,12 @@ private:
             const float wall = depth(bounds[k]);
             if (std::isfinite(wall)) Wall(m_plan.At(bounds[k], line), inward, wall, m_plan.y, m_plan.ceiling);
         }
+        // Beside the core with the corridor moved on: the rooms' side toward the strip in front of
+        // the core, closed up to the core's front.
+        if (side < 0.f && m_plan.core && line > m_plan.coreFront + .02f)
+            for (const float end : {ua, ub})
+                if (std::abs(end - m_plan.coreU0) < .1f || std::abs(end - m_plan.coreU1) < .1f)
+                    Wall(m_plan.At(end, line), inward, line - m_plan.coreFront, m_plan.y, m_plan.ceiling);
         for (size_t k = 0; k + 1 < bounds.size(); ++k)
         {
             ++m_room;
@@ -910,9 +994,26 @@ private:
             if (!(D >= m_kit.minDepth) || !std::isfinite(D)) continue;   // an alcove, open to the corridor
             // The entrance's room on the ground floor: a hall open to the corridor.
             if (side > 0.f && m_plan.entrance && m_plan.entranceU >= s0 && m_plan.entranceU <= s1) continue;
-            // Deep rooms split into a row of rooms, each through a door from the one before.
-            const int pieces = std::max(1, int(std::ceil(D / m_kit.roomDepth)));
-            const float step = D / float(pieces);
+            // Deep rooms split into a row of rooms, each through a door from the one before; the
+            // walls between them on the side walls' piers when one is near.
+            const int count = std::max(1, int(std::ceil(D / m_kit.roomDepth)));
+            std::vector<float> rows{0.f};   // each room's start, inward from the corridor's wall
+            for (int p = 1; p < count; ++p)
+            {
+                float split = D * float(p) / float(count), nearest = .3f * D / float(count);
+                for (const float g : m_plan.sideGrid)
+                {
+                    const float t = side * (g - line);
+                    if (std::abs(t - D * float(p) / float(count)) < nearest)
+                    {
+                        nearest = std::abs(t - D * float(p) / float(count));
+                        split = t;
+                    }
+                }
+                if (split - rows.back() >= 1.5f && D - split >= 1.5f) rows.push_back(split);
+            }
+            rows.push_back(D);
+            const int pieces = int(rows.size()) - 1;
             // Walls along the corridor run so their door's leaf opens into the room: toward
             // +u on the front side, -u on the back.
             const glm::vec2 dir = m_plan.u * side;
@@ -922,14 +1023,14 @@ private:
             {
                 float at = width < dw + .7f ? (width - dw) * .5f : (m_random.Next() < .5 ? .3f : width - .3f - dw);
                 doors.push_back(at);
-                const float t = step * float(p);
+                const float t = rows[size_t(p)];
                 const glm::vec2 start = m_plan.At(side > 0.f ? s0 : s1, line) + inward * t;
                 // Along the wall from its start: from s0 on the front side, from s1 on the back.
                 DoorWall(start, dir, width, side > 0.f ? at : width - at - dw);
             }
             for (int p = 0; p < pieces; ++p)
             {
-                const float t0 = step * float(p);
+                const float t0 = rows[size_t(p)], step = rows[size_t(p) + 1] - t0;
                 std::vector<Rect> keep;
                 // The way in (the leaf swings into the room) and on to the next door.
                 keep.push_back({{doors[p] - .1f, 0.f}, {doors[p] + dw + .1f, dw + .2f}});
@@ -948,6 +1049,14 @@ private:
         const float margin = m_kit.partition * .5f + .03f;
         const Rect usable{{margin, margin}, {width - margin, depth - margin}};
         if (usable.hi.x - usable.lo.x < .5f || usable.hi.y - usable.lo.y < .5f) return;
+        // The ways in from outside doors, in the room's s, t (only one that reaches in matters).
+        std::vector<Rect> kept = keep;
+        const float side = glm::dot(inward, m_plan.n) >= 0.f ? 1.f : -1.f;
+        for (const auto& [lo, hi] : m_plan.outsideWays)
+        {
+            const float ta = side * (lo.y - line) - t0, tb = side * (hi.y - line) - t0;
+            kept.push_back({{lo.x - s0, std::min(ta, tb)}, {hi.x - s0, std::max(ta, tb)}});
+        }
         std::vector<std::pair<const BuildingFloorKitDefinition::RoomType*, float>> candidates;
         for (const auto& type : m_kit.rooms)
             if (width >= type.minWidth && depth >= type.minDepth)
@@ -957,7 +1066,7 @@ private:
         // Where a type's props go, false when its main prop has no room.
         const auto lay = [&](const BuildingFloorKitDefinition::RoomType& type, Laid& props) {
             props.clear();
-            std::vector<Rect> placed = keep;
+            std::vector<Rect> placed = kept;
             for (size_t k = 0; k < type.props.size(); ++k)
             {
                 const auto& item = type.props[k];
@@ -1086,8 +1195,9 @@ private:
         }
         const float coreU = m_plan.core ? (m_plan.coreU0 + m_plan.coreU1) * .5f : (low.x + high.x) * .5f;
         const float coreN = m_plan.core ? m_plan.coreFront : (low.y + high.y) * .5f;
-        // Walkways: out of the core's door, and from the entrance to the core.
+        // Walkways: out of the core's door, from the entrance to the core, and in from the outside doors.
         std::vector<Rect> placed;
+        for (const auto& [lo, hi] : m_plan.outsideWays) placed.push_back({lo, hi});
         // An office floor: rooms from the core's front line (or the plan's middle) back to the
         // back walls, as the corridor layout lays its back side; the open floor keeps clear of
         // them and of a way `corridor` wide along their doors. Not on the ground floor's
@@ -1221,6 +1331,30 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
         const glm::vec2 x = core.u * (coreWidth + 2.f * margin), z = core.n * (coreDepth + 2.f * margin);
         return std::array<glm::vec2, 4>{o, o + x, o + x - z, o - z};
     };
+    // A raised door (a stoop's entrance, a service door's sill) gets a landing inside it and steps
+    // down to the ground floor (unit roof slabs, 0.18 m risers, 0.28 m treads): `start` on the
+    // facade's outside face, `width` along it, `raise` the door's foot over the floor.
+    const auto landingDepth = [](float raise) {
+        return 1.2f + float(std::max(1, int(std::ceil(raise / .18f))) - 1) * .28f;
+    };
+    const auto landing = [&](glm::vec2 start, glm::vec2 along, glm::vec2 in, float width, float raise) {
+        const std::string& slab = kit.Prop("roof_slab");
+        const float length = 1.2f, run = .28f;
+        const int risers = std::max(1, int(std::ceil(raise / .18f)));
+        const float rise = raise / float(risers);
+        const glm::vec2 origin = start + along * .05f + in * (kit.pieces.wall - .02f);
+        const float yaw = std::atan2(-along.y, along.x);
+        Put(out, slab, "interior.landing", {origin.x, 0.f, origin.y}, yaw, {width, raise, length}, FaceNone, 0, 0);
+        for (int k = 1; k < risers; ++k)
+        {
+            const glm::vec2 at = origin + in * (length + float(k - 1) * run);
+            Put(out, slab, "interior.landing", {at.x, 0.f, at.y}, yaw, {width, raise - float(k) * rise, run}, FaceNone, 0, 0);
+        }
+    };
+    // The service door module's sill over the ground floor (its door's foot; kit.json "doors").
+    float serviceSill = 0.f;
+    if (const auto found = kit.doors.find(kit.Module("ground.service")); found != kit.doors.end() && !found->second.empty())
+        serviceSill = found->second.front().position.y;
     // Basement storeys under the ground floor (see the walls): masonry kits with a floor window.
     const int basementStoreys = tower || kit.Module("floor.window").empty() || kit.plinth.mesh.empty() ||
         spec.foundation <= kit.plinth.depth ? 0
@@ -1255,8 +1389,8 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             ringKinds.push_back(std::move(courtKinds));
         }
         int face = static_cast<int>(t) * BuildingTierFaces;
-        for (size_t r = 0; r < rings.size(); ++r)
-        {
+        // A ring's edges (0 the outline, then the courts), its faces numbered on from firstFace.
+        const auto edgesOf = [&](size_t r, int firstFace) {
             const auto& ring = rings[r];
             const size_t n = ring.size();
             std::vector<OutlineEdge> edges(n);
@@ -1269,13 +1403,265 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 edge.d = delta / std::max(edge.length, 1e-6f);
                 edge.n = {-edge.d.y, edge.d.x};
                 edge.kind = r == 0 ? ringKinds[r][i] : EdgeRear;
-                edge.face = face++;
+                edge.face = firstFace + static_cast<int>(i);
                 edge.front = t == 0 && r == 0 && i == 0;
             }
+            return edges;
+        };
+        // The bays an edge holds: whole bays stretched over it (masonry up to about 15 %, the rest
+        // plain wall at both ends), party walls none.
+        struct Bays { int columns = 0; float sx = 1.f, margin = 0.f, bay = 0.f; };
+        const auto baysOf = [&](const OutlineEdge& edge) {
+            Bays b;
+            const float L = edge.length;
+            if (tower)
+            {
+                b.columns = std::max(1, RoundHalfEven(L / span));
+                b.sx = L / (b.columns * span);
+            }
+            else if (edge.kind != EdgeParty)
+            {
+                b.columns = RoundHalfEven(L / W);
+                while (b.columns > 0 && L / (b.columns * W) < .85f) --b.columns;
+                if (b.columns > 0) b.sx = std::min(L / (b.columns * W), 1.15f);
+                b.margin = (L - b.columns * W * b.sx) * .5f;
+            }
+            else b.margin = L * .5f;
+            b.bay = span * b.sx;
+            return b;
+        };
+        const auto columnsOf = [&](const OutlineEdge& edge) { return baysOf(edge).columns; };
+        const auto entranceOf = [&](const OutlineEdge& edge, int columns) {
+            return edge.front && columns > 0 ? (tower
+                ? (spec.entranceColumn >= 0 ? std::min(spec.entranceColumn, columns - 1) : columns / 2)
+                : EntranceBay(kit, spec, columns)) : -1;
+        };
+        const auto outerEdges = edgesOf(0, face);
+        // The front's bay lines and the entrance (tier 0's edge 0), for the interior.
+        if (t == 0)
+        {
+            const auto& edge = outerEdges[0];
+            const Bays b = baysOf(edge);
+            const int entrance = entranceOf(edge, b.columns);
+            for (int c = 0; c <= b.columns; ++c) frontGrid.push_back(edge.a + edge.d * (b.margin + c * b.bay));
+            if (entrance >= 0)
+            {
+                hasEntrance = true;
+                entrancePoint = edge.a + edge.d * (b.margin + (entrance + .5f) * b.bay);
+                entranceStart = edge.a + edge.d * (b.margin + entrance * b.bay);
+                entranceAlong = edge.d;
+                entranceIn = -edge.n;
+                entranceWidth = b.bay;
+            }
+        }
+        // The inside, before the walls (the interior chooses the service doors' bays and closes
+        // the windows a partition stands behind): the floor (the outline moved in to the walls'
+        // inside faces, less its courts and the core's shaft) and the stair core.
+        const float wallDepth = kit.pieces.wall;
+        std::vector<glm::vec2> inside;
+        std::vector<std::vector<glm::vec2>> holes;
+        bool withCore = false;
+        if (spec.interior != InteriorNone)
+        {
+            inside = InsetBuildingOutline(outer, wallDepth);
+            for (const auto& court : courts) holes.push_back(InsetBuildingOutline(court, wallDepth));
+            if (spec.interior >= InteriorFloorsCore && !core.ended)
+            {
+                if (t == 0)
+                {
+                    // Candidates on a half-metre grid in the front edge's frame; the nearest the middle wins.
+                    core.u = glm::normalize(outer[1] - outer[0]);
+                    core.n = {-core.u.y, core.u.x};
+                    glm::vec2 low(1e9f), high(-1e9f), middle(0.f);
+                    float area = 0.f;
+                    for (const auto& p : inside)
+                    {
+                        const glm::vec2 q(glm::dot(p, core.u), glm::dot(p, core.n));
+                        low = glm::min(low, q);
+                        high = glm::max(high, q);
+                    }
+                    const auto pieces = TriangulateBuildingOutline(inside, holes);
+                    for (size_t k = 0; k + 2 < pieces.size(); k += 3)
+                    {
+                        const float a = std::abs(Cross(pieces[k + 1] - pieces[k], pieces[k + 2] - pieces[k])) * .5f;
+                        middle += a * (pieces[k] + pieces[k + 1] + pieces[k + 2]) / 3.f;
+                        area += a;
+                    }
+                    if (area > 0.f) middle /= area;
+                    float best = std::numeric_limits<float>::max();
+                    glm::vec2 chosen(0.f);
+                    for (float a = low.x; a + coreWidth <= high.x + 1e-3f; a += .5f)
+                        for (float b = high.y; b - coreDepth >= low.y - 1e-3f; b -= .5f)
+                        {
+                            core.origin = core.u * a + core.n * b;
+                            const glm::vec2 centre = core.origin + core.u * (coreWidth * .5f) - core.n * (coreDepth * .5f);
+                            const float score = glm::length(centre - middle);
+                            if (score < best && QuadFits(coreQuad(.3f), inside, holes))
+                            {
+                                best = score;
+                                chosen = core.origin;
+                            }
+                        }
+                    core.active = best < std::numeric_limits<float>::max();
+                    core.ended = !core.active;
+                    core.origin = chosen;
+                }
+                else if (core.active && !QuadFits(coreQuad(.3f), inside, holes)) core.ended = true;
+            }
+            withCore = spec.interior >= InteriorFloorsCore && core.active && !core.ended;
+            if (withCore)
+            {
+                const auto shaft = coreQuad(0.f);
+                holes.emplace_back(shaft.begin(), shaft.end());
+            }
+        }
+        // Modular: the floor plan the furnishing sees (per floor: its height, the entrance's, the
+        // rooms chosen by hand).
+        const bool modular = spec.interior == InteriorModular;
+        FloorPlan plan;
+        const auto floorY = [&](int f) { return f == 0 ? .02f : level(f) + (f == f0 ? .01f : 0.f); };
+        if (modular)
+        {
+            plan.inside = &inside;
+            plan.holes = &holes;
+            plan.u = core.u;
+            plan.n = core.n;
+            plan.core = withCore;
+            if (withCore)
+            {
+                plan.coreU0 = plan.U(core.origin);
+                plan.coreU1 = plan.coreU0 + coreWidth;
+                plan.coreFront = plan.N(core.origin);
+            }
+            for (const auto& point : frontGrid) plan.grid.push_back(plan.U(point));
+            plan.entranceU = plan.U(entrancePoint);
+            // The other outside walls' piers (party walls have none: a partition meets them anywhere).
+            float low = std::numeric_limits<float>::max(), high = -low;
+            for (const auto& point : inside) { low = std::min(low, plan.N(point)); high = std::max(high, plan.N(point)); }
+            plan.pierReach = .15f * W;
+            for (const auto& edge : outerEdges)
+            {
+                if (edge.front || edge.kind == EdgeParty || tower) continue;
+                const Bays b = baysOf(edge);
+                const float along = std::abs(glm::dot(edge.d, plan.u));
+                const bool back = plan.N(edge.a + edge.d * (edge.length * .5f)) < (low + high) * .5f;
+                for (int c = 0; c <= b.columns && b.columns > 0; ++c)
+                {
+                    const glm::vec2 line = edge.a + edge.d * (b.margin + c * b.bay);
+                    if (along > .9f && back) plan.backGrid.push_back(plan.U(line));
+                    else if (along < .1f) plan.sideGrid.push_back(plan.N(line));
+                }
+            }
+        }
+        // Service doors (spec.backDoors, the kit's ground.service), lowest tier: one on every alley
+        // wall, on the first rear wall, and by seed on a corner lot's other street faces of three
+        // bays or more. The bay is the interior's: never one the stair core stands behind; on a
+        // corridor floor where the corridor meets the wall (its end, not a room), on an open floor
+        // the bay nearest the core (the back of the shop). Among bays as good, and without a
+        // furnished plan among all, a bay by seed. Drawn from a sequence of their own for every
+        // edge, so the other choices and the other edges' doors stay put.
+        std::vector<int> serviceColumn(outerEdges.size(), -1);
+        struct ServiceWay { glm::vec2 start, along, in; float width; };
+        std::vector<ServiceWay> serviceWays;
+        if (!tower && t == 0 && spec.backDoors != 0 && !kit.Module("ground.service").empty())
+        {
+            Random doors(HashText(uint64_t(spec.seed) * 0x9E3779B97F4A7C15ull + 0x2545F491ull, "service"));
+            const BuildingFloorKitDefinition* groundKit = modular && inside.size() >= 3 ? floorKits[0].get() : nullptr;
+            const auto band = groundKit && !groundKit->open ? CorridorOf(*groundKit, plan) : CorridorBand{};
+            const float corridorMiddle = band.middle, corridorHalf = band.half;
+            const glm::vec2 coreBack = core.origin + core.u * (coreWidth * .5f) - core.n * coreDepth;
+            glm::vec2 planMiddle(0.f);
+            for (const auto& point : inside) planMiddle += point / float(std::max<size_t>(1, inside.size()));
+            std::vector<glm::vec2> coreRing;
+            if (withCore) { const auto quad = coreQuad(.3f); coreRing.assign(quad.begin(), quad.end()); }
+            bool rear = false;
+            for (size_t i = 0; i < outerEdges.size(); ++i)
+            {
+                const double roll = doors.Next(), where = doors.Next();
+                const auto& edge = outerEdges[i];
+                const Bays b = baysOf(edge);
+                if (b.columns < 1 || edge.front) continue;
+                bool want = edge.kind == EdgeAlley;
+                if (edge.kind == EdgeRear && !rear) want = rear = true;
+                if (edge.kind == EdgeStreet && b.columns >= 3) want = roll < .5;
+                if (!want) continue;
+                std::vector<std::pair<float, int>> scored;   // (how far from the interior's way, column)
+                for (int c = 0; c < b.columns; ++c)
+                {
+                    const glm::vec2 door = edge.a + edge.d * (b.margin + (c + .5f) * b.bay) - edge.n * wallDepth;
+                    if (!coreRing.empty() && (InRing(door - edge.n * .6f, coreRing) || InRing(door - edge.n * 1.4f, coreRing)))
+                        continue;   // the stair core behind it
+                    float score = 0.f;
+                    if (groundKit && !groundKit->open)
+                        score = std::max(0.f, std::abs(plan.N(door) - corridorMiddle) + .5f - corridorHalf);
+                    else if (groundKit) score = glm::length(door - (withCore ? coreBack : planMiddle));
+                    scored.emplace_back(score, c);
+                }
+                if (scored.empty()) continue;
+                float best = std::numeric_limits<float>::max();
+                for (const auto& entry : scored) best = std::min(best, entry.first);
+                std::vector<int> good;
+                for (const auto& entry : scored)
+                    if (entry.first <= best + .25f) good.push_back(entry.second);
+                const int c = good[std::min(good.size() - 1, size_t(where * double(good.size())))];
+                serviceColumn[i] = c;
+                serviceWays.push_back({edge.a + edge.d * (b.margin + c * b.bay), edge.d, -edge.n, b.bay});
+            }
+        }
+        // The furnished floors (laid out here, put in after the walls as before), the ground floor
+        // keeping the ways in from the service doors clear.
+        std::vector<Placements> furnished(size_t(f1 - f0));
+        if (modular)
+            for (int f = f0; f < f1; ++f)
+            {
+                const auto& floorKit = floorKits[f == 0 ? 0 : 1];
+                if (!floorKit) continue;
+                plan.floor = f;
+                plan.y = floorY(f);
+                plan.ceiling = f + 1 < f1 ? level(f + 1) - .25f : roof - .3f;
+                plan.entrance = f == 0 && hasEntrance;
+                plan.roomTypes.clear();
+                for (const auto& room : spec.roomTypes)
+                    if (room.floor == f) plan.roomTypes[room.room] = room.type;
+                plan.outsideWays.clear();
+                if (f == 0)
+                    for (const auto& way : serviceWays)
+                    {
+                        // The doorway and the landing's steps inside it, a door's width and more.
+                        const glm::vec2 middle = way.start + way.along * (way.width * .5f) + way.in * wallDepth;
+                        const float depth = (serviceSill > .05f ? landingDepth(serviceSill) : 0.f) + 1.2f;
+                        glm::vec2 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+                        for (const glm::vec2 corner : {middle - way.along * .65f, middle + way.along * .65f,
+                                 middle - way.along * .65f + way.in * depth, middle + way.along * .65f + way.in * depth})
+                        {
+                            const glm::vec2 q(plan.U(corner), plan.N(corner));
+                            lo = glm::min(lo, q);
+                            hi = glm::max(hi, q);
+                        }
+                        plan.outsideWays.emplace_back(lo, hi);
+                    }
+                FloorFurnisher(*floorKit, plan, furnished[size_t(f - f0)],
+                    uint64_t(spec.seed) * 1000003ull + uint64_t(f) * 7919ull + 17ull).Furnish();
+            }
+        // The wall an overlay (fire escape) goes on when it is not on the front: the first alley
+        // wall wide enough for it, else the first rear wall.
+        const auto overlayEdge = [&](int spanBays) {
+            for (const int kind : {int(EdgeAlley), int(EdgeRear)})
+                for (size_t i = 0; i < outerEdges.size(); ++i)
+                    if (outerEdges[i].kind == kind && columnsOf(outerEdges[i]) >= spanBays) return int(i);
+            return -1;
+        };
+        for (size_t r = 0; r < rings.size(); ++r)
+        {
+            const auto& ring = rings[r];
+            const size_t n = ring.size();
+            const std::vector<OutlineEdge> edges = r == 0 ? outerEdges : edgesOf(r, face);
+            face += static_cast<int>(n);
             // Walls: whole bays stretched over each edge (masonry up to about 15 %, the rest
             // plain wall at both ends), party walls blind.
             for (const auto& edge : edges)
             {
+                const size_t edgeIndex = size_t(&edge - edges.data());
                 const float L = edge.length;
                 const float yaw = std::atan2(-edge.d.y, edge.d.x);
                 const auto at = [&](float along, float y) {
@@ -1300,22 +1686,9 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         {L + 2.f * proud, down + kit.plinth.height, proud + kit.pieces.wall * .9f},
                         edge.face, -1, f0);
                 }
-                int columns = 0;
-                float sx = 1.f, margin = 0.f;
-                if (tower)
-                {
-                    columns = std::max(1, RoundHalfEven(L / span));
-                    sx = L / (columns * span);
-                }
-                else if (edge.kind != EdgeParty)
-                {
-                    columns = RoundHalfEven(L / W);
-                    while (columns > 0 && L / (columns * W) < .85f) --columns;
-                    if (columns > 0) sx = std::min(L / (columns * W), 1.15f);
-                    margin = (L - columns * W * sx) * .5f;
-                }
-                else margin = L * .5f;
-                const float bay = span * sx;
+                const Bays bays = baysOf(edge);
+                const int columns = bays.columns;
+                const float sx = bays.sx, margin = bays.margin, bay = bays.bay;
                 const float wallTop = top + parapet;
                 if (!tower)
                 {
@@ -1336,20 +1709,11 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                             plain(margin, top, L - 2.f * margin, parapet, f1);
                     }
                 }
-                const int entrance = edge.front && columns > 0 ? (tower
-                    ? (spec.entranceColumn >= 0 ? std::min(spec.entranceColumn, columns - 1) : columns / 2)
-                    : EntranceBay(kit, spec, columns)) : -1;
+                const int entrance = entranceOf(edge, columns);
                 if (edge.front)
                 {
-                    for (int c = 0; c <= columns; ++c) frontGrid.push_back(edge.a + edge.d * (margin + c * bay));
                     if (entrance >= 0)
                     {
-                        hasEntrance = true;
-                        entrancePoint = edge.a + edge.d * (margin + (entrance + .5f) * bay);
-                        entranceStart = edge.a + edge.d * (margin + entrance * bay);
-                        entranceAlong = edge.d;
-                        entranceIn = -edge.n;
-                        entranceWidth = bay;
                         // Steps down to the street where the ground in front lies below the ground
                         // floor (spec.entranceDrop: a building raised onto sloping ground): a solid
                         // base under the entrance's own steps (kit plinth "stoop": their span along the
@@ -1376,6 +1740,23 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         }
                     }
                 }
+                // Overlays (fire escapes), every floor above the ground: on the front clear of the
+                // entrance, or on the lowest tier's first alley wall wide enough (else its first rear
+                // wall), at a column by seed.
+                struct Escape { std::string role; int start = 0, span = 0; };
+                std::vector<Escape> escapes;
+                if (!tower && columns > 0 && t == 0 && r == 0)
+                    for (const auto& [role, spanBays] : kit.overlays)
+                    {
+                        auto& pick = overlayPicks[role];
+                        if (!pick.on || pick.placed) continue;
+                        if (pick.front ? !edge.front : int(edgeIndex) != overlayEdge(spanBays)) continue;
+                        if (columns < spanBays + (edge.front ? 1 : 0)) continue;
+                        const int start = edge.front ? (entrance >= spanBays ? 0 : columns - spanBays)
+                            : std::min(columns - spanBays, int(pick.column * double(columns - spanBays + 1)));
+                        escapes.push_back({role, start, spanBays});
+                        pick.placed = true;
+                    }
                 for (int c = 0; c < columns; ++c)
                 {
                     const float x = margin + c * bay;
@@ -1402,9 +1783,11 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     for (int k = 1; k <= basement; ++k)
                         Put(out, kit.Module("floor.window"), "basement.window", at(x, base - float(k) * F), yaw,
                             {sx, 1.f, 1.f}, edge.face, c, -k, false, {bay, F});
+                    const bool service = r == 0 && c == serviceColumn[edgeIndex];
                     for (int f = f0; f < f1; ++f)
                     {
                         if (f > 0) put("floor.window", f, {sx, 1.f, 1.f}, F);
+                        else if (service && c != entrance) put("ground.service", 0, {sx, 1.f, 1.f}, G);
                         else if (edge.kind == EdgeStreet) put(c == entrance ? "ground.entrance" : ground, 0, {sx, 1.f, 1.f}, G);
                         else put("floor.window", 0, {sx, G / F, 1.f}, G);
                     }
@@ -1414,21 +1797,21 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                             Put(out, kit.Prop("scaffold_bay"), "prop.scaffold_bay", at(x, level(f)), yaw,
                                 {bay / 2.f, (f == 0 ? G : F) / 3.f, 1.f}, edge.face, c, f, true);
                 }
-                // Overlays (fire escapes), every floor above the ground: on the front clear of the
-                // entrance, or on the first rear wall of the lowest tier wide enough, at a column by seed.
-                if (!tower && columns > 0 && t == 0 && r == 0)
-                    for (const auto& [role, spanBays] : kit.overlays)
+                for (const auto& escape : escapes)
+                    for (int f = std::max(1, f0); f < f1; ++f)
+                        Put(out, kit.Module(escape.role), escape.role, at(margin + escape.start * bay, level(f)), yaw,
+                            {sx, 1.f, 1.f}, edge.face, escape.start, f, true);
+                // The ground bays' railing out on the sidewalk (a brownstone's areaway) turns back to
+                // the facade at both ends of the front (kit role ground.railingEnd), where the end bay
+                // is the plain ground bay: the stoop's cheek wall closes an entrance bay's side.
+                if (!tower && f0 == 0 && r == 0 && edge.kind == EdgeStreet && columns > 0 && ground == kit.groundDefault)
+                    for (int end = 0; end < 2; ++end)
                     {
-                        auto& pick = overlayPicks[role];
-                        if (!pick.on || pick.placed) continue;
-                        if (pick.front ? !edge.front : edge.kind != EdgeRear) continue;
-                        if (columns < spanBays + (edge.front ? 1 : 0)) continue;
-                        const int start = edge.front ? (entrance >= spanBays ? 0 : columns - spanBays)
-                            : std::min(columns - spanBays, int(pick.column * double(columns - spanBays + 1)));
-                        for (int f = std::max(1, f0); f < f1; ++f)
-                            Put(out, kit.Module(role), role, at(margin + start * bay, level(f)), yaw, {sx, 1.f, 1.f},
-                                edge.face, start, f, true);
-                        pick.placed = true;
+                        const int c = end == 0 ? 0 : columns - 1;
+                        if (c == entrance || c == serviceColumn[edgeIndex]) continue;
+                        Put(out, kit.Module("ground.railingEnd"), "ground.railingEnd",
+                            at(margin + float(end * columns) * bay, level(0)), yaw, glm::vec3(1.f), edge.face, c, 0,
+                            true);
                     }
                 if (!tower && edge.front && columns > 0)
                 {
@@ -1503,62 +1886,12 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             areas.push_back(area);
             if (area > largest) { largest = area; middle = (a + b + c) / 3.f; }
         }
-        // Interior: floor slabs (the outline moved in to the walls' inside faces, less its
-        // courts and the core's shaft) at every floor line of the tier, the core per floor.
+        // Interior: floor slabs (the inside laid out above, at every floor line of the tier), the
+        // core per floor.
         if (spec.interior != InteriorNone)
         {
-            const float wall = kit.pieces.wall;
-            const auto inside = InsetBuildingOutline(outer, wall);
-            std::vector<std::vector<glm::vec2>> holes;
-            for (const auto& court : courts) holes.push_back(InsetBuildingOutline(court, wall));
-            if (spec.interior >= InteriorFloorsCore && !core.ended)
-            {
-                if (t == 0)
-                {
-                    // Candidates on a half-metre grid in the front edge's frame; the nearest the middle wins.
-                    core.u = glm::normalize(outer[1] - outer[0]);
-                    core.n = {-core.u.y, core.u.x};
-                    glm::vec2 low(1e9f), high(-1e9f), middle(0.f);
-                    float area = 0.f;
-                    for (const auto& p : inside)
-                    {
-                        const glm::vec2 q(glm::dot(p, core.u), glm::dot(p, core.n));
-                        low = glm::min(low, q);
-                        high = glm::max(high, q);
-                    }
-                    const auto pieces = TriangulateBuildingOutline(inside, holes);
-                    for (size_t k = 0; k + 2 < pieces.size(); k += 3)
-                    {
-                        const float a = std::abs(Cross(pieces[k + 1] - pieces[k], pieces[k + 2] - pieces[k])) * .5f;
-                        middle += a * (pieces[k] + pieces[k + 1] + pieces[k + 2]) / 3.f;
-                        area += a;
-                    }
-                    if (area > 0.f) middle /= area;
-                    float best = std::numeric_limits<float>::max();
-                    glm::vec2 chosen(0.f);
-                    for (float a = low.x; a + coreWidth <= high.x + 1e-3f; a += .5f)
-                        for (float b = high.y; b - coreDepth >= low.y - 1e-3f; b -= .5f)
-                        {
-                            core.origin = core.u * a + core.n * b;
-                            const glm::vec2 centre = core.origin + core.u * (coreWidth * .5f) - core.n * (coreDepth * .5f);
-                            const float score = glm::length(centre - middle);
-                            if (score < best && QuadFits(coreQuad(.3f), inside, holes))
-                            {
-                                best = score;
-                                chosen = core.origin;
-                            }
-                        }
-                    core.active = best < std::numeric_limits<float>::max();
-                    core.ended = !core.active;
-                    core.origin = chosen;
-                }
-                else if (core.active && !QuadFits(coreQuad(.3f), inside, holes)) core.ended = true;
-            }
-            const bool withCore = spec.interior >= InteriorFloorsCore && core.active && !core.ended;
             if (withCore)
             {
-                const auto shaft = coreQuad(0.f);
-                holes.emplace_back(shaft.begin(), shaft.end());
                 const float yaw = std::atan2(-core.u.y, core.u.x);
                 for (int f = f0; f < f1; ++f)
                 {
@@ -1582,7 +1915,7 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             // Floor 0 just over the ground; a tier's first floor a thin finish on the roof under it.
             for (int f = f0; f < f1; ++f)
             {
-                const float y = f == 0 ? .02f : level(f) + (f == f0 ? .01f : 0.f);
+                const float y = floorY(f);
                 const float thickness = f == f0 && f > 0 ? .05f : .25f;
                 for (size_t k = 0; k + 2 < floorTriangles.size(); k += 3)
                 {
@@ -1590,61 +1923,31 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     PutSheared(out, floorTriangle, "interior.floor", {a.x, y - thickness, a.y}, c - a, b - a, thickness);
                 }
             }
-            // A raised entrance (a stoop: the kit's firstFloorRaise) gets a landing inside its door and
-            // steps down to the ground floor (unit roof slabs, 0.18 m risers, 0.28 m treads).
+            // A raised entrance (a stoop: the kit's firstFloorRaise) and raised service doors (their
+            // sill) get a landing inside the door and steps down to the ground floor.
             if (f0 == 0 && hasEntrance && !tower && kit.firstFloorRaise > .05f)
-            {
-                const std::string& slab = kit.Prop("roof_slab");
-                const float raise = kit.firstFloorRaise, width = entranceWidth - .1f, landing = 1.2f, run = .28f;
-                const int risers = std::max(1, int(std::ceil(raise / .18f)));
-                const float rise = raise / float(risers);
-                const glm::vec2 origin = entranceStart + entranceAlong * .05f + entranceIn * (wall - .02f);
-                const float yaw = std::atan2(-entranceAlong.y, entranceAlong.x);
-                Put(out, slab, "interior.landing", {origin.x, 0.f, origin.y}, yaw, {width, raise, landing}, FaceNone, 0, 0);
-                for (int k = 1; k < risers; ++k)
+                landing(entranceStart, entranceAlong, entranceIn, entranceWidth - .1f, kit.firstFloorRaise);
+            if (serviceSill > .05f)
+                for (const auto& way : serviceWays)
                 {
-                    const glm::vec2 at = origin + entranceIn * (landing + float(k - 1) * run);
-                    Put(out, slab, "interior.landing", {at.x, 0.f, at.y}, yaw, {width, raise - float(k) * rise, run},
-                        FaceNone, 0, 0);
+                    const float width = std::min(way.width - .1f, 1.5f);
+                    landing(way.start + way.along * ((way.width - width) * .5f - .05f), way.along, way.in, width, serviceSill);
                 }
-            }
-            // Modular: each floor furnished from its floor kit (rooms round the core).
-            if (spec.interior == InteriorModular)
-            {
-                FloorPlan plan;
-                plan.inside = &inside;
-                plan.holes = &holes;
-                plan.u = core.u;
-                plan.n = core.n;
-                plan.core = withCore;
-                if (withCore)
-                {
-                    plan.coreU0 = plan.U(core.origin);
-                    plan.coreU1 = plan.coreU0 + coreWidth;
-                    plan.coreFront = plan.N(core.origin);
-                }
-                for (const auto& point : frontGrid) plan.grid.push_back(plan.U(point));
-                plan.entranceU = plan.U(entrancePoint);
+            // Modular: each floor's furnishing (laid out above), then the hand's edits and the damage.
+            if (modular)
                 for (int f = f0; f < f1; ++f)
                 {
                     const auto& floorKit = floorKits[f == 0 ? 0 : 1];
                     if (!floorKit) continue;
-                    plan.floor = f;
-                    plan.y = f == 0 ? .02f : level(f) + (f == f0 ? .01f : 0.f);
-                    plan.ceiling = f + 1 < f1 ? level(f + 1) - .25f : roof - .3f;
-                    plan.entrance = f == 0 && hasEntrance;
-                    plan.roomTypes.clear();
-                    for (const auto& room : spec.roomTypes)
-                        if (room.floor == f) plan.roomTypes[room.room] = room.type;
+                    const float y = floorY(f);
                     const size_t first = out.size();
-                    FloorFurnisher(*floorKit, plan, out,
-                        uint64_t(spec.seed) * 1000003ull + uint64_t(f) * 7919ull + 17ull).Furnish();
-                    EditFloor(out, first, *floorKit, floorKits[f == 0 ? 1 : 0].get(), spec, f, plan.y);
+                    auto& laid = furnished[size_t(f - f0)];
+                    out.insert(out.end(), std::make_move_iterator(laid.begin()), std::make_move_iterator(laid.end()));
+                    EditFloor(out, first, *floorKit, floorKits[f == 0 ? 1 : 0].get(), spec, f, y);
                     if (spec.ruin == RuinDamaged || spec.ruin == RuinPartlyCollapsed)
-                        WreckFloor(out, first, *floorKit, spec.ruin - 1, f, plan.y, inside, holes,
+                        WreckFloor(out, first, *floorKit, spec.ruin - 1, f, y, inside, holes,
                             uint64_t(spec.seed) * 2654435761ull + uint64_t(f) * 40503ull + 99ull);
                 }
-            }
         }
         if (!topTier || areas.empty()) continue;
         // Roof props: by seed, at random points of the roof (a triangle by its area).
@@ -1929,9 +2232,12 @@ std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& input,
                 kinds.erase(kinds.begin() + std::ptrdiff_t(drop));
                 changed = true;
             }
-            else if (i != 0 && outLength >= .02f && std::abs(Cross(in / inLength, out / outLength)) < .035f)
+            else if (i != 0 && outLength >= .02f && std::abs(Cross(in / inLength, out / outLength)) < .035f &&
+                (kinds[prev] == kinds[i] || glm::dot(in, out) < 0.f))
             {
-                // Straight on (or straight back): edges prev and i become one.
+                // Straight on between edges of one kind (or straight back, a spike): edges prev and i
+                // become one. Straight runs of different kinds stay apart (a wall half against its
+                // neighbour).
                 kinds[prev] = std::min(kinds[prev], kinds[i]);
                 points.erase(points.begin() + std::ptrdiff_t(i));
                 kinds.erase(kinds.begin() + std::ptrdiff_t(i));

@@ -2247,6 +2247,179 @@ void TestHybridColliders()
     Require(agree >= rays * 98 / 100);
 }
 
+// Alleys and back doors: an edge split into straight runs of different kinds keeps them (a wall
+// half against its neighbour, the rest across an alley); runs of one kind still merge. Service
+// doors on the alley wall and the first rear wall (none with backDoors 0); a fire escape that is
+// not on the front goes on the alley wall before the rear one.
+void TestAlleysAndBackDoors()
+{
+    const auto loaded = LoadBuildingKit("Assets/Apocalypse/Kits/BrickTenement/kit.json");
+    Require(loaded != nullptr);
+    if (!loaded) return;
+    Require(!loaded->Module("ground.service").empty());
+    BuildingKitDefinition kit = *loaded;
+    kit.overlayRules["overlay.fire_escape"] = {1.f, 0.f};   // always, never on the front
+    const std::vector<glm::vec2> outline{{0, 0}, {7.6f, 0}, {7.6f, -10}, {7.6f, -22}, {0, -22}};
+    {
+        std::vector<int> kinds{EdgeStreet, EdgeParty, EdgeAlley, EdgeRear, EdgeParty};
+        Require(CleanBuildingOutline(outline, &kinds).size() == 5 && kinds.size() == 5 && kinds[2] == EdgeAlley);
+        std::vector<int> same{EdgeStreet, EdgeRear, EdgeRear, EdgeRear, EdgeParty};
+        Require(CleanBuildingOutline(outline, &same).size() == 4);
+    }
+    BuildingAssemblySpec spec;
+    spec.floors = 5;
+    spec.seed = 7;
+    spec.tiers.push_back({0, outline, {EdgeStreet, EdgeParty, EdgeAlley, EdgeRear, EdgeParty}, {}});
+    const auto placements = AssembleBuilding(kit, spec);
+    size_t alleyDoors = 0, rearDoors = 0, partyBays = 0, alleyEscapes = 0, otherEscapes = 0;
+    for (const auto& placement : placements)
+    {
+        if (placement.role == "ground.service") (placement.face == 2 ? alleyDoors : placement.face == 3 ? rearDoors : partyBays) += 1;
+        if (placement.face == 1 && placement.column >= 0 && !placement.overlay) ++partyBays;
+        if (placement.role == "overlay.fire_escape") (placement.face == 2 ? alleyEscapes : otherEscapes) += 1;
+    }
+    Require(alleyDoors == 1 && rearDoors == 1 && partyBays == 0);
+    Require(alleyEscapes == 4 && otherEscapes == 0);   // floors 1-4 on the alley wall
+    Require(Count(placements, "ground.entrance") == 1);
+    spec.backDoors = 0;
+    Require(Count(AssembleBuilding(kit, spec), "ground.service") == 0);
+    // The component carries the setting through its spec.
+    BuildingAssembly component;
+    component.backDoors = 0;
+    Require(component.Spec().backDoors == 0);
+}
+
+// The interior places the service doors and its partitions meet the windowed walls on piers
+// (2026-12-08): a door's way in is clear of the ground floor's props and partitions and the stair
+// core, a raised door has a landing inside, no window is closed, and a partition's end meets a
+// window's opening (the bay's middle 70 %) only rarely.
+void TestServiceDoorsFromInterior()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/BrickTenement/kit.json");
+    Require(kit != nullptr);
+    if (!kit) return;
+    const float wall = kit->pieces.wall;
+    const glm::vec2 coreSize = kit->pieces.core;
+    const std::vector<glm::vec2> outline{{0, 0}, {9.5f, 0}, {9.5f, -24}, {0, -24}};   // side alley at x = 9.5
+    size_t doors = 0, closed = 0, partitionEnds = 0, acrossWindows = 0, blocked = 0, landed = 0, cored = 0;
+    for (const char* ground : {"", "Assets/Apocalypse/Interiors/FloorKits/Apartments/floorkit.json"})
+        for (int seed = 1; seed <= 6; ++seed)
+        {
+            BuildingAssemblySpec spec;
+            spec.floors = 5;
+            spec.seed = seed;
+            spec.interior = InteriorModular;
+            spec.groundFloorKit = ground;
+            spec.tiers.push_back({0, outline, {EdgeStreet, EdgeAlley, EdgeRear, EdgeParty}, {}});
+            const auto placements = AssembleBuilding(*kit, spec);
+            for (const auto& p : placements)
+                if (p.role == "floor.blind" && p.column >= 0) ++closed;
+            // Partition ends at the outside walls: on a window bay's opening or its piers.
+            for (const auto& p : placements)
+            {
+                if (p.role != "interior.partition") continue;
+                const glm::vec2 a(p.position.x, p.position.z), dir(std::cos(p.yaw), -std::sin(p.yaw));
+                for (const glm::vec2 end : {a, a + dir * p.scale.x})
+                    for (const auto& w : placements)
+                    {
+                        if (w.role != "floor.window" || w.column < 0 || w.floor != p.floor) continue;
+                        const glm::vec2 d(std::cos(w.yaw), -std::sin(w.yaw)), out(-d.y, d.x);
+                        const glm::vec2 q = end - glm::vec2(w.position.x, w.position.z);
+                        const float along = glm::dot(q, d), in = -glm::dot(q, out);
+                        if (in < -.05f || in > wall + .3f || along < -.01f || along > w.size.x + .01f) continue;
+                        ++partitionEnds;
+                        if (along > .15f * w.size.x && along < .85f * w.size.x) ++acrossWindows;
+                    }
+            }
+            for (const auto& door : placements)
+            {
+                if (door.role != "ground.service") continue;
+                ++doors;
+                const glm::vec2 d(std::cos(door.yaw), -std::sin(door.yaw)), in(d.y, -d.x);
+                const glm::vec2 middle = glm::vec2(door.position.x, door.position.z) + d * (door.size.x * .5f) + in * wall;
+                bool clear = true, hasLanding = false, behindCore = false;
+                for (const auto& p : placements)
+                {
+                    if (p.floor != 0 && p.role != "core.stair") continue;
+                    for (int k = 1; k <= 8; ++k)
+                        for (const float side : {-.35f, 0.f, .35f})
+                        {
+                            const glm::vec2 q = middle + in * (.2f * float(k)) + d * side;
+                            const glm::vec2 at(p.position.x, p.position.z);
+                            if (p.role.rfind("interior.prop.", 0) == 0 && !p.hasMatrix)
+                            {
+                                const glm::vec2 facing(std::sin(p.yaw), std::cos(p.yaw)), right(std::cos(p.yaw), -std::sin(p.yaw));
+                                const glm::vec2 local = q - (at + facing * (p.size.y * .5f));
+                                if (std::abs(glm::dot(local, right)) < p.size.x * .5f && std::abs(glm::dot(local, facing)) < p.size.y * .5f)
+                                    clear = false;
+                            }
+                            if (p.role == "interior.partition")
+                            {
+                                const glm::vec2 dir(std::cos(p.yaw), -std::sin(p.yaw));
+                                const float s = std::clamp(glm::dot(q - at, dir), 0.f, p.scale.x);
+                                if (glm::length(q - (at + dir * s)) < .08f) clear = false;
+                            }
+                            if (p.role == "core.stair" && k <= 6)
+                            {
+                                const glm::vec2 u(std::cos(p.yaw), -std::sin(p.yaw)), n(-u.y, u.x);
+                                const float a = glm::dot(q - at, u), b = -glm::dot(q - at, n);
+                                if (a > 0.f && a < coreSize.x && b > 0.f && b < coreSize.y) behindCore = true;
+                            }
+                        }
+                    if (p.role == "interior.landing" && glm::length(glm::vec2(p.position.x, p.position.z) - middle) < 1.5f)
+                        hasLanding = true;
+                }
+                blocked += clear ? 0 : 1;
+                landed += hasLanding ? 1 : 0;
+                cored += behindCore ? 1 : 0;
+            }
+        }
+    std::cout << "service doors " << doors << ", blocked " << blocked << ", landings " << landed << ", behind the core "
+              << cored << "; partition ends at windowed walls " << partitionEnds << ", across a window " << acrossWindows
+              << ", closed windows " << closed << "\n";
+    Require(doors == 24);   // 12 buildings, alley and rear
+    Require(blocked == 0 && cored == 0 && landed == doors);
+    Require(closed == 0 && partitionEnds > 0 && acrossWindows * 10 <= partitionEnds);
+}
+
+
+// The brownstone's areaway railing turns back to the facade at the ends of a street front
+// (ground.railingEnd, 2026-12-08): one return at each end of a front of plain ground bays, on the
+// front's line within its end margin; none beside the stoop bay; none on a shopfront.
+void TestRailingEnds()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/Brownstone/kit.json");
+    Require(kit != nullptr);
+    if (!kit) return;
+    Require(!kit->Module("ground.railingEnd").empty());
+    // A corner house on two streets.
+    const std::vector<glm::vec2> outline{{0, 0}, {8.4f, 0}, {8.4f, -14}, {0, -14}};
+    BuildingAssemblySpec spec;
+    spec.floors = 4;
+    spec.seed = 3;
+    spec.backDoors = 0;
+    spec.tiers.push_back({0, outline, {EdgeStreet, EdgeStreet, EdgeRear, EdgeParty}, {}});
+    const auto placements = AssembleBuilding(*kit, spec);
+    size_t front = 0, side = 0, astray = 0;
+    for (const auto& placement : placements)
+    {
+        if (placement.role != "ground.railingEnd") continue;
+        const glm::vec2 p(placement.position.x, placement.position.z);
+        const bool onFront = std::abs(p.y) < .05f && p.x > -.05f && p.x < 8.45f;
+        const bool onSide = std::abs(p.x - 8.4f) < .05f && p.y < .05f && p.y > -14.05f;
+        // At an end: within a bay of the corner it closes.
+        const bool atEnd = onFront ? (p.x < 2.2f || p.x > 6.2f) : (p.y > -2.2f || p.y < -11.8f);
+        if (onFront && atEnd) ++front;
+        else if (onSide && atEnd) ++side;
+        else ++astray;
+    }
+    std::cout << "railing ends: front " << front << ", side street " << side << ", astray " << astray << "\n";
+    // Four front ends, one of them the stoop bay's (the longer street edge is the front).
+    Require(front + side == 3 && astray == 0);
+    spec.groundRole = "ground.shop";
+    Require(Count(AssembleBuilding(*kit, spec), "ground.railingEnd") == 0);
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -2272,6 +2445,9 @@ int main()
     TestSharedPartsIncremental();
     TestFarMeshCellRoundTrip();
     TestFarMeshFloors();
+    TestAlleysAndBackDoors();
+    TestServiceDoorsFromInterior();
+    TestRailingEnds();
     ReportHlodBudget();
     if (g_failures)
     {

@@ -2039,6 +2039,22 @@
                 <components _arrayEncoding="spaceSeparatedNumbers"></components>
               </settings>
             </item>
+          
+            <item name="Alley gates">
+              <settings viewDistance="220" lod1Distance="25" lod2Distance="80" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="60" farShadowDistance="0" shadowFadeWidth="20" shadowLod="1" farObjects="false" farImpostors="false" farImpostorDistance="4000" keepLodDetail="false" snapToGround="0" conformToGround="0" detailLayer="Props">
+                <components _arrayEncoding="spaceSeparatedNumbers"></components>
+              </settings>
+            </item>
+            <item name="Alley wires">
+              <settings viewDistance="140" lod1Distance="25" lod2Distance="70" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="35" farShadowDistance="0" shadowFadeWidth="10" shadowLod="1" farObjects="false" farImpostors="false" farImpostorDistance="4000" keepLodDetail="false" snapToGround="0" conformToGround="0" detailLayer="Props">
+                <components _arrayEncoding="spaceSeparatedNumbers"></components>
+              </settings>
+            </item>
+            <item name="Alley clutter">
+              <settings viewDistance="150" lod1Distance="20" lod2Distance="60" lodHysteresis="0.75" lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" shadowDistance="40" farShadowDistance="0" shadowFadeWidth="15" shadowLod="1" farObjects="false" farImpostors="false" farImpostorDistance="4000" keepLodDetail="false" snapToGround="0" conformToGround="0" detailLayer="Props">
+                <components _arrayEncoding="spaceSeparatedNumbers"></components>
+              </settings>
+            </item>
           </TerrainManager.objectLayerSettings>
           <TerrainManager.foliageFiles _arrayEncoding="spaceSeparatedNumbers" />
           <TerrainManager.objectFiles _arrayEncoding="spaceSeparatedNumbers" />

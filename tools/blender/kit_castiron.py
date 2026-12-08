@@ -427,6 +427,7 @@ MODULES = {
     "ground_shop__gate": (ground_shop("gate"), "ground.shop", G, None, "Modules"),
     "ground_shop__grey": (ground_shop("window", GREY, FRAME_GREEN), "ground.shop", G, None, "Modules"),
     "ground_entrance": (ground_entrance, "ground.entrance", G, MODULE_PATH, "Modules"),
+    "ground_service": (kt.ground_service(BRICK), "ground.service", G, None, "Modules"),
     "crown_cornice": (crown_cornice(CREAM), "crown.cornice", C, MODULE_PATH, "Modules"),
     "crown_cornice__grey": (crown_cornice(GREY), "crown.cornice", C, None, "Modules"),
     "crown_corner": (kt.make_crown_corner(cornice_profile, CREAM, SKIN), "crown.corner", C, MODULE_PATH,

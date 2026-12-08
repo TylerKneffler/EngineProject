@@ -12,10 +12,12 @@ For the buildings whose footprint centre lies in a box of the city frame:
     taller ones already cover (a building mostly under a taller one is dropped),
     simplified (jogs under JOG merged, straight-through points dropped, light
     wells under MIN_COURT dropped; the rest are courts);
-  - edge kinds: party where another building stands against the edge (PARTY_GAP
-    out, over PARTY_SHARE of it), street where a street centreline lies out in
-    front of it (STREET_REACH), else rear; edge 0 (the front, the entrance) the
-    longest street edge, else the one nearest a street;
+  - edge kinds, each edge split into straight runs (edge_spans): party where
+    another building stands against it (within PARTY_GAP), alley where one stands
+    across a narrow gap (within ALLEY_GAP, no street between), street where a
+    street centreline lies out in front of it (STREET_REACH), else rear; runs under
+    MIN_SPAN join their neighbour; edge 0 (the front, the entrance) the longest
+    street run, else the one nearest a street;
   - floors from the record's height (so the silhouette matches the box);
   - the floor kits of its use (floor_kits: MapPLUTO building class, else land use),
     written only where they differ from the facade kit's own (kit.json "floorKits").
@@ -159,8 +161,10 @@ MIN_SIDE = legacy.MIN_SIDE
 COVERED = 0.3        # a part more than this share under taller buildings is dropped
 KEEP = 0.7           # a part cut by taller ones keeps its largest piece if that is this share of it
 PARTY_GAP = 1.5      # m: the strip out from an edge checked for a neighbour
-PARTY_SHARE = 0.35   # of the strip covered by another building: a party wall
 STREET_REACH = 45.0  # m: a street centreline this far out in front of an edge: a street edge
+ALLEY_GAP = 8.0      # m: another building within this across open ground (past PARTY_GAP): an alley wall
+SPAN_SAMPLE = 1.0    # m: an edge is classified at points this far apart...
+MIN_SPAN = 3.0       # m: ...and split into runs no shorter than this
 
 
 def ring_area(points):
@@ -257,31 +261,77 @@ def faces_street(mid, n, own, streets, placed, tree):
     return not any(placed[k] is not own and placed[k].intersects(way) for k in tree.query(way))
 
 
-def edge_kinds(outer, own, streets, placed, tree):
-    """Each edge's kind (0 street, 1 rear, 2 party) and the front edge's index."""
-    from shapely.geometry import Polygon, LineString
-    kinds, scores = [], []
+def edge_spans(outer, own, streets, placed, tree, own_index):
+    """The outline split into straight runs by what stands out in front of each: the points
+    (collinear ones added where a run ends), each edge's kind (0 street, 1 rear, 2 party, 3 alley)
+    and the front edge's index. Each edge is sampled every SPAN_SAMPLE m: party where another
+    building lies within PARTY_GAP of it, alley where one stands within ALLEY_GAP across open
+    ground (no street centreline between), else street or rear by faces_street. Runs shorter
+    than MIN_SPAN go to the longer run beside them, so a wall is split only where a whole run of
+    bays changes (a wall half against its neighbour, the rest across an alley)."""
+    from shapely.geometry import LineString
+    points, kinds, scores = [], [], []
     for i, a in enumerate(outer):
-        b = outer[(i + 1) % len(outer)]
-        a, b = np.array(a), np.array(b)
+        b = np.array(outer[(i + 1) % len(outer)])
+        a = np.array(a)
         length = float(np.linalg.norm(b - a))
         d = (b - a) / length
         n = np.array([-d[1], d[0]])                 # outward
-        inset = d * min(0.1 * length, 0.5)
-        strip = Polygon([a + inset, b - inset, b - inset + n * PARTY_GAP, a + inset + n * PARTY_GAP])
-        covered = sum(strip.intersection(placed[k]).area for k in tree.query(strip) if placed[k] is not own)
-        mid = (a + b) / 2
-        if covered > PARTY_SHARE * strip.area:
-            kinds.append(2)
-            scores.append(-1e9)   # never the front while another edge will do
-        elif faces_street(mid, n, own, streets, placed, tree):
-            kinds.append(0)
-            scores.append(length)
-        else:
-            kinds.append(1)
-            scores.append(-1.0 - streets.distance(shapely.Point(mid)) / 1000.0)
-    front = max(range(len(outer)), key=lambda i: (kinds[i] == 0, scores[i]))
-    return kinds, front
+        inset = min(0.1 * length, 0.5)
+        count = max(1, int(round((length - 2 * inset) / SPAN_SAMPLE)))
+        along = inset + (np.arange(count) + 0.5) * (length - 2 * inset) / count
+        feet = a[None, :] + along[:, None] * d[None, :]
+
+        def hit(near, far):
+            rays = shapely.linestrings(np.stack([feet + n * near, feet + n * far], axis=1))
+            pairs = tree.query(rays, predicate="intersects")
+            found = np.zeros(count, bool)
+            found[pairs[0][pairs[1] != own_index]] = True
+            return found, rays
+        party, _ = hit(0.05, PARTY_GAP)
+        across, rays = hit(PARTY_GAP, ALLEY_GAP)
+        # Across a street (a centreline in the gap) it is the street's side, not an alley.
+        across &= ~shapely.intersects(rays, streets)
+        labels = np.where(party, 2, np.where(across, 3, 0))
+        # Runs, the short ones given to the longer neighbour.
+        runs = []
+        for label in labels:
+            if runs and runs[-1][0] == label:
+                runs[-1][1] += 1
+            else:
+                runs.append([int(label), 1])
+        step = (length - 2 * inset) / count
+        while len(runs) > 1:
+            short = min(range(len(runs)), key=lambda k: runs[k][1])
+            if runs[short][1] * step >= MIN_SPAN:
+                break
+            left = runs[short - 1][1] if short > 0 else -1
+            right = runs[short + 1][1] if short + 1 < len(runs) else -1
+            into = short - 1 if left >= right else short + 1
+            runs[into][1] += runs[short][1]
+            del runs[short]
+            merged = [runs[0]]
+            for run in runs[1:]:
+                if run[0] == merged[-1][0]:
+                    merged[-1][1] += run[1]
+                else:
+                    merged.append(run)
+            runs = merged
+        start = 0
+        for k, (label, size) in enumerate(runs):
+            s0 = 0.0 if k == 0 else inset + start * step
+            s1 = length if k == len(runs) - 1 else inset + (start + size) * step
+            start += size
+            p0 = a + d * s0
+            mid = a + d * (s0 + s1) / 2
+            if label == 0:
+                label = 0 if faces_street(mid, n, own, streets, placed, tree) else 1
+            points.append((float(p0[0]), float(p0[1])))
+            kinds.append(label)
+            scores.append(s1 - s0 if label == 0 else -1e9 if label == 2
+                          else -1.0 - streets.distance(shapely.Point(mid)) / 1000.0)
+    front = max(range(len(points)), key=lambda i: (kinds[i] == 0, scores[i]))
+    return points, kinds, front
 
 
 def buildings(box, pad=200.0, keep=None):
@@ -356,12 +406,13 @@ def buildings(box, pad=200.0, keep=None):
             placed.append(shape)
             resolved.append((record, outer, courts, shape, height, mapping, len(outlines)))
     tree = shapely.STRtree(placed)
+    index_of = {id(geometry): k for k, geometry in enumerate(placed)}
     assembled = []
     for record, outer, courts, shape, height, mapping, count in resolved:
         folder = kit_folder(record, mapping)
         tower = folder in TOWER_KITS
         kit = kits[folder]
-        kinds, front = edge_kinds(outer, shape, streets, placed, tree)
+        outer, kinds, front = edge_spans(outer, shape, streets, placed, tree, index_of[id(shape)])
         outer = outer[front:] + outer[:front]
         kinds = kinds[front:] + kinds[:front]
         origin = np.array(outer[0])

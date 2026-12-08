@@ -3,8 +3,8 @@
   <object name="StorefrontAluminium_65x245_R" enabled="true">
     <components>
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
-        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.324 1.225 -0.03</PrimitiveObjectCollider.center>
-        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.648 2.45 0.06</PrimitiveObjectCollider.size>
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-0.325 1.225 -0.03</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.65 2.45 0.06</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
     </components>
     <children>

@@ -552,96 +552,6 @@
    196.1
   ]
  },
- "StorefrontAluminium_65x245_L": {
-  "type": "StorefrontAluminium",
-  "width": 0.648,
-  "height": 2.45,
-  "hinge": "left",
-  "parts": [
-   {
-    "part": "trim",
-    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_trim.mesh",
-    "lods": [
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_trim.mesh",
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_trim.mesh"
-    ]
-   },
-   {
-    "part": "glass",
-    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_glass.mesh",
-    "lods": [
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_glass.mesh",
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_glass.mesh"
-    ]
-   }
-  ],
-  "bounds": {
-   "min": [
-    0.0,
-    0.0,
-    -0.121
-   ],
-   "max": [
-    0.648,
-    2.45,
-    0.086
-   ]
-  },
-  "trianglesPerLevel": [
-   172,
-   172,
-   172
-  ],
-  "lodDistances": [
-   61.3,
-   183.8
-  ]
- },
- "StorefrontAluminium_65x245_R": {
-  "type": "StorefrontAluminium",
-  "width": 0.648,
-  "height": 2.45,
-  "hinge": "right",
-  "parts": [
-   {
-    "part": "trim",
-    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_trim.mesh",
-    "lods": [
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_trim.mesh",
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_trim.mesh"
-    ]
-   },
-   {
-    "part": "glass",
-    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_glass.mesh",
-    "lods": [
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_glass.mesh",
-     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_glass.mesh"
-    ]
-   }
-  ],
-  "bounds": {
-   "min": [
-    -0.648,
-    0.0,
-    -0.121
-   ],
-   "max": [
-    0.0,
-    2.45,
-    0.086
-   ]
-  },
-  "trianglesPerLevel": [
-   172,
-   172,
-   172
-  ],
-  "lodDistances": [
-   61.3,
-   183.8
-  ]
- },
  "StorefrontBronze_65x245_L": {
   "type": "StorefrontBronze",
   "width": 0.648,
@@ -713,6 +623,231 @@
   "bounds": {
    "min": [
     -0.648,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    0.0,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
+ "StorefrontAluminium_110x245_L": {
+  "type": "StorefrontAluminium",
+  "width": 1.1,
+  "height": 2.45,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_110x245_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_110x245_L_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_110x245_L_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_110x245_L_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_110x245_L_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_110x245_L_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    1.1,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
+ "StorefrontAluminium_65x245_L": {
+  "type": "StorefrontAluminium",
+  "width": 0.65,
+  "height": 2.45,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_L_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    0.65,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
+ "StorefrontAluminium_65x245_R": {
+  "type": "StorefrontAluminium",
+  "width": 0.65,
+  "height": 2.45,
+  "hinge": "right",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_65x245_R_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    -0.65,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    0.0,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
+ "StorefrontAluminium_70x245_L": {
+  "type": "StorefrontAluminium",
+  "width": 0.7,
+  "height": 2.45,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_L_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_L_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_L_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_L_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_L_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    0.7,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
+ "StorefrontAluminium_70x245_R": {
+  "type": "StorefrontAluminium",
+  "width": 0.7,
+  "height": 2.45,
+  "hinge": "right",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_R_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_R_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_R_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_R_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_R_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontAluminium_70x245_R_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    -0.7,
     0.0,
     -0.121
    ],

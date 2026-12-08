@@ -21,9 +21,14 @@ manifest.json, ATTRIBUTION.md); the .blend and renders under .local/apocalypse/k
                collider: Engine/Core/Assets/Apocalypse/Kits/Doors/
   kitjson      the kit's kit.json for the engine's BuildingAssembly (the generated kit's, its
                modules pointed at the modelled meshes, with their trim, glass, levels and doors)
+  farcards     the window and ground modules' far cards (their last distance level): each module
+               rendered straight on in Blender as surface colour, alpha 0 through its glass and
+               openings, packed into one atlas (one masked material); a one-quad card mesh per
+               module, its trim hidden at that level (kit.json "lods", "lodMaterials"). Runs from
+               the shipped textures, without the kit's .local sources
 
 Usage: python tools/apocalypse_kit_tenement.py [references] [textures] [materials] [model] [verify] [compare]
-                                               [doors] [kitjson]
+                                               [doors] [kitjson] [farcards]
        (no arguments: textures, materials, model, doors, kitjson, verify, compare)
        verify-modelled / verify-generated render one kit; shots=a_front,a_window picks views;
        level=1 or level=2 shows the modelled kit's far levels.
@@ -57,7 +62,10 @@ DOORS_SCRIPT = ROOT / "tools" / "blender" / "kit_doors.py"
 KITS = ASSETS / "Apocalypse" / "Kits"
 DOORS = KITS / "Doors"
 BLENDER = [Path(r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"),
-           Path(r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe")]
+           Path(r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"),
+           # Any other install, newest first (the dev laptop has 4.5).
+           *sorted(Path(r"C:\Program Files\Blender Foundation").glob("Blender */blender.exe"), reverse=True,
+                   key=lambda path: [int(part) for part in path.parent.name.split()[1].split(".")])]
 TEXTURE_COOK = [ROOT / "build" / tree / "TextureCook.exe"
                 for tree in ("Release", "RelWithDebInfo", "Debug/Release", "Debug/RelWithDebInfo")]
 
@@ -315,6 +323,13 @@ TEXTURE_LOD = {"overrideTextureLod": True, "textureLodEnabled": True, "textureLo
                "textureLodFarDistance": 200.0, "textureLodMipBias": 1.5}
 
 
+# The setting's punched windows (every masonry kit's glass): no room lit, blinds half down, and
+# the glass more mirror than window: a smooth reflection over a dim room (2026-12-08: the rooms
+# read too clearly through the panes).
+WINDOW_GLASS = {"interiorLitShare": 0.0, "interiorBlindShare": 0.7, "roughness": 0.07, "reflectionStrength": 1.0,
+                "interiorTransmission": 0.45, "interiorDaylight": 0.55}
+
+
 def write_materials():
     """wall: the city kit's brick (world-space projection, tinted by the vertex colour, masked by
     vertex alpha), aged. trim: the trim sheet by uv, tinted by the vertex colour. glass: the
@@ -339,7 +354,7 @@ def write_materials():
     for key, source in (("glass", "glass_window.material"), ("glassClear", "glass_window_clear.material")):
         glass = json.loads((ASSETS / "Buildings" / "Materials" / source).read_text(encoding="utf-8"))
         if key == "glass":
-            glass.update(interiorLitShare=0.0, interiorBlindShare=0.7, roughness=0.12)
+            glass.update(WINDOW_GLASS)
         MATERIALS[key].write_text(json.dumps(glass, indent=4) + "\n", encoding="utf-8", newline="\n")
     return {key: wa.engine_path(path) for key, path in MATERIALS.items()}
 
@@ -389,8 +404,9 @@ def run_blender(job, tag, script=SCRIPT, work=WORK):
     path.write_text(json.dumps(job, indent=1), encoding="utf-8")
     log = work / f"blender_{tag}.log"
     with open(log, "w", encoding="utf-8") as out:
-        result = subprocess.run([str(blender), "--background", "--python", str(script), "--", str(path)],
-                                stdout=out, stderr=subprocess.STDOUT)
+        # --factory-startup: the user's add-ons stay out (one failing at startup reads as a failed run).
+        result = subprocess.run([str(blender), "--background", "--factory-startup", "--python", str(script), "--",
+                                 str(path)], stdout=out, stderr=subprocess.STDOUT)
     text = log.read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
         if line.startswith(("MODULE", "DOOR", "STALE", "BAD_WINDING", "RENDER", "Traceback", "Error")) or "Error:" in line:
@@ -559,7 +575,11 @@ def option_name(stem, base_options):
 FLOOR_KITS = {"BrickTenement": ("Convenience", "Apartments"), "Brownstone": ("Apartments", "Apartments"),
               "CastIronLoft": ("Clothing", "OpenOffice"), "GlassResidential": ("Lobby", "Apartments"),
               "GlassTowerModernist": ("TowerLobby", "OfficeTower"),
-              "GlassTowerContemporary": ("TowerLobby", "OfficeTower")}
+              "GlassTowerContemporary": ("TowerLobby", "OfficeTower"),
+              "ConcreteGridTower": ("Lobby", "Apartments"),
+              "PrecastFinTower": ("TowerLobby", "OfficeTower"),
+              "SteelDiagridTower": ("TowerLobby", "OfficeTower"),
+              "ConcreteFrameMidrise": ("Lobby", "OpenOffice")}
 # Every kit building's interior unless it sets its own (kit.json "interior"; BuildingAssembly.interior -1
 # takes it): Modular, as the generated kits (building_kit.DEFAULT_INTERIOR).
 DEFAULT_INTERIOR = 3
@@ -645,6 +665,158 @@ def closed_core(kit):
     out = source.with_name(source.stem.replace("core_stair", "core_flight") + source.suffix)
     builder.write_native(out)
     return module.replace(source.name, out.name)
+
+
+# The far cards: the roles whose modules get one (every option); a module whose trim stands out
+# further than FAR_CARD_PROUD (m: a stoop, an entrance canopy) keeps its trim as geometry at the
+# card's level and its card shows the rest (a tower module that is all trim gets none). Cells are
+# FAR_CARD_WIDTH pixels across (the module's width) and its height in proportion, in steps of 128
+# up to 2048; a gutter round each repeats its edge, so the mips do not bleed the next module in.
+FAR_CARD_ROLES = ("floor.window", "floor.block", "ground.")
+FAR_CARD_PROUD = 0.5
+FAR_CARD_WIDTH = 256
+FAR_CARD_GUTTER = 4
+
+
+def far_card_plan(out, manifest, kit):
+    """stem -> {width, height (m), parts (rendered), keepTrim} for the kit's carded modules."""
+    plan = {}
+    for stem, entry in manifest["modules"].items():
+        if not entry["role"].startswith(FAR_CARD_ROLES):
+            continue
+        parts = {part["part"]: part for part in entry["parts"]}
+        top, proud = 0.0, False
+        for name, part in parts.items():
+            positions = wa.read_native_mesh(ASSETS / part["mesh"][len("Assets/"):])[0]
+            if name != "glass":
+                top = max(top, float(positions[:, 1].max()))
+            if name == "trim":
+                proud = float(positions[:, 2].max()) > FAR_CARD_PROUD
+        if proud and "wall" not in parts:
+            continue
+        rendered = [name for name in ("wall", "trim", "glass") if name in parts and not (proud and name == "trim")]
+        plan[stem] = {"width": kit["bay"], "height": round(top, 4), "parts": rendered, "keepTrim": proud}
+    return plan
+
+
+def far_cards(out=OUT):
+    """Renders the kit's window, block and ground modules' far cards, packs them into one atlas,
+    writes a card mesh per module and the atlas material, and lists them in kit.json
+    (apply_far_cards)."""
+    import ktx2_decode
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    kit_path = out / "kit.json"
+    kit = json.loads(kit_path.read_text(encoding="utf-8"))
+    plan = far_card_plan(out, manifest, kit)
+    if not plan:
+        print(f"far cards: {out.name} has no modules to card")
+        return
+    wall = json.loads((ROOT / manifest["materials"]["wall"]).read_text(encoding="utf-8"))
+    trim = json.loads((ROOT / manifest["materials"]["trim"]).read_text(encoding="utf-8"))
+    work = WORK / "far_cards" / out.name
+    source = work / "sources"
+    source.mkdir(parents=True, exist_ok=True)
+
+    def decoded(texture, name):
+        path = source / f"{name}.png"
+        ktx2_decode.decode(ASSETS / texture[len("Assets/"):]).convert("RGB").save(path)
+        return str(path)
+
+    flat_normal, grey = source / "flat_normal.png", source / "rough.png"
+    Image.new("RGB", (4, 4), (128, 128, 255)).save(flat_normal)
+    Image.new("L", (4, 4), 230).save(grey)
+    job = base_job("cards")
+    job.update(out=str(out), work=str(work), brick=decoded(wall["baseColorTexture"], "wall"),
+               brickTint=wall["baseColorTextureTint"], brickMetres=wall["triplanarScale"], samples=32,
+               sheetImages={"color": decoded(trim["baseColorTexture"], "trim"), "normal": str(flat_normal),
+                            "roughness": str(grey)},
+               cards={stem: {key: card[key] for key in ("width", "height", "parts")} for stem, card in plan.items()})
+    run_blender(job, "far_cards", work=work)
+    # Cells in columns FAR_CARD_WIDTH wide, tallest first.
+    cw, g = FAR_CARD_WIDTH, FAR_CARD_GUTTER
+    heights = {stem: min(2048, max(256, -(-round(cw * card["height"] / card["width"]) // 128) * 128))
+               for stem, card in plan.items()}
+    atlas_h = max(1024, max(heights.values()))
+    cells, column, y = {}, 0, 0
+    for stem in sorted(plan, key=lambda stem: -heights[stem]):
+        if y + heights[stem] > atlas_h:
+            column, y = column + 1, 0
+        cells[stem] = (column * cw, y, cw, heights[stem])
+        y += heights[stem]
+    atlas_w = 1 << max(8, (cw * (column + 1) - 1).bit_length())
+    atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 0))
+    for stem, (x, y, w, h) in cells.items():
+        render = Image.open(work / "far_cards" / f"{stem}.png").convert("RGBA")
+        # Its border pixels are half covered (the module ends there): trimmed, or every cell's
+        # edge would be a see-through seam.
+        render = render.crop((2, 2, render.width - 2, render.height - 2))
+        inner = render.resize((w - 2 * g, h - 2 * g), Image.LANCZOS)
+        cell = Image.new("RGBA", (w, h))
+        cell.paste(inner, (g, g))
+        # The gutter: the inner edge repeated outward.
+        cell.paste(inner.crop((0, 0, w - 2 * g, 1)).resize((w - 2 * g, g)), (g, 0))
+        cell.paste(inner.crop((0, h - 2 * g - 1, w - 2 * g, h - 2 * g)).resize((w - 2 * g, g)), (g, h - g))
+        cell.paste(cell.crop((g, 0, g + 1, h)).resize((g, h)), (0, 0))
+        cell.paste(cell.crop((w - g - 1, 0, w - g, h)).resize((g, h)), (w - g, 0))
+        atlas.paste(cell, (x, y))
+    atlas_png = work / "atlas.png"
+    atlas.save(atlas_png)
+    tool = next((path for path in TEXTURE_COOK if path.exists()), None)
+    if tool is None:
+        raise SystemExit("TextureCook is not built")
+    texture = out / "Textures" / "far_cards_Color.ktx2"
+    texture.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(tool), "--usage", "color", "--alpha-cutoff", "0.5", str(atlas_png), str(texture)],
+                   check=True, stdout=subprocess.DEVNULL)
+    wa.write_material(out / "Materials" / "far_cards.material", baseColor=[1.0, 1.0, 1.0],
+                      baseColorTexture=wa.asset_path(texture), metallic=0.0, roughness=0.9,
+                      useVertexColors=False, doubleSided=False, castsShadows=True,
+                      alphaMode="Mask", alphaCutoff=0.5)
+    # A card per module: one quad over its front (x 0..width, up 0..height, z 0 facing +z), its
+    # cell's inner rectangle (v 0 at the top row).
+    for stem, (x, y, w, h) in cells.items():
+        card = plan[stem]
+        u0, u1, v0, v1 = (x + g) / atlas_w, (x + w - g) / atlas_w, (y + g) / atlas_h, (y + h - g) / atlas_h
+        builder = wa.MeshBuilder()
+        first = None
+        for px, py, u, v in ((0.0, 0.0, u0, v1), (card["width"], 0.0, u1, v1),
+                             (card["width"], card["height"], u1, v0), (0.0, card["height"], u0, v0)):
+            index = builder.vertex((px, py, 0.0), (0.0, 0.0, 1.0), (u, v), (1.0, 1.0, 1.0, 1.0))
+            first = index if first is None else first
+        builder.quad(first, first + 1, first + 2, first + 3)
+        builder.write_native(out / "Modules" / f"{stem}_card.mesh")
+    apply_far_cards(kit, out, manifest)
+    kit_path.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"far cards: {out.name}: {len(plan)} modules, atlas {atlas_w}x{atlas_h} -> {texture.relative_to(ROOT)}")
+
+
+def apply_far_cards(kit, out, manifest):
+    """The modules whose card is on disk (step farcards) draw it as their last distance level on
+    the card material (kit.json "lods", "lodMaterials"): in place of the wall (of the trim when the
+    module is all trim), its trim hidden there unless it stands proud (far_card_plan)."""
+    material = out / "Materials" / "far_cards.material"
+    if not material.exists():
+        return
+    lods, lod_materials = kit.setdefault("lods", {}), {}
+    for stem, card in far_card_plan(out, manifest, kit).items():
+        mesh = out / "Modules" / f"{stem}_card.mesh"
+        if not mesh.exists():
+            continue
+        card_path = wa.asset_path(mesh)
+        parts = {part["part"]: part for part in manifest["modules"][stem]["parts"]}
+        carrier = parts.get("wall") or parts["trim"]
+        lods[carrier["mesh"]] = [carrier["mesh"], card_path]
+        if "trim" in parts and carrier is not parts["trim"]:
+            trim = parts["trim"]
+            if card["keepTrim"]:
+                if trim["lods"] and trim["lods"] != [trim["mesh"], trim["mesh"]]:
+                    lods[trim["mesh"]] = trim["lods"]
+                else:
+                    lods.pop(trim["mesh"], None)
+            else:
+                lods[trim["mesh"]] = [trim["mesh"], ""]
+        lod_materials[card_path] = wa.engine_path(material)
+    kit["lodMaterials"] = lod_materials
 
 
 def write_kit_json(out, generated):
@@ -736,6 +908,8 @@ def write_kit_json(out, generated):
         kit["floorKits"] = {level: f"Assets/Apocalypse/Interiors/FloorKits/{name}/floorkit.json"
                             for level, name in zip(("ground", "upper"), FLOOR_KITS[out.name])}
         kit["interior"] = DEFAULT_INTERIOR
+    # The far cards (step farcards) as the last distance level of their modules.
+    apply_far_cards(kit, out, manifest)
     (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"kit.json: {out.relative_to(ROOT)}: {len(roles)} roles, {sum(len(v) for v in options.values())} options, "
           f"{len(doors)} modules with doors")
@@ -792,7 +966,9 @@ def main():
         write_materials()
         write_attribution()
     if "model" in steps:
-        run_blender(base_job("model"), "model")
+        # only=a,b: just these modules, merged into the manifest (nothing else rewritten or removed).
+        only = [stem for step in steps if step.startswith("only=") for stem in step[len("only="):].split(",")]
+        run_blender(dict(base_job("model"), only=only), "model")
         compare_bounds()
         check_exports()
     if "doors" in steps:
@@ -818,6 +994,8 @@ def main():
             run_blender(job, f"verify_{kit}")
     if "compare" in steps:
         compare_sheets()
+    if "farcards" in steps:
+        far_cards()
 
 
 if __name__ == "__main__":

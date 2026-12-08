@@ -1039,4 +1039,35 @@ Target after 1-3: render thread 4.7 → ~2 ms, recording smaller by the per-draw
 
 ## To investigate
 
+### Video memory in the apocalypse city (2026-12-08, Vulkan, RTX A2000 Laptop 4 GB, 1920x1080)
+
+`ENGINE_VULKAN_MEMORY_LOG=1` tallies every `vkAllocateMemory` by what it was for (`VulkanMemoryTag`),
+prints the totals each time they pass another 256 MB, when one fails and at shutdown, prints images of 32 MB
+or more, and the geometry arena's held / used bytes when it adds a block. City start view, peak:
+
+| What | MB | Notes |
+|---|---|---|
+| Geometry arena (device, 64 MB blocks) | 1,664 held / 1,599 used | static vertex/index buffers; not fragmented |
+| Textures (~870 images) | 966 | incl. two 4096^2 RGBA8 uncompressed with mips (85 MB each: likely the terrain macro colour and macro normal, `TerrainManagerMacroColor.cpp`) and three 2048^2 cubemaps (32 MB each) |
+| Mapped arena (device local + host visible, type 5) | 384 | per-frame instance / upload data |
+| Render targets | 509 | (before the fix below) the sun shadow atlas 4096x6144 (3 rows: refresh blend) as D32S8, 192 MB, **plus a 192 MB RGBA16F colour image** `VulkanTextureSystem::CreateDepthTexture` makes beside every depth texture only so shadow passes share the scene render pass (never loaded or stored) |
+| Own static buffers (> 16 MB) | 136 | |
+| Host-visible (system RAM, not VRAM) | ~680 | mapped buffers |
+
+Device-local heap: 3,659 of 3,965 MB used, so one allocation sometimes fails (`vkAllocateMemory(static
+geometry)`, VkResult -2), at 1080p more than at 720p.
+- Distant far cells (`ENGINE_FAR_BUILDINGS_DISTANT=0`, stand-in boxes instead): peak 4,414 -> 3,606 MB, arena
+  1,664 -> 1,216 MB. Far meshes are uploaded as `TerrainVertex` (48 bytes; the cache stores 20).
+- Far buildings off (`ENGINE_FAR_BUILDINGS=0`): out of memory (every building on its parts: 1.7 GB of instance
+  buffers, arena 1,792 MB). The far meshes save memory overall.
+- Done (2026-12-08): shadow maps are depth-only D32 (`VulkanShadowDepthFormat`), in their own render pass
+  (`VulkanCreateDepthOnlyRenderPass`); each scene pipeline makes a depth-only twin the first time it is bound
+  in one (`VulkanPipelineState::GetDepthOnlyPipeline`). Render targets at peak 508.9 -> 220.9 MB (-288 MB,
+  RTX A2000 Laptop 4 GB, 1920x1080); captures of grass_test, landscape_demo ForestEdge and the city match the
+  old binary within run-to-run noise.
+- Cheapest cuts left: the macro maps compressed or the normal at 2048 (~130 MB), compact far mesh vertices (~250 MB of the far cells' share). The arena's other ~1.15 GB is not
+  broken down by feature yet (tag the buffer creations by caller to split it).
+- One run with the tally crashed in the NVIDIA driver at shutdown after the report (nvoglv64); not
+  reproduced in three more runs.
+
 ---

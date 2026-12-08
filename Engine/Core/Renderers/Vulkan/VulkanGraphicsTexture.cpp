@@ -542,70 +542,19 @@ std::shared_ptr<VulkanGraphicsTexture> VulkanTextureSystem::CreateDepthTexture(
     uint32_t width, uint32_t height)
 {
     if (!width || !height) return nullptr;
+    // Depth only (VulkanShadowDepthFormat, no colour attachment): pipelines bound in its pass
+    // use their depth-only twins (VulkanGraphicsContext::SetPipeline).
     VulkanImageResource depth = VulkanCreateImage(m_physicalDevice, m_device,
-        width, height, VK_FORMAT_D32_SFLOAT_S8_UINT,
+        width, height, VulkanShadowDepthFormat,
         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         VK_IMAGE_ASPECT_DEPTH_BIT);
-    VulkanImageResource color = VulkanCreateImage(m_physicalDevice, m_device,
-        width, height, VK_FORMAT_R16G16B16A16_SFLOAT,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-
-    VkAttachmentDescription attachments[2]{};
-    attachments[0].format = VK_FORMAT_R16G16B16A16_SFLOAT;
-    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    attachments[1].format = VK_FORMAT_D32_SFLOAT_S8_UINT;
-    attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
-    attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    attachments[1].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkAttachmentReference colorRef{ 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
-    VkAttachmentReference depthRef{ 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &colorRef;
-    subpass.pDepthStencilAttachment = &depthRef;
-    // Must remain compatible with the scene pipeline render-pass dependencies.
-    VkSubpassDependency dependencies[2]{};
-    dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    dependencies[0].dstSubpass = 0;
-    dependencies[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    dependencies[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-    dependencies[1].srcSubpass = 0;
-    dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    VkRenderPassCreateInfo passInfo{ VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
-    passInfo.attachmentCount = 2;
-    passInfo.pAttachments = attachments;
-    passInfo.subpassCount = 1;
-    passInfo.pSubpasses = &subpass;
-    passInfo.dependencyCount = 2;
-    passInfo.pDependencies = dependencies;
-    VkRenderPass renderPass = VK_NULL_HANDLE;
-    VkCheck(vkCreateRenderPass(m_device, &passInfo, nullptr, &renderPass),
-        "vkCreateRenderPass(shadow)");
-    // Compatible resume pass preserves shadow depth across compute dispatches.
-    attachments[1].loadOp=VK_ATTACHMENT_LOAD_OP_LOAD;
-    attachments[1].initialLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkRenderPass loadRenderPass=VK_NULL_HANDLE;
-    VkCheck(vkCreateRenderPass(m_device,&passInfo,nullptr,&loadRenderPass),"vkCreateRenderPass(shadow resume)");
-    VkImageView views[] = { color.view, depth.view };
+    const VkRenderPass renderPass = VulkanCreateDepthOnlyRenderPass(m_device, false);
+    // The compatible resume pass keeps the depth across compute dispatches and refreshes.
+    const VkRenderPass loadRenderPass = VulkanCreateDepthOnlyRenderPass(m_device, true);
     VkFramebufferCreateInfo framebufferInfo{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
     framebufferInfo.renderPass = renderPass;
-    framebufferInfo.attachmentCount = 2;
-    framebufferInfo.pAttachments = views;
+    framebufferInfo.attachmentCount = 1;
+    framebufferInfo.pAttachments = &depth.view;
     framebufferInfo.width = width;
     framebufferInfo.height = height;
     framebufferInfo.layers = 1;
@@ -613,7 +562,7 @@ std::shared_ptr<VulkanGraphicsTexture> VulkanTextureSystem::CreateDepthTexture(
     VkCheck(vkCreateFramebuffer(m_device, &framebufferInfo, nullptr, &framebuffer),
         "vkCreateFramebuffer(shadow)");
     auto texture = std::make_shared<VulkanGraphicsTexture>(shared_from_this(), depth);
-    texture->SetDepthTargetResources(color, renderPass, loadRenderPass, framebuffer, width, height);
+    texture->SetDepthTargetResources(VulkanImageResource{}, renderPass, loadRenderPass, framebuffer, width, height);
     return texture;
 }
 

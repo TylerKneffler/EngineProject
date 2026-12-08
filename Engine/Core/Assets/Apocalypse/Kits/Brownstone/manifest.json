@@ -1066,6 +1066,119 @@
     140.0,
     420.0
    ]
+  },
+  "ground_service": {
+   "role": "ground.service",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service.mesh",
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_trim.mesh",
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_trim.mesh"
+     ],
+     "triangles": [
+      76,
+      76,
+      76
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     2.1,
+     5.4,
+     0.28
+    ]
+   },
+   "trianglesPerLevel": [
+    124,
+    124,
+    124
+   ],
+   "lodDistances": [
+    135.0,
+    405.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
+     "position": [
+      0.61,
+      0.15,
+      -0.12
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.88,
+      2.03
+     ],
+     "type": "SteelGrey"
+    }
+   ]
+  },
+  "railing_end": {
+   "role": "ground.railingEnd",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/Brownstone/Modules/railing_end.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/Brownstone/Modules/railing_end.mesh",
+      "Assets/Apocalypse/Kits/Brownstone/Modules/railing_end_lod1.mesh"
+     ],
+     "triangles": [
+      350,
+      350,
+      92
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.035,
+     0.0,
+     0.035
+    ],
+    "max": [
+     0.035,
+     1.17,
+     1.785
+    ]
+   },
+   "trianglesPerLevel": [
+    350,
+    350,
+    92
+   ],
+   "lodDistances": [
+    43.7,
+    131.2
+   ]
   }
  }
 }

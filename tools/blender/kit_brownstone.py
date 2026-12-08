@@ -195,6 +195,28 @@ def ground_window(wall, trim, glass):
     iron_fence(trim, 0.0, W, AREAWAY, posts=False)
 
 
+def railing_end(wall, trim, glass, height=1.05):
+    """The areaway railing's return at the end of a row's run (ground.railingEnd, put by the
+    assembler at each end of a street front whose end bay carries the railing): from the facade
+    out to the run in the plane x = 0, a post at the wall and a corner post where it meets the run."""
+    z0, z1 = 0.04, AREAWAY
+    for y, size in ((0.10, 0.03), (height - 0.10, 0.03)):
+        box(trim, -0.015, 0.015, y - size / 2, y + size / 2, z0, z1, IRON, "iron", skip=("-z", "+z"))
+    if lod() < 2:
+        count = max(1, round((z1 - z0) / (0.115 if lod() == 0 else 0.23)))
+        for i in range(count):
+            z = z0 + (z1 - z0) * (i + 0.5) / count
+            box(trim, -0.008, 0.008, 0.0, height - 0.02, z - 0.008, z + 0.008, IRON, "iron", skip=("-y", "+y"))
+            if lod() == 0:
+                cylinder(trim, (0.0, height - 0.02, z), "y", 0.018, 0.08, 4, IRON, "iron", radius_top=0.0,
+                         caps=(True, False))
+    for z in (z0 + 0.03, z1):
+        box(trim, -0.03, 0.03, 0.0, height + 0.05, z - 0.03, z + 0.03, IRON, "iron", skip=("-y",))
+        if lod() == 0:
+            cylinder(trim, (0.0, height + 0.05, z), "y", 0.035, 0.07, 8, IRON, "iron", radius_top=0.0,
+                     caps=(True, False))
+
+
 def ground_entrance(wall, trim, glass):
     """The stoop bay: nine steps between stone cheek walls with cast-iron railings and newels up to
     the parlour floor's round-arched doorway (pilasters, an archivolt with a keystone, a hood on
@@ -380,6 +402,9 @@ MODULES = {
     "floor_blind": (floor_blind, "floor.blind", F, MODULE_PATH, "Modules"),
     "ground_window": (ground_window, "ground.window", G, MODULE_PATH, "Modules"),
     "ground_entrance": (ground_entrance, "ground.entrance", G, MODULE_PATH, "Modules"),
+    # The garden-level door at grade (the parlour floor stands 1.6 m up).
+    "ground_service": (kt.ground_service(STONE, sill=0.15), "ground.service", G, None, "Modules"),
+    "railing_end": (railing_end, "ground.railingEnd", G, None, "Modules"),
     "ground_shop": (ground_shop(SIGN_GREEN, kt.SHOP_PAINT), "ground.shop", G, None, "Modules"),
     "ground_shop__red_sign": (ground_shop(SIGN_RED, (0.20, 0.07, 0.05)), "ground.shop", G, None, "Modules"),
     "ground_shop__door": (ground_shop(SIGN_BLUE, (0.07, 0.09, 0.16), "door"), "ground.shop", G, None, "Modules"),
@@ -395,7 +420,7 @@ MODULES = {
 }
 
 SPEC = kt.KitSpec("Brownstone row house (modelled)", "Assets/Buildings/Kits/Brownstone/kit.json", GRID, MODULES,
-                  trim_only={"crown_corner"}, single_level={"floor_blind", "corner_outer", "corner_inner",
+                  trim_only={"crown_corner", "railing_end"}, single_level={"floor_blind", "corner_outer", "corner_inner",
                                                             "core_stair", "core_top"},
                   blend="kit_brownstone.blend")
 

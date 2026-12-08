@@ -97,6 +97,50 @@ Sources: [Lever House](https://wikipedia.com/wiki/Lever_House),
 [Broadgate Tower curtain wall module](https://www.archiexpo.com/prod/josef-gartner/product-58213-387670.html),
 [WBDG: curtain walls](https://wbdg.org/node/396).
 
+### Concrete and expressed-structure towers: references (2026-12-08)
+
+Kits where the structure shows and the glass fills it, and concrete in place of brick (web research,
+sources below):
+
+- **Cast-in-place concrete grid (Kips Bay Towers, I. M. Pei, 1963; 2 x 21 floors):** apartment towers built
+  in concrete when nearly every apartment tower of the time was brick. The facade is a uniform concrete grid:
+  slim columns on every bay line, a deep slab band at every floor up to the sill, and windows set about 0.5 m
+  back. Through-wall air conditioners sit at the window's foot, and the openings' inner edges are chamfered.
+  From the photos: about 1.5 m bays, 2.75 m floors, a plain concrete band at the roof, and the base open
+  between columns. Kit **ConcreteGridTower** (built).
+- **Precast concrete fins (MetLife / Pan Am Building, 1963; 59 floors):** about 9,000 light-tan Mo-Sai
+  precast panels from the 10th floor up, each 1.8 x 4.0 m (6 x 13.67 ft) around a 1.2 x 2.4 m (4 x 8 ft)
+  window. Vertical concrete mullions project 330 mm (13 in) between the panels, with flat spandrels between
+  floors. It was one of the city's first precast concrete exterior walls. Kit **PrecastFinTower** (built): 1.829 m bays,
+  4.17 m floors, the window 0.12 m in, the fins tapering from 0.30 m to 0.10 m, a louvred top between them.
+- **Steel diagrid (Hearst Tower, Foster, 2006; 46 floors):** a glass curtain wall behind an exposed steel
+  diagrid. The nodes are on a 40 ft (12.2 m) module, four floors apart, and the triangles' glass panes are
+  four storeys tall. It fits the kits' four-storey blocks (`floor.block4`). Kit **SteelDiagridTower** (built): a block four bays
+  (6.1 m) wide, kit.json `blockBays` 4, one X of the diagrid corner to corner. Known difference: the Hearst's
+  diagonals cross only at the nodes; with the same module in every block they also cross mid-block, so the
+  diamonds are half the size (same 70 degree angle). Matching it needs blocks that alternate by row and
+  column, which the assembler does not do yet. Short edges stretch or squeeze the 6.1 m block.
+- **Concrete mid-rise in place of brick (Adam Clayton Powell Jr. State Office Building, Harlem, 1973):** broad
+  light concrete piers with window strips set back between them (dark spandrel panels, bronze lights), the
+  ground floor recessed behind the piers, a solid attic. Not board-formed, as first planned: the photos show
+  smooth piers. For the post-war institutional and office buildings now drawn in brick. Kit
+  **ConcreteFrameMidrise** (built): two-bay blocks (3.05 m, `blockBays` 2), 3.66 m floors, a 1.6 m deep
+  arcade at the ground.
+- **Glass:** curtain walls in the photos read as mirrors (sky and neighbours, the rooms behind barely
+  visible). From 2026-12-08 every kit's glass is smooth and fully reflective, with little of the room showing:
+  towers about a quarter (`interiorTransmission` 0.22), punched windows less than half (0.45). The clear glass
+  over real interiors is 60 % (towers) or 45 % (windows) opaque.
+
+Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers),
+[Kips Bay Towers (SAH Archipedia)](https://sah-archipedia.org/buildings/NY-01-061-0014),
+[Adam Clayton Powell Jr. State Office Building](https://en.wikipedia.org/wiki/Adam_Clayton_Powell_Jr._State_Office_Building),
+[MetLife Building](https://en.wikipedia.org/wiki/MetLife_Building),
+[Hearst Tower (STRUCTURE magazine)](https://www.structuremag.org/wp-content/uploads/2014/09/F-Hearst-Tower-Feb-061.pdf),
+[Hearst Tower (ENR)](https://enr.com/articles/13257-manhattan-high-rise-is-chock-full-of-jarring-juxtapositions),
+[NYC brutalism (CityRealty)](https://www.cityrealty.com/nyc/market-insight/features/future-nyc/nyc-brutalism-the-good-bad-ugly/3003),
+[Dezeen: NYC beyond glass facades](https://www.dezeen.com/2018/05/04/blue-glass-pleated-khaki-facades-new-york-stone-concrete-brick-skyscrapers/).
+Reference photos (Wikimedia Commons): `.local/reference-images/kits/<Kit>/sources.md`.
+
 ## Kit pieces (modules)
 
 A module is a mesh on the kit's grid, made so neighbours meet without seams:
@@ -191,10 +235,10 @@ module placements), the reference for the engine-side one.
    Overlays (each kit's `overlayChoices`: fire escape, awning, sign board, scaffolding, wall lamp) are laid on
    the selected bays from the palette; the entrance can be dragged along the ground floor.
    **Outline mode (O, or the button over "Edit building"; 2026-12-03):** the building's tiers drawn on the
-   ground and at their first floor, edges coloured by kind (street orange, rear blue, party grey), points
+   ground and at their first floor, edges coloured by kind (street orange, rear blue, party grey, alley purple), points
    and the middles of edges as handles. Drag a point to move it (cm-rounded); drag an edge's middle to add a
    point there; click an edge to select it and set its kind (street: the kit's full facade, rear: windows,
-   party: blind) or a point to type its position; Delete removes the selected point (the two edges become
+   party: blind, alley: windows, a service door, first claim on the fire escape) or a point to type its position; Delete removes the selected point (the two edges become
    one, a street edge wins; removing edge 0's first point keeps the merged edge the front). The palette sets
    the floors, each tier's first floor (between its neighbours'), adds a tier above the top one (its outline
    moved in 3 m, from halfway up what is left) or removes one, and draws a tier's outline anew (click its
@@ -215,6 +259,124 @@ module placements), the reference for the engine-side one.
      building's bay grid (stage 9).
    - "Extract building to prefab" (stage 8): the assembled building as editable objects, for enterable
      buildings.
+
+## Sides, alleys and back doors (2026-12-08)
+
+Manhattan has few true alleys (the grid's blocks are built solid to the lot lines). What it has are gaps
+between buildings, air shafts, service passages from a street to a rear yard, and rear yards themselves. A
+building's sides follow from that.
+
+- **Edge kinds:** `BuildingEdgeKind` (BuildingAssembler.h) has street 0, rear 1, party 2 and **alley 3**.
+  An alley wall is a side or back wall facing another building across a gap it does not share: it is laid
+  like a rear wall (plain windows), gets a service door, and takes the fire escape first. Set by hand in the
+  outline mode (the "Alley" kind), or by the city import.
+- **Spans:** an outline edge can hold several kinds along its length: a side wall that is party wall at the
+  front and opens onto a gap at the back is two edges. `CleanBuildingOutline` keeps a straight-through point
+  where the kinds on either side differ.
+- **Detection (`tools/city_assembly.py` `edge_spans`):** each edge is sampled every 1 m (`SPAN_SAMPLE`) by a
+  ray out of the wall. A hit on another building within 1.5 m (`PARTY_GAP`) is party wall. A hit 1.5-8 m out
+  (`ALLEY_GAP`) whose ray does not cross a street is alley. Runs shorter than 3 m (`MIN_SPAN`) merge into
+  the longer neighbour. The rest is street or rear by whether it faces a street.
+  road_test box (130,-3200)-(360,-2600): 57 buildings, 21 alley edges on 15 buildings.
+  Only assembled buildings count as neighbours: a box building in the blockout is not seen.
+- **Service doors:** module role `ground.service` (`kit_tenement.py` `ground_service`: a steel door,
+  frame, lintel, concrete steps up to the ground floor's raise, a caged lamp). It goes on one bay of every
+  alley edge and of the first rear edge, and on a street side (not the front) of three bays or more half the
+  time. It needs the kit to have the module (BrickTenement, Brownstone garden-level door, CastIronLoft in the
+  Apocalypse kits; the generated city kits have none yet). The component setting `backDoors` (inspector,
+  "Building") turns them off (0). Towers and upper tiers get none.
+- **The interior decides the doors and windows:** `AssembleOutline` plans the inside before it lays the
+  walls. It works out the floor plan and the stair core, and furnishes every floor; the walls are laid
+  after.
+  - **Door bay:** never one with the stair core behind it. On a corridor floor (Apartments, Offices), the
+    bay where the corridor meets the wall: the door opens onto the corridor's end. On an open floor
+    (shops, lobbies), the bay nearest the core's back. Among bays as good, the seed picks (without a
+    furnished interior, any bay, as before).
+  - **The way in:** the ground floor keeps the doorway and 1.2 m in from it clear (`FloorPlan::outsideWays`).
+    Partitions leave a gap there and props keep out.
+  - **Landing:** a door with a raised sill (kit.json door height: tenement 0.54 m, cast iron 0.9 m,
+    brownstone garden door 0.15 m) gets a landing and steps inside, as the raised entrance does.
+  - **Windows: partitions on piers.** Every window stays. Where a partition meets an outside wall with
+    windows, it stands on a pier (within 0.15 of a bay from a bay line, `FloorPlan::pierReach`):
+    - Front rooms' partitions snap to the front's bay lines, as before.
+    - Back rooms' partitions snap to the back walls' own lines (`backGrid`), not the front's.
+    - The walls between a deep room's row of rooms snap to the side walls' lines (`sideGrid`).
+    - The corridor (`CorridorOf`) moves on from the core's front, or either way without a core, by up to
+      a bay. It widens by up to 1 m, as little as puts both its walls on side-wall piers. The strip it
+      leaves in front of the core stays open to the corridor; the back rooms beside the core are closed
+      toward it.
+    - Party walls have no lines: a partition meets them anywhere.
+  - **Test:** the 12 side-alley tenements have 510 partition ends at windowed walls and none across a
+    window. With the pier lines off, 204 are across one.
+  - **Cost:** the city test's densest 7 x 7 window has 2.8 % fewer props (148,729 vs 152,982). Front
+    rooms behind a moved corridor are shallower, and some fall under the kit's `minDepth`. Assembly time
+    is unchanged within noise (about 550-625 ms either way).
+  - **Unchanged:** buildings without a furnished interior assemble exactly as before when they have no
+    service door (240 kit, outline and interior cases hashed before and after the door change).
+  - **Test:** `TestServiceDoorsFromInterior`.
+  - **Far meshes:** their cache key is the building's settings, not what the assembler lays. Bake with
+    `--force` so far meshes match the new layouts.
+- **Fire escapes:** the kit's `overlayRules` (tenement kit: chance 0.85, front 0.6). A building that is not
+  given a front escape gets it on its first alley edge, else its first rear edge wide enough. NYC tenements
+  carry most escapes on the street front (the 1901 law asked for front and rear), so front stays the more
+  common.
+
+### The setting's alleys (`tools/apocalypse_alleys.py`)
+
+Dresses the gaps between the setting's standing buildings (from `world.buildings`; collapsed ones are
+left out). It writes three object layers in the setting's `world.objects`, plus their settings in the
+scene. It runs in `build_apocalypse_city.py` after the ruins and the buildings step.
+
+- **Alley gates:** at each alley mouth (where an alley wall ends at its building's street edge), 0.45 m
+  in. One of four, by seed:
+  - left open (35 %);
+  - an iron gate (20 %): two leaves and the top bar of Poly Haven `large_iron_gate`, stretched to gaps of
+    2.2-4.6 m;
+  - a chain-link fence with a gate (27 %);
+  - a closed chain-link fence (18 %).
+
+  Fences are Poly Haven `modular_chainlink_fence` panels at the count that stretches least, with posts
+  between them. A gate leaf stands open 45 % of the time, swung 75-110° into the alley. The prefabs'
+  colliders decide whether the way is blocked: a fence or a shut gate blocks it, an open leaf takes its
+  collider aside. Gaps under 1.2 m are left alone. Mouths within 3 m of each other are one, because both
+  walls of an alley find the same mouth.
+- **Alley wires:** stations every 5-11 m along an alley. Each carries 1-3 lines across the gap, between
+  3.8 m and 1 m below the lower wall's top. The wires are generated tubes (`AlleyWire_Sag*` in
+  `Assets/Apocalypse/Street`, 1 cm thick, sagging 0.12, 0.3, 0.6 or 1.1 m) stretched to the gap; they
+  have no collider. A station within 2.5 m of one strung from the alley's other wall is skipped.
+- **Alley clutter:** dumpsters and wheeled bins from the street models, Poly Haven trash bags and power
+  boxes, along the walls, 2 m clear of the mouths. Dumpsters and bins need 1 m and 0.8 m of clear passage
+  beside them.
+- Heights come from the setting's terrain (`apocalypse_ground_rule.heights()`), falling back to the
+  building's base.
+- road_test box test: 5 mouths, 27 wires, 52 clutter pieces.
+- A rerun on the same buildings writes the same file.
+
+The brownstone's areaway railing (part of its ground bays, 1.75 m out on the sidewalk) turns back to the
+facade at both ends of a street front: kit role `ground.railingEnd` (`railing_end` in
+`tools/blender/kit_brownstone.py`). The assembler puts it where the end bay is the plain ground bay;
+the stoop's cheek wall closes the entrance bay's side, and shopfronts have no railing. Before this, each
+run stopped loose on the sidewalk at corners and alley mouths (`TestRailingEnds`).
+
+The service-door modules (`ground_service*`, all three kits) were exported on 2026-12-08 with their
+UVs written into the vertex colours. That showed as magenta and green bands at every service door.
+The cause: in Blender 4.5, adding the colour attribute moves the mesh's attribute storage, so the
+UV-layer handle taken before it wrote into the colour layer. `make_object` and `load_mesh` in
+`kit_tenement.py` now look both layers up by name after creating them. The modules have been rebuilt;
+no other kit mesh was affected (checked: every module's colours lie in 0-1).
+
+Known gaps:
+
+- Courtyard walls do not close windows: only each tier's outline (its alley and rear walls) is checked.
+- Hand edits on a Modular building (room types, piece edits) are keyed by room and piece number. Where
+  the corridor moved or a row of rooms split differently, they may now point at another piece.
+- The brownstone garden door sits below the parlour floor, as on the real houses, so the interior behind
+  it is the floor plate's underside.
+- Brownstone and cast-iron kits have no fire-escape module.
+- Bay overrides on archive buildings are keyed by edge, so a re-import that splits an edge differently
+  moves them.
+- The areaway railing stands at the building's base height. Where the sidewalk falls away along a
+  front, it hangs over the slope.
 
 ## Streaming with the cells (2026-12-03)
 
@@ -311,7 +473,17 @@ height steps so where both draw they coincide. 391 skyline boxes are not assembl
   What is left is in todo.md (shadow refreshes, cell unloads, furnishing part lists).
 - **Cache keys:** `BuildingFarMeshKey` hashes the building's serialized record. A property that only matters
   while running near the building goes in the key's leave-out list (`colliderHeight` and `floorsPerBlock`
-  today), or adding it rebakes every cell.
+  today), or adding it rebakes every cell. Kit files are not hashed: after changing a kit's meshes or levels,
+  rebake the tracked cache with `BuildingFarMeshBake <world.buildings> --cache <dir> --force`.
+- **Far cards (2026-12-08):** each kit's window, block and ground modules draw a card as their last level
+  (past the kit's second `lodDistances`): one quad of the module rendered straight on in Blender (surface
+  colour, alpha 0 through its glass and openings), all of a kit's in one masked atlas (`far_cards.material`).
+  The clear glass and floors behind show through, and the ground floor keeps the building's own module
+  layout. kit.json `lodMaterials` gives a level mesh its own material; colliders skip those levels. A module
+  whose trim stands more than 0.5 m proud (stoops, canopies) keeps that trim as geometry; a tower module
+  that is all trim and proud gets no card. Made by the `farcards` step (`tools/apocalypse_kit_tenement.py`
+  for the tenement, `tools/apocalypse_kits.py <Kit>` for the rest). A flat textured shell per building
+  was tried first and dropped: one tiled facade cannot follow each building's module layout.
 - **High route:** `tools/build_city_blockout.py` `ROUTE_VARIANTS` adds "Midtown high loop" with its path
   camera, which does not take over on play. Bench it with `--route "Midtown high loop" --route-speed 40`.
 

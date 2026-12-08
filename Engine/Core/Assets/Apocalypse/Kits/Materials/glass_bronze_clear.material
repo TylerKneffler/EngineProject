@@ -11,9 +11,9 @@
     "castsShadows": true,
     "doubleSided": true,
     "normalScale": 1,
-    "baseColorAlpha": 0.22,
+    "baseColorAlpha": 0.6,
     "useVertexColors": false,
-    "reflectionStrength": 0.6,
+    "reflectionStrength": 1.0,
     "alphaMode": "Blend",
     "weathering": 1.85
 }

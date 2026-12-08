@@ -1,6 +1,6 @@
 """The modelled facade kits after the brick tenement (abandoned-city setting, .md/apocalypse_notes.md
 phase 3): Brownstone, CastIronLoft and the glass towers (GlassResidential, GlassTowerContemporary,
-GlassTowerModernist; one script, tools/blender/kit_glass.py), each built as the tenement was (tools/apocalypse_kit_tenement.py) on its
+GlassTowerModernist, ConcreteGridTower; one script, tools/blender/kit_glass.py), each built as the tenement was (tools/apocalypse_kit_tenement.py) on its
 generated kit's grid (tools/building_kit.py), so its pieces slot into the assembler and the city:
 
   references   reference photos (Wikimedia Commons) into .local/reference-images/kits/<kit>/
@@ -9,13 +9,17 @@ generated kit's grid (tools/building_kit.py), so its pieces slot into the assemb
   model        tools/blender/kit_<script>.py in headless Blender: every module, three levels, wall /
                trim / glass parts, doors recorded (not modelled in the modules), manifest.json
   kitjson      the kit's kit.json for the engine's BuildingAssembly
+  farcards     the window, block and ground modules' far cards (their last distance level: one
+               masked quad of the module rendered straight on, through its glass), as
+               `python tools/apocalypse_kit_tenement.py farcards` does for the tenement
 
 The door leaves are modelled by `python tools/apocalypse_kit_tenement.py doors` (every kit's).
 
 Outputs: Engine/Core/Assets/Apocalypse/Kits/<Kit>/ (Modules, Materials, manifest.json, kit.json,
 ATTRIBUTION.md); the .blend and logs under .local/apocalypse/kits/<kit>/.
 
-Usage: python tools/apocalypse_kits.py <Kit> [references] [materials] [model] [kitjson]
+Usage: python tools/apocalypse_kits.py <Kit> [references] [materials] [model] [only=stem,...] [kitjson] [farcards]
+       (only=: the model step builds just those modules, merged into the manifest)
        (no steps: materials, model, kitjson)
 """
 
@@ -122,6 +126,60 @@ KIT_TABLE = {
             ("one57_base.jpg", "File:2017 One57 base from Seventh Avenue.jpg", "a condo's window wall and its base"),
             ("one57_tower.jpg", "File:2017 One57 tower from Seventh Avenue.jpg", "a window wall tower"),
             ("one57_001.jpg", "File:One57 2025 001.jpg", "a window wall: tinted panes and mullions"),
+        ],
+    },
+    # Concrete and glass (2026-12-08): the structure shows, the glass fills it.
+    "ConcreteGridTower": {
+        "script": "kit_glass.py",
+        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 1.1,
+        "glass": "grey",
+        "references": [
+            ("kipsbay_facade.jpg", "File:Kips Bay Towers Facade.jpg", "the grid close: columns, slab bands, deep windows"),
+            ("kipsbay_north.jpg", "File:Kips Bay Plaza North Building.jpg", "a whole slab: the grid's rhythm, the base"),
+            ("kipsbay_towers.jpg", "File:Kips Bay Towers.jpg", "the towers from the street"),
+            ("kipsbay_55314217360.jpg", "File:Kips Bay Towers (55314217360).jpg", "the grid at an angle: its depth"),
+            ("kipsbay_1.jpg", "File:Kips Bay 1 (5095006953).jpg", "Kips Bay: the grid and the base"),
+            ("kipsbay_2.jpg", "File:Kips Bay 2 (5095005445).jpg", "Kips Bay: the slab end, the columns at the ground"),
+        ],
+    },
+    "PrecastFinTower": {
+        "script": "kit_glass.py",
+        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.9,
+        "glass": "grey",
+        "references": [
+            ("metlife_head_on.jpg", "File:MetLife Building Head On.JPG", "the slab face on: fins, panels, windows"),
+            ("metlife_side.jpg", "File:MetLife Building side.jpg", "the side: the fins' depth at an angle"),
+            ("metlife_park51.jpg", "File:Met-Life (Pan-Am) Building from Park Avenue and 51st Street.JPG",
+             "the tower from Park Avenue: the mechanical bands"),
+            ("metlife_2008.jpg", "File:MetLife Building 20081011.jpg", "the tower whole"),
+            ("metlife_2025_003.jpg", "File:Met Life Building 2025 003.jpg", "the facade close"),
+            ("metlife_shankbone.jpg", "File:MetLife Building by David Shankbone.jpg", "the tower over Park Avenue"),
+        ],
+    },
+    "SteelDiagridTower": {
+        "script": "kit_glass.py",
+        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.5,
+        "glass": "silverblue",
+        "references": [
+            ("hearst_2024.jpg", "File:Hearst Tower (August 2024).jpg", "the diagrid whole: X per four storeys"),
+            ("hearst_2014_01.jpg", "File:Hearst Tower New York NY 2014 09 02 01.jpg", "the diagrid and its nodes"),
+            ("hearst_56th.jpg", "File:Hearst Tower from 56th Street.jpg", "the tower from the side street"),
+            ("hearst_2023.jpg", "File:Hearst Tower February 2023.jpg", "the corner 'birdsmouth', the glass"),
+            ("hearst_nyc.jpg", "File:Hearstowernyc.JPG", "the diagrid from below"),
+        ],
+    },
+    "ConcreteFrameMidrise": {
+        "script": "kit_glass.py",
+        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 1.3,
+        "glass": "bronze",
+        "references": [
+            ("acp_2017.jpg", "File:Adam Clayton Powell Jr. State Office Building, 2017.jpg",
+             "Harlem State Office Building: piers, spandrel beams, dark windows"),
+            ("acp_base.jpg", "File:Adam Clayton Powell Jr. State Office Building, 2017, base and plaza.jpg",
+             "the base: the arcade, the piers at the ground"),
+            ("acp_east.jpg", "File:Adam Clayton Powell Jr. State Office Building from east.jpg", "the frame at an angle"),
+            ("acp_harlem.jpg", "File:Harlem State Office Building.jpg", "the building whole, its attic"),
+            ("police_plaza.jpg", "File:NYPD One Police Plaza.JPG", "One Police Plaza: a brutalist concrete frame"),
         ],
     },
 }
@@ -235,14 +293,14 @@ def write_materials(kit):
 
 
 def akt_glass_decay(kind):
-    """The kit's glass in the setting: no room lit, blinds half down; a tower's glass dusty too."""
-    out = {"interiorLitShare": 0.0, "interiorBlindShare": 0.7}
+    """The kit's glass in the setting: no room lit, blinds half down (punched windows:
+    akt.WINDOW_GLASS). A tower's curtain wall reads as a mirror (2026-12-08): smooth, fully
+    reflective, the room behind faint."""
     if kind == "window":
-        out["roughness"] = 0.12
-    else:
-        out.update(interiorLightBrightness=0.0, interiorDaylight=0.25, interiorBlur=0.8, roughness=0.22,
-                   reflectionStrength=0.55)
-    return out
+        return dict(akt.WINDOW_GLASS)
+    return {"interiorLitShare": 0.0, "interiorBlindShare": 0.7, "interiorLightBrightness": 0.0,
+            "interiorDaylight": 0.2, "interiorBlur": 0.8, "roughness": 0.05, "reflectionStrength": 1.0,
+            "interiorTransmission": 0.22}
 
 
 def write_attribution(kit):
@@ -262,11 +320,12 @@ def write_attribution(kit):
     (KITS / kit / "ATTRIBUTION.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
-def model(kit):
+def model(kit, only=None):
+    """only: module stems to build alone, merged into the kit's manifest (step only=a,b)."""
     table = KIT_TABLE[kit]
     paths = materials_of(kit)
     job = {"mode": "model", "kit": kit, "out": str(KITS / kit), "work": str(work(kit)), "assets": str(ASSETS),
-           "sheet": akt.SHEET,
+           "sheet": akt.SHEET, "only": only or [],
            "materials": {key: wa.engine_path(paths[key]) for key in ("wall", "trim", "glass")}}
     akt.run_blender(job, "model", ROOT / "tools" / "blender" / table["script"], work(kit))
     akt.compare_bounds(KITS / kit)
@@ -281,10 +340,13 @@ def main():
     if "materials" in steps:
         write_materials(kit)
         write_attribution(kit)
+    only = [stem for step in steps if step.startswith("only=") for stem in step[len("only="):].split(",")]
     if "model" in steps:
-        model(kit)
+        model(kit, only)
     if "kitjson" in steps:
         akt.write_kit_json(KITS / kit, ASSETS / "Buildings" / "Kits" / kit / "kit.json")
+    if "farcards" in steps:
+        akt.far_cards(KITS / kit)
 
 
 if __name__ == "__main__":

@@ -45,6 +45,7 @@ public:
     std::string extra;
     int entranceColumn = -1;   // -1: the kit's rule
     int sideWindows = 0;       // windowed sides: 1 left, 2 right (a corner lot)
+    int backDoors = 1;         // service doors on alley, rear and side walls (BuildingAssemblySpec::backDoors)
     int ruin = 0;              // BuildingRuin: 0 intact, 1 damaged, 2 partly collapsed, 3 collapsed
     // How far below the ground floor its concrete base course reaches (m; the kit's "plinth"):
     // a building raised onto sloping ground stands on it where the ground falls away (set by

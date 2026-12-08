@@ -18,6 +18,12 @@
   "overlays": {
     "overlay.fire_escape": 2
   },
+  "overlayRules": {
+    "overlay.fire_escape": {
+      "chance": 0.85,
+      "front": 0.6
+    }
+  },
   "pieces": {
     "wall": 0.35,
     "crownDepth": 0.55,
