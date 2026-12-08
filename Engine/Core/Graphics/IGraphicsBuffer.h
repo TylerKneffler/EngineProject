@@ -152,5 +152,9 @@ public:
     // Opt in only when device resource creation and static uploads are safe
     // from a worker thread. The default preserves backend thread affinity.
     virtual bool SupportsWorkerThreadStaticVertexBufferCreation() const { return false; }
+
+    // Opt in when Map and FlushMappedWrites of distinct, already created
+    // buffers may run on several threads at once (no shared device context).
+    virtual bool SupportsConcurrentMappedWrites() const { return false; }
 };
 }

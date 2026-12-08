@@ -208,6 +208,8 @@ public:
         uint32_t elementStride = 0) override;
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateStaticVertexBuffer(
         uint64_t sizeBytes, const void* initialData) override;
+    // Mapped buffers are persistently mapped and coherent (Map returns the pointer).
+    bool SupportsConcurrentMappedWrites() const override { return true; }
     ~VulkanBufferFactory() override;
 private:
     // A mapped buffer. `deviceMemory`: in the CPU-writable part of video memory (resizable BAR)

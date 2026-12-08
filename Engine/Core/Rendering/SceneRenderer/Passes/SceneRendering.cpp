@@ -4090,6 +4090,29 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         size_t next = 0;
         RenderVisibilityFunnel::Count funnel[3];
         uint64_t terrainHiddenBlocks = 0, terrainHiddenPlacements = 0;
+        // Parallel replay (shadow pass, todo.md C1): the replay runs on a job
+        // and writes its counters, culls and draws here; the pass adds them
+        // to its own in item order afterwards.
+        bool parallel = false;
+        RenderCpuTimings timings;
+        std::vector<DeferredCull> culls;
+        std::vector<Engine::Rendering::PreparedInstanceDraw>* capture = nullptr;
+        uint64_t shadowGpuGrassBatches = 0, shadowDrawnPlacements = 0, shadowDrawnTriangles = 0;
+    };
+    // The placement pool's stats of this pass so far (set after each
+    // instanced group; the same values for every group of a pass).
+    const auto assignPoolStats = [&]()
+    {
+        const auto& stats=m_persistentInstances.stats;
+        auto& storage=PassTimings().instances;
+        storage.newBytes=stats.newBytes-poolBefore.newBytes;
+        storage.editedBytes=stats.editedBytes-poolBefore.editedBytes;
+        storage.growthBytes=stats.growthBytes-poolBefore.growthBytes;
+        storage.residentBytes=m_persistentInstances.ResidentBytes();
+        storage.preparedRecords=stats.preparedRecords-poolBefore.preparedRecords;
+        storage.preparationWorkerPasses=stats.workerPasses-poolBefore.workerPasses;
+        PassTimings().grassPlacementUploadBytes=stats.newBytes+stats.editedBytes+stats.growthBytes-
+            poolBefore.newBytes-poolBefore.editedBytes-poolBefore.growthBytes;
     };
     const auto submitAutomaticGroup = [&](const AutomaticGroup& group,
         const glm::mat4& cullViewProjection, uint32_t objectBase,
@@ -4118,6 +4141,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             { gather->usable=false; return {}; }
             const bool collecting=gather && gather->collect;
             GroupGather* const replay=gather && !gather->collect && gather->usable ? gather:nullptr;
+            // On a job of the parallel replay: counters, culls and draws into
+            // the item's own (GroupGather), no recording lock but for buffer
+            // creation (Acquire's createLock).
+            const bool parallelReplay=replay && replay->parallel;
+            struct TimingsScope
+            {
+                RenderCpuTimings* previous;
+                ~TimingsScope() { t_passTimingsOverride=previous; }
+            } timingsScope{t_passTimingsOverride};
+            if(parallelReplay) t_passTimingsOverride=&replay->timings;
+            auto& passCulls=parallelReplay ? replay->culls : deferredCulls;
+            auto* const drawCapture=parallelReplay ? replay->capture : instanceDrawCapture;
             // Counters of skipped blocks: the pass's, or the gather's while collecting.
             const auto countTerrainHidden=[&](uint32_t placements)
             {
@@ -4707,7 +4742,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     recordContext->SupportsIndirectDraws() &&
                     (count>=32 || gpuLod || representative.meshConfig.instanceLodBand>=0 || bladeField);
                 if(bladeField && bladeDebug==4) gpu=false; // tests the mesh grass fallback
-                auto pipelineLock=LockRecordingShared();
+                // The parallel replay runs only once the cull pipeline was tried
+                // (nothing below writes then) and never for blade carriers.
+                std::unique_lock<std::recursive_mutex> pipelineLock;
+                if(!parallelReplay) pipelineLock=LockRecordingShared();
                 if(gpu && bladeField && !m_grassBladeAttempted)
                 {
                     m_grassBladeAttempted=true;
@@ -4743,7 +4781,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 // takes it again: Acquire, buffer creation, the reference cull.
                 // ENGINE_NARROW_BATCH_LOCK=0 holds it to the end (A/B).
                 static const bool narrowBatchLock=ReadEnvFlag("ENGINE_NARROW_BATCH_LOCK",true);
-                if(narrowBatchLock) pipelineLock.unlock();
+                if(narrowBatchLock && pipelineLock.owns_lock()) pipelineLock.unlock();
                 if(gpu && !deferCulls) gpu=recordContext->BeginComputePass();
                 if(bladeField && !gpu) continue;
                 DrawCBData constants=representative.drawData;
@@ -4762,16 +4800,18 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     replaySlot && replaySlot->lookedUp && replaySlot->key==key ? &replaySlot->prefetch : nullptr;
                 const auto uploadStart=RenderClock::now();
                 auto* pool=residentPlacementPool;
-                auto acquireLock=LockRecordingShared();
+                std::unique_lock<std::recursive_mutex> acquireLock;
+                if(!parallelReplay) acquireLock=LockRecordingShared();
                 // Two-phase occlusion for this batch (hoisted camera culls only).
                 const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && !bladeField && cullOcclusionFlag==4 &&
                     !OcclusionProbe().active;
                 auto& batches=shadowOnly ? m_shadowPersistentBatches : m_persistentBatches;
                 auto& buffers=batches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
                     bladeField ? bladeField->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
-                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch, prefetch);
+                        : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch, prefetch,
+                    parallelReplay ? &m_recordingMutex : nullptr);
                 bool retestRecorded=false;
-                acquireLock.unlock();
+                if(acquireLock.owns_lock()) acquireLock.unlock();
                 if(traceLayer && !shadowOnly && gpu && TracedObject(representative.object) && buffers.input)
                     if(const auto* mapped=static_cast<const uint8_t*>(buffers.input->Map()))
                     {
@@ -4803,8 +4843,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     completed.gpuReadbackViewIdentity=buffers.readbackViewIdentity;
                     if(buffers.readbackShadow && shadowOnly)
                     {
-                        m_lastShadowCpuTiming.drawnPlacements+=buffers.completedGpuCandidates;
-                        m_lastShadowCpuTiming.drawnTriangles+=uint64_t(buffers.completedGpuCandidates)*(sourceRange.vertexCount/3u);
+                        const uint64_t triangles=uint64_t(buffers.completedGpuCandidates)*(sourceRange.vertexCount/3u);
+                        (parallelReplay ? replay->shadowDrawnPlacements : m_lastShadowCpuTiming.drawnPlacements)+=buffers.completedGpuCandidates;
+                        (parallelReplay ? replay->shadowDrawnTriangles : m_lastShadowCpuTiming.drawnTriangles)+=triangles;
                     }
                     if(!buffers.readbackShadow)
                     {
@@ -4874,7 +4915,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 else if(gpu)
                 {
                     ++PassTimings().gpuGrassBatches;
-                    if(shadowOnly) ++m_lastShadowCpuTiming.gpuGrassBatches;
+                    if(shadowOnly) ++(parallelReplay ? replay->shadowGpuGrassBatches : m_lastShadowCpuTiming.gpuGrassBatches);
                     Engine::Rendering::InstanceCullConstants cull;
                     cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1); cull.occlusion.x=occlusionMargin;
                     cull.counts={uint32_t(tiles.size()),sourceRange.vertexCount,sourceRange.firstVertex,1};
@@ -4948,7 +4989,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             retests.push_back(retest); retestRecorded=true;
                         }
                         deferred.batch=&buffers; deferred.lod=static_cast<uint32_t>(lodMetric); deferred.view=diagnosticViewIdentity;
-                        deferredCulls.push_back(deferred); ++PassTimings().gpuBatches;
+                        passCulls.push_back(deferred); ++PassTimings().gpuBatches;
                     }
                     else
                     {
@@ -5011,7 +5052,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(!(bladeField && bladeDebug==1) && !deferCulls)
                 instanceDraw.Submit(*recordContext, levelPipeline, m_emptyMorphDeltaBuffer.get(),
                     m_emptyMorphWeightBuffer.get());
-                if (instanceDrawCapture && !(bladeField && bladeDebug==1)) instanceDrawCapture->push_back(instanceDraw);
+                if (drawCapture && !(bladeField && bladeDebug==1)) drawCapture->push_back(instanceDraw);
                 ++submitted.draws;
                 submitted.instances += buffers.candidates;
                 submitted.triangles += static_cast<uint64_t>(
@@ -5021,16 +5062,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             }
             }
             if(collecting) return {};
-            const auto& stats=m_persistentInstances.stats;
-            auto& storage=PassTimings().instances;
-            storage.newBytes=stats.newBytes-poolBefore.newBytes;
-            storage.editedBytes=stats.editedBytes-poolBefore.editedBytes;
-            storage.growthBytes=stats.growthBytes-poolBefore.growthBytes;
-            storage.residentBytes=m_persistentInstances.ResidentBytes();
-            storage.preparedRecords=stats.preparedRecords-poolBefore.preparedRecords;
-            storage.preparationWorkerPasses=stats.workerPasses-poolBefore.workerPasses;
-            PassTimings().grassPlacementUploadBytes=stats.newBytes+stats.editedBytes+stats.growthBytes-
-                poolBefore.newBytes-poolBefore.editedBytes-poolBefore.growthBytes;
+            // A parallel replay's: set once by the pass after the jobs.
+            if(!parallelReplay) assignPoolStats();
             return submitted;
         }
         bool gpu=instanceLodDisplayOverride < 0 && gpuInstanceCulling &&
@@ -5525,15 +5558,92 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         gathers[i].collect = false;
                     });
                 deferCulls = true;
+                // Parallel replay (todo.md C1): the replay was 1.2-1.8 ms for
+                // ~630-790 groups on one thread, Acquire under the recording
+                // lock. Items whose every batch exists and was looked up by the
+                // gather, used by no other item, replay on the jobs into their
+                // own results (GroupGather), merged below in item order, so the
+                // culls, draws and counters equal the serial replay's. The rest
+                // (new batches, shared batches) replay serially in place.
+                // ENGINE_PARALLEL_SHADOW_REPLAY=0 replays all serially (A/B).
+                static const bool parallelReplay = ReadEnvFlag("ENGINE_PARALLEL_SHADOW_REPLAY", true);
+                std::vector<uint8_t> replayed(items.size(), 0);
+                const auto replayStart = std::chrono::steady_clock::now();
+                size_t replayJobs = 0;
+                if (parallelGather && parallelReplay && !items.empty() && !drawTags && m_instanceCullAttempted &&
+                    m_graphicsProvider->GetBufferFactory()->SupportsConcurrentMappedWrites())
+                {
+                    bool usable = true;
+                    std::vector<uint8_t> eligible(items.size(), 1);
+                    std::unordered_map<const void*, size_t> batchItem;
+                    for (size_t i = 0; i < items.size() && usable; ++i)
+                    {
+                        // A group without a usable gather tests its members on
+                        // replay: its batch keys are unknown here.
+                        if (!gathers[i].usable) { usable = false; break; }
+                        for (const auto& slot : gathers[i].slots)
+                        {
+                            if (!slot.count) continue;
+                            if (!slot.lookedUp) { usable = false; break; }
+                            if (!slot.prefetch.batch) { eligible[i] = 0; continue; }
+                            const auto [found, inserted] = batchItem.emplace(slot.prefetch.batch, i);
+                            if (!inserted && found->second != i) { eligible[i] = 0; eligible[found->second] = 0; }
+                        }
+                    }
+                    std::vector<size_t> jobs;
+                    if (usable)
+                        for (size_t i = 0; i < items.size(); ++i)
+                            if (eligible[i]) jobs.push_back(i);
+                    if (!jobs.empty())
+                    {
+                        // The pass's records are uploaded before any batch draw.
+                        ensureRecordsUploaded();
+                        for (const size_t i : jobs)
+                        {
+                            gathers[i].parallel = true;
+                            gathers[i].capture = &items[i].draws;
+                        }
+                        Engine::Rendering::RenderJobs::Get().For(jobs.size(), 4, [&](size_t j)
+                        {
+                            auto& item = items[jobs[j]];
+                            item.submitted = submitAutomaticGroup(automaticGroups[item.group],
+                                drawShadowViewProjections[item.cascade], item.cascade * m_objectCapacity,
+                                item.pipeline, &cascadeVisible[item.cascade], &gathers[jobs[j]]);
+                        });
+                        for (const size_t i : jobs) replayed[i] = 1;
+                        replayJobs = jobs.size();
+                    }
+                }
+                bool anyReplayed = false;
                 for (size_t i = 0; i < items.size(); ++i)
                 {
                     auto& item = items[i];
+                    if (replayed[i])
+                    {
+                        auto& result = gathers[i];
+                        deferredCulls.insert(deferredCulls.end(), result.culls.begin(), result.culls.end());
+                        // Its pool stats were left out (assigned after the loop).
+                        PassTimings() += result.timings;
+                        m_lastShadowCpuTiming.gpuGrassBatches += result.shadowGpuGrassBatches;
+                        m_lastShadowCpuTiming.drawnPlacements += result.shadowDrawnPlacements;
+                        m_lastShadowCpuTiming.drawnTriangles += result.shadowDrawnTriangles;
+                        anyReplayed = true;
+                        continue;
+                    }
                     instanceDrawCapture = &item.draws;
                     item.submitted = submitAutomaticGroup(automaticGroups[item.group],
                         drawShadowViewProjections[item.cascade], item.cascade * m_objectCapacity,
                         item.pipeline, &cascadeVisible[item.cascade], parallelGather ? &gathers[i] : nullptr);
                     instanceDrawCapture = nullptr;
                 }
+                if (anyReplayed) assignPoolStats();
+                // ENGINE_SHADOW_REPLAY_LOG=1: every 60th replay, items run in
+                // parallel and the replay's time (A/B diagnostics).
+                static const bool replayLog = ReadEnvFlag("ENGINE_SHADOW_REPLAY_LOG", false);
+                static int replayLogCount = 0;
+                if (replayLog && !items.empty() && ++replayLogCount % 60 == 0)
+                    std::printf("[ShadowReplay] items %zu, parallel %zu, replay %.3f ms\n", items.size(), replayJobs,
+                        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - replayStart).count());
                 deferCulls = false;
                 if (!runDeferredCulls())
                     for (auto& item : items)

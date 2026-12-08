@@ -650,7 +650,14 @@ private:
         uint32_t particlePortalDraws = 0;
         bool levelDebugDraws = false;
     } m_shadowPassState;
-    RenderCpuTimings& PassTimings() { return t_shadowPass ? m_shadowPassState.timings : m_lastRenderCpuTimings; }
+    // A job recording part of a pass into counters of its own, added to the
+    // pass's after it (the shadow pass's parallel batch replay), or null.
+    static thread_local RenderCpuTimings* t_passTimingsOverride;
+    RenderCpuTimings& PassTimings()
+    {
+        if (t_passTimingsOverride) return *t_passTimingsOverride;
+        return t_shadowPass ? m_shadowPassState.timings : m_lastRenderCpuTimings;
+    }
     std::array<uint64_t,3>& PassScreenLodCounts() { return t_shadowPass ? m_shadowPassState.screenLodCounts : m_screenLodCounts; }
     uint64_t& PassObjectDataUploadBytes() { return t_shadowPass ? m_shadowPassState.objectDataUploadBytes : m_lastObjectDataUploadBytes; }
     uint32_t& PassOcclusionCulled() { return t_shadowPass ? m_shadowPassState.occlusionCulled : m_lastOcclusionCulledCount; }
