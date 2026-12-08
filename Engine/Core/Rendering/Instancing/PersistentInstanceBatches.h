@@ -5,6 +5,7 @@
 #include "PersistentInstancePool.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include <array>
+#include <mutex>
 
 namespace Engine::Rendering
 {
@@ -208,8 +209,14 @@ public:
     Batch& Acquire(Graphics::IGraphicsProvider* provider,const Key& key,bool gpu,
         const std::vector<InstanceTileRecord>& tiles,const void* drawData,
         const PersistentInstancePool& pool,uint64_t& uploadBytes,uint32_t minimumCandidates=0,
-        uint64_t keepFrames=SpareAfterFrames,bool retest=false,const Prefetch* prefetch=nullptr)
+        uint64_t keepFrames=SpareAfterFrames,bool retest=false,const Prefetch* prefetch=nullptr,
+        std::recursive_mutex* createLock=nullptr)
     {
+        // createLock: several threads acquire distinct prefetched batches at
+        // once (the shadow pass's parallel replay); buffer creation, the
+        // slot's retired list and the CPU id list (pool reads) take it.
+        const auto guard=[createLock]
+        { return createLock ? std::unique_lock<std::recursive_mutex>(*createLock) : std::unique_lock<std::recursive_mutex>(); };
         auto& slot=CurrentSlot(provider);
         const auto serial=slot.serial;
         auto* factory=provider->GetBufferFactory();
@@ -254,7 +261,7 @@ public:
                 if(batch.previous[i].range!=tiles[i].range) { batch.membershipChanged=true; break; }
         batch.metadataChanged=batch.cold || batch.gpu!=gpu || tilesChanged;
         if (gpu && !batch.visibilityReadback)
-            batch.visibilityReadback=factory->CreateBuffer(
+            if(auto lock=guard(); true) batch.visibilityReadback=factory->CreateBuffer(
                 Graphics::IGraphicsBuffer::Usage::StorageBuffer,
                 Graphics::IGraphicsBuffer::AccessMode::Readback,48,nullptr,48);
         batch.candidates=0; for(const auto& tile:tiles) batch.candidates+=tile.range.y;
@@ -264,6 +271,7 @@ public:
             const size_t needed=std::max<size_t>(sizeof(InstanceTileRecord),bytes);
             if(!batch.input || batch.input->GetSize()<needed)
             {
+                auto lock=guard();
                 // Powers of two, as the output: an exact fit was replaced
                 // whenever a batch gained a tile (buffer creation, mapping and
                 // release were ~3 % of the simulation thread, 2026-11-28).
@@ -282,6 +290,7 @@ public:
         const size_t outputNeeded=gpu && retest ? size_t(2*size_t(batch.candidates)+1)*sizeof(VisibleInstanceRecord) : outputBytes;
         if(!batch.output || batch.gpu!=gpu || batch.output->GetSize()<outputNeeded)
         {
+            auto lock=guard();
             size_t capacity=48*64; while(capacity<outputNeeded) capacity*=2;
             if (batch.output) slot.retired.push_back(std::move(batch.output));
             batch.output=gpu ? factory->CreateArenaStorageBuffer(Graphics::IGraphicsBufferFactory::ArenaRole::InstanceOutput,capacity,48)
@@ -291,6 +300,7 @@ public:
         }
         if(gpu && retest && (!batch.retest || batch.retest->GetSize()<outputBytes))
         {
+            auto lock=guard();
             size_t capacity=48*64; while(capacity<outputBytes) capacity*=2;
             if (batch.retest) slot.retired.push_back(std::move(batch.retest));
             batch.retest=factory->CreateArenaStorageBuffer(Graphics::IGraphicsBufferFactory::ArenaRole::InstanceRetest,capacity,48);
@@ -298,6 +308,7 @@ public:
         }
         if(!gpu && batch.metadataChanged)
         {
+            auto lock=guard();
             batch.ids.assign(size_t(batch.candidates)+1,{});
             size_t destination=1;
             for(const auto& tile:tiles) for(uint32_t i=0;i<tile.range.y;++i)
@@ -314,7 +325,7 @@ public:
         if(!batch.draw || std::memcmp(batch.constants.data(),drawData,16)!=0)
         {
             std::array<uint8_t,256> constants{}; std::memcpy(constants.data(),drawData,16);
-            if(!batch.draw) { batch.draw=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ConstantBuffer,Graphics::IGraphicsBuffer::AccessMode::Upload,256,constants.data()); ++batch.allocations; }
+            if(!batch.draw) { auto lock=guard(); batch.draw=factory->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ConstantBuffer,Graphics::IGraphicsBuffer::AccessMode::Upload,256,constants.data()); ++batch.allocations; }
             // Upload memory stays mapped (Map caches it; an Unmap here made
             // every frame map it again).
             else if(auto* mapped=batch.draw->Map()) { std::memcpy(mapped,constants.data(),256); batch.draw->FlushMappedWrites(0,256); }

@@ -104,6 +104,9 @@ MODELS.update(pack("passenger_car_pack", "20f9af9b8a404d5cb022ac6fe87f21f5", {
     "Hatch_Pack_B": ("Hatchback Body", 4.1, 180), "SUV_Pack": ("SUV Body", 4.8, 180),
     "Jeep_Pack": ("Offroad Body", 4.0, 0), "Pickup_Pack": ("Pickup Body", 5.3, 180),
     "Minivan_Pack": ("minivan body", 4.8, 180)}))
+# Repainted from the pack's bright blues to everyday colours (user, 2026-12-08): cook's `paint`.
+MODELS["Hatch_Pack_A"]["paint"] = dict(color=[165, 168, 170], hues=[170, 250])   # silver-grey
+MODELS["Coupe_Pack"]["paint"] = dict(color=[72, 74, 78], hues=[195, 255])        # charcoal grey
 # Service vehicles of one pack. `solid`: light bars and the destination sign, which the
 # source draws with its glass materials.
 MODELS.update(pack("civil_service_pack", "8ff2a13f30914932a70c7950cfa58465", {
@@ -191,9 +194,49 @@ def list_clusters(source):
               f"{size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} at ({cluster['low'][0]:.1f}, {cluster['low'][1]:.1f})")
 
 
-def cook(name, maps):
+def repaint(source, paint, target):
+    """Writes `source` (a colour map) to `target` with its paint recoloured: pixels whose hue
+    lies in paint["hues"] (degrees, soft 10 degree edges) and that are saturated take
+    paint["color"] (sRGB 0-255), keeping their own shading (brightness relative to the
+    paint's median, softened). For found models in loud colours (user, 2026-12-08: no bright blue)."""
+    import numpy as np
+    from PIL import Image
+    image = np.asarray(Image.open(source).convert("RGBA")).astype(np.float32) / 255.0
+    rgb = image[..., :3]
+    high, low = rgb.max(-1), rgb.min(-1)
+    chroma = high - low
+    saturation = chroma / np.maximum(high, 1e-4)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    safe = np.maximum(chroma, 1e-4)
+    hue = np.where(high == r, ((g - b) / safe) % 6.0, np.where(high == g, (b - r) / safe + 2.0, (r - g) / safe + 4.0))
+    hue = hue * 60.0
+    first, last = paint["hues"]
+    inside = np.clip(np.minimum(hue - first, last - hue) / 10.0 + 0.5, 0.0, 1.0)
+    mask = inside * np.clip((saturation - 0.25) / 0.2, 0.0, 1.0) * np.clip((high - 0.08) / 0.1, 0.0, 1.0)
+    # Shading from the brightness (HSV value): a saturated blue's luminance is low and
+    # uneven, which turned panels white or the dark colour light.
+    painted = mask > 0.5
+    if not painted.any():
+        raise SystemExit(f"{source}: no paint in hues {first}-{last}")
+    reference = float(np.median(high[painted]))
+    colour = np.array(paint["color"], dtype=np.float32) / 255.0
+    shade = np.clip(1.0 + 0.7 * (high / max(reference, 1e-3) - 1.0), 0.0, 1.3)[..., None]
+    recoloured = np.clip(colour * shade, 0.0, 1.0)
+    rgb = rgb * (1.0 - mask[..., None]) + recoloured * mask[..., None]
+    image[..., :3] = rgb
+    Image.fromarray((image * 255.0 + 0.5).astype(np.uint8), "RGBA").save(target)
+    return float(painted.mean())
+
+
+def cook(name, maps, paint=None):
     tool = apocalypse_props.tool("TextureCook")
     TEXTURES.mkdir(parents=True, exist_ok=True)
+    if paint:
+        key = hashlib.sha1(json.dumps(paint, sort_keys=True).encode()).hexdigest()[:10]
+        painted = WORK / f"{name}_color_painted_{key}.png"
+        if not painted.exists() or painted.stat().st_mtime < Path(maps["color"]).stat().st_mtime:
+            repaint(maps["color"], paint, painted)
+        maps = dict(maps, color=str(painted))
     jobs = [("Color", ["--usage", "color", maps["color"]]), ("Normal", ["--usage", "normal", maps["normal"]]),
             ("ORM", ["--orm", maps["ao"], maps["rough"], maps["metal"], "--toksvig", maps["normal"]])]
     out = {}
@@ -238,7 +281,8 @@ def write_attribution():
         licence, link = LICENCES.get(entry["lic"], (entry["lic"], ""))
         lines.append(f"| `Vehicles/Prefabs/{name}.prefab` | {entry['name']} | {entry['user']} (Sketchfab) | "
                      f"[{licence}]({link}) | https://sketchfab.com/3d-models/{model['uid']} | "
-                     f"{SCAN_CHANGES if 'scan' in model else PACK_CHANGES if 'cluster' in model else CHANGES} |")
+                     f"{SCAN_CHANGES if 'scan' in model else PACK_CHANGES if 'cluster' in model else CHANGES}"
+                     f"{'; paint recoloured' if 'paint' in model else ''} |")
     lines += ["", "Downloaded from the Objaverse mirror of Sketchfab (allenai/objaverse on Hugging Face), which stores",
               "textures at 1024 px.", "",
               "## Street props (CC0 1.0: no credit required, given anyway)", "",
@@ -284,7 +328,7 @@ def main():
             continue
         print(f"{name}:")
         report = import_model(name, model, args.force)
-        textures = cook(name, report["maps"])
+        textures = cook(name, report["maps"], model.get("paint"))
         material = wa.write_material(
             MATERIALS / f"{name}.material", baseColor=[1.0, 1.0, 1.0], baseColorTexture=textures["Color"],
             normalTexture=textures["Normal"], metallicRoughnessTexture=textures["ORM"],

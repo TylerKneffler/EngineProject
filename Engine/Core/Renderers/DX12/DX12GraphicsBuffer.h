@@ -237,6 +237,8 @@ public:
     bool SupportsWorkerThreadStaticVertexBufferCreation() const override { return true; }
     bool SupportsBufferRegionCopy() const override { return true; }
     bool SupportsComputeArenaBinding() const override { return true; }
+    // Map returns the resource's or arena chunk's persistent pointer.
+    bool SupportsConcurrentMappedWrites() const override { return true; }
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateArenaStorageBuffer(ArenaRole role,
         uint64_t sizeBytes, uint32_t elementStride) override;
 

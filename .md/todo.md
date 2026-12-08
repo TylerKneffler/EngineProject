@@ -338,6 +338,16 @@ two tool counts.
       the end of the range (it made the camera and shadow batch loops take turns); Acquire, buffer
       creation and the reference cull lock again. `ENGINE_NARROW_BATCH_LOCK=0` old scope. Shadow
       recording 5.32 / 5.43 → 5.20 / 5.39 ms, frame 9.54 / 9.81 → 9.46 / 9.66 ms (near noise).
+    - [ ] Shadow replay on the jobs (2026-12-08, written, not yet benched on the RTX 4090): items whose batches all
+      exist (gather lookup) and belong to no other item replay in parallel into their own results (counters via
+      `SceneRenderer::t_passTimingsOverride`, culls, draws on `GroupGather`), merged in item order; `Acquire`
+      takes the recording lock only to create or retire buffers (`createLock`); backends opt in with
+      `SupportsConcurrentMappedWrites` (DX12, Vulkan; not DX11). `ENGINE_PARALLEL_SHADOW_REPLAY=0` serial,
+      `ENGINE_SHADOW_REPLAY_LOG=1` logs items / parallel / ms every 60th pass. RTX A2000 laptop, DX12 Low,
+      Midtown: 96-100 % of items parallel, replay 0.6-2.8 ms for 440-1,500 items vs serial 0.8-5 ms (one 27 ms
+      lock wait); whole-frame A/B unusable there (GPU ~240 ms a frame at render scale 0.5, was 12.7 on
+      2026-12-07: likely video memory since the far-mesh rebake; not checked). Next: interleaved pairs on the
+      RTX 4090 (`shadow_record_ms`, `shadow_submission_ms`), shadow image A/B, then the camera pass's group loop.
 - [ ] C2 Prepare: streaming off the frame's path (scene prepare p95 9-11 ms, mean 1.3 ms over median: commit
   p95 4.8, graphics preparation 3.4, prefabs 2.0). Building assembly, door spawning, shared-part merges, road
   kit geometry, far-mesh cells, prefab instancing (`PreparePrefabInstances`) and texture publishing /
