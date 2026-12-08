@@ -247,7 +247,7 @@ uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarM
     // ones of that kind (interior, collider and door distances) are still hashed; they can join
     // this list with the next format revision.
     auto record = building.Serialize();
-    for (const char* runtimeOnly : {"colliderHeight"}) record.Erase(runtimeOnly);
+    for (const char* runtimeOnly : {"colliderHeight", "floorsPerBlock"}) record.Erase(runtimeOnly);
     const std::string text = Engine::Serialization::JsonWriteCompact(record);
     uint64_t hash = 1469598103934665603ull;
     for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;

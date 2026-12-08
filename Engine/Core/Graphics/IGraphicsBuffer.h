@@ -139,6 +139,16 @@ public:
         uint64_t sizeBytes, const void* initialData)
     { return CreateStaticVertexBuffer(sizeBytes, initialData); }
 
+    // A static index buffer (32-bit indices), on a worker where
+    // SupportsWorkerThreadStaticVertexBufferCreation says so (the same upload
+    // as CreateStaticVertexBuffer); elsewhere an ordinary index buffer.
+    virtual std::unique_ptr<IGraphicsBuffer> CreateStaticIndexBuffer(
+        uint64_t sizeBytes, const void* initialData)
+    {
+        return CreateBuffer(IGraphicsBuffer::Usage::IndexBuffer,
+            IGraphicsBuffer::AccessMode::Default, sizeBytes, initialData, sizeof(uint32_t));
+    }
+
     // Opt in only when device resource creation and static uploads are safe
     // from a worker thread. The default preserves backend thread affinity.
     virtual bool SupportsWorkerThreadStaticVertexBufferCreation() const { return false; }

@@ -108,6 +108,9 @@ public:
     // ...and only on the floors within this height of the camera (m, above and below; 0: the
     // collider distance): a player reaches the floors round the one they stand on.
     float colliderHeight = 12.f;
+    // Floors in one placement block of the interior's draws (each block is tested as a whole
+    // before its pieces; a tower's build makes a part per block, mesh and level).
+    int floorsPerBlock = 4;
     // Running: the building draws every door leaf (the kit's and the interior's) with its modules,
     // at its state, near or far. Within this distance of the camera (m) the kit's doors are also
     // objects of their own (collider, Door state for a door script), which do not draw
@@ -202,7 +205,14 @@ public:
     };
     std::vector<DrawPart> DrawParts(const BuildingKitDefinition& kit,
         const std::vector<BuildingModulePlacement>& placements, bool shell, bool furnished,
-        bool leafObjects, bool kitDoorObjects) const;
+        bool leafObjects, bool kitDoorObjects, const std::vector<DrawPart>* listedShell = nullptr) const;
+    // The shell's parts (the placed modules, not the furnishings or door leaves), from the kit
+    // and placements alone: made on the placements' job, beside them (a tower's ~1,200 parts
+    // from ~50,000 placements were 5-16 ms of the scene thread when it came near, 2026-12-08).
+    // clearGlass: with an interior (the glass shows the real floors).
+    static std::vector<DrawPart> ShellParts(const BuildingKitDefinition& kit,
+        const std::vector<BuildingModulePlacement>& placements, bool clearGlass, int floorsPerBlock);
+    uint64_t ShellPartsKey(uint64_t placementsKey) const;
     // A bay's override (adds or replaces it); an empty module removes the bay.
     void SetBayOverride(int face, int column, int floor, const std::string& module);
     bool ClearBayOverride(int face, int column, int floor);
@@ -233,6 +243,9 @@ private:
     // change rebuilds only that, so the shell's shared parts stay attached (a whole rebuild
     // re-lists every shared part the building uses, across all buildings).
     uint64_t StreamSignature() const;
+    // The part of it the streamed draws depend on (the furnishings): a stream change that
+    // leaves it alone (colliders, door objects) only spawns and removes objects.
+    uint64_t FurnishSignature() const;
     void Rebuild();
     void RebuildStream();
     bool UpdateBounds();
@@ -240,6 +253,14 @@ private:
     void ClearStream();
     // shell: the whole building; else only the streamed draws, doors and colliders.
     void Build(IGraphicsProvider* provider, bool shared, bool shell = true);
+    // Only the streamed objects (door objects, colliders), the draws kept: playing, a change
+    // of the collider floors or the door distance redrew every furnishing (~1,000 parts, 5-15 ms
+    // a tower on the Midtown walk, 2026-12-08).
+    void BuildStreamObjects(IGraphicsProvider* provider);
+    // The placements a build uses: all, or without the furnishings off the furnished floors
+    // (into storage).
+    const std::vector<BuildingModulePlacement>& BuiltPlacements(std::vector<BuildingModulePlacement>& storage);
+    void UpdateColliders(const BuildingKitDefinition& kit, const std::vector<BuildingModulePlacement>& placements);
 
     void BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit);
     void BuildDoors(IGraphicsProvider* provider, const BuildingKitDefinition& kit,
@@ -269,6 +290,7 @@ private:
         std::vector<glm::vec3> points;
         std::vector<uint32_t> indices;
         std::shared_ptr<void> shape;   // RigidBody::PrepareBoxesAndTriangles
+        std::shared_ptr<void> mesh;    // the collider mesh's vertices, validated (BuildingAssembly.cpp)
         glm::vec3 scale{1.f};
         size_t boxes = 0, shapeTriangles = 0;   // of the shape: box pieces, triangles of the rest
     };
@@ -301,8 +323,8 @@ private:
     // The placed modules' kit doors (closed pose, opening, state), in placement order.
     std::vector<DoorSpot> KitDoorSpots(const BuildingKitDefinition& kit,
         const std::vector<BuildingModulePlacement>& placements) const;
-    // m_doorSpots from m_doorSpawnNext on. Playing, within the scene's runtime
-    // build budget (SceneSettings::runtimeBuildBudgetMs) shared by every
+    // m_doorSpots from m_doorSpawnNext on. Playing, within the scene's door
+    // spawn budget (SceneSettings::doorSpawnBudgetMs) shared by every
     // building this frame; UpdateInteriors carries on with the rest next frame
     // (a building with hundreds of interior doors took 30-80 ms at once).
     void SpawnDoors(IGraphicsProvider* provider);
@@ -323,9 +345,14 @@ private:
     // ENGINE_BUILDING_ASYNC_ASSEMBLY=0: assembled in place (A/B).
     bool PlacementsReady();
     void CollectAssembly();
-    std::future<std::vector<BuildingModulePlacement>> m_assembling;
-    uint64_t m_assemblingKey = 0, m_assemblyFailedKey = 0;
-    uint64_t m_built = 0, m_streamBuilt = 0;
+    struct Assembled { std::vector<BuildingModulePlacement> placements; std::vector<DrawPart> shellParts; };
+    std::future<Assembled> m_assembling;
+    uint64_t m_assemblingKey = 0, m_assemblyFailedKey = 0, m_assemblingShellKey = 0;
+    // The shell's parts for m_placements (ShellParts), while ShellPartsKey stays m_shellPartsKey;
+    // released once the shell is drawn with every mesh.
+    std::vector<DrawPart> m_shellParts;
+    uint64_t m_shellPartsKey = 0;
+    uint64_t m_built = 0, m_streamBuilt = 0, m_furnishBuilt = 0;
     static constexpr uint64_t FarBuilt = 2;   // m_built while far drawn (signatures are odd)
     bool m_farDrawn = false;
     bool m_interiorOpen = false, m_collidersOpen = false;

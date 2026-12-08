@@ -162,6 +162,9 @@ BuildingAssembly::BuildingAssembly()
         "within it. The rooms, stairs and doors are always built. 0: always furnished.");
     RegisterField("colliderDistance", colliderDistance, "Interior");
     RegisterField("colliderHeight", colliderHeight, "Interior");
+    RegisterField("floorsPerBlock", floorsPerBlock, "Interior");
+    RegisterFieldTooltip("floorsPerBlock", "Floors in one placement block of the interior's draws (the renderer tests a "
+        "block before its pieces): more builds faster when the building comes near, fewer culls finer.");
     RegisterFieldTooltip("colliderHeight", "Running: colliders and interior door objects only on the floors within "
         "this height (m) above and below the camera (0: the collider distance).");
     RegisterFieldTooltip("colliderDistance", "Running: the interior's colliders and door objects only within this "
@@ -312,8 +315,23 @@ bool BuildingAssembly::PlacementsReady()
     const auto kit = Kit();
     if (!kit) return true;
     m_assemblingKey = key;
-    m_assembling = Engine::Rendering::RenderJobs::Get().Submit([kit, spec = Spec()] { return AssembleBuilding(*kit, spec); });
+    m_assemblingShellKey = ShellPartsKey(key);
+    m_assembling = Engine::Rendering::RenderJobs::Get().Submit(
+        [kit, spec = Spec(), clearGlass = BuiltInterior() != InteriorNone, perBlock = floorsPerBlock] {
+            Assembled assembled;
+            assembled.placements = AssembleBuilding(*kit, spec);
+            assembled.shellParts = ShellParts(*kit, assembled.placements, clearGlass, perBlock);
+            return assembled;
+        });
     return false;
+}
+
+uint64_t BuildingAssembly::ShellPartsKey(uint64_t placementsKey) const
+{
+    uint64_t hash = placementsKey;
+    MixValue(hash, BuiltInterior() != InteriorNone);
+    MixValue(hash, floorsPerBlock);
+    return hash | 1;
 }
 
 void BuildingAssembly::CollectAssembly()
@@ -321,11 +339,13 @@ void BuildingAssembly::CollectAssembly()
     if (!m_assembling.valid() || m_assembling.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     try
     {
-        auto placements = m_assembling.get();
+        auto assembled = m_assembling.get();
         // Gone far meanwhile: nothing to build (Clear released the placements).
         if (m_farDrawn) return;
-        m_placements = std::move(placements);
+        m_placements = std::move(assembled.placements);
         m_placementsKey = m_assemblingKey;
+        m_shellParts = std::move(assembled.shellParts);
+        m_shellPartsKey = m_assemblingShellKey;
     }
     catch (...) { m_assemblyFailedKey = m_assemblingKey; }
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
@@ -544,6 +564,14 @@ uint64_t BuildingAssembly::StreamSignature() const
     return hash | 1;   // never 0 (0: not built)
 }
 
+uint64_t BuildingAssembly::FurnishSignature() const
+{
+    uint64_t hash = 1469598103934665603ull;
+    MixValue(hash, FurnishingsBuilt());
+    MixValue(hash, m_furnishedFloors);
+    return hash | 1;   // never 0 (0: not built)
+}
+
 uint64_t BuildingAssembly::DoorSignature() const
 {
     uint64_t hash = 1469598103934665603ull;
@@ -598,6 +626,7 @@ void BuildingAssembly::ClearStream()
     m_streamDraws.Clear(Owner);
     m_doorDraws.Clear(Owner);
     m_doorsBuilt = 0;
+    m_furnishBuilt = 0;
 }
 
 void BuildingAssembly::Clear()
@@ -610,6 +639,8 @@ void BuildingAssembly::Clear()
     m_statistics = {};
     std::vector<BuildingModulePlacement>().swap(m_placements);
     m_placementsKey = 0;
+    std::vector<DrawPart>().swap(m_shellParts);
+    m_shellPartsKey = 0;
 }
 
 void BuildingAssembly::OnAfterDeserialize(IGraphicsProvider* provider)
@@ -669,12 +700,31 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
     }
     // Running, a building's placements are assembled on a job before it builds.
     if (scene->HasStarted() && !PlacementsReady()) return;
+    const uint64_t furnishSignature = FurnishSignature();
+    if (!shell && LeavesDrawn() && furnishSignature == m_furnishBuilt && !m_streamDraws.Missing(*Owner) &&
+        !m_doorDraws.Missing(*Owner))
+    {
+        // The furnishings stay (the building draws every door leaf): only the objects change.
+        try
+        {
+            BuildStreamObjects(provider);
+            if (doorSignature != m_doorsBuilt) BuildDoorLeaves(provider, shared);
+        }
+        catch (const std::exception& failure)
+        {
+            std::fprintf(stderr, "[Buildings] %s: %s\n", Owner->name.c_str(), failure.what());
+        }
+        m_streamBuilt = streamSignature;
+        m_doorsBuilt = doorSignature;
+        return;
+    }
     // Only the streamed part changed (the camera came near or left): the shell stays.
     try
     {
         Build(provider, shared, shell);
         m_built = signature;
         m_streamBuilt = streamSignature;
+        m_furnishBuilt = furnishSignature;
         m_doorsBuilt = doorSignature;
     }
     catch (const std::exception& failure)
@@ -683,14 +733,126 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
         m_error = failure.what();
         m_built = signature;   // not again until something changes
         m_streamBuilt = streamSignature;
+        m_furnishBuilt = furnishSignature;
         m_doorsBuilt = doorSignature;
         std::fprintf(stderr, "[Buildings] %s: %s\n", Owner->name.c_str(), m_error.c_str());
     }
 }
 
+std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const BuildingKitDefinition& kitDefinition,
+    const std::vector<BuildingModulePlacement>& placements, bool clearGlass, int floorsPerBlock)
+{
+    // Reads nothing of the component: it runs on the placements' job.
+    const BuildingKitDefinition* const kit = &kitDefinition;
+    // The parts' transforms, kept as long as any part refers to them.
+    const auto holder = std::make_shared<std::map<std::pair<std::string, int>, std::vector<glm::mat4>>>();
+    const auto Share = [&](const std::vector<glm::mat4>& transforms) {
+        return std::shared_ptr<const std::vector<glm::mat4>>(holder, &transforms);
+    };
+    std::vector<DrawPart> parts;
+    // Meshes placed only inside the shell (floors, cores, floor-kit rooms and props) cast no
+    // sun shadows: the walls round them already do, and shadow passes have no occlusion culling.
+    // Each placement's mesh numbered once (one hash): the paths share long prefixes, and
+    // ordered maps keyed by them were ~30 string compares a placement (2026-12-07).
+    struct MeshGroup { const std::string* mesh; bool inside = true, furnishing = true; size_t count = 0; };
+    std::unordered_map<std::string_view, uint32_t> meshIds;
+    std::vector<MeshGroup> groups;
+    std::vector<uint32_t> groupOf(placements.size(), 0);
+    for (size_t i = 0; i < placements.size(); ++i)
+    {
+        const auto& placement = placements[i];
+        if (IsFurnishing(placement)) continue;   // drawn with the streamed parts
+        const bool interiorPiece = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
+        // Furnishings (props, debris, door leaves) cast no sun shadows; the structure inside
+        // (floors, partitions, landings, the stair core) does, so sun through a window lands
+        // on the floor of that room only.
+        const bool furnishingPiece = placement.role.rfind("interior.prop.", 0) == 0 ||
+            placement.role.rfind("interior.debris.", 0) == 0 || placement.role.rfind("interior.door", 0) == 0;
+        const auto [id, added] = meshIds.try_emplace(std::string_view(placement.mesh), uint32_t(groups.size()));
+        if (added) groups.push_back({&placement.mesh});
+        auto& group = groups[id->second];
+        group.inside = group.inside && interiorPiece;
+        group.furnishing = group.furnishing && furnishingPiece;
+        ++group.count;
+        groupOf[i] = id->second;
+    }
+    std::map<std::string, bool> furnishing;
+    for (const auto& group : groups) furnishing.emplace(*group.mesh, group.furnishing);
+    // Placements of each mesh, in the building's frame. An interior mesh's placements are split
+    // by floor: each floor is its own placement block, which the renderer culls as a whole (out
+    // of view, past the distance, behind another building's occluder) before testing any of its
+    // placements. -1: the shell's pieces, one block for the building.
+    constexpr size_t SplitFrom = 8;   // fewer placements: one block (a block costs a test a frame)
+    // A block holds floorsPerBlock floors: a tower's ~4,500 parts (one block a floor) made its
+    // build, when it came near, 10-40 ms of the scene thread (2026-12-08).
+    const int perBlock = std::max(1, floorsPerBlock);
+    const auto floorOf = [&](float y) {
+        return y < kit->ground - .1f ? 0 : 1 + static_cast<int>(std::floor((y + .1f - kit->ground) /
+            std::max(kit->floor, .5f)));
+    };
+    auto& byMesh = *holder;
+    std::unordered_map<uint64_t, std::vector<glm::mat4>> blocks;   // (mesh number, block)
+    for (size_t i = 0; i < placements.size(); ++i)
+    {
+        const auto& placement = placements[i];
+        if (IsFurnishing(placement)) continue;   // drawn with the streamed parts
+        const auto& group = groups[groupOf[i]];
+        const bool split = group.inside && group.count >= SplitFrom;
+        // Basement windows (below the ground floor, nothing behind them): their own block, so
+        // their glass keeps the kit's fake rooms when the floors above show real ones.
+        const int block = placement.role == "basement.window" ? -2 : split ? floorOf(placement.position.y) / perBlock : -1;
+        blocks[uint64_t(groupOf[i]) << 32 | uint32_t(block)].push_back(placement.Matrix());
+    }
+    // In the order the parts have always come in (by mesh path, then block).
+    for (auto& [key, transforms] : blocks)
+        byMesh[{*groups[size_t(key >> 32)].mesh, int(int32_t(uint32_t(key)))}] = std::move(transforms);
+    // Each mesh's draws: its distance levels on the kit material, its glass on the glass material.
+    const glm::vec2 distances(kit->lodDistances.size() > 0 ? kit->lodDistances[0] : 35.f,
+        kit->lodDistances.size() > 1 ? kit->lodDistances[1] : 1.e20f);
+    // A mesh's distance levels (kit lods) on a material.
+    const auto addLevels = [&](const std::string& mesh, const std::string& material,
+                               const std::vector<glm::mat4>& transforms, bool shadows) {
+        std::vector<std::string> chain{mesh};
+        if (const auto found = kit->lods.find(mesh); found != kit->lods.end())
+            chain.insert(chain.end(), found->second.begin(), found->second.end());
+        if (chain.size() > 3) chain.resize(3);
+        const int bands = static_cast<int>(chain.size());
+        for (int band = 0; band < bands; ++band)
+        {
+            if (chain[size_t(band)].empty()) continue;   // hidden at this distance
+            parts.push_back({chain[size_t(band)], material, bands > 1 ? band : -1, bands, distances, Share(transforms),
+                shadows});
+        }
+    };
+    for (const auto& [key, transforms] : byMesh)
+    {
+        const std::string& mesh = key.first;
+        const bool trimOnly = kit->trimOnly.count(mesh) && !kit->trimMaterial.empty();
+        const bool shadows = !furnishing[mesh];
+        // The base course on its own material (kit "plinth").
+        const bool plinth = mesh == kit->plinth.mesh && !kit->plinth.material.empty();
+        addLevels(mesh, plinth ? kit->plinth.material : trimOnly ? kit->trimMaterial : kit->material, transforms,
+            shadows);
+        if (const auto trim = kit->trimParts.find(mesh); trim != kit->trimParts.end())
+            addLevels(trim->second, kit->trimMaterial.empty() ? kit->material : kit->trimMaterial, transforms,
+                shadows);
+        // With an interior the glass is clear (the real floors show), else its fake rooms.
+        const std::string& glassMaterial = key.second != -2 && clearGlass &&
+            !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
+        // A broken wall stub's inside face on its own material (kit "ruin").
+        if (const auto inner = kit->ruin.inner.find(mesh); inner != kit->ruin.inner.end())
+            addLevels(inner->second, kit->ruin.innerMaterial.empty() ? kit->material : kit->ruin.innerMaterial,
+                transforms, shadows);
+        if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
+            parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
+                distances, Share(transforms), shadows});
+    }
+    return parts;
+}
+
 std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const BuildingKitDefinition& kitDefinition,
     const std::vector<BuildingModulePlacement>& placements, bool shell, bool furnished, bool leafObjects,
-    bool kitDoorObjects) const
+    bool kitDoorObjects, const std::vector<DrawPart>* listedShell) const
 {
     const BuildingKitDefinition* const kit = &kitDefinition;
     const auto spec = Spec();
@@ -698,7 +860,6 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
     struct Holder
     {
         std::map<std::string, std::vector<glm::mat4>> streamByMesh;
-        std::map<std::pair<std::string, int>, std::vector<glm::mat4>> byMesh;
         std::map<std::pair<const BuildingFloorKitDefinition::Part*, int>, std::vector<glm::mat4>> byPart;
         std::map<std::pair<std::string, std::string>, std::vector<glm::mat4>> byDoorPart;
         std::map<std::pair<const BuildingFloorKitDefinition::Part*, int>, std::vector<glm::mat4>> byLeafPart;
@@ -768,70 +929,23 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
         }
     }
 
-    // Meshes placed only inside the shell (floors, cores, floor-kit rooms and props) cast no
-    // sun shadows: the walls round them already do, and shadow passes have no occlusion culling.
-    // Each placement's mesh numbered once (one hash): the paths share long prefixes, and
-    // ordered maps keyed by them were ~30 string compares a placement (2026-12-07).
-    struct MeshGroup { const std::string* mesh; bool inside = true, furnishing = true; size_t count = 0; };
-    std::unordered_map<std::string_view, uint32_t> meshIds;
-    std::vector<MeshGroup> groups;
-    std::vector<uint32_t> groupOf(placements.size(), 0);
-    for (size_t i = 0; i < placements.size(); ++i)
-    {
-        const auto& placement = placements[i];
-        if (drawnOwn[i] || !shell) continue;   // the shell's pieces: kept on a streamed rebuild
-        const bool interiorPiece = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
-        // Furnishings (props, debris, door leaves) cast no sun shadows; the structure inside
-        // (floors, partitions, landings, the stair core) does, so sun through a window lands
-        // on the floor of that room only.
-        const bool furnishingPiece = placement.role.rfind("interior.prop.", 0) == 0 ||
-            placement.role.rfind("interior.debris.", 0) == 0 || placement.role.rfind("interior.door", 0) == 0;
-        const auto [id, added] = meshIds.try_emplace(std::string_view(placement.mesh), uint32_t(groups.size()));
-        if (added) groups.push_back({&placement.mesh});
-        auto& group = groups[id->second];
-        group.inside = group.inside && interiorPiece;
-        group.furnishing = group.furnishing && furnishingPiece;
-        ++group.count;
-        groupOf[i] = id->second;
-    }
-    std::map<std::string, bool> furnishing;
-    for (const auto& group : groups) furnishing.emplace(*group.mesh, group.furnishing);
-    // Placements of each mesh, in the building's frame. An interior mesh's placements are split
-    // by floor: each floor is its own placement block, which the renderer culls as a whole (out
-    // of view, past the distance, behind another building's occluder) before testing any of its
-    // placements. -1: the shell's pieces, one block for the building.
     constexpr size_t SplitFrom = 8;   // fewer placements: one block (a block costs a test a frame)
+    const int perBlock = std::max(1, floorsPerBlock);
     const auto floorOf = [&](float y) {
         return y < kit->ground - .1f ? 0 : 1 + static_cast<int>(std::floor((y + .1f - kit->ground) /
             std::max(kit->floor, .5f)));
     };
-    auto& byMesh = holder->byMesh;
-    std::unordered_map<uint64_t, std::vector<glm::mat4>> blocks;   // (mesh number, block)
-    for (size_t i = 0; i < placements.size(); ++i)
-    {
-        const auto& placement = placements[i];
-        if (drawnOwn[i] || !shell) continue;   // the shell's pieces: kept on a streamed rebuild
-        const auto& group = groups[groupOf[i]];
-        const bool split = group.inside && group.count >= SplitFrom;
-        // Basement windows (below the ground floor, nothing behind them): their own block, so
-        // their glass keeps the kit's fake rooms when the floors above show real ones.
-        const int block = placement.role == "basement.window" ? -2 : split ? floorOf(placement.position.y) : -1;
-        blocks[uint64_t(groupOf[i]) << 32 | uint32_t(block)].push_back(placement.Matrix());
-    }
-    // In the order the parts have always come in (by mesh path, then block).
-    for (auto& [key, transforms] : blocks)
-        byMesh[{*groups[size_t(key >> 32)].mesh, int(int32_t(uint32_t(key)))}] = std::move(transforms);
     // The floor kits' own parts, by part (its mesh and material), split by floor like the rest.
     std::map<const BuildingFloorKitDefinition::Part*, size_t> ownCounts;
     for (const auto& entry : own) ++ownCounts[entry.part];
     auto& byPart = holder->byPart;
     for (const auto& entry : own)
-        byPart[{entry.part, ownCounts[entry.part] >= SplitFrom ? floorOf(entry.y) : -1}].push_back(entry.matrix);
+        byPart[{entry.part, ownCounts[entry.part] >= SplitFrom ? floorOf(entry.y) / perBlock : -1}].push_back(entry.matrix);
     std::map<const BuildingFloorKitDefinition::Part*, size_t> leafCounts;
     for (const auto& entry : ownDoors) ++leafCounts[entry.part];
     auto& byLeafPart = holder->byLeafPart;
     for (const auto& entry : ownDoors)
-        byLeafPart[{entry.part, leafCounts[entry.part] >= SplitFrom ? floorOf(entry.y) : -1}].push_back(entry.matrix);
+        byLeafPart[{entry.part, leafCounts[entry.part] >= SplitFrom ? floorOf(entry.y) / perBlock : -1}].push_back(entry.matrix);
 
     // Each mesh's draws: its distance levels on the kit material, its glass on the glass material.
     const glm::vec2 distances(kit->lodDistances.size() > 0 ? kit->lodDistances[0] : 35.f,
@@ -851,29 +965,8 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
                 shadows});
         }
     };
-    for (const auto& [key, transforms] : byMesh)
-    {
-        const std::string& mesh = key.first;
-        const bool trimOnly = kit->trimOnly.count(mesh) && !kit->trimMaterial.empty();
-        const bool shadows = !furnishing[mesh];
-        // The base course on its own material (kit "plinth").
-        const bool plinth = mesh == kit->plinth.mesh && !kit->plinth.material.empty();
-        addLevels(mesh, plinth ? kit->plinth.material : trimOnly ? kit->trimMaterial : kit->material, transforms,
-            shadows);
-        if (const auto trim = kit->trimParts.find(mesh); trim != kit->trimParts.end())
-            addLevels(trim->second, kit->trimMaterial.empty() ? kit->material : kit->trimMaterial, transforms,
-                shadows);
-        // With an interior the glass is clear (the real floors show), else its fake rooms.
-        const std::string& glassMaterial = key.second != -2 && BuiltInterior() != InteriorNone &&
-            !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
-        // A broken wall stub's inside face on its own material (kit "ruin").
-        if (const auto inner = kit->ruin.inner.find(mesh); inner != kit->ruin.inner.end())
-            addLevels(inner->second, kit->ruin.innerMaterial.empty() ? kit->material : kit->ruin.innerMaterial,
-                transforms, shadows);
-        if (const auto glass = kit->glassParts.find(mesh); glass != kit->glassParts.end())
-            parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
-                distances, Share(transforms), shadows});
-    }
+    // The shell's parts first: made with the placements on their job (m_shellParts), or here.
+    if (shell) parts = listedShell ? *listedShell : ShellParts(*kit, placements, BuiltInterior() != InteriorNone, floorsPerBlock);
     // From here on the streamed draws (StreamSignature): furnishings and drawn door leaves.
     const size_t shellParts = parts.size();
     for (const auto& [mesh, transforms] : streamByMesh) addLevels(mesh, kit->material, transforms, false);
@@ -956,21 +1049,8 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     }
     m_error.clear();
     const auto spec = Spec();
-    // Assemble(), from the kept placements.
-    const auto& all = AllPlacements();
     std::vector<BuildingModulePlacement> unfurnished;
-    const bool furnished = FurnishingsBuilt();
-    // Running, a tall building is furnished only on the floors within the interior distance
-    // (m_furnishedFloors); the rest keep their rooms, unfurnished.
-    const bool someFloors = furnished && m_furnishedFloors != AllFloors();
-    if (!furnished || someFloors)
-    {
-        unfurnished.reserve(all.size());
-        for (const auto& placement : all)
-            if (!IsFurnishing(placement) || (someFloors && FloorIn(m_furnishedFloors, placement.floor)))
-                unfurnished.push_back(placement);
-    }
-    const auto& placements = furnished && !someFloors ? all : unfurnished;
+    const auto& placements = BuiltPlacements(unfurnished);
     if (shell)
     {
         m_statistics.placements = placements.size();
@@ -985,8 +1065,15 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     // Running, the building draws every door leaf (LeavesDrawn); in the editor the doors are
     // objects drawing themselves.
     const bool leavesDrawn = LeavesDrawn();
+    // The shell's parts as listed with the placements (or listed now, and kept for the next
+    // whole build: meshes arriving, a setting changed).
+    if (shell && (m_shellPartsKey == 0 || m_shellPartsKey != ShellPartsKey(m_placementsKey)))
+    {
+        m_shellParts = ShellParts(*kit, AllPlacements(), BuiltInterior() != InteriorNone, floorsPerBlock);
+        m_shellPartsKey = ShellPartsKey(m_placementsKey);
+    }
     const auto parts = DrawParts(*kit, placements, shell, FurnishingsBuilt(),
-        !leavesDrawn && InteriorDoorObjects(), !leavesDrawn && KitDoorObjects());
+        !leavesDrawn && InteriorDoorObjects(), !leavesDrawn && KitDoorObjects(), shell ? &m_shellParts : nullptr);
     if (shell) m_statistics.parts = parts.size();
 
     std::vector<InstancedPartDraws::Part> draws[3];
@@ -1009,13 +1096,61 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     m_streamDraws.Build(*Owner, provider, draws[1], shared, "BuildingAssembly", waitForMeshes);
     m_doorDraws.Build(*Owner, provider, draws[2], shared, "BuildingAssembly", waitForMeshes);
     UpdateMeshesPending();
+    // The shell drawn whole: its list goes (kept only for the build when its meshes arrive).
+    if (shell && !m_draws.MeshesPending())
+    {
+        std::vector<DrawPart>().swap(m_shellParts);
+        m_shellPartsKey = 0;
+    }
     m_statistics.objects = m_draws.Count() + m_streamDraws.Count() + m_doorDraws.Count();
     BuildDoors(provider, *kit, placements, floorKits[0].get(), floorKits[1].get());
     if (shell && (shadowProxy || occluder)) BuildShadowProxy(provider, *kit);
+    UpdateColliders(*kit, placements);
+}
+
+const std::vector<BuildingModulePlacement>& BuildingAssembly::BuiltPlacements(
+    std::vector<BuildingModulePlacement>& storage)
+{
+    // Assemble(), from the kept placements.
+    const auto& all = AllPlacements();
+    const bool furnished = FurnishingsBuilt();
+    // Running, a tall building is furnished only on the floors within the interior distance
+    // (m_furnishedFloors); the rest keep their rooms, unfurnished.
+    const bool someFloors = furnished && m_furnishedFloors != AllFloors();
+    if (furnished && !someFloors) return all;
+    storage.clear();
+    storage.reserve(all.size());
+    for (const auto& placement : all)
+        if (!IsFurnishing(placement) || (someFloors && FloorIn(m_furnishedFloors, placement.floor)))
+            storage.push_back(placement);
+    return storage;
+}
+
+void BuildingAssembly::UpdateColliders(const BuildingKitDefinition& kit,
+    const std::vector<BuildingModulePlacement>& placements)
+{
     if (BuiltInterior() != InteriorNone && colliders && Owner->GetScene()->HasStarted() &&
         (m_collidersOpen || !(colliderDistance > 0.f)))
-        BuildColliders(*kit, placements);
+        BuildColliders(kit, placements);
     else RemoveColliders();   // a rebuild without them leaves none behind
+}
+
+void BuildingAssembly::BuildStreamObjects(IGraphicsProvider* provider)
+{
+    std::string error;
+    const auto kit = LoadBuildingKit(kitAsset, &error);
+    if (!kit) throw std::runtime_error(error.empty() ? "no kit" : error);
+    const auto spec = Spec();
+    std::vector<BuildingModulePlacement> unfurnished;
+    const auto& placements = BuiltPlacements(unfurnished);
+    std::shared_ptr<const BuildingFloorKitDefinition> floorKits[2];
+    if (spec.interior == InteriorModular)
+    {
+        floorKits[0] = BuildingGroundFloorKit(*kit, spec);
+        floorKits[1] = BuildingUpperFloorKit(*kit, spec);
+    }
+    BuildDoors(provider, *kit, placements, floorKits[0].get(), floorKits[1].get());
+    UpdateColliders(*kit, placements);
 }
 
 void BuildingAssembly::BuildDoorLeaves(IGraphicsProvider* provider, bool shared)
@@ -1058,7 +1193,7 @@ void BuildingAssembly::BuildArrivedMeshes()
     m_meshesPending = false;
     // Only the draws that left parts out are built again.
     if (m_draws.MeshesPending()) m_built = 0;
-    if (m_streamDraws.MeshesPending()) m_streamBuilt = 0;
+    if (m_streamDraws.MeshesPending()) m_streamBuilt = m_furnishBuilt = 0;
     if (m_doorDraws.MeshesPending()) m_doorsBuilt = 0;
     MarkConfigurationDirty();
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
@@ -1477,7 +1612,7 @@ void BuildingAssembly::BuildDoors(IGraphicsProvider* provider, const BuildingKit
 
 namespace
 {
-// Door objects spawned this frame by every building, against the scene's runtime build budget.
+// Door objects spawned this frame by every building, against the scene's door spawn budget.
 struct DoorSpawnBudget { uint64_t frame = ~0ull; double spentMs = 0.0; };
 DoorSpawnBudget& DoorSpawnFrame() { static DoorSpawnBudget budget; return budget; }
 // ENGINE_RUNTIME_BUILD_BUDGET=0: no budget (A/B against SceneSettings::runtimeBuildBudgetMs).
@@ -1499,14 +1634,15 @@ void BuildingAssembly::SpawnDoors(IGraphicsProvider* provider)
     const bool budgeted = scene->HasStarted() && RuntimeBuildBudgeted();
     auto& budget = DoorSpawnFrame();
     if (budget.frame != scene->GetFrameIndex()) budget = {scene->GetFrameIndex(), 0.0};
-    if (budgeted && budget.spentMs >= scene->settings.runtimeBuildBudgetMs) return;
+    const double budgetMs = scene->settings.doorSpawnBudgetMs;
+    if (budgeted && budget.spentMs >= budgetMs) return;
     const auto started = std::chrono::steady_clock::now();
     const auto kit = Kit();
     const std::string clearGlass = kit && BuiltInterior() != InteriorNone ? kit->clearGlassMaterial : std::string{};
     while (m_doorSpawnNext < m_doorSpots.size())
     {
         if (budgeted && budget.spentMs + std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started).count() >= scene->settings.runtimeBuildBudgetMs)
+                std::chrono::steady_clock::now() - started).count() >= budgetMs)
             break;
         const auto& spot = m_doorSpots[m_doorSpawnNext++];
         auto* object = Engine::Serialization::SceneSerializer::InstantiatePrefab(*scene, spot.prefab, provider);
@@ -1757,6 +1893,37 @@ std::shared_ptr<void> BuildingAssembly::PrepareCollisionShape(const std::vector<
     return shape;
 }
 
+namespace
+{
+// The collider object's mesh, made with the triangles on the collider job: full vertices for a
+// few hundred thousand points and their validation took up to 26 ms of the scene thread when a
+// building's colliders landed (2026-12-08).
+struct PreparedColliderMesh
+{
+    std::vector<Mesh::Vertex> vertices;
+    std::vector<uint32_t> indices;
+    Mesh::IndexedGeometryBounds bounds;
+};
+std::shared_ptr<void> PrepareColliderMesh(const std::vector<glm::vec3>& points, const std::vector<uint32_t>& indices)
+{
+    if (indices.size() < 3) return nullptr;
+    auto prepared = std::make_shared<PreparedColliderMesh>();
+    prepared->vertices.resize(points.size());
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+        prepared->vertices[i].pos[0] = points[i].x;
+        prepared->vertices[i].pos[1] = points[i].y;
+        prepared->vertices[i].pos[2] = points[i].z;
+        prepared->vertices[i].normal[1] = 1.f;
+    }
+    prepared->indices = indices;
+    const auto bounds = Mesh::PrepareIndexedGeometry(prepared->vertices, prepared->indices);
+    if (!bounds) return nullptr;
+    prepared->bounds = *bounds;
+    return prepared;
+}
+}
+
 void BuildingAssembly::RemoveColliders()
 {
     ++m_colliderGeneration;   // a collider job under way is dropped when it lands
@@ -1825,6 +1992,7 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
             ColliderBuild build;
             GatherColliderTriangles(pieces, build.points, build.indices);
             if (build.indices.size() >= 3) PrepareColliderShape(pieces, scale, build.shape, build.boxes, build.shapeTriangles);
+            build.mesh = PrepareColliderMesh(build.points, build.indices);
             build.scale = scale;
             return build;
         });
@@ -1855,14 +2023,9 @@ void BuildingAssembly::CollectColliders()
 void BuildingAssembly::AddColliderObject(ColliderBuild&& build)
 {
     if (build.indices.size() < 3) return;
-    std::vector<Mesh::Vertex> vertices(build.points.size());
-    for (size_t i = 0; i < build.points.size(); ++i)
-    {
-        vertices[i].pos[0] = build.points[i].x;
-        vertices[i].pos[1] = build.points[i].y;
-        vertices[i].pos[2] = build.points[i].z;
-        vertices[i].normal[1] = 1.f;
-    }
+    if (!build.mesh) build.mesh = PrepareColliderMesh(build.points, build.indices);   // made in place
+    auto prepared = std::static_pointer_cast<PreparedColliderMesh>(build.mesh);
+    if (!prepared) return;
     auto* scene = Owner->GetScene();
     auto* object = scene->AddObject(Owner->name + " colliders");
     object->runtimeOnly = true;
@@ -1870,7 +2033,7 @@ void BuildingAssembly::AddColliderObject(ColliderBuild&& build)
     m_statistics.colliderTriangles = build.indices.size() / 3;
     m_statistics.colliderBoxes = build.boxes;
     auto* mesh = object->AddComponent<Mesh>();
-    mesh->SetIndexedGeometry(std::move(vertices), std::move(build.indices));
+    mesh->SetPreparedIndexedGeometry(std::move(prepared->vertices), std::move(prepared->indices), prepared->bounds);
     mesh->SetAnimationVisible(false);   // collision only, never drawn
     auto* collider = object->AddComponent<MeshObjectCollider>();
     collider->convex = false;
