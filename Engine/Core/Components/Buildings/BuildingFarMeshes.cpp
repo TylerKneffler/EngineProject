@@ -72,9 +72,40 @@ void Append(Engine::Model::TerrainMeshData& out, const std::vector<Mesh::Vertex>
     for (const uint32_t index : indices) out.indices.push_back(base + index);
 }
 
+// A merged far mesh's GPU buffers, made on the merge's worker: a cell's mesh is up to a million
+// vertices, and making its buffers on the scene thread took 6 ms on average and up to 43 ms
+// (2026-12-08). Empty where the backend cannot make buffers off the scene thread.
+using IGraphicsBuffer = Engine::Graphics::IGraphicsBuffer;
+using IGraphicsBufferFactory = Engine::Graphics::IGraphicsBufferFactory;
+struct FarBuffers { std::shared_ptr<IGraphicsBuffer> vertices, indices; };
+// ENGINE_FAR_BUILDINGS_WORKER_BUFFERS=0: made on the scene thread (A/B).
+IGraphicsBufferFactory* WorkerBufferFactory(Engine::Scene::Scene& scene)
+{
+    static const bool on = [] { const char* v = std::getenv("ENGINE_FAR_BUILDINGS_WORKER_BUFFERS"); return !(v && v[0] == '0'); }();
+    auto* provider = scene.GetGraphicsProvider();
+    auto* factory = provider ? provider->GetBufferFactory() : nullptr;
+    return on && factory && factory->SupportsWorkerThreadStaticVertexBufferCreation() ? factory : nullptr;
+}
+FarBuffers MakeFarBuffers(IGraphicsBufferFactory* factory, const Mesh::PreparedTerrainGeometry& data)
+{
+    FarBuffers buffers;
+    const auto& vertices = data.geometry.vertices;
+    const auto& indices = data.geometry.indices;
+    if (!factory || vertices.empty() || indices.empty()) return buffers;
+    try
+    {
+        buffers.vertices = factory->CreateStaticVertexBuffer(vertices.size() * sizeof(vertices[0]), vertices.data());
+        buffers.indices = factory->CreateStaticIndexBuffer(indices.size() * sizeof(uint32_t), indices.data());
+    }
+    catch (const std::exception&) { buffers = {}; }   // made on the scene thread instead
+    if (!buffers.vertices || !buffers.indices) buffers = {};
+    return buffers;
+}
+
 // A runtime far mesh object under parent: one material's merged geometry. Its id, or 0.
 uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent, Mesh::PreparedTerrainGeometry& data,
-    const std::string& materialPath, const std::string& name, bool castShadows, const glm::dvec3& position = glm::dvec3(0.0))
+    FarBuffers buffers, const std::string& materialPath, const std::string& name, bool castShadows,
+    const glm::dvec3& position = glm::dvec3(0.0))
 {
     if (data.geometry.indices.empty()) return 0;
     auto* object = scene.AddObject(name);
@@ -88,12 +119,15 @@ uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent,
     mesh->useBoundsForShadowCulling = true;
     mesh->debugCategory = 2;   // SceneRenderMode::Buildings: far mesh
     // Device-local buffers (drawn for a long time). Installed geometry gets no GPU buffers of
-    // its own: they are made here, as the distant terrain's nodes make theirs. Without this
-    // no far mesh ever drew (draws without a vertex buffer are skipped), only the glass did.
-    if (!mesh->SetTerrainGeometry(std::move(data), true)) return id;
+    // its own: the worker's (MakeFarBuffers) go in, or they are made here, as the distant
+    // terrain's nodes make theirs. Without them no far mesh ever drew (draws without a vertex
+    // buffer are skipped), only the glass did.
     auto* provider = scene.GetGraphicsProvider();
-    if (auto* factory = provider ? provider->GetBufferFactory() : nullptr)
-        if (mesh->GetGpuBufferMemoryBytes() == 0) mesh->CreateBuffer(factory);
+    auto* factory = provider ? provider->GetBufferFactory() : nullptr;
+    const bool own = factory && buffers.vertices && buffers.indices;
+    if (!mesh->SetTerrainGeometry(std::move(data), true, own)) return id;
+    if (own) mesh->InstallOwnTerrainBuffers(std::move(buffers.vertices), std::move(buffers.indices), factory);
+    if (factory && mesh->GetGpuBufferMemoryBytes() == 0) mesh->CreateBuffer(factory);
     auto* materialComponent = object->AddComponent<Material>();
     if (materialComponent->LoadFromFile(materialPath))
     {
@@ -261,6 +295,9 @@ struct BuildingFarMeshes::Merge
         // spent ~2 % of the simulation thread on them, 2026-12-05).
         Mesh::PreparedTerrainGeometry preparedOpaque;
         std::map<std::string, Mesh::PreparedTerrainGeometry> preparedSurfaces;
+        // Their GPU buffers, made on the worker too (MakeFarBuffers; empty: on the scene thread).
+        FarBuffers opaqueBuffers;
+        std::map<std::string, FarBuffers> surfaceBuffers;
     };
     std::vector<Group> groups;
     std::vector<bool> shownFar;
@@ -281,8 +318,9 @@ void BuildingFarMeshes::StartMerge(Engine::Scene::Scene& scene, Cell& cell, std:
         if (auto* object = scene.FindObjectById(cell.buildings[i].object))
             locals[i] = {true, object->transform.GetLocalMatrix()};
     const size_t limit = size_t(std::max(10000, mergeVertexLimit));
+    auto* factory = WorkerBufferFactory(scene);
     cell.merging = std::async(std::launch::async,
-        [data = cell.data, locals = std::move(locals), shownFar = std::move(shownFar), level, signature, limit]() {
+        [data = cell.data, locals = std::move(locals), shownFar = std::move(shownFar), level, signature, limit, factory]() {
             auto merge = std::make_shared<Merge>();
             merge->shownFar = shownFar;
             merge->level = level;
@@ -315,8 +353,12 @@ void BuildingFarMeshes::StartMerge(Engine::Scene::Scene& scene, Cell& cell, std:
             for (auto& group : merge->groups)
             {
                 group.preparedOpaque = Mesh::PrepareTerrainGeometry(std::move(group.opaque));
+                group.opaqueBuffers = MakeFarBuffers(factory, group.preparedOpaque);
                 for (auto& [surfaceMaterial, data] : group.surfaces)
-                    group.preparedSurfaces[surfaceMaterial] = Mesh::PrepareTerrainGeometry(std::move(data));
+                {
+                    auto& prepared = group.preparedSurfaces[surfaceMaterial] = Mesh::PrepareTerrainGeometry(std::move(data));
+                    group.surfaceBuffers[surfaceMaterial] = MakeFarBuffers(factory, prepared);
+                }
                 group.surfaces.clear();
             }
             return merge;
@@ -328,14 +370,17 @@ void BuildingFarMeshes::ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge
     RemoveObjects(scene, cell);
     auto* cellObject = scene.FindObjectById(cell.object);
     if (!cellObject) return;
-    const auto add = [&](Mesh::PreparedTerrainGeometry& data, const std::string& materialPath, const std::string& name) {
-        if (const uint64_t id = AddFarObject(scene, *cellObject, data, materialPath, name, merge.level < shadowLevels))
+    const auto add = [&](Mesh::PreparedTerrainGeometry& data, FarBuffers& buffers, const std::string& materialPath,
+                         const std::string& name) {
+        if (const uint64_t id = AddFarObject(scene, *cellObject, data, std::move(buffers), materialPath, name,
+                merge.level < shadowLevels))
             cell.objects.push_back(id);
     };
     for (auto& group : merge.groups)
     {
-        add(group.preparedOpaque, material, group.name);
-        for (auto& [surfaceMaterial, data] : group.preparedSurfaces) add(data, surfaceMaterial, group.name + " glass");
+        add(group.preparedOpaque, group.opaqueBuffers, material, group.name);
+        for (auto& [surfaceMaterial, data] : group.preparedSurfaces)
+            add(data, group.surfaceBuffers[surfaceMaterial], surfaceMaterial, group.name + " glass");
     }
     cell.level = merge.level;
     cell.merged = merge.merged;
@@ -536,7 +581,8 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
             std::shared_ptr<Merge> merge;
             try { merge = cell.merging.get(); }
             catch (const std::exception& failure) { std::fprintf(stderr, "[FarBuildings] merge failed: %s\n", failure.what()); }
-            if (merge && any) ShowMerge(scene, cell, *merge);
+            if (merge && any)
+                ShowMerge(scene, cell, *merge);
         }
         if (!any)
         {
@@ -693,10 +739,12 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
                 const glm::dvec3 origin(cell.first * spanX, 0.0, cell.second * spanZ);
                 for (auto& group : merge->groups)
                 {
-                    if (const uint64_t id = AddFarObject(scene, *parent, group.preparedOpaque, material, group.name, false, origin))
+                    if (const uint64_t id = AddFarObject(scene, *parent, group.preparedOpaque, std::move(group.opaqueBuffers),
+                            material, group.name, false, origin))
                         distant.objects.push_back(id);
                     for (auto& [surfaceMaterial, data] : group.preparedSurfaces)
-                        if (const uint64_t id = AddFarObject(scene, *parent, data, surfaceMaterial, group.name + " glass", false, origin))
+                        if (const uint64_t id = AddFarObject(scene, *parent, data, std::move(group.surfaceBuffers[surfaceMaterial]),
+                                surfaceMaterial, group.name + " glass", false, origin))
                             distant.objects.push_back(id);
                 }
                 manager->SetFarStandInsCovered(cell, true);
@@ -708,7 +756,8 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
         if (distant.job.valid() || running >= size_t(std::max(1, bakeJobs))) continue;
         ++running;
         const size_t limit = size_t(std::max(10000, mergeVertexLimit));
-        distant.job = std::async(std::launch::async, [archive, cell, directory, settings, limit]() -> std::shared_ptr<Merge> {
+        auto* factory = WorkerBufferFactory(scene);
+        distant.job = std::async(std::launch::async, [archive, cell, directory, settings, limit, factory]() -> std::shared_ptr<Merge> {
             std::vector<BuildingArchive::Record> records;
             if (!archive->ReadCell(cell, records) || records.empty()) return nullptr;
             // The cell's buildings by key, as the bake (BuildingFarMeshBake) files them.
@@ -750,8 +799,12 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
             {
                 auto& group = merge->groups[g];
                 group.preparedOpaque = Mesh::PrepareTerrainGeometry(std::move(group.opaque));
+                group.opaqueBuffers = MakeFarBuffers(factory, group.preparedOpaque);
                 for (auto& [surfaceMaterial, surface] : groupSurfaces[g])
-                    group.preparedSurfaces[surfaceMaterial] = Mesh::PrepareTerrainGeometry(std::move(surface));
+                {
+                    auto& prepared = group.preparedSurfaces[surfaceMaterial] = Mesh::PrepareTerrainGeometry(std::move(surface));
+                    group.surfaceBuffers[surfaceMaterial] = MakeFarBuffers(factory, prepared);
+                }
             }
             return merge;
         });

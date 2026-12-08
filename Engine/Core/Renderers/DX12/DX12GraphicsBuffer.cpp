@@ -493,12 +493,21 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D12BufferFactory::CreateSta
     uint64_t sizeBytes, const void* initialData)
 { return CreateStaticVertexBufferImpl(sizeBytes, initialData, true); }
 
+std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D12BufferFactory::CreateStaticIndexBuffer(
+    uint64_t sizeBytes, const void* initialData)
+{ return CreateStaticVertexBufferImpl(sizeBytes, initialData, false, Engine::Graphics::IGraphicsBuffer::Usage::IndexBuffer); }
+
 std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D12BufferFactory::CreateStaticVertexBufferImpl(
-    uint64_t sizeBytes, const void* initialData, bool deferred)
+    uint64_t sizeBytes, const void* initialData, bool deferred, Engine::Graphics::IGraphicsBuffer::Usage usage)
 {
     using Buffer = Engine::Graphics::IGraphicsBuffer;
+    const bool index = usage == Buffer::Usage::IndexBuffer;
     if (!m_queue || !initialData || !sizeBytes)
-        return IGraphicsBufferFactory::CreateStaticVertexBuffer(sizeBytes, initialData);
+        return index ? IGraphicsBufferFactory::CreateStaticIndexBuffer(sizeBytes, initialData)
+            : IGraphicsBufferFactory::CreateStaticVertexBuffer(sizeBytes, initialData);
+    // Read in place after the copy (back in COMMON, promoted on use).
+    const D3D12_RESOURCE_STATES readState = index ? D3D12_RESOURCE_STATE_INDEX_BUFFER
+        : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
     CollectCompletedStaticUploads();
     if (deferred)
     {
@@ -515,8 +524,8 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D12BufferFactory::CreateSta
         Engine::Serialization::PrefabLoadProfile::Stage stage("dx12_static_allocate_copy");
         {
         Engine::Serialization::PrefabLoadProfile::Stage allocation("dx12_static_destination_allocate");
-        destination = CreateBuffer(Buffer::Usage::VertexBuffer,
-            Buffer::AccessMode::Default, sizeBytes);
+        destination = CreateBuffer(usage, Buffer::AccessMode::Default, sizeBytes, nullptr,
+            index ? uint32_t(sizeof(uint32_t)) : 0u);
         }
         {
         Engine::Serialization::PrefabLoadProfile::Stage allocation("dx12_static_staging_allocate");
@@ -608,7 +617,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D12BufferFactory::CreateSta
     }
     if (deferred)
     {
-        native->SetResourceState(D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
+        native->SetResourceState(readState);
         PendingStaticUpload pending;
         pending.staging = std::move(staging);
         pending.commands = std::move(bundle);
@@ -636,7 +645,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D12BufferFactory::CreateSta
             throw std::runtime_error("Failed to wait for static geometry upload");
         }
     }
-    native->SetResourceState(D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
+    native->SetResourceState(readState);
     {
         std::lock_guard lock(m_staticStagingMutex);
         if (!m_staticCommands) m_staticCommands = std::move(bundle);
