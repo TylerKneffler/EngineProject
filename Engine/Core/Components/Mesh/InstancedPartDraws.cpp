@@ -309,6 +309,7 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
                 mesh.runtimeShadowFadeWidth = std::max(1.f, part.shadowDistance * .1f);
             }
             if (part.band >= 0 && part.shadowBand >= 0) mesh.fixedShadowLodBand = part.shadowBand;
+            mesh.debugCategory = part.debugCategory;
             if (!part.material.empty())
             {
                 auto* material = object.AddComponent<Material>();
@@ -322,9 +323,9 @@ void InstancedPartDraws::Build(Engine::Core::Object& owner, Engine::Graphics::IG
         if (shared)
         {
             char key[128];
-            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d%s|shadow %g/%d", part.band, part.bands,
-                part.distances.x, part.distances.y, part.cullDistance, owner.layer,
-                part.castShadows ? "" : "|no shadows", part.shadowDistance, part.shadowBand);
+            std::snprintf(key, sizeof(key), "|band %d/%d|%g|%g|cull %g|layer %d%s|shadow %g/%d|debug %d", part.band,
+                part.bands, part.distances.x, part.distances.y, part.cullDistance, owner.layer,
+                part.castShadows ? "" : "|no shadows", part.shadowDistance, part.shadowBand, int(part.debugCategory));
             SharedPrefabParts::Part sharedPart;
             sharedPart.key = keyPrefix + "|" + part.mesh + "|" + part.material + key;
             sharedPart.name = name;

@@ -9,9 +9,8 @@ disable-model-invocation: true
 Item: `$ARGUMENTS` (if empty, choose one as below).
 
 1. **Choose.** Read `.md/todo.md` (open work only). Without an argument, take the first unchecked item in
-   the nearest "next, in order" list that can be implemented and checked on this PC. Skip performance,
-   profiling and benchmark items, items that need the heavy scenes, and items waiting on the user (a
-   go-ahead, a choice). Say which item you chose and why in one or two lines before starting; if the item
+   the nearest "next, in order" list that can be implemented and checked here. Skip performance,
+   profiling and benchmark items, and items waiting on the user (a go-ahead, a choice). Say which item you chose and why in one or two lines before starting; if the item
    is too large for one session, propose the first slice instead.
 2. **Context.** Read the notes file the item points to (`*_notes.md`), and search `todo_history.md` for
    related earlier work; never read it whole.

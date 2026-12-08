@@ -562,6 +562,15 @@ public:
     // archive (without a cell data directory the change lasts the session).
     std::string buildingArchive;
     std::shared_ptr<const class BuildingArchive> GetBuildingArchive() const;
+    // A cell not loaded whose buildings another system draws (BuildingFarMeshes' distant
+    // cells, from the far mesh cache): its far stand-ins (layers with drawNear off) leave the
+    // far blocks as a loaded cell's do once its buildings are built, and come back when it is
+    // uncovered. Draw the replacement before covering and keep it until FarStandInsShown.
+    void SetFarStandInsCovered(Cell cell, bool covered);
+    // Whether the far blocks draw this cell's stand-ins now (false: released or none).
+    bool FarStandInsShown(Cell cell) const;
+    // A loaded cell whose buildings are built (its stand-ins released or about to be).
+    bool CellBuildingsBuilt(Cell cell) const;
     std::string GetBuildingFilePath(Cell cell) const;
     // A cell's buildings as BuildingArchive records (JSON array): an edit's, else the archive's.
     bool GetSavedCellBuildings(Cell cell, JsonValue& records) const;
@@ -1168,6 +1177,7 @@ private:
     // m_farNearCovered, which waits for every object layer of the cell (ivy, ruins), so a
     // building's far box no longer covers the building while a slow layer prepares.
     std::set<Cell> m_farStandInsReleased;
+    std::set<Cell> m_farStandInsCovered;   // SetFarStandInsCovered
     bool FarStandInsReplaced(const Terrain& terrain) const;
     // Near/far cell handover (Rendering/CellHandover.h): a cell whose own
     // objects are ready cross-fades from the far trees over

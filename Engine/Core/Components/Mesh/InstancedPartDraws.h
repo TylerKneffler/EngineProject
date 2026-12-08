@@ -47,6 +47,7 @@ public:
         // (-1: the band drawn there).
         float shadowDistance = 0.f;
         int shadowBand = -1;
+        uint8_t debugCategory = 0;   // Mesh::debugCategory
     };
 
     // Replaces the draws. `keyPrefix` names the owner kind in shared part keys

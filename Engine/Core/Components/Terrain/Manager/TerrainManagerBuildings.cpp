@@ -89,6 +89,24 @@ bool TerrainManager::FarStandInsReplaced(const Terrain& terrain) const
     return true;
 }
 
+void TerrainManager::SetFarStandInsCovered(Cell cell, bool covered)
+{
+    if (covered) m_farStandInsCovered.insert(cell);
+    else m_farStandInsCovered.erase(cell);
+}
+
+bool TerrainManager::FarStandInsShown(Cell cell) const
+{
+    const auto found = m_farObjectCells.find(cell);
+    return found != m_farObjectCells.end() && found->second.standIns && !m_farStandInsReleased.count(cell);
+}
+
+bool TerrainManager::CellBuildingsBuilt(Cell cell) const
+{
+    const auto* terrain = GetLoadedCell(cell.first, cell.second);
+    return terrain && FarStandInsReplaced(*terrain);
+}
+
 TerrainManager::JsonValue TerrainManager::CollectCellBuildings(const Engine::Core::Object& cellObject)
 {
     JsonValue records = JsonValue::MakeArray();

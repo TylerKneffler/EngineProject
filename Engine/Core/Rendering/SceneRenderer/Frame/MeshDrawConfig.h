@@ -77,6 +77,8 @@ struct MeshDrawConfig
         float foliageWindStrength = 0.f;
         float farShadowMinDistance = 0.f;
         float placementFadeStart = 0.f, placementFadeEnd = 0.f;
+        float minimumDrawDistance = 0.f;             // Mesh::minimumDrawDistance
+        uint32_t debugCategory = 0;                  // Mesh::debugCategory
         float placementThinStart = 0.f, placementThinEnd = 0.f, placementThinMinimum = 1.f;
         uint32_t activeMorphTargetCount = 0, morphDeltaStrideFloat4 = 0;
         uint32_t vertexCount = 0, indexCount = 0, vertexStride = 0;

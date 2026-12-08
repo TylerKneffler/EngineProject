@@ -171,6 +171,11 @@ public:
     // the boxes of buildings that TerrainManager::buildingArchive assembles there. Saved
     // only when off.
     bool drawNear = true;
+    // Placements are drawn only farther than this from the camera (m; 0: no
+    // minimum), tested per instanced block: far stand-ins for things that
+    // nearer layers or cells draw in detail (the far skyline boxes of the
+    // towers the city assembles from kits). Saved only when set.
+    float minimumDistance = 0.f;
     // Collider streaming (play only). 0: every placement's prefab colliders
     // are made with the batches, as before. Otherwise placements are grouped
     // into squares of this size (m, layer-local x/z) and only the squares

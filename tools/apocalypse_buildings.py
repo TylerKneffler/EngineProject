@@ -178,14 +178,20 @@ def apply(text):
         text = re.sub(rf'{re.escape(prefix)}([^"/]+\.prefab)', rf"Assets/Apocalypse/Kits/{folder}/\1", text)
     for old, new in materials.items():
         text = text.replace(old, new)
-    # The scene's Skyline buildings layer (towers over 60 m, always loaded) keeps its
-    # placements packed, their prefab paths inside.
+    # The scene's skyline layers (towers over 60 m: "Skyline buildings" always drawn, "Far
+    # skyline" the assembled towers' boxes past its minimum distance) keep their placements
+    # packed, their prefab paths inside.
     import city_kit_test
-    at = text.index('TerrainObjectLayer.layerName="Skyline buildings"')
-    packed = re.compile(r'placementsPacked="([0-9a-f]+)"').search(text, at)
-    skyline = [(remap(p[0]), *p[1:]) for p in city_kit_test.unpack_placements(packed.group(1))]
-    text = text[:packed.start(1)] + city_kit_test.pack_placements(skyline) + text[packed.end(1):]
-    return text, (f"{len(materials)} materials, {prefabs} prefabs, {moved} placements and {len(skyline)} skyline "
+    towers = 0
+    for layer in ("Skyline buildings", "Far skyline"):
+        at = text.find(f'TerrainObjectLayer.layerName="{layer}"')
+        if at < 0:
+            continue
+        packed = re.compile(r'placementsPacked="([0-9a-f]+)"').search(text, at)
+        skyline = [(remap(p[0]), *p[1:]) for p in city_kit_test.unpack_placements(packed.group(1))]
+        text = text[:packed.start(1)] + city_kit_test.pack_placements(skyline) + text[packed.end(1):]
+        towers += len(skyline)
+    return text, (f"{len(materials)} materials, {prefabs} prefabs, {moved} placements and {towers} skyline "
                   f"towers repointed")
 
 

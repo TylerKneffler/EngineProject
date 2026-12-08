@@ -69,6 +69,7 @@ float SrgbToLinear(uint8_t value)
 struct SurfaceColour
 {
     bool kept = false;
+    bool glass = false;   // blended: merged opaque in the glass colour (shell-only far meshes)
     bool vertexColours = false;
     glm::vec3 base{1.f};
     static constexpr int Grid = 16;
@@ -97,7 +98,10 @@ std::shared_ptr<const SurfaceColour> LoadSurface(const std::string& path)
         if (json.Has("baseColor") && json["baseColor"].IsArray() && json["baseColor"].ArraySize() >= 3)
             surface->base = {json["baseColor"].ArrayAt(0).AsFloat(), json["baseColor"].ArrayAt(1).AsFloat(), json["baseColor"].ArrayAt(2).AsFloat()};
         if (json.Has("alphaMode") && json["alphaMode"].IsString())
-            surface->kept = json["alphaMode"].AsString() == "Blend" || json["alphaMode"].AsString() == "Mask";
+        {
+            surface->glass = json["alphaMode"].AsString() == "Blend";
+            surface->kept = json["alphaMode"].AsString() == "Mask";
+        }
         if (json.Has("useVertexColors") && json["useVertexColors"].IsBool())
             surface->vertexColours = json["useVertexColors"].AsBool();
         if (json.Has("baseColorTexture") && json["baseColorTexture"].IsString() && !json["baseColorTexture"].AsString().empty())
@@ -240,7 +244,12 @@ uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarM
     const std::string text = Engine::Serialization::JsonWriteCompact(building.Serialize());
     uint64_t hash = 1469598103934665603ull;
     for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
-    hash = Mix(hash, 1);   // format revision
+    hash = Mix(hash, 2);   // format revision (2: shell only, glass merged opaque)
+    {
+        uint32_t bits[3];
+        std::memcpy(bits, &settings.glassColour, 12);
+        hash = Mix(Mix(Mix(hash, bits[0]), bits[1]), bits[2]);
+    }
     for (const auto& level : settings.levels)
     {
         uint32_t bits[2];
@@ -257,9 +266,15 @@ bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMesh
     result = {};
     const auto kit = building.Kit();
     if (!kit) { error = "no kit"; return false; }
-    const auto placements = building.Assemble();
-    // Everything it draws, furnished, doors drawn at their state.
-    const auto parts = building.DrawParts(*kit, placements, true, true, false, false);
+    // The shell only: what shows from outside past the near distance (facades, corners,
+    // roofs, rooftop stair heads). Rooms, furniture and stair cores stay behind the glass,
+    // which is merged opaque, so they would only add triangles.
+    auto placements = building.Assemble();
+    placements.erase(std::remove_if(placements.begin(), placements.end(), [](const BuildingModulePlacement& placement) {
+        const auto& role = placement.role;
+        return role.rfind("interior", 0) == 0 || (role.rfind("core", 0) == 0 && role != "core.top");
+    }), placements.end());
+    const auto parts = building.DrawParts(*kit, placements, true, false, false, false);
     bool first = true;
     for (const auto& levelSettings : settings.levels)
     {
@@ -305,8 +320,8 @@ bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMesh
                     {
                         const auto& vertex = source->vertices[source->indices[i + size_t(k)]];
                         p[k] = glm::vec3(transform * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.f));
-                        c[k] = surface->Sample({vertex.uv[0], vertex.uv[1]});
-                        if (surface->vertexColours) c[k] *= glm::vec3(vertex.color[0], vertex.color[1], vertex.color[2]);
+                        c[k] = surface->glass ? settings.glassColour : surface->Sample({vertex.uv[0], vertex.uv[1]});
+                        if (surface->vertexColours && !surface->glass) c[k] *= glm::vec3(vertex.color[0], vertex.color[1], vertex.color[2]);
                     }
                     clusterer.Add(p, c);
                 }

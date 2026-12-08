@@ -92,6 +92,24 @@ TOWERS = ("GlassTowerModernist", "GlassTowerContemporary", "GlassResidential")
 # MODULES_HOOK(record, kit, mods, width, depth, floors) -> the module list to place (building frame).
 FLOORS_HOOK = None
 MODULES_HOOK = None
+# The buildings the engine assembles (the city's BuildingArchive, Terrain/world.buildings,
+# tools/city_building_archive.py) are left to it: their lots stay as they are (footprint kept,
+# boxes untouched; they already stand in, in the archive's "Assembled buildings" layer).
+# Before (2026-12-07), both drew: doubled facades, and module towers without far stand-ins.
+# --with-assembled lays them out here too.
+BUILDING_ARCHIVE = CITY / "Terrain/world.buildings"
+STAND_IN_LAYER = "Assembled buildings"     # city_building_archive.STAND_IN_LAYER
+FAR_SKYLINE_LAYER = "Far skyline"          # city_building_archive.FAR_SKYLINE_LAYER
+
+
+def assembled_bins():
+    """BINs of the buildings in BUILDING_ARCHIVE (empty when there is none)."""
+    if "--with-assembled" in sys.argv or not BUILDING_ARCHIVE.exists():
+        return set()
+    import building_archive
+    _, cells = building_archive.read(BUILDING_ARCHIVE)
+    return {record["name"].removeprefix("Building ") for records in cells.values() for record in records
+            if record.get("name", "").startswith("Building ")}
 
 
 # --- engine binary asset (reader for engine_binary_asset.dumps) ---------------------
@@ -386,6 +404,8 @@ def main():
     parser.add_argument("--whole-prefabs", action="store_true",
                         help="a prefab per building (its modules as child objects) placed once, instead of "
                              "every module placed on its own (profiling the prefab path)")
+    parser.add_argument("--with-assembled", action="store_true",
+                        help="also lay out the buildings the engine assembles (BUILDING_ARCHIVE)")
     parser.add_argument("--plain-glass", action="store_true",
                         help="glass on copies of the glass materials without the interior shader (A/B)")
     args = parser.parse_args()
@@ -412,6 +432,7 @@ def main():
 
     # 1. Lots: which buildings become kit buildings, on which rectangle.
     candidates, kept = [], []     # kept: footprints of buildings that stay (boxes, special meshes)
+    engine_bins = assembled_bins()
     for record in records:
         polys = outline_polygons(record)
         if not polys:
@@ -491,6 +512,13 @@ def main():
             if floors <= 0:
                 count("left out by the floors hook"); drop_boxes(record)
                 continue
+        # After the hooks (a setting's ruin state and storey heights are chosen on this lot as
+        # before), nothing laid.
+        if str(record["bin"]) in engine_bins:
+            if MODULES_HOOK:
+                MODULES_HOOK(record, kit, [], width, depth, floors)
+            count("left to the engine (assembled)")
+            continue
         if tower:
             mods = building_kit.assemble_tower(kit, props, width, depth, floors)
         else:
@@ -577,17 +605,30 @@ def main():
             (int(round(x * 100)) + dx, int(round(z * 100)) + dz) in removed
             for dx in (-2, -1, 0, 1, 2) for dz in (-2, -1, 0, 1, 2))
 
-    # Archive copy: boxes out, kit layer in.
+    # Archive copy: boxes out of the drawn layer, kit layer in. With a stand-in layer (drawn by
+    # the far blocks only, city_building_archive.py) the replaced boxes move there, so the kit
+    # buildings have a far form instead of appearing with their cells; else they go.
     header, layer_templates, cells = toa.read(ARCHIVE)
     span = header["cells_x"] * header["cell_width"]
+    stand_in = any(n == STAND_IN_LAYER for n, _ in layer_templates)
     dropped = 0
+
+    def add_stand_ins(layers, items):
+        entry = next((l for l in layers if l[0] == STAND_IN_LAYER), None)
+        if entry is None:
+            entry = (STAND_IN_LAYER, [], True)
+            layers.append(entry)
+        entry[1].extend(items)
     for (gx, gz), layers in cells.items():
-        for i, (name, items, exact) in enumerate(layers):
+        for i, (name, items, exact) in enumerate(list(layers)):
             if name != BUILDINGS_LAYER:
                 continue
             keep = [p for p in items if not replaced(gx * span + p[1][0], gz * span + p[1][2])]
-            dropped += len(items) - len(keep)
+            out = [p for p in items if replaced(gx * span + p[1][0], gz * span + p[1][2])]
+            dropped += len(out)
             layers[i] = (name, keep, exact)
+            if stand_in and out:
+                add_stand_ins(layers, out)
     kit_template = dict(next(t for n, t in layer_templates if n == BUILDINGS_LAYER))
     kit_template["layerName"] = LAYER
     kit_template["shadowDistance"] = 1000.0
@@ -606,8 +647,6 @@ def main():
             entry = (LAYER, [], True)
             layers.append(entry)
         entry[1].append((asset, (x - gx * span, y, z - gz * span), yaw, 1.0, stretch))
-    size = toa.write(ARCHIVE_OUT, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
-                     header["cell_depth"], layer_templates, cells)
 
     # Scene copy: the archive copy, skyline boxes out.
     text = SCENE.read_text(encoding="utf-8")
@@ -618,10 +657,30 @@ def main():
     sky = unpack_placements(match.group(1))
     sky_keep = [p for p in sky if not replaced(p[1][0], p[1][2])]
     text = text[:match.start(1)] + pack_placements(sky_keep) + text[match.end(1):]
+    # Replaced skyline boxes stand in like the assembled towers' (city_building_archive.py):
+    # the archive's stand-ins near, the scene's far skyline past its minimum distance.
+    sky_out = [p for p in sky if replaced(p[1][0], p[1][2])]
+    far = text.find(f'TerrainObjectLayer.layerName="{FAR_SKYLINE_LAYER}"')
+    if stand_in and far >= 0 and sky_out:
+        snapped = []
+        for asset, (x, y, z), normal, yaw, scale, stretch in sky_out:
+            yaw, y = (round(yaw / 360.0 * 256) % 256) * 360.0 / 256, round(y * 16) / 16
+            snapped.append((asset, (x, y, z), normal, yaw, scale, stretch))
+        far_match = re.compile(r'placementsPacked="([0-9a-f]+)"').search(text, far)
+        far_items = unpack_placements(far_match.group(1)) + snapped
+        text = text[:far_match.start(1)] + pack_placements(far_items) + text[far_match.end(1):]
+        for asset, (x, y, z), normal, yaw, scale, stretch in snapped:
+            gx, gz = math.floor(x / span), math.floor(z / span)
+            add_stand_ins(cells.setdefault((gx, gz), []),
+                          [(asset, (x - gx * span, y, z - gz * span), yaw, 1.0,
+                            tuple(c * scale for c in stretch))])
+    size = toa.write(ARCHIVE_OUT, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
+                     header["cell_depth"], layer_templates, cells)
     SCENE_OUT.write_text(text, encoding="utf-8", newline="")
     # For captures: each building's kit, front-left corner, front direction (yaw) and size.
     (ROOT / ".local/city/kit_test_buildings.json").write_text(json.dumps(buildings), encoding="utf-8")
-    print(json.dumps({"boxes dropped": dropped, "skyline boxes dropped": len(sky) - len(sky_keep),
+    print(json.dumps({"boxes replaced": dropped, "skyline boxes replaced": len(sky) - len(sky_keep),
+                      "replaced boxes": "stand in (far blocks, far skyline)" if stand_in else "dropped",
                       "archive_mib": round(size / 2**20, 2), "scene": str(SCENE_OUT.relative_to(ROOT)),
                       "module prefabs": str(TEMPLATES.relative_to(ROOT))}, indent=2))
 

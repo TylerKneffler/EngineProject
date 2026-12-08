@@ -1,6 +1,6 @@
 ---
 name: capture
-description: Render a scene with GameBackendCapture and look at the image, or A/B two runs (before/after a change). Use to check any visual change (rendering, shaders, terrain, foliage, roads) on this low-spec PC. Arguments - scene (grass_test, landscape_demo, road_test) and optionally "ab".
+description: Render a scene with GameBackendCapture and look at the image, or A/B two runs (before/after a change). Use to check any visual change (rendering, shaders, terrain, foliage, roads). Arguments - scene (grass_test, landscape_demo, road_test) and optionally "ab".
 ---
 
 # Capture and look

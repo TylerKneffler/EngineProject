@@ -461,6 +461,7 @@ TerrainObjectLayer::JsonValue TerrainObjectLayer::Serialize() const
     out.Set("snapToGround", JsonValue(snapToGround));
     if (allowStretch) out.Set("allowStretch", JsonValue(true));
     if (!drawNear) out.Set("drawNear", JsonValue(false));
+    if (minimumDistance > 0.f) out.Set("minimumDistance", JsonValue(minimumDistance));
     if (colliderCellSize > 0.f)
     {
         out.Set("colliderCellSize", JsonValue(colliderCellSize));
@@ -549,6 +550,7 @@ void TerrainObjectLayer::Deserialize(const JsonValue& value)
         ? std::clamp(value["farImpostorDistance"].AsFloat(), 0.f, 100000.f) : 4000.f;
     allowStretch = value.Has("allowStretch") && value["allowStretch"].AsBool();
     drawNear = !value.Has("drawNear") || value["drawNear"].AsBool();
+    minimumDistance = value.Has("minimumDistance") ? std::clamp(value["minimumDistance"].AsFloat(), 0.f, 100000.f) : 0.f;
     if (!drawNear) suppressPrefabRendering = true;
     colliderCellSize = value.Has("colliderCellSize")
         ? std::clamp(value["colliderCellSize"].AsFloat(), 0.f, 100000.f) : 0.f;
@@ -658,6 +660,7 @@ void TerrainObjectLayer::InstallPrepared(TerrainObjectLayer&& source)
     farImpostorDistance = source.farImpostorDistance;
     allowStretch = source.allowStretch;
     drawNear = source.drawNear;
+    minimumDistance = source.minimumDistance;
     if (!drawNear) suppressPrefabRendering = true;
     colliderCellSize = source.colliderCellSize;
     colliderCellRadius = source.colliderCellRadius;
@@ -717,6 +720,9 @@ bool TerrainObjectLayer::DrawProperties(Engine::Core::IInspectorUi& ui)
     }
     ui.Tooltip("Off: only the far blocks beyond the loaded cells draw this layer; in the loaded cells its "
         "placements keep their colliders but do not draw (boxes standing in for buildings the cells assemble).");
+    changed |= ui.DragFloat("Minimum draw distance", &minimumDistance, 10.f, 0.f, 100000.f);
+    ui.Tooltip("Placements nearer the camera than this (m) are not drawn, shadows included; 0 draws them at "
+        "any distance. For far stand-ins of things nearer layers draw in detail.");
     ui.Tooltip("Scaling a selected placement along one axis stretches it along that axis (for example a box sized to a building). Off, any scale drag scales the placement evenly.");
     changed |= ui.DragFloat("Collider square size (m)", &colliderCellSize, 1.f, 0.f, 100000.f);
     ui.Tooltip("0: every placement's prefab colliders exist all the time. Otherwise, while playing, only placements in the squares of this size around the game camera have enabled colliders; squares the camera leaves are disabled, then removed.");

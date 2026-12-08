@@ -1269,6 +1269,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     {
         const auto found = m_loaded.find(*it);
         if (found != m_loaded.end() && found->second && found->second->Owner) { ++it; continue; }
+        if (m_farStandInsCovered.count(*it)) { ++it; continue; }   // drawn by another system
         m_farUrgentBlocks.insert(blockOf(*it));
         m_farSyncBlocks.insert(blockOf(*it));
         it = m_farStandInsReleased.erase(it);
@@ -1279,6 +1280,16 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         const auto farCell = m_farObjectCells.find(cell);
         if (farCell == m_farObjectCells.end() || !farCell->second.standIns) continue;
         if (!FarStandInsReplaced(*terrain)) continue;
+        m_farStandInsReleased.insert(cell);
+        m_farUrgentBlocks.insert(blockOf(cell));
+        m_farSyncBlocks.insert(blockOf(cell));
+    }
+    // Cells not loaded that another system draws (SetFarStandInsCovered): released the same way.
+    for (const Cell cell : m_farStandInsCovered)
+    {
+        if (m_farStandInsReleased.count(cell)) continue;
+        const auto farCell = m_farObjectCells.find(cell);
+        if (farCell == m_farObjectCells.end() || !farCell->second.standIns) continue;
         m_farStandInsReleased.insert(cell);
         m_farUrgentBlocks.insert(blockOf(cell));
         m_farSyncBlocks.insert(blockOf(cell));

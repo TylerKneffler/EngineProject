@@ -95,8 +95,7 @@ As written; steps 1, 3, most of 4, the brush part of 5 and step 6 are done (todo
   whole island is play area. Roads, sidewalks, curbs, plazas, slabs and manholes are stamps that bring
   their own authored mesh (few triangles, exact curbs, own material and UVs), and the volume terrain makes
   way for them and joins their edges into one continuous surface. Detail sampling (10a) stays for organic
-  shapes (rubble, craters, collapsed streets, cliffs). Target: the game runs on a stronger machine than the
-  development PC; the dev PC only has to stay usable for editing.
+  shapes (rubble, craters, collapsed streets, cliffs).
   Why not carving at 4x detail: surface nets meshes uniformly, so a flat 32 m road chunk at 4x is ~45,000
   triangles where an authored road piece needs a few hundred; a 15 cm curb still rounds over 0.25-0.5 m.
   1. **Stamp asset:** render mesh, collision mesh, the border found from the mesh's open edges, a

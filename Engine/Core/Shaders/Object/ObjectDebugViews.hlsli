@@ -46,6 +46,20 @@ float4 PerformanceHeatColor(ObjectData data, float3 worldPos, float3 normal,
 {
     if (IsTriangleDraw(data))
         return float4(TriangleColor(data, worldPos, normal, frontFace), alpha);
+    // Buildings mode (SceneRenderMode::Buildings, morphParams.z -160 - category,
+    // Mesh::debugCategory): building parts blue, far mesh green, far-block
+    // stand-in yellow, minimum-distance layer magenta, blockout box drawn near
+    // red, anything else grey.
+    [branch] if (data.morphParams.z > -165.5 && data.morphParams.z < -159.5)
+    {
+        const int category = (int)round(-160.0 - data.morphParams.z);
+        const float3 color = category == 1 ? float3(0.1, 0.2, 1.0) : category == 2 ? float3(0.1, 0.9, 0.2)
+            : category == 3 ? float3(1.0, 0.85, 0.05) : category == 4 ? float3(0.95, 0.1, 0.9)
+            : category == 5 ? float3(1.0, 0.1, 0.05) : float3(0.5, 0.5, 0.5);
+        const float3 bn = normalize(frontFace ? normal : -normal);
+        const float3 bv = normalize(data.viewPositionAlphaCutoff.xyz - worldPos);
+        return float4(color * (0.5 + 0.5 * saturate(abs(dot(bn, bv)))), alpha);
+    }
     // Levels mode (SceneRenderMode::Levels, morphParams.z -150): flat colour
     // by level, so a dithered band between two levels resolves to their mix
     // (blue to red: purple). Instanced bands carry their level in

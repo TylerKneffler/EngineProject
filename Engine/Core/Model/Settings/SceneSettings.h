@@ -32,7 +32,14 @@ enum class SceneRenderMode
     // band between two levels resolves (TAA) to their mix: blue to red reads
     // purple, red to green yellow, so each switch shows as a coloured ring
     // around the camera that moves with it.
-    Levels = 7
+    Levels = 7,
+    // Buildings check: each building representation in a flat colour (Mesh::
+    // debugCategory): its own parts blue, its far mesh green, stand-in boxes
+    // of far blocks (layers drawn beyond the loaded cells) yellow, boxes of a
+    // layer with a minimum draw distance (far skyline) magenta, blockout boxes
+    // drawn near red; everything else grey. Two colours fighting on one
+    // facade = two representations drawn at once.
+    Buildings = 8
 };
 
 enum class SceneDimension

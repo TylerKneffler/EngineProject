@@ -18,7 +18,7 @@ before starting it.
 - Python tools in `tools/` run with the system `python`; they build scenes and assets, see each script's
   docstring.
 
-## Dev machine limits (this PC is low-spec; the game targets a stronger one)
+## Check scenes and captures
 
 - Check rendering changes in these scenes: `Scenes/terrain/grass_test.scene` (terrain, grass,
   foliage), `Scenes/terrain/landscape_demo.scene` with `--viewpoint ForestEdge` (or another saved
@@ -27,8 +27,8 @@ before starting it.
   generated: rebuild it with `tools/build_grass_test_scene.py` when missing.
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
-- Don't spend turns on performance timing here; numbers from this PC are not representative. Size runtime
-  budgets (draw distances, densities) for the stronger target machine and say when a number was measured here.
+- Performance numbers measured here count (this PC is a target-class machine); state the GPU next to every
+  number written into the notes or todo.
 - When working through `.md/todo.md`, prefer implementable feature items over perf/profiling items.
 
 ## Verifying a change

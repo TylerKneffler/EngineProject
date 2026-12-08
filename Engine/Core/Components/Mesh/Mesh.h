@@ -87,6 +87,13 @@ public:
     bool cameraOccluderBackFaces = false;
     float placementFadeStart = 0.f;
     float placementFadeEnd = 0.f;
+    // Transient, instanced blocks (TerrainObjectLayer::minimumDistance): a block
+    // whose every placement is nearer the camera than this is not drawn.
+    float minimumDrawDistance = 0.f;
+    // Transient: what the mesh draws, for SceneRenderMode::Buildings (0 other,
+    // 1 building parts, 2 building far mesh, 3 far-block stand-in, 4 minimum-
+    // distance layer, 5 blockout box drawn near).
+    uint8_t debugCategory = 0;
     // Transient distance thinning for instanced ground cover (GrassField):
     // between these world distances the share of placements kept falls from
     // 1 to placementThinMinimum (1 disables), and survivors widen by

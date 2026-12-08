@@ -124,7 +124,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         else if (key == "--capture-burst") options.captureBurst =
             Number(value(), "consecutive frames per drive snapshot", 10000);
         else if (key == "--render-mode") options.renderMode =
-            static_cast<int>(Number(value(), "render mode", 7, true));
+            static_cast<int>(Number(value(), "render mode", 8, true));
         else if (key == "--render-mode-cycle")
         {
             // Comma-separated modes, -1 the normal view (e.g. -1,5,3: normal, triangles, heat map).
@@ -134,7 +134,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
             while (at < list.size())
             {
                 const size_t end = std::min(list.find(',', at), list.size());
-                if (end > at) options.renderModeCycle.push_back(std::clamp(std::stoi(list.substr(at, end - at)), -1, 7));
+                if (end > at) options.renderModeCycle.push_back(std::clamp(std::stoi(list.substr(at, end - at)), -1, 8));
                 at = end + 1;
             }
         }

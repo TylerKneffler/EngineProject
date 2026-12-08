@@ -1414,17 +1414,21 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         if (ImGui::BeginPopup("##ViewViewpointOptions"))
             DrawViewpointMenu(*scene, selected);
         int renderMode = view->GetSceneRenderMode();
-        const char* renderNames[]{ "Lit", "Unlit", "Wireframe", "Performance", "Detail", "Triangles", "Coverage" };
+        const char* renderNames[]{ "Lit", "Unlit", "Wireframe", "Performance", "Detail", "Triangles", "Coverage",
+            "LOD levels", "Buildings" };
         if (row.Next(108.f))
         {
             ui.SetNextItemWidth(108.f);
-            if (ui.Combo("##GlobalRenderMode", &renderMode, renderNames, 7))
+            if (ui.Combo("##GlobalRenderMode", &renderMode, renderNames, 9))
                 view->SetSceneRenderMode(renderMode);
             ui.Tooltip("Scene render mode");
         }
         if (renderMode == static_cast<int>(Engine::Model::SceneRenderMode::Triangles))
             ui.Tooltip("Triangles view: every triangle gets its own colour, distinct from its neighbours. "
                 "Fine confetti = dense geometry; large patches = few, large triangles");
+        if (renderMode == static_cast<int>(Engine::Model::SceneRenderMode::Buildings))
+            ui.Tooltip("Buildings view: a building's own parts blue, its far mesh green, far stand-in boxes yellow, "
+                "far skyline boxes magenta, blockout boxes drawn near red. Two colours on one facade = drawn twice");
         if (renderMode == static_cast<int>(Engine::Model::SceneRenderMode::Coverage))
             ui.Tooltip("Coverage view: terrain is red, everything on it (grass, shrubs, trees) is green. "
                 "Red showing through dense foliage is bare ground");

@@ -986,6 +986,7 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     for (const auto& part : parts)
     {
         InstancedPartDraws::Part draw{part.mesh, part.material, part.band, part.bands, part.distances, part.transforms.get()};
+        draw.debugCategory = 1;   // SceneRenderMode::Buildings: the building's own parts
         draw.castShadows = part.castShadows;
         // Furnishings past the interior distance (and its closing margin) are not drawn, each
         // piece on its own (on the GPU): the same distance rule per piece, across a wide floor.
@@ -1026,6 +1027,7 @@ void BuildingAssembly::BuildDoorLeaves(IGraphicsProvider* provider, bool shared)
             InstancedPartDraws::Part draw{part.mesh, part.material, part.band, part.bands, part.distances,
                 part.transforms.get()};
             draw.castShadows = part.castShadows;
+            draw.debugCategory = 1;
             draws.push_back(std::move(draw));
         }
     static const bool asyncMeshes = [] { const char* v = std::getenv("ENGINE_ASYNC_PART_MESHES"); return !(v && v[0] == '0'); }();
