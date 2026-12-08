@@ -232,6 +232,8 @@ public:
         uint64_t sizeBytes, const void* initialData) override;
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateStaticVertexBufferDeferred(
         uint64_t sizeBytes, const void* initialData) override;
+    std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateStaticIndexBuffer(
+        uint64_t sizeBytes, const void* initialData) override;
     bool SupportsWorkerThreadStaticVertexBufferCreation() const override { return true; }
     bool SupportsBufferRegionCopy() const override { return true; }
     bool SupportsComputeArenaBinding() const override { return true; }
@@ -272,6 +274,7 @@ private:
     std::vector<PendingStaticUpload> m_pendingStaticUploads;
     void CollectCompletedStaticUploads();
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateStaticVertexBufferImpl(
-        uint64_t sizeBytes, const void* initialData, bool deferred);
+        uint64_t sizeBytes, const void* initialData, bool deferred,
+        Engine::Graphics::IGraphicsBuffer::Usage usage = Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer);
 };
 }

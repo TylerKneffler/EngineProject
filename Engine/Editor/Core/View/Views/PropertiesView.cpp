@@ -586,6 +586,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.DragFloat("Runtime Build Budget (ms)", &m_scene->settings.runtimeBuildBudgetMs, .1f, .5f, 50.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Main-thread time per frame for components preparing graphics while playing: assembled buildings coming near or going, their door objects, road kits. Lower spreads the work over more frames (interiors and doors appear a little later); one building's own build is not split.");
+            if (ui.DragFloat("Door Spawn Budget (ms)", &m_scene->settings.doorSpawnBudgetMs, .1f, .1f, 50.f) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Main-thread time per frame for spawning assembled buildings' door objects (colliders and door state; the building draws the leaves, so a later door is not seen). Lower spreads them over more frames.");
             if (ui.DragFloat("LOD Transition (s)", &m_scene->settings.lodTransitionSeconds, .01f, 0.f, 2.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");

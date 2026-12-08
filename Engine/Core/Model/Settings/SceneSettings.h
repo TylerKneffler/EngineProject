@@ -385,6 +385,11 @@ struct SceneSettings
     // road kits). Work past it waits for the next frame; one component's own
     // build is not split. Single rebuilds took 30-200 ms in the city (2026-12-05).
     float runtimeBuildBudgetMs = 4.f;
+    // Main-thread time per frame for spawning assembled buildings' door objects (each a prefab
+    // instance). Door objects draw nothing (the building draws the leaves): a later one only
+    // means its collider and state arrive a few frames on. Spawning on the build budget
+    // was ~0.5 s of the Midtown walk in 2-5 ms frames (2026-12-08).
+    float doorSpawnBudgetMs = 1.f;
     // Instanced LOD cross-fades (trees, shrubs, rocks) last about this long
     // whatever the camera's speed: the dissolve band either side of a switch
     // distance widens with the camera's (smoothed) speed, up to 12 % of

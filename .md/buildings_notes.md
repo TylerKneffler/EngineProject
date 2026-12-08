@@ -289,9 +289,21 @@ height steps so where both draw they coincide. 391 skyline boxes are not assembl
   metres; `BuildDoors` also spawned every door again beside the old objects. Now the window is a height band,
   walls collide only on its floors, colliders and interior doors stay within `colliderHeight` (12 m) of the
   camera, and unchanged doors stay. Walk 13.7-14.4 ms median (p95 33-35), high loop 13.8-15.0 ms.
+- **Walk p95 (2026-12-08, DX12, RTX 4090, 1,800 frames):** 33-35 -> 17.8-18.0 ms, median 14.0 -> 11.8-12.0.
+  The spikes were scene-thread work in single frames:
+  - far-mesh GPU buffers (up to 43 ms a cell): made on the merge job (`CreateStaticVertexBuffer` /
+    `CreateStaticIndexBuffer`, DX12; `ENGINE_FAR_BUILDINGS_WORKER_BUFFERS=0` makes them on the frame);
+  - interior collider meshes (up to 26 ms): prepared on the collider job;
+  - a tower's parts at its near switch (5-16 ms): the shell's part list (`ShellParts`) is made on the
+    placements' job; floor blocks hold `floorsPerBlock` (4) floors, which cut the draw setup 6.1 -> 2.6 ms;
+  - collider-floor and door-distance changes redrew every furnishing: now they only spawn and remove
+    objects (`BuildStreamObjects`); the furnishings redraw only when the furnished floors change;
+  - door objects spawn within their own budget, `doorSpawnBudgetMs` (scene setting, 1 ms), not the 4 ms
+    build budget (they draw nothing: the building draws the leaves).
+  What is left is in todo.md (shadow refreshes, cell unloads, furnishing part lists).
 - **Cache keys:** `BuildingFarMeshKey` hashes the building's serialized record. A property that only matters
-  while running near the building goes in the key's leave-out list (`colliderHeight` today), or adding it
-  rebakes every cell.
+  while running near the building goes in the key's leave-out list (`colliderHeight` and `floorsPerBlock`
+  today), or adding it rebakes every cell.
 - **High route:** `tools/build_city_blockout.py` `ROUTE_VARIANTS` adds "Midtown high loop" with its path
   camera, which does not take over on play. Bench it with `--route "Midtown high loop" --route-speed 40`.
 

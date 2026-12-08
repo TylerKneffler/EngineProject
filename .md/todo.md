@@ -681,8 +681,14 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
     no cell was missing from the bake). Such properties are now left out of the key (list in
     `BuildingFarMeshKey`); the older ones (interior, collider, door distances) can join at the next format
     revision. Checked: walk, high loop and street runs create no cache file.
-  - [ ] Walk p95 is still 33-35 ms: door spawning (prefab deserialization, up to `runtimeBuildBudgetMs` 4 ms a
-    frame) and far-mesh cells (`ShowMerge`, distant `AddFarObject`) are the spikes in the profile.
+  - [x] Walk p95 33-35 -> 17.8-18.0 ms (2026-12-08, DX12, RTX 4090, 1,800 frames; median 11.8-12.0 ms). See
+    buildings_notes "Walk p95". High loop 13.1 / p95 32.3 -> 12.2 / 30.2 ms.
+  - [ ] Walk p95 left (DX12, RTX 4090): GPU shadow refreshes (cascades redrawn 4-5 ms on alternate frames,
+    0.4 ms between: GPU busy p95 15 ms against median 11); cell unloads (one commit removes ~110 cell
+    subtrees in 25-27 ms, 2-3 a walk); furnishing part lists when an interior opens (`DrawParts` 5-10 ms for
+    20-44k floor-kit pieces, could go on a job like the shell's).
+  - [ ] High loop p95 30 ms (DX12, RTX 4090): scene prepare spikes in frames 1000-1400 (graphics 12 ms,
+    commit 12 ms, prefabs 6 ms mean over the worst 90 frames); not looked into yet.
   - [x] Old far-mesh cache files (2,597, LFS) removed; new bake committed.
   - [ ] Base city far meshes: bake again (shell only) and check captures at Times Square and the Midtown
     walk's end.
