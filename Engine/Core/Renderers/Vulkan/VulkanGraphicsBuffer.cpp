@@ -66,6 +66,7 @@ bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDevic
     allocation.allocationSize = BlockSize;
     allocation.memoryTypeIndex = memoryType;
     VkDeviceMemory memory = VK_NULL_HANDLE;
+    VulkanMemoryTag tag(mapped ? "buffers: arena (mapped)" : "buffers: arena (device)");
     if (vkAllocateMemory(m_device, &allocation, nullptr, &memory) != VK_SUCCESS) return false;
     void* base = nullptr;
     if (mapped && vkMapMemory(m_device, memory, 0, VK_WHOLE_SIZE, 0, &base) != VK_SUCCESS)
@@ -85,7 +86,23 @@ bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDevic
     block.largest = BlockSize;
     block.free.clear();
     block.free[0] = BlockSize;
-    return carve(index);
+    const bool carved = carve(index);
+    if (VulkanMemoryTallyOn())
+    {
+        // How full this type's blocks are (ENGINE_VULKAN_MEMORY_LOG): held against used.
+        size_t blocks = 0;
+        VkDeviceSize used = 0;
+        for (const auto& other : m_blocks)
+            if (other.memory && other.type == memoryType && (other.mapped != nullptr) == mapped)
+            {
+                ++blocks;
+                used += other.used;
+            }
+        std::fprintf(stderr, "[VulkanMemory] arena type %u%s: %zu blocks (%llu MB held), %.1f MB used" "\n",
+            memoryType, mapped ? " mapped" : "", blocks, static_cast<unsigned long long>((blocks * BlockSize) >> 20),
+            double(used) / 1048576.0);
+    }
+    return carved;
 }
 
 void VulkanMemoryArena::Free(const Range& range)
@@ -491,6 +508,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateMa
         VkMemoryAllocateInfo allocation{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
         allocation.allocationSize = requirements.size;
         allocation.memoryTypeIndex = memoryType;
+        VulkanMemoryTag tag("buffers: mapped (own)");
         VkCheck(vkAllocateMemory(m_device, &allocation, nullptr, &memory), "vkAllocateMemory(buffer)");
         VkCheck(vkBindBufferMemory(m_device, buffer, memory, 0), "vkBindBufferMemory");
         VkCheck(vkMapMemory(m_device, memory, 0, sizeBytes, 0, &mapped), "vkMapMemory");
@@ -562,6 +580,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateDe
             VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
             allocation.allocationSize=requirements.size;
             allocation.memoryTypeIndex=memoryType;
+            VulkanMemoryTag tag("buffers: static geometry (own)");
             VkCheck(vkAllocateMemory(m_device,&allocation,nullptr,&memory),"vkAllocateMemory(static geometry)");
             VkCheck(vkBindBufferMemory(m_device,buffer,memory,0),"vkBindBufferMemory(static geometry)");
         }

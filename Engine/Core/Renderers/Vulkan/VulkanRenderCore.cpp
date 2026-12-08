@@ -7,6 +7,7 @@ namespace Engine::Renderers
 {
 VulkanRenderCore::~VulkanRenderCore()
 {
+    VulkanReportMemory("at shutdown (before release)");
     if (!m_instance) return;
     if (m_device)
     {
@@ -48,6 +49,7 @@ bool VulkanRenderCore::Init(HWND hwnd, uint32_t width, uint32_t height, bool mai
         SelectDevice();
         CreateDevice();
         volkLoadDevice(m_device);
+        VulkanInstallMemoryTally(m_physicalDevice);
         CreateCommandResources();
         CreateSyncResources();
         m_offscreenRenderPass = CreateRenderPass(

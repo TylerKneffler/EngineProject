@@ -27,6 +27,8 @@ public:
           m_occlusionState(std::move(occlusionState)), m_gpuTimings(std::move(gpuTimings)),
           m_computeDescriptors(std::move(computeDescriptors)) {}
     void SetPipeline(const Engine::Graphics::IPipelineState* pipeline) override;
+    // Binds m_pipeline for the pass in progress (its depth-only twin in a depth-only pass).
+    void BindPipeline();
     void SetStencilReference(uint32_t reference) override;
     void SetConstantBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer, uint64_t offset = 0) override;
     void SetStructuredBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer) override;

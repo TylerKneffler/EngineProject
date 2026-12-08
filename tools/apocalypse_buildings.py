@@ -47,10 +47,11 @@ DECAY = {
     # stained in broad dark washes, moss in patches). The tint only greys them a little:
     # auto exposure cancels plain darkening.
     "wall": {"weathering": 1.85, "tint": (0.86, 0.84, 0.78)},
-    # Glass with rooms behind it: nobody home. Dusty panes, dark rooms, blinds half down.
-    "glass": {"interiorLitShare": 0.0, "interiorLightBrightness": 0.0, "interiorDaylight": 0.22,
-              "interiorBlur": 0.85, "interiorBlindShare": 0.75, "roughness": 0.3, "reflectionStrength": 0.45,
-              "tint": (0.8, 0.8, 0.76)},
+    # Glass with rooms behind it: nobody home. Dark rooms, blinds half down; the glass more
+    # mirror than window (2026-12-08, as the modelled kits': tools/apocalypse_kits.akt_glass_decay).
+    "glass": {"interiorLitShare": 0.0, "interiorLightBrightness": 0.0, "interiorDaylight": 0.2,
+              "interiorBlur": 0.85, "interiorBlindShare": 0.75, "roughness": 0.08, "reflectionStrength": 1.0,
+              "interiorTransmission": 0.25, "tint": (0.8, 0.8, 0.76)},
 }
 
 
@@ -107,7 +108,9 @@ def write_copies():
 # the kit's module prefabs carry (roof props are shared by the kits and carry none).
 MODELLED = {"BrickTenement": "BrickTenement_", "Brownstone": "Brownstone_", "CastIronLoft": "CastIronLoft_",
             "GlassResidential": "GlassResidential_", "GlassTowerContemporary": "GlassTowerContemporary_",
-            "GlassTowerModernist": "GlassTowerModernist_"}
+            "GlassTowerModernist": "GlassTowerModernist_", "ConcreteGridTower": "ConcreteGridTower_",
+            "PrecastFinTower": "PrecastFinTower_", "SteelDiagridTower": "SteelDiagridTower_",
+            "ConcreteFrameMidrise": "ConcreteFrameMidrise_"}
 ROOF_PROPS = ("water_tank", "bulkhead", "chimney")
 
 

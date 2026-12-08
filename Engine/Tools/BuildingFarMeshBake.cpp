@@ -24,6 +24,7 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -34,19 +35,22 @@ int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "usage: BuildingFarMeshBake <buildings archive> [--cache <dir>] [--jobs <n>] [--force]\n");
+        std::fprintf(stderr, "usage: BuildingFarMeshBake <buildings archive> [--cache <dir>] [--jobs <n>] [--force] [--stale | --prune]\n"
+            "  --stale lists the cache's cell files the archive no longer names, --prune deletes them\n");
         return 2;
     }
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
     const BuildingFarMeshes defaults;
     std::string cache = defaults.cacheDirectory;
     unsigned jobs = std::max(1u, std::thread::hardware_concurrency() > 2 ? std::thread::hardware_concurrency() - 2 : 1u);
-    bool force = false;
+    bool force = false, stale = false, prune = false;
     for (int i = 2; i < argc; ++i)
     {
         if (!std::strcmp(argv[i], "--cache") && i + 1 < argc) cache = argv[++i];
         else if (!std::strcmp(argv[i], "--jobs") && i + 1 < argc) jobs = unsigned(std::max(1, std::atoi(argv[++i])));
         else if (!std::strcmp(argv[i], "--force")) force = true;
+        else if (!std::strcmp(argv[i], "--stale")) stale = true;
+        else if (!std::strcmp(argv[i], "--prune")) prune = true;
         else { std::fprintf(stderr, "unknown argument %s\n", argv[i]); return 2; }
     }
     // Asset paths as the scene writes them (Assets/...) resolve to the checkout's assets.
@@ -62,6 +66,7 @@ int main(int argc, char** argv)
     std::atomic<size_t> next{0}, done{0}, baked{0}, skipped{0}, failed{0}, buildings{0};
     std::atomic<uint64_t> bytes{0};
     std::mutex printing;
+    std::set<std::string> current;   // the cell files the archive names
     const auto start = std::chrono::steady_clock::now();
     const auto work = [&] {
         for (size_t index = next++; index < cells.size(); index = next++)
@@ -80,6 +85,10 @@ int main(int argc, char** argv)
             BuildingFarMeshCell cell;
             for (const auto& entry : order) cell.keys.push_back(entry.first);
             const std::string path = BuildingFarMeshCellPath(cache, BuildingFarMeshCellKey(cell.keys));
+            {
+                std::lock_guard<std::mutex> lock(printing);
+                current.insert(std::filesystem::path(path).lexically_normal().generic_string());
+            }
             BuildingFarMeshCell existing;
             if (!force && ReadBuildingFarMeshCell(path, existing) && existing.keys == cell.keys) { ++skipped; ++done; continue; }
             cell.buildings.resize(order.size());
@@ -108,6 +117,23 @@ int main(int argc, char** argv)
     std::vector<std::thread> threads;
     for (unsigned i = 0; i < jobs; ++i) threads.emplace_back(work);
     for (auto& thread : threads) thread.join();
+    // Cell files from earlier bakes the archive no longer names (a changed building changes its
+    // cell's key, and so its file): listed, or deleted (only when every cell baked).
+    if (stale || prune)
+    {
+        size_t count = 0;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(cache, error))
+        {
+            if (entry.path().extension() != ".farmesh") continue;
+            const std::string path = entry.path().lexically_normal().generic_string();
+            if (current.count(path)) continue;
+            ++count;
+            if (stale) std::printf("stale %s\n", path.c_str());
+            if (prune && !failed) std::filesystem::remove(entry.path(), error);
+        }
+        std::printf("%zu stale cell files%s\n", count, prune && !failed ? " deleted" : "");
+    }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     std::printf("done: %zu cells baked (%zu buildings, %.1f MB), %zu skipped, %zu failed, %.0f s, into %s\n",
         size_t(baked), size_t(buildings), double(bytes) / 1048576.0, size_t(skipped), size_t(failed), seconds, cache.c_str());

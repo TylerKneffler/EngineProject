@@ -25,6 +25,32 @@ uint32_t VulkanFindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeBits
 bool VulkanPushDescriptorsEnabled();
 void VulkanSetPushDescriptorsEnabled(bool enabled);
 
+// Debug (ENGINE_VULKAN_MEMORY_LOG=1): every device memory allocation tallied by what it was made
+// for (the VulkanMemoryTag around it on that thread), the totals by tag and memory type and the
+// largest allocations printed each time the total passes another 256 MB and when one fails.
+// Installed over volk's vkAllocateMemory / vkFreeMemory after the device loads.
+void VulkanInstallMemoryTally(VkPhysicalDevice physicalDevice);
+void VulkanReportMemory(const char* reason);
+bool VulkanMemoryTallyOn();
+struct VulkanMemoryTag
+{
+    explicit VulkanMemoryTag(const char* tag);
+    ~VulkanMemoryTag();
+    VulkanMemoryTag(const VulkanMemoryTag&) = delete;
+    VulkanMemoryTag& operator=(const VulkanMemoryTag&) = delete;
+    const char* previous;
+};
+
+// Shadow maps (VulkanTextureSystem::CreateDepthTexture): one depth attachment, no stencil, no
+// colour. Was the scene pass's D32S8 plus an RGBA16F colour image the size of the atlas, there only
+// so shadow passes could share the scene pass's pipelines (384 MB for a 4096x6144 sun atlas on a 4 GB
+// GPU, 2026-12-08); pipelines bound in one now use their depth-only twin
+// (VulkanPipelineState::GetDepthOnlyPipeline).
+constexpr VkFormat VulkanShadowDepthFormat = VK_FORMAT_D32_SFLOAT;
+// The render pass of a depth-only target: cleared (`load` false) or kept (`load`: a refresh or a
+// resume after a compute pause), left SHADER_READ_ONLY for sampling.
+VkRenderPass VulkanCreateDepthOnlyRenderPass(VkDevice device, bool load);
+
 struct VulkanImageResource
 {
     VkImage image = VK_NULL_HANDLE;

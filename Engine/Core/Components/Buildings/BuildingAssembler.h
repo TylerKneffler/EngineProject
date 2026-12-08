@@ -53,6 +53,10 @@ struct BuildingKitDefinition
     std::map<std::string, std::string> props;                  // name -> mesh
     std::map<std::string, OverlayChoice> overlayChoices;       // "Awning", "Fire escape", ...
     std::map<std::string, std::vector<std::string>> lods;      // mesh -> LOD 1, 2 ("" hidden)
+    // A level mesh drawn on its own material, not its module's (kit.json "lodMaterials"): the far
+    // cards, a module's front as one masked quad (tools/apocalypse_kit_tenement.py farcards).
+    // Colliders never use these levels.
+    std::map<std::string, std::string> lodMaterials;
     std::vector<float> lodDistances;
     std::map<std::string, std::string> glassParts;             // mesh -> its glass mesh
     std::string material, glassMaterial;
@@ -231,8 +235,12 @@ std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std
 
 // What an outline's edge is: a street facade (the kit's full facade: ground
 // pieces, the entrance on edge 0, cornice), a rear or courtyard wall (windows,
-// a plain parapet) or a party wall (blind, built against a neighbour).
-enum BuildingEdgeKind : int { EdgeStreet = 0, EdgeRear = 1, EdgeParty = 2 };
+// a plain parapet), a party wall (blind, built against a neighbour) or an alley
+// wall (a rear wall facing another building across a narrow gap: windows, a service
+// door, the first choice for a fire escape). An edge of the outline may be split into
+// straight runs of different kinds (a wall half against its neighbour): the
+// assembler keeps the point between them.
+enum BuildingEdgeKind : int { EdgeStreet = 0, EdgeRear = 1, EdgeParty = 2, EdgeAlley = 3 };
 
 // One tier of an outline building: an outline in the building frame (x, z),
 // from a floor up to the next tier's (the last to the building's floors).
@@ -283,6 +291,13 @@ struct BuildingAssemblySpec
     // Sides with windows instead of a blind party wall (a corner lot, open
     // ground beside it): bit 1 the left side, bit 2 the right.
     int sideWindows = 0;
+    // Service doors (the kit's ground.service, a steel door bay): 1 one on every alley wall,
+    // the first rear wall and, by seed, a corner lot's other street faces; 0 none. The bay is
+    // the interior's (where the corridor meets the wall, else nearest the core; never behind
+    // the core), and the ground floor keeps the way in clear. Partitions meet windowed walls
+    // on piers (no window is closed).
+
+    int backDoors = 1;
     int ruin = RuinNone;      // BuildingRuin
     // How far below the ground floor its base course reaches (m; 0: the kit's plinth depth).
     float foundation = 0.f;
@@ -413,7 +428,7 @@ std::vector<BuildingTier> BuildingRectangleTiers(const BuildingAssemblySpec& spe
 BuildingAssemblySpec BuildingOutlineSpec(const BuildingAssemblySpec& spec);
 
 // The outline as the assembler walks it: closing and repeated points dropped,
-// straight-through points merged (their edges' kinds: the street's wins), turned
+// straight-through points between edges of one kind merged (spikes whatever their kinds), turned
 // to the building's direction (hole: the other way). `edges` follows the points.
 std::vector<glm::vec2> CleanBuildingOutline(const std::vector<glm::vec2>& outline, std::vector<int>* edges,
     bool hole = false);

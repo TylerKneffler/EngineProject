@@ -66,6 +66,18 @@
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh",
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank_lod1.mesh"
+    ],
+    "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block4.mesh": [
+      "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block4.mesh",
+      "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block4_card.mesh"
+    ],
+    "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block1.mesh": [
+      "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block1.mesh",
+      "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block1_card.mesh"
+    ],
+    "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/ground_lobby.mesh": [
+      "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/ground_lobby.mesh",
+      "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/ground_lobby_card.mesh"
     ]
   },
   "lodDistances": [
@@ -185,5 +197,10 @@
     "height": 0.05,
     "depth": 1.5,
     "proud": 0.06
+  },
+  "lodMaterials": {
+    "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block4_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/GlassTowerModernist/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/floor_block1_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/GlassTowerModernist/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/GlassTowerModernist/Modules/ground_lobby_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/GlassTowerModernist/Materials/far_cards.material"
   }
 }

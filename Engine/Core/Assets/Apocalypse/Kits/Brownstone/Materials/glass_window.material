@@ -7,7 +7,7 @@
     ],
     "specularModel": "MetallicRoughness",
     "metallic": 0.0,
-    "roughness": 0.12,
+    "roughness": 0.07,
     "castsShadows": true,
     "doubleSided": false,
     "normalScale": 1,
@@ -18,9 +18,9 @@
     "interiorRoomDepth": 4.5,
     "interiorLitShare": 0.0,
     "interiorLightBrightness": 0.6,
-    "interiorDaylight": 0.9,
+    "interiorDaylight": 0.55,
     "interiorBlur": 0.55,
     "interiorBlindShare": 0.7,
     "interiorFurniture": 0.6,
-    "interiorTransmission": 0.75
+    "interiorTransmission": 0.45
 }

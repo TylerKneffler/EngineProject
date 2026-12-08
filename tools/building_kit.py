@@ -411,6 +411,9 @@ def tenement():
     kit = {"name": "Brick tenement walk-up", "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": raise_, "entrance": "centre", "groundDefault": "ground.shop",
            "floors": [4, 6], "roof": ["water_tank", "bulkhead"], "overlays": {"overlay.fire_escape": 2},
+           # Old-law tenements mostly carry their fire escapes on the street front (the 1901 law
+           # asked for front and rear); the rest go on an alley or rear wall.
+           "overlayRules": {"overlay.fire_escape": {"chance": 0.85, "front": 0.6}},
            "pieces": {"wall": WALL, "crownDepth": 0.55, "pierHalf": 0.22}}
     return kit, m
 
@@ -650,6 +653,9 @@ GLASS_MATERIALS = {
     "grey": ((0.26, 0.29, 0.31), 0.80),         # residential window walls
     "window": ((0.06, 0.06, 0.06), 0.0),        # punched windows of the masonry kits: clear glass
 }
+# The clear glass's opacity (glass_<name>_clear, over real interiors): the punched windows a
+# little more see-through than the towers' curtain walls.
+CLEAR_GLASS_ALPHA = {"window": 0.45}
 # Fake interiors behind the vision glass (Material | Interior). Each glass material
 # comes in each: glass_<name>.material the first (the city's), glass_<name>_<interior>
 # the others, to swap in on a building's glass parts.
@@ -666,6 +672,8 @@ INTERIORS = {
 INTERIOR_SHADER = "Assets/Shaders/BuildingInterior.hlsl"
 BRONZE = (0.24, 0.17, 0.11)
 CONCRETE = (0.78, 0.77, 0.74)
+PRECAST = (0.80, 0.76, 0.67)         # light-tan precast (MetLife)
+PRECAST_LIGHT = (0.82, 0.80, 0.75)   # light concrete piers (the Harlem State Office Building)
 # Curtain-wall pieces are one bay wide (were 4, 6.1 m: an edge took whole blocks, so short
 # edges squeezed a block to a sixth and others stretched it half again; 2026-12-03).
 BLOCK_BAYS = 1
@@ -675,15 +683,16 @@ BLOCK_BAYS = 1
 OVERLAY_RULE = {"chance": 0.55, "front": 0.2}
 
 
-def curtain_block(W, F, floors, frame, fin, spandrel, glass_spandrel=True, spandrel_colour=SPANDREL):
-    """A curtain wall BLOCK_BAYS bays wide and `floors` floors tall: (frame, glass).
+def curtain_block(W, F, floors, frame, fin, spandrel, glass_spandrel=True, spandrel_colour=SPANDREL,
+                  bays=BLOCK_BAYS):
+    """A curtain wall `bays` bays wide and `floors` floors tall: (frame, glass).
     Mullions on each bay's left edge (the next block or a corner column closes the
     right), a transom at each floor line and at the spandrel's top."""
     fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
-    width, height = W * BLOCK_BAYS, F * floors
+    width, height = W * bays, F * floors
     for f in range(floors):
         y0 = f * F
-        for b in range(BLOCK_BAYS):
+        for b in range(bays):
             x0 = b * W
             if glass_spandrel:
                 box(gm, x0, x0 + W, y0, y0 + spandrel, -0.07, -0.06, spandrel_colour,
@@ -694,25 +703,25 @@ def curtain_block(W, F, floors, frame, fin, spandrel, glass_spandrel=True, spand
         box(fm, 0.0, width, y0 - 0.04, y0 + 0.04, -0.07, 0.06, frame, skip={"-z", "-x", "+x"})
         box(fm, 0.0, width, y0 + spandrel - 0.025, y0 + spandrel + 0.025, -0.07, 0.04, frame, skip={"-z", "-x", "+x"})
     fin_width, fin_depth = fin
-    for b in range(BLOCK_BAYS):
+    for b in range(bays):
         x = b * W
         box(fm, x - fin_width / 2, x + fin_width / 2, 0.0, height, -0.07, fin_depth, frame, skip={"-z", "-y", "+y"})
     return fm, gm
 
 
-def lobby_block(W, G, frame, fin, entrance):
+def lobby_block(W, G, frame, fin, entrance, bays=BLOCK_BAYS):
     """The ground floor: tall glass with a transom at 3.2 m and the slab edge on top;
     the entrance has doors in its middle bays and a canopy."""
     fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
-    width = W * BLOCK_BAYS
+    width = W * bays
     slab = 0.7
-    for b in range(BLOCK_BAYS):
+    for b in range(bays):
         x0 = b * W
         box(gm, x0, x0 + W, 0.0, G - slab, -0.25, -0.24, VISION, skip={"-z", "-x", "+x", "-y", "+y"})
         box(gm, x0, x0 + W, G - slab, G, -0.07, -0.06, SPANDREL, skip={"-z", "-x", "+x", "-y", "+y"})
     for y in (0.0, 3.2, G - slab):
         box(fm, 0.0, width, y, y + 0.08, -0.25, -0.12, frame, skip={"-z", "-x", "+x"})
-    for b in range(BLOCK_BAYS):
+    for b in range(bays):
         x = b * W
         box(fm, x - fin[0] / 2, x + fin[0] / 2, 0.0, G, -0.25, fin[1], frame, skip={"-z", "-y", "+y"})
     if entrance:
@@ -724,9 +733,9 @@ def lobby_block(W, G, frame, fin, entrance):
     return fm, gm
 
 
-def louvered_screen(W, H, frame):
+def louvered_screen(W, H, frame, bays=BLOCK_BAYS):
     fm = wa.MeshBuilder()
-    width = W * BLOCK_BAYS
+    width = W * bays
     if DETAIL_MIN >= LOD_THRESHOLDS[1]:
         # Far away a solid screen: its 12 cm fins every bay aliased to a
         # flickering comb on the crowns (the slats are gone already).
@@ -738,34 +747,35 @@ def louvered_screen(W, H, frame):
         box(fm, 0.0, width, y, y + 0.08, -0.2, 0.08, frame, skip={"-x", "+x"})
         y += 0.32
     box(fm, 0.0, width, H - 0.15, H, -0.6, 0.12, frame, skip={"-x", "+x"})
-    for b in range(BLOCK_BAYS):
+    for b in range(bays):
         box(fm, b * W - 0.06, b * W + 0.06, 0.0, H, -0.55, 0.1, frame, skip={"-y", "+y"})
     return fm
 
 
-def glass_parapet(W, H, frame):
+def glass_parapet(W, H, frame, bays=BLOCK_BAYS):
     fm, gm = wa.MeshBuilder(), wa.MeshBuilder()
-    width = W * BLOCK_BAYS
+    width = W * bays
     box(gm, 0.0, width, 0.0, H, -0.07, -0.06, PARAPET_GLASS, skip={"-z", "-x", "+x", "-y", "+y"})
     box(fm, 0.0, width, H - 0.1, H, -0.1, 0.08, frame, skip={"-x", "+x"})
-    for b in range(BLOCK_BAYS):
+    for b in range(bays):
         box(fm, b * W - 0.03, b * W + 0.03, 0.0, H, -0.07, 0.05, frame, skip={"-y", "+y"})
     return fm, gm
 
 
-def glass_tower(name, glass, frame, fin, spandrel, glass_spandrel, F, G, spandrel_colour=SPANDREL, floors=(12, 60)):
+def glass_tower(name, glass, frame, fin, spandrel, glass_spandrel, F, G, spandrel_colour=SPANDREL, floors=(12, 60),
+                wall=0.07, bay=1.524, bays=BLOCK_BAYS):
     """A glass tower kit (.md/buildings_notes.md "Towers: references"): 5 ft (1.524 m)
-    bays, floor height F, lobby height G."""
-    W, C = 1.524, 4.5
+    bays (or `bay`), `bays` to a block, floor height F, lobby height G."""
+    W, C = bay, 4.5
     m = {}
-    m["floor.block4"] = curtain_block(W, F, 4, frame, fin, spandrel, glass_spandrel, spandrel_colour)
-    m["floor.block1"] = curtain_block(W, F, 1, frame, fin, spandrel, glass_spandrel, spandrel_colour)
-    m["ground.lobby"] = lobby_block(W, G, frame, fin, False)
-    m["ground.entrance"] = lobby_block(W, G, frame, fin, True)
-    m["crown.screen"] = louvered_screen(W, C, frame)
-    m["crown.screen#Glass parapet"] = glass_parapet(W, C, frame)
+    m["floor.block4"] = curtain_block(W, F, 4, frame, fin, spandrel, glass_spandrel, spandrel_colour, bays)
+    m["floor.block1"] = curtain_block(W, F, 1, frame, fin, spandrel, glass_spandrel, spandrel_colour, bays)
+    m["ground.lobby"] = lobby_block(W, G, frame, fin, False, bays)
+    m["ground.entrance"] = lobby_block(W, G, frame, fin, True, bays)
+    m["crown.screen"] = louvered_screen(W, C, frame, bays)
+    m["crown.screen#Glass parapet"] = glass_parapet(W, C, frame, bays)
     mb = wa.MeshBuilder()   # podium edge: a low aluminium parapet on a setback's roof
-    box(mb, 0.0, W * BLOCK_BAYS, 0.0, 1.1, -0.25, 0.1, frame, skip={"-x", "+x"})
+    box(mb, 0.0, W * bays, 0.0, 1.1, -0.25, 0.1, frame, skip={"-x", "+x"})
     m["crown.parapet"] = mb
     mb = wa.MeshBuilder()   # corner column (unit height, scaled), centred on the corner
     box(mb, -0.3, 0.3, 0.0, 1.0, -0.3, 0.3, frame, skip={"-y"})
@@ -775,8 +785,8 @@ def glass_tower(name, glass, frame, fin, spandrel, glass_spandrel, F, G, spandre
     m["crown.corner"] = crown_corner(1.1, 0.12, frame)      # the parapet's cap
     kit = {"name": name, "bay": W, "ground": G, "floor": F, "crown": C,
            "firstFloorRaise": 0.0, "entrance": "centre", "groundDefault": "ground.lobby", "floors": list(floors),
-           "roof": [], "overlays": {}, "blockBays": BLOCK_BAYS, "glass": glass, "roomBays": 2,
-           "pieces": {"wall": 0.07, "crownDepth": 0.12, "pierHalf": 0.3}}
+           "roof": [], "overlays": {}, "blockBays": bays, "glass": glass, "roomBays": 2,
+           "pieces": {"wall": wall, "crownDepth": 0.12, "pierHalf": 0.3}}
     return kit, m
 
 
@@ -800,6 +810,35 @@ def glass_residential():
     # the slab edges showing as concrete bands; lower floors.
     return glass_tower("Residential window wall", "grey", CONCRETE, (0.06, 0.04), 0.42, False, F=3.2, G=5.0,
                        floors=(15, 90))
+
+
+def concrete_grid_tower():
+    # Cast-in-place concrete grid (Kips Bay Towers, 1960s): a concrete column on
+    # every bay line and a slab band at every floor, the windows set deep between them; the
+    # glass the reflective grey. The wall is the grid's depth (the windows sit 0.5 m in).
+    return glass_tower("Concrete grid tower (Kips Bay)", "grey", CONCRETE, (0.30, 0.0), 0.85, False,
+                       F=2.75, G=5.5, floors=(12, 32), wall=0.55)
+
+
+def precast_fin_tower():
+    # Precast concrete panels and fins (MetLife / Pan Am Building, 1963): 6 ft panels a storey
+    # tall around a 4 x 8 ft window, tapered fins 0.33 m proud on every bay line.
+    return glass_tower("Precast fin tower (MetLife)", "grey", PRECAST, (0.30, 0.33), 1.0, False,
+                       F=4.17, G=6.0, floors=(20, 60), wall=0.15, bay=1.829)
+
+
+def steel_diagrid_tower():
+    # Steel diagrid (Hearst Tower, 2006): a flush curtain wall behind a stainless diagrid,
+    # nodes four storeys apart; a block is four bays and four storeys, one X of the diagrid.
+    return glass_tower("Steel diagrid tower (Hearst)", "silverblue", (0.66, 0.68, 0.70), (0.05, 0.05), 0.5, True,
+                       F=4.1, G=6.0, spandrel_colour=(0.78, 0.80, 0.82), floors=(25, 60), bays=4)
+
+
+def concrete_frame_midrise():
+    # Concrete piers and window strips (Adam Clayton Powell Jr. State Office Building, 1973):
+    # broad piers every second bay, dark spandrel panels and bronze windows set back between.
+    return glass_tower("Concrete frame mid-rise (Harlem State Office Building)", "bronze", PRECAST_LIGHT,
+                       (0.90, 0.45), 0.9, False, F=3.66, G=5.0, floors=(6, 20), wall=0.45, bays=2)
 
 
 def core_module(w, d, F, top=False):
@@ -1226,6 +1265,10 @@ FLOOR_KIT_USE = {
     "GlassTowerModernist": ("TowerLobby", "OfficeTower"),
     "GlassTowerContemporary": ("TowerLobby", "OfficeTower"),
     "GlassResidential": ("Lobby", "Apartments"),
+    "ConcreteGridTower": ("Lobby", "Apartments"),
+    "PrecastFinTower": ("TowerLobby", "OfficeTower"),
+    "SteelDiagridTower": ("TowerLobby", "OfficeTower"),
+    "ConcreteFrameMidrise": ("Lobby", "OpenOffice"),
 }
 # The tower kits' versions of an office building's floor kits (city_assembly.floor_kit_settings).
 TOWER_FLOOR_KITS = {"Offices": "OfficeTower", "Lobby": "TowerLobby"}
@@ -1280,7 +1323,9 @@ def write_floor_kits():
 
 KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cast_iron_loft,
         "GlassTowerModernist": glass_tower_modernist, "GlassTowerContemporary": glass_tower_contemporary,
-        "GlassResidential": glass_residential}
+        "GlassResidential": glass_residential, "ConcreteGridTower": concrete_grid_tower,
+        "PrecastFinTower": precast_fin_tower, "SteelDiagridTower": steel_diagrid_tower,
+        "ConcreteFrameMidrise": concrete_frame_midrise}
 
 
 def asset(path):
@@ -1302,6 +1347,9 @@ KIT_SURFACES = {
     "CastIronLoft": ("Bricks005", (BRICK_BROWN,)),
     "Brownstone": ("Bricks113A", (BROWNSTONE, BROWNSTONE_DARK)),
     "GlassResidential": ("Concrete048", (CONCRETE,)),
+    "ConcreteGridTower": ("Concrete048", (CONCRETE,)),
+    "PrecastFinTower": ("Concrete048", (PRECAST,)),
+    "ConcreteFrameMidrise": ("Concrete048", (PRECAST_LIGHT,)),
 }
 
 
@@ -1351,10 +1399,12 @@ def write_kits():
         # It casts a full shadow (the shadow pass draws it solid): without it the
         # sun crossed the empty interiors through windows on both sides and lit
         # dots and dashed rows inside the buildings' shadows (city, 2026-12-02).
+        # More mirror than window (2026-12-08: the rooms read too plainly through it; a tower's
+        # curtain wall most of all): CLEAR_GLASS_ALPHA of the glass's own colour, a full reflection.
         path = MATERIAL.parent / f"glass_{name}_clear.material"
-        wa.write_material(path, baseColor=list(tint), baseColorAlpha=0.22, metallic=metallic * 0.5, roughness=0.04,
-                          useVertexColors=False, doubleSided=True, reflectionStrength=0.6, alphaMode="Blend",
-                          castsShadows=True)
+        wa.write_material(path, baseColor=list(tint), baseColorAlpha=CLEAR_GLASS_ALPHA.get(name, 0.6),
+                          metallic=metallic * 0.5, roughness=0.04, useVertexColors=False, doubleSided=True,
+                          reflectionStrength=1.0, alphaMode="Blend", castsShadows=True)
         clear_materials[name] = wa.engine_path(path)
     # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):
     # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.

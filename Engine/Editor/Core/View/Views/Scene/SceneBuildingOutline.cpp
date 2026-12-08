@@ -50,6 +50,7 @@ ImU32 KindColour(int kind, int alpha)
     {
     case Engine::Components::EdgeStreet: return IM_COL32(255, 190, 80, alpha);
     case Engine::Components::EdgeParty: return IM_COL32(170, 170, 170, alpha);
+    case Engine::Components::EdgeAlley: return IM_COL32(200, 120, 255, alpha);
     default: return IM_COL32(120, 190, 255, alpha);
     }
 }
@@ -60,6 +61,7 @@ const char* KindName(int kind)
     {
     case Engine::Components::EdgeStreet: return "street";
     case Engine::Components::EdgeParty: return "party wall";
+    case Engine::Components::EdgeAlley: return "alley";
     default: return "rear";
     }
 }
@@ -319,7 +321,11 @@ SceneBuildingOutline::Result SceneBuildingOutline::Update(IEditorUi& /*ui*/, Eng
                     {
                         ImGui::RadioButton("Street", &kind, Engine::Components::EdgeStreet); ImGui::SameLine();
                         ImGui::RadioButton("Rear", &kind, Engine::Components::EdgeRear); ImGui::SameLine();
-                        ImGui::RadioButton("Party wall", &kind, Engine::Components::EdgeParty);
+                        ImGui::RadioButton("Party wall", &kind, Engine::Components::EdgeParty); ImGui::SameLine();
+                        ImGui::RadioButton("Alley", &kind, Engine::Components::EdgeAlley);
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("A wall across a narrow gap from another building: windows, a "
+                                "service door, the first choice for a fire escape.");
                         if (kind != was)
                             if (auto* edited = editable())
                             {
