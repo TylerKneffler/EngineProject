@@ -7,6 +7,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererDrawPreparation.h"
+#include "Core/Rendering/RenderJobs.h"
 
 #include <algorithm>
 #include <array>
@@ -36,7 +37,7 @@ uint64_t MixShadowContent(uint64_t value)
 // visit(minX, maxX, minY, maxY, hash). Orthographic: w = 1; a box's projected
 // half extent is |M| * extent.
 template<class Items, class Visit>
-void ForEachShadowCaster(const Items& items, const glm::mat4& m, Visit&& visit)
+void ForEachShadowCaster(const Items& items, size_t begin, size_t end, const glm::mat4& m, Visit&& visit)
 {
     const auto project = [&](const glm::vec3& minimum, const glm::vec3& maximum, uint64_t hash)
     {
@@ -46,8 +47,9 @@ void ForEachShadowCaster(const Items& items, const glm::mat4& m, Visit&& visit)
         const float ey = std::abs(m[0][1]) * extent.x + std::abs(m[1][1]) * extent.y + std::abs(m[2][1]) * extent.z;
         visit(p.x - ex, p.x + ex, p.y - ey, p.y + ey, hash);
     };
-    for (const auto& item : items)
+    for (size_t index = begin; index < end; ++index)
     {
+        const auto& item = items[index];
         // The mesh's identity, and its blocks and revisions as prepared
         // (MeshRenderState): no read of the live mesh.
         const auto* mesh = item.mesh;
@@ -73,16 +75,47 @@ void ForEachShadowCaster(const Items& items, const glm::mat4& m, Visit&& visit)
     }
 }
 
+// The items in chunks on the render jobs, each chunk with its own accumulator
+// (visit(accumulator, x0, x1, y0, y1, hash)); the callers sum them, and sums
+// do not depend on order, so the result equals one walk's (todo.md C1: up to
+// three walks over every caster a frame were ~15 % of the shadow recording).
+// ENGINE_PARALLEL_SHADOW_CONTENT=0: one walk on the calling thread (A/B).
+template<class Accumulator, class Items, class Visit>
+std::vector<Accumulator> ShadowCasterChunks(const Items& items, const glm::mat4& m, Visit&& visit)
+{
+    static const bool parallel = [] {
+        const char* value = std::getenv("ENGINE_PARALLEL_SHADOW_CONTENT");
+        return !(value && value[0] == '0');
+    }();
+    constexpr size_t chunk = 128;
+    const size_t count = items.size();
+    const size_t chunks = parallel && count > chunk ? (count + chunk - 1) / chunk : 1;
+    std::vector<Accumulator> partial(chunks, Accumulator{});
+    const auto run = [&](size_t index)
+    {
+        const size_t begin = chunks == 1 ? 0 : index * chunk;
+        const size_t end = chunks == 1 ? count : std::min(count, begin + chunk);
+        auto& accumulator = partial[index];
+        ForEachShadowCaster(items, begin, end, m,
+            [&](float x0, float x1, float y0, float y1, uint64_t hash)
+            { visit(accumulator, x0, x1, y0, y1, hash); });
+    };
+    if (chunks == 1) run(0);
+    else RenderJobs::Get().For(chunks, 1, run);
+    return partial;
+}
+
 template<class Items>
 uint64_t ShadowCascadeContent(const Items& items, const glm::mat4& viewProjection)
 {
     uint64_t signature = 0;
-    ForEachShadowCaster(items, viewProjection,
-        [&](float x0, float x1, float y0, float y1, uint64_t hash)
+    for (const uint64_t part : ShadowCasterChunks<uint64_t>(items, viewProjection,
+        [](uint64_t& sum, float x0, float x1, float y0, float y1, uint64_t hash)
         {
             if (x1 >= -1.f && x0 <= 1.f && y1 >= -1.f && y0 <= 1.f)
-                signature += hash;
-        });
+                sum += hash;
+        }))
+        signature += part;
     return signature ? signature : 1u;
 }
 
@@ -95,8 +128,8 @@ SceneRenderer::FarShadowRegionContent ShadowCascadeRegionContent(
 {
     constexpr int grid = int(SceneRenderer::kFarShadowRegionGrid);
     SceneRenderer::FarShadowRegionContent regions{};
-    ForEachShadowCaster(items, viewProjection,
-        [&](float x0, float x1, float y0, float y1, uint64_t hash)
+    const auto parts = ShadowCasterChunks<SceneRenderer::FarShadowRegionContent>(items, viewProjection,
+        [grid](SceneRenderer::FarShadowRegionContent& sums, float x0, float x1, float y0, float y1, uint64_t hash)
         {
             if (x1 < -1.f || x0 > 1.f || y1 < -1.f || y0 > 1.f) return;
             const auto cell = [&](float uv)
@@ -105,8 +138,10 @@ SceneRenderer::FarShadowRegionContent ShadowCascadeRegionContent(
             const int r0 = cell(.5f - y1 * .5f), r1 = cell(.5f - y0 * .5f);
             for (int r = r0; r <= r1; ++r)
                 for (int c = c0; c <= c1; ++c)
-                    regions[size_t(r * grid + c)] += hash;
+                    sums[size_t(r * grid + c)] += hash;
         });
+    for (const auto& part : parts)
+        for (size_t index = 0; index < regions.size(); ++index) regions[index] += part[index];
     return regions;
 }
 

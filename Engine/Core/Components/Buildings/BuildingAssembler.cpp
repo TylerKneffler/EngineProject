@@ -255,6 +255,7 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
         kit->ruin.size = {std::max(.1f, ruin["size"].ArrayAt(0).AsFloat()), std::max(.1f, ruin["size"].ArrayAt(1).AsFloat())};
     kit->groundFloorKit = Text(json["floorKits"], "ground");
     kit->upperFloorKit = Text(json["floorKits"], "upper");
+    kit->interior = std::clamp(json["interior"].IsNumber() ? json["interior"].AsInt() : 0, 0, 3);
     if (kit->modules.empty())
     {
         if (error) *error = "kit has no modules: " + path;
@@ -808,6 +809,7 @@ public:
     {
         if (m_kit.open) FurnishOpen();
         else FurnishCorridor();
+        FurnishCoreWall();
     }
 
 private:
@@ -1046,7 +1048,33 @@ private:
         if (drawn) put(*drawn, drawnProps);
     }
 
-    // --- open: no rooms; items at the core, along the front, in rows ----------------
+    // --- the core's front wall: a pair of items either side of its door -------------
+    // (elevator doors beside the stair door: the core's lobby). Any layout; after the rest,
+    // so the rooms keep their numbers.
+    void FurnishCoreWall()
+    {
+        if (!m_plan.core) return;
+        const float coreU = (m_plan.coreU0 + m_plan.coreU1) * .5f, half = (m_plan.coreU1 - m_plan.coreU0) * .5f;
+        for (const auto& item : m_kit.items)
+        {
+            if (item.at != "coreWall") continue;
+            const auto* prop = m_kit.FindProp(item.prop);
+            if (!prop) continue;
+            const float w = prop->size.x * .5f, along = std::abs(item.offset.x);
+            // Clear of the core's doorway (1.1 m) and within the core's front.
+            if (along - w < .55f || along + w > half + 1e-3f) continue;
+            for (const float side : {-1.f, 1.f})
+            {
+                // Its back on the wall's face (the core's walls stand inside its outline).
+                const glm::vec2 centre = m_plan.At(coreU + side * along, m_plan.coreFront + prop->size.y * .5f + .01f);
+                ++m_room;
+                PutProp(item.prop, *prop, centre, m_plan.n);
+            }
+        }
+    }
+
+    // --- open: items at the core, along the front, in rows (with room types: rooms behind
+    // the core's front line, the open floor in front) ------------------------------------
     void FurnishOpen()
     {
         glm::vec2 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
@@ -1060,6 +1088,17 @@ private:
         const float coreN = m_plan.core ? m_plan.coreFront : (low.y + high.y) * .5f;
         // Walkways: out of the core's door, and from the entrance to the core.
         std::vector<Rect> placed;
+        // An office floor: rooms from the core's front line (or the plan's middle) back to the
+        // back walls, as the corridor layout lays its back side; the open floor keeps clear of
+        // them and of a way `corridor` wide along their doors. Not on the ground floor's
+        // entrance side (a lobby kit has no rooms anyway).
+        if (!m_kit.rooms.empty())
+        {
+            const auto crossings = m_plan.CrossingsAlongU(coreN - .05f);
+            for (size_t k = 0; k + 1 < crossings.size(); k += 2)
+                Side(crossings[k], crossings[k + 1], coreN, -1.f);
+            placed.push_back({{low.x - 1.f, low.y - 1.f}, {high.x + 1.f, coreN + m_kit.corridor}});
+        }
         if (m_plan.core) placed.push_back({{m_plan.coreU0 - .8f, coreN - .2f}, {m_plan.coreU1 + .8f, coreN + 2.4f}});
         if (m_plan.entrance)
         {

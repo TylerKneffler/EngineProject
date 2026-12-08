@@ -35,6 +35,7 @@ the cook tools:  cmake --build build --config RelWithDebInfo --target TextureCoo
 Usage: python tools/apocalypse_interiors.py [--only name,...] [--set Housing,...] [--force]
        python tools/apocalypse_interiors.py --render [lineups|rooms]   (looks: .local/apocalypse/interiors/renders)
        python tools/apocalypse_interiors.py --kits                    (pieces.json, floor kits and credits only)
+       python tools/apocalypse_interiors.py --floor-kits              (floor kits only, from pieces.json)
 """
 
 import argparse
@@ -519,6 +520,8 @@ FLOOR_KITS = {
              "props": [("ShowerCabin", "back", 0.0), ("Toilet_Dirty", "left", 0.3),
                        ("Sink_Vanity_Wood", "right", 0.3)]},
         ],
+        # Elevators beside the stair door where the core is a tower's (a walk-up's is too narrow).
+        "items": [("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0))],
     },
     "Offices": {
         "name": "Offices (furnished)", "use": "office", "layout": "corridor",
@@ -540,16 +543,54 @@ FLOOR_KITS = {
              "props": [("Shelves_SteelFrame_B", "back", 0.5), ("Rack_Metal_Worn", "left", 0.5),
                        ("Locker_Numbered", "right", 0.5)]},
         ],
+        "items": [("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0))],
     },
     "OpenOffice": {
         "name": "Open office (furnished)", "use": "office", "layout": "open",
         "items": [("Reception_Curved", "core", (4.2, 2.6)), ("Plant_Tall_White", "front", (6.0, 0.0)),
-                  ("Copier", "rows", (14.0, 7.2)), ("Cubicle_L", "rows", (2.2, 3.6))],
+                  ("Copier", "rows", (14.0, 7.2)), ("Cubicle_L", "rows", (2.2, 3.6)), ("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0))],
+    },
+    # A high-rise office floor (the tower kits' upper floors, .md/buildings_notes.md "Default
+    # interiors"): rooms behind the core's front line (meeting rooms, restrooms, offices, a
+    # pantry, a copy room) opening onto the open floor in front: rows of desks and cubicles
+    # behind plants along the windows; elevators either side of the stair door.
+    "OfficeTower": {
+        "name": "Office tower floor (furnished)", "use": "office", "layout": "open",
+        "corridor": 1.8, "roomWidth": 4.4, "roomDepth": 7.0, "minDepth": 2.6,
+        "rooms": [
+            {"name": "Meeting room", "weight": 3, "minWidth": 4.9, "minDepth": 3.9,
+             "props": [("MeetingSet_Long", "centre", 0.5), ("Whiteboard_Wall", "back", 0.5),
+                       ("Plant_Tall_White", "front", 0.95)]},
+            {"name": "Small meeting room", "weight": 2, "minWidth": 3.0, "minDepth": 3.0,
+             "props": [("MeetingSet", "centre", 0.5), ("Whiteboard_Mobile", "back", 0.5)]},
+            {"name": "Restrooms", "weight": 3, "minWidth": 2.6, "minDepth": 3.0,
+             "props": [("Toilet_Clean", "back", 0.1), ("Toilet_Clean", "back", 0.5), ("Toilet_Clean", "back", 0.9),
+                       ("Sink_Vanity_White", "left", 0.35), ("Sink_Vanity_White", "left", 0.75)]},
+            {"name": "Office", "weight": 2, "minWidth": 2.6, "minDepth": 3.0,
+             "props": [("DeskSet_Wood", "back", 0.5), ("Filing_Grey", "left", 0.2), ("Bookshelf_Worn", "right", 0.5),
+                       ("Plant_Clay_Pot", "front", 0.9)]},
+            {"name": "Pantry", "weight": 1, "minWidth": 2.6, "minDepth": 2.6,
+             "props": [("Kitchen_Unit_Oven", "back", 0.15), ("Fridge_Steel_FrenchDoor", "back", 0.95),
+                       ("Vending_Coffee", "left", 0.5), ("DiningSet_Small", "centre", 0.5)]},
+            {"name": "Copy room", "weight": 1, "minWidth": 2.2, "minDepth": 2.4,
+             "props": [("Copier", "back", 0.25), ("WaterCooler", "back", 0.9), ("Filing_Grey", "left", 0.4),
+                       ("Shelves_SteelFrame_A", "right", 0.5)]},
+        ],
+        "items": [("Plant_Tall_White", "front", (7.0, 0.0)), ("DeskSet_Steel", "rows", (2.8, 7.2)),
+                  ("Cubicle_L", "rows", (2.0, 3.6)), ("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0))],
+    },
+    # A tower's ground floor: the security desk before the core, elevators either side of the
+    # stair door, benches along the glass, seating groups and plants on the floor.
+    "TowerLobby": {
+        "name": "Tower lobby (furnished)", "use": "lobby", "layout": "open",
+        "items": [("Reception_White", "core", (4.0, 3.0)), ("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0)),
+                  ("Bench_Slat", "front", (5.0, 0.0)), ("LoungeSet", "rows", (9.0, 7.0)),
+                  ("Plant_Tall_White", "rows", (6.0, 7.0))],
     },
     "Lobby": {
         "name": "Lobby (furnished)", "use": "lobby", "layout": "open",
         "items": [("Reception_White", "core", (4.0, 3.0)), ("Bench_Slat", "front", (4.5, 0.0)),
-                  ("Vending_Snack", "front", (9.0, 0.0)), ("Plant_Red_Pot", "rows", (9.0, 8.0))],
+                  ("Vending_Snack", "front", (9.0, 0.0)), ("Plant_Red_Pot", "rows", (9.0, 8.0)), ("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0))],
     },
     # --- businesses (all open floors; the sparse items come first, the fill after) ---------
     "Grocery": {
@@ -610,6 +651,7 @@ FLOOR_KITS = {
                        ("Filing_Grey", "left", 0.5),
                        ("Fridge_White", "right", 0.5)]},
         ],
+        "items": [("ElevatorDoors", "coreWall", (1.3, 0.0)), ("ElevatorDoors", "coreWall", (2.7, 0.0))],
     },
     "Bank": {
         "name": "Bank", "use": "service", "layout": "open",
@@ -648,7 +690,22 @@ GROUPS = {
                         ("DiningChair_Wood", -0.5, 2.2, 180), ("DiningChair_Painted", 0.5, 2.2, 180)],
     "TVSet_Retro": [("TVStand_Retro", 0.0, 0.0, 0), ("Television_Wood", 0.0, 0.0, 0, "TVStand_Retro")],
     "CounterSet_Register": [("Counter_Rustic", 0.0, 0.0, 0), ("CashRegister", 0.4, 0.66, 180, "Counter_Rustic")],
+    # A boardroom table with three chairs a side.
+    "MeetingSet_Long": [("MeetingTable_Long", 0.0, 0.6, 0),
+                        ("Chair_Office_Leather", -1.4, 0.0, 0), ("Chair_Office_Leather", 0.0, 0.0, 0),
+                        ("Chair_Office_Leather", 1.4, 0.0, 0),
+                        ("Chair_Office_Leather", -1.4, 2.68, 180), ("Chair_Office_Leather", 0.0, 2.68, 180),
+                        ("Chair_Office_Leather", 1.4, 2.68, 180)],
+    # A lobby's seating: a sofa, a low table and two armchairs facing it.
+    "LoungeSet": [("Sofa_Leather_Brown", 0.0, 0.0, 0), ("CoffeeTable_Modern", 0.0, 1.3, 0),
+                  ("Armchair_Modern", -0.6, 3.25, 180), ("Armchair_Modern", 0.6, 3.25, 180)],
 }
+
+# Floor kit props that are architectural pieces, generated like the door frame (no found model
+# fits a flat landing door): name -> its mesh, footprint (width, depth) and height. Drawn on the
+# facade kit's material (vertex colours, textures masked off).
+ELEVATOR_DOORS = "Assets/Apocalypse/Interiors/Pieces/elevator_doors.mesh"
+PIECE_PROPS = {"ElevatorDoors": {"mesh": ELEVATOR_DOORS, "size": [1.3, 0.12], "height": 2.35}}
 
 
 def blender():
@@ -995,6 +1052,26 @@ def write_door_frame():
     mb.write_native(path)
 
 
+def write_elevator_doors():
+    """The floor kits' elevator landing doors (Pieces/elevator_doors.mesh, PIECE_PROPS): a steel
+    frame round two closed leaves, a floor indicator and a call button, generated as the
+    generated kits' (building_kit.elevator_doors), textures masked off."""
+    import building_kit as bk
+    mb = wa.MeshBuilder()
+    bk.elevator_doors(mb)
+    path = wa.ASSETS / ELEVATOR_DOORS.removeprefix("Assets/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    bk.mask_textured(mb, ())
+    mb.write_native(path)
+
+
+def catalogue_entries():
+    """name -> its pieces.json entry, for writing the floor kits where the built prefabs' work
+    files (.local) are not at hand: what pieces.json lists is what was built."""
+    data = json.loads((INTERIORS / "pieces.json").read_text(encoding="utf-8"))
+    return data["pieces"]
+
+
 def prefab_parts(prefab):
     """A prefab's drawn parts as the floor kits list them: mesh, lods, material, lodDistances."""
     import re
@@ -1038,6 +1115,10 @@ def write_floor_kits(done):
         used, missing = [], set()
 
         def use(prop):
+            if prop in PIECE_PROPS:
+                if prop not in used:
+                    used.append(prop)
+                return True
             if prop in GROUPS:
                 lacking = [name for name, *_ in GROUPS[prop] if name not in done]
                 missing.update(lacking)
@@ -1058,7 +1139,7 @@ def write_floor_kits(done):
                 if entry["props"]:
                     kit["rooms"].append(entry)
         if "items" in spec:
-            kit["items"] = [{"prop": prop, "at": at, ("offset" if at == "core" else "spacing"): list(spacing)}
+            kit["items"] = [{"prop": prop, "at": at, ("offset" if at in ("core", "coreWall") else "spacing"): list(spacing)}
                             for prop, at, spacing in spec["items"] if use(prop)]
         kit["props"] = {}
 
@@ -1071,6 +1152,9 @@ def write_floor_kits(done):
                 out["glass"] = entry["glass"]
             return out
         for prop in sorted(used):
+            if prop in PIECE_PROPS:
+                kit["props"][prop] = dict(PIECE_PROPS[prop])
+                continue
             if prop in GROUPS:
                 members = group_members(done, prop)
                 width, depth = group_size(done, prop)
@@ -1331,6 +1415,8 @@ def main():
     parser.add_argument("--force", action="store_true", help="run the Blender import again")
     parser.add_argument("--jobs", type=int, default=4, help="Blender imports at a time")
     parser.add_argument("--kits", action="store_true", help="pieces.json, floor kits and credits only")
+    parser.add_argument("--floor-kits", action="store_true", help="the floor kits only, from pieces.json (no "
+                        ".local work files needed), and the generated elevator doors")
     parser.add_argument("--doors", action="store_true", help="model the interior door leaves and the door frame "
                         "(Blender), then the floor kits")
     parser.add_argument("--render", nargs="?", const="all", choices=("all", "lineups", "rooms"),
@@ -1341,6 +1427,11 @@ def main():
         if args.sets and args.render == "lineups":
             done = {name: entry for name, entry in done.items() if entry["set"] in args.sets.split(",")}
         render(args.render, done)
+        return
+    if args.floor_kits:
+        write_elevator_doors()
+        kits = write_floor_kits(catalogue_entries())
+        print(f"floor kits: {', '.join(kits)}")
         return
     names = [asset["name"] for asset in ASSETS]
     if len(set(names)) != len(names):
@@ -1371,6 +1462,7 @@ def main():
             list(pool.map(one, todo))
     done = done_entries()
     write_pieces(done)
+    write_elevator_doors()
     kits = write_floor_kits(done)
     write_attribution(done)
     print(f"{len(done)} of {len(ASSETS)} prefabs; floor kits: {', '.join(kits) or 'none'}; "

@@ -29,6 +29,7 @@
     "ground": "Assets/Apocalypse/Interiors/FloorKits/Lobby/floorkit.json",
     "upper": "Assets/Apocalypse/Interiors/FloorKits/Apartments/floorkit.json"
   },
+  "interior": 3,
   "modules": {
     "floor.block4": "Assets/Apocalypse/Kits/GlassResidential/Modules/floor_block4.mesh",
     "floor.block1": "Assets/Apocalypse/Kits/GlassResidential/Modules/floor_block1.mesh",

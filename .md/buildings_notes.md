@@ -250,6 +250,8 @@ choice (`groundFloorKit`, `floorKit`).
 | Open office | open | reception at the core, planters along the front, rows of desk pairs |
 | Shop | open | counter by the core, display tables along the front, rows of shelves |
 | Lobby | open | reception at the core, benches along the front, a few planters |
+| Office tower (2026-12-07) | open, with rooms | meeting rooms, restrooms, offices, pantry behind the core line; desks and cubicles in front; elevators ("Default interiors") |
+| Tower lobby (2026-12-07) | open | reception, elevators, benches, lounge seating, planters |
 
 Walls are two pieces: a unit partition (stretched to any length and height) and a door frame with its leaf
 open into the room. Props stand with their back at z = 0 facing +z and carry their footprint ("size"), which
@@ -319,6 +321,98 @@ land use 4) get the shop on the ground floor; offices under 6 floors have no lob
 Over the 45,033 records: 16,629 apartments throughout, 12,054 shops under apartments, 6,356 lobbies under
 apartments, 2,536 stores, 1,756 office towers, 810 small office buildings, 592 shops under offices; 4,300
 (institutions, industry, transport) keep their kit's, and stay boxes anyway.
+
+## Default interiors (2026-12-07)
+
+Every kit building now has a furnished interior by default: Modular, from the kit's floor kits. Hero buildings
+get their own setup later.
+
+**Kit inventory (what has a floor kit):**
+
+| Kit (base `Assets/Buildings/Kits`, apocalypse `Assets/Apocalypse/Kits`) | Ground floor kit (base / apocalypse) | Upper floor kit (base / apocalypse) | Default interior |
+|---|---|---|---|
+| BrickTenement | Shop / Convenience | Apartments / Apartments | Modular |
+| Brownstone | Apartments / Apartments | Apartments / Apartments | Modular |
+| CastIronLoft | Shop / Clothing | OpenOffice / OpenOffice | Modular |
+| GlassResidential (tower kit) | Lobby / Lobby | Apartments / Apartments | Modular |
+| GlassTowerContemporary (tower kit) | **TowerLobby** (new; was Lobby) | **OfficeTower** (new; was Offices) | Modular |
+| GlassTowerModernist (tower kit) | **TowerLobby** (new; was Lobby) | **OfficeTower** (new; was Offices) | Modular |
+| Art deco tower, post-war brick, institutional, industrial (research table above) | no kit yet | | |
+| Boxes: irregular footprints, institutions, industry, transport (about 34k of the 72k records) | no kit, no interior | | |
+| Skyline towers over 60 m (4,255, always-loaded box layer) | not assembled: box stand-ins, no interior | | |
+| Far stand-ins (assembled buildings' boxes past the loaded cells; far meshes past 150 m) | the far mesh is baked from the furnished building (DrawParts), the box has none | | |
+
+Base and apocalypse kits share the floor kit names; the city's land use can still choose another
+(`groundFloorKit`, `floorKit` per building; apocalypse shop kits such as Bank, Bar, Diner by
+`apocalypse_interior_rule.py`).
+
+**Where the default lives:** `kit.json` "interior" (0 None, 1 Floors, 2 Floors + core, 3 Modular), written by
+`building_kit.py` and `apocalypse_kit_tenement.py` (`DEFAULT_INTERIOR`) and edited in the kit file like any kit
+setting. `BuildingAssembly::interior` defaults to "Kit's default" (-1); `BuiltInterior()` resolves it. A
+building that sets its own (inspector "Interior": None, Floors, Floors + core, Modular) keeps it, and it
+round-trips through the scene and the cell `.buildings` files; the inspector's "Interior now" says what is
+built and whether it came from the kit. Hero buildings: set the building's interior and floor kits (or edit
+floors with the interior tool); `apocalypse_interior_rule.py --off` writes None into the archive records.
+The tools now write `interior` only where it differs from the kit's (`building_archive.py` writes 0 for None,
+nothing for the kit's default). The archives were not rewritten: the apocalypse records already say 3 (the
+same as the default, so their far-mesh keys are unchanged); the base city's records say nothing and now build
+Modular through the kit.
+
+**New floor kits** (both settings; generated kit from `building_kit.py` FLOOR_KITS, apocalypse from
+`apocalypse_interiors.py`, `--floor-kits` writes only the floor kits and pieces):
+
+| Floor kit | Layout | What it lays |
+|---|---|---|
+| OfficeTower | open, with rooms | behind the core's line (left and right of it): meeting room, restrooms (stalls and sinks), office, pantry, copy room; in front: planters at the windows, rows of desk pairs and cubicles; a corridor along the rooms; elevators on the core |
+| TowerLobby | open | reception at the core, elevators, benches along the front, rows of lounge seating and planters |
+
+New floor kit items and layouts (engine): `"at": "coreWall"` places mirrored pairs on the core's front wall
+at `offset` either side of its door (elevators); an open layout with `rooms` lays them as a row of rooms
+along the back of the core's line (the corridor layout's room drawing), then the open items in front.
+Elevator doors were added to Apartments, Offices, OpenOffice, Lobby (both settings) and Clinic.
+
+New props: generated `cubicle` (1.7 x 1.7, desk, chair and panels), `elevator_doors` (1.3 m pair with frame,
+indicator and jamb buttons), `toilet_stall`, `restroom_sinks` (Assets/Buildings/FloorKits/Props); apocalypse
+`Pieces/elevator_doors.mesh` (flat architectural piece, generated like door_frame) and the groups
+MeetingSet_Long (long table, 6 leather chairs) and LoungeSet (sofa, coffee table, 2 armchairs) from existing
+modelled props. Open: apocalypse restrooms have toilets and vanities but no stall partitions; the pocket
+behind the core stays empty.
+
+**Performance design (tall towers):**
+- Draws are shared prefab parts, so a tower adds instances, not draw calls: the 60-floor 40 x 30 m tower
+  is 30 distinct meshes / 39 shared draws (generated kit), 38 meshes / 116 mesh-material draws (apocalypse),
+  split into per-floor placement blocks (261 / 1,952) for culling.
+- **Floor window** (new): furnishings are laid only on floors within `interiorDistance` of the camera (40 m
+  near distance at least), measured from the footprint (sideways distance, then the vertical reach left), and
+  interior colliders and interior doors only on floors within `colliderDistance` x 1.1. The built range is
+  kept while it covers what is needed and is at most 2 x 2 floors larger (`FloorWindowMargin` 2), so walking a
+  floor does not rebuild the building. Structure (floors, core, partitions) is still built whole; far bakes
+  still bake every floor. `ENGINE_BUILDING_FLOOR_WINDOW=0` turns the window off for A/B runs. Inspector:
+  "Furnishings now" shows both ranges.
+- **Per-instance GPU cull:** streamed furnishing parts get `cullDistance` = `interiorDistance` x 1.1, so the
+  GPU drops furnishings beyond the interior distance even inside a built building.
+- Measured in the test process (dev PC, `TestTallTower`): the 60-floor tower is 14,625 placements (6,308
+  props) generated, 15,814 (7,492 props, 21,199 instances) apocalypse, assembled on a worker in 9-14 ms.
+  From the street 20 m in front of it, the window is floors 0-15 at the default distances (colliders: a few
+  floors); from floor 30: floors 12-44. Interior collider triangles, every floor vs the street window:
+  192,760 vs 56,072 (apocalypse), 118,808 vs 34,536 (generated).
+- City: the densest 7 x 7 loaded window is 1,825 buildings, now all Modular: 656,109 placements (461,949
+  inside, 136,508 props), assembled in about 220-345 ms of worker time in total (test process).
+- Estimates for the target machine: a 60-floor tower close up costs about 30-120 shared draws extra (the
+  meshes are shared with every other tower of the kit) and up to 20k GPU-culled instances; the CPU side is
+  one block test per floor block (up to 1,952 per apocalypse tower), the likeliest lever if towers show up in
+  profiles (merge a floor's blocks). A street view adds no draw calls per building beyond the city-wide
+  shared parts, about 100-300k instances in range before GPU culling, and interior colliders for the 1-4
+  nearest floors of buildings within 66 m.
+- `interiorDistance` defaults to 1000 m in code (the text above says 400 m, the earlier design value):
+  measure 400 m on the target machine and lower the default if street views are heavy.
+
+**Caveats:** the base city's far-mesh keys change (the building's interior now serializes as -1), so the
+`.local` far cache rebakes on first run, now with interiors. The apocalypse far meshes (tracked) keep their
+keys; the tower ones show the old office furnishing until rebaked (barely visible at 150 m and beyond). Office
+records pinned to "Offices" on the glass tower kits (about 50 per archive) keep the corridor Offices kit until
+the city is rebuilt (the tools now map tower kits to OfficeTower and TowerLobby). The editor builds every
+interior (as before), so the base city in the editor now shows furnished buildings.
 
 ## Fake interiors (2026-12-01)
 
@@ -428,7 +522,8 @@ curves as short straight edges.
 
 | Option | Built | For |
 |---|---|---|
-| None | the shell; windows keep the fake-interior glass (stage 7) | most of the city |
+| Kit's default | what the kit's `interior` says: Modular for every kit since 2026-12-07 | every kit building unless set |
+| None | the shell; windows keep the fake-interior glass (stage 7) | buildings set to it (hero setups, boxes) |
 | Floors | slabs and ceilings at every floor line | buildings seen into or entered |
 | Floors + core | and a stair/elevator core with a doorway per floor | enterable buildings |
 | Modular | and each floor furnished from a floor kit: partitions, doors, corridors, room props by room type (shop and lobby on the ground floor, apartments or offices above, by land use; "Floor kits" above) | hero buildings, play spaces |

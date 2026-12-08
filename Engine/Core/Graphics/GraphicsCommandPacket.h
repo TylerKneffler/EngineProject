@@ -28,6 +28,7 @@ public:
         m_ownedBuffers.clear();
         m_sharedBuffers.clear();
         m_ownedTextures.clear();
+        m_children.clear();
         m_trackId = NextTrackId();
         std::fill(std::begin(m_recentBuffers), std::end(m_recentBuffers), nullptr);
         m_phase = NativePhase::Other;
@@ -42,12 +43,26 @@ public:
     uint32_t GetReplayOcclusionCulledCount() const
     { return m_replayOcclusionCulled.load(std::memory_order_acquire); }
     bool IsEmpty() const { return m_commandCount == 0; }
+    // A packet recorded on its own (another thread) whose commands replay
+    // here, at this point of this packet's stream: the shadow cascades record
+    // in parallel, each into one (todo.md C1). The child is kept until this
+    // packet is reset. It must be finished before this packet replays.
+    void AppendPacket(std::shared_ptr<const GraphicsCommandPacket> child)
+    {
+        if (!child || child->IsEmpty()) return;
+        Add(Op::SubPacket).pointer = child.get();
+        m_children.push_back(std::move(child));
+    }
+    // The capability answers a parent gives (SupportsDepthRectangleClear and
+    // the others), for a child recording part of its stream.
+    void CopyCapabilities(const GraphicsCommandPacket& parent)
+    {
+        m_depthRectangleClearSupported = parent.m_depthRectangleClearSupported;
+        m_sceneDepthCopySupported = parent.m_sceneDepthCopySupported;
+        m_sceneIdPassSupported = parent.m_sceneIdPassSupported;
+    }
     void Replay(IGraphicsContext& target) const
     {
-        unsigned skippedDepthPasses = 0;
-        unsigned skippedColorPasses = 0;
-        bool skipOccludedDraw = false;
-        uint32_t occlusionCulled = 0;
         // Begin/EndPacketReplay around the loop, also when a command throws.
         struct ReplayScope
         {
@@ -55,6 +70,15 @@ public:
             explicit ReplayScope(IGraphicsContext& context) : target(context) { target.BeginPacketReplay(); }
             ~ReplayScope() { target.EndPacketReplay(); }
         } replayScope(target);
+        ReplayCommands(target);
+    }
+private:
+    void ReplayCommands(IGraphicsContext& target) const
+    {
+        unsigned skippedDepthPasses = 0;
+        unsigned skippedColorPasses = 0;
+        bool skipOccludedDraw = false;
+        uint32_t occlusionCulled = 0;
         for (size_t index = 0; index < m_commandCount; ++index)
         {
             const Command& command = m_commands[index];
@@ -162,6 +186,7 @@ public:
                         static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]));
                 break;
             case Op::InstanceDraw: target.SubmitInstanceDraw(m_instanceDraws[command.n[0]]); break;
+            case Op::SubPacket: static_cast<const GraphicsCommandPacket*>(command.pointer)->ReplayCommands(target); break;
             case Op::DrawIndirect: target.DrawInstancesIndirect(static_cast<const IGraphicsBuffer*>(command.pointer), command.n[0], command.n[1] != 0); break;
             case Op::CopyBuffer:
             {
@@ -246,6 +271,7 @@ public:
         m_replayOcclusionCulled.store(occlusionCulled,
             std::memory_order_release);
     }
+public:
 
     NativePhase GetNativeTimingPhase() const override { return m_phase; }
     void SetNativeTimingPhase(NativePhase phase) override
@@ -452,7 +478,7 @@ private:
         Draw, DrawIndexed, BeginOcclusionFrame, OcclusionDecision,
         BeginOcclusionQuery, EndOcclusionQuery,
         BeginGpuTiming, EndGpuTiming, Transition, DebugMarker, TextureReadback, TakeTextureReadback,
-        InstanceDraw
+        InstanceDraw, SubPacket
     };
     struct Command
     {
@@ -512,6 +538,7 @@ private:
     std::vector<std::unique_ptr<IGraphicsBuffer>> m_ownedBuffers;
     std::vector<std::shared_ptr<const IGraphicsBuffer>> m_sharedBuffers;
     std::vector<std::shared_ptr<const IGraphicsTexture>> m_ownedTextures;
+    std::vector<std::shared_ptr<const GraphicsCommandPacket>> m_children;
     NativePhase m_phase = NativePhase::Other;
     bool m_depthRectangleClearSupported=false;
     bool m_sceneDepthCopySupported = false;

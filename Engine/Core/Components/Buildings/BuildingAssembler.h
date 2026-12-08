@@ -114,6 +114,10 @@ struct BuildingKitDefinition
     // The floor kits of its land use (kit.json "floorKits"): the ground floor's and the
     // floors' above (the Modular interior).
     std::string groundFloorKit, upperFloorKit;
+    // What its buildings have inside unless a building sets its own (kit.json "interior", a
+    // BuildingInterior; BuildingAssembly::interior -1 takes it): every kit building gets an
+    // interior without per-building setup, a hero building overrides it.
+    int interior = 0;
 
     bool IsTower() const { return blockBays > 0; }
     // The role's module, "" when the kit has none.
@@ -138,8 +142,12 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
 // (width along x, depth along z).
 //
 // Layouts: "corridor" (rooms both sides of a corridor in front of the stair core,
-// each a room type picked by weight that furnishes it at anchors) or "open" (no
-// rooms: items at the core, along the front and in rows).
+// each a room type picked by weight that furnishes it at anchors) or "open" (items at
+// the core, along the front and in rows; with room types, an office floor: the floor
+// behind the core's front line is rooms (meeting rooms, restrooms, offices), each
+// through a door from the open floor in front, a `corridor` wide way kept along them).
+// Items "coreWall" stand with their backs on the core's front wall, a pair mirrored
+// either side of its door (`offset.x` from the door's middle): elevator doors.
 struct BuildingFloorKitDefinition
 {
     // What draws a prop (or a door leaf): a mesh on its own material with its distance levels
@@ -196,8 +204,9 @@ struct BuildingFloorKitDefinition
         std::vector<RoomProp> props;
     };
     // An open layout's item: at "core" (one, `offset` from the core's door: along the
-    // front, out toward it), "front" (along the front wall, `spacing.x` apart) or "rows"
-    // (a grid, `spacing` along the front and between rows).
+    // front, out toward it), "front" (along the front wall, `spacing.x` apart), "rows"
+    // (a grid, `spacing` along the front and between rows) or "coreWall" (any layout: a
+    // pair on the core's front wall, `offset.x` either side of its door's middle).
     struct Item { std::string prop, at = "rows"; glm::vec2 offset{0.f}, spacing{3.f}; };
 
     std::string path, name, use;
@@ -252,7 +261,8 @@ struct BuildingTier
 // placed on it); collapsed assembles nothing (rubble fills its lot).
 enum BuildingRuin : int { RuinNone = 0, RuinDamaged = 1, RuinPartlyCollapsed = 2, RuinCollapsed = 3 };
 
-enum BuildingInterior : int { InteriorNone = 0, InteriorFloors = 1, InteriorFloorsCore = 2, InteriorModular = 3 };
+// InteriorKit (a building's setting only): the facade kit's (kit.json "interior").
+enum BuildingInterior : int { InteriorKit = -1, InteriorNone = 0, InteriorFloors = 1, InteriorFloorsCore = 2, InteriorModular = 3 };
 
 // Faces of an outline building: tier * BuildingTierFaces + edge (the outline's
 // edges, then its courts' edges in order).

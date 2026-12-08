@@ -7,6 +7,7 @@
 namespace Engine::Rendering
 {
 thread_local bool SceneRenderer::t_shadowPass = false;
+thread_local Engine::Graphics::IGraphicsContext* SceneRenderer::t_shadowCascadeContext = nullptr;
 thread_local uint32_t SceneRenderer::t_passObjectSlotCount = 0;
 thread_local bool SceneRenderer::t_recordingPass = false;
 thread_local bool SceneRenderer::t_recordingNativeCommands = false;

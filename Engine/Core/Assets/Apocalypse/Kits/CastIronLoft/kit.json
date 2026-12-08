@@ -28,6 +28,7 @@
     "ground": "Assets/Apocalypse/Interiors/FloorKits/Clothing/floorkit.json",
     "upper": "Assets/Apocalypse/Interiors/FloorKits/OpenOffice/floorkit.json"
   },
+  "interior": 3,
   "modules": {
     "floor.window": "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_window.mesh",
     "floor.blind": "Assets/Apocalypse/Kits/CastIronLoft/Modules/floor_blind.mesh",

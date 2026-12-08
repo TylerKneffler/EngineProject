@@ -4087,6 +4087,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         GroupGather* gather = nullptr)
         -> SubmittedGeometry
     {
+        // A shadow cascade recording on a job records into its own packet
+        // (SceneRendererDirectionalShadowSubmission, todo.md C1).
+        Engine::Graphics::IGraphicsContext* const recordContext =
+            t_shadowCascadeContext ? t_shadowCascadeContext : context;
         const auto& representative=preparedDraws[group.members.front()];
         const bool screenColor=!shadowOnly && !visibility &&
             instanceLodDisplayOverride < 0 &&
@@ -4670,7 +4674,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static const int bladeDebug=[]{ const char* v=std::getenv("ENGINE_GPU_GRASS_DEBUG"); return v ? std::atoi(v) : 0; }();
                 if(bladeField && bladeDebug==2) continue;
                 bool gpu=instanceLodDisplayOverride < 0 && gpuInstanceCulling &&
-                    context->SupportsIndirectDraws() &&
+                    recordContext->SupportsIndirectDraws() &&
                     (count>=32 || gpuLod || representative.meshConfig.instanceLodBand>=0 || bladeField);
                 if(bladeField && bladeDebug==4) gpu=false; // tests the mesh grass fallback
                 auto pipelineLock=LockRecordingShared();
@@ -4687,7 +4691,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     // Not drawable here (the editor's fixed-LOD view aside):
                     // the meadow falls back to mesh grass (GrassBlades::Update).
                     if(instanceLodDisplayOverride < 0 && (bladeDebug==4 ||
-                        !gpuInstanceCulling || !context->SupportsIndirectDraws() || m_grassBladeAttempted))
+                        !gpuInstanceCulling || !recordContext->SupportsIndirectDraws() || m_grassBladeAttempted))
                         bladeField->unavailable=true;
                     continue;
                 }
@@ -4703,7 +4707,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             m_instanceCullJobsPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(jobs.get());
                 }
                 gpu=gpu && (m_instanceCullPipeline || bladeField);
-                if(gpu && !deferCulls) gpu=context->BeginComputePass();
+                if(gpu && !deferCulls) gpu=recordContext->BeginComputePass();
                 if(bladeField && !gpu) continue;
                 DrawCBData constants=representative.drawData;
                 constants.objectIndex=objectBase; constants.flags|=(uint32_t(residentLod)<<21)|0x00080000u;
@@ -4795,7 +4799,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 {
                     // Reset the draw arguments, then one group per patch of the
                     // camera-centred grid (GrassBlades.hlsl).
-                    context->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
+                    recordContext->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
                     Engine::Rendering::GpuBladeConstants blade{};
                     std::memcpy(blade.viewProjection,&cullViewProjection[0][0],sizeof(blade.viewProjection));
                     const float patch=std::max(.5f,bladeField->patchSize), reach=std::max(1.f,bladeField->reach);
@@ -4818,16 +4822,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     else
                     {
                     const auto bind=[&]{
-                        context->SetComputePipeline(m_grassBladePipeline.get());
-                        context->SetComputeReadBuffer(data); context->SetComputeReadBuffer(data,1);
-                        context->SetComputeReadBuffer(automaticOcclusion ? automaticOcclusion : data,2);
-                        context->SetComputeWriteBuffer(buffers.output.get());
-                        context->SetComputeConstants(&blade,sizeof(blade));
+                        recordContext->SetComputePipeline(m_grassBladePipeline.get());
+                        recordContext->SetComputeReadBuffer(data); recordContext->SetComputeReadBuffer(data,1);
+                        recordContext->SetComputeReadBuffer(automaticOcclusion ? automaticOcclusion : data,2);
+                        recordContext->SetComputeWriteBuffer(buffers.output.get());
+                        recordContext->SetComputeConstants(&blade,sizeof(blade));
                     };
-                    bind(); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
+                    bind(); recordContext->DispatchCompute(1); recordContext->StorageBarrier(buffers.output.get());
                     blade.grid[3]=0;
-                    bind(); context->DispatchCompute(uint32_t(side*side));
-                    context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
+                    bind(); recordContext->DispatchCompute(uint32_t(side*side));
+                    recordContext->StorageBarrier(buffers.output.get()); recordContext->EndComputePass(); ++PassTimings().gpuBatches;
                     }
                 }
                 else if(gpu)
@@ -4910,21 +4914,21 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     }
                     else
                     {
-                    context->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
-                    context->SetComputePipeline(m_instanceCullPipeline.get());
-                    context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeReadBuffer(pool,1); context->SetComputeWriteBuffer(buffers.output.get());
-                    context->SetComputeReadBuffer(batchOcclusion,2);
-                    context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
+                    recordContext->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
+                    recordContext->SetComputePipeline(m_instanceCullPipeline.get());
+                    recordContext->SetComputeReadBuffer(buffers.input.get()); recordContext->SetComputeReadBuffer(pool,1); recordContext->SetComputeWriteBuffer(buffers.output.get());
+                    recordContext->SetComputeReadBuffer(batchOcclusion,2);
+                    recordContext->SetComputeConstants(&cull,sizeof(cull)); recordContext->DispatchCompute(1); recordContext->StorageBarrier(buffers.output.get());
                     cull.counts.w=0;
-                    context->SetComputePipeline(m_instanceCullPipeline.get());
-                    context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeReadBuffer(pool,1); context->SetComputeWriteBuffer(buffers.output.get());
-                    context->SetComputeReadBuffer(batchOcclusion,2);
-                    if (occlusionHistory) context->SetComputeWriteBuffer1(occlusionHistory);
-                    context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(uint32_t(tiles.size()));
-                    context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
+                    recordContext->SetComputePipeline(m_instanceCullPipeline.get());
+                    recordContext->SetComputeReadBuffer(buffers.input.get()); recordContext->SetComputeReadBuffer(pool,1); recordContext->SetComputeWriteBuffer(buffers.output.get());
+                    recordContext->SetComputeReadBuffer(batchOcclusion,2);
+                    if (occlusionHistory) recordContext->SetComputeWriteBuffer1(occlusionHistory);
+                    recordContext->SetComputeConstants(&cull,sizeof(cull)); recordContext->DispatchCompute(uint32_t(tiles.size()));
+                    recordContext->StorageBarrier(buffers.output.get()); recordContext->EndComputePass(); ++PassTimings().gpuBatches;
                     Engine::Rendering::PersistentInstanceBatches::ScheduleVisibilityReadback(
-                        context,buffers,static_cast<uint32_t>(lodMetric),shadowOnly,diagnosticViewIdentity);
-                    Engine::Rendering::PersistentInstanceBatches::ScheduleMonitorReadback(m_graphicsProvider,context,buffers);
+                        recordContext,buffers,static_cast<uint32_t>(lodMetric),shadowOnly,diagnosticViewIdentity);
+                    Engine::Rendering::PersistentInstanceBatches::ScheduleMonitorReadback(m_graphicsProvider,recordContext,buffers);
                     }
                 }
                 ensureRecordsUploaded();
@@ -4963,7 +4967,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         (buffers.cold ? " cold" : "") + (buffers.membershipChanged ? " membership" : "") +
                         (buffers.metadataChanged ? " metadata" : "") + " allocations " + std::to_string(buffers.allocations));
                 if(!(bladeField && bladeDebug==1) && !deferCulls)
-                instanceDraw.Submit(*context, levelPipeline, m_emptyMorphDeltaBuffer.get(),
+                instanceDraw.Submit(*recordContext, levelPipeline, m_emptyMorphDeltaBuffer.get(),
                     m_emptyMorphWeightBuffer.get());
                 if (instanceDrawCapture && !(bladeField && bladeDebug==1)) instanceDrawCapture->push_back(instanceDraw);
                 ++submitted.draws;
@@ -4988,7 +4992,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             return submitted;
         }
         bool gpu=instanceLodDisplayOverride < 0 && gpuInstanceCulling &&
-            context->SupportsIndirectDraws() &&
+            recordContext->SupportsIndirectDraws() &&
             (group.members.size()>=32 || representative.gpuLod>=0);
         // The automatic instance cache (its scratch and batches) is shared.
         auto automaticLock=LockRecordingShared();
@@ -5000,7 +5004,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if(shader) m_instanceCullPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(shader.get());
         }
         gpu=gpu && m_instanceCullPipeline;
-        if(gpu) gpu=context->BeginComputePass();
+        if(gpu) gpu=recordContext->BeginComputePass();
         auto& instances=m_automaticInstanceCache.scratch;
         instances.clear();
         for(auto index:group.members)
@@ -5020,7 +5024,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 ? std::max(0.f, draw.meshConfig.ownerFinalLodCullDistance) * draw.lodScale : 0.f;
             instance.lod={draw.gpuLodDistances,origin.z,finalCullDistance}; instances.push_back(instance);
         }
-        if(instances.empty()) { if(gpu) context->EndComputePass(); return {}; }
+        if(instances.empty()) { if(gpu) recordContext->EndComputePass(); return {}; }
         DrawCBData constants=representative.drawData;
         constants.objectIndex=objectBase; constants.flags|=0x10000000u;
         if(shadowOnly) { constants.lightCount=0; constants.flags&=~kClusteredLightingFlag; }
@@ -5040,8 +5044,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         PassTimings().uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-batchUploadStart).count();
         if(gpu)
         {
-            context->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
-            context->SetComputePipeline(m_instanceCullPipeline.get());
+            recordContext->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
+            recordContext->SetComputePipeline(m_instanceCullPipeline.get());
             Engine::Rendering::InstanceCullConstants cull;
             cull.viewProjection=cullViewProjection; cull.cameraPosition=glm::vec4(cameraPosition,1); cull.occlusion.x=occlusionMargin;
             cull.counts={uint32_t(instances.size()),representative.indexBuffer ? representative.indexCount : representative.vertexCount,
@@ -5052,36 +5056,36 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 cull.selection.w |= 1 << 28;
                 cull.occlusion.y = OcclusionProbe().x; cull.occlusion.z = OcclusionProbe().z; cull.occlusion.w = OcclusionProbe().radius;
             }
-            context->SetComputeReadBuffer(buffers.input.get()); context->SetComputeWriteBuffer(buffers.output.get());
-            context->SetComputeReadBuffer(automaticOcclusion,2);
-            context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute(1); context->StorageBarrier(buffers.output.get());
+            recordContext->SetComputeReadBuffer(buffers.input.get()); recordContext->SetComputeWriteBuffer(buffers.output.get());
+            recordContext->SetComputeReadBuffer(automaticOcclusion,2);
+            recordContext->SetComputeConstants(&cull,sizeof(cull)); recordContext->DispatchCompute(1); recordContext->StorageBarrier(buffers.output.get());
             cull.counts.w=0;
-            context->SetComputePipeline(m_instanceCullPipeline.get());
-            context->SetComputeWriteBuffer(buffers.output.get()); context->SetComputeReadBuffer(buffers.input.get());
-            context->SetComputeReadBuffer(automaticOcclusion,2);
-            if (occlusionHistory) context->SetComputeWriteBuffer1(occlusionHistory);
-            context->SetComputeConstants(&cull,sizeof(cull)); context->DispatchCompute((uint32_t(instances.size())+63)/64);
-            context->StorageBarrier(buffers.output.get()); context->EndComputePass(); ++PassTimings().gpuBatches;
+            recordContext->SetComputePipeline(m_instanceCullPipeline.get());
+            recordContext->SetComputeWriteBuffer(buffers.output.get()); recordContext->SetComputeReadBuffer(buffers.input.get());
+            recordContext->SetComputeReadBuffer(automaticOcclusion,2);
+            if (occlusionHistory) recordContext->SetComputeWriteBuffer1(occlusionHistory);
+            recordContext->SetComputeConstants(&cull,sizeof(cull)); recordContext->DispatchCompute((uint32_t(instances.size())+63)/64);
+            recordContext->StorageBarrier(buffers.output.get()); recordContext->EndComputePass(); ++PassTimings().gpuBatches;
             Engine::Rendering::AutomaticInstanceCache::ScheduleVisibilityReadback(
-                context,buffers,static_cast<uint32_t>(std::clamp(representative.gpuLod,0,2)),
+                recordContext,buffers,static_cast<uint32_t>(std::clamp(representative.gpuLod,0,2)),
                 shadowOnly,diagnosticViewIdentity);
         }
         ensureRecordsUploaded();
-        context->SetPipeline(VertexFormatPipeline(pipeline,representative.surfaceFormat));
-        context->SetConstantBuffer(0,buffers.draw.get());
-        context->SetStructuredBuffer(45,buffers.output.get());
-        context->SetStructuredBuffer(46,m_emptyMorphDeltaBuffer.get());
-        context->SetStructuredBuffer(10,m_emptyMorphDeltaBuffer.get());
-        context->SetStructuredBuffer(11,m_emptyMorphWeightBuffer.get());
-        context->SetVertexBuffer(0,representative.vertexBuffer,representative.vertexStride,0);
-        if(representative.indexBuffer) context->SetIndexBuffer(representative.indexBuffer,representative.indexCount,0);
+        recordContext->SetPipeline(VertexFormatPipeline(pipeline,representative.surfaceFormat));
+        recordContext->SetConstantBuffer(0,buffers.draw.get());
+        recordContext->SetStructuredBuffer(45,buffers.output.get());
+        recordContext->SetStructuredBuffer(46,m_emptyMorphDeltaBuffer.get());
+        recordContext->SetStructuredBuffer(10,m_emptyMorphDeltaBuffer.get());
+        recordContext->SetStructuredBuffer(11,m_emptyMorphWeightBuffer.get());
+        recordContext->SetVertexBuffer(0,representative.vertexBuffer,representative.vertexStride,0);
+        if(representative.indexBuffer) recordContext->SetIndexBuffer(representative.indexBuffer,representative.indexCount,0);
         if (drawTags)
             tagDraw("automatic", representative.object, "instances " + std::to_string(instances.size()) +
                 " elements " + std::to_string(representative.indexBuffer ? representative.indexCount : representative.vertexCount) +
                 (gpu ? " gpu" : " cpu") + " outputBytes " + std::to_string(buffers.output ? buffers.output->GetSize() : 0));
-        if(gpu) context->DrawInstancesIndirect(buffers.output.get(),0,representative.indexBuffer!=nullptr);
-        else if(representative.indexBuffer) context->DrawIndexedInstanced(representative.indexCount,uint32_t(instances.size()));
-        else context->DrawInstanced(representative.vertexCount,uint32_t(instances.size()));
+        if(gpu) recordContext->DrawInstancesIndirect(buffers.output.get(),0,representative.indexBuffer!=nullptr);
+        else if(representative.indexBuffer) recordContext->DrawIndexedInstanced(representative.indexCount,uint32_t(instances.size()));
+        else recordContext->DrawInstanced(representative.vertexCount,uint32_t(instances.size()));
         ++PassTimings().automaticBatches; PassTimings().automaticInstances+=instances.size();
         const uint32_t primitiveCount = representative.indexBuffer
             ? representative.indexCount : representative.vertexCount;

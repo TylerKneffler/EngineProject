@@ -177,6 +177,24 @@
       ]
     }
   ],
+  "items": [
+    {
+      "prop": "ElevatorDoors",
+      "at": "coreWall",
+      "offset": [
+        1.3,
+        0.0
+      ]
+    },
+    {
+      "prop": "ElevatorDoors",
+      "at": "coreWall",
+      "offset": [
+        2.7,
+        0.0
+      ]
+    }
+  ],
   "props": {
     "Bookshelf_Worn": {
       "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Bookshelf_Worn_Body_LOD0.mesh",
@@ -393,6 +411,14 @@
           ]
         }
       ]
+    },
+    "ElevatorDoors": {
+      "mesh": "Assets/Apocalypse/Interiors/Pieces/elevator_doors.mesh",
+      "size": [
+        1.3,
+        0.12
+      ],
+      "height": 2.35
     },
     "Filing_Dark": {
       "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Dark_Body_LOD0.mesh",

@@ -312,6 +312,25 @@ two tool counts.
 - [ ] C1 Recording in parallel: with no scene access left, no recording mutex to share. The camera pass in
   parallel sections (draw preparation, batching, hoisted groups with a fast path for unchanged batches,
   colour draws into per-chunk command packets replayed in order); each shadow cascade its own job.
+  - Profile (2026-12-07, RTX 4090, DX12 Midtown, recording threads' own samples,
+    `.local/routes/fly/c1/render_profile.txt`): camera pass ~7.9 ms: `SceneInstanceBatching::Prepare` 17 %,
+    group gather 14 %, job waits 10 %, `TrackBuffer` 6.6 %, instance tile preparation 5 %, PreparedDraw
+    resize/value-init 4.4 %, submit 4-5 %. Shadow pass ~6.8 ms: `DirectionalShadowSubmission::Submit` 29 %,
+    cascade preparation 16 % (caster signature walks 15 %), batching 17 %, persistent batch `Acquire` 14 %.
+  - [x] Shadow caster signatures (`ShadowCascadeContent`, far region grid) in 128-item chunks on the
+    render jobs, partial sums added (order-independent, same result; `ENGINE_PARALLEL_SHADOW_CONTENT=0`
+    serial). Shadow recording 6.84 / 6.93 → 5.68 / 6.18 ms, frame 10.19 / 10.43 → 9.67 / 10.08 ms
+    (interleaved pairs, normal-view frames).
+  - [x] Each redrawn cascade its own job (2026-12-07): child packets (`GraphicsCommandPacket::AppendPacket`,
+    replayed inline in cascade order), automatic groups record into the job's packet
+    (`t_shadowCascadeContext`); needs hoisted culls. `ENGINE_PARALLEL_SHADOW_CASCADES=0` serial. No gain:
+    73 % of frames redraw one cascade and the cascade draw loop is only ~0.3 ms; frames with 2 cascades
+    submit 3.36 vs 3.33 ms. Kept for frames that redraw every cascade (cuts, fast turns).
+  - [ ] The shadow cost is the hoisted culls' serial replay: 1.2-1.8 ms for ~630-790 groups (~2 us each)
+    after a 0.15 ms parallel gather; deferred culls 0.15 ms. The replay builds batches and calls
+    `PersistentInstanceBatches::Acquire` under the shared recording lock (the camera pass takes it too).
+    Next: per-item results (deferred cull slots, counters) and a lock per batch key, so the replay runs on
+    the jobs; then the same for the camera pass's group loop.
 - [ ] C2 Prepare: streaming off the frame's path (scene prepare p95 9-11 ms, mean 1.3 ms over median: commit
   p95 4.8, graphics preparation 3.4, prefabs 2.0). Building assembly, door spawning, shared-part merges, road
   kit geometry, far-mesh cells, prefab instancing (`PreparePrefabInstances`) and texture publishing /
@@ -620,6 +639,16 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
+
+- [ ] **Default interiors for every kit building (2026-12-07, branch building-interiors):** done: kit.json
+  "interior" (Modular in all 12 kits) is the default, a building's own setting overrides it ("Kit's default"
+  -1); new floor kits OfficeTower (meeting rooms, restrooms, offices, pantry, desks, cubicles, elevators) and
+  TowerLobby in both settings, elevators on the core in the other floor kits; floor window for furnishings and
+  colliders, GPU cull of furnishings past interiorDistance (buildings_notes.md "Default interiors"). Open:
+  capture a tower and a street view (rebakes the base far cache); measure interiorDistance 400 m vs the 1000 m
+  default on the target machine; hero buildings (own interiors, None where wanted); towers over 60 m and box
+  buildings still have none; kits for art deco, post-war, institutional, industrial; apocalypse restroom
+  stalls; rebake the apocalypse tower far meshes and rebuild the city so pinned "Offices" towers use OfficeTower.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 
