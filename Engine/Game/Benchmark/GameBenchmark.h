@@ -55,6 +55,9 @@ struct GameBenchmarkSceneSample
     // View direction (inverse view matrix z axis), to check paired runs
     // share a camera.
     double cameraForward[3]{};
+    // View and projection (Camera::GetViewMatrixD, GetProjectionMatrixD at aspect 1; written at
+    // the frame's aspect; column-major), so tools can place world points on the captured frame.
+    double cameraView[16]{}, cameraProjection[16]{};
 };
 
 struct GameBenchmarkFrameSample

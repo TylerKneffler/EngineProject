@@ -243,7 +243,15 @@ height steps so where both draw they coincide. 391 skyline boxes are not assembl
 
 - **Shell only.** A building's baked far levels hold its shell, without interior or core pieces (roles
   `interior*` and `core*` except `core.top`). Blend (glass) materials are merged as opaque dark glass
-  (`glassColour`); Mask materials keep their own surface. There are three levels (sample distance /
+  (`glassColour`); Mask materials keep their own surface.
+- **Floors behind clear glass (2026-12-08, user: "keep flooring and transparent glass but don't show interior
+  objects"):** a building with an interior keeps its `interior.floor` slabs and its clear glass (the kit's
+  `clearGlassMaterial`, unsimplified, its own surface) in the levels below `floorLevels` (2: levels 0 and 1,
+  the loaded cells), so its floors show through the windows past `nearDistance` as they do nearer. No
+  furniture, partitions or cores. The last level (distant cells, 4 m cells would fuse the slabs) and
+  buildings without an interior keep the opaque glass. Cache key revision 3 (and `floorLevels`): every far
+  mesh bakes again. Test: a 5-storey tenement's level 0 gains 770 m2 of floors and 344 clear-glass
+  triangles, 3,730 -> 4,110 triangles (`TestFarMeshFloors`). There are three levels (sample distance /
   simplification cell): 200 m / 0.5 m, 600 m / 1.5 m, 1,500 m / 4 m. The cache key is revision 2 and
   includes the glass colour. The furnished bake reached 1.8M vertices per cell at level 1 (9M at level 0)
   and showed as spikes and twisted towers.
@@ -416,7 +424,7 @@ get their own setup later.
 | Art deco tower, post-war brick, institutional, industrial (research table above) | no kit yet | | |
 | Boxes: irregular footprints, institutions, industry, transport (about 34k of the 72k records) | no kit, no interior | | |
 | Skyline towers over 60 m (4,255 boxes) | 3,864 assembled from the tower kits (2026-12-07); 391 stay boxes | | |
-| Far stand-ins (assembled buildings' boxes past the loaded cells; far meshes past 150 m) | the far mesh is the building's shell (no interior, glass merged dark), the box has none | | |
+| Far stand-ins (assembled buildings' boxes past the loaded cells; far meshes past 150 m) | the far mesh is the building's shell with its floor slabs behind clear glass (levels 0-1; no furniture), the distant level's glass merged dark; the box has none | | |
 
 Base and apocalypse kits share the floor kit names; the city's land use can still choose another
 (`groundFloorKit`, `floorKit` per building; apocalypse shop kits such as Bank, Bar, Diner by

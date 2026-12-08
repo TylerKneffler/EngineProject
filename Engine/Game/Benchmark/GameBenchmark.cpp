@@ -76,6 +76,25 @@ std::string Vector3Json(const std::optional<std::array<double, 3>>& value)
     out << '[' << (*value)[0] << ',' << (*value)[1] << ',' << (*value)[2] << ']';
     return out.str();
 }
+
+// A column-major 4x4 matrix, at full precision (a view's translation is kilometres in the city).
+std::string MatrixJson(const double (&values)[16])
+{
+    std::ostringstream out;
+    out << std::setprecision(12) << '[';
+    for (int i = 0; i < 16; ++i) out << (i ? "," : "") << values[i];
+    out << ']';
+    return out.str();
+}
+
+// A projection recorded at aspect 1, at the frame's aspect (x scale divided by width / height).
+std::string ProjectionJson(const double (&values)[16], uint32_t width, uint32_t height)
+{
+    double scaled[16];
+    std::copy_n(values, 16, scaled);
+    if (width && height) scaled[0] /= double(width) / double(height);
+    return MatrixJson(scaled);
+}
 }
 
 GameBenchmark::GameBenchmark(const GameBenchmarkOptions& options,
@@ -160,6 +179,13 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
         result.cameraPosition[2] = position.z;
         const glm::vec3 forward = glm::normalize(glm::vec3(glm::inverse(camera->GetViewMatrix())[2]));
         for (int axis = 0; axis < 3; ++axis) result.cameraForward[axis] = forward[axis];
+        // At aspect 1: the frame's aspect is applied where the sample is written (it scales x only).
+        const glm::dmat4 view = camera->GetViewMatrixD(), projection = camera->GetProjectionMatrixD(1.0);
+        for (int i = 0; i < 16; ++i)
+        {
+            result.cameraView[i] = view[i / 4][i % 4];
+            result.cameraProjection[i] = projection[i / 4][i % 4];
+        }
     }
     if (!result.camera) result.render = {};
     result.objects = scene.GetObjects().size();
@@ -512,6 +538,8 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << s.scene.cameraPosition[1] << ',' << s.scene.cameraPosition[2] << ']'
         << ",\"game_camera_forward\":[" << s.scene.cameraForward[0] << ','
         << s.scene.cameraForward[1] << ',' << s.scene.cameraForward[2] << ']'
+        << ",\"game_camera_view\":" << MatrixJson(s.scene.cameraView)
+        << ",\"game_camera_projection\":" << ProjectionJson(s.scene.cameraProjection, s.width, s.height)
         << ",\"draws_candidate\":" << r.candidateDraws
         << ",\"draws_submitted\":" << r.physicalDraws
         << ",\"foliage_depth_draws\":" << r.foliageDepthDraws

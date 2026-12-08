@@ -614,6 +614,12 @@ private:
                     LogRenderReaderFences(false);
                 }
             }
+            catch (const std::exception& error)
+            {
+                // Rethrown on the window thread; said here too, as teardown may not get to it.
+                std::fprintf(stderr, "[Game] simulation frame failed: %s\n", error.what());
+                failure = std::current_exception();
+            }
             catch (...) { failure = std::current_exception(); }
             ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr);
             const double workMs = std::chrono::duration<double, std::milli>(

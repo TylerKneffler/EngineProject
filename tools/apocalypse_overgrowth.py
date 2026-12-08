@@ -20,8 +20,15 @@ distances are its TerrainObjectLayer settings (the archive's template, mirrored 
 scene's TerrainManager.objectLayerSettings, where the editor shows and edits them).
 The layers are replaced on every run; the archive's other layers are kept.
 
+Trees, bushes and weeds stand on the terrain under them (the height archive at each one's own
+x, z): a road's sidewalks are terrain, not road (RoadProfile.h), and its points meet the
+terrain only at themselves, so heights taken along the road floated patches up to metres over
+the ground between points and across sloping streets (user, 2026-12-08: "floating grass").
+
 Called by tools/build_apocalypse_city.py (apply(scene text)); on its own it reads the
 built scene: python tools/apocalypse_overgrowth.py
+Only settling the archive's existing trees, bushes and weeds on the ground (keeps everything
+else, edits made in the editor too): python tools/apocalypse_overgrowth.py --settle
 """
 
 import math
@@ -44,7 +51,8 @@ IVY_PIECES = ASSETS / "Apocalypse" / "Overgrowth" / "pieces.json"      # tools/a
 KIT_BUILDINGS = ROOT / ".local" / "city" / "kit_test_buildings.json"   # tools/city_kit_test.py
 KITS = ASSETS / "Buildings" / "Kits"
 END_CLEAR = 7.0                 # metres at each end of a road left clear (its junctions)
-SIDEWALK_RAISE = 0.13           # the sidewalk stands this far above the roadbed's points
+SIDEWALK_RAISE = 0.13           # the sidewalk stands this far above the roadbed's points (layout only:
+                                # settle() puts every placement on the terrain afterwards)
 
 # Trees: prefab -> (weight, smallest scale, largest scale).
 TREE_KINDS = {
@@ -321,6 +329,39 @@ class RoadBeds:
         return False
 
 
+def settle(per_cell, span_x, span_z):
+    """Puts the trees, bushes and weeds of {cell: {layer: [placement]}} (cell-local) on the
+    terrain under each (ivy keeps its wall heights). Returns how far they moved, in metres."""
+    import numpy as np
+    import apocalypse_ground_rule
+    heights = apocalypse_ground_rule.heights()
+    spacing = span_x / heights.cells_x
+    moved = []
+    for (cx, cz), layers in per_cell.items():
+        for layer, placements in layers.items():
+            if layer not in (TREES, BUSHES, WEEDS) or not placements:
+                continue
+            xs = np.array([cx * span_x + p[1][0] for p in placements])
+            zs = np.array([cz * span_z + p[1][2] for p in placements])
+            ground = heights.at(xs, zs, span_x, spacing)
+            for i, p in enumerate(placements):
+                if not math.isnan(ground[i]):
+                    moved.append(float(ground[i]) - p[1][1])
+                    placements[i] = (p[0], (p[1][0], float(ground[i]), p[1][2])) + tuple(p[2:])
+    return moved
+
+
+def settle_archive():
+    """settle() on the archive as it is: only the overgrowth's heights change."""
+    header, layer_templates, cells = toa.read(ARCHIVE)
+    span_x, span_z = header["cells_x"] * header["cell_width"], header["cells_y"] * header["cell_depth"]
+    per_cell = {cell: {name: placements for name, placements, _ in entries} for cell, entries in cells.items()}
+    moved = settle(per_cell, span_x, span_z)
+    toa.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
+              header["cell_depth"], layer_templates, cells)
+    return moved
+
+
 def apply(text):
     """Writes the layers into the archive from the scene's roads; returns the scene text
     with their settings and the counts."""
@@ -363,6 +404,7 @@ def apply(text):
                 per_cell.setdefault((cx, cz), {}).setdefault(layer, []).append(
                     (asset, (x - cx * span_x, y, z - cz * span_z), yaw, scale, stretch))
                 counts[layer] += 1
+    settle(per_cell, span_x, span_z)
     for cell, layers in per_cell.items():
         # Ivy is written exact: a quantized yaw would lift a wide sheet's ends off its wall.
         kept.setdefault(cell, []).extend((layer, placements, layer == IVY) for layer, placements in layers.items())
@@ -373,6 +415,12 @@ def apply(text):
 
 
 if __name__ == "__main__":
+    if "--settle" in sys.argv[1:]:
+        moved = sorted(abs(m) for m in settle_archive())
+        if moved:
+            print(f"{len(moved)} placements settled; moved median {moved[len(moved) // 2]:.2f} m, "
+                  f"over 0.3 m: {sum(m > 0.3 for m in moved)}, largest {moved[-1]:.2f} m")
+        sys.exit(0)
     scene_text, placed = apply(SCENE.read_text(encoding="utf-8"))
     SCENE.write_text(scene_text, encoding="utf-8", newline="\n")
     print(", ".join(f"{count} {name.lower()}" for name, count in placed.items()))

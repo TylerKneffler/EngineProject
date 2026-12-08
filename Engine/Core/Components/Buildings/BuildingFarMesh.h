@@ -18,8 +18,11 @@ class BuildingAssembly;
 // geometry, made coarser: opaque parts and blended glass are merged and simplified by vertex
 // clustering (cells of `cluster` metres, kept apart by face direction so walls and floors stay
 // flat), coloured per vertex from their materials (base colour times the texture's colour
-// there; glass in `glassColour`); masked parts keep their own geometry and material. Positions
-// in the building's frame. The last level is the one distant cells draw.
+// there; glass in `glassColour`); masked parts keep their own geometry and material. A building
+// with an interior keeps its floor slabs and its clear glass (unsimplified, on its own
+// material) in the levels below `floorLevels`, so its floors show through the windows as near
+// it; never its furniture. Positions in the building's frame. The last level is the one distant
+// cells draw.
 struct BuildingFarMeshSettings
 {
     struct Level
@@ -29,6 +32,9 @@ struct BuildingFarMeshSettings
     };
     std::vector<Level> levels{{200.f, .5f}, {600.f, 1.5f}, {1500.f, 4.f}};
     glm::vec3 glassColour{.035f, .045f, .055f};   // linear: windows seen from afar (no rooms behind)
+    // Levels below this show a building's floors through its clear glass (buildings with an
+    // interior); the others merge the glass opaque in glassColour.
+    int floorLevels = 2;
 };
 
 struct BuildingFarMeshLevel
