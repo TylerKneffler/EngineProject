@@ -161,6 +161,9 @@ BuildingAssembly::BuildingAssembly()
         "player inside is the same for everyone. Measured to each floor: a tall tower furnishes only the floors "
         "within it. The rooms, stairs and doors are always built. 0: always furnished.");
     RegisterField("colliderDistance", colliderDistance, "Interior");
+    RegisterField("colliderHeight", colliderHeight, "Interior");
+    RegisterFieldTooltip("colliderHeight", "Running: colliders and interior door objects only on the floors within "
+        "this height (m) above and below the camera (0: the collider distance).");
     RegisterFieldTooltip("colliderDistance", "Running: the interior's colliders and door objects only within this "
         "distance of the camera (m; 0: always with the interior), measured to each floor (a tower's walls collide "
         "whole, its rooms only on the floors within it).");
@@ -225,12 +228,16 @@ int BuildingAssembly::FloorAt(float y) const
     return y >= 0.f ? 0 : -1 - static_cast<int>(std::floor(-y / storey));
 }
 
-glm::ivec2 BuildingAssembly::FloorsWithin(const glm::vec3& point, float reach)
+glm::ivec2 BuildingAssembly::FloorsWithin(const glm::vec3& point, float reach, float height)
 {
     if (!(reach > 0.f) || !UpdateBounds()) return AllFloors();
     const float side = std::max(0.f, glm::length(glm::vec2(point.x, point.z) - m_footprintCentre) - m_footprintRadius);
     if (side > reach) return {1, 0};
-    const float up = std::sqrt(reach * reach - side * side);
+    // Floors within `reach` of the point's height, however far it is to the side: the window
+    // changes only as the camera climbs. A sphere's (shrinking with the side distance) rebuilt
+    // a tower's colliders and doors every few metres of a walk past it (304 collider builds in
+    // a 1,800-frame Midtown walk, 2026-12-08).
+    const float up = height > 0.f ? std::min(height, reach) : reach;
     // Within its own floors: all of them is every floor (a low building never rebuilds as the
     // camera climbs).
     const int last = std::max(0, floors - 1);
@@ -1168,7 +1175,8 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
                     building->FloorsWithin(local, std::max(building->interiorDistance, InteriorNearDistance) / scale));
             if (colliders && building->colliderDistance > 0.f)
                 colliderFloors = settle(building->m_colliderFloors,
-                    building->FloorsWithin(local, building->colliderDistance * 1.1f / scale));
+                    building->FloorsWithin(local, building->colliderDistance * 1.1f / scale,
+                        building->colliderHeight / scale));
         }
         if (open != building->m_interiorOpen || colliders != building->m_collidersOpen ||
             furnished != building->m_furnishedFloors || colliderFloors != building->m_colliderFloors)
@@ -1438,9 +1446,33 @@ void BuildingAssembly::BuildDoors(IGraphicsProvider* provider, const BuildingKit
     // The kit's as objects in the editor, with no distance, or near the camera (UpdateInteriors);
     // the interior's leaves whenever they were listed (InteriorDoorObjects).
     const bool kitObjects = KitDoorObjects();
-    m_doorSpawnNext = kitObjects ? 0 : kitSpots;
-    if (kitObjects || m_doorSpots.size() > kitSpots) SpawnDoors(provider);
-    else m_doorSpawnNext = m_doorSpots.size();
+    const size_t first = kitObjects ? 0 : kitSpots;
+    // The same doors as the objects there (or on their way): they stay. Every streamed rebuild
+    // (floor window, interior or doors coming near) spawned them all again beside the old
+    // ones, which were only removed with the building (2026-12-08).
+    uint64_t key = 1469598103934665603ull;
+    MixValue(key, first);
+    MixValue(key, BuiltInterior());
+    MixValue(key, LeavesDrawn());
+    for (size_t i = first; i < m_doorSpots.size(); ++i)
+    {
+        const auto& spot = m_doorSpots[i];
+        MixText(key, spot.prefab);
+        MixText(key, spot.key);
+        MixValue(key, spot.position);
+        MixValue(key, spot.rotation);
+        MixValue(key, spot.scale);
+    }
+    key |= 1;
+    if (key == m_doorSpotsKey)
+    {
+        if (m_doorSpawnNext < m_doorSpots.size()) SpawnDoors(provider);
+        return;
+    }
+    ClearDoors();
+    m_doorSpotsKey = key;
+    m_doorSpawnNext = first;
+    if (first < m_doorSpots.size()) SpawnDoors(provider);
 }
 
 namespace
@@ -1538,6 +1570,7 @@ void BuildingAssembly::ClearDoors()
     }
     m_doors.clear();
     m_doorSpawnNext = 0;
+    m_doorSpotsKey = 0;
 }
 
 void BuildingAssembly::BuildShadowProxy(IGraphicsProvider* provider, const BuildingKitDefinition& kit)
@@ -1760,9 +1793,9 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
     for (const auto& placement : placements)
     {
         if (placement.overlay || placement.role.rfind("interior.debris.", 0) == 0) continue;   // debris: walked over
-        // The rooms only on the floors within the collider distance (a tower's walls whole).
-        const bool inside = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
-        if (inside && m_colliderFloors != AllFloors() &&
+        // Only the floors within the collider distance, the walls too: a tower's walls whole were
+        // up to 1M triangles a collider, made on the scene thread (2026-12-08).
+        if (m_colliderFloors != AllFloors() &&
             !FloorIn(m_colliderFloors, FloorAt(placement.hasMatrix ? placement.matrix[3].y + .3f : placement.position.y + .3f)))
             continue;
         if (placement.role.rfind("interior.prop.", 0) == 0)

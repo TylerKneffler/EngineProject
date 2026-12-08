@@ -283,6 +283,12 @@ height steps so where both draw they coincide. 391 skyline boxes are not assembl
   "Midtown high loop" (the walk's spline at 200 m, 40 m/s) runs at 25.1 ms. The rest of the frame is the
   assembled towers and interiors nearer than 150 m: shadow recording takes about 10 ms. The walk measured
   10.6 ms before the towers were assembled.
+- **Walk fix (2026-12-08, DX12, RTX 4090):** the 26-30 ms above was interior churn, not far meshes or
+  shadows. A tower's floor window (`BuildingAssembly::FloorsWithin`) shrank with the camera's side distance,
+  so walking past rebuilt its colliders (walls of the whole tower, up to 1M triangles) and its doors every few
+  metres; `BuildDoors` also spawned every door again beside the old objects. Now the window is a height band,
+  walls collide only on its floors, colliders and interior doors stay within `colliderHeight` (12 m) of the
+  camera, and unchanged doors stay. Walk 12.3-12.8 ms median (p95 29-34), high loop 12.5 ms.
 - **High route:** `tools/build_city_blockout.py` `ROUTE_VARIANTS` adds "Midtown high loop" with its path
   camera, which does not take over on play. Bench it with `--route "Midtown high loop" --route-speed 40`.
 
