@@ -322,7 +322,8 @@ struct TerrainObjectLayer::PrefabInstances
     float viewDistance=0, lod1Distance=0, lod2Distance=0, lodHysteresis=0, lodReferenceHeight=0;
     bool screenLodSelection=false, distanceLodOverride=false;
     float screenLod1Pixels=0, screenLod2Pixels=0, screenLodHysteresis=0;
-    float shadowDistance=0, shadowFadeWidth=0, farShadowDistance=0;
+    float shadowDistance=0, shadowFadeWidth=0, farShadowDistance=0, minimumDistance=0;
+    bool drawNear=true;
     int shadowLod=0, handoverRole=0;
     bool layerLodDistances=false, keepLodDetail=false;
     bool suppressRendering=false, suppressColliders=false;
@@ -342,6 +343,7 @@ struct TerrainObjectLayer::PrefabInstances
             farShadowDistance==layer.farShadowDistance &&
             shadowFadeWidth==layer.GetShadowFadeWidth() && shadowLod==layer.shadowLod &&
             handoverRole==layer.handoverRole &&
+            minimumDistance==layer.minimumDistance && drawNear==layer.drawNear &&
             layerLodDistances==layer.layerLodDistances &&
             keepLodDetail==layer.keepLodDetail;
     }
@@ -365,6 +367,8 @@ struct TerrainObjectLayer::PrefabInstances
         farShadowDistance=layer.farShadowDistance;
         shadowFadeWidth=layer.GetShadowFadeWidth(); shadowLod=layer.shadowLod;
         handoverRole=layer.handoverRole;
+        minimumDistance=layer.minimumDistance;
+        drawNear=layer.drawNear;
         layerLodDistances=layer.layerLodDistances;
         keepLodDetail=layer.keepLodDetail;
         suppressRendering=layer.suppressPrefabRendering;
@@ -1287,7 +1291,11 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                 const char* value = std::getenv("ENGINE_PREFAB_RENDER_BLOCKS");
                 return !value || value[0] != '0';
             }();
-            if (renderBlocks)
+            // A layer with a minimum draw distance keeps its spatial tiles as its
+            // blocks: the renderer skips whole blocks nearer than it, and a packed
+            // block of a sparse layer (the far skyline: 4,000 boxes) spanned the
+            // whole island, so none was ever skipped (2026-12-07).
+            if (renderBlocks && !(minimumDistance > 0.f))
             {
                 // Bounded blocks share placements across all parts/bands. A
                 // streamed layer remains an independent residency/edit unit;
@@ -1526,6 +1534,14 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                 ? lodProfile.hysteresis : screenLodHysteresis,0.f,.5f)
                             : screenLodHysteresis;
                         mesh->useBoundsForShadowCulling=true;
+                        mesh->minimumDrawDistance=std::max(0.f,minimumDistance);
+                        // SceneRenderMode::Buildings: box in a far block or a far-only layer
+                        // (stand-ins), far skyline, near blockout box.
+                        {
+                            const bool box=original->file.find("BlockoutBox")!=std::string::npos;
+                            mesh->debugCategory=!drawNear || (handoverRole==2 && box) ? 3
+                                : minimumDistance>0.f ? 4 : box ? 5 : 0;
+                        }
                         mesh->handoverRole=handoverRole;
                         mesh->lodDetailPinned=pinnedLod;
                         mesh->foliageWindStrength=original->foliageWindStrength;
@@ -1607,7 +1623,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                 const auto* material=original->material;
                                 char buffer[640];
                                 std::snprintf(buffer,sizeof(buffer),
-                                    "%p|%llx|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d",
+                                    "%p|%llx|%zu|%d|%d|%d|%d|%d|%.6g|%.6g|%.6g|%d|%.6g|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%d|%.6g|%d|%.6g|%.6g|%d|%d|%d|%.6g|%d",
                                     static_cast<const void*>(source.get()),
                                     static_cast<unsigned long long>(original->materialIdentity),
                                     lod,int(shadowProxyOnly),Owner->layer,int(probe.screenLodSelection),
@@ -1619,7 +1635,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                     probe.fixedShadowLodBand,int(probe.farShadowCaster),probe.instanceLodBand,
                                     int(shadowDistance<=0 && !probe.farShadowCaster),probe.farShadowMinDistance,
                                     int(meshes.size()),probe.instanceLodDistances.x,probe.instanceLodDistances.y,
-                                    sharedMaximumLod,probe.handoverRole,int(probe.lodDetailPinned));
+                                    sharedMaximumLod,probe.handoverRole,int(probe.lodDetailPinned),probe.minimumDrawDistance,int(probe.debugCategory));
                                 sharedKey=buffer;
                             }
                             // Parts with their own transforms have their own block.

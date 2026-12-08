@@ -52,6 +52,8 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
         f.farShadowMinDistance = drawn->farShadowMinDistance;
         f.placementFadeStart = drawn->placementFadeStart;
         f.placementFadeEnd = drawn->placementFadeEnd;
+        f.minimumDrawDistance = drawn->minimumDrawDistance;
+        f.debugCategory = drawn->debugCategory;
         f.placementThinStart = drawn->placementThinStart;
         f.placementThinEnd = drawn->placementThinEnd;
         f.placementThinMinimum = drawn->placementThinMinimum;

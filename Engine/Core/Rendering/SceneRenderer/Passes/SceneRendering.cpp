@@ -1798,6 +1798,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         Engine::Model::SceneRenderMode::Coverage;
     const bool levelMode = !shadowOnly && renderMode ==
         Engine::Model::SceneRenderMode::Levels;
+    const bool buildingsMode = !shadowOnly && renderMode ==
+        Engine::Model::SceneRenderMode::Buildings;
     // ENGINE_TERRAIN_LEVEL_DEBUG=2: the terrain level colours on odd frames
     // only, so one run captures each view shaded and coloured one frame
     // apart (boundary colour measurements; runs drift ~25 m between them).
@@ -3670,6 +3672,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraws[performanceHeatDraws[index]].objectData.morphParams.z =
                 -(1.f + heat[index]);
     }
+    if (buildingsMode)
+    {
+        // Object.hlsl PerformanceHeatColor: flat colour by what the draw is
+        // (morphParams.z -160 - Mesh::debugCategory). Tagged draws always: terrain-format
+        // meshes (far buildings) carry a positive z of their own.
+        for (auto& draw : preparedDraws)
+            if (draw.meshConfig.front.debugCategory != 0 || draw.objectData.morphParams.z <= 0.f)
+                draw.objectData.morphParams.z = -160.f - float(draw.meshConfig.front.debugCategory);
+    }
     if (levelMode)
     {
         // Object.hlsl PerformanceHeatColor: flat colour by level (morphParams.z -150).
@@ -4352,6 +4363,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             outside=glm::dot(glm::vec3(p),corner)+p.w<0.f;
                         }
                         if(outside) { funnelSkip(FunnelOutside,tile.range.y,draw); continue; }
+                        // Blocks wholly nearer than the layer's minimum distance
+                        // (TerrainObjectLayer::minimumDistance: far stand-ins for
+                        // what nearer cells draw themselves), in every pass.
+                        if(draw.meshConfig.front.minimumDrawDistance>0.f)
+                        {
+                            const auto* data=bounds.data.get();
+                            const float radius=data && data->hasCullStats
+                                ? glm::length(glm::vec3(tile.maximum-tile.minimum)*.5f)*data->maximumMatrixNorm:0.f;
+                            const float farthest=glm::length(glm::max(glm::abs(bounds.minimum-cameraPosition),
+                                glm::abs(bounds.maximum-cameraPosition)))+radius;
+                            if(farthest<draw.meshConfig.front.minimumDrawDistance)
+                            { funnelSkip(FunnelBeyond,tile.range.y,draw); continue; }
+                        }
                         // Whole blocks every placement of which the cull would
                         // reject by distance (InstanceCull.hlsl, per-placement
                         // bands): past the cull distance (lod.w), or outside this
@@ -4615,17 +4639,23 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 {
                     gather->slots.push_back({tiles,count});
                     // The batch's lookup and tile compare, here on the worker
-                    // (the camera's own batches; PrepareFrame ran before the
-                    // gather). Needs the group's pipeline for the key.
-                    // ENGINE_BATCH_PREFETCH=0 leaves both to Acquire (A/B).
+                    // (the pass's own batches; PrepareFrame ran before the
+                    // gather, and nothing acquires them until it ends). Needs
+                    // the group's pipeline for the key.
+                    // ENGINE_BATCH_PREFETCH=0 leaves both to Acquire (A/B);
+                    // ENGINE_SHADOW_BATCH_PREFETCH=0 only in the shadow pass
+                    // (todo.md C1: the shadow replay's Acquires were ~14 % of
+                    // the shadow recording).
                     static const bool batchPrefetch=ReadEnvFlag("ENGINE_BATCH_PREFETCH",true);
+                    static const bool shadowBatchPrefetch=ReadEnvFlag("ENGINE_SHADOW_BATCH_PREFETCH",true);
                     auto& slot=gather->slots.back();
-                    if(batchPrefetch && pipeline && count && !shadowOnly)
+                    if(batchPrefetch && pipeline && count && (!shadowOnly || shadowBatchPrefetch))
                     {
                         if(!std::is_sorted(slot.tiles.begin(),slot.tiles.end(),tileOrder))
                             std::sort(slot.tiles.begin(),slot.tiles.end(),tileOrder);
                         buildBatchKey(slot.key);
-                        slot.prefetch=m_persistentBatches.Lookup(m_graphicsProvider,slot.key,slot.tiles);
+                        slot.prefetch=(shadowOnly ? m_shadowPersistentBatches : m_persistentBatches).Lookup(
+                            m_graphicsProvider,slot.key,slot.tiles);
                         slot.lookedUp=true;
                     }
                     continue;
@@ -4707,6 +4737,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             m_instanceCullJobsPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(jobs.get());
                 }
                 gpu=gpu && (m_instanceCullPipeline || bladeField);
+                // The lock covered the pipelines' first compile only; held to
+                // the end of the range it made the camera and shadow passes'
+                // batch loops take turns (todo.md C1). What the rest shares
+                // takes it again: Acquire, buffer creation, the reference cull.
+                // ENGINE_NARROW_BATCH_LOCK=0 holds it to the end (A/B).
+                static const bool narrowBatchLock=ReadEnvFlag("ENGINE_NARROW_BATCH_LOCK",true);
+                if(narrowBatchLock) pipelineLock.unlock();
                 if(gpu && !deferCulls) gpu=recordContext->BeginComputePass();
                 if(bladeField && !gpu) continue;
                 DrawCBData constants=representative.drawData;
@@ -4870,6 +4907,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     if(traceLayer && !shadowOnly && Engine::Rendering::VisibilityMonitor::Get().Enabled() &&
                         TracedObject(representative.object) && !buffers.monitor.pending)
                     {
+                        auto referenceLock=LockRecordingShared();
                         auto reference=Engine::Rendering::ReferenceCull(cull,tiles,m_persistentInstances);
                         std::unordered_map<uint32_t,std::string> slotNames;
                         for(auto memberIndex:group.members)
@@ -4928,7 +4966,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     recordContext->StorageBarrier(buffers.output.get()); recordContext->EndComputePass(); ++PassTimings().gpuBatches;
                     Engine::Rendering::PersistentInstanceBatches::ScheduleVisibilityReadback(
                         recordContext,buffers,static_cast<uint32_t>(lodMetric),shadowOnly,diagnosticViewIdentity);
-                    Engine::Rendering::PersistentInstanceBatches::ScheduleMonitorReadback(m_graphicsProvider,recordContext,buffers);
+                    {
+                        auto monitorLock=LockRecordingShared();
+                        Engine::Rendering::PersistentInstanceBatches::ScheduleMonitorReadback(m_graphicsProvider,recordContext,buffers);
+                    }
                     }
                 }
                 ensureRecordsUploaded();
@@ -4952,6 +4993,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     const uint64_t bytes = buffers.output->GetSize();
                     if (!buffers.compact || buffers.compact->GetSize() < bytes)
                     {
+                        auto compactLock = LockRecordingShared();
                         if (buffers.compact) RetireSceneBuffer(std::move(buffers.compact));
                         buffers.compact = m_graphicsProvider->GetBufferFactory()->CreateArenaStorageBuffer(
                             Engine::Graphics::IGraphicsBufferFactory::ArenaRole::InstanceCompact, bytes, 48);
@@ -5471,12 +5513,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 static const bool parallelGather = ReadEnvFlag("ENGINE_PARALLEL_GATHER", true);
                 std::vector<GroupGather> gathers(parallelGather ? items.size() : 0);
+                // The gather looks up the shadow batches: rotate their frame slot first.
+                if (parallelGather && !items.empty())
+                    m_shadowPersistentBatches.PrepareFrame(m_graphicsProvider);
                 if (parallelGather && !items.empty())
                     Engine::Rendering::RenderJobs::Get().For(items.size(), 4, [&](size_t i)
                     {
                         const auto& item = items[i];
                         submitAutomaticGroup(automaticGroups[item.group], drawShadowViewProjections[item.cascade],
-                            item.cascade * m_objectCapacity, nullptr, &cascadeVisible[item.cascade], &gathers[i]);
+                            item.cascade * m_objectCapacity, item.pipeline, &cascadeVisible[item.cascade], &gathers[i]);
                         gathers[i].collect = false;
                     });
                 deferCulls = true;

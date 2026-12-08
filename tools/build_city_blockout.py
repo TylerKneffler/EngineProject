@@ -102,6 +102,12 @@ ROUTES = {
     "Midtown loop": ["7 AVE", "CENTRAL PARK S", "5 AVE", "W  42 ST"],
 }
 ROUTE_HEIGHT = 1.7             # an average adult's eye height
+# Copies of a route flown at a fixed height (m above datum), for far-LOD checks and benches
+# (GameBackendCapture --route "Midtown high loop" --route-speed 40). Their path cameras do not
+# take over on Play. name: (route, height, speed m/s).
+ROUTE_VARIANTS = {
+    "Midtown high loop": ("Midtown loop", 200.0, 40.0),
+}
 ROUTE_SPEED = 12.0
 ROUTE_STEP = 40.0              # control point spacing along a street, metres
 PAGE = 5000
@@ -921,7 +927,7 @@ def route_points(streets, names):
     return points
 
 
-def route_items(template_camera, name, points):
+def route_items(template_camera, name, points, speed=None, take_over=True):
     path = ET.Element("item", name=name, enabled="true")
     path.append(transform_xml((0, 0, 0)))
     comps = ET.SubElement(path, "components")
@@ -937,9 +943,9 @@ def route_items(template_camera, name, points):
     camera = camera_item(template_camera, f"Path camera {name}", points[0], points[1], False)
     follower = camera.find(f"components/{{{NS}}}PathCamera")
     follower.set("PathCamera.pathObjectName", name)
-    follower.set("PathCamera.speed", f"{ROUTE_SPEED:g}")
+    follower.set("PathCamera.speed", f"{speed or ROUTE_SPEED:g}")
     follower.set("PathCamera.groundHeight", "0")
-    follower.set("PathCamera.takeOverOnPlay", "true")
+    follower.set("PathCamera.takeOverOnPlay", "true" if take_over else "false")
     return path, camera
 
 
@@ -1051,6 +1057,13 @@ def build_scene(placements, specials, routes):
     objs.append(sun)
     for name, points in routes.items():
         path, camera = route_items(objects["Path camera ForestTrailWalk"], name, points)
+        objs.append(camera)
+        objs.append(path)
+    for name, (route, height, speed) in ROUTE_VARIANTS.items():
+        if route not in routes:
+            continue
+        points = [(x, height, z) for x, _, z in routes[route]]
+        path, camera = route_items(objects["Path camera ForestTrailWalk"], name, points, speed, False)
         objs.append(camera)
         objs.append(path)
 

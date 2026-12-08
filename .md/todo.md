@@ -331,6 +331,13 @@ two tool counts.
     `PersistentInstanceBatches::Acquire` under the shared recording lock (the camera pass takes it too).
     Next: per-item results (deferred cull slots, counters) and a lock per batch key, so the replay runs on
     the jobs; then the same for the camera pass's group loop.
+    - [x] Shadow batches prefetched in the parallel gather (lookup and tile compare on the workers, as the
+      camera pass; the gather now gets the group's pipeline; `ENGINE_SHADOW_BATCH_PREFETCH=0` off):
+      shadow submission 1.72 / 1.60 → 1.51 / 1.56 ms (2026-12-07).
+    - [x] The per-range recording lock (`pipelineLock`) held only for the first pipeline compiles, not to
+      the end of the range (it made the camera and shadow batch loops take turns); Acquire, buffer
+      creation and the reference cull lock again. `ENGINE_NARROW_BATCH_LOCK=0` old scope. Shadow
+      recording 5.32 / 5.43 → 5.20 / 5.39 ms, frame 9.54 / 9.81 → 9.46 / 9.66 ms (near noise).
 - [ ] C2 Prepare: streaming off the frame's path (scene prepare p95 9-11 ms, mean 1.3 ms over median: commit
   p95 4.8, graphics preparation 3.4, prefabs 2.0). Building assembly, door spawning, shared-part merges, road
   kit geometry, far-mesh cells, prefab instancing (`PreparePrefabInstances`) and texture publishing /
@@ -497,7 +504,7 @@ two tool counts.
     collider (key: placements, furnishings, scale), and a stream rebuild without colliders now removes the
     old object (it stayed before). The loop's two collider builds fall in the bench warm-up: 2 pairs show
     medians in noise (11.42/11.28 vs 12.21/11.37 ms), worst frames 36.5-38 vs 41.7-41.8 ms.
-  - Where `TerrainManager::Update` goes now (2026-12-07, low-spec PC, Midtown loop on Vulkan, temporary section
+  - Where `TerrainManager::Update` goes now (2026-12-07, Midtown loop on Vulkan, temporary section
     timers, per call during the loop): ~1.9-2.0 ms = distant terrain (`UpdateArchiveMap` → `UpdateFarTerrain`)
     1.4 (node installs 1.0 at ~2.8 nodes a frame, selection 0.27, build preparation 0.07), `StreamCells` 0.35-0.46
     (`TrimMemoryBudget` 0.24: `GetMemoryUsage` walks every far node's mesh though the budget subtracts them
@@ -572,7 +579,7 @@ two tool counts.
   depth-only shadow pipelines for opaque casters; static shadow cascades cached; far-mesh glass (94 of 115
   far-mesh draws are glass materials; merging them needs a user decision); render scale and upscaling on
   Vulkan.
-  - Low-spec PC (RTX A2000 Laptop), Midtown loop, 2026-12-07, frame / GPU medians: Vulkan default 76.1 / 74.4 ms,
+  - RTX A2000 Laptop, Midtown loop, 2026-12-07, frame / GPU medians: Vulkan default 76.1 / 74.4 ms,
     Vulkan Low 68.5 / 66.7, DX12 default 33.8 / 34.1, DX12 Low (`ENGINE_QUALITY_PRESET=3`, render scale 0.5)
     12.6 / 12.7 (p95 15.0). Only `DX12GameRenderer` implements `ApplyRenderScale`: Vulkan draws full size
     whatever the preset says. Vulkan ambient occlusion is 20.6 ms against 0.5 on DX12 (terrain 18.6 vs 12.2):
@@ -634,8 +641,7 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
    streets); Hudson Yards' rail yard pit.
 3. **Buildings:** the piece plan is done (outlines, hollow shells, interiors, floor kits, streaming, the
    building tool's bays, outline and interior modes: 2026-12-03, todo_history.md); next the other kits (6),
-   landmarks (11), and towers over 60 m assembled too (today boxes in the always-loaded skyline layer: they
-   need a far form that reaches the whole island, the distance rings' merged shells). Follow-ups below.
+   landmarks (11). Towers over 60 m are assembled since 2026-12-07 (below). Follow-ups below.
 4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
    lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
 5. **Play:** walkable collision, navigation, player start and routes (12).
@@ -649,6 +655,24 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   default on the target machine; hero buildings (own interiors, None where wanted); towers over 60 m and box
   buildings still have none; kits for art deco, post-war, institutional, industrial; apocalypse restroom
   stalls; rebake the apocalypse tower far meshes and rebuild the city so pinned "Offices" towers use OfficeTower.
+
+- [ ] **Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, flat far
+  copies, buildings flashing in the street):** done: `city_building_archive.py` assembles the skyline towers
+  (3,864 of 4,255; GlassTowerContemporary 245, GlassTowerModernist 289, GlassResidential 1,899); their boxes
+  stand in from the archive's "Assembled buildings" (to ~6 km) and the new scene layer "Far skyline", drawn only
+  past `TerrainObjectLayer::minimumDistance` 5,500 m (new property, per-block skip in both passes). Cause of the
+  street flash: `city_kit_test` module towers (no stand-in, popped in with their cells; one on a 3 x 3 m lot in
+  a roadbed at (205, -2710)), dropped on assembled lots. Far meshes keep glass as its own surface with the
+  kit's clear glass when the building has an interior.
+  - [x] Far meshes shell-only, baked again (apocalypse); distant cells within 1,500 m draw level 2 instead of
+    boxes; far meshes actually draw now (they had no GPU buffers). There is a high walk route ("Midtown high
+    loop"). Details and benches are in buildings_notes.md "Far meshes".
+  - [ ] The walk is at 26-30 ms median (DX12, RTX 4090; it was 10.6 ms before the towers were assembled).
+    Shadow recording of nearby assembled towers and interiors takes about 10 ms, and the distant path adds
+    about 3.7 ms. Static cascades are redrawn more often with distant cells on (5 against 3); find out why.
+  - [x] Old far-mesh cache files (2,597, LFS) removed; new bake committed.
+  - [ ] Base city far meshes: bake again (shell only) and check captures at Times Square and the Midtown
+    walk's end.
 
 ### Road system (2026-11-30; phases 1-2 done 2026-12-01)
 

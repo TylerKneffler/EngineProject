@@ -37,6 +37,7 @@ struct RenderButton { const char* action; Mode mode; const char* label; };
 const RenderButton RenderButtons[] = {
     {"Lit", Mode::Lit, "Lit"},
     {"Levels", Mode::Levels, "LOD levels"},
+    {"Buildings", Mode::Buildings, "Buildings"},
     {"Triangles", Mode::Triangles, "Triangles"},
     {"Wireframe", Mode::Wireframe, "Wireframe"},
     {"Detail", Mode::Detail, "Detail heat"},

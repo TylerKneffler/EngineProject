@@ -12,13 +12,14 @@ namespace Engine::Components
 {
 class BuildingAssembly;
 
-// A building's far meshes (HLOD): everything it draws (shell, structure, furnishings, doors at
-// their state) merged into one mesh per level, as it looks from that level's distance, so a
-// distant building is a few draws instead of hundreds of instanced parts. Real geometry, made
-// coarser: opaque parts are merged and simplified by vertex clustering (cells of `cluster`
-// metres, kept apart by face direction so walls and floors stay flat), coloured per vertex from
-// their materials (base colour times the texture's colour there); blended and masked parts
-// (glass) keep their own geometry and material. Positions in the building's frame.
+// A building's far meshes (HLOD): its shell (facades, corners, roofs, rooftop stair heads; no
+// rooms, furniture or stair cores) merged into one mesh per level, as it looks from that level's
+// distance, so a distant building is a few draws instead of hundreds of instanced parts. Real
+// geometry, made coarser: opaque parts and blended glass are merged and simplified by vertex
+// clustering (cells of `cluster` metres, kept apart by face direction so walls and floors stay
+// flat), coloured per vertex from their materials (base colour times the texture's colour
+// there; glass in `glassColour`); masked parts keep their own geometry and material. Positions
+// in the building's frame. The last level is the one distant cells draw.
 struct BuildingFarMeshSettings
 {
     struct Level
@@ -26,7 +27,8 @@ struct BuildingFarMeshSettings
         float sampleDistance = 200.f;   // each part shows the level it draws at this distance (m)
         float cluster = .15f;           // vertex clustering cell (m)
     };
-    std::vector<Level> levels{{200.f, .4f}, {600.f, 1.2f}};
+    std::vector<Level> levels{{200.f, .5f}, {600.f, 1.5f}, {1500.f, 4.f}};
+    glm::vec3 glassColour{.035f, .045f, .055f};   // linear: windows seen from afar (no rooms behind)
 };
 
 struct BuildingFarMeshLevel

@@ -228,8 +228,63 @@ parts) and they go with it when it unloads, so only the loaded rings' buildings 
 Beyond the loaded cells a building is its blockout box, drawn by the far blocks: the boxes of assembled
 buildings sit in the object archive's "Assembled buildings" layer, whose `drawNear` is off, so the loaded
 cells do not draw them (the assembled building stands there) but keep their colliders (a shell building
-has no colliders of its own). Towers in the skyline layer (over 60 m) stay boxes until they get a far
-form that reaches the whole island.
+has no colliders of its own).
+
+Towers in the scene's always-loaded "Skyline buildings" layer (over 60 m) are assembled too since
+2026-12-07 (their boxes looked flat, and `city_kit_test`'s module towers on those lots popped in with
+their cells: no stand-in, `farObjects` off). A tower's box now stands in twice: in the archive's
+"Assembled buildings" layer (cell under the box centre; far blocks out to `farObjectRadius` 48 cells, about
+6 km) and in the scene layer "Far skyline", which draws only past `TerrainObjectLayer::minimumDistance`
+(5,500 m, a per-block CPU skip in both passes, `SceneRendering.cpp`). Both copies use the archive's yaw and
+height steps so where both draw they coincide. 391 skyline boxes are not assembled (no kit fits) and stay in
+"Skyline buildings". `--keep-skyline` leaves the towers boxes.
+
+### Far meshes (`BuildingFarMeshes`, 2026-12-07)
+
+- **Shell only.** A building's baked far levels hold its shell, without interior or core pieces (roles
+  `interior*` and `core*` except `core.top`). Blend (glass) materials are merged as opaque dark glass
+  (`glassColour`); Mask materials keep their own surface. There are three levels (sample distance /
+  simplification cell): 200 m / 0.5 m, 600 m / 1.5 m, 1,500 m / 4 m. The cache key is revision 2 and
+  includes the glass colour. The furnished bake reached 1.8M vertices per cell at level 1 (9M at level 0)
+  and showed as spikes and twisted towers.
+- **Bake** (apocalypse, RTX 4090 PC, 168 s): 2,727 cell files, 39,648 buildings, 2.2 GB. Vertices per
+  cell:
+
+  | Level | Median | p90 | Max |
+  |---|---|---|---|
+  | 0 | 157k | — | 583k |
+  | 1 | 44k | — | 153k |
+  | 2 | 11k | 21k | 37k |
+
+  Per building that is about 3k vertices at level 1 and about 720 at level 2. A merged cell splits into
+  objects of at most `mergeVertexLimit` (1M) vertices.
+- **Loaded cells:** a building past `nearDistance` (150 m) draws its far mesh; cells past `levelDistance`
+  (400 m) use level 1.
+- **Distant cells:** archive cells within `distantDistance` (1,500 m) that are not loaded, or loaded but
+  not yet settled, draw their buildings' last level. The objects sit under the runtime "Distant buildings
+  root", and `TerrainManager::SetFarStandInsCovered` hides that cell's stand-in boxes. When a cell is
+  released, its boxes come back before the mesh goes. `ENGINE_FAR_BUILDINGS_DISTANT=0` turns this off for
+  A/B runs.
+- **Shadows:** only levels below `shadowLevels` (1) cast; distant cells never do.
+- **Bug fixed:** geometry installed through `Mesh::SetTerrainGeometry` gets no GPU buffer until
+  `CreateBuffer(factory)` is called, and draws without a vertex buffer are skipped. Until 2026-12-07 no
+  opaque far mesh ever drew; only the glass did. `AddFarObject` now creates the buffers the same way the
+  distant terrain nodes do.
+- **Checking:** render mode 8 (Buildings) shows far meshes green, stand-ins yellow, minimum-distance
+  layers magenta and anything untagged grey.
+- **Benches** (DX12, RTX 4090, 1920x1080, 1,800 frames; repeated runs vary by about 3 ms):
+
+  | Setting | Walk median | Shadow triangles |
+  |---|---|---|
+  | Far meshes off (`ENGINE_FAR_BUILDINGS=0`) | 61.8 ms | 18.9M |
+  | Distant off | 23.0 ms | 4.0M |
+  | Everything on | 26.7-30.0 ms | 6.5M |
+
+  "Midtown high loop" (the walk's spline at 200 m, 40 m/s) runs at 25.1 ms. The rest of the frame is the
+  assembled towers and interiors nearer than 150 m: shadow recording takes about 10 ms. The walk measured
+  10.6 ms before the towers were assembled.
+- **High route:** `tools/build_city_blockout.py` `ROUTE_VARIANTS` adds "Midtown high loop" with its path
+  camera, which does not take over on play. Bench it with `--route "Midtown high loop" --route-speed 40`.
 
 Editing: a streamed building is edited like any other (inspector, building tool); when its cell unloads
 or the scene is saved, a cell whose buildings changed (edited, moved, deleted, added under the cell)
@@ -339,8 +394,8 @@ get their own setup later.
 | GlassTowerModernist (tower kit) | **TowerLobby** (new; was Lobby) | **OfficeTower** (new; was Offices) | Modular |
 | Art deco tower, post-war brick, institutional, industrial (research table above) | no kit yet | | |
 | Boxes: irregular footprints, institutions, industry, transport (about 34k of the 72k records) | no kit, no interior | | |
-| Skyline towers over 60 m (4,255, always-loaded box layer) | not assembled: box stand-ins, no interior | | |
-| Far stand-ins (assembled buildings' boxes past the loaded cells; far meshes past 150 m) | the far mesh is baked from the furnished building (DrawParts), the box has none | | |
+| Skyline towers over 60 m (4,255 boxes) | 3,864 assembled from the tower kits (2026-12-07); 391 stay boxes | | |
+| Far stand-ins (assembled buildings' boxes past the loaded cells; far meshes past 150 m) | the far mesh is the building's shell (no interior, glass merged dark), the box has none | | |
 
 Base and apocalypse kits share the floor kit names; the city's land use can still choose another
 (`groundFloorKit`, `floorKit` per building; apocalypse shop kits such as Bank, Bar, Diner by
