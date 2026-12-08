@@ -105,6 +105,9 @@ public:
     // Its colliders (and interior door objects) only within this distance of the camera (m;
     // 0: always with the interior), measured to each floor like the interior distance.
     float colliderDistance = 60.f;
+    // ...and only on the floors within this height of the camera (m, above and below; 0: the
+    // collider distance): a player reaches the floors round the one they stand on.
+    float colliderHeight = 12.f;
     // Running: the building draws every door leaf (the kit's and the interior's) with its modules,
     // at its state, near or far. Within this distance of the camera (m) the kit's doors are also
     // objects of their own (collider, Door state for a door script), which do not draw
@@ -141,7 +144,8 @@ public:
     // The floors whose storeys come within `reach` of a point in the building's frame
     // (sideways to the footprint's circle, up and down to the storey's height band), first
     // and last (first > last: none); every floor when reach is 0 or reaches them all.
-    glm::ivec2 FloorsWithin(const glm::vec3& point, float reach);
+    // height > 0: the floors within that height of the point (at most reach).
+    glm::ivec2 FloorsWithin(const glm::vec3& point, float reach, float height = 0.f);
     // Whether its furnishings are built now: always in the editor; running, while open.
     bool FurnishingsBuilt() const;
     bool InteriorOpen() const { return m_interiorOpen; }
@@ -303,6 +307,7 @@ private:
     // (a building with hundreds of interior doors took 30-80 ms at once).
     void SpawnDoors(IGraphicsProvider* provider);
     size_t m_doorSpawnNext = 0;
+    uint64_t m_doorSpotsKey = 0;   // the spots m_doors were spawned for (BuildDoors; 0: none)
     void ClearDoors();
     // Every module placement (furnishings included) of the last build, kept for the
     // builds that follow until a setting or kit changes (PlacementsKey): a streamed
