@@ -451,7 +451,15 @@ void VulkanGraphicsContext::EndOcclusionQuery()
 void VulkanGraphicsContext::SetPipeline(const Engine::Graphics::IPipelineState* pipeline)
 {
     m_pipeline = dynamic_cast<const VulkanPipelineState*>(pipeline);
-    if (m_pipeline) vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetPipeline());
+    BindPipeline();
+}
+
+void VulkanGraphicsContext::BindPipeline()
+{
+    // In a depth-only pass (shadow maps: no colour attachment) the pipeline's depth-only twin.
+    if (m_pipeline && m_commandBuffer)
+        vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            m_activeDepthTarget ? m_pipeline->GetDepthOnlyPipeline() : m_pipeline->GetPipeline());
 }
 
 void VulkanGraphicsContext::SetStencilReference(uint32_t reference)
@@ -510,8 +518,8 @@ bool VulkanGraphicsContext::BeginDepthOnlyPass(
     auto* depth = dynamic_cast<const VulkanGraphicsTexture*>(texture);
     if (!depth || !depth->IsDepthTarget()) return false;
     RetainTexture(depth);
-    VkClearValue clears[2]{};
-    clears[1].depthStencil = { clearDepth < 0.f ? Engine::Graphics::Depth::ClearValue : clearDepth, 0 };
+    VkClearValue clears[1]{};
+    clears[0].depthStencil = { clearDepth < 0.f ? Engine::Graphics::Depth::ClearValue : clearDepth, 0 };
     VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
     // A negative clear depth requests preservation of an existing atlas.
     // Partial directional-cascade refreshes use the same contract as DX11/12.
@@ -519,10 +527,11 @@ bool VulkanGraphicsContext::BeginDepthOnlyPass(
         ? depth->GetLoadRenderPass() : depth->GetRenderPass();
     begin.framebuffer = depth->GetFramebuffer();
     begin.renderArea.extent = { depth->GetWidth(), depth->GetHeight() };
-    begin.clearValueCount = 2;
+    begin.clearValueCount = 1;
     begin.pClearValues = clears;
     vkCmdBeginRenderPass(m_commandBuffer, &begin, VK_SUBPASS_CONTENTS_INLINE);
     m_activeDepthTarget = depth;
+    BindPipeline();   // a pipeline bound before the pass: its depth-only twin
     return true;
 }
 
@@ -544,6 +553,7 @@ void VulkanGraphicsContext::EndDepthOnlyPass()
     if (!m_commandBuffer || !m_activeDepthTarget) return;
     vkCmdEndRenderPass(m_commandBuffer);
     m_activeDepthTarget = nullptr;
+    BindPipeline();   // back to the scene pass's
 }
 
 void VulkanGraphicsContext::SetStructuredBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer)
@@ -666,6 +676,7 @@ void VulkanGraphicsContext::EndComputePass()
         begin.renderArea.extent={m_pausedDepthTarget->GetWidth(),m_pausedDepthTarget->GetHeight()};
         vkCmdBeginRenderPass(m_commandBuffer,&begin,VK_SUBPASS_CONTENTS_INLINE);
         m_activeDepthTarget=m_pausedDepthTarget; m_pausedDepthTarget=nullptr;
+        BindPipeline();   // a pipeline set while paused: its depth-only twin
     }
     else ResumeVulkanScenePass(m_commandBuffer);
 }

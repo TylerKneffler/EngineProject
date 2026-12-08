@@ -1,0 +1,636 @@
+{
+ "kit": "SteelDiagridTower (modelled)",
+ "replaces": "Assets/Buildings/Kits/SteelDiagridTower/kit.json",
+ "grid": {
+  "bay": 1.524,
+  "ground": 6.0,
+  "floor": 4.1,
+  "crown": 4.5,
+  "firstFloorRaise": 0.0,
+  "wall": 0.07,
+  "crownDepth": 0.12,
+  "pierHalf": 0.3,
+  "roomBays": 2,
+  "blockBays": 4
+ },
+ "frame": "x 0..bay across the facade, y up from the floor line, z out of the wall (facade plane z = 0, wall body to -wall); pivot bottom left of the facade plane",
+ "doorFrame": "doors: prefab, position (its pivot in the module frame: on the hinge axis at the bottom of the leaf, in its outside face, closed), yaw (degrees about +y), hinge (left: the leaf runs from the pivot along +x; right: along -x; up: a roll-down gate, pivot bottom left; centre: revolving door wings, pivot on the drum's axis), size (width, height)",
+ "lodPolicy": "tools/lod_policy.py, mass=True: per module lodDistances (near, far); its parts' lods are the meshes shown past each",
+ "lodDistances": [
+  102.5,
+  307.5
+ ],
+ "materials": {
+  "wall": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/wall.material",
+  "trim": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+  "glass": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/glass_silverblue.material"
+ },
+ "trimSheet": {
+  "size": 2048,
+  "pixelsPerMetre": 800,
+  "margin": 6,
+  "strips": {
+   "stone": [
+    0,
+    512
+   ],
+   "wood": [
+    512,
+    448
+   ],
+   "metal": [
+    960,
+    448
+   ],
+   "iron": [
+    1408,
+    256
+   ],
+   "planks": [
+    1664,
+    384
+   ]
+  }
+ },
+ "modules": {
+  "floor_block4": {
+   "role": "floor.block4",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/floor_block4.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block4.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block4.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block4_lod1.mesh"
+     ],
+     "triangles": [
+      174,
+      174,
+      164
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/glass_silverblue.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block4_glass.mesh",
+     "lods": [],
+     "triangles": [
+      32,
+      32,
+      32
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.025,
+     -0.03,
+     -0.07
+    ],
+    "max": [
+     6.096,
+     16.4,
+     0.6
+    ]
+   },
+   "trianglesPerLevel": [
+    206,
+    206,
+    196
+   ],
+   "lodDistances": [
+    410.7,
+    1232.2
+   ]
+  },
+  "floor_block1": {
+   "role": "floor.block1",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/floor_block1.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block1.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block1.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block1.mesh"
+     ],
+     "triangles": [
+      46,
+      46,
+      46
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/glass_silverblue.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/floor_block1_glass.mesh",
+     "lods": [],
+     "triangles": [
+      8,
+      8,
+      8
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.025,
+     -0.03,
+     -0.07
+    ],
+    "max": [
+     6.096,
+     4.1,
+     0.58
+    ]
+   },
+   "trianglesPerLevel": [
+    54,
+    54,
+    54
+   ],
+   "lodDistances": [
+    153.0,
+    459.1
+   ]
+  },
+  "ground_lobby": {
+   "role": "ground.lobby",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/ground_lobby.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_lobby.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_lobby.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_lobby.mesh"
+     ],
+     "triangles": [
+      54,
+      54,
+      54
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/glass_silverblue.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_lobby_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.26
+    ],
+    "max": [
+     6.096,
+     6.0,
+     0.58
+    ]
+   },
+   "trianglesPerLevel": [
+    58,
+    58,
+    58
+   ],
+   "lodDistances": [
+    159.9,
+    479.7
+   ]
+  },
+  "ground_entrance": {
+   "role": "ground.entrance",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/ground_entrance.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_entrance.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_entrance.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_entrance.mesh"
+     ],
+     "triangles": [
+      100,
+      100,
+      100
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/glass_silverblue.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/ground_entrance_glass.mesh",
+     "lods": [],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.55
+    ],
+    "max": [
+     6.096,
+     6.0,
+     2.4
+    ]
+   },
+   "trianglesPerLevel": [
+    112,
+    112,
+    112
+   ],
+   "lodDistances": [
+    159.9,
+    479.7
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/StorefrontAluminium_65x245_L.prefab",
+     "position": [
+      2.398,
+      0.0,
+      -0.22
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.65,
+      2.45
+     ],
+     "type": "StorefrontAluminium"
+    },
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/StorefrontAluminium_65x245_R.prefab",
+     "position": [
+      3.698,
+      0.0,
+      -0.22
+     ],
+     "yaw": 0.0,
+     "hinge": "right",
+     "size": [
+      0.65,
+      2.45
+     ],
+     "type": "StorefrontAluminium"
+    }
+   ]
+  },
+  "crown_screen": {
+   "role": "crown.screen",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/crown_screen.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_screen.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_screen.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_screen.mesh"
+     ],
+     "triangles": [
+      40,
+      40,
+      40
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/glass_silverblue.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_screen_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.025,
+     0.0,
+     -0.07
+    ],
+    "max": [
+     6.096,
+     4.5,
+     0.58
+    ]
+   },
+   "trianglesPerLevel": [
+    44,
+    44,
+    44
+   ],
+   "lodDistances": [
+    153.0,
+    459.1
+   ]
+  },
+  "crown_parapet": {
+   "role": "crown.parapet",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/crown_parapet.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_parapet.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_parapet.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_parapet.mesh"
+     ],
+     "triangles": [
+      16,
+      16,
+      16
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.25
+    ],
+    "max": [
+     6.096,
+     1.1,
+     0.13
+    ]
+   },
+   "trianglesPerLevel": [
+    16,
+    16,
+    16
+   ],
+   "lodDistances": [
+    152.4,
+    457.2
+   ]
+  },
+  "corner": {
+   "role": "corner",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/corner.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner.mesh"
+     ],
+     "triangles": [
+      10,
+      10,
+      10
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.3
+    ],
+    "max": [
+     0.3,
+     1.0,
+     0.3
+    ]
+   },
+   "trianglesPerLevel": [
+    10,
+    10,
+    10
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "corner_outer": {
+   "role": "corner.outer",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/corner_outer.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner_outer.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner_outer.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner_outer.mesh"
+     ],
+     "triangles": [
+      10,
+      10,
+      10
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.3
+    ],
+    "max": [
+     0.3,
+     1.0,
+     0.3
+    ]
+   },
+   "trianglesPerLevel": [
+    10,
+    10,
+    10
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "corner_inner": {
+   "role": "corner.inner",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/corner_inner.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner_inner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner_inner.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/corner_inner.mesh"
+     ],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "max": [
+     1.0,
+     1.0,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    12,
+    12,
+    12
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "crown_corner": {
+   "role": "crown.corner",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/crown_corner.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_corner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_corner.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/crown_corner.mesh"
+     ],
+     "triangles": [
+      20,
+      20,
+      20
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "max": [
+     1.0,
+     1.1,
+     1.0
+    ]
+   },
+   "trianglesPerLevel": [
+    20,
+    20,
+    20
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "core_stair": {
+   "role": "core.stair",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/core_stair.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/core_stair.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/core_stair.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/core_stair.mesh"
+     ],
+     "triangles": [
+      316,
+      316,
+      316
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     -0.2,
+     -9.0
+    ],
+    "max": [
+     7.0,
+     4.1,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    316,
+    316,
+    316
+   ],
+   "lodDistances": [
+    225.0,
+    675.0
+   ]
+  },
+  "core_top": {
+   "role": "core.top",
+   "replaces": "Assets/Buildings/Kits/SteelDiagridTower/Modules/core_top.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/SteelDiagridTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/core_top.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/core_top.mesh",
+      "Assets/Apocalypse/Kits/SteelDiagridTower/Modules/core_top.mesh"
+     ],
+     "triangles": [
+      84,
+      84,
+      84
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     -0.2,
+     -9.0
+    ],
+    "max": [
+     7.0,
+     4.1,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    84,
+    84,
+    84
+   ],
+   "lodDistances": [
+    225.0,
+    675.0
+   ]
+  }
+ }
+}

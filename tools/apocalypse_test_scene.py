@@ -182,6 +182,19 @@ VIEWS = [
     ("Glass contemporary entrance", (142.3, 1.7, 133.5), (142.3, 3.5, 124)),
     ("Glass residential", (152.0, 1.7, 140.0), (160.0, 12.0, 124)),
     ("Glass residential entrance", (159.3, 1.7, 133.5), (159.3, 3.2, 124)),
+    ("Concrete grid", (166.0, 1.7, 146.0), (177.0, 22.0, 124)),
+    ("Concrete grid close", (174.0, 9.0, 131.0), (177.5, 10.5, 124)),
+    ("Concrete grid entrance", (175.3, 1.7, 134.0), (175.3, 3.2, 124)),
+    ("Towers row", (158.0, 30.0, 230), (158.0, 28.0, 124)),
+    ("Precast fins", (186.0, 1.7, 146.0), (194.5, 24.0, 124)),
+    ("Precast fins close", (191.0, 10.0, 132.0), (194.5, 11.5, 124)),
+    ("Precast fins entrance", (194.4, 1.7, 134.0), (194.4, 3.2, 124)),
+    ("Diagrid", (206.0, 1.7, 152.0), (214.0, 30.0, 124)),
+    ("Diagrid close", (210.0, 9.0, 135.0), (214.0, 13.0, 124)),
+    ("Diagrid entrance", (214.1, 1.7, 136.0), (214.1, 3.5, 124)),
+    ("Concrete frame", (229.0, 1.7, 146.0), (235.6, 14.0, 124)),
+    ("Concrete frame entrance", (235.6, 1.7, 134.0), (235.6, 3.0, 124)),
+    ("Towers row east", (205.0, 30.0, 236), (205.0, 26.0, 124)),
 ]
 
 
@@ -282,6 +295,7 @@ def tenement(children):
     blind side walls, the cornice, a fire escape over two bays, a roof tank."""
     grid = json.loads((ASSETS / "Apocalypse" / "Kits" / "BrickTenement" / "manifest.json").read_text())["grid"]
     bay, ground_height, floor_height = grid["bay"], grid["ground"], grid["floor"]
+    bay *= grid.get("blockBays", 1)     # a module's width (a block of bays)
     x0, z0 = TENEMENT_AT
     folder = ASSETS / "Apocalypse" / "Kits" / "Modules"
     count = 0
@@ -374,6 +388,25 @@ KIT_SAMPLES = {
     "GlassResidential": (154.0, 124.0, 6, [
         (["ground_lobby"] * 3 + ["ground_entrance"] + ["ground_lobby"] * 4,
          [["floor_block4"] * 8] * 2 + [["floor_block1"] * 8], "crown_screen"),
+    ]),    # The concrete grid (2026-12-08): taller, four blocks and a storey.
+    "ConcreteGridTower": (171.0, 124.0, 6, [
+        (["ground_lobby"] * 3 + ["ground_entrance"] + ["ground_lobby"] * 4,
+         [["floor_block4"] * 8] * 4 + [["floor_block1"] * 8], "crown_screen"),
+    ]),
+    # The precast fins: 1.829 m bays, seven wide.
+    "PrecastFinTower": (188.0, 124.0, 6, [
+        (["ground_lobby"] * 3 + ["ground_entrance"] + ["ground_lobby"] * 3,
+         [["floor_block4"] * 7] * 4 + [["floor_block1"] * 7], "crown_screen"),
+    ]),
+    # The diagrid's modules are four-bay blocks (6.1 m): three wide, two deep.
+    "SteelDiagridTower": (205.0, 124.0, 2, [
+        (["ground_lobby", "ground_entrance", "ground_lobby"],
+         [["floor_block4"] * 3] * 4 + [["floor_block1"] * 3], "crown_screen"),
+    ]),
+    # The concrete frame's modules are two-bay blocks (3.05 m): five wide, three deep.
+    "ConcreteFrameMidrise": (228.0, 124.0, 3, [
+        (["ground_lobby"] * 2 + ["ground_entrance"] + ["ground_lobby"] * 2,
+         [["floor_block4"] * 5] * 2 + [["floor_block1"] * 5], "crown_screen"),
     ]),
 }
 
@@ -387,6 +420,7 @@ def kit_sample(children, kit):
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     grid = manifest["grid"]
     bay, ground_height, floor_height = grid["bay"], grid["ground"], grid["floor"]
+    bay *= grid.get("blockBays", 1)     # a module's width (a block of bays)
     x0, z0, depth_bays, buildings = KIT_SAMPLES[kit]
     folder = ASSETS / "Apocalypse" / "Kits" / "Modules"
     count = 0

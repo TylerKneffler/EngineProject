@@ -126,6 +126,10 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("entranceColumn", "The front's entrance bay, counted from the left end (-1: the kit's rule).");
     RegisterField("sideWindows", sideWindows, "Building");
     RegisterFieldTooltip("sideWindows", "Sides with windows instead of a blind party wall (a corner lot): 1 left, 2 right, 3 both.");
+    RegisterField("backDoors", backDoors, "Building");
+    RegisterFieldTooltip("backDoors", "Service doors (the kit's steel door bay, ground.service): 1 one on every alley "
+        "wall, on the first rear wall and, by seed, on a corner lot's other street faces; 0 none. The building tool "
+        "puts one on any ground bay by hand.");
     RegisterField("doorDistance", doorDistance, "Building");
     RegisterFieldTooltip("doorDistance", "Running: the kit's doors are objects of their own (so a script can open "
         "them) only within this distance of the camera (m); further out the building draws them with its modules, "
@@ -200,6 +204,7 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.extra = extra;
     spec.entranceColumn = entranceColumn;
     spec.sideWindows = sideWindows;
+    spec.backDoors = backDoors;
     spec.ruin = ruin;
     spec.foundation = foundation;
     spec.entranceDrop = entranceDrop;
@@ -469,6 +474,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixText(hash, extra);
     MixValue(hash, entranceColumn);
     MixValue(hash, sideWindows);
+    MixValue(hash, backDoors);
     MixValue(hash, ruin);
     MixValue(hash, interior);
     MixText(hash, groundFloorKit);
@@ -820,8 +826,10 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const Build
         for (int band = 0; band < bands; ++band)
         {
             if (chain[size_t(band)].empty()) continue;   // hidden at this distance
-            parts.push_back({chain[size_t(band)], material, bands > 1 ? band : -1, bands, distances, Share(transforms),
-                shadows});
+            // A far card draws on its own material (kit lodMaterials).
+            const auto own = kit->lodMaterials.find(chain[size_t(band)]);
+            parts.push_back({chain[size_t(band)], own != kit->lodMaterials.end() ? own->second : material,
+                bands > 1 ? band : -1, bands, distances, Share(transforms), shadows});
         }
     };
     for (const auto& [key, transforms] : byMesh)
@@ -1978,7 +1986,7 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
         if (!interiorPiece)
             if (const auto chain = kit.lods.find(path); chain != kit.lods.end())
                 for (auto level = chain->second.rbegin(); level != chain->second.rend(); ++level)
-                    if (!level->empty()) { path = *level; break; }
+                    if (!level->empty() && !kit.lodMaterials.count(*level)) { path = *level; break; }
         pieces.push_back({std::move(path), placement.Matrix()});
     }
     // Running, the triangles and their physics shape are made on a job (a city building's

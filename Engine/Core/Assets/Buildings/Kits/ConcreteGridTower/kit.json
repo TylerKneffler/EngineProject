@@ -1,0 +1,129 @@
+{
+  "name": "Concrete grid tower (Kips Bay)",
+  "bay": 1.524,
+  "ground": 5.5,
+  "floor": 2.75,
+  "crown": 4.5,
+  "firstFloorRaise": 0.0,
+  "entrance": "centre",
+  "groundDefault": "ground.lobby",
+  "floors": [
+    12,
+    32
+  ],
+  "roof": [],
+  "overlays": {},
+  "blockBays": 1,
+  "glass": "grey",
+  "roomBays": 2,
+  "pieces": {
+    "wall": 0.55,
+    "crownDepth": 0.12,
+    "pierHalf": 0.3,
+    "core": [
+      7.0,
+      9.0
+    ]
+  },
+  "floorKits": {
+    "ground": "Assets/Buildings/FloorKits/Lobby/floorkit.json",
+    "upper": "Assets/Buildings/FloorKits/Apartments/floorkit.json"
+  },
+  "interior": 3,
+  "modules": {
+    "floor.block4": "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block4.mesh",
+    "floor.block1": "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block1.mesh",
+    "ground.lobby": "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_lobby.mesh",
+    "ground.entrance": "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_entrance.mesh",
+    "crown.screen": "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen.mesh",
+    "crown.parapet": "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_parapet.mesh",
+    "corner": "Assets/Buildings/Kits/ConcreteGridTower/Modules/corner.mesh",
+    "corner.outer": "Assets/Buildings/Kits/ConcreteGridTower/Modules/corner_outer.mesh",
+    "corner.inner": "Assets/Buildings/Kits/ConcreteGridTower/Modules/corner_inner.mesh",
+    "crown.corner": "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_corner.mesh",
+    "core.stair": "Assets/Buildings/Kits/ConcreteGridTower/Modules/core_stair.mesh",
+    "core.top": "Assets/Buildings/Kits/ConcreteGridTower/Modules/core_top.mesh"
+  },
+  "options": {
+    "crown.screen": [
+      {
+        "name": "Louvered screen",
+        "asset": "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen.mesh"
+      },
+      {
+        "name": "Glass parapet",
+        "asset": "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen__glass_parapet.mesh"
+      }
+    ]
+  },
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_ConcreteGridTower.material",
+  "lods": {
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block4.mesh": [
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block4_lod1.mesh",
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block4_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block1.mesh": [
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block1_lod1.mesh",
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block1_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_lobby.mesh": [
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_lobby.mesh",
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_lobby_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_entrance.mesh": [
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_entrance_lod1.mesh",
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_entrance_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen.mesh": [
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen.mesh",
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen__glass_parapet.mesh": [
+      "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen__glass_parapet_lod1.mesh",
+      ""
+    ]
+  },
+  "lodDistances": [
+    35.0,
+    120.0
+  ],
+  "props": {
+    "water_tank": "Assets/Buildings/Props/Roof/water_tank.mesh",
+    "bulkhead": "Assets/Buildings/Props/Roof/bulkhead.mesh",
+    "scaffold_bay": "Assets/Buildings/Props/Street/scaffold_bay.mesh",
+    "wall_lamp": "Assets/Buildings/Props/Street/wall_lamp.mesh",
+    "awning": "Assets/Buildings/Props/Street/awning.mesh",
+    "sign_board": "Assets/Buildings/Props/Street/sign_board.mesh",
+    "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
+    "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
+    "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh",
+    "floor_tri": "Assets/Buildings/Props/Roof/floor_tri.mesh"
+  },
+  "overlayChoices": {
+    "Wall lamp": {
+      "mesh": "Assets/Buildings/Props/Street/wall_lamp.mesh",
+      "size": [
+        0.0,
+        0.0
+      ],
+      "anchor": "top",
+      "offset": [
+        0.5,
+        -0.9
+      ]
+    }
+  },
+  "slots": {
+    "crown.screen": "Crown"
+  },
+  "glassParts": {
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block4.mesh": "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block4_glass.mesh",
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block1.mesh": "Assets/Buildings/Kits/ConcreteGridTower/Modules/floor_block1_glass.mesh",
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_lobby.mesh": "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_lobby_glass.mesh",
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_entrance.mesh": "Assets/Buildings/Kits/ConcreteGridTower/Modules/ground_entrance_glass.mesh",
+    "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen__glass_parapet.mesh": "Assets/Buildings/Kits/ConcreteGridTower/Modules/crown_screen__glass_parapet_glass.mesh"
+  },
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_grey.material",
+  "clearGlassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_grey_clear.material"
+}

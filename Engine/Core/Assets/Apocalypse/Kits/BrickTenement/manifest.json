@@ -1437,6 +1437,78 @@
     64.0,
     192.0
    ]
+  },
+  "ground_service": {
+   "role": "ground.service",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh"
+     ],
+     "triangles": [
+      116,
+      116,
+      116
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.84
+    ]
+   },
+   "trianglesPerLevel": [
+    164,
+    164,
+    164
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
+     "position": [
+      0.51,
+      0.54,
+      -0.12
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.88,
+      2.03
+     ],
+     "type": "SteelGrey"
+    }
+   ]
   }
  }
 }

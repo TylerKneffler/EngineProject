@@ -549,6 +549,44 @@ def ground_window(wall, trim, glass):
             box(trim, 0.45, 1.45, y - 0.015, y + 0.015, -0.062, -0.054, IRON, "iron", skip=("-x", "+x"))
 
 
+def ground_service(colour=BRICK, sill=None):
+    """A service door (rear yards, alleys, a corner's side street): a steel door (a door object,
+    SteelGrey, hinged on the left) in a steel frame set into the wall, a steel lintel over it,
+    concrete steps up to its sill (default the ground floor's raise; a brownstone's garden door
+    stands at grade) and at LOD 0 a caged lamp over the door. Plain wall round it."""
+    def build(wall, trim, glass):
+        y0 = RAISE if sill is None else sill
+        width, height, z = 0.88, 2.03, -0.12
+        x0 = (W - width) / 2
+        x1 = x0 + width
+        top = y0 + height + 0.03
+        wall_body(wall, W, G, [(x0 - 0.05, x1 + 0.05, y0, top + 0.05)], colour, reveal=0.12)
+        risers = max(0, math.ceil(y0 / 0.18 - 0.2))
+        rise, run = (y0 / risers, 0.28) if risers else (0.0, 0.0)
+        if LOD == 2:
+            box(wall, x0, x1, y0, top, z, z + 0.01, IRON, only=("+z",))
+            if risers:
+                box(wall, x0 - 0.2, x1 + 0.2, 0.0, y0, 0.0, risers * run, STEP_STONE, skip=("-y", "-z"))
+            return
+        # The frame in the reveal, the leaf behind its front; the sill a concrete threshold.
+        for a, b in ((x0 - 0.05, x0), (x1, x1 + 0.05)):
+            box(trim, a, b, y0, top + 0.05, z - 0.04, z + 0.03, IRON, "metal", skip=("-z", "-y"))
+        box(trim, x0, x1, top, top + 0.05, z - 0.04, z + 0.03, IRON, "metal", skip=("-z", "-x", "+x"))
+        box(trim, x0 - 0.05, x1 + 0.05, y0 - 0.03, y0, z - 0.04, 0.0, STEP_STONE, "stone", only=("+y", "+z"))
+        door("SteelGrey", x0, y0, z, width, height, "left")
+        # The lintel: a steel angle bearing on the brick either side.
+        box(trim, x0 - 0.20, x1 + 0.20, top + 0.05, top + 0.17, 0.0, 0.02, IRON, "metal", skip=("-z",))
+        # Concrete steps up to the sill, a cheek of plain concrete each side.
+        for k in range(risers):
+            box(trim, x0 - 0.20, x1 + 0.20, 0.0, y0 - k * rise, k * run, (k + 1) * run, STEP_STONE, "stone",
+                skip=("-y", "-z"), bevel=0.006 if LOD == 0 else 0.0)
+        if LOD == 0:
+            # A caged lamp over the door: its back plate, the globe's cage.
+            box(trim, W / 2 - 0.07, W / 2 + 0.07, top + 0.30, top + 0.50, 0.0, 0.03, IRON, "metal", skip=("-z",))
+            box(trim, W / 2 - 0.06, W / 2 + 0.06, top + 0.32, top + 0.46, 0.03, 0.15, IRON, "iron", skip=("-z",))
+    return build
+
+
 def crown_cornice(colour=CORNICE):
     def build(wall, trim, glass):
         # The parapet behind the cornice: its roof side shows from the roofs.
@@ -1010,6 +1048,7 @@ MODULES = {
     "ground_shop__gate": (ground_shop(SIGN_RED, (0.20, 0.07, 0.05), "gate"), "ground.shop", G, None, "Modules"),
     "ground_entrance": (ground_entrance, "ground.entrance", G, GENERATED_MODULES, "Modules"),
     "ground_window": (ground_window, "ground.window", G, GENERATED_MODULES, "Modules"),
+    "ground_service": (ground_service(BRICK), "ground.service", G, None, "Modules"),
     "crown_cornice": (crown_cornice(CORNICE), "crown.cornice", C, GENERATED_MODULES, "Modules"),
     "crown_cornice__painted_green": (crown_cornice(CORNICE_GREEN), "crown.cornice", C, GENERATED_MODULES,
                                      "Modules"),
@@ -1076,8 +1115,11 @@ def make_object(name, part, collection):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([to_blender(v) for v in part.verts], [], part.faces)
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
-    uv = mesh.uv_layers.new(name="UVMap")
-    colour = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    # Both layers looked up after both exist: adding an attribute can move the others' storage
+    # (Blender 4.5), leaving an earlier handle writing into the wrong layer.
+    mesh.uv_layers.new(name="UVMap")
+    mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    uv, colour = mesh.uv_layers["UVMap"], mesh.color_attributes["Col"]
     normals = []
     for polygon in mesh.polygons:
         face = polygon.index
@@ -1183,7 +1225,12 @@ def model(spec=None):
     column = 0
     bad = 0
     written_files = set()
+    # JOB "only": just these modules, merged into the kit's manifest as it stands; nothing else
+    # is rewritten or removed (new modules beside a kit whose other meshes were reworked since).
+    only = set(JOB.get("only") or [])
     for stem, (_, role, height, replaces, folder) in SPEC.modules.items():
+        if only and stem not in only:
+            continue
         collection = bpy.data.collections.new(stem)
         bpy.context.scene.collection.children.link(collection)
         entry = {"role": role, "replaces": (replaces + stem + ".mesh") if replaces else None, "parts": []}
@@ -1236,6 +1283,12 @@ def model(spec=None):
         print("MODULE", stem, entry["trianglesPerLevel"], "levels", slots, entry["bounds"],
               f"doors {len(doors)}" if doors else "")
         column += 1
+    if only:
+        known = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+        known["modules"].update(manifest["modules"])
+        (out / "manifest.json").write_text(json.dumps(known, indent=1) + "\n", encoding="utf-8", newline="\n")
+        print("BAD_WINDING", bad)
+        return
     # Meshes an earlier run wrote and this one did not (levels the policy dropped).
     for folder in {folder for *_, folder in SPEC.modules.values()}:
         for old in (out / folder).glob("*.mesh"):
@@ -1258,8 +1311,9 @@ def load_mesh(path, cache={}):
     mesh = bpy.data.meshes.new(Path(path).stem)
     mesh.from_pydata([to_blender(v) for v in p.tolist()], [], idx.tolist())
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
-    layer = mesh.uv_layers.new(name="UVMap")
-    colour = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    mesh.uv_layers.new(name="UVMap")
+    mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    layer, colour = mesh.uv_layers["UVMap"], mesh.color_attributes["Col"]   # see make_object
     loop_vertex = np.zeros(len(mesh.loops), dtype=np.int64)
     mesh.loops.foreach_get("vertex_index", loop_vertex)
     flipped = np.stack([uv[:, 0], 1.0 - uv[:, 1]], axis=1)
@@ -1572,8 +1626,102 @@ def verify():
         bpy.ops.wm.save_as_mainfile(filepath=str(work / f"verify_{kind}.blend"))
 
 
+def cards():
+    """The far window cards (the kit's last distance level of its window and ground modules): each
+    module's level 0 parts rendered straight on through an orthographic camera as their surface
+    colour without light (Cycles' diffuse colour pass), alpha 0 where its glass is and where it
+    is open (a doorway: its leaf is a door object of its own), one RGBA PNG a module. job "cards":
+    {module stem: {"width", "height" (m: the card's x 0..width, up 0..height), "parts" (the parts
+    rendered: wall, trim, glass)}}; "pixelsPerMetre": the render's scale (the tool stretches it to
+    the atlas cell)."""
+    assets, work = Path(JOB["assets"]), Path(JOB["work"])
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    holdout = bpy.data.materials.new("card_glass")
+    holdout.use_nodes = True
+    nodes = holdout.node_tree.nodes
+    for item in list(nodes):
+        nodes.remove(item)
+    holdout.node_tree.links.new(nodes.new("ShaderNodeHoldout").outputs[0],
+                                nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
+    mats = {"wall": wall_material(JOB["brick"], tuple(JOB["brickTint"]), JOB["brickMetres"]),
+            "trim": trim_material(JOB["sheetImages"]),
+            "glass": holdout}
+    manifest = json.loads((Path(JOB["out"]) / "manifest.json").read_text(encoding="utf-8"))
+    scene.render.engine = "CYCLES"
+    try:
+        preferences = bpy.context.preferences.addons["cycles"].preferences
+        preferences.compute_device_type = "OPTIX"
+        preferences.get_devices()
+        for device in preferences.devices:
+            device.use = True
+        scene.cycles.device = "GPU"
+    except Exception:
+        pass
+    scene.cycles.samples = JOB.get("samples", 32)
+    scene.view_settings.view_transform = "Standard"
+    scene.render.film_transparent = True
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.view_layers[0].use_pass_diffuse_color = True
+    # The diffuse colour with the render's alpha (0 through the glass and the openings).
+    if hasattr(scene, "compositing_node_group"):
+        # Blender 5: the compositor is a node group with a group output.
+        tree = bpy.data.node_groups.new("FarCards", "CompositorNodeTree")
+        tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        scene.compositing_node_group = tree
+        output = tree.nodes.new("NodeGroupOutput").inputs[0]
+    else:
+        scene.use_nodes = True
+        tree = scene.node_tree
+        for item in list(tree.nodes):
+            tree.nodes.remove(item)
+        output = tree.nodes.new("CompositorNodeComposite").inputs["Image"]
+    layers = tree.nodes.new("CompositorNodeRLayers")
+    alpha = tree.nodes.new("CompositorNodeSetAlpha")
+    if hasattr(alpha, "mode"):
+        alpha.mode = "REPLACE_ALPHA"
+    elif "Type" in alpha.inputs:
+        alpha.inputs["Type"].default_value = "Replace Alpha"
+    tree.links.new(layers.outputs["DiffCol"], alpha.inputs["Image"])
+    tree.links.new(layers.outputs["Alpha"], alpha.inputs["Alpha"])
+    tree.links.new(alpha.outputs[0], output)
+    camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera.data.type = "ORTHO"
+    camera.data.clip_end = 100
+    (work / "far_cards").mkdir(parents=True, exist_ok=True)
+    objects = []
+    for stem, card in JOB["cards"].items():
+        width, height = card["width"], card["height"]
+        for obj in objects:
+            bpy.data.objects.remove(obj)
+        objects = []
+        for part in manifest["modules"][stem]["parts"]:
+            if part["part"] not in card["parts"]:
+                continue
+            path = assets / part["mesh"][len("Assets/"):]
+            obj = bpy.data.objects.new(f"{stem}_{part['part']}", load_mesh(path))
+            scene.collection.objects.link(obj)
+            obj.data.materials.clear()
+            obj.data.materials.append(mats[part["part"]])
+            objects.append(obj)
+        # Straight on from the street (the facade looks down -Y), framing the module exactly:
+        # x 0..width, up 0..height.
+        camera.location = (width / 2, -20.0, height / 2)
+        camera.rotation_euler = (math.radians(90), 0.0, 0.0)
+        camera.data.ortho_scale = max(width, height)
+        pixels = JOB.get("pixelsPerMetre", 160)
+        scene.render.resolution_x, scene.render.resolution_y = round(width * pixels), round(height * pixels)
+        scene.render.filepath = str(work / "far_cards" / f"{stem}.png")
+        bpy.ops.render.render(write_still=True)
+        print("RENDER", scene.render.filepath)
+
 if __name__ == "__main__":
     if JOB["mode"] == "model":
         model()
+    elif JOB["mode"] == "cards":
+        cards()
     else:
         verify()

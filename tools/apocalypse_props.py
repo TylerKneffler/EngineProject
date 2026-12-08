@@ -62,7 +62,9 @@ CLASSES = {
 #          shows them; default all: sources with several variants or their own detail
 #          levels side by side need it); "nodes": mesh nodes to cook as separate props
 #          (<name>_01, ...); "tint": base colour factor; "lay": laid on its side
-#          (wheels are modelled standing).
+#          (wheels are modelled standing); "alpha": the map whose grey is the colour's alpha
+#          (a masked, double-sided material: chain-link wire).
+# A key "asset:part" is one more prop from the same asset (its own nodes and texture set).
 PROPS = {
     # Road and sidewalk
     "concrete_road_barrier": ("RoadBarrier_A", "barrier", {"merge": (0,)}),
@@ -94,6 +96,18 @@ PROPS = {
     "Television_01": ("Television_Old", "small"),
     "hand_truck": ("HandTruck", "medium"),
     "plastic_monobloc_chair_01": ("PlasticChair", "small"),
+    # Alleys (tools/apocalypse_alleys.py): fences and gates across their mouths, a wall's power box.
+    # The fence's panels carry two texture sets (frame: posts_, mesh: wire_ with an alpha map).
+    "modular_chainlink_fence": ("ChainlinkPanel", "barrier", {"merge": (12,), "parts": [
+        {"maps": "posts_", "index": 0}, {"maps": "wire_", "index": 1, "alpha": "wire_alpha"}]}),
+    "modular_chainlink_fence:gate": ("ChainlinkGateLeaf", "barrier", {"merge": (0, 1), "parts": [
+        {"maps": "posts_", "index": 0}, {"maps": "wire_", "index": 1, "alpha": "wire_alpha"}]}),
+    "modular_chainlink_fence:frame": ("ChainlinkGateFrame", "barrier", {"merge": (7,), "parts": [
+        {"maps": "posts_", "index": 0}, {"maps": "wire_", "index": 1, "alpha": "wire_alpha"}]}),
+    "modular_chainlink_fence:post": ("ChainlinkPost", "medium", {"maps": "posts_", "merge": (16,)}),
+    # Leaves and the bar over them: IronGate_01 the right leaf, _02 the left, _03 the bar.
+    "large_iron_gate": ("IronGate", "barrier", {"nodes": (0, 2, 3)}),
+    "power_box_01": ("PowerBox", "small"),
 }
 
 
@@ -115,8 +129,9 @@ def tool(name):
     raise SystemExit(f"{name} is not built: cmake --build build --config RelWithDebInfo --target {name}")
 
 
-def fetch(asset, prefix):
-    """The asset's FBX and its (diff, nor_gl, arm) sources, downloaded when missing."""
+def fetch(asset, prefix, alpha=None):
+    """The asset's FBX and its (diff, nor_gl, arm) sources, downloaded when missing; with
+    `alpha` (a map's key) the colour carries that map's grey as its alpha."""
     folder = CACHE / asset
     listing = folder / "files.json"
     download(API + asset, listing)
@@ -133,6 +148,17 @@ def fetch(asset, prefix):
         source = entry.get("jpg") or entry.get("png")
         maps[tag] = folder / f"{asset}_{prefix}{tag}{Path(source['url']).suffix}"
         download(source["url"], maps[tag])
+    if alpha:
+        source = files[alpha][SOURCE_RESOLUTION].get("png") or files[alpha][SOURCE_RESOLUTION]["jpg"]
+        mask = folder / f"{asset}_{alpha}{Path(source['url']).suffix}"
+        download(source["url"], mask)
+        combined = folder / f"{asset}_{prefix}diff_alpha.png"
+        if not combined.exists() or combined.stat().st_mtime < max(mask.stat().st_mtime, maps["diff"].stat().st_mtime):
+            from PIL import Image
+            colour = Image.open(maps["diff"]).convert("RGB")
+            colour.putalpha(Image.open(mask).convert("L").resize(colour.size))
+            colour.save(combined)
+        maps["diff"] = combined
     return fbx, maps
 
 
@@ -216,8 +242,12 @@ def lay_flat(mesh):
 
 
 def collider(mesh):
-    """A box collider and a static body fitted to the mesh (its coarsest level)."""
-    positions = wa.read_native_mesh(mesh)[0]
+    """A box collider and a static body fitted to the mesh."""
+    return collider_of(wa.read_native_mesh(mesh)[0])
+
+
+def collider_of(positions):
+    """A box collider and a static body fitted to the points."""
     low, high = positions.min(axis=0), positions.max(axis=0)
     low[1] = max(low[1], 0.0)   # the part sunk below the pivot is in the ground
     centre, size = (low + high) / 2, np.maximum(high - low, 0.02)
@@ -234,60 +264,110 @@ def collider(mesh):
         'RigidBody.friction="0.85" RigidBody.restitution="0" />'), size
 
 
-def cook(asset, name, size_class, options, list_only):
-    lods, distances, texture_size = CLASSES[size_class]
-    fbx, maps = fetch(asset, options.get("maps", ""))
-    prop_cook = tool("PropCook")
-    if list_only:
-        subprocess.run([str(prop_cook), str(fbx), str(MESHES), "--list"], check=True)
-        return []
-    for folder in (MESHES, MATERIALS, PREFABS):
-        folder.mkdir(parents=True, exist_ok=True)
+def cook_material(name, maps, alpha, texture_size, tint=None):
+    """The textures and material of one texture set (`alpha`: masked and double-sided)."""
     textures = cook_textures(name, maps, texture_size)
-    material = wa.write_material(
-        MATERIALS / f"{name}.material", baseColor=options.get("tint", [1.0, 1.0, 1.0]),
+    masked = {"alphaMode": "Mask", "alphaCutoff": 0.5} if alpha else {}
+    return wa.write_material(
+        MATERIALS / f"{name}.material", baseColor=tint or [1.0, 1.0, 1.0],
         baseColorTexture=textures["diff"], normalTexture=textures["nor_gl"],
         metallicRoughnessTexture=textures["arm"], occlusionTexture=textures["arm"],
-        metallic=1.0, roughness=1.0, normalScale=1.0, useVertexColors=False, doubleSided=False)
-    nodes = tuple(options.get("nodes", ()))
-    merge = tuple(options.get("merge", ()))
+        metallic=1.0, roughness=1.0, normalScale=1.0, useVertexColors=False,
+        doubleSided=bool(alpha), **masked)
+
+
+def cook_levels(fbx, name, nodes, merge, lods, material_index=None):
+    """PropCook's levels of the nodes (split: one prop per node, <name>_NN), cleaned up;
+    returns {prop: [level meshes]}."""
     split = (["--split", "--only", ",".join(str(n) for n in nodes)] if nodes else
              ["--only", ",".join(str(n) for n in merge)] if merge else [])
-    subprocess.run([str(prop_cook), str(fbx), str(MESHES), "--name", name, *split,
+    if material_index is not None:
+        split += ["--material-index", str(material_index)]
+    subprocess.run([str(tool("PropCook")), str(fbx), str(MESHES), "--name", name, *split,
                     "--lods", ",".join(str(t) for t in lods), "--sink", "0",
                     "--mesh-asset", wa.asset_path(MESHES)], check=True, stdout=subprocess.DEVNULL)
-    names = [f"{name}_{i + 1:02d}" for i in range(len(nodes))] if nodes else [name]
-    rows = []
-    for prop in names:
+    out = {}
+    for prop in ([f"{name}_{i + 1:02d}" for i in range(len(nodes))] if nodes else [name]):
         levels = [MESHES / f"{prop}_LOD{k}.mesh" for k in range(len(lods))]
         levels = [level for level in levels if level.exists()]
         # Levels PropCook left well above their target: clustered from the level before.
         for k in range(1, len(levels)):
             if len(wa.read_native_mesh(levels[k])[4]) > 1.3 * lods[k]:
                 cluster_level(levels[k - 1], levels[k], lods[k])
-        if options.get("lay"):
-            for level in levels:
-                lay_flat(level)
-        extra, size = collider(levels[0])
-        parts = [dict(mesh=wa.asset_path(levels[0]), lods=[wa.asset_path(level) for level in levels[1:]],
-                      material=wa.engine_path(material), lod1=distances[0], lod2=distances[1])]
+        out[prop] = levels
+    return out
+
+
+def cook(asset, name, size_class, options, list_only):
+    """One asset's props. options "parts" ([{maps, index, alpha}]): a model whose nodes use
+    several texture sets, each set's faces (material slot `index`) cooked as one part of the
+    same prefab (posts and wire of a fence panel); the parts share the pivot."""
+    lods, distances, texture_size = CLASSES[size_class]
+    parts_of = options.get("parts") or [dict(maps=options.get("maps", ""), alpha=options.get("alpha"))]
+    sources = [fetch(asset.split(":")[0], part.get("maps", ""), part.get("alpha")) for part in parts_of]
+    fbx = sources[0][0]
+    if list_only:
+        subprocess.run([str(tool("PropCook")), str(fbx), str(MESHES), "--list"], check=True)
+        return []
+    for folder in (MESHES, MATERIALS, PREFABS):
+        folder.mkdir(parents=True, exist_ok=True)
+    nodes = tuple(options.get("nodes", ()))
+    merge = tuple(options.get("merge", ()))
+    several = len(parts_of) > 1
+    cooked = []   # per part: (material, {prop: levels})
+    for k, (part, (_, maps)) in enumerate(zip(parts_of, sources)):
+        stem = f"{name}_{part['maps'].rstrip('_')}" if several else name
+        material = cook_material(stem, maps, part.get("alpha"), texture_size, options.get("tint"))
+        levels = cook_levels(fbx, stem, nodes, merge, lods, part.get("index") if several else None)
+        cooked.append((material, {prop[len(stem):]: found for prop, found in levels.items()}))
+    rows = []
+    for suffix in cooked[0][1]:
+        prop = name + suffix
+        all_levels = [found[suffix] for _, found in cooked if found.get(suffix)]
+        for levels in all_levels:
+            if options.get("lay"):
+                for level in levels:
+                    lay_flat(level)
+        # The collider round every part (the box of their first levels together).
+        positions = np.concatenate([wa.read_native_mesh(levels[0])[0] for levels in all_levels])
+        extra, size = collider_of(positions)
+        parts = [dict(mesh=wa.asset_path(found[suffix][0]), lods=[wa.asset_path(level) for level in found[suffix][1:]],
+                      material=wa.engine_path(material), lod1=distances[0], lod2=distances[1])
+                 for material, found in cooked if found.get(suffix)]
         lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
         wa.write_prefab(PREFABS / f"{prop}.prefab", prop, parts, extra)
-        triangles = [len(wa.read_native_mesh(level)[4]) for level in levels]
-        rows.append((prop, asset, size_class, size, triangles))
+        triangles = [sum(len(wa.read_native_mesh(levels[k])[4]) for levels in all_levels if k < len(levels))
+                     for k in range(max(len(levels) for levels in all_levels))]
+        rows.append((prop, asset.split(":")[0], size_class, size, triangles))
         print(f"{prop}: {' / '.join(str(t) for t in triangles)} triangles, "
               f"{size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} m")
     return rows
 
 
-def write_attribution(rows):
+def write_attribution(rows, merge=False):
+    """The props' ATTRIBUTION.md; merge (an --only run) keeps the other props' rows, in PROPS order."""
+    if merge and (MODELS / "ATTRIBUTION.md").exists():
+        cooked = {row[0] for row in rows}
+        kept = [line for line in (MODELS / "ATTRIBUTION.md").read_text(encoding="utf-8").splitlines()
+                if line.startswith("| ") and not line.startswith("| Prefab ")
+                and line.split("|")[1].strip() not in cooked]
+    else:
+        kept = []
     lines = ["# Apocalypse props: sources", "",
              "Scanned models from [Poly Haven](https://polyhaven.com), CC0 1.0 (public domain). Cooked by",
              "`tools/apocalypse_props.py`; the sources are downloaded to `.local/polyhaven/` and not kept in git.", "",
              "| Prefab | Poly Haven asset | Class | Size (m) | Triangles per level |", "|---|---|---|---|---|"]
+    table = {line.split("|")[1].strip(): line for line in kept}
     for prop, asset, size_class, size, triangles in rows:
-        lines.append(f"| {prop} | [{asset}](https://polyhaven.com/a/{asset}) | {size_class} | "
-                     f"{size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} | {' / '.join(str(t) for t in triangles)} |")
+        table[prop] = (f"| {prop} | [{asset}](https://polyhaven.com/a/{asset}) | {size_class} | "
+                       f"{size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} | {' / '.join(str(t) for t in triangles)} |")
+    order = [entry[0] for entry in PROPS.values()]
+
+    def rank(prop):
+        # A prop's place in PROPS (a split model's parts, Name_01..., after their name).
+        base = next((k for k, name in enumerate(order) if prop == name or prop.startswith(name + "_")), len(order))
+        return base, prop
+    lines += [table[prop] for prop in sorted(table, key=rank)]
     (MODELS / "ATTRIBUTION.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
@@ -299,12 +379,12 @@ def main():
     wanted = set(args.only.split(",")) if args.only else None
     rows = []
     for asset, (name, size_class, *options) in PROPS.items():
-        if wanted and asset not in wanted:
+        if wanted and asset not in wanted and asset.split(":")[0] not in wanted:
             continue
         print(f"{asset}:")
         rows += cook(asset, name, size_class, options[0] if options else {}, args.list)
-    if rows and not wanted:
-        write_attribution(rows)
+    if rows and not args.list:
+        write_attribution(rows, merge=bool(wanted))
 
 
 if __name__ == "__main__":

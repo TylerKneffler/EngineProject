@@ -2,10 +2,14 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Graphics/IPipelineState.h"
 #include "VulkanCommon.h"
+#include <memory>
+#include <mutex>
 #include <vector>
 
 namespace Engine::Renderers
 {
+class VulkanPipelineStateBuilder;
+
 class VulkanPipelineState : public Engine::Graphics::IPipelineState
 {
 public:
@@ -19,11 +23,20 @@ public:
     // Pipelines built with the same material set layout have identically defined (compatible)
     // pipeline layouts: a set bound for one stays bound for the next (VulkanTextureSystem::IsBound).
     VkDescriptorSetLayout GetMaterialLayout() const { return m_materialLayout; }
+    // The same state built against the depth-only render pass (shadow maps have no colour
+    // attachment), made from `source` the first time it is bound in one (thread-safe); the
+    // pipeline itself when it cannot be made.
+    VkPipeline GetDepthOnlyPipeline() const;
+    void SetDepthOnlySource(std::shared_ptr<const VulkanPipelineStateBuilder> source) { m_source = std::move(source); }
 private:
     VkDevice m_device;
     VkPipeline m_pipeline;
     VkPipelineLayout m_layout;
     VkDescriptorSetLayout m_materialLayout = VK_NULL_HANDLE;
+    std::shared_ptr<const VulkanPipelineStateBuilder> m_source;
+    mutable std::mutex m_depthOnlyMutex;
+    mutable VkPipeline m_depthOnly = VK_NULL_HANDLE;
+    mutable bool m_depthOnlyTried = false;
 };
 
 class VulkanComputePipeline final : public Engine::Graphics::IPipelineState
@@ -53,9 +66,9 @@ public:
         VkDevice device,
         VkRenderPass renderPass,
         VkDescriptorSetLayout materialLayout, VkRenderPass presentationPass = VK_NULL_HANDLE,
-        VkDescriptorSetLayout drawLayout = VK_NULL_HANDLE)
+        VkDescriptorSetLayout drawLayout = VK_NULL_HANDLE, VkRenderPass depthOnlyPass = VK_NULL_HANDLE)
         : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout),
-          m_presentationPass(presentationPass), m_drawLayout(drawLayout) {}
+          m_presentationPass(presentationPass), m_drawLayout(drawLayout), m_depthOnlyPass(depthOnlyPass) {}
     Engine::Graphics::IPipelineStateBuilder& SetVertexShader(const Engine::Graphics::IShader* shader) override;
     Engine::Graphics::IPipelineStateBuilder& SetPixelShader(const Engine::Graphics::IShader* shader) override;
     Engine::Graphics::IPipelineStateBuilder& SetFillMode(bool wireframe) override;
@@ -90,6 +103,9 @@ public:
     { if (m_presentationPass) m_renderPass = m_presentationPass; return *this; }
     std::unique_ptr<Engine::Graphics::IPipelineState> Build() override;
     std::string GetLastError() const override { return m_lastError; }
+    // The pipeline of this state on `layout`, against the builder's render pass or (`depthOnly`)
+    // the depth-only one, no colour attachment. Throws on failure.
+    VkPipeline CreatePipeline(VkPipelineLayout layout, bool depthOnly) const;
 private:
     static VkBlendFactor Blend(int value);
     static VkBlendOp BlendOp(int value);
@@ -101,6 +117,8 @@ private:
     VkRenderPass m_presentationPass = VK_NULL_HANDLE;
     // Set 1, the per-draw buffers (VulkanTextureSystem::GetDrawSetLayout).
     VkDescriptorSetLayout m_drawLayout = VK_NULL_HANDLE;
+    // The factory's depth-only render pass (shadow maps): pipelines get a depth-only twin.
+    VkRenderPass m_depthOnlyPass = VK_NULL_HANDLE;
     std::vector<uint8_t> m_vs;
     std::vector<uint8_t> m_ps;
     std::vector<VkVertexInputBindingDescription> m_bindings;
@@ -139,11 +157,15 @@ public:
         VkRenderPass renderPass,
         VkDescriptorSetLayout materialLayout, VkDescriptorSetLayout drawLayout = VK_NULL_HANDLE)
         : m_device(device), m_renderPass(renderPass), m_materialLayout(materialLayout),
-          m_drawLayout(drawLayout) {}
+          m_drawLayout(drawLayout), m_depthOnlyPass(VulkanCreateDepthOnlyRenderPass(device, false)) {}
+    ~VulkanPipelineStateFactory() override
+    {
+        if (m_depthOnlyPass) vkDestroyRenderPass(m_device, m_depthOnlyPass, nullptr);
+    }
     std::unique_ptr<Engine::Graphics::IPipelineStateBuilder> CreateBuilder() override
     {
         return std::make_unique<VulkanPipelineStateBuilder>(
-            m_device, m_renderPass, m_materialLayout, m_presentationPass, m_drawLayout);
+            m_device, m_renderPass, m_materialLayout, m_presentationPass, m_drawLayout, m_depthOnlyPass);
     }
     // Render pass of the presented image (game renderer composition pass);
     // SetPresentationTarget builds against it.
@@ -156,6 +178,7 @@ private:
     VkDescriptorSetLayout m_materialLayout;
     VkDescriptorSetLayout m_drawLayout = VK_NULL_HANDLE;
     VkRenderPass m_presentationPass = VK_NULL_HANDLE;
+    VkRenderPass m_depthOnlyPass = VK_NULL_HANDLE;
 };
 }
 #endif

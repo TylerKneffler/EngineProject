@@ -31,3 +31,11 @@ Scanned models from [Poly Haven](https://polyhaven.com), CC0 1.0 (public domain)
 | Television_Old | [Television_01](https://polyhaven.com/a/Television_01) | small | 0.60 x 0.46 x 0.47 | 1200 / 373 / 99 |
 | HandTruck | [hand_truck](https://polyhaven.com/a/hand_truck) | medium | 0.59 x 1.40 x 0.69 | 5604 / 783 / 198 |
 | PlasticChair | [plastic_monobloc_chair_01](https://polyhaven.com/a/plastic_monobloc_chair_01) | small | 0.64 x 0.88 x 0.63 | 1200 / 399 / 100 |
+| ChainlinkPanel | [modular_chainlink_fence](https://polyhaven.com/a/modular_chainlink_fence) | barrier | 1.91 x 2.37 x 0.05 | 3054 / 1230 / 304 |
+| ChainlinkGateLeaf | [modular_chainlink_fence](https://polyhaven.com/a/modular_chainlink_fence) | barrier | 0.97 x 1.82 x 0.07 | 4022 / 1222 / 318 |
+| ChainlinkGateFrame | [modular_chainlink_fence](https://polyhaven.com/a/modular_chainlink_fence) | barrier | 1.91 x 2.52 x 0.15 | 4024 / 1223 / 316 |
+| ChainlinkPost | [modular_chainlink_fence](https://polyhaven.com/a/modular_chainlink_fence) | medium | 0.15 x 2.52 x 0.15 | 1134 / 800 / 242 |
+| IronGate_01 | [large_iron_gate](https://polyhaven.com/a/large_iron_gate) | barrier | 1.47 x 2.93 x 0.09 | 4000 / 1406 / 299 |
+| IronGate_02 | [large_iron_gate](https://polyhaven.com/a/large_iron_gate) | barrier | 1.43 x 2.93 x 0.06 | 4000 / 1304 / 294 |
+| IronGate_03 | [large_iron_gate](https://polyhaven.com/a/large_iron_gate) | barrier | 2.95 x 0.03 x 0.07 | 576 / 576 / 300 |
+| PowerBox | [power_box_01](https://polyhaven.com/a/power_box_01) | small | 0.34 x 0.50 x 0.11 | 4506 / 383 / 89 |
