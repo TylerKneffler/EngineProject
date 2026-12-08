@@ -1,9 +1,14 @@
 #include "Core/Components/Buildings/BuildingFarMeshes.h"
 
+#include "Core/Components/Buildings/BuildingArchive.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Graphics/IGraphicsProvider.h"
+#include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/Json.h"
@@ -11,7 +16,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cmath>
 #include <filesystem>
+#include <glm/gtc/matrix_transform.hpp>
 #include <limits>
 
 namespace Engine::Components
@@ -64,6 +71,48 @@ void Append(Engine::Model::TerrainMeshData& out, const std::vector<Mesh::Vertex>
     out.indices.reserve(out.indices.size() + indices.size());
     for (const uint32_t index : indices) out.indices.push_back(base + index);
 }
+
+// A runtime far mesh object under parent: one material's merged geometry. Its id, or 0.
+uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent, Mesh::PreparedTerrainGeometry& data,
+    const std::string& materialPath, const std::string& name, bool castShadows, const glm::dvec3& position = glm::dvec3(0.0))
+{
+    if (data.geometry.indices.empty()) return 0;
+    auto* object = scene.AddObject(name);
+    if (!object) return 0;
+    object->runtimeOnly = true;
+    object->layer = parent.layer;
+    scene.SetParentLocal(object, &parent);
+    object->transform.position = position;   // before its mesh: bounds and draw data start where it draws
+    const uint64_t id = scene.GetObjectId(object);
+    auto* mesh = object->AddComponent<Mesh>();
+    mesh->useBoundsForShadowCulling = true;
+    mesh->debugCategory = 2;   // SceneRenderMode::Buildings: far mesh
+    // Device-local buffers (drawn for a long time). Installed geometry gets no GPU buffers of
+    // its own: they are made here, as the distant terrain's nodes make theirs. Without this
+    // no far mesh ever drew (draws without a vertex buffer are skipped), only the glass did.
+    if (!mesh->SetTerrainGeometry(std::move(data), true)) return id;
+    auto* provider = scene.GetGraphicsProvider();
+    if (auto* factory = provider ? provider->GetBufferFactory() : nullptr)
+        if (mesh->GetGpuBufferMemoryBytes() == 0) mesh->CreateBuffer(factory);
+    auto* materialComponent = object->AddComponent<Material>();
+    if (materialComponent->LoadFromFile(materialPath))
+    {
+        materialComponent->castsShadows = materialComponent->castsShadows && castShadows;
+        materialComponent->OnAfterDeserialize(provider);
+    }
+    if (!mesh->IsReady()) mesh->OnAfterDeserialize(provider);
+    return id;
+}
+}
+
+// The TerrainManager whose building archive the distant cells come from (by its object, or the first with one).
+TerrainManager* BuildingFarMeshes::FindDistantManager(Engine::Scene::Scene& scene, uint64_t objectId)
+{
+    for (auto* candidate : scene.GetComponents<TerrainManager>())
+        if (candidate && candidate->Owner && !candidate->buildingArchive.empty() &&
+            (objectId ? scene.GetObjectId(candidate->Owner) == objectId : candidate->Owner->IsEnabledInHierarchy()))
+            return candidate;
+    return nullptr;
 }
 
 BuildingFarMeshes::BuildingFarMeshes()
@@ -84,6 +133,19 @@ BuildingFarMeshes::BuildingFarMeshes()
     RegisterFieldTooltip("level0Cluster", "Level 0's simplification cell (m): detail smaller than this merges.");
     RegisterField("level1Sample", level1Sample, "Far buildings");
     RegisterField("level1Cluster", level1Cluster, "Far buildings");
+    RegisterField("level2Sample", level2Sample, "Far buildings");
+    RegisterField("level2Cluster", level2Cluster, "Far buildings");
+    RegisterFieldTooltip("level2Cluster", "The coarsest level's simplification cell (m): what cells beyond the loaded "
+        "ones draw (distantDistance).");
+    RegisterField("glassColour", glassColour, "Far buildings");
+    RegisterFieldTooltip("glassColour", "Window glass in the far meshes (linear colour): far meshes are the shell only, "
+        "so glass is merged opaque. Changing it (or a level) rebakes the far meshes.");
+    RegisterField("mergeVertexLimit", mergeVertexLimit, "Far buildings");
+    RegisterFieldTooltip("mergeVertexLimit", "Most vertices in one merged far mesh object; a cell holding more splits "
+        "into several.");
+    RegisterField("shadowLevels", shadowLevels, "Far buildings");
+    RegisterFieldTooltip("shadowLevels", "Far levels that cast sun shadows: 1 = level 0 only (the cells nearest the "
+        "camera), 0 = none. Cells beyond the loaded ones never cast.");
     RegisterField("material", material, "Far buildings");
     RegisterFieldTooltip("material", "The far meshes' material (vertex colours); glass keeps its own.");
     RegisterField("cacheDirectory", cacheDirectory, "Far buildings");
@@ -91,12 +153,17 @@ BuildingFarMeshes::BuildingFarMeshes()
         "path for meshes baked with the scene by BuildingFarMeshBake). Cells missing there bake on first sight.");
     RegisterField("bakeJobs", bakeJobs, "Far buildings");
     RegisterField("switchesPerFrame", switchesPerFrame, "Far buildings");
+    RegisterField("distantDistance", distantDistance, "Far buildings");
+    RegisterFieldTooltip("distantDistance", "Building cells not loaded within this distance (m) draw their baked far "
+        "meshes (coarsest level) instead of the stand-in boxes; 0 keeps the boxes. Cells without a baked file keep "
+        "their boxes.");
 }
 
 BuildingFarMeshSettings BuildingFarMeshes::Settings() const
 {
     BuildingFarMeshSettings settings;
-    settings.levels = {{level0Sample, level0Cluster}, {level1Sample, level1Cluster}};
+    settings.levels = {{level0Sample, level0Cluster}, {level1Sample, level1Cluster}, {level2Sample, level2Cluster}};
+    settings.glassColour = glassColour;
     return settings;
 }
 
@@ -128,6 +195,19 @@ void BuildingFarMeshes::ReleaseAll()
         if (cell.merging.valid()) cell.merging.wait();
     }
     m_cells.clear();
+    auto* manager = scene ? FindDistantManager(*scene, m_distantManager) : nullptr;
+    for (auto& [cell, distant] : m_distant)
+    {
+        if (scene) for (const uint64_t id : distant.objects)
+            if (auto* object = scene->FindObjectById(id)) scene->RemoveObject(object);
+        if (manager) manager->SetFarStandInsCovered(cell, false);
+        if (distant.job.valid()) distant.job.wait();
+    }
+    m_distant.clear();
+    m_distantManager = 0;
+    if (scene && m_distantRoot)
+        if (auto* root = scene->FindObjectById(m_distantRoot)) scene->RemoveObject(root);
+    m_distantRoot = 0;
     for (auto& job : m_retiringJobs) if (job.valid()) job.wait();
     for (auto& merge : m_retiringMerges) if (merge.valid()) merge.wait();
     m_retiringJobs.clear();
@@ -200,8 +280,9 @@ void BuildingFarMeshes::StartMerge(Engine::Scene::Scene& scene, Cell& cell, std:
     for (size_t i = 0; i < cell.buildings.size(); ++i)
         if (auto* object = scene.FindObjectById(cell.buildings[i].object))
             locals[i] = {true, object->transform.GetLocalMatrix()};
+    const size_t limit = size_t(std::max(10000, mergeVertexLimit));
     cell.merging = std::async(std::launch::async,
-        [data = cell.data, locals = std::move(locals), shownFar = std::move(shownFar), level, signature]() {
+        [data = cell.data, locals = std::move(locals), shownFar = std::move(shownFar), level, signature, limit]() {
             auto merge = std::make_shared<Merge>();
             merge->shownFar = shownFar;
             merge->level = level;
@@ -218,7 +299,11 @@ void BuildingFarMeshes::StartMerge(Engine::Scene::Scene& scene, Cell& cell, std:
             if (merge->merged)
             {
                 merge->groups.emplace_back().name = "Far buildings";
-                for (size_t i = 0; i < shownFar.size(); ++i) addBuilding(merge->groups.back(), i);
+                for (size_t i = 0; i < shownFar.size(); ++i)
+                {
+                    if (merge->groups.back().opaque.vertices.size() >= limit) merge->groups.emplace_back().name = "Far buildings";
+                    addBuilding(merge->groups.back(), i);
+                }
             }
             else
                 for (size_t i = 0; i < shownFar.size(); ++i)
@@ -243,21 +328,9 @@ void BuildingFarMeshes::ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge
     RemoveObjects(scene, cell);
     auto* cellObject = scene.FindObjectById(cell.object);
     if (!cellObject) return;
-    auto* provider = scene.GetGraphicsProvider();
     const auto add = [&](Mesh::PreparedTerrainGeometry& data, const std::string& materialPath, const std::string& name) {
-        if (data.geometry.indices.empty()) return;
-        auto* object = scene.AddObject(name);
-        if (!object) return;
-        object->runtimeOnly = true;
-        object->layer = cellObject->layer;
-        scene.SetParentLocal(object, cellObject);
-        cell.objects.push_back(scene.GetObjectId(object));
-        auto* mesh = object->AddComponent<Mesh>();
-        mesh->useBoundsForShadowCulling = true;
-        if (!mesh->SetTerrainGeometry(std::move(data))) return;
-        auto* materialComponent = object->AddComponent<Material>();
-        if (materialComponent->LoadFromFile(materialPath)) materialComponent->OnAfterDeserialize(provider);
-        mesh->OnAfterDeserialize(provider);
+        if (const uint64_t id = AddFarObject(scene, *cellObject, data, materialPath, name, merge.level < shadowLevels))
+            cell.objects.push_back(id);
     };
     for (auto& group : merge.groups)
     {
@@ -386,6 +459,7 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
             if (cell.data && cell.data->buildings.size() != cell.buildings.size()) { cell.data.reset(); cell.failed = true; }
         }
         if (cell.job.valid()) ++m_statistics.baking;
+        cell.settled = cell.failed;
         if (!cell.data) { if (!cell.failed) ++m_statistics.pending; continue; }
         ++m_statistics.ready;
     }
@@ -470,6 +544,7 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         }
         else if (signature != cell.shown && !cell.merging.valid())
             StartMerge(scene, cell, shownFar, level, signature);
+        cell.settled = !any || !cell.objects.empty();
         // Once its far mesh shows, a far building drops its parts.
         for (size_t i = 0; i < cell.buildings.size(); ++i)
             if (cell.buildings[i].isFar && i < cell.shownFar.size() && cell.shownFar[i])
@@ -477,11 +552,209 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         m_statistics.merged += cell.merged;
         m_statistics.objects += cell.objects.size();
     }
+    RunDistant(scene, eye);
     static const bool log = [] { const char* v = std::getenv("ENGINE_FAR_BUILDINGS_LOG"); return v && v[0] == '1'; }();
     static int frame = 0;
     if (log && ++frame % 120 == 0)
-        std::fprintf(stderr, "[FarBuildings] cells %zu ready %zu baking %zu merged %zu, buildings far %zu near %zu, objects %zu\n",
+        std::fprintf(stderr, "[FarBuildings] cells %zu ready %zu baking %zu merged %zu, buildings far %zu near %zu, objects %zu, "
+            "distant %zu (missing %zu)\n",
             m_statistics.cells, m_statistics.ready, m_statistics.baking, m_statistics.merged,
-            m_statistics.farBuildings, m_statistics.nearBuildings, m_statistics.objects);
+            m_statistics.farBuildings, m_statistics.nearBuildings, m_statistics.objects,
+            m_statistics.distantCells, m_statistics.distantMissing);
+}
+}
+
+namespace Engine::Components
+{
+void BuildingFarMeshes::RemoveDistant(Engine::Scene::Scene& scene, GridCell, DistantCell& distant)
+{
+    for (const uint64_t id : distant.objects)
+        if (auto* object = scene.FindObjectById(id))
+            if (object->name.rfind("Distant buildings", 0) == 0) scene.RemoveObject(object);
+    distant.objects.clear();
+    if (distant.job.valid()) m_retiringMerges.push_back(std::move(distant.job));
+}
+
+// Archive cells beyond the loaded ones: each cell's buildings' baked far meshes (coarsest level)
+// merged on a worker into one mesh per material, under the TerrainManager at the cell's origin.
+// Shown, the cell's stand-in boxes are hidden; a cell that loads keeps them until its own
+// buildings and far meshes draw (no hole, no box in between).
+void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3& eye)
+{
+    // A/B override: ENGINE_FAR_BUILDINGS_DISTANT=0 keeps the stand-in boxes for a run; a
+    // number above 0 is the distance (m) for the run.
+    static const float overrideDistance = [] {
+        const char* v = std::getenv("ENGINE_FAR_BUILDINGS_DISTANT");
+        return v && *v ? std::max(0.f, float(std::atof(v))) : -1.f; }();
+    const float distantDistance = overrideDistance >= 0.f ? overrideDistance : this->distantDistance;
+    auto* manager = distantDistance > 0.f ? FindDistantManager(scene, 0) : nullptr;
+    const uint64_t managerId = manager ? scene.GetObjectId(manager->Owner) : 0;
+    const auto archive = manager && distantDistance > 0.f ? manager->GetBuildingArchive() : nullptr;
+    auto* previous = m_distantManager && m_distantManager != managerId ? FindDistantManager(scene, m_distantManager) : nullptr;
+    if (!archive || managerId != m_distantManager)
+    {
+        for (auto& [cell, distant] : m_distant)
+        {
+            RemoveDistant(scene, cell, distant);
+            if (auto* owner = previous ? previous : manager) owner->SetFarStandInsCovered(cell, false);
+        }
+        m_distant.clear();
+        m_distantManager = archive ? managerId : 0;
+        if (!archive) return;
+    }
+    const double spanX = double(manager->cellsX) * manager->cellWidth, spanZ = double(manager->cellsY) * manager->cellDepth;
+    if (spanX <= 0.0 || spanZ <= 0.0) return;
+    // The distant meshes' own root (runtime), placed as the terrain is: not under the
+    // TerrainManager's object, whose children the manager streams.
+    auto* root = m_distantRoot ? scene.FindObjectById(m_distantRoot) : nullptr;
+    if (!root)
+    {
+        root = scene.AddObject("Distant buildings root");
+        if (!root) return;
+        root->runtimeOnly = true;
+        // The terrain cells' detail layer, as the loaded cells' far meshes have it.
+        root->layer = Engine::Rendering::DetailBudget::Get().FindLayerOrDefault("Terrain");
+        m_distantRoot = scene.GetObjectId(root);
+    }
+    {
+        const glm::dmat4 world = manager->Owner->transform.GetWorldMatrixD();
+        root->transform.position = glm::dvec3(world[3]);
+        root->transform.rotation = manager->Owner->transform.rotation;
+        root->transform.scale = manager->Owner->transform.scale;
+    }
+    const glm::dvec3 local(glm::inverse(manager->Owner->transform.GetWorldMatrixD()) * glm::dvec4(glm::dvec3(eye), 1.0));
+    const auto cellDistance = [&](GridCell cell) {
+        const double dx = std::max({cell.first * spanX - local.x, local.x - (cell.first + 1) * spanX, 0.0});
+        const double dz = std::max({cell.second * spanZ - local.z, local.z - (cell.second + 1) * spanZ, 0.0});
+        return float(std::sqrt(dx * dx + dz * dz));
+    };
+    // A loaded cell takes over once its buildings are built and their far meshes (if any) show.
+    const auto loadedDraws = [&](GridCell cell) {
+        if (!manager->CellBuildingsBuilt(cell)) return false;
+        const auto* terrain = manager->GetLoadedCell(cell.first, cell.second);
+        if (!terrain || !terrain->Owner) return false;
+        const auto found = m_cells.find(scene.GetObjectId(terrain->Owner));
+        return found == m_cells.end() ? true : found->second.settled;   // no buildings: nothing to wait for
+    };
+    const int centerX = int(std::floor(local.x / spanX)), centerZ = int(std::floor(local.z / spanZ));
+    const int reachX = int(std::ceil(distantDistance * 1.1 / spanX)) + 1, reachZ = int(std::ceil(distantDistance * 1.1 / spanZ)) + 1;
+    std::vector<std::pair<float, GridCell>> wanted;
+    std::set<GridCell> wantedSet;
+    for (int z = centerZ - reachZ; z <= centerZ + reachZ; ++z)
+        for (int x = centerX - reachX; x <= centerX + reachX; ++x)
+        {
+            const GridCell cell{x, z};
+            if (!archive->Covers(cell)) continue;
+            const auto existing = m_distant.find(cell);
+            const bool held = existing != m_distant.end() && existing->second.releaseFrames < 0;
+            const float distance = cellDistance(cell);
+            if (distance > distantDistance * (held ? 1.1f : 1.f)) continue;
+            if (loadedDraws(cell)) continue;
+            wanted.push_back({distance, cell});
+            wantedSet.insert(cell);
+        }
+    // Cells no longer wanted: their boxes come back first (the far block rebuilds), then the mesh goes.
+    for (auto it = m_distant.begin(); it != m_distant.end();)
+    {
+        auto& [cell, distant] = *it;
+        if (wantedSet.count(cell)) { distant.releaseFrames = -1; ++it; continue; }
+        if (distant.objects.empty() || loadedDraws(cell))
+        {
+            manager->SetFarStandInsCovered(cell, false);
+            RemoveDistant(scene, cell, distant);
+            it = m_distant.erase(it);
+            continue;
+        }
+        if (distant.releaseFrames < 0) { manager->SetFarStandInsCovered(cell, false); distant.releaseFrames = 2; }
+        if (distant.releaseFrames-- > 0 && !manager->FarStandInsShown(cell)) { ++it; continue; }
+        RemoveDistant(scene, cell, distant);
+        it = m_distant.erase(it);
+    }
+    RetireFinishedJobs();
+    // Load the nearest first.
+    std::sort(wanted.begin(), wanted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    size_t running = 0;
+    for (const auto& [cell, distant] : m_distant) running += distant.job.valid();
+    const std::string directory = Mesh::ResolveFilePath(cacheDirectory);
+    const auto settings = Settings();
+    auto* parent = root;
+    for (const auto& [distance, cell] : wanted)
+    {
+        auto& distant = m_distant[cell];
+        if (distant.job.valid() && distant.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        {
+            std::shared_ptr<Merge> merge;
+            try { merge = distant.job.get(); }
+            catch (const std::exception& failure) { std::fprintf(stderr, "[FarBuildings] distant cell failed: %s\n", failure.what()); }
+            --running;
+            if (!merge || merge->groups.empty()) distant.missing = true;
+            else
+            {
+                const glm::dvec3 origin(cell.first * spanX, 0.0, cell.second * spanZ);
+                for (auto& group : merge->groups)
+                {
+                    if (const uint64_t id = AddFarObject(scene, *parent, group.preparedOpaque, material, group.name, false, origin))
+                        distant.objects.push_back(id);
+                    for (auto& [surfaceMaterial, data] : group.preparedSurfaces)
+                        if (const uint64_t id = AddFarObject(scene, *parent, data, surfaceMaterial, group.name + " glass", false, origin))
+                            distant.objects.push_back(id);
+                }
+                manager->SetFarStandInsCovered(cell, true);
+            }
+        }
+        if (distant.missing) { ++m_statistics.distantMissing; continue; }
+        if (!distant.objects.empty()) { ++m_statistics.distantCells; continue; }
+        ++m_statistics.pending;
+        if (distant.job.valid() || running >= size_t(std::max(1, bakeJobs))) continue;
+        ++running;
+        const size_t limit = size_t(std::max(10000, mergeVertexLimit));
+        distant.job = std::async(std::launch::async, [archive, cell, directory, settings, limit]() -> std::shared_ptr<Merge> {
+            std::vector<BuildingArchive::Record> records;
+            if (!archive->ReadCell(cell, records) || records.empty()) return nullptr;
+            // The cell's buildings by key, as the bake (BuildingFarMeshBake) files them.
+            std::vector<std::pair<uint64_t, size_t>> order;
+            for (size_t i = 0; i < records.size(); ++i)
+            {
+                BuildingAssembly building;
+                building.Deserialize(records[i].building);
+                order.emplace_back(BuildingFarMeshKey(building, settings), i);
+            }
+            std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            std::vector<uint64_t> keys;
+            for (const auto& entry : order) keys.push_back(entry.first);
+            BuildingFarMeshCell data;
+            if (!ReadBuildingFarMeshCell(BuildingFarMeshCellPath(directory, BuildingFarMeshCellKey(keys)), data) ||
+                data.keys != keys || data.buildings.size() != keys.size()) return nullptr;
+            auto merge = std::make_shared<Merge>();
+            merge->groups.emplace_back().name = "Distant buildings";
+            std::vector<std::map<std::string, Engine::Model::TerrainMeshData>> groupSurfaces(1);
+            for (size_t i = 0; i < order.size(); ++i)
+            {
+                const auto& mesh = data.buildings[i];
+                if (mesh.levels.empty()) continue;
+                if (merge->groups.back().opaque.vertices.size() >= limit)
+                {
+                    merge->groups.emplace_back().name = "Distant buildings";
+                    groupSurfaces.emplace_back();
+                }
+                auto& group = merge->groups.back();
+                auto& surfaces = groupSurfaces.back();
+                const auto& record = records[order[i].second];
+                const glm::mat4 matrix = glm::rotate(glm::translate(glm::mat4(1.f), record.position), record.yaw, glm::vec3(0.f, 1.f, 0.f));
+                const auto& farLevel = mesh.levels.back();
+                Append(group.opaque, farLevel.vertices, farLevel.indices, matrix);
+                for (const auto& surface : farLevel.surfaces)
+                    Append(surfaces[surface.material], surface.vertices, surface.indices, matrix);
+            }
+            for (size_t g = 0; g < merge->groups.size(); ++g)
+            {
+                auto& group = merge->groups[g];
+                group.preparedOpaque = Mesh::PrepareTerrainGeometry(std::move(group.opaque));
+                for (auto& [surfaceMaterial, surface] : groupSurfaces[g])
+                    group.preparedSurfaces[surfaceMaterial] = Mesh::PrepareTerrainGeometry(std::move(surface));
+            }
+            return merge;
+        });
+    }
 }
 }

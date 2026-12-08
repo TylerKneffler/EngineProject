@@ -39,7 +39,7 @@ Line numbers below were correct at commit `0206428` and will drift.
   ([GrassField.cpp:1024-1026](../Engine/Core/Assets/Grass/GrassField.cpp#L1024-L1026)). Tiles only exist once
   they are inside the radius, so a fast-moving camera gets late tiles, which then also wait out
   `fadeDuration = 0.35 s`.
-- **The radius moves.** Adaptive detail can shrink grass reach to 0.5x (≈18 m) on a low-spec PC. The scale is
+- **The radius moves.** Adaptive detail can shrink grass reach to 0.5x (≈18 m) when the frame is over budget. The scale is
   smoothed and quantised (12% steps), but the edge still visibly slides when the budget changes.
 
 **Coverage**

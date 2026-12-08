@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <future>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@ namespace Engine::Scene { class Scene; }
 namespace Engine::Components
 {
 class BuildingAssembly;
+class TerrainManager;
 
 // Distant assembled buildings drawn as their far meshes (BuildingFarMesh, HLOD) instead of their
 // instanced parts: a running scene's buildings past `nearDistance` from the game camera drop their
@@ -36,13 +38,23 @@ public:
     bool enabled = true;
     float nearDistance = 150.f;        // m: buildings nearer draw their parts
     float levelDistance = 400.f;       // m: cells farther draw the second (coarser) level
-    float level0Sample = 200.f, level0Cluster = .4f;   // what level 0 shows (m) and its cell (m)
-    float level1Sample = 600.f, level1Cluster = 1.2f;
+    float level0Sample = 200.f, level0Cluster = .5f;   // what level 0 shows (m) and its cell (m)
+    float level1Sample = 600.f, level1Cluster = 1.5f;
+    float level2Sample = 1500.f, level2Cluster = 4.f;  // the distant cells' level
+    glm::vec3 glassColour{.035f, .045f, .055f};       // windows in the far meshes (linear; no rooms behind)
+    // Most vertices in one merged far mesh object: a cell's buildings past it split into
+    // several (one buffer of millions of vertices drew as spikes, 2026-12-07).
+    int mergeVertexLimit = 1000000;
+    int shadowLevels = 1;                              // far levels below this cast sun shadows
     // The far meshes' material (vertex colours); glass keeps its own.
     std::string material = "Engine/Core/Assets/Buildings/Materials/far_building.material";
     std::string cacheDirectory = ".local/cache/far_buildings";
     int bakeJobs = 6;                  // cells baked at once (each on its own worker)
     int switchesPerFrame = 6;          // buildings changing between parts and far mesh a frame
+    // Cells of the TerrainManager's building archive not loaded (or not built yet) within this
+    // distance (m) draw their buildings' baked far meshes (coarsest level, from cacheDirectory)
+    // in place of the archive's stand-in boxes; 0: boxes only.
+    float distantDistance = 1500.f;
 
     // Each frame before drawing (SceneFramePreparation), after the interiors.
     static void Update(Engine::Scene::Scene& scene);
@@ -54,7 +66,8 @@ public:
     bool RequiresUpdate() const override { return false; }
 
     // pending: cells still loading or baking (queued ones too).
-    struct Statistics { size_t cells = 0, ready = 0, baking = 0, pending = 0, merged = 0, farBuildings = 0, nearBuildings = 0, objects = 0; };
+    struct Statistics { size_t cells = 0, ready = 0, baking = 0, pending = 0, merged = 0, farBuildings = 0, nearBuildings = 0, objects = 0;
+        size_t distantCells = 0, distantMissing = 0; };
     const Statistics& GetStatistics() const { return m_statistics; }
 
 private:
@@ -88,7 +101,24 @@ private:
         // The next merge (built on a worker), shown once ready; the objects
         // above keep drawing until then.
         std::future<std::shared_ptr<Merge>> merging;
+        bool settled = false;                    // draws what it should (no merge outstanding)
     };
+    // An archive cell not loaded (or loaded, its buildings not built yet) drawn from its baked
+    // far meshes; the TerrainManager hides its stand-in boxes meanwhile (SetFarStandInsCovered).
+    struct DistantCell
+    {
+        std::future<std::shared_ptr<Merge>> job;
+        std::vector<uint64_t> objects;
+        bool missing = false;                    // no baked file: its boxes stay
+        int releaseFrames = -1;                  // counting down to removal once its boxes return
+    };
+    using GridCell = std::pair<int, int>;
+    static TerrainManager* FindDistantManager(Engine::Scene::Scene& scene, uint64_t objectId);
+    void RunDistant(Engine::Scene::Scene& scene, const glm::vec3& eye);
+    void RemoveDistant(Engine::Scene::Scene& scene, GridCell cell, DistantCell& distant);
+    std::map<GridCell, DistantCell> m_distant;
+    uint64_t m_distantManager = 0;               // the TerrainManager's object id
+    uint64_t m_distantRoot = 0;                  // runtime object holding the distant meshes
     void Run(Engine::Scene::Scene& scene);
     void RemoveObjects(Engine::Scene::Scene& scene, Cell& cell);
     void StartMerge(Engine::Scene::Scene& scene, Cell& cell, std::vector<bool> shownFar, int level, uint64_t signature);
