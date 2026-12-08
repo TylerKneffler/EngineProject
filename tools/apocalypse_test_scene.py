@@ -74,7 +74,8 @@ ENVIRONMENT = {
     # CPU buffer pays in streets; the template turned it off when it held terrain only.
     "settings": {"gradingSaturation": "0.78", "gradingContrast": "1.05", "bloomIntensity": "0.06",
                  "cpuOcclusionCulling": "true"},
-    "atmosphereFog": {"density": "0.003", "heightFalloff": "0.0022", "sunGlowStrength": "0.6", "lightShafts": "true",
+    # Fog off (user, 2026-12-08); the haze values stay for turning it back on.
+    "atmosphereFog": {"enabled": "false", "density": "0.003", "heightFalloff": "0.0022", "sunGlowStrength": "0.6", "lightShafts": "true",
                       "lightShaftStrength": "1.2"},
     "inscatterColor": "0.74 0.66 0.5",
     "volumetricClouds": {"coverage": "0.8", "density": "0.04"},
@@ -194,6 +195,8 @@ VIEWS = [
     ("Diagrid entrance", (214.1, 1.7, 136.0), (214.1, 3.5, 124)),
     ("Concrete frame", (229.0, 1.7, 146.0), (235.6, 14.0, 124)),
     ("Concrete frame entrance", (235.6, 1.7, 134.0), (235.6, 3.0, 124)),
+    ("Art deco", (246.0, 1.7, 158.0), (257.5, 30.0, 124)),
+    ("Art deco entrance", (256.25, 1.7, 133.0), (256.25, 3.5, 124)),
     ("Towers row east", (205.0, 30.0, 236), (205.0, 26.0, 124)),
 ]
 
@@ -407,6 +410,11 @@ KIT_SAMPLES = {
     "ConcreteFrameMidrise": (228.0, 124.0, 3, [
         (["ground_lobby"] * 2 + ["ground_entrance"] + ["ground_lobby"] * 2,
          [["floor_block4"] * 5] * 2 + [["floor_block1"] * 5], "crown_screen"),
+    ]),
+    # The art deco tower: 2.5 m bays, six wide, four deep.
+    "ArtDecoTower": (250.0, 124.0, 4, [
+        (["ground_lobby"] * 2 + ["ground_entrance"] + ["ground_lobby"] * 3,
+         [["floor_block4"] * 6] * 4 + [["floor_block1"] * 6], "crown_screen"),
     ]),
 }
 

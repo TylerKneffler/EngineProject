@@ -115,75 +115,7 @@
               </item>
             </children>
           </item>
-          <item name="overlay_fire_escape 25" enabled="true">
-            <transform>
-              <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 3.6 0</Transform.position>
-              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-            </transform>
-            <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
-                <Mesh.lodMeshes>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                </Mesh.lodMeshes>
-              </components:Mesh>
-              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
-            </components>
-            <children />
-          </item>
-          <item name="overlay_fire_escape 26" enabled="true">
-            <transform>
-              <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 6.6 0</Transform.position>
-              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-            </transform>
-            <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
-                <Mesh.lodMeshes>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                </Mesh.lodMeshes>
-              </components:Mesh>
-              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
-            </components>
-            <children />
-          </item>
-          <item name="overlay_fire_escape 27" enabled="true">
-            <transform>
-              <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 9.6 0</Transform.position>
-              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-            </transform>
-            <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
-                <Mesh.lodMeshes>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                </Mesh.lodMeshes>
-              </components:Mesh>
-              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
-            </components>
-            <children />
-          </item>
-          <item name="overlay_fire_escape 28" enabled="true">
-            <transform>
-              <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 12.6 0</Transform.position>
-              <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-              <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-            </transform>
-            <components>
-              <components:Mesh Mesh.file="Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="120">
-                <Mesh.lodMeshes>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                  <item>Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh</item>
-                </Mesh.lodMeshes>
-              </components:Mesh>
-              <components:Material Material.materialAsset="Engine/Core/Assets/Buildings/Materials/kit_BrickTenement.material" />
-            </components>
-            <children />
-          </item>
-          <item name="floor_blind 29" enabled="true">
+          <item name="floor_blind 25" enabled="true">
             <transform>
               <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 -22</Transform.position>
               <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
@@ -200,7 +132,7 @@
             </components>
             <children />
           </item>
-          <item name="floor_blind 30" enabled="true">
+          <item name="floor_blind 26" enabled="true">
             <transform>
               <Transform.position _arrayEncoding="spaceSeparatedNumbers">7.6 0 0</Transform.position>
               <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
@@ -217,7 +149,7 @@
             </components>
             <children />
           </item>
-          <item name="roof_slab 51" enabled="true">
+          <item name="roof_slab 47" enabled="true">
             <transform>
               <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 15.84 0</Transform.position>
               <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
@@ -229,7 +161,7 @@
             </components>
             <children />
           </item>
-          <item name="water_tank 52" enabled="true">
+          <item name="water_tank 48" enabled="true">
             <transform>
               <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.85619856 16.14 -9.7007604</Transform.position>
               <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
@@ -241,7 +173,7 @@
             </components>
             <children />
           </item>
-          <item name="bulkhead 53" enabled="true">
+          <item name="bulkhead 49" enabled="true">
             <transform>
               <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.59332583 16.14 -13.5973488</Transform.position>
               <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>

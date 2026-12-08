@@ -5,7 +5,7 @@
     <gridColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</gridColor>
     <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
     <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.12999999523162842 0.15000000596046448</ambientColor>
-    <atmosphereFog enabled="true" density="0.003" heightFalloff="0.0022" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.6" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" lightShafts="true" lightShaftSamples="8" lightShaftStrength="1.2">
+    <atmosphereFog enabled="false" density="0.003" heightFalloff="0.0022" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.6" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" lightShafts="true" lightShaftSamples="8" lightShaftStrength="1.2">
       <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.74 0.66 0.5</inscatterColor>
     </atmosphereFog>
     <volumetricClouds enabled="true" coverage="0.8" density="0.04" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" maxDistance="30000">
@@ -433,280 +433,280 @@
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Ambulance_A.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">7.25 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">7.2956419 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Bus_School.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.35 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.4821478 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Bus_Town.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">15.45 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">15.6643971 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Bus_Transit.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">19.55 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">19.906497 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Coupe_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">23.65 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">23.8137302 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Hatch_95.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">27.75 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">27.3463038 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Hatch_Pack_A.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">31.85 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">30.8373519 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Hatch_Pack_B.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">35.95 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">34.2556402 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Jeep_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">40.05 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">37.7540152 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Minivan_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">44.15 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">41.3229328 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Pickup_Classic.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">48.25 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">44.9171622 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Pickup_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">52.35 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">48.5952951 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Pickup_Survivor.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">56.45 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">52.4741041 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/PickupVan_Dusty.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">60.55 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">56.1514164 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Police_Car.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">64.65 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">59.651184 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Sedan_CrownVic.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">68.75 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">63.3534162 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Sedan_Pack_A.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">72.85 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">67.0365407 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Sedan_Rusty.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">76.95 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">70.6534038 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/SUV_07.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">81.05 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">74.3064691 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/SUV_Dusty.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">85.15 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">77.9178298 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/SUV_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">89.25 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">81.5446894 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Taxi_CrownVic.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">93.35 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">85.3117742 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Taxi_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">97.45 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">89.0449618 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Truck_Box_07.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">101.55 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">93.1124627 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Truck_Box_95.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">105.65 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">97.5263129 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Truck_Fire.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">109.75 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">101.84825 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Truck_Garbage.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">113.85 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">106.115689 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Truck_RoadService.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">117.95 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">110.235925 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Truck_Tow.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">122.05 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">114.220381 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Van_92.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">126.15 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">118.264714 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Van_Postal.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">130.25 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">122.215649 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Van_Step_Rusted.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">134.35 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">126.195894 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wagon_84.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">138.45 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">129.997091 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wagon_Pack.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">142.55 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">133.54664 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_A.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">146.65 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">137.11508 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_B.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">150.75 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">140.616922 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_SUV.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">154.85 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">144.292379 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wreck_Rusted_Sedan.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">158.95 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">147.967251 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wreck_Sedan_Modern.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">163.05 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">151.478257 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
         </item>
         <item prefab="Assets/Apocalypse/Vehicles/Prefabs/Wreck_Sedan_Red.prefab" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">167.15 2 100</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">154.884302 2 100</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
@@ -10420,6 +10420,1038 @@
         </item>
       </children>
     </item>
+    <item name="ArtDecoTower sample" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_entrance.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Doors/StorefrontBronze_64x245_L.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255.61 2 123.73</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Doors/StorefrontBronze_64x245_R.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">256.89 2 123.73</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_ground_lobby.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 8 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 8 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 8 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 8 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 8 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 8 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 8 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 8 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 23.24 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 23.24 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 23.24 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 23.24 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 23.24 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 23.24 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 23.24 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 23.24 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 38.48 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 38.48 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 38.48 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 38.48 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 38.48 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 38.48 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 38.48 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 38.48 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 53.72 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 53.72 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 53.72 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 53.72 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 53.72 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 53.72 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 53.72 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 53.72 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 68.96 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 68.96 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 68.96 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 68.96 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 68.96 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 68.96 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 68.96 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_floor_block1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 68.96 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">257.5 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">255 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.5 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 72.77 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 72.77 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 72.77 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 72.77 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 72.77 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 72.77 119</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 72.77 121.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_crown_screen.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 72.77 116.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.57079633 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_corner_outer.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 75.27 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_corner_outer.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 124</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 75.27 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_corner_outer.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 75.27 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Apocalypse/Kits/Modules/ArtDecoTower_corner_outer.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 2 114</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 75.27 1</Transform.scale>
+          </transform>
+        </item>
+      </children>
+    </item>
     <item name="Street lineup" enabled="true">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
@@ -12847,6 +13879,34 @@
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
               <Camera.target _arrayEncoding="spaceSeparatedNumbers">235.6 5 124</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Art deco view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">246 3.7 158</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">257.5 32 124</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Art deco entrance view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">256.25 3.7 133</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">256.25 5.5 124</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>

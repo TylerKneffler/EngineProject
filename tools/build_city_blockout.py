@@ -38,9 +38,12 @@ Buildings (see .md/todo.md, "Buildings: layers, LOD and kits"):
     kit, damage state, its boxes and layer or its special object). The scene's
     "Building records" object (CityBuildingRecords) reads it and keeps the
     editor's per-building edits, which a rebuild carries over.
-  - Special buildings (taller than SPECIAL_HEIGHT m, or containing a point in
-    LANDMARKS) are separate objects with their true extruded footprint, to be
-    replaced by detailed models later.
+  - Special buildings (containing a point in LANDMARKS, up to SPECIAL_HEIGHT m:
+    the Flatiron Building, Grand Central) are separate objects with their true
+    extruded footprint, to be replaced by detailed models later. Taller ones
+    (every tower over 200 m, landmark or not) were special too until 2026-12-08;
+    they are skyline boxes now, assembled from the tower kits like the others
+    (tools/city_building_archive.py).
   - Later stages replace the boxes with repeatable kit building prefabs.
 
 Camera routes (ROUTES): a closed SplinePath along the named streets plus a
@@ -123,7 +126,7 @@ BOX_COVER = 0.92               # stop splitting once this share of the footprint
 MIN_BOX_AREA = 6.0             # m2; smaller leftover pieces are dropped
 GRID_CELLS = 48                # split grid resolution along the footprint's longer side
 ROOF_JITTER = 0.3              # m; per-building roof offset against coplanar overlaps
-SPECIAL_HEIGHT = 200.0         # taller buildings become separate objects
+SPECIAL_HEIGHT = 200.0         # landmarks up to this height become separate objects (taller: boxes, assembled)
 # Separate objects whatever their height: name, a point inside (lat, lon).
 LANDMARKS = [
     ("Empire State Building", (40.74844, -73.98566)),
@@ -574,7 +577,7 @@ def build_buildings(records):
         keys.add(key)
         record = building_record(r, key, geometry, base, top, height, year)
         buildings.append(record)
-        if name or height > SPECIAL_HEIGHT:
+        if name and height <= SPECIAL_HEIGHT:
             specials.append((name or f"Tower {bin_} ({height:.0f} m)", bin_, geometry, base, top, tone))
             record["object"] = specials[-1][0]
             continue

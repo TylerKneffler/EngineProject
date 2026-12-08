@@ -674,6 +674,7 @@ BRONZE = (0.24, 0.17, 0.11)
 CONCRETE = (0.78, 0.77, 0.74)
 PRECAST = (0.80, 0.76, 0.67)         # light-tan precast (MetLife)
 PRECAST_LIGHT = (0.82, 0.80, 0.75)   # light concrete piers (the Harlem State Office Building)
+LIMESTONE = (0.76, 0.72, 0.64)       # Indiana limestone piers (30 Rockefeller Plaza, the Empire State Building)
 # Curtain-wall pieces are one bay wide (were 4, 6.1 m: an edge took whole blocks, so short
 # edges squeezed a block to a sixth and others stretched it half again; 2026-12-03).
 BLOCK_BAYS = 1
@@ -839,6 +840,14 @@ def concrete_frame_midrise():
     # broad piers every second bay, dark spandrel panels and bronze windows set back between.
     return glass_tower("Concrete frame mid-rise (Harlem State Office Building)", "bronze", PRECAST_LIGHT,
                        (0.90, 0.45), 0.9, False, F=3.66, G=5.0, floors=(6, 20), wall=0.45, bays=2)
+
+
+def art_deco_tower():
+    # Limestone piers and window strips (30 Rockefeller Plaza 1933, the Empire State Building
+    # 1931): a limestone pier on every bay line, the window strip set back between them, dark
+    # cast-aluminium spandrels under each window, double-hung windows; setbacks.
+    return glass_tower("Art deco tower (30 Rockefeller Plaza)", "window", LIMESTONE, (0.90, 0.0), 1.0, False,
+                       F=3.81, G=6.0, floors=(15, 102), wall=0.3, bay=2.5)
 
 
 def core_module(w, d, F, top=False):
@@ -1269,6 +1278,7 @@ FLOOR_KIT_USE = {
     "PrecastFinTower": ("TowerLobby", "OfficeTower"),
     "SteelDiagridTower": ("TowerLobby", "OfficeTower"),
     "ConcreteFrameMidrise": ("Lobby", "OpenOffice"),
+    "ArtDecoTower": ("TowerLobby", "OfficeTower"),
 }
 # The tower kits' versions of an office building's floor kits (city_assembly.floor_kit_settings).
 TOWER_FLOOR_KITS = {"Offices": "OfficeTower", "Lobby": "TowerLobby"}
@@ -1325,7 +1335,7 @@ KITS = {"BrickTenement": tenement, "Brownstone": brownstone, "CastIronLoft": cas
         "GlassTowerModernist": glass_tower_modernist, "GlassTowerContemporary": glass_tower_contemporary,
         "GlassResidential": glass_residential, "ConcreteGridTower": concrete_grid_tower,
         "PrecastFinTower": precast_fin_tower, "SteelDiagridTower": steel_diagrid_tower,
-        "ConcreteFrameMidrise": concrete_frame_midrise}
+        "ConcreteFrameMidrise": concrete_frame_midrise, "ArtDecoTower": art_deco_tower}
 
 
 def asset(path):
@@ -1350,6 +1360,7 @@ KIT_SURFACES = {
     "ConcreteGridTower": ("Concrete048", (CONCRETE,)),
     "PrecastFinTower": ("Concrete048", (PRECAST,)),
     "ConcreteFrameMidrise": ("Concrete048", (PRECAST_LIGHT,)),
+    "ArtDecoTower": ("Concrete048", (LIMESTONE,)),
 }
 
 

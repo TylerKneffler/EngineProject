@@ -1683,7 +1683,11 @@ def cards():
         alpha.mode = "REPLACE_ALPHA"
     elif "Type" in alpha.inputs:
         alpha.inputs["Type"].default_value = "Replace Alpha"
-    tree.links.new(layers.outputs["DiffCol"], alpha.inputs["Image"])
+    # The pass's socket: "DiffCol" up to Blender 4, "Diffuse Color" in 5.2.
+    diffuse = next((layers.outputs[name] for name in ("DiffCol", "Diffuse Color") if name in layers.outputs), None)
+    if diffuse is None:
+        raise SystemExit("no diffuse colour pass among " + ", ".join(s.name for s in layers.outputs))
+    tree.links.new(diffuse, alpha.inputs["Image"])
     tree.links.new(layers.outputs["Alpha"], alpha.inputs["Alpha"])
     tree.links.new(alpha.outputs[0], output)
     camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))

@@ -1538,7 +1538,10 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                         // SceneRenderMode::Buildings: box in a far block or a far-only layer
                         // (stand-ins), far skyline, near blockout box.
                         {
-                            const bool box=original->file.find("BlockoutBox")!=std::string::npos;
+                            // The box's mesh file or its prefab (BlockoutBox_Stone.prefab draws a
+                            // plain box mesh).
+                            const bool box=original->file.find("BlockoutBox")!=std::string::npos ||
+                                asset.find("BlockoutBox")!=std::string::npos;
                             mesh->debugCategory=!drawNear || (handoverRole==2 && box) ? 3
                                 : minimumDistance>0.f ? 4 : box ? 5 : 0;
                         }

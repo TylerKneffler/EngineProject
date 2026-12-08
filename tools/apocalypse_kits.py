@@ -182,6 +182,23 @@ KIT_TABLE = {
             ("police_plaza.jpg", "File:NYPD One Police Plaza.JPG", "One Police Plaza: a brutalist concrete frame"),
         ],
     },
+    # Art deco (2026-12-08): limestone piers and window strips, for the 1920-1940 towers.
+    "ArtDecoTower": {
+        "script": "kit_glass.py",
+        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 1.0,
+        "glass": "window",
+        "references": [
+            ("rock30_piers.jpg", "File:30 Rockefeller Plaza August 2021 006.jpg",
+             "the facade straight up: piers, window strips, dark spandrels, paired sashes"),
+            ("rock30_setbacks.jpg", "File:30 Rockefeller Plaza August 2021 003.jpg",
+             "the setbacks: stepped pier tops, the strips' rhythm"),
+            ("rock30_base.jpg", "File:30 Rockefeller Plaza August 2021 001.jpg",
+             "the base: limestone wall, slotted parapets at the low setbacks"),
+            ("rock30_corner.jpg", "File:30 Rock corner building.jpg", "a lower Rockefeller Center block: base and shops"),
+            ("esb_fifth.jpg", "File:Empire State Building 02.jpg", "the Empire State Building: setbacks, strips"),
+            ("esb_32nd.jpg", "File:32nd St 5th Av 06 - Empire State Building.jpg", "the Empire State Building's shaft"),
+        ],
+    },
 }
 
 

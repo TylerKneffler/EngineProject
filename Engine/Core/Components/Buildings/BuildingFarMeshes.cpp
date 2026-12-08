@@ -102,10 +102,14 @@ FarBuffers MakeFarBuffers(IGraphicsBufferFactory* factory, const Mesh::PreparedT
     return buffers;
 }
 
+// SceneRenderMode::Buildings category of a far level (Mesh::debugCategory): level 0 2, level 1 6,
+// the distant cells' last level 7.
+uint8_t FarCategory(int level, bool distant) { return distant ? 7 : level >= 1 ? 6 : 2; }
+
 // A runtime far mesh object under parent: one material's merged geometry. Its id, or 0.
 uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent, Mesh::PreparedTerrainGeometry& data,
     FarBuffers buffers, const std::string& materialPath, const std::string& name, bool castShadows,
-    const glm::dvec3& position = glm::dvec3(0.0))
+    uint8_t category, const glm::dvec3& position = glm::dvec3(0.0))
 {
     if (data.geometry.indices.empty()) return 0;
     auto* object = scene.AddObject(name);
@@ -117,7 +121,7 @@ uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent,
     const uint64_t id = scene.GetObjectId(object);
     auto* mesh = object->AddComponent<Mesh>();
     mesh->useBoundsForShadowCulling = true;
-    mesh->debugCategory = 2;   // SceneRenderMode::Buildings: far mesh
+    mesh->debugCategory = category;   // SceneRenderMode::Buildings: far mesh, by level
     // Device-local buffers (drawn for a long time). Installed geometry gets no GPU buffers of
     // its own: the worker's (MakeFarBuffers) go in, or they are made here, as the distant
     // terrain's nodes make theirs. Without them no far mesh ever drew (draws without a vertex
@@ -378,7 +382,7 @@ void BuildingFarMeshes::ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge
     const auto add = [&](Mesh::PreparedTerrainGeometry& data, FarBuffers& buffers, const std::string& materialPath,
                          const std::string& name) {
         if (const uint64_t id = AddFarObject(scene, *cellObject, data, std::move(buffers), materialPath, name,
-                merge.level < shadowLevels))
+                merge.level < shadowLevels, FarCategory(merge.level, false)))
             cell.objects.push_back(id);
     };
     for (auto& group : merge.groups)
@@ -745,11 +749,11 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
                 for (auto& group : merge->groups)
                 {
                     if (const uint64_t id = AddFarObject(scene, *parent, group.preparedOpaque, std::move(group.opaqueBuffers),
-                            material, group.name, false, origin))
+                            material, group.name, false, FarCategory(0, true), origin))
                         distant.objects.push_back(id);
                     for (auto& [surfaceMaterial, data] : group.preparedSurfaces)
                         if (const uint64_t id = AddFarObject(scene, *parent, data, std::move(group.surfaceBuffers[surfaceMaterial]),
-                                surfaceMaterial, group.name + " glass", false, origin))
+                                surfaceMaterial, group.name + " glass", false, FarCategory(0, true), origin))
                             distant.objects.push_back(id);
                 }
                 manager->SetFarStandInsCovered(cell, true);

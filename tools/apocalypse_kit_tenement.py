@@ -579,7 +579,8 @@ FLOOR_KITS = {"BrickTenement": ("Convenience", "Apartments"), "Brownstone": ("Ap
               "ConcreteGridTower": ("Lobby", "Apartments"),
               "PrecastFinTower": ("TowerLobby", "OfficeTower"),
               "SteelDiagridTower": ("TowerLobby", "OfficeTower"),
-              "ConcreteFrameMidrise": ("Lobby", "OpenOffice")}
+              "ConcreteFrameMidrise": ("Lobby", "OpenOffice"),
+              "ArtDecoTower": ("TowerLobby", "OfficeTower")}
 # Every kit building's interior unless it sets its own (kit.json "interior"; BuildingAssembly.interior -1
 # takes it): Modular, as the generated kits (building_kit.DEFAULT_INTERIOR).
 DEFAULT_INTERIOR = 3

@@ -663,9 +663,20 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   colliders, GPU cull of furnishings past interiorDistance (buildings_notes.md "Default interiors"). Open:
   capture a tower and a street view (rebakes the base far cache); measure interiorDistance 400 m vs the 1000 m
   default on the target machine; hero buildings (own interiors, None where wanted); towers over 60 m and box
-  buildings still have none; kits for art deco, post-war, institutional, industrial; apocalypse restroom
+  buildings still have none; kits for institutional and industrial (art deco done 2026-12-08: ArtDecoTower; tall post-war on the concrete kits); apocalypse restroom
   stalls; rebake the apocalypse tower far meshes and rebuild the city so pinned "Offices" towers use OfficeTower.
 
+- [ ] **Special towers assembled; art deco kit (2026-12-08, user):** done: the 88 towers over 200 m (plain extruded
+  meshes at every distance) are skyline boxes assembled from the tower kits (buildings_notes.md "Art deco towers and
+  the special towers"); new kit ArtDecoTower (30 Rockefeller Plaza), setbacks for art deco towers over 120 m; city,
+  apocalypse city and road test rebuilt, far meshes rebaked. Open: hero tops for the landmarks (the Empire State
+  Building's mast, the Chrysler crown; they end flat now); a limestone texture set for the kit (Concrete034 tinted);
+  `manhattan_kits.scene` still holds the old special meshes (stale, see "Building fit faults"); render mode 8
+  checked in a wide view only.
+- [ ] Fog off in the apocalypse scenes (user, 2026-12-08) showed: far terrain draws no nodes (`terrain_far_nodes` 0),
+  so the harbor water plane (y 0, roughness 0.06, a mirror) shows past the loaded cells and in Central Park;
+  streaky far towers not looked at yet. Intermittent crash in a street capture: `TrackBuffer` in the shadow
+  deferred culls (`SceneRendering.cpp` runDeferredCulls), not reproduced in 4 reruns.
 - [ ] **Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, flat far
   copies, buildings flashing in the street):** done: `city_building_archive.py` assembles the skyline towers
   (3,864 of 4,255; GlassTowerContemporary 245, GlassTowerModernist 289, GlassResidential 1,899); their boxes

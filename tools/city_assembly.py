@@ -86,8 +86,26 @@ def record_centres():
     return [(c.x, c.y) for _, f, c in shaped if c is not None]
 
 
+# m: a building taller than this whose style names no tower kit (post-war brick, a pre-war
+# elevator building) is a tower all the same: built before 1945 the art deco tower (limestone
+# piers; the Woolworth Building), after it concrete (the 1960s-70s office and apartment
+# towers: precast panels for offices, the cast concrete grid for the rest).
+TALL = 120.0
+# The art deco towers' setbacks (the 1916 zoning's wedding cake): over SETBACK_HEIGHT m, the
+# outline steps in SETBACK m at each share of the floors (the last tier at least
+# SETBACK_MIN_SIDE m across and SETBACK_MIN_AREA of the footprint, else fewer steps).
+SETBACK_HEIGHT = 120.0
+SETBACKS = ((0.55, 3.0), (0.8, 6.0))
+SETBACK_MIN_SIDE = 12.0
+SETBACK_MIN_AREA = 0.3
+
+
 def kit_folder(record, mapping):
     folder, _ = mapping
+    if folder not in ("glass", *TOWER_KITS) and             float(record["roof"]) - float(record["base"]) - legacy.BASE_SINK > TALL:
+        if 0 < int(record.get("year") or 0) < 1945:
+            return "ArtDecoTower"
+        return "PrecastFinTower" if record.get("landUse") == "5" else "ConcreteGridTower"
     if folder != "glass":
         return folder
     if record.get("landUse", "") in ("2", "3", "4"):
@@ -238,6 +256,31 @@ def simplify_outline(poly):
         outer.reverse()
     courts = [c if ring_area(c) > 0 else c[::-1] for c in courts if len(c) >= 3]
     return outer, courts
+
+
+def setback_tiers(outer, floors, height):
+    """The upper tiers of an art deco tower (local frame, the outline as the first tier's):
+    [(from floor, outline, edges, courts)], each the footprint stepped in, every edge a street
+    front (they stand clear of the neighbours)."""
+    from shapely.geometry import Polygon
+    if height <= SETBACK_HEIGHT:
+        return []
+    base = Polygon(outer)
+    tiers = []
+    for share, inset in SETBACKS:
+        shape = base.buffer(-inset, join_style="mitre")
+        if shape.geom_type != "Polygon" or shape.is_empty or shape.area < SETBACK_MIN_AREA * base.area or                 min_side(shape) < SETBACK_MIN_SIDE:
+            break
+        ring = simplify_ring(list(shape.exterior.coords))
+        if len(ring) < 3:
+            break
+        if (ring_area(ring) > 0) != (ring_area(outer) > 0):
+            ring.reverse()
+        start = int(round(share * floors))
+        if start < 2 or start >= floors - 1 or (tiers and start <= tiers[-1][0]):
+            break
+        tiers.append((start, [(round(x, 3), round(z, 3)) for x, z in ring], [0] * len(ring), []))
+    return tiers
 
 
 def min_side(poly):
@@ -438,6 +481,8 @@ def buildings(box, pad=200.0, keep=None):
             # The BIN (some records' are placeholders such as "1000000-2": their text hashed).
             "seed": (int(record["bin"]) if record["bin"].isdigit() else zlib.crc32(record["bin"].encode())) % 2147483647,
             "tiers": [(0, [local(p) for p in outer], kinds, [[local(p) for p in court] for court in courts])]})
+        if folder == "ArtDecoTower":
+            assembled[-1]["tiers"] += setback_tiers([local(p) for p in outer], floors, height)
         replaced.add(record["bin"])
     # The archive's boxes of the buildings that stay boxes (box centres in cm, as the records keep them).
     replaced_centres = set()

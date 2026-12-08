@@ -5,7 +5,7 @@
     <gridColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</gridColor>
     <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
     <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.12999999523162842 0.15000000596046448</ambientColor>
-    <atmosphereFog enabled="true" density="0.003" heightFalloff="0.0022" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.6" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" lightShafts="true" lightShaftSamples="8" lightShaftStrength="1.2">
+    <atmosphereFog enabled="false" density="0.003" heightFalloff="0.0022" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.6" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" lightShafts="true" lightShaftSamples="8" lightShaftStrength="1.2">
       <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.74 0.66 0.5</inscatterColor>
     </atmosphereFog>
     <volumetricClouds enabled="true" coverage="0.8" density="0.04" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" maxDistance="30000">

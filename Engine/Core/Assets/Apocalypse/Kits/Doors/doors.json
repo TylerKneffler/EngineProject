@@ -1,4 +1,94 @@
 {
+ "StorefrontBronze_64x245_L": {
+  "type": "StorefrontBronze",
+  "width": 0.64,
+  "height": 2.45,
+  "hinge": "left",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_L_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_L_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_L_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_L_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_L_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_L_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    0.0,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    0.64,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
+ "StorefrontBronze_64x245_R": {
+  "type": "StorefrontBronze",
+  "width": 0.64,
+  "height": 2.45,
+  "hinge": "right",
+  "parts": [
+   {
+    "part": "trim",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_R_trim.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_R_trim.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_R_trim.mesh"
+    ]
+   },
+   {
+    "part": "glass",
+    "mesh": "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_R_glass.mesh",
+    "lods": [
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_R_glass.mesh",
+     "Assets/Apocalypse/Kits/Doors/Meshes/StorefrontBronze_64x245_R_glass.mesh"
+    ]
+   }
+  ],
+  "bounds": {
+   "min": [
+    -0.64,
+    0.0,
+    -0.121
+   ],
+   "max": [
+    0.0,
+    2.45,
+    0.086
+   ]
+  },
+  "trianglesPerLevel": [
+   172,
+   172,
+   172
+  ],
+  "lodDistances": [
+   61.3,
+   183.8
+  ]
+ },
  "ShopDoorGreen_84x215_L": {
   "type": "ShopDoorGreen",
   "width": 0.84,
