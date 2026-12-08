@@ -241,7 +241,14 @@ size_t BuildingFarMeshLevel::Triangles() const
 
 uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarMeshSettings& settings)
 {
-    const std::string text = Engine::Serialization::JsonWriteCompact(building.Serialize());
+    // Properties added since the bake that only matter while running near the building (they
+    // never change its shell) are left out, so adding one keeps every baked key: with
+    // colliderHeight hashed, every cell looked missing and baked again (2026-12-08). The older
+    // ones of that kind (interior, collider and door distances) are still hashed; they can join
+    // this list with the next format revision.
+    auto record = building.Serialize();
+    for (const char* runtimeOnly : {"colliderHeight"}) record.Erase(runtimeOnly);
+    const std::string text = Engine::Serialization::JsonWriteCompact(record);
     uint64_t hash = 1469598103934665603ull;
     for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
     hash = Mix(hash, 2);   // format revision (2: shell only, glass merged opaque)

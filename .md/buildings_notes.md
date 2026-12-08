@@ -288,7 +288,10 @@ height steps so where both draw they coincide. 391 skyline boxes are not assembl
   so walking past rebuilt its colliders (walls of the whole tower, up to 1M triangles) and its doors every few
   metres; `BuildDoors` also spawned every door again beside the old objects. Now the window is a height band,
   walls collide only on its floors, colliders and interior doors stay within `colliderHeight` (12 m) of the
-  camera, and unchanged doors stay. Walk 12.3-12.8 ms median (p95 29-34), high loop 12.5 ms.
+  camera, and unchanged doors stay. Walk 13.7-14.4 ms median (p95 33-35), high loop 13.8-15.0 ms.
+- **Cache keys:** `BuildingFarMeshKey` hashes the building's serialized record. A property that only matters
+  while running near the building goes in the key's leave-out list (`colliderHeight` today), or adding it
+  rebakes every cell.
 - **High route:** `tools/build_city_blockout.py` `ROUTE_VARIANTS` adds "Midtown high loop" with its path
   camera, which does not take over on play. Bench it with `--route "Midtown high loop" --route-speed 40`.
 

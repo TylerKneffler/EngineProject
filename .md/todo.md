@@ -667,15 +667,21 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   - [x] Far meshes shell-only, baked again (apocalypse); distant cells within 1,500 m draw level 2 instead of
     boxes; far meshes actually draw now (they had no GPU buffers). There is a high walk route ("Midtown high
     loop"). Details and benches are in buildings_notes.md "Far meshes".
-  - [x] Walk back under 16 ms (2026-12-08, DX12, RTX 4090, 1,800 frames): 28.4 -> 12.3-12.8 ms median, p95
-    103 -> 29-34 ms; "Midtown high loop" 25.1 -> 12.5 ms. The cost was interior churn on the simulation thread,
+  - [x] Walk back under 16 ms (2026-12-08, DX12, RTX 4090, 1,800 frames): 28.4 -> 13.7-14.4 ms median, p95
+    103 -> 33-35 ms; "Midtown high loop" 25.1 -> 13.8-15.0 ms (first measured 12.3-12.8 / 12.5 while far
+    cells were baking again and drew boxes: adding `colliderHeight` changed every far-mesh key, see below). The cost was interior churn on the simulation thread,
     not shadows: the floor window (`FloorsWithin`) shrank with side distance, so walking past a tower rebuilt its
     colliders (tower walls whole, up to 1M triangles, mesh made on the scene thread) and respawned its doors
     (304 collider builds a walk). Now the window is a height band (only the camera's height moves it), wall
     pieces collide only on the window's floors, colliders and interior doors only within `colliderHeight`
     (new property, 12 m) of the camera, and `BuildDoors` keeps door objects whose spots did not change (it
     spawned them all again beside the old ones on every streamed rebuild). Collider builds 304 -> 25.
-  - [ ] Walk p95 is still 29-34 ms: door spawning (prefab deserialization, up to `runtimeBuildBudgetMs` 4 ms a
+  - [x] Far-mesh keys: `BuildingFarMeshKey` hashes the building's serialized fields, so adding the
+    run-time-only `colliderHeight` changed every key and cells baked again on sight (91 strays in three runs;
+    no cell was missing from the bake). Such properties are now left out of the key (list in
+    `BuildingFarMeshKey`); the older ones (interior, collider, door distances) can join at the next format
+    revision. Checked: walk, high loop and street runs create no cache file.
+  - [ ] Walk p95 is still 33-35 ms: door spawning (prefab deserialization, up to `runtimeBuildBudgetMs` 4 ms a
     frame) and far-mesh cells (`ShowMerge`, distant `AddFarObject`) are the spikes in the profile.
   - [x] Old far-mesh cache files (2,597, LFS) removed; new bake committed.
   - [ ] Base city far meshes: bake again (shell only) and check captures at Times Square and the Midtown
