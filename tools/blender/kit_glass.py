@@ -33,6 +33,12 @@ block unless it sets blockBays, blocks of one and four storeys, rooms two bays w
   ConcreteFrameMidrise    broad concrete piers and set-back window strips (the Adam Clayton
                           Powell Jr. State Office Building): two-bay blocks, dark spandrel
                           panels and bronze lights, an arcade at the ground, a solid attic
+  ArtDecoTower            limestone piers and window strips (30 Rockefeller Plaza, the Empire
+                          State Building): a coursed limestone pier on every bay line, the strip
+                          set back between them, ribbed dark cast-aluminium spandrels, paired
+                          double-hung windows on stone sills; a limestone base with tall bronze
+                          shop windows, the entrance under a cast grille; pier tops stepped
+                          past a slotted parapet
 
 Everything is trim (frames, mullions, slabs, on the trim sheet's smooth concrete strip, tinted: the
 painted-metal strip's rust streaks read wrong on anodised frames) and glass (vision: white, a room
@@ -62,6 +68,7 @@ GRID_CONCRETE = (0.50, 0.49, 0.46)   # the grid's cast concrete (the wall materi
 PRECAST = (0.68, 0.64, 0.56)         # MetLife's light-tan precast (Mo-Sai aggregate)
 STAINLESS = (0.66, 0.68, 0.70)       # the diagrid's stainless cladding
 FRAME_CONCRETE = (0.70, 0.68, 0.63)  # the Harlem office's light concrete piers
+LIMESTONE = (0.72, 0.68, 0.60)       # Indiana limestone, a little weathered (30 Rockefeller Plaza)
 GRANITE = (0.30, 0.29, 0.28)
 TRAVERTINE = (0.66, 0.62, 0.54)
 PARAPET_GLASS = (0.66, 0.68, 0.70)
@@ -99,6 +106,12 @@ KITS = {
     "ConcreteFrameMidrise": dict(F=3.66, G=5.0, blockBays=2, frame=BRONZE_DARK, strip="stone", spandrel=0.9,
                                  spandrel_glass=None, style="frame", door="StorefrontBronze",
                                  lobby_top=GRID_CONCRETE, soffit=CONCRETE, canopy="slab", wall=0.45),
+    # 30 Rockefeller Plaza (1933) and the Empire State Building (1931): limestone piers 0.9 m
+    # wide on a 2.5 m bay, a 1.6 m window strip 0.22 m behind them, 12.5 ft (3.81 m) floors,
+    # a dark ribbed spandrel from the floor to the sill, paired double-hung sashes.
+    "ArtDecoTower": dict(F=3.81, G=6.0, bay=2.5, frame=(0.17, 0.15, 0.13), strip="stone", spandrel=1.0,
+                         spandrel_glass=None, style="deco", door="StorefrontBronze", lobby_top=LIMESTONE,
+                         soffit=LIMESTONE, canopy="slab", wall=0.3),
 }
 KIT = kt.JOB.get("kit", "GlassTowerModernist")
 K = KITS[KIT]
@@ -566,8 +579,127 @@ def frame_crown(wall, trim, glass):
             y += step
 
 
-STOREYS = {"grid": grid_storey, "fin": fin_storey, "diagrid": diagrid_storey, "frame": frame_storey}
-WALL_TONE = {"grid": GRID_CONCRETE, "fin": PRECAST, "frame": FRAME_CONCRETE}
+# --- limestone piers and window strips (ArtDecoTower) -------------------------------------------
+
+DECO_PIER = 0.45                 # the pier's half width (centred on the bay line)
+DECO_RECESS = 0.22               # the window strip behind the pier's face
+DECO_SPANDREL = (0.15, 0.14, 0.13)   # cast aluminium spandrels, dark with age
+DECO_HEAD = 3.42                 # the window's head over the floor (the sill: the kit's spandrel)
+DECO_GRILLE = (0.24, 0.18, 0.11)     # the entrance's cast bronze grille
+
+
+def deco_pier(wall, y0, y1, half=DECO_PIER, depth=DECO_RECESS):
+    """A limestone pier on the bay line: its face on the facade, its sides the strip's reveals."""
+    faces = ("+z",) if lod() == 2 else ("+z", "-x", "+x")
+    box(wall, -half, half, y0, y1, -depth, 0.0, LIMESTONE, only=faces, alpha=1.0,
+        bevel=0.02 if lod() == 0 else 0.0)
+
+
+def deco_courses(trim, y0, y1, half=DECO_PIER, course=0.76):
+    """The pier's stone courses (joints a course apart, 2.5 ft), close up only."""
+    if lod() != 0:
+        return
+    y = y0 + course
+    while y < y1 - 0.05:
+        box(trim, -half + 0.01, half - 0.01, y - 0.006, y + 0.006, 0.0, 0.002, (0.52, 0.49, 0.44), "stone",
+            only=("+z",))
+        y += course
+
+
+def deco_spandrel(trim, x0, x1, y0, y1, z):
+    """A dark cast spandrel panel in the strip, its vertical ribs close up."""
+    box(trim, x0, x1, y0, y1, z - 0.01, z, DECO_SPANDREL, K["strip"], only=("+z",))
+    if lod() == 0:
+        n = max(3, int(round((x1 - x0) / 0.16)))
+        for k in range(1, n):
+            x = x0 + (x1 - x0) * k / n
+            box(trim, x - 0.015, x + 0.015, y0 + 0.05, y1 - 0.05, z, z + 0.025, DECO_SPANDREL, K["strip"],
+                skip=("-z",))
+
+
+def deco_storey(wall, trim, glass, y0):
+    """One storey of the bay: the pier on the bay's left line, the strip set back beside it: the
+    spandrel from the floor to the sill, a stone sill, paired double-hung sashes, a short panel
+    over the head."""
+    deco_pier(wall, y0, y0 + F)
+    deco_courses(trim, y0, y0 + F)
+    x0, x1 = DECO_PIER, W - DECO_PIER
+    g0, g1 = y0 + K["spandrel"], y0 + DECO_HEAD
+    z = -DECO_RECESS
+    deco_spandrel(trim, x0, x1, y0, g0, z)
+    deco_spandrel(trim, x0, x1, g1, y0 + F, z)
+    box(glass, x0, x1, g0, g1, z - 0.01 - 0.04, z - 0.04, VISION, only=("+z",))
+    if lod() == 2:
+        return
+    # The sill: limestone, out a little past the strip.
+    box(wall, x0, x1, g0 - 0.06, g0, z, z + 0.06, LIMESTONE, only=("+z", "+y"), alpha=1.0)
+    window_frame(trim, x0, x1, g0, g1, z - 0.04, t=0.06, mid=(x0 + x1) / 2, rail=(g0 + g1) / 2 + 0.1)
+
+
+def deco_lobby(entrance):
+    """The limestone base: the piers carried down to a granite plinth, tall shop windows in dark
+    bronze between them under a stone band; the entrance a pair of bronze doors under a cast
+    grille, in a stepped stone surround."""
+    def build(wall, trim, glass):
+        band = 0.9
+        top = G - band
+        z = -DECO_RECESS - 0.08
+        deco_pier(wall, 0.0, G, depth=-z)
+        deco_courses(trim, 0.0, G)
+        box(wall, DECO_PIER, W - DECO_PIER, top, G, z, 0.0, LIMESTONE,
+            only=("+z", "-y") if lod() < 2 else ("+z",), alpha=1.0, bevel=0.02 if lod() == 0 else 0.0)
+        x0, x1 = DECO_PIER, W - DECO_PIER
+        if not entrance:
+            box(trim, x0, x1, 0.0, 0.55, z, z + 0.05, GRANITE, "stone", only=("+z", "+y"))   # the plinth
+            box(glass, x0, x1, 0.55, top, z - 0.01, z, VISION, only=("+z",))
+            if lod() < 2:
+                window_frame(trim, x0, x1, 0.55, top, z, t=0.07, mid=(x0 + x1) / 2, rail=TRANSOM)
+            return
+        # The surround: a second reveal stepped in 0.1 m, the doors in the glass line.
+        if lod() < 2:
+            for a, b in ((x0, x0 + 0.1), (x1 - 0.1, x1)):
+                box(wall, a, b, 0.0, top, z, z + 0.1, LIMESTONE, only=("+z", "-x", "+x"), alpha=1.0)
+            box(wall, x0, x1, top - 0.12, top, z, z + 0.1, LIMESTONE, only=("+z", "-y"), alpha=1.0)
+        doors(trim, glass, x0 + 0.1, x1 - 0.1, z)
+        # The grille over the doors: a bronze panel, its bars and a chevron band close up.
+        g0, g1 = TRANSOM + 0.08, top - 0.12
+        box(trim, x0 + 0.1, x1 - 0.1, g0, g1, z - 0.02, z - 0.01, DECO_GRILLE, K["strip"], only=("+z",))
+        if lod() == 0:
+            n = 7
+            for k in range(1, n):
+                x = x0 + 0.1 + (x1 - x0 - 0.2) * k / n
+                box(trim, x - 0.02, x + 0.02, g0, g1, z - 0.01, z + 0.02, DECO_GRILLE, K["strip"], skip=("-z",))
+            mid = (x0 + x1) / 2
+            for k in range(3):
+                y = g0 + 0.25 + 0.3 * k
+                prism(trim, [(x0 + 0.2, y), (mid, y + 0.35), (x1 - 0.2, y), (x1 - 0.2, y + 0.06), (mid, y + 0.41),
+                             (x0 + 0.2, y + 0.06)], z - 0.01, z + 0.03, "z", DECO_GRILLE, K["strip"],
+                      caps=(False, True), smooth=False)
+    return build
+
+
+def deco_crown(wall, trim, glass):
+    """The top over the last floor (30 Rockefeller Plaza's setbacks): the piers carried up and
+    stepped in at their tops, the strip closed by a limestone panel with three dark slots."""
+    step = 0.45
+    deco_pier(wall, 0.0, C - step)
+    deco_pier(wall, C - step, C, half=DECO_PIER - 0.12)
+    deco_courses(trim, 0.0, C - step)
+    x0, x1 = DECO_PIER, W - DECO_PIER
+    z = -DECO_RECESS
+    top = C - 2 * step
+    box(wall, x0, x1, 0.0, top, z, z + 0.08, LIMESTONE, only=("+z", "+y") if lod() < 2 else ("+z",), alpha=1.0)
+    if lod() == 2:
+        return
+    width = (x1 - x0) / 7
+    for k in (1, 3, 5):   # the slots, the last floor's light-and-air openings
+        a = x0 + width * k
+        box(trim, a, a + width, top - 2.0, top - 0.35, z + 0.05, z + 0.081, (0.10, 0.10, 0.10), "stone", only=("+z",))
+
+
+STOREYS = {"grid": grid_storey, "fin": fin_storey, "diagrid": diagrid_storey, "frame": frame_storey,
+           "deco": deco_storey}
+WALL_TONE = {"grid": GRID_CONCRETE, "fin": PRECAST, "frame": FRAME_CONCRETE, "deco": LIMESTONE}
 
 
 # --- the ground floor ---------------------------------------------------------------------------
@@ -578,8 +710,9 @@ FASCIA = 0.7           # the band at the lobby's top (the second floor's slab)
 
 
 def lobby(entrance):
-    if K["style"] in ("grid", "fin", "diagrid", "frame"):
-        return {"grid": grid_lobby, "fin": fin_lobby, "diagrid": diagrid_lobby, "frame": frame_lobby}[K["style"]](entrance)
+    if K["style"] in ("grid", "fin", "diagrid", "frame", "deco"):
+        return {"grid": grid_lobby, "fin": fin_lobby, "diagrid": diagrid_lobby, "frame": frame_lobby,
+                "deco": deco_lobby}[K["style"]](entrance)
     """The lobby bay: tall glass on mullions from the base to the fascia, a transom over the
     doors' height, the soffit back to the glass; the entrance: a pair of glass doors under the
     transom and a canopy."""
@@ -704,7 +837,8 @@ def cap_profile():
 MODULE_PATH = f"Assets/Buildings/Kits/{KIT}/Modules/"
 
 STYLE = K["style"]
-CROWNS = {"grid": grid_crown, "fin": fin_crown, "diagrid": diagrid_crown, "frame": frame_crown}
+CROWNS = {"grid": grid_crown, "fin": fin_crown, "diagrid": diagrid_crown, "frame": frame_crown,
+          "deco": deco_crown}
 MODULES = {
     "floor_block4": (floor_block(4), "floor.block4", F, MODULE_PATH, "Modules"),
     "floor_block1": (floor_block(1), "floor.block1", F, MODULE_PATH, "Modules"),

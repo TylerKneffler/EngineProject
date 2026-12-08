@@ -34,11 +34,12 @@ enum class SceneRenderMode
     // around the camera that moves with it.
     Levels = 7,
     // Buildings check: each building representation in a flat colour (Mesh::
-    // debugCategory): its own parts blue, its far mesh green, stand-in boxes
-    // of far blocks (layers drawn beyond the loaded cells) yellow, boxes of a
-    // layer with a minimum draw distance (far skyline) magenta, blockout boxes
-    // drawn near red; everything else grey. Two colours fighting on one
-    // facade = two representations drawn at once.
+    // debugCategory), from best to worst: its own parts blue, its far mesh
+    // cyan (level 0), green (level 1), yellow (distant cells' last level),
+    // stand-in boxes of far blocks (layers drawn beyond the loaded cells)
+    // orange, boxes of a layer with a minimum draw distance (far skyline) red;
+    // blockout boxes drawn near magenta (a fault); everything else grey. Two
+    // colours fighting on one facade = two representations drawn at once.
     Buildings = 8
 };
 

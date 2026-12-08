@@ -79,12 +79,14 @@ KIT_FOR_STYLE = {
     "Post-war brick": ("BrickTenement", "ground.window"),
     "Brownstone / row house": ("Brownstone", None),
     "Cast-iron / loft": ("CastIronLoft", None),
-    "Art deco tower": ("CastIronLoft", None),
+    "Art deco tower": ("ArtDecoTower", None),   # limestone piers and strips (2026-12-08; was the loft kit)
     "Glass curtain wall": ("glass", None),
     "Institutional / religious": None,
     "Industrial / garage": None,
 }
-TOWERS = ("GlassTowerModernist", "GlassTowerContemporary", "GlassResidential")
+# The tower kits (a lobby, no shops; floors by tower rules). The first two: the glass offices.
+TOWERS = ("GlassTowerModernist", "GlassTowerContemporary", "GlassResidential", "ArtDecoTower", "PrecastFinTower",
+          "ConcreteGridTower")
 
 # Optional hooks a setting's build sets (tools/apocalypse_ruin_rule.py); None leaves the city
 # as it is. FLOORS_HOOK(record, folder, origin, e, width, depth, floors, y0) -> the floors to
@@ -499,8 +501,8 @@ def main():
     # 3. Assembly.
     for record, origin, e, width, depth, height, mapping in resolved:
         folder, ground_role = mapping
-        tower = folder == "glass"
-        if tower:
+        tower = folder == "glass" or folder in TOWERS
+        if folder == "glass":
             land = record.get("landUse", "")
             folder = "GlassResidential" if land in ("2", "3", "4") else pick(TOWERS[:2], record["bin"])
         kit = kits[folder]

@@ -80,6 +80,13 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
         f.placementThinKeepWidth = drawn->placementThinKeepWidth;
     }
     if (!owner) owner = drawn;
+    // A runtime LOD level carries no tag of its own: SceneRenderMode::Buildings colours it as
+    // the object it draws for.
+    if (config.front.debugCategory == 0) config.front.debugCategory = owner->debugCategory;
+    // A blockout mesh placed straight in the scene (the city's special towers,
+    // Blockout/Special/*.mesh): a blockout drawn near, like the layer boxes (5).
+    if (config.front.debugCategory == 0 && owner->GetFilePath().find("/Blockout/") != std::string::npos)
+        config.front.debugCategory = 5;
     config.hasBounds = drawn->HasBounds();
     config.deformationBoundsPadding = drawn->GetDeformationBoundsPadding();
     config.boundsMinimum = drawn->GetBoundsMin();

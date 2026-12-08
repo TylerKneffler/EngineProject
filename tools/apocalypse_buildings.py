@@ -110,7 +110,7 @@ MODELLED = {"BrickTenement": "BrickTenement_", "Brownstone": "Brownstone_", "Cas
             "GlassResidential": "GlassResidential_", "GlassTowerContemporary": "GlassTowerContemporary_",
             "GlassTowerModernist": "GlassTowerModernist_", "ConcreteGridTower": "ConcreteGridTower_",
             "PrecastFinTower": "PrecastFinTower_", "SteelDiagridTower": "SteelDiagridTower_",
-            "ConcreteFrameMidrise": "ConcreteFrameMidrise_"}
+            "ConcreteFrameMidrise": "ConcreteFrameMidrise_", "ArtDecoTower": "ArtDecoTower_"}
 ROOF_PROPS = ("water_tank", "bulkhead", "chimney")
 
 

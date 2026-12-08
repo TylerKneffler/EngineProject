@@ -47,15 +47,17 @@ float4 PerformanceHeatColor(ObjectData data, float3 worldPos, float3 normal,
     if (IsTriangleDraw(data))
         return float4(TriangleColor(data, worldPos, normal, frontFace), alpha);
     // Buildings mode (SceneRenderMode::Buildings, morphParams.z -160 - category,
-    // Mesh::debugCategory): building parts blue, far mesh green, far-block
-    // stand-in yellow, minimum-distance layer magenta, blockout box drawn near
-    // red, anything else grey.
-    [branch] if (data.morphParams.z > -165.5 && data.morphParams.z < -159.5)
+    // Mesh::debugCategory), best to worst: own parts blue (1), far mesh level 0
+    // cyan (2), level 1 green (6), distant level yellow (7), stand-in box
+    // orange (3), far skyline box red (4); a blockout box drawn near magenta
+    // (5, a fault); anything else grey.
+    [branch] if (data.morphParams.z > -167.5 && data.morphParams.z < -159.5)
     {
         const int category = (int)round(-160.0 - data.morphParams.z);
-        const float3 color = category == 1 ? float3(0.1, 0.2, 1.0) : category == 2 ? float3(0.1, 0.9, 0.2)
-            : category == 3 ? float3(1.0, 0.85, 0.05) : category == 4 ? float3(0.95, 0.1, 0.9)
-            : category == 5 ? float3(1.0, 0.1, 0.05) : float3(0.5, 0.5, 0.5);
+        const float3 color = category == 1 ? float3(0.1, 0.2, 1.0) : category == 2 ? float3(0.1, 0.85, 0.95)
+            : category == 6 ? float3(0.1, 0.9, 0.2) : category == 7 ? float3(1.0, 0.9, 0.05)
+            : category == 3 ? float3(1.0, 0.5, 0.05) : category == 4 ? float3(0.95, 0.05, 0.05)
+            : category == 5 ? float3(0.95, 0.1, 0.9) : float3(0.5, 0.5, 0.5);
         const float3 bn = normalize(frontFace ? normal : -normal);
         const float3 bv = normalize(data.viewPositionAlphaCutoff.xyz - worldPos);
         return float4(color * (0.5 + 0.5 * saturate(abs(dot(bn, bv)))), alpha);

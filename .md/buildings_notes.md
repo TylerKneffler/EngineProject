@@ -141,6 +141,40 @@ Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers)
 [Dezeen: NYC beyond glass facades](https://www.dezeen.com/2018/05/04/blue-glass-pleated-khaki-facades-new-york-stone-concrete-brick-skyscrapers/).
 Reference photos (Wikimedia Commons): `.local/reference-images/kits/<Kit>/sources.md`.
 
+### Art deco towers and the special towers (2026-12-08)
+
+User request: give the 88 special towers (over 200 m, drawn as plain extruded footprints at every
+distance; render mode 8 showed them untagged) real assembled buildings, with the kits they need.
+
+- **Kit ArtDecoTower** (built), after 30 Rockefeller Plaza (1933) and the Empire State Building (1931):
+  a coursed limestone pier 0.9 m wide on every bay line of a 2.5 m bay, the window strip 0.22 m behind
+  it, a dark ribbed cast-aluminium spandrel from the floor to the sill and a short panel over the head,
+  paired double-hung sashes on a stone sill, 3.81 m (12.5 ft) floors. Ground floor 6 m: the piers carried
+  down, tall bronze shop windows on a granite plinth under a stone band; the entrance bronze doors under a
+  cast grille in a stepped surround. Crown: the piers step in at their tops, the strip closed by a stone
+  panel with three dark slots (30 Rock's setback parapets). Wall: Concrete034 tinted to limestone (no
+  limestone set yet). References: `.local/reference-images/kits/ArtDecoTower`. Generated grid in
+  `building_kit.art_deco_tower`, modules in `tools/blender/kit_glass.py` style "deco".
+- **Setbacks:** art deco towers over 120 m (`city_assembly.SETBACK_HEIGHT`) get two upper tiers, the
+  footprint stepped in 3 m at 55 % of the floors and 6 m at 80 % (`SETBACKS`; a step is skipped when the
+  tier would be under 12 m across or 30 % of the footprint). Upper tier edges are all street fronts. 85 of
+  925 art deco buildings got them.
+- **Kit choice:** every "Art deco tower" record (15+ floors, 1920-1939) uses ArtDecoTower (was the
+  cast-iron loft kit). A building over 120 m (`city_assembly.TALL`) whose style names no tower kit is a
+  tower all the same: before 1945 ArtDecoTower (the Woolworth Building), after it PrecastFinTower for
+  offices (land use 5), else ConcreteGridTower. City run: ArtDecoTower 925, PrecastFinTower 96,
+  ConcreteGridTower 25.
+- **Special towers:** `build_city_blockout.py` makes only landmarks up to `SPECIAL_HEIGHT` (200 m) special
+  meshes now: the Flatiron Building and Grand Central (hero models later). The 88 towers were moved once
+  (a migration with the script's own box rule): records got boxes and the skyline layer, their scene mesh
+  objects and `Blockout/Special` meshes went, 155 boxes joined "Skyline buildings";
+  `city_building_archive.py` then assembled them like every skyline tower (their boxes stand in, far
+  meshes bake for them). Kits of the 88: GlassResidential 38, PrecastFinTower 14, GlassTowerContemporary
+  14, GlassTowerModernist 11, ArtDecoTower 11.
+- `SceneRenderMode::Buildings` (8) reads the category of the drawn object, not its runtime LOD level's
+  mesh (`FillMeshDrawConfig`), and colours scene meshes under `/Blockout/` as blockout drawn near
+  (magenta), so what is left as plain blockout shows.
+
 ## Kit pieces (modules)
 
 A module is a mesh on the kit's grid, made so neighbours meet without seams:
