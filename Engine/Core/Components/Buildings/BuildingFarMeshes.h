@@ -22,8 +22,8 @@ class TerrainManager;
 
 // Distant assembled buildings drawn as their far meshes (BuildingFarMesh, HLOD) instead of their
 // instanced parts: a running scene's buildings past `nearDistance` from the game camera drop their
-// parts (and interiors, doors, colliders) and show the merged, simplified mesh of everything they
-// hold, furnished inside; nearer ones draw as before. A streamed cell (the buildings under one
+// parts (and interiors, doors, colliders) and show the merged, simplified mesh of their shell
+// (with their floors behind clear glass in the nearer levels, no furniture); nearer ones draw as before. A streamed cell (the buildings under one
 // object) whose buildings are all far draws as one mesh per material (one vertex-coloured, plus
 // its glass), so a district is a few hundred draws instead of thousands of instanced parts.
 //
@@ -42,6 +42,7 @@ public:
     float level1Sample = 600.f, level1Cluster = 1.5f;
     float level2Sample = 1500.f, level2Cluster = 4.f;  // the distant cells' level
     glm::vec3 glassColour{.035f, .045f, .055f};       // windows in the far meshes (linear; no rooms behind)
+    int floorLevels = 2;                               // far levels showing floors through clear glass
     // Most vertices in one merged far mesh object: a cell's buildings past it split into
     // several (one buffer of millions of vertices drew as spikes, 2026-12-07).
     int mergeVertexLimit = 1000000;
