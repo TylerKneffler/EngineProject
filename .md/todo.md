@@ -667,9 +667,16 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   - [x] Far meshes shell-only, baked again (apocalypse); distant cells within 1,500 m draw level 2 instead of
     boxes; far meshes actually draw now (they had no GPU buffers). There is a high walk route ("Midtown high
     loop"). Details and benches are in buildings_notes.md "Far meshes".
-  - [ ] The walk is at 26-30 ms median (DX12, RTX 4090; it was 10.6 ms before the towers were assembled).
-    Shadow recording of nearby assembled towers and interiors takes about 10 ms, and the distant path adds
-    about 3.7 ms. Static cascades are redrawn more often with distant cells on (5 against 3); find out why.
+  - [x] Walk back under 16 ms (2026-12-08, DX12, RTX 4090, 1,800 frames): 28.4 -> 12.3-12.8 ms median, p95
+    103 -> 29-34 ms; "Midtown high loop" 25.1 -> 12.5 ms. The cost was interior churn on the simulation thread,
+    not shadows: the floor window (`FloorsWithin`) shrank with side distance, so walking past a tower rebuilt its
+    colliders (tower walls whole, up to 1M triangles, mesh made on the scene thread) and respawned its doors
+    (304 collider builds a walk). Now the window is a height band (only the camera's height moves it), wall
+    pieces collide only on the window's floors, colliders and interior doors only within `colliderHeight`
+    (new property, 12 m) of the camera, and `BuildDoors` keeps door objects whose spots did not change (it
+    spawned them all again beside the old ones on every streamed rebuild). Collider builds 304 -> 25.
+  - [ ] Walk p95 is still 29-34 ms: door spawning (prefab deserialization, up to `runtimeBuildBudgetMs` 4 ms a
+    frame) and far-mesh cells (`ShowMerge`, distant `AddFarObject`) are the spikes in the profile.
   - [x] Old far-mesh cache files (2,597, LFS) removed; new bake committed.
   - [ ] Base city far meshes: bake again (shell only) and check captures at Times Square and the Midtown
     walk's end.
