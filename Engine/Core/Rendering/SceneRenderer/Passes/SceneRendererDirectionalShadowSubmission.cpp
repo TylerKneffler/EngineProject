@@ -7,11 +7,15 @@
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/RenderUtilities.h"
+#include "Core/Graphics/GraphicsCommandPacket.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -44,8 +48,6 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         ? threadCycles() : 0;
     const uint32_t tileResolution = input.cascadeCount > 1u
         ? input.atlasResolution / 2u : input.atlasResolution;
-    std::array<const Engine::Graphics::IGraphicsTexture*, 30> shadowTextures{};
-    bool shadowTexturesBound = false;
     // Hoisted culls: list every instanced group each redrawn cascade draws,
     // in submission order, and cull them all before the first draw.
     using HoistedGroup = DirectionalShadowSubmissionContext::HoistedGroup;
@@ -78,12 +80,21 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         }
         input.hoistCulls(hoisted);
     }
-    for (uint32_t cascade = 0; cascade < input.cascadeCount; ++cascade)
+    // Counters of one cascade's recording, added to the pass's after it.
+    struct CascadeCounts
     {
-        if (!input.dirtyMask[cascade])
-            continue;
-        renderer.m_shadowDebugSnapshot.refreshedCascadeMask |= 1u << cascade;
-        renderer.m_lastShadowCpuTiming.refreshedCascadeMask |= 1u << cascade;
+        uint64_t casterDraws = 0, automaticDraws = 0, explicitInstanceDraws = 0,
+            ordinaryDraws = 0, drawnTriangles = 0;
+        double constantBindingMs = 0, textureBindingMs = 0, geometryDrawMs = 0, maxBatchMs = 0;
+    };
+    // One redrawn cascade's draws into `cascadeContext`, through `geometry`
+    // (which records into the same context).
+    const auto recordCascade = [&](uint32_t cascade,
+        Engine::Graphics::IGraphicsContext* cascadeContext,
+        SceneRendererGeometrySubmission& geometry, CascadeCounts& counts)
+    {
+        std::array<const Engine::Graphics::IGraphicsTexture*, 30> shadowTextures{};
+        bool shadowTexturesBound = false;
         // The cascade's atlas tile (2 x 2, or 2 x 3 with the refresh blend's
         // spares; SceneRendererShadows assigns them).
         const uint32_t tile = renderer.m_directionalShadowCascadeTile[cascade];
@@ -100,14 +111,14 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         const uint32_t top = tileY * tileResolution + rect.y;
         const uint32_t right = tileX * tileResolution + rect.z;
         const uint32_t bottom = tileY * tileResolution + rect.w;
-        context->SetViewport({
+        cascadeContext->SetViewport({
             static_cast<float>(left), static_cast<float>(top),
             static_cast<float>(right - left), static_cast<float>(bottom - top), 0.f, 1.f });
-        context->SetScissorRect({
+        cascadeContext->SetScissorRect({
             static_cast<int32_t>(left), static_cast<int32_t>(top),
             static_cast<int32_t>(right), static_cast<int32_t>(bottom) });
         if (input.preserveAtlas)
-            context->ClearDepthRectangle({
+            cascadeContext->ClearDepthRectangle({
                 int32_t(left), int32_t(top), int32_t(right), int32_t(bottom) },
                 Engine::Graphics::Depth::ClearValue);
 
@@ -131,10 +142,10 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                 ? Clock::now() : Clock::time_point{};
             auto* resolvedPipeline = input.geometry.GeometryPipeline(
                 draw, shadowPipeline, true);
-            context->SetPipeline(resolvedPipeline);
+            cascadeContext->SetPipeline(resolvedPipeline);
             const uint32_t recordIndex = cascade * renderer.m_objectCapacity +
                 draw.drawData.objectIndex;
-            context->SetConstantBuffer(0, renderer.m_shadowConstantBuffer.get(),
+            cascadeContext->SetConstantBuffer(0, renderer.m_shadowConstantBuffer.get(),
                 static_cast<uint64_t>(recordIndex) * renderer.kCBStride);
             const auto afterConstants = scene.IsUpdateProfilingEnabled()
                 ? Clock::now() : Clock::time_point{};
@@ -142,7 +153,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
             {
                 if (textureSlot != 7u && (!shadowTexturesBound ||
                     shadowTextures[textureSlot] != draw.textures[textureSlot]))
-                    context->SetTexture(textureSlot, draw.textures[textureSlot]);
+                    cascadeContext->SetTexture(textureSlot, draw.textures[textureSlot]);
             }
             shadowTextures = draw.textures;
             shadowTexturesBound = true;
@@ -158,7 +169,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                 {
                     const auto& item = hoisted[hoistedItem];
                     for (const auto& instanceDraw : item.draws)
-                        instanceDraw.Submit(*context,
+                        instanceDraw.Submit(*cascadeContext,
                             renderer.VertexFormatPipeline(item.pipeline, instanceDraw.surfaceFormat),
                             renderer.m_emptyMorphDeltaBuffer.get(), renderer.m_emptyMorphWeightBuffer.get());
                     submitted = item.submitted;
@@ -169,34 +180,34 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                         input.drawViewProjections[cascade],
                         cascade * renderer.m_objectCapacity, resolvedPipeline,
                         &input.cascadeVisible[cascade]);
-                renderer.m_shadowDebugSnapshot.submittedCasterDrawCount +=
-                    static_cast<uint32_t>(submitted.draws);
-                renderer.m_lastShadowCpuTiming.automaticDraws += submitted.draws;
+                counts.casterDraws +=
+                    submitted.draws;
+                counts.automaticDraws += submitted.draws;
                 if (scene.IsUpdateProfilingEnabled())
                 {
-                    renderer.m_lastShadowCpuTiming.constantBindingMs +=
+                    counts.constantBindingMs +=
                         elapsedMs(bindStarted, afterConstants);
-                    renderer.m_lastShadowCpuTiming.textureBindingMs +=
+                    counts.textureBindingMs +=
                         elapsedMs(afterConstants, beforeGeometry);
                     const double batchMs = elapsedMs(beforeGeometry, Clock::now());
-                    renderer.m_lastShadowCpuTiming.geometryDrawMs += batchMs;
-                    renderer.m_lastShadowCpuTiming.maxBatchMs = std::max(
-                        renderer.m_lastShadowCpuTiming.maxBatchMs, batchMs);
+                    counts.geometryDrawMs += batchMs;
+                    counts.maxBatchMs = std::max(
+                        counts.maxBatchMs, batchMs);
                 }
                 continue;
             }
 
-            input.geometry.SubmitGeometry(draw, true);
+            geometry.SubmitGeometry(draw, true);
             if (scene.IsUpdateProfilingEnabled())
             {
-                renderer.m_lastShadowCpuTiming.constantBindingMs +=
+                counts.constantBindingMs +=
                     elapsedMs(bindStarted, afterConstants);
-                renderer.m_lastShadowCpuTiming.textureBindingMs +=
+                counts.textureBindingMs +=
                     elapsedMs(afterConstants, beforeGeometry);
                 const double batchMs = elapsedMs(beforeGeometry, Clock::now());
-                renderer.m_lastShadowCpuTiming.geometryDrawMs += batchMs;
-                renderer.m_lastShadowCpuTiming.maxBatchMs = std::max(
-                    renderer.m_lastShadowCpuTiming.maxBatchMs, batchMs);
+                counts.geometryDrawMs += batchMs;
+                counts.maxBatchMs = std::max(
+                    counts.maxBatchMs, batchMs);
             }
             if (draw.mesh && draw.meshState->geometry.instanced)
             {
@@ -205,19 +216,87 @@ void SceneRendererDirectionalShadowSubmission::Submit(
                     ranges.begin(), ranges.end(),
                     [](const auto& range)
                     { return range.instanceCount && range.vertexCount; }));
-                renderer.m_shadowDebugSnapshot.submittedCasterDrawCount += draws;
-                renderer.m_lastShadowCpuTiming.explicitInstanceDraws += draws;
+                counts.casterDraws += draws;
+                counts.explicitInstanceDraws += draws;
                 for (const auto& range : ranges)
-                    renderer.m_lastShadowCpuTiming.drawnTriangles += uint64_t(range.instanceCount) * (range.vertexCount / 3u);
+                    counts.drawnTriangles += uint64_t(range.instanceCount) * (range.vertexCount / 3u);
             }
             else
             {
-                ++renderer.m_shadowDebugSnapshot.submittedCasterDrawCount;
-                ++renderer.m_lastShadowCpuTiming.ordinaryDraws;
-                renderer.m_lastShadowCpuTiming.drawnTriangles += (draw.shadowIndexBuffer
+                ++counts.casterDraws;
+                ++counts.ordinaryDraws;
+                counts.drawnTriangles += (draw.shadowIndexBuffer
                     ? draw.shadowIndexCount : draw.shadowVertexCount) / 3u;
             }
         }
+    };
+    std::vector<uint32_t> redrawn;
+    for (uint32_t cascade = 0; cascade < input.cascadeCount; ++cascade)
+    {
+        if (!input.dirtyMask[cascade])
+            continue;
+        renderer.m_shadowDebugSnapshot.refreshedCascadeMask |= 1u << cascade;
+        renderer.m_lastShadowCpuTiming.refreshedCascadeMask |= 1u << cascade;
+        redrawn.push_back(cascade);
+    }
+    std::vector<CascadeCounts> counts(redrawn.size());
+    // Each redrawn cascade its own job (todo.md C1), recording into a packet
+    // of its own that the pass's packet replays in cascade order. Needs the
+    // hoisted culls (the per-group culls write the pass's counters unlocked)
+    // and a packet to record into. Automatic groups take the recording lock
+    // and record into the job's packet (t_shadowCascadeContext).
+    // ENGINE_PARALLEL_SHADOW_CASCADES=0 records them one after another (A/B).
+    static const bool parallelCascades = [] {
+        const char* value = std::getenv("ENGINE_PARALLEL_SHADOW_CASCADES");
+        return !(value && value[0] == '0');
+    }();
+    auto* packet = dynamic_cast<Engine::Graphics::GraphicsCommandPacket*>(context);
+    if (parallelCascades && packet && input.hoistCulls && redrawn.size() > 1u)
+    {
+        std::vector<std::shared_ptr<Engine::Graphics::GraphicsCommandPacket>> children(redrawn.size());
+        for (size_t index = 0; index < redrawn.size(); ++index)
+        {
+            children[index] = renderer.m_shadowCascadePackets[redrawn[index]].Acquire();
+            children[index]->CopyCapabilities(*packet);
+        }
+        RenderJobs::Get().For(redrawn.size(), 1, [&](size_t index)
+        {
+            auto* child = children[index].get();
+            const bool previousShadowPass = SceneRenderer::t_shadowPass;
+            auto* const previousContext = SceneRenderer::t_shadowCascadeContext;
+            SceneRenderer::t_shadowPass = true;
+            SceneRenderer::t_shadowCascadeContext = child;
+            struct Restore
+            {
+                bool shadowPass; Engine::Graphics::IGraphicsContext* context;
+                ~Restore()
+                {
+                    SceneRenderer::t_shadowPass = shadowPass;
+                    SceneRenderer::t_shadowCascadeContext = context;
+                }
+            } restore{ previousShadowPass, previousContext };
+            SceneRendererGeometrySubmission geometry(renderer, child);
+            recordCascade(redrawn[index], child, geometry, counts[index]);
+        });
+        for (auto& child : children)
+            packet->AppendPacket(std::move(child));
+    }
+    else
+        for (size_t index = 0; index < redrawn.size(); ++index)
+            recordCascade(redrawn[index], context, input.geometry, counts[index]);
+    for (const auto& cascadeCounts : counts)
+    {
+        auto& timing = renderer.m_lastShadowCpuTiming;
+        renderer.m_shadowDebugSnapshot.submittedCasterDrawCount +=
+            static_cast<uint32_t>(cascadeCounts.casterDraws);
+        timing.automaticDraws += cascadeCounts.automaticDraws;
+        timing.explicitInstanceDraws += cascadeCounts.explicitInstanceDraws;
+        timing.ordinaryDraws += cascadeCounts.ordinaryDraws;
+        timing.drawnTriangles += cascadeCounts.drawnTriangles;
+        timing.constantBindingMs += cascadeCounts.constantBindingMs;
+        timing.textureBindingMs += cascadeCounts.textureBindingMs;
+        timing.geometryDrawMs += cascadeCounts.geometryDrawMs;
+        timing.maxBatchMs = std::max(timing.maxBatchMs, cascadeCounts.maxBatchMs);
     }
 
     if (scene.IsUpdateProfilingEnabled())

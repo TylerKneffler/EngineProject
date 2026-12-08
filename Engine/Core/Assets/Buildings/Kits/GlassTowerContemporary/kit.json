@@ -26,9 +26,10 @@
     ]
   },
   "floorKits": {
-    "ground": "Assets/Buildings/FloorKits/Lobby/floorkit.json",
-    "upper": "Assets/Buildings/FloorKits/OpenOffice/floorkit.json"
+    "ground": "Assets/Buildings/FloorKits/TowerLobby/floorkit.json",
+    "upper": "Assets/Buildings/FloorKits/OfficeTower/floorkit.json"
   },
+  "interior": 3,
   "modules": {
     "floor.block4": "Assets/Buildings/Kits/GlassTowerContemporary/Modules/floor_block4.mesh",
     "floor.block1": "Assets/Buildings/Kits/GlassTowerContemporary/Modules/floor_block1.mesh",

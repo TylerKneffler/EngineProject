@@ -28,6 +28,7 @@
     "ground": "Assets/Buildings/FloorKits/Shop/floorkit.json",
     "upper": "Assets/Buildings/FloorKits/OpenOffice/floorkit.json"
   },
+  "interior": 3,
   "modules": {
     "floor.window": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_window.mesh",
     "floor.blind": "Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh",

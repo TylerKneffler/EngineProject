@@ -558,7 +558,11 @@ def option_name(stem, base_options):
 # building: tools/apocalypse_interior_rule.py).
 FLOOR_KITS = {"BrickTenement": ("Convenience", "Apartments"), "Brownstone": ("Apartments", "Apartments"),
               "CastIronLoft": ("Clothing", "OpenOffice"), "GlassResidential": ("Lobby", "Apartments"),
-              "GlassTowerModernist": ("Lobby", "Offices"), "GlassTowerContemporary": ("Lobby", "OpenOffice")}
+              "GlassTowerModernist": ("TowerLobby", "OfficeTower"),
+              "GlassTowerContemporary": ("TowerLobby", "OfficeTower")}
+# Every kit building's interior unless it sets its own (kit.json "interior"; BuildingAssembly.interior -1
+# takes it): Modular, as the generated kits (building_kit.DEFAULT_INTERIOR).
+DEFAULT_INTERIOR = 3
 
 
 _RUIN_MESHES = "Assets/Apocalypse/Ruins/Meshes/"
@@ -731,6 +735,7 @@ def write_kit_json(out, generated):
     if out.name in FLOOR_KITS:
         kit["floorKits"] = {level: f"Assets/Apocalypse/Interiors/FloorKits/{name}/floorkit.json"
                             for level, name in zip(("ground", "upper"), FLOOR_KITS[out.name])}
+        kit["interior"] = DEFAULT_INTERIOR
     (out / "kit.json").write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"kit.json: {out.relative_to(ROOT)}: {len(roles)} roles, {sum(len(v) for v in options.values())} options, "
           f"{len(doors)} modules with doors")

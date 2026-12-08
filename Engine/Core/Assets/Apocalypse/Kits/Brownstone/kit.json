@@ -28,6 +28,7 @@
     "ground": "Assets/Apocalypse/Interiors/FloorKits/Apartments/floorkit.json",
     "upper": "Assets/Apocalypse/Interiors/FloorKits/Apartments/floorkit.json"
   },
+  "interior": 3,
   "modules": {
     "floor.window": "Assets/Apocalypse/Kits/Brownstone/Modules/floor_window.mesh",
     "floor.blind": "Assets/Apocalypse/Kits/Brownstone/Modules/floor_blind.mesh",

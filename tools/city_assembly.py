@@ -140,6 +140,8 @@ def floor_kit_settings(record, floors, kit):
     if kits is None:
         return "", ""
     own = kit.get("floorKits", {})
+    if kit.get("blockBays"):   # a tower's offices and lobby are its high-rise floor kits
+        kits = tuple(building_kit.TOWER_FLOOR_KITS.get(folder, folder) for folder in kits)
     ground, upper = (building_kit.floor_kit_path(folder) for folder in kits)
     return ("" if ground == own.get("ground") else ground), ("" if upper == own.get("upper") else upper)
 

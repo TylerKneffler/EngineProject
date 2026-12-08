@@ -30,7 +30,8 @@ def assembly_fields(building):
     for key in ("groundRole", "groundFloorKit", "floorKit"):
         if building.get(key):
             fields[key] = building[key]
-    if building.get("interior"):
+    # Missing: the facade kit's default (kit.json "interior"); 0 is a building set to the shell.
+    if building.get("interior") is not None:
         fields["interior"] = int(building["interior"])
     tiers = []
     for start, outline, edges, courts in building["tiers"]:

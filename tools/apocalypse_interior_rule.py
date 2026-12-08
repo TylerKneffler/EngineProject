@@ -1,7 +1,8 @@
 """The setting's building interiors in the city (.md/apocalypse_notes.md "Interiors in the
 buildings"): every assembled building of the setting's archive
-(Assets/Apocalypse/Terrain/Manhattan/world.buildings) gets the Modular interior
-(BuildingAssembly.interior = 3) and floor kits from Assets/Apocalypse/Interiors/FloorKits.
+(Assets/Apocalypse/Terrain/Manhattan/world.buildings) gets the Modular interior and floor kits
+from Assets/Apocalypse/Interiors/FloorKits. Modular is every kit's default since 2026-12-07
+(kit.json "interior", BuildingAssembly.interior -1), so a record states it only where it differs.
 
 The city's assembly (tools/city_assembly.py) chose each building's floor use from the generated
 floor kits (Shop, Lobby, Apartments, Offices, OpenOffice; "" where the generated facade kit's own
@@ -13,7 +14,7 @@ All of it is ordinary BuildingAssembly settings, shown and editable in the inspe
 apocalypse_ruin_rule.building_archive() calls interior_settings() for each record when it writes
 the archive; run this on its own to update the archive in place:
   python tools/apocalypse_interior_rule.py [--off]
-(--off removes the interior settings again.)
+(--off sets every building to the shell, interior 0.)
 """
 
 import json
@@ -40,6 +41,8 @@ SHOPS = {
     "GlassTowerContemporary": {"Bank": 2, "Pharmacy": 2, "Clothing": 1, "Diner": 1},
 }
 CLINIC_SHARE = 0.08    # office upper floors that are a clinic instead
+# A tower kit's (blockBays) offices and lobby: its high-rise floor kits.
+TOWER_FLOOR_KITS = {"Offices": "OfficeTower", "Lobby": "TowerLobby"}
 
 
 def mix(seed, salt):
@@ -58,6 +61,11 @@ def pick(weights, u):
         if u < 0:
             return name
     return next(reversed(weights))
+
+
+@lru_cache(maxsize=None)
+def kit_json(kit):
+    return json.loads((ASSETS / kit.removeprefix("Assets/")).read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=None)
@@ -94,12 +102,17 @@ def interior_settings(building):
         upper = "Clothing" if name == "CastIronLoft" else "Offices"
     if upper == "Offices" and mix(seed, 2) < CLINIC_SHARE:
         upper = "Clinic"
+    if kit_json(kit).get("blockBays"):
+        ground, upper = TOWER_FLOOR_KITS.get(ground, ground), TOWER_FLOOR_KITS.get(upper, upper)
     for field, level, folder in (("groundFloorKit", "ground", ground), ("floorKit", "upper", upper)):
         if folder and folder != own.get(level) and (ASSETS / "Apocalypse" / "Interiors" / "FloorKits" / folder).exists():
             out[field] = FLOOR_KIT.format(folder)
         else:
             out.pop(field, None)
-    out["interior"] = MODULAR
+    if kit_json(kit).get("interior", 0) == MODULAR:
+        out.pop("interior", None)   # the kit's default
+    else:
+        out["interior"] = MODULAR
     return out
 
 
@@ -113,7 +126,7 @@ def main():
         for i, record in enumerate(records):
             b = record["building"]
             if off:
-                b = {k: v for k, v in b.items() if k != "interior"}
+                b = dict(b, interior=0)
             else:
                 b = interior_settings(b)
                 counts["ground " + Path(b.get("groundFloorKit") or "own/x").parent.name] += 1

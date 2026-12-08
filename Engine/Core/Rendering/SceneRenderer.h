@@ -13,6 +13,7 @@
 #include "Core/Rendering/Instancing/InstanceTilePreparation.h"
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
+#include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Rendering/Lighting/Pipelines/Realtime/RealtimeLightingPipeline.h"
 #include "Core/Rendering/Lighting/Pipelines/Baked/BakedLightingPipeline.h"
 #include "Core/Rendering/Diagnostics/RenderPerformance.h"
@@ -626,6 +627,11 @@ private:
     // shadow pass's copies are never read: every Render reset them before,
     // and the camera pass, recorded after it, overwrote them.
     static thread_local bool t_shadowPass;
+    // A shadow cascade recording on a job (todo.md C1): the context the
+    // automatic groups record into instead of the pass's, or null.
+    static thread_local Engine::Graphics::IGraphicsContext* t_shadowCascadeContext;
+    // Each cascade's packets (SceneRendererDirectionalShadowSubmission).
+    std::array<Engine::Graphics::GraphicsCommandPacketPool, 4> m_shadowCascadePackets;
     // Persistent object slots the recorded frame addresses (its packet's
     // count, or m_renderObjectSlotCount on the immediate paths). Set by
     // Render for its duration; preparation may grow the live count meanwhile.

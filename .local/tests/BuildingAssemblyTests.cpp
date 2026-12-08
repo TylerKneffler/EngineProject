@@ -1028,6 +1028,160 @@ void TestFloorKits()
             for (const auto& corner : Footprint(placement)) Require(!InRing(corner, courtInside));
 }
 
+// Every kit building has an interior by default (kit.json "interior": Modular), which a
+// building's own setting overrides (a hero building, or one set back to the shell); -1 (the
+// kit's) round-trips through a scene.
+void TestDefaultInteriors()
+{
+    for (const char* root : {"Assets/Buildings/Kits/", "Assets/Apocalypse/Kits/"})
+        for (const char* folder : {"BrickTenement", "Brownstone", "CastIronLoft", "GlassTowerModernist",
+                 "GlassTowerContemporary", "GlassResidential"})
+        {
+            const auto kit = LoadBuildingKit(std::string(root) + folder + "/kit.json");
+            Require(kit && kit->interior == InteriorModular);
+            if (kit)
+                Require(LoadBuildingFloorKit(kit->groundFloorKit) && LoadBuildingFloorKit(kit->upperFloorKit));
+        }
+    // The towers' floors: the high-rise office floor kits.
+    for (const char* root : {"Assets/Buildings/", "Assets/Apocalypse/"})
+    {
+        const auto tower = LoadBuildingKit(std::string(root) + "Kits/GlassTowerContemporary/kit.json");
+        Require(tower && tower->upperFloorKit.find("OfficeTower") != std::string::npos &&
+            tower->groundFloorKit.find("TowerLobby") != std::string::npos);
+    }
+    Engine::Scene::Scene scene;
+    auto* building = scene.AddObject("Default")->AddComponent<BuildingAssembly>();
+    building->floors = 3;
+    building->tiers.push_back({0, {{0, 0}, {12, 0}, {12, -14}, {0, -14}}, {}, {}});
+    Require(building->interior == InteriorKit && building->BuiltInterior() == InteriorModular);
+    const auto placements = building->Assemble();
+    Require(std::any_of(placements.begin(), placements.end(), Furniture) && Count(placements, "core.stair") > 0);
+    auto* shell = scene.AddObject("Hero")->AddComponent<BuildingAssembly>();
+    shell->floors = 3;
+    shell->tiers = building->tiers;
+    shell->interior = InteriorNone;
+    Require(shell->BuiltInterior() == InteriorNone && Count(shell->Assemble(), "interior.floor") == 0);
+    const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
+    Engine::Scene::Scene loaded;
+    Require(Engine::Serialization::SceneSerializer::LoadFromString(loaded, saved));
+    int kits = 0, shells = 0;
+    for (auto* copy : loaded.GetComponents<BuildingAssembly>())
+    {
+        kits += copy->interior == InteriorKit && copy->BuiltInterior() == InteriorModular;
+        shells += copy->interior == InteriorNone && copy->BuiltInterior() == InteriorNone;
+    }
+    Require(kits == 1 && shells == 1);
+}
+
+// A tall office tower (60 floors, 40 x 30 m, the contemporary glass kit): what its interior
+// costs when it builds (placements, distinct meshes, per-floor blocks, collider triangles,
+// assembly time), the office floor's layout (rooms behind the core's front line, elevators on
+// the core, desks and cubicles in front), and the floor window (FloorsWithin) that limits a
+// tower's furnishings and colliders to the floors within reach of the camera.
+void TestTallTower()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/GlassTowerContemporary/kit.json");
+    const auto generated = LoadBuildingKit("Assets/Buildings/Kits/GlassTowerContemporary/kit.json");
+    Require(kit && generated);
+    if (!kit || !generated) return;
+    const Ring block{{0, 0}, {40, 0}, {40, -30}, {0, -30}};
+    for (const auto* facade : {generated.get(), kit.get()})
+    {
+        BuildingAssemblySpec spec;
+        spec.floors = 60;
+        spec.seed = 77;
+        spec.interior = InteriorModular;
+        spec.tiers.push_back({0, block, {EdgeStreet, EdgeStreet, EdgeRear, EdgeStreet}, {}});
+        const auto started = std::chrono::steady_clock::now();
+        const auto placements = AssembleBuilding(*facade, spec);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        const auto upper = BuildingUpperFloorKit(*facade, spec);
+        Require(upper && upper->open && !upper->rooms.empty());
+        if (!upper) continue;
+        std::map<std::string, size_t> roles;
+        std::set<std::string> meshes;
+        size_t inside = 0, furniture = 0;
+        std::set<int> restrooms, meetings;
+        std::map<int, int> elevators;
+        for (const auto& placement : placements)
+        {
+            const std::string kind = placement.role.rfind("interior.prop.", 0) == 0 ? "interior.prop" : placement.role;
+            ++roles[kind];
+            meshes.insert(placement.mesh);
+            inside += placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
+            furniture += Furniture(placement);
+            if (placement.role.find("lavator") != std::string::npos || placement.role.find("oilet") != std::string::npos)
+                restrooms.insert(placement.floor);
+            if (placement.role.find("eeting") != std::string::npos) meetings.insert(placement.floor);
+            if (placement.role.find("levator") != std::string::npos) ++elevators[placement.floor];
+        }
+        std::cout << facade->name << ", 60 floors 40 x 30 m: " << placements.size() << " placements (" << inside
+                  << " inside: " << roles["interior.partition"] << " partitions, " << roles["interior.door"]
+                  << " doors, " << roles["interior.floor"] << " floor pieces, " << roles["core.stair"]
+                  << " core flights, " << furniture << " props), " << meshes.size() << " distinct meshes; assembled in "
+                  << ms << " ms\n";
+        std::cout << "  floors with restrooms " << restrooms.size() << ", with meeting rooms " << meetings.size() << "\n";
+        // Every office floor gets four elevators on the core and its rooms behind the core line.
+        int elevatorFloors = 0;
+        for (const auto& [floor, count] : elevators) elevatorFloors += count == 4;
+        Require(elevatorFloors >= 59);
+        Require(meetings.size() >= 40 && restrooms.size() >= 40);
+        Require(furniture > 60 * 40);
+        Require(CheckFurnishing(placements, InsetBuildingOutline(block, facade->pieces.wall), *facade, "60-floor tower") > 0);
+        for (int f = 0; f < 3; ++f) DumpFloor(placements, block, f, *facade, facade == kit.get() ? "tower60" : "tower60g");
+        // The draws: each distinct mesh one instanced draw per distance level; inside pieces split
+        // into one placement block per floor (BuildingAssembly::DrawParts).
+        Engine::Scene::Scene scene;
+        auto* building = scene.AddObject("Tower")->AddComponent<BuildingAssembly>();
+        building->kitAsset = facade->path;
+        building->floors = spec.floors;
+        building->seed = spec.seed;
+        building->tiers = spec.tiers;
+        const auto parts = building->DrawParts(*facade, placements, true, true, false, false);
+        std::set<const std::vector<glm::mat4>*> blocks;
+        size_t instances = 0;
+        for (const auto& part : parts)
+            if (blocks.insert(part.transforms.get()).second) instances += part.transforms->size();
+        std::set<std::pair<std::string, std::string>> draws;
+        for (const auto& part : parts) draws.insert({part.mesh, part.material});
+        std::cout << "  " << parts.size() << " parts (" << draws.size() << " distinct mesh/material draws shared "
+                  << "city-wide), " << blocks.size() << " placement blocks, " << instances << " instances\n";
+        // Colliders: the inside pieces of every floor, or of the floors within 60 m of a camera
+        // at the street 20 m in front of the tower (the floor window).
+        const glm::ivec2 street = building->FloorsWithin({20.f, 1.7f, 20.f}, 60.f * 1.1f);
+        const glm::ivec2 floor30 = building->FloorsWithin({20.f, 4.f * 30.f, -15.f}, 60.f * 1.1f);
+        std::cout << "  floor window, 60 m: street floors " << street.x << "-" << street.y << ", from floor 30 "
+                  << floor30.x << "-" << floor30.y << "\n";
+        Require(street.x == 0 && street.y >= 10 && street.y <= 17);
+        Require(floor30.x > 10 && floor30.y < 50);
+        Require(building->FloorsWithin({20.f, 1.7f, 20.f}, 1000.f) == BuildingAssembly::AllFloors());
+        Require(building->FloorsWithin({500.f, 1.7f, 20.f}, 60.f).x > building->FloorsWithin({500.f, 1.7f, 20.f}, 60.f).y);
+        std::vector<BuildingAssembly::CollisionPiece> all, window;
+        for (const auto& placement : placements)
+        {
+            if (placement.overlay || placement.mesh.empty() || placement.role.rfind("interior.debris.", 0) == 0 ||
+                placement.role.rfind("interior.prop.", 0) == 0)
+                continue;
+            const bool interiorPiece = placement.role.rfind("core.", 0) == 0 || placement.role.rfind("interior.", 0) == 0;
+            if (!interiorPiece) continue;
+            const glm::mat4 m = placement.Matrix();
+            all.emplace_back(placement.mesh, m);
+            const float y = m[3].y + .3f;
+            const int floor = y < facade->ground ? 0 : 1 + int(std::floor((y - facade->ground) / facade->floor));
+            if (floor >= street.x - BuildingAssembly::FloorWindowMargin && floor <= street.y + BuildingAssembly::FloorWindowMargin)
+                window.emplace_back(placement.mesh, m);
+        }
+        std::vector<glm::vec3> points;
+        std::vector<uint32_t> allIndices, windowIndices;
+        BuildingAssembly::GatherCollisionTriangles(all, points, allIndices);
+        points.clear();
+        BuildingAssembly::GatherCollisionTriangles(window, points, windowIndices);
+        std::cout << "  interior collider triangles: every floor " << allIndices.size() / 3 << ", street window "
+                  << windowIndices.size() / 3 << " (+ furniture boxes)\n";
+        Require(windowIndices.size() * 2 < allIndices.size());
+    }
+}
+
 void TestFloorKitRoundTrip()
 {
     Engine::Scene::Scene scene;
@@ -1302,7 +1456,7 @@ void TestCityArchive()
         if (count > most) { most = count; densest = centre; }
     }
     const auto start = std::chrono::steady_clock::now();
-    size_t placements = 0, built = 0;
+    size_t placements = 0, built = 0, inside = 0, furniture = 0, modular = 0;
     for (int dz = -3; dz <= 3; ++dz)
         for (int dx = -3; dx <= 3; ++dx)
             if (const auto found = cells.find({densest.first + dx, densest.second + dz}); found != cells.end())
@@ -1313,12 +1467,19 @@ void TestCityArchive()
                     const auto laid = building.Assemble();
                     placements += laid.size();
                     built += !laid.empty();
+                    modular += building.BuiltInterior() == InteriorModular;   // the kits' default
+                    for (const auto& placement : laid)
+                    {
+                        inside += placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
+                        furniture += Furniture(placement);
+                    }
                 }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    Require(built == most);
+    Require(built == most && modular == most);
     std::cout << "City archive: " << total << " buildings in " << cells.size() << " cells; densest 7x7 window "
         << most << " buildings around (" << densest.first << ", " << densest.second << "), " << placements
-        << " module placements, assembled in " << ms << " ms\n";
+        << " module placements (" << inside << " inside, " << furniture << " of them props), assembled in " << ms
+        << " ms\n";
     // The boxes they replace: drawn beyond the loaded cells only.
     if (const auto objects = TerrainObjectArchive::Open("Engine/Core/Assets/City/Manhattan/Terrain/world.objects"))
     {
@@ -2024,6 +2185,8 @@ int main()
     TestInteriors();
     TestFloorKits();
     TestFloorKitRoundTrip();
+    TestDefaultInteriors();
+    TestTallTower();
     TestInteriorVisibility();
     TestBuildingStreaming();
     TestExcerptArchive();

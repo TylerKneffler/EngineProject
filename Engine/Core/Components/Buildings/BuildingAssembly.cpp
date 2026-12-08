@@ -151,17 +151,19 @@ BuildingAssembly::BuildingAssembly()
         "that are broken out, in clusters (a partly collapsed one also loses part of its top floor). -1: by its "
         "ruin (0.06 damaged, 0.14 partly collapsed); 0: none.");
     RegisterField("interior", interior, "Interior");
-    RegisterFieldTooltip("interior", "0 the shell only (fake rooms behind the glass), 1 floor "
-        "slabs at every floor, 2 floors and a stair core, 3 modular: those and each floor furnished from its floor "
-        "kit (rooms, doors, furniture). With an interior the glass is clear.");
+    RegisterFieldTooltip("interior", "-1 the kit's default (kit.json \"interior\": modular for every kit), 0 the "
+        "shell only (fake rooms behind the glass), 1 floor slabs at every floor, 2 floors and a stair core, 3 modular: "
+        "those and each floor furnished from its floor kit (rooms, doors, furniture). With an interior the glass is "
+        "clear.");
     RegisterField("interiorDistance", interiorDistance, "Interior");
     RegisterFieldTooltip("interiorDistance", "Running: the interior's furniture and debris only while the camera "
         "is within this distance (m) and looking this way (or very near); zoom does not change it, so what hides a "
-        "player inside is the same for everyone. The rooms, stairs and doors are always built. 0: always "
-        "furnished.");
+        "player inside is the same for everyone. Measured to each floor: a tall tower furnishes only the floors "
+        "within it. The rooms, stairs and doors are always built. 0: always furnished.");
     RegisterField("colliderDistance", colliderDistance, "Interior");
-    RegisterFieldTooltip("colliderDistance", "Running: the interior's colliders only within this distance of the "
-        "camera (m; 0: always with the interior).");
+    RegisterFieldTooltip("colliderDistance", "Running: the interior's colliders and door objects only within this "
+        "distance of the camera (m; 0: always with the interior), measured to each floor (a tower's walls collide "
+        "whole, its rooms only on the floors within it).");
     RegisterField("colliders", colliders, "Interior");
     RegisterFieldTooltip("colliders", "With an interior, in a running scene: colliders for the walls, floors and "
         "stairs (one static triangle mesh).");
@@ -211,7 +213,30 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
 
 int BuildingAssembly::BuiltInterior() const
 {
-    return interior;
+    if (interior >= 0) return std::min(interior, int(InteriorModular));
+    const auto kit = Kit();
+    return kit ? kit->interior : InteriorNone;
+}
+
+int BuildingAssembly::FloorAt(float y) const
+{
+    const float storey = std::max(m_floorHeight, .5f);
+    if (y >= m_groundHeight) return 1 + static_cast<int>(std::floor((y - m_groundHeight) / storey));
+    return y >= 0.f ? 0 : -1 - static_cast<int>(std::floor(-y / storey));
+}
+
+glm::ivec2 BuildingAssembly::FloorsWithin(const glm::vec3& point, float reach)
+{
+    if (!(reach > 0.f) || !UpdateBounds()) return AllFloors();
+    const float side = std::max(0.f, glm::length(glm::vec2(point.x, point.z) - m_footprintCentre) - m_footprintRadius);
+    if (side > reach) return {1, 0};
+    const float up = std::sqrt(reach * reach - side * side);
+    // Within its own floors: all of them is every floor (a low building never rebuilds as the
+    // camera climbs).
+    const int last = std::max(0, floors - 1);
+    const glm::ivec2 within(std::max(0, FloorAt(point.y - up)), std::min(last, FloorAt(point.y + up)));
+    if (within.x <= 0 && within.y >= last) return AllFloors();
+    return within.x > within.y ? glm::ivec2(1, 0) : within;
 }
 
 bool BuildingAssembly::FurnishingsBuilt() const
@@ -422,7 +447,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixText(hash, groundFloorKit);
     MixText(hash, floorKit);
     MixValue(hash, BuiltInterior());
-    if (interior == InteriorModular)
+    if (BuiltInterior() == InteriorModular)
         if (const auto kit = Kit())
         {
             // A reloaded floor kit is a new definition.
@@ -504,6 +529,8 @@ uint64_t BuildingAssembly::StreamSignature() const
 {
     uint64_t hash = 1469598103934665603ull;
     MixValue(hash, FurnishingsBuilt());
+    MixValue(hash, m_furnishedFloors);
+    MixValue(hash, m_colliderFloors);
     MixValue(hash, InteriorDoorObjects());
     MixValue(hash, KitDoorObjects());
     MixValue(hash, colliders);
@@ -539,7 +566,11 @@ void BuildingAssembly::SetFarDrawn(bool isFar)
 {
     if (isFar == m_farDrawn) return;
     m_farDrawn = isFar;
-    if (isFar) { m_interiorOpen = false; m_collidersOpen = false; m_doorsOpen = false; }
+    if (isFar)
+    {
+        m_interiorOpen = false; m_collidersOpen = false; m_doorsOpen = false;
+        m_furnishedFloors = m_colliderFloors = AllFloors();
+    }
     m_built = 0;   // built again (or cleared) at the next preparation
     MarkConfigurationDirty();
     if (Owner && Owner->GetScene()) DeferGraphicsPreparation(Owner->GetScene()->GetGraphicsProvider());
@@ -922,13 +953,17 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     const auto& all = AllPlacements();
     std::vector<BuildingModulePlacement> unfurnished;
     const bool furnished = FurnishingsBuilt();
-    if (!furnished)
+    // Running, a tall building is furnished only on the floors within the interior distance
+    // (m_furnishedFloors); the rest keep their rooms, unfurnished.
+    const bool someFloors = furnished && m_furnishedFloors != AllFloors();
+    if (!furnished || someFloors)
     {
         unfurnished.reserve(all.size());
         for (const auto& placement : all)
-            if (!IsFurnishing(placement)) unfurnished.push_back(placement);
+            if (!IsFurnishing(placement) || (someFloors && FloorIn(m_furnishedFloors, placement.floor)))
+                unfurnished.push_back(placement);
     }
-    const auto& placements = furnished ? all : unfurnished;
+    const auto& placements = furnished && !someFloors ? all : unfurnished;
     if (shell)
     {
         m_statistics.placements = placements.size();
@@ -952,6 +987,9 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     {
         InstancedPartDraws::Part draw{part.mesh, part.material, part.band, part.bands, part.distances, part.transforms.get()};
         draw.castShadows = part.castShadows;
+        // Furnishings past the interior distance (and its closing margin) are not drawn, each
+        // piece on its own (on the GPU): the same distance rule per piece, across a wide floor.
+        if (part.stream && !part.door && interiorDistance > 0.f) draw.cullDistance = interiorDistance * 1.1f;
         draws[part.door ? 2 : part.stream ? 1 : 0].push_back(std::move(draw));
     }
     // Running, meshes not loaded yet load on a worker and their parts come in a
@@ -1035,6 +1073,11 @@ bool BuildingAssembly::UpdateBounds()
     const float top = kit->ground + float(std::max(0, floors - 1)) * kit->floor + kit->crown + 1.f;
     m_boundsCentre = {(low.x + high.x) * .5f, top * .5f, (low.y + high.y) * .5f};
     m_boundsRadius = glm::length(glm::vec3(high.x - low.x, top, high.y - low.y)) * .5f;
+    m_footprintCentre = (low + high) * .5f;
+    m_footprintRadius = glm::length(high - low) * .5f;
+    m_groundHeight = kit->ground;
+    m_floorHeight = kit->floor;
+    m_resolvedInterior = BuiltInterior();
     return true;
 }
 
@@ -1062,8 +1105,20 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     const float cone = std::min(glm::radians(89.f), std::atan(std::tan(halfFov) * std::sqrt(1.f + 2.4f * 2.4f)) +
         glm::radians(10.f));
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    struct Change { BuildingAssembly* building; float distance; bool interior, colliders; };
+    struct Change { BuildingAssembly* building; float distance; bool interior, colliders; glm::ivec2 furnished, colliderFloors; };
     std::vector<Change> changes;
+    // The floors to build: those within reach and a margin, kept while they still hold the
+    // ones within reach and are not twice the margin larger (a camera on the stairs rebuilds
+    // every few floors). ENGINE_BUILDING_FLOOR_WINDOW=0: whole buildings (A/B).
+    static const bool floorWindow = [] { const char* v = std::getenv("ENGINE_BUILDING_FLOOR_WINDOW"); return !(v && v[0] == '0'); }();
+    const auto settle = [](glm::ivec2 built, glm::ivec2 within) {
+        if (within == AllFloors()) return within;
+        if (within.x > within.y) return glm::ivec2(1, 0);
+        const int m = FloorWindowMargin;
+        if (built.x <= within.x && built.y >= within.y && built.x >= within.x - 2 * m && built.y <= within.y + 2 * m)
+            return built;
+        return glm::ivec2(within.x - m, within.y + m);
+    };
     for (auto* building : scene.GetComponents<BuildingAssembly>())
     {
         building->CollectAssembly();
@@ -1071,8 +1126,8 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
         building->BuildArrivedMeshes();
         if (building->m_doorSpawnNext < building->m_doorSpots.size() && !building->m_farDrawn)
             building->SpawnDoors(scene.GetGraphicsProvider());
-        if (!building->Owner || building->interior == InteriorNone || building->m_farDrawn ||
-            !building->Owner->IsEnabledInHierarchy() || !building->UpdateBounds())
+        if (!building->Owner || building->m_farDrawn || !building->Owner->IsEnabledInHierarchy() ||
+            !building->UpdateBounds() || building->m_resolvedInterior == InteriorNone)
             continue;
         const glm::mat4 world = building->Owner->transform.GetWorldMatrix();
         const glm::vec3 centre(world * glm::vec4(building->m_boundsCentre, 1.f));
@@ -1101,8 +1156,21 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
             now - building->m_lastWanted > InteriorCloseDelay) open = false;
         const bool colliders = open && (!(building->colliderDistance > 0.f) ||
             distance <= building->colliderDistance * (building->m_collidersOpen ? 1.1f : 1.f));
-        if (open != building->m_interiorOpen || colliders != building->m_collidersOpen)
-            changes.push_back({building, distance, open, colliders});
+        // Which floors: within the distances of the eye in the building's frame.
+        glm::ivec2 furnished = AllFloors(), colliderFloors = AllFloors();
+        if (floorWindow && (open || colliders))
+        {
+            const glm::vec3 local(glm::inverse(world) * glm::vec4(eye, 1.f));
+            if (open && !always)
+                furnished = settle(building->m_furnishedFloors,
+                    building->FloorsWithin(local, std::max(building->interiorDistance, InteriorNearDistance) / scale));
+            if (colliders && building->colliderDistance > 0.f)
+                colliderFloors = settle(building->m_colliderFloors,
+                    building->FloorsWithin(local, building->colliderDistance * 1.1f / scale));
+        }
+        if (open != building->m_interiorOpen || colliders != building->m_collidersOpen ||
+            furnished != building->m_furnishedFloors || colliderFloors != building->m_colliderFloors)
+            changes.push_back({building, distance, open, colliders, furnished, colliderFloors});
     }
     // The nearest first, a few a frame (each rebuilds its building).
     std::sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) { return a.distance < b.distance; });
@@ -1111,6 +1179,8 @@ void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)
     {
         change.building->m_interiorOpen = change.interior;
         change.building->m_collidersOpen = change.colliders;
+        change.building->m_furnishedFloors = change.furnished;
+        change.building->m_colliderFloors = change.colliderFloors;
         change.building->RebuildStream();
     }
 
@@ -1349,6 +1419,7 @@ void BuildingAssembly::BuildDoors(IGraphicsProvider* provider, const BuildingKit
         for (const auto& placement : placements)
         {
             if (placement.role != "interior.door" || placement.noLeaf) continue;
+            if (!FloorIn(m_colliderFloors, placement.floor)) continue;   // a tower's far floors: drawn only
             const auto* furnishing = placement.floor == 0 ? (groundKit ? groundKit : upperKit) : (upperKit ? upperKit : groundKit);
             if (!furnishing || furnishing->doorLeaf.prefab.empty()) continue;
             const auto& leaf = furnishing->doorLeaf;
@@ -1677,6 +1748,8 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
     uint64_t key = m_placementsKey;
     MixValue(key, furnished);
     MixValue(key, scale);
+    MixValue(key, m_furnishedFloors);
+    MixValue(key, m_colliderFloors);
     key |= 1;
     if (key == m_colliderKey && (m_collision || m_colliderJob.valid())) return;
     RemoveColliders();
@@ -1685,6 +1758,11 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
     for (const auto& placement : placements)
     {
         if (placement.overlay || placement.role.rfind("interior.debris.", 0) == 0) continue;   // debris: walked over
+        // The rooms only on the floors within the collider distance (a tower's walls whole).
+        const bool inside = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
+        if (inside && m_colliderFloors != AllFloors() &&
+            !FloorIn(m_colliderFloors, FloorAt(placement.hasMatrix ? placement.matrix[3].y + .3f : placement.position.y + .3f)))
+            continue;
         if (placement.role.rfind("interior.prop.", 0) == 0)
         {
             if (!furnished) continue;   // not there yet: no blocks either
@@ -2070,8 +2148,17 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
             changed = true;
         }
     }
+    // The interior as built: the building's own, or the kit's default (-1).
+    {
+        static const char* names[] = {"None (shell)", "Floors", "Floors + core", "Modular"};
+        const int built = std::clamp(BuiltInterior(), 0, 3);
+        const std::string text = std::string(names[built]) + (interior < 0 ? " (the kit's default)" : " (this building's)");
+        ui.ValueLabel("Interior now", text.c_str());
+        ui.Tooltip("Interior -1 takes the facade kit's default (kit.json \"interior\"); 0-3 set this building's own "
+            "(a hero building, or one set back to the shell).");
+    }
     // Modular interior: the floor kits (the kit's for its land use, or one chosen).
-    if (interior == InteriorModular)
+    if (BuiltInterior() == InteriorModular)
     {
         const auto floorKits = KitPaths("FloorKits", "floorkit.json");
         const auto pick = [&](const char* label, std::string& path, const std::string& kits, const char* tooltip) {
@@ -2212,10 +2299,17 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
         std::snprintf(status + std::strlen(status), sizeof(status) - std::strlen(status), ", %zu doors",
             m_statistics.doors);
     ui.ValueLabel("Assembled", status);
-    if (interior != InteriorNone && Owner && Owner->GetScene() && Owner->GetScene()->HasStarted())
+    if (BuiltInterior() != InteriorNone && Owner && Owner->GetScene() && Owner->GetScene()->HasStarted())
     {
-        ui.ValueLabel("Furnishings now", !(interiorDistance > 0.f) ? "always built" : m_interiorOpen
-            ? (m_collidersOpen ? "built, with colliders" : "built") : "not built (out of view or too far)");
+        std::string now = !(interiorDistance > 0.f) ? "always built" : m_interiorOpen
+            ? (m_collidersOpen ? "built, with colliders" : "built") : "not built (out of view or too far)";
+        const auto floorsText = [](glm::ivec2 range) {
+            return range == AllFloors() ? std::string("all floors") : range.x > range.y ? std::string("no floors")
+                : "floors " + std::to_string(range.x) + "-" + std::to_string(range.y);
+        };
+        if (m_interiorOpen) now += "; furnished: " + floorsText(m_furnishedFloors);
+        if (m_collidersOpen) now += "; colliders: " + floorsText(m_colliderFloors);
+        ui.ValueLabel("Furnishings now", now.c_str());
         ui.Tooltip("Running: the rooms are always built; their furniture only where the camera could look in "
             "(Interior distance).");
     }
@@ -2260,7 +2354,7 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
     {
         std::string error;
         if (!LoadBuildingKit(kitAsset, &error, true)) m_error = error;
-        else if (interior == InteriorModular)
+        else if (BuiltInterior() == InteriorModular)
             for (const auto& path : {groundFloorKit.empty() ? kit->groundFloorKit : groundFloorKit,
                      floorKit.empty() ? kit->upperFloorKit : floorKit})
                 if (!path.empty() && !LoadBuildingFloorKit(path, &error, true)) m_error = error;
