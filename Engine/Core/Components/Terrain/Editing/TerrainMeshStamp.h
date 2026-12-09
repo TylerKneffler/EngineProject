@@ -61,6 +61,11 @@ struct TerrainStampCut
     // ground stays closed where the stamp's mesh is not drawn (curbs past
     // their view distance).
     bool fill = false;
+    // Filled in the collision chunks only (VolumeTerrain): near leaves leave the
+    // drawn ground open inside. A building's pad: under its floor and inside its
+    // base course it is never seen, and the fill was a quarter of the triangles a
+    // pad adds to a near leaf (.md/buildings_notes.md "Ground pads").
+    bool fillCollisionOnly = false;
     // The border is two rows of equal length, the second running back (a
     // curb's road side, then its sidewalk side): filled as a strip of quads
     // pairing point i with point n - 1 - i (a long or curved border), not a fan.

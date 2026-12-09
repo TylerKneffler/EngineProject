@@ -311,7 +311,15 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         StitchTerrainStamps(surface, indices, in.stitch, &touched);
         // Each leaf fills its own square of a cut (neighbours share long ones).
         const glm::vec2 clipLow(0.f), clipHigh(nodeMetres);
-        if (stitchMode > 1) FillTerrainStampInteriors(surface, indices, in.stitch, &touched, &clipLow, &clipHigh);
+        // Cuts filled in the collision chunks only (building pads) stay open here.
+        const bool collisionOnly = std::any_of(in.stitch.begin(), in.stitch.end(),
+            [](const TerrainStampCut& cut) { return cut.fill && cut.fillCollisionOnly; });
+        std::vector<TerrainStampCut> drawnFills;
+        if (collisionOnly)
+            for (const auto& cut : in.stitch)
+                if (cut.fill && !cut.fillCollisionOnly) drawnFills.push_back(cut);
+        if (stitchMode > 1)
+            FillTerrainStampInteriors(surface, indices, collisionOnly ? drawnFills : in.stitch, &touched, &clipLow, &clipHigh);
         if (!morph.empty()) morph.resize(surface.size(), 0.f);
         morphRange.resize(surface.size(), 0.f);
         for (const uint32_t v : touched)
