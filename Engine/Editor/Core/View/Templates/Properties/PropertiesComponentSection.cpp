@@ -39,7 +39,7 @@ size_t ComponentCategory(const std::string& type,
     if (type == "Canvas" || type == "UIButton" || type == "UIImage" ||
         type == "UIObject" || type == "UIText" || type == "UILineGraph") return 3;
     if (type == "AudioSource") return 4;
-    if (type == "SpatialManipulator" || type == "SplinePath" ||
+    if (type == "SplinePath" ||
         type == "SplineFollower" || type == "SplineGeometry") return 5;
     return 7;
 }

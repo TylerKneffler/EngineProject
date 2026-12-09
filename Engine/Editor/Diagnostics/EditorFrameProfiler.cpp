@@ -282,8 +282,6 @@ namespace Engine::Editor
                 static_cast<size_t>(Engine::Graphics::GpuTimingStage::Terrain)]
             << ",\"gpu_grass_ms\":" << gpuTiming.gpuMilliseconds[
                 static_cast<size_t>(Engine::Graphics::GpuTimingStage::Grass)]
-            << ",\"gpu_portal_ms\":" << gpuTiming.gpuMilliseconds[
-                static_cast<size_t>(Engine::Graphics::GpuTimingStage::Portal)]
             << ",\"gpu_opaque_ms\":" << gpuTiming.OpaqueMilliseconds()
             << ",\"gpu_transparent_ms\":" << gpuTiming.gpuMilliseconds[
                 static_cast<size_t>(Engine::Graphics::GpuTimingStage::Transparent)]
@@ -363,8 +361,7 @@ namespace Engine::Editor
             << ",\"shadow_prepare_ms\":" << shadow.scenePreparationMs
             << ",\"shadow_culling_ms\":" << shadow.cascadeCullingMs
             << ",\"shadow_upload_ms\":" << shadow.recordUploadMs
-            << ",\"shadow_draw_ms\":" << shadow.drawSubmissionMs
-            << ",\"shadow_portal_ms\":" << shadow.portalMs;
+            << ",\"shadow_draw_ms\":" << shadow.drawSubmissionMs;
         output << ",\"shadow_constant_bind_ms\":" << shadow.constantBindingMs
             << ",\"shadow_texture_bind_ms\":" << shadow.textureBindingMs
             << ",\"shadow_geometry_draw_ms\":" << shadow.geometryDrawMs
@@ -394,7 +391,6 @@ namespace Engine::Editor
             << ",\"render_occlusion_ms\":" << renderCpu.occlusionMs
             << ",\"render_other_ms\":" << renderCpu.otherMs
             << ",\"render_retained_ui_ms\":" << renderCpu.retainedUiMs
-            << ",\"render_portal_ms\":" << renderCpu.portalMs
             << ",\"render_worker_active_ms\":" << renderCpu.workerActiveMs
             << ",\"render_main_job_ms\":" << renderCpu.mainJobMs
             << ",\"render_worker_wait_ms\":" << renderCpu.workerWaitMs
@@ -520,8 +516,7 @@ namespace Engine::Editor
             {
                 if (i) output << ',';
                 const auto& id=visibility.viewIdentities[i];
-                output << "{\"id\":" << id.id << ",\"portal\":"
-                    << (id.portal ? "true":"false") << ",\"shadow\":"
+                output << "{\"id\":" << id.id << ",\"shadow\":"
                     << (id.shadow ? "true":"false") << '}';
             }
             output << ']';
@@ -581,8 +576,7 @@ namespace Engine::Editor
             {
                 if (idIndex) output << ',';
                 const auto& id=visibility.viewIdentities[idIndex];
-                output << "{\"id\":" << id.id << ",\"portal\":"
-                    << (id.portal ? "true":"false") << ",\"shadow\":"
+                output << "{\"id\":" << id.id << ",\"shadow\":"
                     << (id.shadow ? "true":"false") << '}';
             }
             output << "]}";

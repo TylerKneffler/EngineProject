@@ -639,14 +639,6 @@ void PreferencesView::DrawDiagnosticsSection(IEditorUi& ui)
     if (ui.Checkbox("Log hierarchy interactions", &m_settings.debugHierarchyInteractions))
         NotifyChanged();
     ui.Tooltip("Logs hierarchy selection, dragging, target zones, drops, moves, and cancellations to Console.");
-
-    if (ui.Checkbox("Enable spatial rendering debug visuals",
-            &m_spatialDebugVisuals))
-    {
-        if (OnSpatialDebugVisualsChanged)
-            OnSpatialDebugVisualsChanged(m_spatialDebugVisuals);
-    }
-    ui.Tooltip("Shows editor-only yellow portal/warp points and connection lines for the active scene. This is saved with that scene and never appears in the game view.");
 }
 
 void PreferencesView::DrawEditorSection(IEditorUi& ui)
@@ -1378,46 +1370,6 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
             &shadows.cascadeTransitionFraction, 0.f, 0.3f))
         shadowEdited();
     ui.Tooltip("Wider transitions hide seams but sample two cascades over a larger screen region.");
-    const char* portalShadowPolicies[] = {
-        "Reuse Main Atlas", "Budgeted View Atlases", "Atlas Per Portal View" };
-    int portalShadowPolicy = static_cast<int>(shadows.portalPolicy);
-    if (ui.Combo("Portal Shadow Policy", &portalShadowPolicy,
-        portalShadowPolicies, 3))
-    {
-        shadows.portalPolicy = static_cast<Engine::Model::PortalShadowPolicy>(
-            std::clamp(portalShadowPolicy, 0, 2));
-        shadowEdited();
-    }
-    if (shadows.portalPolicy != Engine::Model::PortalShadowPolicy::ReuseMain)
-    {
-        if (ui.InputUInt("Portal Atlas Resolution",
-            &shadows.portalAtlasResolution))
-        {
-            shadows.portalAtlasResolution = std::clamp<uint32_t>(
-                shadows.portalAtlasResolution, 256u, 4096u);
-            shadowEdited();
-        }
-        if (ui.InputUInt("Portal Shadow Cascades",
-            &shadows.portalCascadeCount))
-        {
-            shadows.portalCascadeCount = std::clamp<uint32_t>(
-                shadows.portalCascadeCount, 1u, 4u);
-            shadowEdited();
-        }
-    }
-    if (shadows.portalPolicy == Engine::Model::PortalShadowPolicy::Budgeted &&
-        ui.InputUInt("Portal Shadow View Budget", &shadows.portalViewBudget))
-    {
-        shadows.portalViewBudget = std::clamp<uint32_t>(
-            shadows.portalViewBudget, 1u, 64u);
-        shadowEdited();
-    }
-    if (shadows.portalPolicy == Engine::Model::PortalShadowPolicy::ReuseMain)
-        ui.DisabledLabel("Lowest cost. Transformed or distant portal views may sample an inaccurate main-view atlas.");
-    else if (shadows.portalPolicy == Engine::Model::PortalShadowPolicy::Budgeted)
-        ui.DisabledLabel("Recommended. Shallow, large on-screen portals receive view-specific atlases first.");
-    else
-        ui.DisabledLabel("Highest quality and cost. Every scheduled recursive portal view receives an atlas.");
     ui.DisabledLabel("One cascade uses the full atlas; two to four cascades use 2x2 tiles on DirectX 11, DirectX 12, and Vulkan.");
 
     ui.Separator();
@@ -2167,15 +2119,6 @@ bool PreferencesView::SaveSettings()
                     m_settings.realtimeShadows.cascadeSplitLambda);
                 shadowNode.append_attribute("CascadeTransitionFraction").set_value(
                     m_settings.realtimeShadows.cascadeTransitionFraction);
-                shadowNode.append_attribute("PortalPolicy").set_value(
-                    static_cast<uint32_t>(
-                        m_settings.realtimeShadows.portalPolicy));
-                shadowNode.append_attribute("PortalAtlasResolution").set_value(
-                    m_settings.realtimeShadows.portalAtlasResolution);
-                shadowNode.append_attribute("PortalCascades").set_value(
-                    m_settings.realtimeShadows.portalCascadeCount);
-                shadowNode.append_attribute("PortalViewBudget").set_value(
-                    m_settings.realtimeShadows.portalViewBudget);
 
                 auto distanceNode = prop.child("DistanceLighting");
                 if (!distanceNode)

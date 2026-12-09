@@ -35,11 +35,10 @@ two tool counts.
   render parameters (27 members, ~420 lookups a frame from the terrain material path and the virtual texture).
   - [ ] Frame index, profiling flag, structure revision (few reads; with B1).
 - [ ] A2 Lists collected in prepare, not in `Render`: lights (`RealtimeLightingPipeline::CollectLights`), light
-  probes and groups, spatial manipulators and warp volumes, particle emitters' draw data (32 sites;
+  probes and groups, particle emitters' draw data (32 sites;
   `PrepareTexture` writes), far building meshes.
-  - [ ] Left: warp volumes (`GatherOrderedVolumes` via `MapSpatial*` / `SampleSpatialPoint`, 13 a frame;
-    `ResolveCameraUsesSourceWarpChart`), particle GPU simulation (`RecordGpuSimulation` writes emitters
-    while recording), far building meshes.
+  - [ ] Left: particle GPU simulation (`RecordGpuSimulation` writes emitters while recording), far building
+    meshes.
 - [ ] A3 UI: `UIRenderer::Render` and `UILayout::Resolve` walk Canvas/UIObject/UIText while recording (~540
   lookups a frame). Resolve the layout in prepare into a UI draw list that the overlay pass replays.
   - [ ] Left: in-scene UI (editor Scene view with `sceneViewUiOverlay`, Game view without the overlay
@@ -130,11 +129,6 @@ two tool counts.
   ~4 ms for the front-half signal. Both are needed for the gain.
   - [ ] B2a shared state, written by prepare and read by phases 6-9 (map 2026-12-06; SR = Passes/
     SceneRendering.cpp, SFP = Frame/SceneFramePreparation.cpp, SRFP = Frame/SceneRendererFramePreparation.cpp):
-    - `m_warpedRenderMeshes`: prepare retires and rewrites buffers in place that phase 9 draws bind
-      (front-half signal is off with warp volumes today). Fix: new buffer each change, packet-held.
-    - `m_frameSpatialManipulatorScratch` read live by portal recording: use `RecordingConstants()->manipulators`.
-    - Warped buffers and live manipulators: only with portals/warp volumes, where the update keeps
-      waiting (`RecordsWithoutFrontHalfWait`).
     - `m_activeFrameUploadContext` and statistics (`m_frameLightCount`, ...): stats only, per-pass pointer.
     - `m_preparedCameraOcclusionView`: written in phase 3, read by the next prepare: fine only while
       prepare starts after the front-half signal.

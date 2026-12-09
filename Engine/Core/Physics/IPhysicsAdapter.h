@@ -30,17 +30,6 @@ public:
     virtual uint32_t GetMaximumSubsteps() const = 0;
     virtual uint32_t GetSolverIterations() const = 0;
     virtual uint32_t GetLastSubstepCount() const = 0;
-    virtual void SetPortalMeshCollider(const void* instanceKey,
-        const Engine::Components::RigidBody& owner,
-        const std::vector<glm::vec3>& worldVertices) = 0;
-    virtual void RemovePortalMeshCollider(const void* instanceKey) = 0;
-    virtual size_t GetPortalMeshColliderCount(
-        const Engine::Components::RigidBody& owner) const = 0;
-    virtual void SetPortalApertureCollider(const void* instanceKey,
-        const std::vector<glm::vec3>& worldPoints,
-        const glm::vec3& worldNormal, float edgeHalfWidth,
-        float edgeHalfDepth) = 0;
-    virtual void RemovePortalApertureCollider(const void* instanceKey) = 0;
     virtual std::vector<Physics::RaycastHit> RaycastAll(
         const glm::vec3& origin, const glm::vec3& direction,
         float maxDistance, uint32_t collisionMask) const = 0;
@@ -69,12 +58,6 @@ public:
     // constraints that reference it before a configuration rebuild.
     virtual void BeforeRigidBodyDestroyed(
         Engine::Components::RigidBody&) {}
-    virtual void SetPortalLocalMeshCollider(Engine::Components::RigidBody& body,
-        const void* key, const std::vector<glm::vec3>& vertices) = 0;
-    virtual void ClearPortalLocalMeshCollider(Engine::Components::RigidBody& body,
-        const void* key) = 0;
-    virtual bool HasPortalLocalMeshCollider(
-        const Engine::Components::RigidBody& body) const = 0;
     virtual void DestroyRigidBody(Engine::Components::RigidBody& body) = 0;
     virtual bool IsClothSimulating(const Engine::Components::Cloth& cloth) const = 0;
     virtual void ResetCloth(Engine::Components::Cloth& cloth) = 0;

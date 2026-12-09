@@ -418,7 +418,7 @@ bool IKBone::EnsureBody()
                 Owner->GetComponent<AnimationBone>()->paletteIndex;
             const glm::mat4 meshWorld =
                 mesh->Owner->transform.GetWorldMatrix();
-            const auto vertices = mesh->BuildPortalCutTriangleStream(
+            const auto vertices = mesh->BuildPosedTriangleStream(
                 &skin->BuildPalette());
             btConvexHullShape cloud;
             unsigned included = 0;

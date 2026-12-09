@@ -86,7 +86,6 @@ struct MeshDrawConfig
         bool instanced = false;                      // Mesh::IsInstanced
         bool hasInstanceSource = false;              // Mesh::GetInstanceSource() != null
         bool surfaceFormat = false, terrainFormat = false;
-        bool portalPoseSnapshot = false;
         bool foliageWindTree = false, useLightProbes = false, treeTimingGeometry = false;
         bool farShadowCaster = false, dedicatedShadowProxy = false, shadowProxyOnly = false;
         bool perPlacementLod = false, ownLodDistances = false, lodDetailPinned = false;

@@ -49,8 +49,7 @@ struct ObjectData
     float4 shadowCameraData;
     float4 lightingClusterParams;
     float4 lightingCameraData;
-    float4 portalClipPlane;
-    float4 traversalClipPlane;
+    float4 reservedLayout[2]; // unused; keeps the ObjectGPUData offsets
     uint4 lightingChannels;
     float4 subsurfaceColorWeight;
     float4 subsurfaceRadiusThickness;

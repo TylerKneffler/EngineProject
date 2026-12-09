@@ -14,7 +14,6 @@
 #include "Core/Time/SimulationClock.h"
 #include "Core/Threading/JobScheduler.h"
 #include "Core/Physics/Physics.h"
-#include "Core/Scene/Spatial/WarpVolume.h"
 #include "Core/Scene/SceneObserver.h"
 #include "Core/Scene/SceneCounters.h"
 #include <glm/glm.hpp>
@@ -44,7 +43,6 @@ namespace Engine::Components
     class Mesh;
     class Sprite;
     class Material;
-    class SpatialManipulator;
     class SkinnedMesh;
     class ParticleEmitter;
     class Terrain;
@@ -118,82 +116,6 @@ public:
         };
         uint64_t generation = 0, structureRevision = 0;
         std::vector<ObjectInfo> objects;
-    };
-
-    // Every subsystem asks for spatial coordinates through this contract.
-    // Physics bodies still store their stable Euclidean simulation chart;
-    // Physics and raycast callers use this mapping when presenting/querying
-    // nonlinear spaces rather than silently using the render-only transform.
-    enum class SpatialQueryDomain : uint8_t
-    {
-        Rendering,
-        Physics,
-        Raycast,
-        Audio,
-        Camera,
-        Gameplay
-    };
-    struct SpatialQuery
-    {
-        SpatialQueryDomain domain = SpatialQueryDomain::Gameplay;
-        const Object* excludedOwner = nullptr;
-        bool includeWarpVolumes = true;
-    };
-    struct SpatialQuerySample
-    {
-        glm::vec3 point { 0.f };
-        glm::mat3 jacobian { 1.f };
-        bool affectedByWarpVolume = false;
-    };
-    struct SpatialWarpSnapshot
-    {
-        struct Volume
-        {
-            const Object* owner = nullptr; // Identity only; never dereferenced by jobs.
-            Spatial::WarpVolumeDefinition definition;
-            glm::mat4 world { 1.f };
-            int priority = 0;
-            ObjectPath path;
-        };
-        std::vector<Volume> volumes;
-        SpatialQuerySample Sample(const glm::vec3& worldPoint,
-            const Object* excludedOwner = nullptr) const;
-    };
-    struct SpatialRay
-    {
-        glm::vec3 origin { 0.f };
-        glm::vec3 direction { 0.f, 0.f, 1.f };
-    };
-    struct SpatialRayPathSettings
-    {
-        float curvatureTolerance = 0.01f;
-        float maximumSourceStep = 1.f;
-        uint32_t maximumSegments = 64u;
-        uint32_t maximumSubdivisionDepth = 8u;
-    };
-    struct SpatialRayPathSegment
-    {
-        glm::vec3 start { 0.f };
-        glm::vec3 end { 0.f };
-        float sourceDistanceStart = 0.f;
-        float sourceDistanceEnd = 0.f;
-    };
-    // A straight segment in one spatial chart.  A portal hit ends a segment;
-    // the following segment starts at the connected endpoint in its chart.
-    struct PortalRaySegment
-    {
-        SpatialRay ray;
-        float maxDistance = 0.f;
-        const Object* enteredPortal = nullptr;
-        // Null means the legacy scene-wide chart. Otherwise geometry/query
-        // candidates must belong to this root hierarchy.
-        const Object* contentScopeRoot = nullptr;
-    };
-    struct PortalRaycastHit
-    {
-        Engine::Physics::Physics::RaycastHit physicsHit;
-        float distance = 0.f;
-        uint32_t portalHops = 0;
     };
 
     using PhysicsAdapterFactory = std::function<
@@ -388,46 +310,6 @@ private:
     Camera* m_gameCameraCache = nullptr;
     uint64_t m_gameCameraCacheRevision = UINT64_MAX;
 public:
-
-    // Maps the ordinary Euclidean scene chart through active spatial volumes.
-    // The sample Jacobian carries nonlinear orientation/scale to consumers.
-    SpatialQuerySample SampleSpatialPoint(const glm::vec3& worldPoint,
-        const SpatialQuery& query = {}) const;
-    SpatialWarpSnapshot CaptureSpatialWarpSnapshot() const;
-    glm::vec3 MapSpatialPoint(const glm::vec3& worldPoint,
-        const SpatialQuery& query = {}) const;
-    // Numerically inverts the fully composed spatial mapping. This is local:
-    // callers should use it only where the active charts are nonsingular and
-    // do not fold multiple source points onto the same mapped point.
-    bool TryUnmapSpatialPoint(const glm::vec3& mappedPoint,
-        glm::vec3& worldPoint, const SpatialQuery& query = {}) const;
-    glm::mat4 MapSpatialMatrix(const glm::mat4& worldMatrix,
-        const SpatialQuery& query = {}) const;
-    SpatialRay MapSpatialRay(const SpatialRay& ray,
-        const SpatialQuery& query = {}) const;
-    std::vector<SpatialRayPathSegment> TraceSpatialRayPath(
-        const SpatialRay& ray, float maxDistance,
-        const SpatialQuery& query = { SpatialQueryDomain::Raycast },
-        const SpatialRayPathSettings& settings = {}) const;
-    // Trace a finite physical-space ray across portal apertures.  This is the
-    // common primitive for gameplay queries and editor picking; callers test
-    // ordinary geometry against each returned segment in order.  Nonlinear
-    // volume integration remains a separate concern from discrete portals.
-    std::vector<PortalRaySegment> TracePortalRay(const SpatialRay& ray,
-        float maxDistance, uint32_t maxPortalHops = 8u) const;
-    bool RaycastPortals(const SpatialRay& ray, float maxDistance,
-        PortalRaycastHit& hit, uint32_t maxPortalHops = 8u,
-        uint32_t collisionMask = ~0u) const;
-    static bool IsObjectInSpatialRegion(const Object* object,
-        const Object* contentScopeRoot);
-
-    // Compatibility names for existing gameplay code. New code should state
-    // its spatial intent with MapSpatialPoint/MapSpatialMatrix.
-    glm::vec3 WarpWorldPoint(const glm::vec3& worldPoint,
-        const Object* excludedOwner = nullptr) const;
-    glm::mat4 WarpWorldMatrix(const glm::mat4& worldMatrix,
-        const Object* excludedOwner = nullptr) const;
-
 
     // Object management
     // Legacy editor and script callbacks run on the scene owner. Their direct
