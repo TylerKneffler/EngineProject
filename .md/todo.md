@@ -644,8 +644,8 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 ### Base city: next, in order (2026-12-01)
 
-1. **Roads finished** ("Road system" below): the city's remaining curb faults (overlapping roadways, highway edges); markings on far
-   tiles; curb colliders walked.
+1. **Roads finished** ("Road system" below): the city's remaining curb faults (busy junctions, width steps); curb colliders
+   walked.
 2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
    colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
    streets); Hudson Yards' rail yard pit.
@@ -743,7 +743,6 @@ corners computed once, T ends, cross-section preview).
     - shallow grazes where a curve runs just inside a neighbouring bed.
   - Curbs still inside another curbed bed (about 140).
 - [ ] Curb build cost: cutting curbs in roadbeds raised the city's curb build from about 55 to about 245 ms (load time). A distance pre-check per span would skip most samples.
-- [ ] Far-tile road markings: look at them. The distant terrain path now calls `TerrainTrailRoadPaint`, the same function the loaded cells use (2026-12-09). A before/after capture over the Hudson (camera at -1075, 70, -5100, looking along the West Side highway) could not show them: the far stretch is a few pixels at the horizon, and the difference was clouds and water. Needs an open view of a road past the loaded cells (about 1.6 km), and a frame-time check on a far-heavy view.
 - [ ] Colliders on the curbs: added but not yet walked (Play in the road test, walk up and along a curb and
   round a corner).
 - [ ] Check by hand in the editor: the Road inspector's cross-section strips (a preset, a custom spec, end
