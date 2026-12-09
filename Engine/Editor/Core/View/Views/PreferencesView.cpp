@@ -1352,6 +1352,19 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
     if (ui.DragFloat("Foliage Shadow Caster Distance", &shadows.foliageCasterDistance, .5f, 0.f, 100000.f))
         shadowEdited();
     ui.Tooltip("Additional distance limit for foliage/tree shadows. Zero disables foliage shadow casting.");
+    if (ui.InputUInt("Cascade Content Refresh Frames", &shadows.contentRefreshFrames))
+    {
+        shadows.contentRefreshFrames = std::clamp<uint32_t>(shadows.contentRefreshFrames, 1u, 600u);
+        shadowEdited();
+    }
+    ui.Tooltip("A cached middle cascade whose casters changed (streaming) is redrawn at most this often, in frames. "
+        "Higher: fewer slow frames; a streamed-in object's shadow shows later.");
+    if (ui.InputUInt("Far Shadow Region Refresh Frames", &shadows.farRegionRefreshFrames))
+    {
+        shadows.farRegionRefreshFrames = std::clamp<uint32_t>(shadows.farRegionRefreshFrames, 1u, 600u);
+        shadowEdited();
+    }
+    ui.Tooltip("Frames between checks of the far cascade for regions whose casters changed (each redraws part of it).");
     if (ui.InputUInt("Shadow PCF Radius", &shadows.pcfRadius))
     {
         shadows.pcfRadius = std::min<uint32_t>(shadows.pcfRadius, 4u);
@@ -2144,6 +2157,10 @@ bool PreferencesView::SaveSettings()
                     m_settings.realtimeShadows.grassCasterDistance);
                 shadowNode.append_attribute("FoliageCasterDistance").set_value(
                     m_settings.realtimeShadows.foliageCasterDistance);
+                shadowNode.append_attribute("ContentRefreshFrames").set_value(
+                    m_settings.realtimeShadows.contentRefreshFrames);
+                shadowNode.append_attribute("FarRegionRefreshFrames").set_value(
+                    m_settings.realtimeShadows.farRegionRefreshFrames);
                 shadowNode.append_attribute("PcfRadius").set_value(
                     m_settings.realtimeShadows.pcfRadius);
                 shadowNode.append_attribute("CascadeSplitLambda").set_value(

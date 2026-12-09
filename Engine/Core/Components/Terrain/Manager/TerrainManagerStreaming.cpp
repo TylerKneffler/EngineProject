@@ -581,6 +581,7 @@ void TerrainManager::Update()
     if (manageAuthoredCellColliders)
         UpdateColliderStreamingAtPosition(viewer->transform.GetWorldPositionD());
     else UpdateStreamingAtPosition(viewer->transform.GetWorldPositionD());
+    SyncCollisionCuts();   // building pads into the loaded cells' collision chunks
     // Distant cover (G1): the first loaded cell with a published cover.
     {
         DistantCover cover;

@@ -160,10 +160,13 @@ public:
         std::array<int, 27> strides{};
         // The volumes of this cell and the cells around (seams read them).
         std::array<const void*, 9> cells{};
+        // The external cuts reaching the chunk (SetExternalCuts), hashed: a chunk remeshes
+        // when they change.
+        uint64_t cuts = 0;
         bool operator==(const Key& other) const
         {
             return level == other.level && detail == other.detail && strides == other.strides &&
-                cells == other.cells;
+                cells == other.cells && cuts == other.cuts;
         }
         bool operator!=(const Key& other) const { return !(*this == other); }
     };
@@ -188,6 +191,7 @@ private:
         glm::ivec3 index{0};                    // in this volume
         glm::ivec3 world{0};                    // in the group
         glm::vec3 minimum{0.f}, maximum{0.f};   // object space
+        uint64_t cutSignature = 0, cutRevision = 0;   // Key::cuts, at the external cuts' revision
         Engine::Core::Object* object = nullptr;
         Mesh* mesh = nullptr;
         Engine::Core::Object* collision = nullptr;
@@ -251,6 +255,10 @@ private:
     // stamps and the neighbours' reaching in), and the drawn stamps this
     // cell owns (those whose centre lies in it), by placement.
     std::shared_ptr<const std::vector<TerrainStampCut>> m_stampCuts;
+    // Cuts from outside the cell's edits (TerrainManager::SyncCollisionCuts: buildings' ground
+    // pads), in the cell's space, and the revision they were given at.
+    std::shared_ptr<const std::vector<TerrainStampCut>> m_externalCuts;
+    uint64_t m_externalCutRevision = 0;
     std::map<std::string, Engine::Core::Object*> m_stampObjects;
     void SyncStampObjects();
     void ReleaseStampObjects();
@@ -319,6 +327,10 @@ public:
     // Whether the chunks draw (TerrainManager hands a cell between its
     // chunks and the distant tiles in one frame, todo.md "Unified terrain
     // LOD" 4c): off, every chunk object is disabled; new chunks follow it.
+    // Stitched cuts from outside the cell's edits (TerrainManager::SyncCollisionCuts), cell
+    // space; the chunks they reach remesh. `revision` is the manager's, kept for its check.
+    void SetExternalCuts(std::shared_ptr<const std::vector<TerrainStampCut>> cuts, uint64_t revision);
+    uint64_t ExternalCutRevision() const { return m_externalCutRevision; }
     void SetDrawn(bool drawn);
     bool IsDrawn() const { return m_drawn; }
     // Ready and drawn: the cell's own chunks are what shows.

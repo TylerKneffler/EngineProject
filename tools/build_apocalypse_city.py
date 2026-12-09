@@ -126,6 +126,13 @@ ROAD_WITH_KIT = re.compile(
     r'(\n\s*)</RoadKit\.rows>', re.S)
 
 
+# m: buildings nearer draw their parts, farther their baked far mesh (the component's default
+# is 150). At 100 the Midtown walk went from 14.2 / 25.1 to 12.3 / 20.7 ms median / p95
+# (DX12, RTX 4090, 2026-12-08) and a street view changed only in the towers' window detail
+# 100-150 m away.
+FAR_NEAR_DISTANCE = 100.0
+
+
 def far_buildings(body):
     """BuildingFarMeshes on the terrain object (its baked meshes in FAR_MESHES), and the
     "Buildings" stand-in layer's shadows from one level."""
@@ -133,6 +140,7 @@ def far_buildings(body):
     components = body.index("<components>", terrain) + len("<components>")
     indent = re.match(r"\n(\s*)", body[components:]).group(1)
     element = (f'<components:BuildingFarMeshes BuildingFarMeshes.enabled="true" '
+               f'BuildingFarMeshes.nearDistance="{FAR_NEAR_DISTANCE:g}" '
                f'BuildingFarMeshes.cacheDirectory="{FAR_MESHES}"/>')
     body = body[:components] + "\n" + indent + element + body[components:]
     layer = body.index('<item name="Buildings">', terrain)

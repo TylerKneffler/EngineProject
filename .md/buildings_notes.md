@@ -163,6 +163,43 @@ sources below):
   Result: 44,900 buildings assembled, 87 boxes left in "Buildings" (walls and slivers
   under 2.5 m or 3 m wide; `city_building_archive.py` prints the reasons). Walk bench (DX12, RTX 4090):
   median 14.9-15.7 ms, p95 25.9-26.2 ms, from 13.3 / 22.4 ms before: the added buildings cost about 2 ms.
+- **p95 back under 22 ms (2026-12-08, user):** the old city data measured the same that evening
+  (14.8 / 26.6 ms): most of the rise was other programs (a browser and Wallpaper Engine, ~3-4 cores),
+  which the user kept running as the target condition. In spike frames every stage doubled at once
+  (simulation-thread bound). Fixes:
+  - shadow cache policy: `PrepareDirectionalShadowCascades` runs twice a frame and both counted
+    frames, so every interval was half its stated length; an extra cascade was redrawn in 35-42 % of
+    frames (each ~20 M triangles). Counted once a frame now, and two project shadow settings (Preferences,
+    `RealtimeShadows` ContentRefreshFrames / FarRegionRefreshFrames, default 30; env
+    ENGINE_SHADOW_CONTENT_FRAMES / ENGINE_SHADOW_REGION_FRAMES) bound the content-driven redraws;
+  - `TerrainManager::FarStandInsReplaced` walked every child of a cell with GetComponent for each
+    distant cell every frame (~4 % of the simulation thread): each cell's building list is cached;
+  - the apocalypse scene's `BuildingFarMeshes.nearDistance` 150 -> 100 m (build_apocalypse_city
+    FAR_NEAR_DISTANCE): a street view changed only in window detail on towers 100-150 m away.
+  Walk bench (DX12, RTX 4090, background programs running): 11.9-12.3 ms median, p95 19.8-20.1 ms.
+  Tried without effect: pipeline threads at above-normal / highest priority.
+- **Ground pads (2026-12-08, user: floating stairs):** entrance steps stood in the air where the
+  ground in front was uneven, and a footprint could not be cut flush into the surface-nets volume
+  (outlines off the grid are rounded). `BuildingAssembly` "Ground" properties: `stampGround`,
+  `groundBand` (ramp width, 2.5 m), `groundDrop` (pad depth below the ground floor; -1 = entranceDrop),
+  `groundFill` (close the ground inside the footprint). `UpdateGroundStamps` (each frame, scene
+  preparation) turns the ground-floor outline at the pad into a stitched stamp cut
+  (`MakeTerrainStampCut`) and hands it to the terrain per cell
+  (`TerrainManager::SetNearStitchCuts(..., NearCutSource::Buildings)`, beside the road curbs):
+  near leaves cut their triangles exactly along the outline and ramp to the old ground over the band;
+  `SyncCollisionCuts` gives the same cuts to the loaded cells' `VolumeTerrain` collision chunks
+  (`SetExternalCuts`). Non-convex fills (L-shaped lots) are ear-clipped (`FillTerrainStampInteriors`).
+  `tools/apocalypse_ground_rule.py` turns pads on where the entrance drop is at most MAX_STEPS
+  (43,974 buildings); deeper drops (waterfront retaining walls) keep the ground as it is, a pad
+  there would dig a pit. A/B only: ENGINE_BUILDING_GROUND_STAMPS=0. Seen: alleys beside raised
+  buildings now lie flat at the pad, the base course shows, steps land on the ground, no holes.
+  Cost: rehashing every building each frame was 0.47 ms; now a full pass only when the building list
+  changes and a sixteenth of the buildings per frame otherwise (0.03 ms). What remains is the pads'
+  terrain: +15 % terrain triangles (4.0 -> 4.6 M), GPU terrain +0.4 ms, recording +0.5 ms.
+  The walk bench now runs at a running pace (PathCamera speed 12 -> 5 m/s, user; numbers not
+  comparable with the earlier ones): pads off 11.06-11.10 / 14.7-15.0 ms, pads on 11.4-11.6 /
+  15.3-16.1 ms median / p95 (DX12, RTX 4090, background programs running).
+  Open: why the pads add 600 k terrain triangles (fills drawn under every building, ramp strips?).
 
 Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers),
 [Kips Bay Towers (SAH Archipedia)](https://sah-archipedia.org/buildings/NY-01-061-0014),

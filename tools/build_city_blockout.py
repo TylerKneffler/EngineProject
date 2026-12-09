@@ -111,7 +111,7 @@ ROUTE_HEIGHT = 1.7             # an average adult's eye height
 ROUTE_VARIANTS = {
     "Midtown high loop": ("Midtown loop", 200.0, 40.0),
 }
-ROUTE_SPEED = 12.0
+ROUTE_SPEED = 5.0              # a running pace (walking is some 1.4)
 ROUTE_STEP = 40.0              # control point spacing along a street, metres
 PAGE = 5000
 

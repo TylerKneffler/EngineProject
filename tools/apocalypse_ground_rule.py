@@ -13,7 +13,9 @@ stands in the air (at the waterfront the base is a retaining wall, up to some 27
 An entrance standing above the street gets concrete steps down to it
 (BuildingAssembly.entranceDrop: the ground floor over the lowest ground just out from the
 front), under and on from the entrance module's own steps (kit.json plinth "stoop"); where
-that is more than MAX_STEPS the door opens over the base, without steps.
+that is more than MAX_STEPS the door opens over the base, without steps. Within MAX_STEPS the
+building also gets a ground pad (BuildingAssembly.stampGround): the terrain is cut flush along its
+outline at the street's level and ramps back to the old ground (.md/buildings_notes.md "Ground pads").
 
 apocalypse_ruin_rule.building_archive() calls ground_settings() for each record when it writes
 the archive (from the city's, so a rerun gives the same), and
@@ -224,6 +226,16 @@ def ground_settings(record, cell, header):
         building["entranceDrop"] = drop
     else:
         building.pop("entranceDrop", None)
+    # The ground cut to the outline and laid as a level pad at the street in front (user,
+    # 2026-12-08: entrance steps floated over the terrain): the steps land on it, the base
+    # course covers the wall down to it, the terrain ramps to it over groundBand. Deeper than
+    # a flight of steps (the waterfront's retaining walls, to 27 m) the ground is left as it is:
+    # a pad that far down would dig a pit round the building.
+    building.pop("groundDrop", None)
+    if drop <= MAX_STEPS:
+        building["stampGround"] = True
+    else:
+        building.pop("stampGround", None)
     return record
 
 
@@ -299,7 +311,7 @@ def main():
     print(f"plinth: {PLINTH_MESH.relative_to(ROOT)}, {PLINTH_MATERIAL.relative_to(ROOT)}")
     print("kits with the plinth:", ", ".join(add_plinth_to_kits()))
     header, cells = ba.read(ARCHIVE)
-    raised = deep = steps = 0
+    raised = deep = steps = pads = 0
     for cell, records in cells.items():
         for i, record in enumerate(records):
             before = record["position"][1]
@@ -307,10 +319,11 @@ def main():
             raised += records[i]["position"][1] != before
             deep += "foundation" in records[i]["building"]
             steps += "entranceDrop" in records[i]["building"]
+            pads += bool(records[i]["building"].get("stampGround"))
     size = ba.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"],
                     header["cell_width"], header["cell_depth"], cells)
     print(f"{ARCHIVE.relative_to(ROOT)}: {raised} buildings raised onto the ground, {deep} on a deeper foundation, "
-          f"{steps} with entrance steps, {size} bytes")
+          f"{steps} with entrance steps, {pads} on a ground pad, {size} bytes")
 
 
 if __name__ == "__main__":

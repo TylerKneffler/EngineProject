@@ -321,6 +321,10 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
                 realtimeShadows.attribute("GrassCasterDistance").as_float(150.f),0.f,100000.f);
             settings.realtimeShadows.foliageCasterDistance = std::clamp(
                 realtimeShadows.attribute("FoliageCasterDistance").as_float(250.f),0.f,100000.f);
+            settings.realtimeShadows.contentRefreshFrames = std::clamp<uint32_t>(
+                realtimeShadows.attribute("ContentRefreshFrames").as_uint(30u), 1u, 600u);
+            settings.realtimeShadows.farRegionRefreshFrames = std::clamp<uint32_t>(
+                realtimeShadows.attribute("FarRegionRefreshFrames").as_uint(30u), 1u, 600u);
             settings.realtimeShadows.pcfRadius = std::min<uint32_t>(
                 realtimeShadows.attribute("PcfRadius").as_uint(1u), 4u);
             settings.realtimeShadows.cascadeSplitLambda = std::clamp(
