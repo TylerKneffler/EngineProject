@@ -21,7 +21,6 @@ This list describes the source tree as of October 22, 2026. **Current** means an
 - glTF/GLB, FBX, and MMD character import paths; engine-native mesh, material, rig, animation, and prefab assets.
 - Skeletal animation editing and playback, clip crossfades and layers, skinning, morph targets, and IK tools.
 - CPU and GPU particle systems, including fluid particle simulation tools.
-- Scene-specific procedural terrain generation and streaming demos.
 - Video and frame-sequence export tools.
 
 ### Physics, audio, and UI
@@ -45,4 +44,4 @@ These are candidate priorities based on gaps in the current implementation. Thei
 ## References
 
 - [README](README.md) for supported platforms, setup, and the game loop.
-- [Terrain TODO](todo.md) for ongoing implementation notes.
+- [TODO](todo.md) for ongoing implementation notes.
