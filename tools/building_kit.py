@@ -653,9 +653,16 @@ GLASS_MATERIALS = {
     "grey": ((0.26, 0.29, 0.31), 0.80),         # residential window walls
     "window": ((0.06, 0.06, 0.06), 0.0),        # punched windows of the masonry kits: clear glass
 }
-# The clear glass's opacity (glass_<name>_clear, over real interiors): the punched windows a
-# little more see-through than the towers' curtain walls.
-CLEAR_GLASS_ALPHA = {"window": 0.45}
+# The clear glass over real interiors (glass_<name>_clear): (tint, opacity). Tinted and mostly
+# mirror (2026-12-08, user: the glass towers read as stacks of bare floors; at 0.6 opacity a
+# curtain wall barely showed). Blended glass scales its reflection by its opacity too, so the
+# opacity is high; the floors show faintly. Tints deeper than the kits' glass (GLASS_MATERIALS).
+CLEAR_GLASS = {
+    "bronze": ((0.24, 0.15, 0.07), 0.9),
+    "silverblue": ((0.22, 0.35, 0.46), 0.9),
+    "grey": ((0.16, 0.21, 0.24), 0.9),
+    "window": ((0.05, 0.06, 0.06), 0.72),   # punched windows: a little more of the room shows
+}
 # Fake interiors behind the vision glass (Material | Interior). Each glass material
 # comes in each: glass_<name>.material the first (the city's), glass_<name>_<interior>
 # the others, to swap in on a building's glass parts.
@@ -1410,11 +1417,11 @@ def write_kits():
         # It casts a full shadow (the shadow pass draws it solid): without it the
         # sun crossed the empty interiors through windows on both sides and lit
         # dots and dashed rows inside the buildings' shadows (city, 2026-12-02).
-        # More mirror than window (2026-12-08: the rooms read too plainly through it; a tower's
-        # curtain wall most of all): CLEAR_GLASS_ALPHA of the glass's own colour, a full reflection.
+        # Mostly mirror, tinted (CLEAR_GLASS), with the kit glass's full metallic reflection.
+        clear_tint, opacity = CLEAR_GLASS[name]
         path = MATERIAL.parent / f"glass_{name}_clear.material"
-        wa.write_material(path, baseColor=list(tint), baseColorAlpha=CLEAR_GLASS_ALPHA.get(name, 0.6),
-                          metallic=metallic * 0.5, roughness=0.04, useVertexColors=False, doubleSided=True,
+        wa.write_material(path, baseColor=list(clear_tint), baseColorAlpha=opacity,
+                          metallic=metallic, roughness=0.04, useVertexColors=False, doubleSided=True,
                           reflectionStrength=1.0, alphaMode="Blend", castsShadows=True)
         clear_materials[name] = wa.engine_path(path)
     # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):

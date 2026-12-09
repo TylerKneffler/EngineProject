@@ -673,9 +673,16 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   Building's mast, the Chrysler crown; they end flat now); a limestone texture set for the kit (Concrete034 tinted);
   `manhattan_kits.scene` still holds the old special meshes (stale, see "Building fit faults"); render mode 8
   checked in a wide view only.
-- [ ] Fog off in the apocalypse scenes (user, 2026-12-08) showed: far terrain draws no nodes (`terrain_far_nodes` 0),
-  so the harbor water plane (y 0, roughness 0.06, a mirror) shows past the loaded cells and in Central Park;
-  streaky far towers not looked at yet. Intermittent crash in a street capture: `TrackBuffer` in the shadow
+- [ ] Fog off in the apocalypse scenes (user, 2026-12-08) showed the harbor water plane (y 0, a mirror) past the
+  loaded cells and in Central Park. Cause: captures counted warmup before the far terrain's first node set
+  (541 nodes, ~14 s) swapped in; the far terrain itself draws. Fixed: the benchmark residency wait
+  (`--wait-for-residency`) also needs every TerrainManager `IsReadyForPlay` (new `terrainReady`); shot.sh passes
+  it. Streaky far towers fixed: the stand-in and blockout boxes' weathering noise (0.2-0.8 m octaves) aliased
+  into vertical stripes past ~1 km; each octave now fades to its mean by the pixel footprint
+  (`WeatheringOctave`, ObjectWeatheringFoliage.hlsli). Glass towers' clear glass: see buildings_notes.md
+  "Clear glass". Open: a shorter first far set (play waits for it, up to the 30 s gate); an access
+  violation in one wide capture (GameBackendCapture+0x40cc5, not reproduced on rerun). Intermittent crash in a
+  street capture: `TrackBuffer` in the shadow
   deferred culls (`SceneRendering.cpp` runDeferredCulls), not reproduced in 4 reruns.
 - [ ] **Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, flat far
   copies, buildings flashing in the street):** done: `city_building_archive.py` assembles the skyline towers
