@@ -946,6 +946,15 @@ void TestCurbJunctionCases()
             }
         Require(alongHighway == 0 && nearCrossing == 0);
         Require(lines.size() == 4);   // the street's two sides on each side of the highway
+        // Each runs up to the highway's edge (2026-12-09: they stopped the
+        // corner radius short, 3 m, where an arc would have started).
+        for (const auto& line : lines)
+        {
+            float closest = 1.e9f;
+            for (const auto& p : line.points) closest = std::min(closest, std::abs(p.x));
+            if (closest > 5.7f) std::printf("  highway: a curb stops %.2f m from the highway's edge\n", closest - 5.4f);
+            Require(closest <= 5.7f);
+        }
     }
 }
 

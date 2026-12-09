@@ -6132,3 +6132,6 @@ open items below were folded into it). Kept here as written.
   - Curb build about 245 ms (was about 225 ms; 49-58 ms without cutting).
   - `RoadSystemTests` passes.
   - About 390 cuts are still undone, mostly at busy junctions; kept as a todo item.
+- [x] **Curbs at a corner with a highway or ramp run to the highway's edge.** In `BuildRoadCurbParts`, a corner whose other road has no curbs (`sharpStops`) stops the curb where the two roadbed edges meet, not at the arc's tangent point. The arc and junction fill are unchanged.
+  - City: curbs ending 4-15 m short of a highway 113 → 57; open non-highway ends 457 → 400. Curb stretches between two highways now exist (more lines end at highways: 555 → 658 ends). Fill triangles unchanged (14,999).
+  - `RoadSystemTests`: the highway-crossing case now checks that each curb reaches the highway's edge; without the fix it fails, stopping 3.00 m short.
