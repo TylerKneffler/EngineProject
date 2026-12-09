@@ -47,7 +47,7 @@ inline bool FairVisibilityLod()
     return enabled;
 }
 
-// Review override (LodCycle / LodReviewPanel, the LOD cycle review scene):
+// Review override (set by LOD review scripts):
 // every instanced placement shows the detail at this position on the level
 // scale, whatever its distance: 0 LOD 0, 1 LOD 1, 2 LOD 2 (the far level), and
 // between two nodes the real dissolve between them at that progress (the
@@ -59,7 +59,7 @@ inline std::atomic<float>& ReviewLodPosition()
     static std::atomic<float> position{-1.f};
     return position;
 }
-// Review override of the game view's display mode (LodReviewPanel's view
+// Review override of the game view's display mode (a review panel's view
 // buttons): a SceneRenderMode value, or -1 for the authored lit path. Game
 // and editor Play views render Lit otherwise (SceneRendering.cpp).
 inline std::atomic<int>& GameViewRenderMode()

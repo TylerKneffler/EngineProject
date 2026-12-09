@@ -2,7 +2,6 @@
 #include "Scripts/Controllers/FirstPersonController.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Physics/RigidBody.h"
-#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Input/NativeInputSnapshot.h"
@@ -46,7 +45,6 @@ FirstPersonController::FirstPersonController()
     RegisterField("lockCursor", lockCursor);
     RegisterField("flightMode", flightMode);
     RegisterField("flightResponse", flightResponse);
-    RegisterField("flightGroundClearance", flightGroundClearance);
     RegisterField("flightMinimumHeight", flightMinimumHeight);
 }
 
@@ -350,23 +348,7 @@ void FirstPersonController::UpdateFlight(float deltaTime)
     const float blend = 1.f - std::exp(-std::max(.5f, flightResponse) * deltaTime);
     m_flightVelocity += (target - m_flightVelocity) * blend;
 
-    // Ground clearance from the streamed terrain, independent of colliders.
-    if (auto* scene = Owner->GetScene())
-        for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
-        {
-            const glm::dvec3 next = Owner->transform.GetWorldPositionD() +
-                glm::dvec3(m_flightVelocity) * static_cast<double>(deltaTime);
-            double ground = 0.0;
-            if (!manager->TryGetHeightAtWorldPosition(next, ground)) continue;
-            // Climb back to the clearance within this step (physics owns the
-            // transform when there is a rigid body, so steer by velocity).
-            const double floor = ground + flightGroundClearance;
-            if (next.y < floor && deltaTime > 0.f)
-                m_flightVelocity.y = static_cast<float>(
-                    (floor - Owner->transform.GetWorldPositionD().y) / deltaTime);
-            break;
-        }
-    // Stay above the minimum height (water) as well as the ground.
+    // Stay above the minimum height (for example a water surface).
     if (deltaTime > 0.f)
     {
         const double current = Owner->transform.GetWorldPositionD().y;

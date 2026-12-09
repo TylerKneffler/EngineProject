@@ -1,4 +1,3 @@
-#include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
 #include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererLighting.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererMaterialShaders.h"
@@ -11,24 +10,13 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
-#include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Sprite/Sprite.h"
-#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
-#include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Path/SplineGeometry.h"
-#include "Core/Components/Terrain/Roads/RoadCurbs.h"
-#include "Core/Components/Buildings/BuildingAssembly.h"
-#include "Core/Components/Buildings/BuildingFarMeshes.h"
-#include "Core/Components/Buildings/BuildingKit.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Camera/CameraLateLatch.h"
-#include "Core/Components/Terrain/Roads/RoadKit.h"
-#include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/Roads/TerrainTrails.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
@@ -77,7 +65,6 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             owned->meshStates.clear();
             owned->materialRecords.clear();
             owned->textureOwners.clear();
-            owned->terrainRecords.clear();
             owned->occluders.clear();
             owned->constants.sky = {};
             owned->constants.photometry.clear();
@@ -109,29 +96,6 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
         packet->constants.frameSlot = factory->GetPreparedFrameSlot();
     }
     packet->constants.boneBuffer = m_boneDataBuffer.get();
-    if (!packet->constants.terrain)
-        packet->constants.terrain = std::make_shared<TerrainFrame>();
-    packet->constants.terrain->managers.clear();
-    {
-        // The terrain sun as view lighting picks it (SceneRendererLighting::
-        // ResolveViewLighting: the brightest directional light), for the
-        // long-range sun shadow map captured with the manager.
-        glm::vec3 sunDirection(0.f);
-        float sunRadiance = -1.f;
-        for (const auto& light : packet->constants.lights)
-        {
-            if (light.variants[0].empty()) continue;
-            const auto& data = light.variants[0].front().data;
-            if (std::abs(data.params.y - 1.f) >= .25f) continue;
-            const float radiance = glm::length(glm::vec3(data.colorIntensity) * data.colorIntensity.w);
-            if (radiance <= sunRadiance) continue;
-            sunRadiance = radiance;
-            sunDirection = glm::normalize(glm::vec3(data.positionRange));
-        }
-        for (auto* manager : m_scene.GetComponents<Engine::Components::TerrainManager>())
-            packet->constants.terrain->managers.push_back(
-                TerrainManagerFrame::Capture(*manager, m_graphicsProvider, sunDirection));
-    }
     if (!packet->constants.particles)
         packet->constants.particles = std::make_shared<ParticleFrame>();
     Engine::Rendering::SceneRendererParticles::Snapshot(*this, *packet->constants.particles);
@@ -156,9 +120,6 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     m_frameMaterialRecords.clear();
     packet->textureOwners.swap(m_frameTextureOwners);
     m_frameTextureOwners.clear();
-    // The terrain items' draw records (A6), likewise.
-    packet->terrainRecords.swap(m_frameTerrainRecords);
-    m_frameTerrainRecords.clear();
     // The occluders' CPU geometry (B2b), likewise.
     packet->occluders.swap(m_frameOccluders);
     m_frameOccluders.clear();
@@ -511,189 +472,10 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // frames publish on their simulation commit instead of scanning twice.
     m_scene.CommitPendingObjectChanges();
     const auto afterInitialCommit=PrepareClock::now();
-    const auto prefabBudgetStart = afterInitialCommit;
-    // 3 ms while any layer is still building (streaming, edits); once every
-    // layer is complete only the once-a-second re-checks remain, and those
-    // filled the whole budget every frame with several hundred layers
-    // (a constant 3 ms of the frame on the landscape). They get 0.75 ms.
-    // While building: the scene's budget (Properties > Visibility).
-    const auto prefabDeadline = prefabBudgetStart + (m_prefabPreparationSettled
-        ? std::chrono::microseconds(750)
-        : std::chrono::microseconds(static_cast<int64_t>(1000.0 * std::clamp(
-            // While Play waits for the world (Scene::ScriptsHeld) nothing
-            // moves: build at 12 ms a frame or more (the 1.5 ms play budget
-            // took 20+ s to prepare the trees around the viewer).
-            m_scene.ScriptsHeld() ? std::max(m_scene.settings.prefabBuildBudgetMs, 12.f) : m_scene.settings.prefabBuildBudgetMs,
-            .25f, 50.f))));
-    // One background re-stat of every prefab source a second (settled
-    // layers skip their own re-checks while nothing moved).
-    Engine::Components::TerrainObjectLayer::PollPrefabSources();
-    // Copy the registry view: deriving prefab batches adds scene components.
-    const auto objectLayers=m_scene.GetComponents<Engine::Components::TerrainObjectLayer>();
-    const auto afterPrefabRegistry=PrepareClock::now();
-    m_lastPrepareTimings.prefabRegistryMs=std::chrono::duration<double,std::milli>(
-        afterPrefabRegistry-afterInitialCommit).count();
-    size_t prefabVisited = 0;
-    const size_t prefabCount = objectLayers.size();
-    const size_t prefabStart = prefabCount ? m_prefabPreparationCursor % prefabCount : 0;
-    // Share the upload allowance across cells. The elapsed-time budget below
-    // cannot preempt a buffer creation once it has started.
-    bool prefabUploadAvailable = true;
-    // Layers that may upload geometry this frame (SceneSettings::prefabUploadsPerFrame).
-    // While Play waits for the world nothing moves, so only the build budget limits them:
-    // at one a frame a city's hundreds of distinct meshes outlasted the 30 s wait.
-    int prefabUploadsLeft = m_scene.ScriptsHeld() ? INT_MAX : std::max(1, m_scene.settings.prefabUploadsPerFrame);
-    const auto prefabNow = std::chrono::steady_clock::now();
-    for (; prefabVisited < prefabCount; ++prefabVisited)
-    {
-        auto* layer = objectLayers[(prefabStart + prefabVisited) % prefabCount];
-        if (!layer || !layer->IsPrefabPreparationDue(prefabNow)) continue;
-        const auto layerStarted = PrepareClock::now();
-        if (!prefabUploadAvailable && --prefabUploadsLeft > 0) prefabUploadAvailable = true;
-        layer->PreparePrefabInstances(m_graphicsProvider, &prefabUploadAvailable, prefabDeadline);
-        m_lastPrepareTimings.prefabMaxLayerMs = std::max(m_lastPrepareTimings.prefabMaxLayerMs,
-            std::chrono::duration<double,std::milli>(PrepareClock::now()-layerStarted).count());
-        const auto& prefabTimings=layer->GetLastPrefabPrepareTimings();
-        m_lastPrepareTimings.prefabSignatureMs+=prefabTimings.placementSignatureMs;
-        m_lastPrepareTimings.prefabSourceProbeMs+=prefabTimings.sourceProbeMs;
-        m_lastPrepareTimings.prefabPlacementAssetsMs+=prefabTimings.placementAssetsMs;
-        m_lastPrepareTimings.prefabLodProfilesMs+=prefabTimings.lodProfilesMs;
-        m_lastPrepareTimings.prefabSourceSetMs+=prefabTimings.sourceSetMs;
-        m_lastPrepareTimings.prefabValidationMs+=prefabTimings.validationMs;
-        m_lastPrepareTimings.prefabSourceLookupMs+=prefabTimings.sourceLookupMs;
-        m_lastPrepareTimings.prefabBuildMs+=prefabTimings.buildMs;
-        m_lastPrepareTimings.prefabMainBufferCreateMs+=prefabTimings.mainBufferCreateMs;
-        if (PrepareClock::now() >= prefabDeadline)
-        { ++prefabVisited; break; }
-    }
-    m_prefabPreparationCursor = prefabCount ? (prefabStart + prefabVisited) % prefabCount : 0;
-    m_lastPrepareTimings.prefabLayers = static_cast<double>(prefabCount);
-    m_lastPrepareTimings.prefabLayersVisited = static_cast<double>(prefabVisited);
-    // Shared prefab parts: this frame's attached, activated and released
-    // blocks reach their objects' meshes.
-    Engine::Components::SharedPrefabParts::Flush(m_scene);
-    m_prefabPreparationSettled = std::all_of(objectLayers.begin(), objectLayers.end(),
-        [&](const auto* layer) { return !layer || layer->IsPrefabPreparationComplete(m_graphicsProvider); });
-    if (!m_scene.m_restorePrefabPrototypes.empty() &&
-        std::all_of(objectLayers.begin(),objectLayers.end(),[&](const auto* layer) {
-            return !layer || layer->IsPrefabPreparationComplete(m_graphicsProvider);
-        }))
-        m_scene.m_restorePrefabPrototypes.clear();
+    m_scene.m_restorePrefabPrototypes.clear();
     const auto afterPrefabInstances=PrepareClock::now();
-    m_lastPrepareTimings.prefabBudgetOverrunMs=std::max(0.0,
-        std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
     const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
     for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
-    // Road curbs (RoadCurbs): swept per loaded terrain cell.
-    for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
-    // Building versions (BuildingKit): the chosen options on each building's parts.
-    for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
-    // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
-    Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
-    // Their ground pads (stampGround) into the terrain's stitched cuts.
-    Engine::Components::BuildingAssembly::UpdateGroundStamps(m_scene);
-    Engine::Components::BuildingFarMeshes::Update(m_scene);
-    // Road kits (street furniture along roads): rebuilt when their road or its
-    // junctions change, within ~2 ms a frame (a city has thousands; the rest
-    // wait for the next frame).
-    // Each kit's quick check (RoadKit::Pending) hashes its road's network,
-    // the terrain and transforms: ~2.3 ms a frame over the city's 2,987 kits
-    // when nothing had changed (Midtown loop, 2026-12-02). Those inputs are
-    // hashed once here; the kits are visited only when one changed or some kit
-    // still waits (an unsettled network, the rebuild budget).
-    {
-        const auto kits=m_scene.GetComponents<Engine::Components::RoadKit>();
-        uint64_t inputs=1469598103934665603ull;
-        const auto mix=[&](uint64_t value) { inputs=(inputs^value)*1099511628211ull; };
-        mix(Engine::Components::RoadKit::ChangeSerial());
-        mix(kits.size());
-        // The kits themselves added or removed, not any object: the scene's
-        // structure changes almost every frame while moving (far building
-        // meshes, doors, interiors), and each change re-ran every kit's
-        // check (RoadKit::Pending, ~5 % of the simulation thread, 2026-12-05).
-        mix(m_scene.GetComponentRevision<Engine::Components::RoadKit>());
-        mix(uint64_t(m_scene.HasStarted()));
-        mix(uint64_t(uintptr_t(m_graphicsProvider)));
-        for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
-        {
-            mix(uint64_t(uintptr_t(manager)));
-            mix(manager->GetTrails()->Signature());
-            mix(manager->GetTerrainFieldRevision());
-            if (manager->Owner)
-            {
-                const glm::mat4 world=manager->Owner->transform.GetWorldMatrix();
-                for (int column=0; column<4; ++column)
-                    for (int row=0; row<4; ++row)
-                    {
-                        uint32_t bits; const float value=world[column][row];
-                        std::memcpy(&bits,&value,sizeof(bits)); mix(bits);
-                    }
-            }
-        }
-        const bool inputsChanged=inputs!=m_roadKitInputs;
-        if (inputsChanged || m_roadKitsWaiting)
-        {
-            m_roadKitInputs=inputs;
-            const auto kitStart=std::chrono::steady_clock::now();
-            // The out-of-date kits, found by one pass over all of them when an
-            // input changed (or a network was still settling), kept as a queue
-            // while the inputs stay the same (any kit created or destroyed
-            // changes them), so the frames that work through a city's first
-            // build do not visit every kit again.
-            if (inputsChanged || (m_roadKitQueue.empty() && m_roadKitsSettling))
-            {
-                m_roadKitQueue.clear();
-                m_roadKitsSettling=false;
-                for (auto* kit:kits)
-                {
-                    bool waiting=false;
-                    if (kit->Pending(m_graphicsProvider,&waiting)) m_roadKitQueue.push_back(kit);
-                    else m_roadKitsSettling|=waiting;
-                }
-                // Nearest the game camera last (taken from the back): what the
-                // player sees fills in first.
-                glm::vec3 eye(0.f);
-                if (const auto* camera=m_scene.FindGameCamera(); camera && camera->Owner)
-                    eye=glm::vec3(camera->GetWorldPose().eye);
-                std::vector<std::pair<float,Engine::Components::RoadKit*>> byDistance;
-                byDistance.reserve(m_roadKitQueue.size());
-                for (auto* kit:m_roadKitQueue)
-                {
-                    glm::vec3 at;
-                    byDistance.push_back({kit->Anchor(at) ? glm::length(at-eye) : 1.e30f,kit});
-                }
-                std::sort(byDistance.begin(),byDistance.end(),
-                    [](const auto& a,const auto& b) { return a.first>b.first; });
-                for (size_t i=0;i<byDistance.size();++i) m_roadKitQueue[i]=byDistance[i].second;
-            }
-            // Batches of the nearest kits: frames on this thread, the layouts
-            // (most of a build) on the workers, then the draws here, within
-            // ~3 ms a frame.
-            constexpr size_t BatchSize=48;
-            std::vector<Engine::Components::RoadKit::Build> builds;
-            std::vector<Engine::Components::RoadKit*> batch;
-            while (!m_roadKitQueue.empty())
-            {
-                batch.clear();
-                while (!m_roadKitQueue.empty() && batch.size()<BatchSize)
-                {
-                    batch.push_back(m_roadKitQueue.back());
-                    m_roadKitQueue.pop_back();
-                }
-                builds.clear();
-                builds.reserve(batch.size());
-                for (auto* kit:batch) builds.push_back(kit->BeginBuild(m_graphicsProvider));
-                Engine::Rendering::RenderJobs::Get().For(builds.size(),1,[&](size_t index)
-                {
-                    if (builds[index].needed) batch[index]->LayOut(builds[index]);
-                });
-                for (size_t index=0;index<batch.size();++index)
-                    batch[index]->FinishBuild(m_graphicsProvider,builds[index]);
-                if (std::chrono::steady_clock::now()-kitStart>std::chrono::milliseconds(3)) break;
-            }
-            m_roadKitsWaiting=!m_roadKitQueue.empty() || m_roadKitsSettling;
-        }
-    }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
     m_scene.CommitPendingObjectChanges();
@@ -720,7 +502,6 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     m_frameMaterialRecords.clear();
     m_frameTextureOwners.clear();
-    m_frameTerrainRecords.clear();
     m_frameOccluders.clear();
     // Shader errors the last recording found: set on the materials this
     // preparation holds (HoldFrameMaterialRecord).
@@ -767,9 +548,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
             lookup.material=object->GetComponent<Engine::Components::Material>();
             lookup.spatialManipulator=object->GetComponent<Engine::Components::SpatialManipulator>();
             lookup.skinnedMesh=GetViewOverlays().meshEditPose ? nullptr:object->GetComponent<Engine::Components::SkinnedMesh>();
-            lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>();
-            lookup.terrain=object->GetComponent<Engine::Components::Terrain>();
-            lookup.terrainBatch=object->GetComponent<Engine::Components::TerrainBatchAppearance>(); return lookup;
+            lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>(); return lookup;
         };
         // Only objects that can draw (mesh, sprite) or change how others
         // draw (spatial manipulators) get an entry: the 4.4k component-less
@@ -893,8 +672,6 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     Engine::Rendering::SceneRendererFramePreparation::PrepareFrameItems(*this, warpRevision, hasActiveWarpVolume, preparedTransforms, warpSnapshot);
     // Material records and sprite textures for recording (A5).
     HoldFrameMaterialRecords();
-    // Terrain draw records (A6).
-    HoldFrameTerrainRecords();
     // Camera occluders' CPU geometry (B2b), before the occlusion build starts.
     HoldFrameOccluders();
     m_lastPrepareTimings.transformsMs = transforms.totalMs + transformGatherMs;

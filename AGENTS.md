@@ -1,7 +1,7 @@
 # Agent instructions
 
 C++17 game engine and editor for Windows x64 (DX11, DX12 and Vulkan renderers, scene editor, C++ scene
-scripts, terrain/foliage/grass systems, a Manhattan city scene). `README.md` covers the user-facing build;
+scripts, portals and spatial warps; this is the `non-euclidean` branch, see Git below). `README.md` covers the user-facing build;
 this file is what an agent needs on top of the code. Read the task guide that matches your task (bottom)
 before starting it.
 
@@ -20,11 +20,9 @@ before starting it.
 
 ## Check scenes and captures
 
-- Check rendering changes in these scenes: `Scenes/terrain/grass_test.scene` (terrain, grass,
-  foliage), `Scenes/terrain/landscape_demo.scene` with `--viewpoint ForestEdge` (or another saved
-  viewpoint: Vista, ForestFloor, Trail, Cliffs; the whole landscape with forests, trees at every LOD and
-  impostors), `Scenes/Roads/road_test.scene` view "City excerpt" (city roads, curbs, paint). grass_test is
-  generated: rebuild it with `tools/build_grass_test_scene.py` when missing.
+- Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,
+  materials), `Scenes/Portals/portal_traversal_demo.scene` (portal views and traversal),
+  `Scenes/Spatial/room_larger_inside.scene` (spatial warps).
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - Performance numbers measured here count (this PC is a target-class machine); state the GPU next to every
@@ -97,7 +95,7 @@ yourself as part of the task, not later:
 ## Editor-first content and settings (user rule, 2026-11-25)
 
 - Every change to content or a scene must be something a user could also make by hand in the editor. A script or
-  tool may do it today (e.g. `tools/build_landscape_demo.py`, a scene script), but the result is ordinary,
+  tool may do it today (e.g. a `tools/` script or a scene script), but the result is ordinary,
   serialized scene data (objects, components, properties, assets) that the editor shows and edits, not state
   that only exists while the script runs.
 - Every setting or tunable parameter (distances, densities, strengths, thresholds, toggles) is reachable as a
@@ -106,17 +104,6 @@ yourself as part of the task, not later:
   property's default.
 - Environment variables (`ENGINE_*`) are for A/B runs, debugging and captures only. They may override a
   property for a run, never be the only way to set it.
-- New terrain editing features go into brush settings (`.brush` sections), not standalone tools.
-
-## Terrain data is authored, not generated (user rule, 2026-11-25)
-
-- The terrain's saved data is the single source of truth. Height-derived data (distant colour map, canopy,
-  far grid, rock class) rebuilds from the sculpted/painted surface, so manual edits change it.
-- Forests and props are painted with the rule-based paint tool and saved as placements; nothing is generated
-  at load. A script may drive the same tool to simulate a user painting.
-- A script that changes terrain (heights, erosion, paint, objects, trails) is a one-off authoring step: check
-  its result meets the goal, bake it into the saved data (archive, cell files, scene objects), then remove the
-  runtime path that produced it.
 
 ## Task guides (read the one that matches before starting)
 

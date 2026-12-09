@@ -78,7 +78,7 @@ public:
 
 private:
     enum class PendingAddType { Empty, Primitive3D, Sprite, ParticleEmitter, LightProbe,
-        LightProbeGroup, Road };
+        LightProbeGroup };
     enum class PendingPrefabAction { None, Apply, ApplyAll, Revert, Unpack };
     void DrawObjectNode(IEditorUi& ui, Engine::Core::Object* obj, int depth,
         bool lastSibling, uint64_t ancestorGuideMask = 0);

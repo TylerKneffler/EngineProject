@@ -95,12 +95,6 @@ struct ResolvedMaterialRecord
     Engine::Components::MaterialAlphaMode alphaMode{};
 };
 
-struct TerrainMaterialState
-{
-    std::shared_ptr<Engine::Components::Texture> measurementGridTexture;
-    bool measurementGridReady = false;
-};
-
 struct ObjectLightingPolicy
 {
     const Engine::Model::DistanceLightingBand* band = nullptr;
@@ -184,14 +178,6 @@ public:
     // streaming swaps them).
     static void MaterialTextureIdentity(const MaterialRenderRecord& material,
         std::array<const void*, 9>& textures);
-    static void PrepareTerrainMaterial(
-        SceneRenderer& renderer,
-        const SceneRenderer::FrameRenderItem& item,
-        PreparedDraw& draw,
-        ObjectGPUData& objectData,
-        bool includeEditorVisuals,
-        bool forceUnlitMode,
-        TerrainMaterialState& state);
 
 };
 }

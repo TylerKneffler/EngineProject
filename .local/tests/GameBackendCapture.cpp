@@ -71,7 +71,7 @@ int g_hangReport = 0;
 Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
 {
     Engine::Game::GameBenchmarkOptions options;
-    options.scene = std::filesystem::path(ENGINE_ASSETS_PATH) / "Scenes/terrain/landscape_demo.scene";
+    options.scene = std::filesystem::path(ENGINE_ASSETS_PATH) / "Scenes/Showcases/lighting_showcase.scene";
     options.output = ".local/performance-logs";
     bool sceneGiven = false;
     for (int i = 1; i < argc; ++i)
@@ -176,7 +176,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
                 "for review captures; quick look: --prefab X --warmup 30 --frames 1.\n"
                 "--route walks the game camera along a scene path (landscape demo: ForestTrailWalk, MeadowTrailWalk) "
                 "at a fixed routeSpeed/60 m per frame for --drive-forward frames (default: all measured frames but eight).\n"
-                "Defaults to terrain/landscape_demo.scene. Runs the standalone Game loop, writes frames.jsonl and capture.ppm, "
+                "Defaults to Showcases/lighting_showcase.scene. Runs the standalone Game loop, writes frames.jsonl and capture.ppm, "
                 "and returns 2 if capture validity checks fail. Windows open without focus, behind the active app, "
                 "unless --foreground is given.\n";
             std::exit(0);
