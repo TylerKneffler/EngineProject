@@ -455,6 +455,15 @@ float4 ObjectSurfacePS(
                 dot(objectData.terrainMacroColors[trail.sidewalkLayer].rgb, 1.0) > 0.0)
                 base.rgb = lerp(base.rgb, objectData.terrainMacroColors[trail.sidewalkLayer].rgb *
                     objectData.baseColor.rgb, trail.sidewalk * smoothstep(0.62, 0.78, surfaceNormal.y));
+            // Road markings (TerrainTrailRoadPaint) as on the loaded cells:
+            // antialiased over the pixel footprint, so lines thin and fade
+            // with distance while crosswalks and wide bands stay (far tiles
+            // drew the bare roadbed past the loaded cells' edge).
+            float3 paintColour;
+            const float paint = TerrainTrailRoadPaint(objectData, trail, paintColour) *
+                smoothstep(0.62, 0.78, surfaceNormal.y);
+            [branch] if (paint > 0.0)
+                base.rgb = lerp(base.rgb, paintColour * objectData.baseColor.rgb, saturate(paint));
         }
         // Lit per pixel whenever a map is bound (VSMain leaves the light out).
         [branch] if (sunMap || macroMap)

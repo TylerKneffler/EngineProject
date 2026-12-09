@@ -6135,3 +6135,6 @@ open items below were folded into it). Kept here as written.
 - [x] **Curbs at a corner with a highway or ramp run to the highway's edge.** In `BuildRoadCurbParts`, a corner whose other road has no curbs (`sharpStops`) stops the curb where the two roadbed edges meet, not at the arc's tangent point. The arc and junction fill are unchanged.
   - City: curbs ending 4-15 m short of a highway 113 → 57; open non-highway ends 457 → 400. Curb stretches between two highways now exist (more lines end at highways: 555 → 658 ends). Fill triangles unchanged (14,999).
   - `RoadSystemTests`: the highway-crossing case now checks that each curb reaches the highway's edge; without the fix it fails, stopping 3.00 m short.
+- [x] **Far terrain tiles draw road markings.** The distant path in `ObjectSurface.hlsli` (flag 16384) sampled the roads for the roadbed and sidewalk colours but never called `TerrainTrailRoadPaint`, so lines and crosswalks ended at the loaded cells' edge (about 1.6 km in the city). It now lays the markings over the roadbed there too, antialiased over the pixel footprint.
+  - Compiles for SPIR-V and DXIL; VulkanShaders rebuilt.
+  - A before/after capture of the West Side highway from over the Hudson could not confirm it (the far road is a few pixels; the difference was clouds and water). Not checked visually, not benched; left as a todo item.
