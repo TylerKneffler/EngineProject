@@ -6126,3 +6126,9 @@ open items below were folded into it). Kept here as written.
   - New `TestOverlappingRoadways`: a narrow street over an avenue's edge, where every line must close and no curb point may lie inside a bed. `RoadSystemTests` passes.
   - road_test "City street view" captured: curbs and corners render normally.
   - Known limit: cut ends that do not heal (width steps between capped roads, tiny roads over others) leave those lines as before. These are kept as todo items.
+- [x] **Curb cuts that do not heal are undone one at a time, not by restoring the whole line.** Each cut has a key (line << 32 | its ordinal along the line). Cuts whose ends stay open after healing are left out when those lines are cut again (`keepCuts` in `CutRoadCurbsInRoadbeds`); other lines keep their first-pass pieces. The road-end inset went from 5 cm to 1 mm: at 5 cm, a 10 cm strip across every junction node counted as outside every bed.
+  - City: open non-highway ends 470 → 457, closed lines 3,206 → 3,211.
+  - Curb more than 0.5 m inside a curbed bed (new `.local/roads/faults/inside.py`): 5,787 m before any cutting, 2,739 m with whole lines restored, 1,898 m now.
+  - Curb build about 245 ms (was about 225 ms; 49-58 ms without cutting).
+  - `RoadSystemTests` passes.
+  - About 390 cuts are still undone, mostly at busy junctions; kept as a todo item.
