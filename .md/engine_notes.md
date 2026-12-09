@@ -26,6 +26,8 @@ from `Game::Start` and `Game::Update`.
 **Fair visibility (user, 2026-11-24).** A player far away must be hidden by foliage by the same amount
 whether seen from near or far, zoomed in or not, on any machine, and both ways round. Review of what
 breaks it, most first:
+Stand-ins (tree impostors, building far levels, the planned building impostors) and full detail around every
+character: [standin_visibility_research.md](standin_visibility_research.md) (2026-12-09).
 
 **Top focus (user, 2026-11-23): seamless transitions.** Seen while walking: trees flicker as they change level
 right in front of the camera, and their shadows with them; nearby grass disappears and reappears; bushes appear
