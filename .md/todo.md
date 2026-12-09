@@ -26,7 +26,6 @@ adds a frame/GPU line per view (`CYCLE=` keeps the normal view throughout). Read
 counts must reach zero for a half before that half may overlap anything. Images: capture A/B, unchanged but
 wind.
 
-
 **A. Recording reads only its packet.** Base-engine changes; each lands alone, keeps the image, and lowers the
 two tool counts.
 - [ ] A1 Frame constants in the packet, filled at the end of prepare: `Scene::settings` (60 sites), mode2D,

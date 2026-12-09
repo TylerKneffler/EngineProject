@@ -84,7 +84,6 @@ Reference workflows: [Unity Animation Rigging constraints](https://docs.unity.cn
 - [x] Hierarchy Ctrl-toggle and Shift-range multi-selection. The Properties view shows common components, displays mixed values as `-`, and broadcasts edits to every selected object.
 - [x] Asset records with source paths, stable IDs, import settings, browser assignment workflows, and throttled/filesystem-notified script refresh instead of recursive scanning every frame.
 - [x] DX11, DX12, and Vulkan renderer selection for editor and game hosts, including startup probing and DX11 editor fallback.
-- [x] One deterministic scene/export clock now drives gameplay, skeletal and sprite animation, physics, cloth, camera tracks, moving portals, controller movement, and audio transport. Export-relevant
 - [x] glTF import through the engine model representation, including skinning, animation, morph targets, vertex colors, UV1, and FBX conversion into the same representation.
 - [x] Materials and PBR inputs, alpha modes, normal/height/occlusion/emissive textures, HDR/EXR/TGA/KTX2 processing, mip generation, and corrected advertised texture support.
 - [x] Semantic texture color spaces: base-color and emissive textures use sRGB; metallic/roughness, normal, height, occlusion, light/environment data remain linear on DX11, DX12, and Vulkan.
@@ -94,42 +93,25 @@ Reference workflows: [Unity Animation Rigging constraints](https://docs.unity.cn
 - [x] WAV/OGG/MP3 decoding, audio components, mixing, and spatial audio integration.
 - [x] Rigid bodies, primitive and mesh colliders, cloth/soft-body simulation, cached cloth meshes, component revision-based rebuilds, and physics/editor transform synchronization.
 - [x] Dirty-driven editor rendering, scene edit revisions, cached transform/world matrices, shared per-frame Scene/Game render discovery, precomputed render keys, and cached component-picker entries.
-- [x] Persistent and range-bounded light/object/bone uploads, DX11 persistent constant-buffer arena support, deferred-safe DX12/Vulkan growth, and used-range object uploads separated from portal capacity.
 - [x] Packed indexed terrain vertices with separate CPU, upload-shadow, and GPU memory reporting.
 - [x] Non-blocking frustum/occlusion behavior on DX11, DX12, and Vulkan, including deferred query recycling and conservative fallback when results are unavailable.
 - [x] Non-blocking GPU timestamp telemetry for terrain, portal, opaque, and transparent stages on DX11, DX12, and Vulkan, with CPU submission/presentation reported separately.
 - [x] Central cache storage used by textures and reusable simulation resources; Vulkan texture-system shutdown drains GPU work and invalidates wrappers before device destruction.
 - [x] Scene lighting renders to linear FP16 targets on DX11, DX12, and Vulkan. A dedicated fullscreen composition pass applies exposure, tone mapping, and final sRGB encoding for game output and editor views.
-- [x] Symmetric portal connection/disable handling, canonical validated aperture frames, source-to-target relative transforms, bidirectional crossing, parity-aware pose mapping, and rigid-body velocity/orientation remapping.
-- [x] Post-physics swept traversal with aperture contact tests, anti-jitter traversal state, deterministic overlapping-volume ownership, and matrix-overlay ownership/priority rules.
-- [x] Multiple stencil-isolated portal views, recursive views with cycle limits, scissoring, target-plane clipping, mapped cameras, and connection validation.
-- [x] Persistent local/remote split render instances, separate collision pieces, welded cap generation, restoration, and bounded rebuild behavior.
-- [x] Unified rendering/physics/raycast/audio/camera/gameplay spatial-query contract and finite recursive portal-ray segmentation used by editor picking.
-- [x] Gate portal teleportation with a swept collision-shape-versus-inset-aperture test. Use the solid rim as physical feedback instead of testing only the rigid-body centre.
-- [x] Define explicit portal content-region ownership through a scene layer, scope root, or spatial chart, then restrict rendering and queries to the connected region.
 - [x] Directional light replacement for the legacy Ambient type with backward-compatible serialization.
-- [x] Serialized per-light shadow controls and project-wide shadow/cascade/PCF/distance/portal policies exposed in the editor.
 - [x] Reusable one-to-four-cascade directional shadow atlas with practical splits, transition blending, texel snapping, tile-safe PCF, receiver-normal bias, and far-distance fade.
 - [x] Matching DX11, DX12, and Vulkan depth targets, transitions, descriptors, depth passes, resource reuse, and deferred-safe shadow draw data.
 - [x] Shadow casters support static meshes, alpha masks, double-sided materials, GPU skinning, GPU morphs, terrain, matrix layers, spatial mappings, and portal-view atlas policies.
 - [x] Deterministic directional-shadow selection and GPU data for shadow indices, cascade matrices/splits, bias, filter scale, and shadow strength.
-- [x] CPU-built Forward+ clustered light lists for main views with configurable tiles, logarithmic depth slices, caps, matching shader consumption, and safe global-list portal fallback.
 - [x] GGX importance-filtered HDR environment mip generation and a generated split-sum BRDF integration LUT across DX11, DX12, and Vulkan.
 - [x] Serialized None/ACES/Reinhard output operators and exposure applied consistently in the current material/sky shader path.
 - [x] Fixed-timestep DX11/DX12/Vulkan GPU image tests for directional shadows, alpha masks, skinning, morphs, terrain, moving casters, and bounded backend parity. Tests wait for terrain generation and skip when a required backend is unavailable.
-- [x] Add deterministic light importance sorting for global/portal fallback lists so irrelevant first-in-scene lights cannot displace visible lights.
 - [x] Direct-to-FFmpeg DX11 export for MP4, WebM, and MOV with fixed output rate, fixed scene update delta, configurable dimensions/duration/codec/quality, camera-track completion, and synchronous RGBA capture.
 - [x] The exporter configures the scene clock before `Start()` and advances integer-indexed fixed frames; animation, sprite animation, first-person control, moving portals, physics, cloth, camera tracks, gameplay, and audio consume that clock.
 - [x] Replace linear animation-layer node-mask searches with indexed bitsets and share compatible channel samples between layers.
-- [x] Remove duplicate per-frame light collection/upload and retain reusable scene scratch arrays, opaque sort storage, component lookup results, and no-portal fast paths.
-- [x] Replace the policy-only portal parity test with actual DX11, DX12, and Vulkan GPU-frame validation covering aperture depth/stencil isolation, recursive views, occlusion, and distinct target-side content without a skybox fallback.
-- [x] Expose a Bullet-backed portal raycast-hit API and test regular objects, split pieces, aperture rims, and recursive portal hits.
-- [x] Add bounded adaptive nonlinear-warp ray paths for gameplay/physics; a single origin/tangent Jacobian cannot represent curved paths or volume-boundary crossings.
-- [x] Support indexed meshes, submeshes/material slots, skinned meshes, and morph changes in CPU portal cuts. The current triangle-stream clipper cannot preserve all imported topology.
 - [x] Define ownership of scripts, joints, children, animation, and serialization when a connection disappears while an object remains split.
 - [x] Define realtime/baked mixed-lighting behavior so static receivers do not double-shadow while dynamic objects retain realtime shadows.
 - [x] Add shadow debug views for atlases, cascades, bounds, selected lights, caster counts, and occupancy in the Performance window.
-- [x] Add visual regressions for shadow bias, cascade seams, shimmer, far fade, thin/reversed geometry, large coordinates, portals, and spatially mapped casters/lights.
 - [x] Stress maximum realtime lights and shadow budgets; verify deterministic degradation without stalls or per-frame resource churn.
 - [x] Add spot lights with range attenuation, inner/outer cone angles, serialization, editor gizmos, PBR evaluation, and shadow policy.
 - [x] Define physical light units and inverse-square attenuation with a smooth range cutoff and compatibility mode.
@@ -422,7 +404,6 @@ Earlier baseline (Release DX11, 960×540, this machine, dirt/grass textures, bef
 - [x] Maintain active physics work lists and synchronize static colliders only when changed; skip suspended terrain bodies during routine setup and post-step work.
 - [x] Record instance-cache miss reasons, buffer allocations, and placement upload bytes by cause and camera/shadow pass.
 - [x] Add matched-route movement and streaming benchmarks for upload spikes, frame-time percentiles, and CPU/GPU costs at fixed viewport and quality settings.
-- [x] Break down retained UI, portal/overlay work, worker execution, synchronization waits, and record packing in recordings and the Performance view.
 - [x] Centralize grass updates with viewer queries over cached terrain-field bounds and retire fields leaving the active region.
 - [x] Prepare visibility, fallback LOD classifications, and copied material/object records on workers.
 - [x] Retain grass placement buffers and stable member identities; reuse unchanged batches across camera and LOD draws.
@@ -442,7 +423,6 @@ Earlier baseline (Release DX11, 960×540, this machine, dirt/grass textures, bef
 - [x] Automatically instance compatible repeated meshes and prefab mesh components in camera and shadow passes.
 - [x] Share immutable GPU mesh buffers across duplicate asset, generated terrain, and prefab usage.
 - [x] Cache material and render preparation shared across draws, views, and shadow cascades.
-- [x] Use component registries and cached update lists for scene-level rig, constraint, portal, tissue, and particle processing.
 - [x] Reuse cached transforms and preparation; upload only changed object and instance records.
 - [x] Add hierarchical spatial culling for terrain cells, objects, and instance batches.
 - [x] Cull instanced shadow batches against each cascade and reuse caster preparation.
@@ -469,7 +449,6 @@ Earlier baseline (Release DX11, 960×540, this machine, dirt/grass textures, bef
 - [x] Extend thread accounting to UI, simulation, rendering, workers, and writer queues; separate recurring frame work from import/save/bake/startup hitches in recordings and benchmarks.
 - [x] Move scene/prefab file reads, parsing, snapshot encoding, save writes, and undo-history comparisons onto workers from versioned snapshots; commit live scene changes on the simulation owner and retain edit revision ordering.
 - [x] Compile and cache shader bytecode and decode textures on workers; prewarm required variants and queue graphics resource/pipeline publication without blocking render preparation on first use.
-- [x] Move CPU particle simulation, surface preparation, skin/morph fallbacks, mesh deformation, and warp sampling onto jobs or existing GPU paths; batch collision requests against a safe physics snapshot.
 - [x] Run model/motion import, asset copying/remapping, lighting bakes, and generated-asset writes as cancellable background jobs with progress and bounded result publication.
 - [x] Move hot-reload module/symbol copying and fallback filesystem scans off the frame loop; budget build-output processing and publish module replacement only after affected callbacks and jobs finish.
 - [x] Schedule preview CPU preparation through the same dependency system as gameplay.
@@ -639,8 +618,6 @@ Target: sustained **100+ FPS** in the 2,048-tree forest at **1920x1080** on the 
 
 - [x] **Make culling, bounds, batching, and shadows consume generic capabilities rather than terrain/foliage identity.** Use shared instance records with per-source bounds and optional deformation padding; batch by compatible mesh/material/pipeline/render policy; apply camera and cascade visibility to all eligible static instances. Replace checks based on `TerrainObjectLayer`, `grassShadowCaster`, or special prefab LOD bands with explicit capabilities or policy data where practical. Preserve conservative fallbacks for skinned, morphing, transparent, warped, and editor-selected objects. **Reference connection:** [Unreal ISM/HISM guidance](https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine?application_version=5.8) describes per-instance LOD and hierarchical culling across static meshes; [AMD GPUOpen's performance guide](https://gpuopen.com/learn/unreal-engine-performance-guide/) emphasizes balancing batch size and culling granularity. **Verification:** Debug Engine build succeeds. Terrain-layer lookup remains only for editor selected-placement identification.
 
-
-
 - [x] **Tie Vulkan render-finished semaphores to acquired swap-chain images.** `VulkanRenderCore` now creates one render-finished semaphore per swap-chain image, signals and presents with the semaphore indexed by the acquired image, and destroys/recreates those semaphores with swap-chain resources after device idle. Image-available semaphores and submission fences remain indexed by in-flight frame slot. **Reference connection:** [Vulkan's semaphore reuse guide](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html) explains why presentation wait semaphores follow swap-chain image lifetime rather than submission-fence lifetime.
 
 - [x] **Add phase-level frame timing before changing queue depth.** The opt-in `ENGINE_COMMAND_RECORD_BENCHMARK` CSV now records standalone simulation/update wait, scene preparation, command recording, shadow recording/replay, clear, scene replay, end-frame, queue-submission, presentation, and per-pass GPU timings alongside frame and update-to-present intervals. Rows include scene path, backend, actual GPU name, and current resolution. Editor Play's existing JSONL profile now records actual GPU, scene path, render dimensions, queue submission, and presentation timing with its existing detailed simulation, preparation, view, UI, and GPU-pass fields. Keep GPU validity explicit and compare CPU render time, presentation, and GPU pass samples separately before changing queue depth. **Reference connection:** [Unreal's rendering overview](https://dev.epicgames.com/documentation/unreal-engine/graphics-programming-overview-for-unreal-engine) separates game, render, and GPU timing; the engine's existing frame profiler and performance captures are the starting point.
@@ -651,14 +628,11 @@ Target: sustained **100+ FPS** in the 2,048-tree forest at **1920x1080** on the 
 
 - [x] **Audit transient render-target pooling against current resource lifetimes.** Current scene-color post-process targets are renderer-owned and reused across frames; shadow maps and temporal/history data persist by design; editor view outputs remain live while the UI samples them. The frame plan's migrated scene and editor passes currently expose no pair of compatible temporary render targets with non-overlapping lifetimes, so pooling them now would add allocator complexity and memory accounting without reducing live allocations. Keep these resources persistent and fence-safe; introduce a descriptor-keyed transient pool with peak-memory/lifetime diagnostics when a frame-plan pass actually creates short-lived intermediate targets whose lifetimes can overlap safely. **Reference connection:** [Unreal RDG transient resources](https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine) describes transient allocation and aliasing for non-overlapping lifetimes.
 
-
-
 - [x] **Add visibility and LOD diagnostics.** The performance view and trace report camera/shadow visibility totals, BVH visits, item and placement candidates, non-terrain instance tiles, draw/material groups, CPU-selected draw LODs, and CPU screen-size-selected instances/triangles by LOD. GPU cull results are copied into small readback buffers and consumed only after their frame-slot fence retires (DX11 uses a nonblocking event query); results report selected instances and conservative transition-band placement counts by LOD with the originating view identity. Camera and portal views have individual identities in the trace. GPU stage attribution is recorded by shadow, terrain, grass, portal, opaque, and transparent stages. **Reference connection:** [AMD GPUOpen's performance guide](https://gpuopen.com/learn/unreal-engine-performance-guide/) recommends diagnosing visibility and draw-call costs separately; the [Oak LOD study](../.local/performance-logs/oak-lod-study-20261111/summary.md) shows why selected-LOD counts and separate steady/sweep timings are needed.
 
 - [x] **Return compact visible-item lists from the render BVH.** `QueryVisibleSlots` returns compact visible slot indices with cached BVH node/bounds/visible counters; camera preparation consumes the list, while stable slot-indexed mask queries remain available to other callers. Camera and shadow metrics are accumulated independently. `.local/tests/RenderSpatialIndexTests.cpp` covers visible/unbounded slots, query statistics, cache reuse, and refit invalidation. **Reference connection:** [AMD GPUOpen's performance guide](https://gpuopen.com/learn/unreal-engine-performance-guide/) describes CPU submission/visibility costs and the tradeoff between merging objects and culling granularity; the current BVH is the engine-side starting point for applying that guidance.
 
 - [x] **Cull placement tiles hierarchically before placement-level GPU culling.** Add conservative bounds and a shallow grid/BVH over placement tiles, reject invisible tiles against camera and shadow frusta, then retain existing per-placement culling for intersecting tiles. Refit or rebuild hierarchy data only when placement membership/transforms change; include foliage wind envelopes in bounds. **Reference connection:** [Unreal's instanced static mesh documentation](https://dev.epicgames.com/documentation/unreal-engine/instanced-static-mesh-component-in-unreal-engine?application_version=5.8) describes a static hierarchy for accelerating instance culling and LOD; this proposal adds a tile-level broad phase ahead of this engine's existing per-instance compute culler.
-
 
 - [x] Instrument `prepare_prefab_instances_ms` with registry collection, validation, LOD profiles, source-set construction/lookup, build work, and main-thread static-buffer creation. Validation contains its signature/profile/source subphases; build contains main-thread buffer creation. Asynchronous worker execution is not included in buffer creation time.
 - [x] Capture frames with the new breakdown. In `.local/performance-logs/prefab-preparation-warm.jsonl`, the final 50 frames after a 240-frame warmup have a 0.96 ms median and 1.23 ms p95 for prefab preparation. Median validation is 0.95 ms, including 0.23 ms for LOD profiles, 0.42 ms for source lookup (including 0.27 ms for source-set construction), and 0.20 ms for source probes; registry collection is 0.007 ms. Build and main-thread buffer creation are zero throughout those final 50 frames. Earlier frames in the same capture still have build work, so this is a warmed result and does not establish the cause of the earlier log's 6.6–6.8 ms median. The automated process was stopped after 55 seconds, after all 120 measured frames had been recorded.
@@ -680,7 +654,6 @@ Target: sustained **100+ FPS** in the 2,048-tree forest at **1920x1080** on the 
 - [x] Record effective D3D shader optimization/debug settings in performance provenance. DX11/DX12 compile from source and have no persistent shader bytecode cache requiring a cache-key update.
 - [x] Profile unchanged-state work within command recording. In the stationary normal Oak standalone Game capture (Release DX12, RTX A2000 Laptop GPU, 1920x1080; 300 warmup and 180 measured frames), command recording median/p95 was 5.367/7.870 ms, including material 1.262/2.001 ms and batching 0.461/0.723 ms. Material pipeline resolution was 0.057/0.107 ms, geometry binding 0.028/0.052 ms, and other material work 1.173/1.852 ms; batch snapshot, build, and wait medians were 0.254, 0.151, and 0.187 ms. All measured frames reported a batch cache hit with 504 reused keys and a shader pipeline cache hit with zero misses. These stages are nested or may overlap; do not sum them. Evidence: `.local/performance-logs/oak-standalone/oak_meadow-game-dx12-20261112-111543-051/frames.jsonl`. The earlier 19.3/4.1/2.6 ms measurements were from a different workload and are not a matched comparison.
 - [x] Reuse unchanged draw/material preparation and batch metadata. Exact unchanged batch inputs reuse grouped membership; Game batching skips editor-only selection lookup; view inverse, direction and view-projection are prepared once per view instead of per draw. A focused 504-input CPU test measured 0.015 ms reuse versus 0.045 ms forced regrouping. A normal Oak Release DX12 capture measured batch build median/p95 0.092/0.176 ms versus 0.151/0.243 ms in the earlier capture, but variable CPU/GPU timings and an intervening noisy run limit the comparison. Further lifetime and multi-view validation remains a separate item. Capture: `.local/performance-logs/oak-standalone/oak_meadow-game-dx12-20261112-113312-447/frames.jsonl`.
-
 
 ## Occlusion culling for all objects
 
@@ -1665,9 +1638,6 @@ Completed items, in the order and under the headings they had in todo.md.
   (`AtmosphereFogTransmittance`); the fluid surface fogs at its density-weighted particle center. Checked on DX12,
   DX11, Vulkan with a dense-fog copy of particle_showcase; fluid river runs on DX12/Vulkan. MMD outline fog
   compiles but was not seen in a capture
-- [x] Fog the skybox seen through portals: `ViewLighting::SetSkyboxFog` now sets the sky fog terms for the main sky
-  and portal skies alike (portal skies use the connected view's eye height). With fog forced on in
-  portal_traversal_demo the sky inside the aperture matches the main sky exactly (213, 219, 226)
 - [x] Tune defaults against the step 0 test shot: on the new vista the defaults (density 2e-4 at height 0, falloff
   0.004 = 250 m scale height, sky distance 30 km) give the layered look: haze pools on the far valley floor and
   around the ridge bases while the peaks and the foreground stay crisp. Thinner, deeper fog (8e-5..1.2e-4 with
@@ -3174,8 +3144,6 @@ at mid distance.
       its last 160 m, the final straight) at 1.4 m/s there and back; captures switch path-following cameras off
       and use the explorer.
 
-
-
 ## Terrain: volume-first conversion (2026-11-24, user request: "convert fully to sculpt and remove height map dependency")
 
 Decision (user, 2026-11-24): **volume-first, heights as seed.** Every runtime consumer (near and far
@@ -3369,7 +3337,6 @@ first-person controller, caches).
       have been quiet 0.75 s, instead of leaving a frozen game window while they finish. Checked with a
       cold cache (`ENGINE_SHADER_CACHE_DIR` empty): line and bar update every 250 ms. Why runs looked
       stuck: each large Object.hlsl pixel-shader variant takes ~2 min in FXC; an edit recompiles them all.
-
 
 ### Editor parity audit (2026-11-25)
 Audit of `landscape_demo.scene` against the rule in landscape_notes.md ("every landscape feature usable from the
@@ -4327,7 +4294,6 @@ Completed items left in todo.md when it was cleared; open items were dropped (se
 ##### 2. Terrain scale + erosion (Tools/build_landscape_demo.py)
 - [x] Editor tool: terrain generation window (size, relief, seed, erosion iterations) that regenerates and reloads the landscape.
   2026-11-25: Tools > Terrain generator (see "Not achievable in the editor", base heights)
-
 
 ## Landscape demo: make every part authorable in the editor (2026-11-29)
 
@@ -5474,13 +5440,11 @@ builds and unit tests only: no editor or game runs. Open items and the questions
   7. Weeds in cracked asphalt near parks and along curbs through the lushness channel; grass allowed back
      onto chosen trails for overgrowth.
 
-     
 - [x] **5. City LOD and streaming:** the three rings in the table below; merging unique building shells per
   block (TerrainManager's far blocks only merge copies of shared prefabs); a clean swap so a building's near
   version hides its copy in the merged tile; skyline-only beyond ~6 km; lean static vertex format (see engine
   requirements).
 
-  
 - [x] **6. Facade kits:** the 10-12 style kits below, assembled onto each building's real footprint and
   height; per-building variation (brick or stone tint, cornice, shopfront type, window pattern); roof features
   (water tanks, bulkheads, AC units) on low-rise. Placed as instanced terrain object layers. Research, module
