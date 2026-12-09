@@ -1,7 +1,7 @@
 {
     "version": 1,
     "baseColor": [
-        0.06,
+        0.05,
         0.06,
         0.06
     ],
@@ -11,7 +11,7 @@
     "castsShadows": true,
     "doubleSided": true,
     "normalScale": 1,
-    "baseColorAlpha": 0.45,
+    "baseColorAlpha": 0.72,
     "useVertexColors": false,
     "reflectionStrength": 1.0,
     "alphaMode": "Blend"

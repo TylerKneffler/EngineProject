@@ -128,8 +128,24 @@ sources below):
   arcade at the ground.
 - **Glass:** curtain walls in the photos read as mirrors (sky and neighbours, the rooms behind barely
   visible). From 2026-12-08 every kit's glass is smooth and fully reflective, with little of the room showing:
-  towers about a quarter (`interiorTransmission` 0.22), punched windows less than half (0.45). The clear glass
-  over real interiors is 60 % (towers) or 45 % (windows) opaque.
+  towers about a quarter (`interiorTransmission` 0.22), punched windows less than half (0.45).
+- **Clear glass (over real interiors; 2026-12-08, user: glass towers read as stacks of bare floors):** two
+  causes. (1) Near buildings drew no clear glass at all: their parts are shared instance blocks, which only the
+  batched (GPU-culled) path draws, and the batcher kept every blended draw out of it, so the glass fell to the
+  ordinary path with no placements (`SceneInstanceBatching.cpp`: blended instance-block meshes now batch; they
+  stay out of the depth prepass). Shown by painting the clear glass red: far meshes turned red, near buildings
+  did not. (2) The clear glass was 60 % opaque at half the kit glass's metallic; blended output scales its
+  reflection by its opacity too. Now `building_kit.CLEAR_GLASS`: towers 90 % opaque with the kit glass's full
+  metallic and deeper tints (bronze 0.24/0.15/0.07, silver-blue 0.22/0.35/0.46, grey 0.16/0.21/0.24), punched
+  windows 72 %. The floors show faintly through. Far meshes read the material by path: no rebake.
+- **Concrete darkened (2026-12-08, user: "darken the super light buildings/concrete"):** the eight
+  Concrete034 kits (the glass towers, concrete grid, precast fins, diagrid, concrete frame, art deco) take
+  their tone from the vertex colour (concrete 0.78, light precast 0.82, limestone 0.76: near white) over a
+  texture normalised to mean 1. Their wall and trim sheet materials' `baseColor` is now
+  `apocalypse_kits.CONCRETE_TINT` (`wallTint`, `trimTint`: 0.4, about 0.31; 0.6 still read near white, and
+  the slab edges, columns and spandrels are trim). The far cards' Blender render takes both in (it read only
+  the texture tints: `brickTint` x wall `baseColor`, `sheetScale`); cards and far meshes rebaked (far meshes
+  bake the material colour). Near: slab bands and columns ~120 sRGB in sun (were 135-170).
 
 Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers),
 [Kips Bay Towers (SAH Archipedia)](https://sah-archipedia.org/buildings/NY-01-061-0014),

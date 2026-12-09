@@ -728,7 +728,9 @@ def far_cards(out=OUT):
     Image.new("L", (4, 4), 230).save(grey)
     job = base_job("cards")
     job.update(out=str(out), work=str(work), brick=decoded(wall["baseColorTexture"], "wall"),
-               brickTint=wall["baseColorTextureTint"], brickMetres=wall["triplanarScale"], samples=32,
+               brickTint=[t * b for t, b in zip(wall["baseColorTextureTint"], wall.get("baseColor", [1.0] * 3))],
+               brickMetres=wall["triplanarScale"], samples=32,
+               sheetScale=trim.get("baseColorTextureTint", [2.0])[0] * trim.get("baseColor", [1.0])[0],
                sheetImages={"color": decoded(trim["baseColorTexture"], "trim"), "normal": str(flat_normal),
                             "roughness": str(grey)},
                cards={stem: {key: card[key] for key in ("width", "height", "parts")} for stem, card in plan.items()})

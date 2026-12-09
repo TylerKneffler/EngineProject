@@ -1401,8 +1401,9 @@ def wall_material(brick, tint, metres):
     return material
 
 
-def trim_material(sheet):
-    """The trim sheet: colour x vertex colour x 2 (the sheet is neutral at 0.5), normal, roughness."""
+def trim_material(sheet, scale=2.0):
+    """The trim sheet: colour x vertex colour x scale (2: the sheet is neutral at 0.5; the engine
+    material's texture tint times its base colour), normal, roughness."""
     material = bpy.data.materials.new("kit_trim")
     material.use_nodes = True
     tree, links = material.node_tree, material.node_tree.links
@@ -1415,7 +1416,7 @@ def trim_material(sheet):
     links.new(attribute.outputs["Color"], tinted.inputs[1])
     doubled = node(tree, "ShaderNodeVectorMath", operation="SCALE")
     links.new(tinted.outputs[0], doubled.inputs[0])
-    doubled.inputs["Scale"].default_value = 2.0
+    doubled.inputs["Scale"].default_value = scale
     links.new(grime(tree, links, doubled.outputs[0]), shader.inputs["Base Color"])
     rough = node(tree, "ShaderNodeTexImage")
     rough.image = bpy.data.images.load(sheet["roughness"])
@@ -1645,7 +1646,7 @@ def cards():
     holdout.node_tree.links.new(nodes.new("ShaderNodeHoldout").outputs[0],
                                 nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
     mats = {"wall": wall_material(JOB["brick"], tuple(JOB["brickTint"]), JOB["brickMetres"]),
-            "trim": trim_material(JOB["sheetImages"]),
+            "trim": trim_material(JOB["sheetImages"], JOB.get("sheetScale", 2.0)),
             "glass": holdout}
     manifest = json.loads((Path(JOB["out"]) / "manifest.json").read_text(encoding="utf-8"))
     scene.render.engine = "CYCLES"

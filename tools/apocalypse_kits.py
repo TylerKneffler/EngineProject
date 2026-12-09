@@ -43,6 +43,10 @@ CAPTURES = ROOT / ".local" / "apocalypse" / "captures"
 # Per kit: the Blender script, the wall's ambientCG set and its size in metres, what the wall
 # material changes from the generated kit's, the glass, the reference photos (file name, Commons
 # title, what it shows) and the comparisons (reference file, crop or None, capture names).
+# The concrete-walled kits' wall material colour (times the vertex tone, ~0.8): 2026-12-08, user:
+# the concrete and limestone towers read near white (0.78 albedo); 0.4 brings them to ~0.31 (0.6 still read near white). Their
+# trim sheet too (trimTint: slab edges, columns, spandrels are trim).
+CONCRETE_TINT = [0.4, 0.4, 0.4]
 KIT_TABLE = {
     "Brownstone": {
         "script": "kit_brownstone.py",
@@ -90,7 +94,7 @@ KIT_TABLE = {
     # the cores and the corner's plain faces.
     "GlassTowerModernist": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.8,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 0.8,
         "glass": "bronze",
         "references": [
             ("seagram_full.jpg", "File:NewYorkSeagram 04.30.2008.JPG", "the Seagram Building whole: bronze slab"),
@@ -105,7 +109,7 @@ KIT_TABLE = {
     },
     "GlassTowerContemporary": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.6,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 0.6,
         "glass": "silverblue",
         "references": [
             ("hy10_001.jpg", "File:10 Hudson Yards 2025 001.jpg", "a unitised curtain wall: slab bands, slim joints"),
@@ -118,7 +122,7 @@ KIT_TABLE = {
     },
     "GlassResidential": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.8,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 0.8,
         "glass": "grey",
         "references": [
             ("park432_001.jpg", "File:432 Park Avenue 001.jpg", "exposed concrete slab bands, a window grid"),
@@ -131,7 +135,7 @@ KIT_TABLE = {
     # Concrete and glass (2026-12-08): the structure shows, the glass fills it.
     "ConcreteGridTower": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 1.1,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 1.1,
         "glass": "grey",
         "references": [
             ("kipsbay_facade.jpg", "File:Kips Bay Towers Facade.jpg", "the grid close: columns, slab bands, deep windows"),
@@ -144,7 +148,7 @@ KIT_TABLE = {
     },
     "PrecastFinTower": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.9,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 0.9,
         "glass": "grey",
         "references": [
             ("metlife_head_on.jpg", "File:MetLife Building Head On.JPG", "the slab face on: fins, panels, windows"),
@@ -158,7 +162,7 @@ KIT_TABLE = {
     },
     "SteelDiagridTower": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.5,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 0.5,
         "glass": "silverblue",
         "references": [
             ("hearst_2024.jpg", "File:Hearst Tower (August 2024).jpg", "the diagrid whole: X per four storeys"),
@@ -170,7 +174,7 @@ KIT_TABLE = {
     },
     "ConcreteFrameMidrise": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 1.3,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 1.3,
         "glass": "bronze",
         "references": [
             ("acp_2017.jpg", "File:Adam Clayton Powell Jr. State Office Building, 2017.jpg",
@@ -185,7 +189,7 @@ KIT_TABLE = {
     # Art deco (2026-12-08): limestone piers and window strips, for the 1920-1940 towers.
     "ArtDecoTower": {
         "script": "kit_glass.py",
-        "wall": ("Concrete034", 2.0), "wallTint": [1.0, 1.0, 1.0], "weathering": 1.0,
+        "wall": ("Concrete034", 2.0), "wallTint": CONCRETE_TINT, "trimTint": CONCRETE_TINT, "weathering": 1.0,
         "glass": "window",
         "references": [
             ("rock30_piers.jpg", "File:30 Rockefeller Plaza August 2021 006.jpg",
@@ -299,6 +303,7 @@ def write_materials(kit):
         wall["occlusionTexture"] = wa.asset_path(textures["orm"])
     paths["wall"].write_text(json.dumps(wall, indent=4) + "\n", encoding="utf-8", newline="\n")
     trim = json.loads(akt.MATERIALS["trim"].read_text(encoding="utf-8"))
+    trim["baseColor"] = table.get("trimTint", trim.get("baseColor", [1.0, 1.0, 1.0]))
     paths["trim"].write_text(json.dumps(trim, indent=4) + "\n", encoding="utf-8", newline="\n")
     glass_kind = table["glass"]
     for key, source in (("glass", f"glass_{glass_kind}.material"), ("glassClear", f"glass_{glass_kind}_clear.material")):

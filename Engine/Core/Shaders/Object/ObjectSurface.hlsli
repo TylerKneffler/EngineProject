@@ -1282,15 +1282,17 @@ float4 ObjectSurfacePS(
     // Weathering (Material::weathering, minus textureUvSets1.w on opaque
     // materials): grime darkens the base colour here and roughens below.
     float grime = 0.0;
+    // Metres a pixel covers, outside the branch (derivatives): far walls fade the fine noise.
+    const float weatheringFootprint = max(length(ddx(worldPos)), length(ddy(worldPos)));
     [branch] if ((flags & (32u | 2048u | 32768u)) == 0u && objectData.textureUvSets1.w < 0.0)
     {
         const float weathering = -objectData.textureUvSets1.w;
-        grime = WeatheringGrime(worldPos, geometryNormal, min(weathering, 1.0));
+        grime = WeatheringGrime(worldPos, geometryNormal, min(weathering, 1.0), weatheringFootprint);
         base.rgb *= lerp(float3(1.0, 1.0, 1.0), float3(0.6, 0.58, 0.54), grime);
         [branch] if (weathering > 1.0)
         {
             const float decay = saturate(weathering - 1.0);
-            const float2 worn = WeatheringDecay(worldPos, geometryNormal, decay);
+            const float2 worn = WeatheringDecay(worldPos, geometryNormal, decay, weatheringFootprint);
             // Faded, then stained dark, then mossed over.
             const float grey = dot(base.rgb, float3(0.3, 0.55, 0.15));
             base.rgb = lerp(base.rgb, grey * float3(0.95, 0.92, 0.85), 0.35 * decay);

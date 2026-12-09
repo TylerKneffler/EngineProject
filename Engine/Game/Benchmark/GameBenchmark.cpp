@@ -267,6 +267,8 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
         result.farObjectBlocks += farObjects.blocks;
         result.farObjectPreparingBlocks += farObjects.preparingBlocks;
         result.farObjectsSettled = result.farObjectsSettled && farObjects.settled;
+        if (result.terrainReady && !manager->IsReadyForPlay())
+            result.terrainReady = false, result.terrainNotReady = manager->NotReadyReason();
         if (manager == scene.GetComponents<Engine::Components::TerrainManager>().front())
         {
             const auto& t = manager->GetLastStreamingTiming();

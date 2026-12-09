@@ -79,7 +79,11 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
             draw.object==renderer.GetViewOverlays().selectedObject ||
             draw.mesh==renderer.GetViewOverlays().selectedMesh ||
             draw.mesh==renderer.GetViewOverlays().weightPaintMesh);
-        if ((!automaticInstancing && !(draw.drawData.flags & (0x00100000u|0x00800000u))) || renderer.FrameMode2D() || hasPortalViews || !draw.mesh || draw.blended ||
+        // Blended draws stay on the ordinary path (each in its sorted place), except shared
+        // parts (instance blocks): their stub instance data holds no placements, so only the
+        // batched path draws them (a building's clear glass drew nothing, 2026-12-08).
+        if ((!automaticInstancing && !(draw.drawData.flags & (0x00100000u|0x00800000u))) || renderer.FrameMode2D() || hasPortalViews || !draw.mesh ||
+            (draw.blended && !draw.meshState->usesInstanceBlocks) ||
             draw.preview || draw.pmxOutline || draw.spatialManipulator || draw.traversalChartPortal ||
             draw.objectData.skinParams.y>0 || draw.meshConfig.hasMorphTargets || draw.meshConfig.hasSurfaceOffsets ||
             draw.vertexBuffer!=draw.meshState->geometry.VertexBuffer() || custom || selected || !draw.meshConfig.hasBounds) continue;
