@@ -87,7 +87,7 @@ void D3D11GraphicsBuffer::FlushMappedWrites(uint64_t offset, uint64_t size)
     // merely the byte range requested by the caller.  The range still guards
     // empty/out-of-bounds flushes above, but a successful discard must restore
     // the entire CPU shadow.  Copying only [offset, offset + size) caused later
-    // partial updates (morph weights, portal records, and editor debug tails)
+    // partial updates (morph weights, object records, and editor debug tails)
     // to leave every untouched byte in the GPU buffer undefined.
     D3D11_BUFFER_DESC bufferDesc{};
     m_buffer->GetDesc(&bufferDesc);
@@ -166,7 +166,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> D3D11BufferFactory::CreateBuf
             // D3D11GraphicsContext snapshots one logical record from the CPU
             // shadow arena into its own native constant buffer at draw time.
             // Keep this placeholder legal when the logical arena contains
-            // stable ranges for many deferred portal draws.
+            // stable ranges for many deferred draws.
             desc.ByteWidth = std::min<UINT>(
                 (desc.ByteWidth + 15u) & ~15u,
                 D3D11_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16u);

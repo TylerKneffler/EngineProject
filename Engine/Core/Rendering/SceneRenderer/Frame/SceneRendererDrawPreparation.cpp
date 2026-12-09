@@ -109,7 +109,6 @@ bool SceneRendererDrawPreparation::IsBelowProjectedSizeThreshold(
 Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
     SceneRenderer& renderer,
     const PreparedDraw& draw,
-    bool hasPortalViews,
     bool includeEditorVisuals)
 {
     auto* source = draw.object ? draw.objectMesh : nullptr;
@@ -124,13 +123,12 @@ Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
     // source and draw.mesh are the same mesh: its MeshDrawConfig (todo.md A4).
     const auto& config = draw.meshConfig;
     const bool eligible = source && config.screenLodSelection &&
-        !config.distanceLodOverride && !hasPortalViews &&
+        !config.distanceLodOverride &&
         !renderer.FrameMode2D() && !draw.blended && !draw.preview &&
         !draw.pmxOutline && draw.mesh && config.hasBounds &&
         !config.hasMorphTargets && !config.hasSurfaceOffsets &&
         draw.objectData.skinParams.y <= 0.f &&
         draw.vertexBuffer == draw.meshState->geometry.VertexBuffer() &&
-        !draw.spatialManipulator && !draw.traversalChartPortal &&
         !editorSelection &&
         (!draw.materialRecord || draw.materialRecord->fastFoliageSurface ||
             draw.materialRecord->shader.empty()) &&
@@ -141,7 +139,6 @@ Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
 void SceneRendererDrawPreparation::BindObjectGeometry(
     PreparedDraw& draw,
     const SceneRenderer::FrameRenderItem& item,
-    bool useSourceChart,
     bool useSoftSurface)
 {
     // The mesh's geometry as prepared (MeshRenderState) and its config, not
@@ -153,10 +150,8 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
     auto* const ownBuffer = geometry ? geometry->VertexBuffer() : nullptr;
     draw.vertexBuffer = sprite
         ? item.spriteVertexBuffer
-        : (!useSourceChart && item.warpedVertexBuffer
-            ? item.warpedVertexBuffer
-            : (geometry ? (useSoftSurface ? front.posedVertexBuffer : ownBuffer) : nullptr));
-    // A posed or warped buffer holds full vertices whatever the mesh's own is.
+        : (geometry ? (useSoftSurface ? front.posedVertexBuffer : ownBuffer) : nullptr);
+    // A posed buffer holds full vertices whatever the mesh's own is.
     draw.surfaceFormat = geometry && front.surfaceFormat && draw.vertexBuffer == ownBuffer;
     draw.vertexStride = sprite
         ? sprite->GetVertexStride()
@@ -181,8 +176,7 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
     draw.shadowSurfaceFormat = shadowGeometry ? shadowGeometry->surfaceFormat
         : !sprite && draw.surfaceFormat;
     draw.shadowVertexCount = shadowGeometry ? shadowGeometry->vertexCount : draw.vertexCount;
-    const bool usesDirectMeshBuffer = !sprite && !useSourceChart &&
-        !item.warpedVertexBuffer;
+    const bool usesDirectMeshBuffer = !sprite;
     if (usesDirectMeshBuffer && geometry && geometry->IndexBuffer())
     {
         draw.indexBuffer = geometry->IndexBuffer();

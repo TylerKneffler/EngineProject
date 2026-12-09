@@ -3,7 +3,6 @@
 
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Physics/RigidBody.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Scene/Object.h"
 #include "Core/Physics/Physics.h"
 #include "Core/Scene/Scene.h"
@@ -14,7 +13,6 @@
 #include "Core/Assets/Scripts/TerrainGen/TerrainGen.h"
 #include "Core/Assets/Scripts/TerrainGen/TerrainStreamingCameraDriver.h"
 #include "Core/Assets/Scripts/TerrainPerformance/TerrainPerformanceDriver.h"
-#include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
 #endif
@@ -50,8 +48,6 @@ void RegisterServerComponents()
         "FirstPersonController");
     Engine::Serialization::RegisterComponentType<MainMenuGameManager>(
         "MainMenuGameManager");
-    Engine::Serialization::RegisterComponentType<PortalSplitAfterDelay>(
-        "PortalSplitAfterDelay");
     Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");
     Engine::Serialization::RegisterComponentType<TerrainStreamingCameraDriver>(
@@ -174,18 +170,6 @@ void WriteVec3(std::ostream& output, const glm::vec3& value)
     output << '[' << value.x << ',' << value.y << ',' << value.z << ']';
 }
 
-void WriteVec3Array(std::ostream& output, const std::vector<glm::vec3>& values)
-{
-    output << '[';
-    for (size_t index = 0; index < values.size(); ++index)
-    {
-        if (index != 0u)
-            output << ',';
-        WriteVec3(output, values[index]);
-    }
-    output << ']';
-}
-
 uint64_t MeshPositionHash(const Engine::Components::Mesh& mesh)
 {
     // Stable CPU-side fingerprint: catches an unexpected mesh upload/cut even
@@ -214,46 +198,7 @@ void CollectObjects(const Engine::Core::Object* object,
         CollectObjects(child, output);
 }
 
-void WriteTraversalRenderInstances(std::ostream& output,
-    const Engine::Scene::Scene& scene, const Engine::Core::Object& object)
-{
-    std::vector<const Engine::Core::Object*> sceneObjects;
-    for (const auto& root : scene.GetObjects())
-        CollectObjects(root.get(), sceneObjects);
-
-    output << ",\"traversalRenderInstances\":[";
-    bool first = true;
-    for (const Engine::Core::Object* sceneObject : sceneObjects)
-    {
-        if (!sceneObject)
-            continue;
-        const auto* manipulator = sceneObject->GetComponent<
-            Engine::Components::SpatialManipulator>();
-        if (!manipulator)
-            continue;
-
-        std::vector<Engine::Components::SpatialManipulator::TraversalRenderInstance>
-            instances;
-        manipulator->AppendTraversalRenderInstances(instances);
-        for (const auto& instance : instances)
-        {
-            if (instance.object != &object)
-                continue;
-            if (!first)
-                output << ',';
-            first = false;
-            output << "{\"remote\":"
-                << (instance.remote ? "true" : "false")
-                << ",\"worldPosition\":";
-            WriteVec3(output, glm::vec3(instance.world[3]));
-            output << '}';
-        }
-    }
-    output << ']';
-}
-
-void WriteObjectState(std::ostream& output, const Engine::Scene::Scene& scene,
-    const Engine::Core::Object& object)
+void WriteObjectState(std::ostream& output, const Engine::Core::Object& object)
 {
     output << "{\"name\":";
     WriteJsonString(output, object.name);
@@ -261,7 +206,7 @@ void WriteObjectState(std::ostream& output, const Engine::Scene::Scene& scene,
         << ",\"worldPosition\":";
     WriteVec3(output, glm::vec3(object.transform.GetWorldMatrix()[3]));
     output << ",\"renderPosition\":";
-    WriteVec3(output, glm::vec3(object.transform.GetWorldMatrixWithLayer()[3]));
+    WriteVec3(output, glm::vec3(object.transform.GetWorldMatrix()[3]));
     output << ",\"localScale\":";
     WriteVec3(output, object.transform.scale);
 
@@ -273,10 +218,6 @@ void WriteObjectState(std::ostream& output, const Engine::Scene::Scene& scene,
         WriteVec3(output, body->GetAngularVelocity());
         output << ",\"colliding\":" << (body->IsColliding() ? "true" : "false")
             << ",\"grounded\":" << (body->IsGrounded() ? "true" : "false")
-            << ",\"portalLocalPiece\":"
-            << (body->HasPortalLocalMeshCollider() ? "true" : "false")
-            << ",\"portalRemotePieceCount\":"
-            << scene.GetPhysics().GetPortalMeshColliderCount(*body)
             << '}';
     }
 
@@ -319,49 +260,6 @@ void WriteObjectState(std::ostream& output, const Engine::Scene::Scene& scene,
     }
 #endif
 
-    WriteTraversalRenderInstances(output, scene, object);
-
-    if (const auto* portal = object.GetComponent<
-            Engine::Components::SpatialManipulator>())
-    {
-        const glm::mat4 sourceFrame = portal->GetPortalWorldFrame();
-        output << ",\"portal\":{\"mode\":" << portal->connectionMode
-            << ",\"validAperture\":"
-            << (portal->IsValidPortalAperture() ? "true" : "false")
-            << ",\"anchor\":";
-        WriteVec3(output, glm::vec3(sourceFrame[3]));
-        output << ",\"normal\":";
-        WriteVec3(output, glm::vec3(sourceFrame[2]));
-        output << ",\"aperture\":";
-        WriteVec3Array(output, portal->GetWorldPortalShapePoints());
-        output << ",\"connectionEnabled\":"
-            << (object.transform.matrixLayer.connection.enabled ? "true" : "false");
-
-        const auto* target = portal->ResolveTarget();
-        output << ",\"target\":";
-        if (!target || !target->Owner)
-            output << "null";
-        else
-        {
-            WriteJsonString(output, target->Owner->name);
-            const glm::mat4 targetFrame = target->GetPortalWorldFrame();
-            const glm::vec3 mappedAnchor = portal->MapWorldPointThroughPortalShape(
-                glm::vec3(sourceFrame[3]), *target);
-            const glm::vec3 mappedNormal = glm::normalize(glm::vec3(
-                portal->GetPortalWorldTransformTo(*target) *
-                glm::vec4(glm::vec3(sourceFrame[2]), 0.f)));
-            output << ",\"targetAnchor\":";
-            WriteVec3(output, glm::vec3(targetFrame[3]));
-            output << ",\"targetNormal\":";
-            WriteVec3(output, glm::vec3(targetFrame[2]));
-            output << ",\"mappedAnchor\":";
-            WriteVec3(output, mappedAnchor);
-            output << ",\"mappedNormal\":";
-            WriteVec3(output, mappedNormal);
-        }
-        output << '}';
-    }
-
     output << '}';
 }
 
@@ -378,7 +276,7 @@ void WriteSceneState(const Engine::Scene::Scene& scene, int frame, float time)
     {
         if (index != 0u)
             std::cout << ',';
-        WriteObjectState(std::cout, scene, *objects[index]);
+        WriteObjectState(std::cout, *objects[index]);
     }
     std::cout << "]}\n";
 }

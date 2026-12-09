@@ -14,7 +14,7 @@ float4 PSMain(
     uint primitiveId : SV_PrimitiveID) : SV_TARGET
 {
     g_primitiveId = primitiveId; // editor Triangles view
-    // Calling the surface function preserves alpha masking and portal clips.
+    // Calling the surface function preserves alpha masking.
     float4 surface = EngineSurfacePS(pos, worldPos, normal, uv, uv1,
         vertexColor, tangent, uvChannels0, uvChannels1, uvChannels2,
         uvChannels3, uvChannels4, objectIndex, frontFace);

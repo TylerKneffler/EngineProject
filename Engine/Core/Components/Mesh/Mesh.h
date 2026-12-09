@@ -387,7 +387,7 @@ public:
     std::vector<Vertex> BuildPosedVertices(
         const std::vector<glm::mat4>* skinPalette = nullptr,
         bool includeSurfaceOffsets = true) const;
-    std::vector<Vertex> BuildPortalCutTriangleStream(
+    std::vector<Vertex> BuildPosedTriangleStream(
         const std::vector<glm::mat4>* skinPalette = nullptr) const;
     // Posed-space displacement is transient and never enters the authored stream.
     void SetSurfaceOffsets(std::vector<glm::vec3> offsets,
@@ -525,7 +525,6 @@ public:
     // topology; upload buffers receive only the changed byte range.
     bool UpdateIndexedVertexRange(size_t first, const std::vector<Vertex>& vertices);
     // Installs an authored indexed surface without expanding shared vertices.
-    // Portal cuts expand only their transient CPU snapshot.
     bool SetIndexedGeometry(std::vector<Vertex> vertices,
         std::vector<uint32_t> indices);
     struct IndexedGeometryBounds
@@ -606,8 +605,6 @@ public:
     std::vector<float>& GetMorphWeights() { return m_morphWeights; }
     uint64_t GetMorphWeightsRevision() const;
     bool HasMorphTargets() const { return !m_morphTargets.empty(); }
-    void SetPortalPoseSnapshot(bool value) { m_portalPoseSnapshot = value; }
-    bool IsPortalPoseSnapshot() const { return m_portalPoseSnapshot; }
     IGraphicsBuffer* GetMorphDeltaBuffer() const
     { return m_morphDeltaBuffer.get(); }
     IGraphicsBuffer* GetMorphWeightBuffer() const
@@ -761,6 +758,5 @@ private:
     mutable std::vector<float> m_observedMorphWeights;
     mutable uint64_t m_morphWeightsRevision = 1;
     mutable bool m_morphWeightsObserved = false;
-    bool m_portalPoseSnapshot = false;
 };
 }

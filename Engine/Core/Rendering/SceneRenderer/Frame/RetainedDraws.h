@@ -26,9 +26,9 @@ namespace Engine::Rendering
 // ENGINE_RETAINED_DRAWS_VERIFY=1 checks byte for byte on every hit.
 // ENGINE_RETAINED_DRAWS=0 turns the cache off (A/B).
 //
-// Only camera passes without portal views, editor visuals, wireframe or the
-// performance heat map use it; sprites, terrain, skinned, morphing, posed,
-// warped, previewed, light-probed and baked-lit draws always rebuild.
+// Only camera passes without editor visuals, wireframe or the performance
+// heat map use it; sprites, terrain, skinned, morphing, posed, previewed,
+// light-probed and baked-lit draws always rebuild.
 struct RetainedDrawKey
 {
     const void* object = nullptr;
@@ -57,7 +57,6 @@ struct RetainedDrawSignature
 {
     uint64_t materialRevision = 0;
     const void* lightingBand = nullptr;
-    const void* spatialManipulator = nullptr;
     // The material's texture fields, resolved to their current GPU textures
     // (texture streaming swaps them).
     std::array<const void*, 9> textures{};

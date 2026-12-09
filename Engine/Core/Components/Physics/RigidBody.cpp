@@ -36,10 +36,6 @@ struct Engine::Components::RigidBody::Impl final : Engine::Physics::PhysicsCompo
     std::vector<glm::vec3> animatedVertices;
     const Engine::Components::Skeleton* colliderSkeleton = nullptr;
     uint64_t colliderSkeletonRevision = 0;
-    const void* portalLocalMeshKey = nullptr;
-    std::vector<glm::vec3> portalLocalMeshVertices;
-    uint64_t portalLocalMeshRevision = 0;
-    uint64_t activePortalLocalMeshRevision = 0;
     uint64_t syncedWorldRevision = 0;
     // EnsureBodyIfChanged: the inputs of the last successful check.
     bool checkedValid = false;
@@ -51,7 +47,6 @@ struct Engine::Components::RigidBody::Impl final : Engine::Physics::PhysicsCompo
     std::vector<std::pair<const Engine::Components::Collider*, uint64_t>> emptyColliders;
     RigidBody::EnsureStamp checkedStep;
     uint64_t checkedWorldRevision = 0;
-    uint64_t checkedPortalRevision = 0;
     const Engine::Core::Object* checkedParent = nullptr;
     // Prepared triangle shapes (MeshObjectCollider) held while the compound
     // refers to them: declared first, released after it.
@@ -178,8 +173,7 @@ int Engine::Components::RigidBody::CheckBodyUnchanged(const EnsureStamp& step) c
     const bool sameInputs = step == impl.checkedStep && impl.checkedParent == Owner->Parent &&
         impl.checkedComponents.size() == Owner->Components.size() &&
         std::equal(impl.checkedComponents.begin(), impl.checkedComponents.end(), Owner->Components.begin()) &&
-        impl.checkedWorldRevision == Owner->transform.GetWorldRevision() &&
-        impl.checkedPortalRevision == impl.portalLocalMeshRevision;
+        impl.checkedWorldRevision == Owner->transform.GetWorldRevision();
     if (!sameInputs) return -1;
     const auto sameColliders = [](const std::vector<std::pair<const Collider*, uint64_t>>& colliders)
     {
@@ -220,8 +214,7 @@ bool Engine::Components::RigidBody::EnsureBodyIfChanged(const EnsureStamp& step)
         return step == impl.checkedStep && impl.checkedParent == Owner->Parent &&
             impl.checkedComponents.size() == Owner->Components.size() &&
             std::equal(impl.checkedComponents.begin(), impl.checkedComponents.end(), Owner->Components.begin()) &&
-            impl.checkedWorldRevision == Owner->transform.GetWorldRevision() &&
-            impl.checkedPortalRevision == impl.portalLocalMeshRevision;
+            impl.checkedWorldRevision == Owner->transform.GetWorldRevision();
     };
     const auto sameColliders = [](const std::vector<std::pair<const Collider*, uint64_t>>& colliders) -> bool
     {
@@ -268,7 +261,6 @@ bool Engine::Components::RigidBody::EnsureBodyIfChanged(const EnsureStamp& step)
         impl.checkedParent = Owner->Parent;
         impl.checkedComponents.assign(Owner->Components.begin(), Owner->Components.end());
         impl.checkedWorldRevision = Owner->transform.GetWorldRevision();
-        impl.checkedPortalRevision = impl.portalLocalMeshRevision;
     }
     return ready;
 }
@@ -408,7 +400,7 @@ bool Engine::Components::RigidBody::EnsureBody()
             const auto* skin = animatedMesh->Owner->GetComponent<SkinnedMesh>();
             const std::vector<glm::mat4>* palette = skin
                 ? &skin->BuildPalette() : nullptr;
-            animatedStream = animatedMesh->BuildPortalCutTriangleStream(palette);
+            animatedStream = animatedMesh->BuildPosedTriangleStream(palette);
             const glm::mat4 meshToBody = glm::inverse(
                 Owner->transform.GetWorldMatrix()) *
                 animatedMesh->Owner->transform.GetWorldMatrix();
@@ -447,8 +439,6 @@ bool Engine::Components::RigidBody::EnsureBody()
         sameScale(m_impl->worldScale.z, scale.z);
     bool configurationMatches = m_impl->body &&
         m_impl->configurationRevision == GetConfigurationRevision() &&
-        m_impl->activePortalLocalMeshRevision ==
-            m_impl->portalLocalMeshRevision &&
         worldScaleMatches &&
         m_impl->ownerMesh == ownerMesh &&
         m_impl->ownerMeshRevision ==
@@ -460,8 +450,6 @@ bool Engine::Components::RigidBody::EnsureBody()
         m_impl->colliderSkeletonRevision == (colliderSkeleton
             ? colliderSkeleton->GetConfigurationRevision() : 0);
     size_t colliderIndex = 0;
-    // The active portal piece replaces the shapes used by the body, but the
-    // authored colliders still participate in configuration invalidation.
     // Never mutate the current Bullet compound while merely checking whether
     // it can be reused.
     for (Engine::Core::Component* component : Owner->Components)
@@ -588,9 +576,7 @@ bool Engine::Components::RigidBody::EnsureBody()
     }
 
     // Runtime mesh cuts and collider edits rebuild the Bullet body. Preserve
-    // its live kinematics rather than restoring authoring-time initial values;
-    // otherwise a portal traversal can correctly remap velocity and then have
-    // that remap overwritten on the following physics step.
+    // its live kinematics rather than restoring authoring-time initial values.
     const bool preserveKinematics = m_impl->body != nullptr;
     const glm::vec3 preservedLinearVelocity = preserveKinematics
         ? Engine::Physics::ToGlm(m_impl->body->getLinearVelocity())
@@ -603,28 +589,7 @@ bool Engine::Components::RigidBody::EnsureBody()
     m_impl->scene = Owner->GetScene();
     m_impl->compound = std::make_unique<btCompoundShape>();
 
-    // A body that intersects a portal is represented by two independent
-    // collision pieces.  The remote piece is registered by PhysicsWorld in
-    // the connected chart; this local body must contain *only* the local cut
-    // or its original primitive/mesh collider will bridge the aperture and
-    // continue colliding on the remote side.  The old code tracked the cut
-    // revision but then rebuilt every authored collider, silently discarding
-    // the split geometry.
-    const bool hasPortalLocalPiece = m_impl->portalLocalMeshKey &&
-        m_impl->portalLocalMeshVertices.size() >= 3u;
-    if (hasPortalLocalPiece)
-    {
-        auto hull = std::make_unique<btConvexHullShape>();
-        for (const glm::vec3& vertex : m_impl->portalLocalMeshVertices)
-        {
-            hull->addPoint(btVector3(vertex.x * scale.x, vertex.y * scale.y,
-                vertex.z * scale.z), false);
-        }
-        hull->recalcLocalAabb();
-        m_impl->compound->addChildShape(btTransform::getIdentity(), hull.get());
-        m_impl->shapes.push_back(std::move(hull));
-    }
-    else for (Engine::Core::Component* component : Owner->Components)
+    for (Engine::Core::Component* component : Owner->Components)
     {
         Engine::Components::Collider* collider = dynamic_cast<Engine::Components::Collider*>(component);
         if (!collider || !collider->collisionEnabled) continue;
@@ -883,7 +848,6 @@ bool Engine::Components::RigidBody::EnsureBody()
     m_impl->colliderSkeleton = colliderSkeleton;
     m_impl->colliderSkeletonRevision = colliderSkeleton
         ? colliderSkeleton->GetConfigurationRevision() : 0;
-    m_impl->activePortalLocalMeshRevision = m_impl->portalLocalMeshRevision;
     m_impl->colliders.clear();
     for (Engine::Core::Component* component : Owner->Components)
         if (const auto* collider =
@@ -947,7 +911,6 @@ void Engine::Components::RigidBody::DestroyBody()
     m_impl->colliderSkeleton = nullptr;
     m_impl->colliderSkeletonRevision = 0;
     m_impl->ownerMeshRevision = 0;
-    m_impl->activePortalLocalMeshRevision = 0;
 }
 
 void Engine::Components::RigidBody::ApplyBodySettings()
@@ -1040,55 +1003,6 @@ void Engine::Components::RigidBody::NativeNotifyEditorTransformChanged()
     m_editorTransformChanged = true;
     if (EnsureBody())
         SyncBodyFromTransform();
-}
-
-void Engine::Components::RigidBody::NativeSetPortalLocalMeshCollider(
-    const void* instanceKey, const std::vector<glm::vec3>& localVertices)
-{
-    if (!m_impl)
-        return;
-    if (!instanceKey || localVertices.size() < 3u)
-    {
-        ClearPortalLocalMeshCollider(instanceKey);
-        return;
-    }
-    const bool unchanged = m_impl->portalLocalMeshKey == instanceKey &&
-        m_impl->portalLocalMeshVertices.size() == localVertices.size() &&
-        std::equal(m_impl->portalLocalMeshVertices.begin(),
-            m_impl->portalLocalMeshVertices.end(), localVertices.begin(),
-            [](const glm::vec3& first, const glm::vec3& second)
-            {
-                return first.x == second.x && first.y == second.y &&
-                    first.z == second.z;
-            });
-    if (unchanged)
-        return;
-    m_impl->portalLocalMeshKey = instanceKey;
-    m_impl->portalLocalMeshVertices = localVertices;
-    if (++m_impl->portalLocalMeshRevision == 0)
-        ++m_impl->portalLocalMeshRevision;
-    EnsureBody();
-}
-
-void Engine::Components::RigidBody::NativeClearPortalLocalMeshCollider(
-    const void* instanceKey)
-{
-    if (!m_impl || !m_impl->portalLocalMeshKey ||
-        (instanceKey && m_impl->portalLocalMeshKey != instanceKey))
-    {
-        return;
-    }
-    m_impl->portalLocalMeshKey = nullptr;
-    m_impl->portalLocalMeshVertices.clear();
-    if (++m_impl->portalLocalMeshRevision == 0)
-        ++m_impl->portalLocalMeshRevision;
-    EnsureBody();
-}
-
-bool Engine::Components::RigidBody::NativeHasPortalLocalMeshCollider() const
-{
-    return m_impl && m_impl->portalLocalMeshKey &&
-        m_impl->portalLocalMeshVertices.size() >= 3u;
 }
 
 void Engine::Components::RigidBody::SyncTransformFromBody()
@@ -1249,26 +1163,6 @@ void Engine::Components::RigidBody::NotifyEditorTransformChanged()
     if (auto* adapter = PhysicsFor(*this))
         adapter->NotifyRigidBodyTransformChanged(*this);
     else NativeNotifyEditorTransformChanged();
-}
-void Engine::Components::RigidBody::SetPortalLocalMeshCollider(
-    const void* key, const std::vector<glm::vec3>& vertices)
-{
-    if (auto* adapter = PhysicsFor(*this))
-        adapter->SetPortalLocalMeshCollider(*this, key, vertices);
-    else NativeSetPortalLocalMeshCollider(key, vertices);
-}
-void Engine::Components::RigidBody::ClearPortalLocalMeshCollider(
-    const void* key)
-{
-    if (auto* adapter = PhysicsFor(*this))
-        adapter->ClearPortalLocalMeshCollider(*this, key);
-    else NativeClearPortalLocalMeshCollider(key);
-}
-bool Engine::Components::RigidBody::HasPortalLocalMeshCollider() const
-{
-    if (auto* adapter = PhysicsFor(*this))
-        return adapter->HasPortalLocalMeshCollider(*this);
-    return NativeHasPortalLocalMeshCollider();
 }
 
 void Engine::Components::RigidBody::NativeAddForce(const glm::vec3& force)

@@ -23,7 +23,7 @@ struct OccluderSource
 template<class Item>
 bool SelectOccluderSource(const Item& item, OccluderSource& source)
 {
-    if (!item.mesh || item.blended || item.warpedVertexBuffer || item.traversalChartPortal)
+    if (!item.mesh || item.blended)
         return false;
     const auto& mesh = *item.mesh;
     if (mesh.IsInstanced()) return false;

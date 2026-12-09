@@ -21,7 +21,6 @@ This list describes the source tree as of October 22, 2026. **Current** means an
 - glTF/GLB, FBX, and MMD character import paths; engine-native mesh, material, rig, animation, and prefab assets.
 - Skeletal animation editing and playback, clip crossfades and layers, skinning, morph targets, and IK tools.
 - CPU and GPU particle systems, including fluid particle simulation tools.
-- Portal and spatial warp rendering and traversal.
 - Scene-specific procedural terrain generation and streaming demos.
 - Video and frame-sequence export tools.
 

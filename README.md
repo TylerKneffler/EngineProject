@@ -155,9 +155,6 @@ The standalone game renders every frame. The editor updates the scene only in Pl
 [Step Scene Physics]
            |
            v
-[Process Portal Traversal After Physics]
-           |
-           v
 [Flush Pending Object Changes]
 ```
 

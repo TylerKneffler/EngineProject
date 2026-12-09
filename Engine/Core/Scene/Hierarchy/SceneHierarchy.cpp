@@ -17,7 +17,6 @@
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
 #include "Core/Components/Constraints/TransformConstraint.h"
 #include "Core/Audio/Audio.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Animation/SoftTissueSurface.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Physics/Cloth.h"
@@ -39,16 +38,6 @@ namespace Engine::Scene
 {
 namespace
 {
-void DisconnectSpatialManipulators(Engine::Core::Object* object)
-{
-    if (!object)
-        return;
-    for (Engine::Core::Component* component : object->Components)
-        if (auto* manipulator = dynamic_cast<
-                Engine::Components::SpatialManipulator*>(component))
-            manipulator->Disconnect();
-}
-
 bool ContainsObject(const Engine::Core::Object* root,
     const Engine::Core::Object* candidate)
 {
@@ -106,8 +95,6 @@ Scene::~Scene()
     }
     catch (...) { /* Component destructors still join their own workers. */ }
     m_physics->Reset();
-    for (const auto& object : m_objects)
-        DisconnectSpatialManipulators(object.get());
     for (const auto& object : m_objects)
         if (object)
             object->OwnerScene = nullptr;
@@ -802,10 +789,6 @@ void Scene::RemoveObjects(const std::vector<Engine::Core::Object*>& roots)
             observer->OnObjectsRemoving(objectsToRemove);
     }
 
-    // Sever external links while every endpoint and hierarchy path is still
-    // valid. Component destructors then only need to clear local state.
-    for (Engine::Core::Object* object : objectsToRemove)
-        DisconnectSpatialManipulators(object);
     // Physics component state is keyed by component address. Release it before
     // detaching the object from the scene, or a later streaming cell can reuse
     // the address and inherit a stale state with no bound body.
@@ -960,8 +943,6 @@ void Scene::ClearObjects()
     m_pendingObjectAdditions.clear();
     m_pendingObjectRemovals.clear();
     m_physics->Reset();
-    for (const auto& object : m_objects)
-        DisconnectSpatialManipulators(object.get());
     for (const auto& object : m_objects)
         if (object)
             object->OwnerScene = nullptr;

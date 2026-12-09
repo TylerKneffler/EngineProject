@@ -129,8 +129,6 @@ void EditorState::InitializePanels()
 
     OutputDebugStringA("[EditorState::InitializePanels] Calling preferences->Init\n");
     m_preferences->Init(m_projectSettings, m_projectFilePath);
-    m_preferences->SetSpatialDebugVisuals(
-        m_scene && m_scene->settings.portalDebugVisuals);
     Engine::Graphics::SetGpuWorkloadCounters(m_projectSettings.editorCountGpuWorkload);
     m_preferences->OnSettingsChanged = [this]() {
         m_projectSettings = m_preferences->GetSettings();
@@ -159,14 +157,6 @@ void EditorState::InitializePanels()
             if (auto* hierarchy = dynamic_cast<HierarchyView*>(panel.get()))
                 hierarchy->SetDebugInteractionLogging(
                     m_projectSettings.debugHierarchyInteractions);
-    };
-    m_preferences->OnSpatialDebugVisualsChanged = [this](bool enabled) {
-        if (!m_scene)
-            return;
-        m_scene->settings.portalDebugVisuals = enabled;
-        MarkSceneEdited();
-        if (m_renderer)
-            m_renderer->MarkDirty();
     };
 
     OutputDebugStringA("[EditorState::InitializePanels] Checking view factory\n");

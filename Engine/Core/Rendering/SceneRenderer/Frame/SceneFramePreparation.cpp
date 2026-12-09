@@ -30,7 +30,6 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Roads/TerrainTrails.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
 #include "Core/Graphics/IGraphicsProvider.h"
@@ -99,7 +98,6 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     Engine::Rendering::RealtimeLightingPipeline::Snapshot(m_scene, packet->constants.lights);
     packet->constants.probes.Capture(m_scene);
     packet->constants.materialPreparationSerial = m_materialPreparationSerial;
-    packet->constants.manipulators = m_frameSpatialManipulatorScratch;
     packet->constants.liveMaterials = std::move(m_pendingLiveMaterials);
     packet->constants.handover = CellHandover::Get();
     m_pendingLiveMaterials.reset();
@@ -120,8 +118,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
         float sunRadiance = -1.f;
         for (const auto& light : packet->constants.lights)
         {
-            if (light.variants[0].empty()) continue;
-            const auto& data = light.variants[0].front().data;
+            const auto& data = light.variant.data;
             if (std::abs(data.params.y - 1.f) >= .25f) continue;
             const float radiance = glm::length(glm::vec3(data.colorIntensity) * data.colorIntensity.w);
             if (radiance <= sunRadiance) continue;
@@ -185,10 +182,10 @@ bool SceneRenderer::RecordsWithoutFrontHalfWait(const NativeRenderPacket& packet
     return !keepWait && RecordsBesidePreparation(packet);
 }
 
-bool SceneRenderer::RecordsBesidePreparation(const NativeRenderPacket& packet) const
+bool SceneRenderer::RecordsBesidePreparation(const NativeRenderPacket&) const
 {
     static const bool liveMeshOccluders = [] { const char* v = std::getenv("ENGINE_VISIBILITY_OCCLUSION_MESHES"); return v && v[0] == '1'; }();
-    return !liveMeshOccluders && packet.constants.manipulators.empty();
+    return !liveMeshOccluders;
 }
 
 bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Camera& camera)
@@ -201,14 +198,14 @@ bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Came
     {
         if (log && ++skipped[reason] % 120 == 1)
             std::fprintf(stderr, "[CameraLateLatch] skipped: %s (%llu)\n",
-                reason == 0 ? "view not the camera's own (2D, warp volumes, transform rotation)"
+                reason == 0 ? "view not the camera's own (2D, transform rotation)"
                 : reason == 1 ? "no CameraLateLatch component" : "no look change",
                 static_cast<unsigned long long>(skipped[reason]));
         return false;
     };
     if (!enabled) return false;
     if (!camera.Owner || camera.useTransformRotation ||
-        packet.constants.mode2D || !packet.constants.manipulators.empty())
+        packet.constants.mode2D)
         return skip(0);
     const auto* latch = camera.Owner->GetComponent<Engine::Components::CameraLateLatch>();
     glm::vec3 forward(0.f), up(0.f);
@@ -226,7 +223,6 @@ bool SceneRenderer::LateLatchCamera(const NativeRenderPacket& packet, const Came
     const glm::vec3 eye(glm::inverse(preparedView)[3]);
     const glm::mat4 view = glm::lookAtLH(eye, eye + forward * 1000.f, up);
     snapshot->view = view;
-    if (snapshot->hasEmbeddedView) snapshot->embeddedView = view;
     // ENGINE_CAMERA_LATE_LATCH_LOG=1: the turn the latch added, every 60
     // latches, and why frames were not latched.
     if (log)
@@ -273,35 +269,8 @@ SceneRenderer::CameraSnapshot SceneRenderer::CaptureCameraSnapshot(const Camera&
     snapshot.hasOwner = true;
     const auto& transform = camera.Owner->transform;
     snapshot.authoredWorld = transform.GetWorldMatrix();
-    if (transform.matrixLayer.enabled)
-        snapshot.authoredWorld = transform.matrixLayer.localToLayer * snapshot.authoredWorld;
-    const glm::vec3 authoredCameraPosition(snapshot.authoredWorld[3]);
-    for (const auto* volume : m_frameSpatialManipulatorScratch)
-        if (volume && volume->Owner && volume->Owner->IsEnabledInHierarchy() &&
-            volume->enabled && volume->definesWarpVolume && volume->renderWarpInteriorOnly &&
-            volume->ContainsWorldPoint(authoredCameraPosition))
-        { snapshot.insideInteriorOnlyWarp = true; break; }
     snapshot.view = camera.GetViewMatrix();
-    if (!m_scene.IsMode2D())
-    {
-        const glm::mat4 embeddedWorld = m_scene.MapSpatialMatrix(snapshot.authoredWorld,
-            { Scene::SpatialQueryDomain::Camera, camera.Owner });
-        const glm::vec3 eye = glm::vec3(embeddedWorld[3]);
-        if (!camera.useTransformRotation)
-        {
-            const glm::vec3 target = m_scene.MapSpatialPoint(camera.target,
-                { Scene::SpatialQueryDomain::Camera });
-            snapshot.embeddedView = glm::lookAtLH(eye, target, camera.up);
-        }
-        else
-        {
-            const glm::vec3 forward = glm::normalize(glm::vec3(embeddedWorld[2]));
-            const glm::vec3 up = glm::normalize(glm::vec3(embeddedWorld[1]));
-            snapshot.embeddedView = glm::lookAtLH(eye, eye + forward, up);
-        }
-        snapshot.hasEmbeddedView = true;
-    }
-    else
+    if (m_scene.IsMode2D())
     {
         const glm::vec3 cameraWorld = transform.GetWorldPosition();
         const glm::vec3 eye(cameraWorld.x, cameraWorld.y, -10.f);
@@ -447,8 +416,6 @@ void SceneRenderer::ActivateNativeFrameBuffers(FrameUploadContext& frame)
         swap(m_clusterLightIndexBuffer, slot.clusterIndices);
         swap(m_clusterLightIndexMapped, slot.clusterIndicesMapped);
         swap(m_clusterLightIndexCapacity, slot.clusterIndexCapacity);
-        swap(m_portalApertureBuffer, slot.portalAperture);
-        swap(m_portalApertureMapped, slot.portalApertureMapped);
     };
     auto* previous = m_activeNativeFrameBuffers;
     exchange(*previous);
@@ -469,8 +436,6 @@ void SceneRenderer::ActivateNativeFrameBuffers(FrameUploadContext& frame)
     createLike(previous->grid, m_gridConstantBuffer, m_gridCBMapped);
     createLike(previous->skybox, m_skyboxConstantBuffer, m_skyboxCBMapped);
     createLike(previous->lights, m_lightDataBuffer, m_lightDataMapped);
-    createLike(previous->portalAperture, m_portalApertureBuffer,
-        m_portalApertureMapped);
     m_activeNativeFrameBuffers = selected;
 }
 
@@ -765,19 +730,17 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
             lookup.mesh=object->GetComponent<Engine::Components::Mesh>();
             lookup.sprite=object->GetComponent<Engine::Components::Sprite>();
             lookup.material=object->GetComponent<Engine::Components::Material>();
-            lookup.spatialManipulator=object->GetComponent<Engine::Components::SpatialManipulator>();
             lookup.skinnedMesh=GetViewOverlays().meshEditPose ? nullptr:object->GetComponent<Engine::Components::SkinnedMesh>();
             lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>();
             lookup.terrain=object->GetComponent<Engine::Components::Terrain>();
             lookup.terrainBatch=object->GetComponent<Engine::Components::TerrainBatchAppearance>(); return lookup;
         };
-        // Only objects that can draw (mesh, sprite) or change how others
-        // draw (spatial manipulators) get an entry: the 4.4k component-less
+        // Only objects that can draw (mesh, sprite) get an entry: the 4.4k component-less
         // spline points of the landscape's trails each cost a cache erase and
         // checks every frame for nothing (todo.md Step 0).
         static const bool skipIrrelevant=[]{ const char* v=std::getenv("ENGINE_SKIP_STATIC_LEAVES"); return !(v && v[0]=='0'); }();
         const auto relevant=[](const FrameComponentLookup& lookup) {
-            return !skipIrrelevant || lookup.mesh || lookup.sprite || lookup.spatialManipulator;
+            return !skipIrrelevant || lookup.mesh || lookup.sprite;
         };
         if(m_frameLookupFull || m_frameLookupEditPose!=GetViewOverlays().meshEditPose)
         {
@@ -817,8 +780,6 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
                 m_frameLookupIndices[owner]=index;
             }
         }
-        m_frameSpatialManipulatorScratch.clear();
-        for(const auto& lookup:m_frameComponentLookupScratch) if(lookup.spatialManipulator) m_frameSpatialManipulatorScratch.push_back(lookup.spatialManipulator);
         m_frameLookupDirty.clear(); m_frameLookupFull=false;
         m_frameLookupRevision=m_scene.GetStructureRevision(); m_frameLookupEditPose=GetViewOverlays().meshEditPose;
     }
@@ -838,59 +799,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         throw std::runtime_error("Bone matrix count exceeds renderer index range");
     EnsureSkinPaletteCapacity(static_cast<uint32_t>(requiredBoneMatrices));
 
-    // Nonlinear mesh results depend on authored geometry and active warp
-    // volumes, not on camera motion. A compact signature lets both editor and
-    // runtime frames reuse static CPU deformation and its upload buffer.
-    uint64_t warpRevision = 1469598103934665603ull;
-    bool hasActiveWarpVolume = false;
-    for (const FrameComponentLookup& lookup : m_frameComponentLookupScratch)
-    {
-        if (!lookup.object || !lookup.spatialManipulator)
-            continue;
-        const auto* manipulator = lookup.spatialManipulator;
-        hasActiveWarpVolume = hasActiveWarpVolume ||
-            (manipulator->enabled && manipulator->definesWarpVolume &&
-                lookup.object->IsEnabledInHierarchy());
-        HashRevision(warpRevision,
-            static_cast<uint64_t>(reinterpret_cast<uintptr_t>(manipulator)));
-        HashRevision(warpRevision, manipulator->GetConfigurationRevision());
-        HashRevision(warpRevision,
-            lookup.object->transform.GetWorldRevision());
-        HashRevision(warpRevision, manipulator->enabled ? 1u : 0u);
-        HashRevision(warpRevision, manipulator->definesWarpVolume ? 1u : 0u);
-        HashRevision(warpRevision,
-            lookup.object->IsEnabledInHierarchy() ? 1u : 0u);
-    }
-
-    std::optional<Scene::SpatialWarpSnapshot> warpSnapshot;
     m_frameRenderItems.reserve(m_scene.m_objects.size());
-    if (!hasActiveWarpVolume)
-    {
-        if (m_scene.m_deferGraphicsRetirement)
-            for (auto& [object, cached] : m_warpedRenderMeshes)
-                m_scene.RetireGraphicsBuffer(std::move(cached.vertexBuffer));
-        m_warpedRenderMeshes.clear();
-    }
-    // The authored Mesh buffer cannot be changed for rendering a nonlinear
-    // volume: it may also back a collider, an editor asset, or another draw.
-    // Keep a private upload buffer for each affected object instead.
-    for (auto cache = m_warpedRenderMeshes.begin();
-         cache != m_warpedRenderMeshes.end();)
-    {
-        const bool stillInScene = std::any_of(m_scene.m_objects.begin(), m_scene.m_objects.end(),
-            [&](const std::unique_ptr<Engine::Core::Object>& object)
-            {
-                return object.get() == cache->first;
-            });
-        if (!stillInScene)
-        {
-            m_scene.RetireGraphicsBuffer(std::move(cache->second.vertexBuffer));
-            cache = m_warpedRenderMeshes.erase(cache);
-        }
-        else
-            ++cache;
-    }
-    Engine::Rendering::SceneRendererFramePreparation::PrepareFrameItems(*this, warpRevision, hasActiveWarpVolume, preparedTransforms, warpSnapshot);
+    Engine::Rendering::SceneRendererFramePreparation::PrepareFrameItems(*this, preparedTransforms);
     // Material records and sprite textures for recording (A5).
     HoldFrameMaterialRecords();
     // Terrain draw records (A6).

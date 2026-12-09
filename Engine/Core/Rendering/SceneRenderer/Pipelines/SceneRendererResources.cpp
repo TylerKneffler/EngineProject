@@ -2,7 +2,6 @@
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererResources.h"
 
 #include "Core/Graphics/IGraphicsBuffer.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Rendering/RenderUtilities.h"
@@ -87,12 +86,7 @@ void SceneRendererResources::Initialize(SceneRenderer& renderer, Engine::Graphic
     if (!renderer.m_skyboxCBMapped)
         throw std::runtime_error("Failed to map skybox constant buffer");
 
-    const uint64_t portalSlotsPerView =
-        static_cast<uint64_t>(renderer.m_objectCapacity) + 2u;
-    const uint64_t portalObjectSlots =
-        static_cast<uint64_t>(renderer.m_objectPortalViews) * portalSlotsPerView;
-    const uint64_t objectCBSize = (static_cast<uint64_t>(renderer.m_objectCapacity) +
-        portalObjectSlots + SceneRenderer::kMaxSpatialDebugDraws) * SceneRenderer::kCBStride;
+    const uint64_t objectCBSize = static_cast<uint64_t>(renderer.m_objectCapacity) * SceneRenderer::kCBStride;
     renderer.m_objectConstantBuffer = bufferFactory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer,
         Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
@@ -106,8 +100,7 @@ void SceneRendererResources::Initialize(SceneRenderer& renderer, Engine::Graphic
     renderer.m_objectDataBuffer = bufferFactory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
         Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
-        (static_cast<uint64_t>(renderer.m_objectCapacity) + SceneRenderer::kMaxSpatialDebugDraws) *
-            kObjectGPUDataSize,
+        static_cast<uint64_t>(renderer.m_objectCapacity) * kObjectGPUDataSize,
         nullptr, kObjectGPUDataSize);
     renderer.m_objectDataMapped = renderer.m_objectDataBuffer ? renderer.m_objectDataBuffer->Map() : nullptr;
     renderer.m_objectUploadCache.Clear(); renderer.m_shadowUploadCache.Clear();
@@ -130,16 +123,6 @@ void SceneRendererResources::Initialize(SceneRenderer& renderer, Engine::Graphic
         ? renderer.m_shadowObjectDataBuffer->Map() : nullptr;
     if (!renderer.m_shadowCBMapped || !renderer.m_shadowObjectDataMapped)
         throw std::runtime_error("Failed to create directional shadow buffers");
-
-    renderer.m_portalObjectDataBuffer = bufferFactory->CreateBuffer(
-        Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
-        Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
-        portalObjectSlots * kObjectGPUDataSize,
-        nullptr, kObjectGPUDataSize);
-    renderer.m_portalObjectDataMapped = renderer.m_portalObjectDataBuffer
-        ? renderer.m_portalObjectDataBuffer->Map() : nullptr;
-    if (!renderer.m_portalObjectDataMapped)
-        throw std::runtime_error("Failed to create portal object structured buffer");
 
     renderer.m_lightDataBuffer = bufferFactory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
@@ -185,39 +168,18 @@ void SceneRendererResources::Initialize(SceneRenderer& renderer, Engine::Graphic
     if (!renderer.m_brdfIntegrationLut)
         throw std::runtime_error("Failed to create split-sum BRDF integration LUT");
 
-    renderer.m_portalApertureBuffer = bufferFactory->CreateBuffer(
-        Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer,
-        Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
-        static_cast<uint64_t>(SceneRenderer::kMaxSpatialObjects) * SceneRenderer::kMaxSpatialVerticesPerObject *
-            sizeof(Engine::Model::AnimationVertex));
-    renderer.m_portalApertureMapped = renderer.m_portalApertureBuffer
-        ? renderer.m_portalApertureBuffer->Map() : nullptr;
-    if (!renderer.m_portalApertureMapped)
-        throw std::runtime_error("Failed to create portal aperture vertex buffer");
 }
 
 void SceneRendererResources::EnsureObjectRenderCapacity(SceneRenderer& renderer, uint32_t requiredObjects)
 {
     Scene& scene = renderer.GetScene();
-    if (requiredObjects <= renderer.m_objectCapacity &&
-        renderer.m_wantedPortalViews == renderer.m_objectPortalViews)
+    if (requiredObjects <= renderer.m_objectCapacity)
         return;
     if (!renderer.m_graphicsProvider || !renderer.m_graphicsProvider->GetBufferFactory())
         throw std::runtime_error("Cannot grow scene object buffers before graphics initialization");
 
-    const uint32_t capacity = requiredObjects <= renderer.m_objectCapacity
-        ? renderer.m_objectCapacity : ExpandedCapacity(renderer.m_objectCapacity, requiredObjects);
-    const uint32_t portalViews = renderer.m_wantedPortalViews;
-    constexpr uint32_t kMaximumAddressableCapacity =
-        (std::numeric_limits<uint32_t>::max() - SceneRenderer::kMaxSpatialDebugDraws) /
-        (SceneRenderer::kMaxPortalRenderViews + 1u);
-    if (capacity > kMaximumAddressableCapacity)
-        throw std::runtime_error("Scene draw count exceeds portal buffer index range");
-    const uint64_t portalSlotsPerView = static_cast<uint64_t>(capacity) + 2u;
-    const uint64_t portalSlots =
-        static_cast<uint64_t>(portalViews) * portalSlotsPerView;
-    const uint64_t constantSlots = static_cast<uint64_t>(capacity) +
-        portalSlots + SceneRenderer::kMaxSpatialDebugDraws;
+    const uint32_t capacity = ExpandedCapacity(renderer.m_objectCapacity, requiredObjects);
+    const uint64_t constantSlots = static_cast<uint64_t>(capacity);
     auto* factory = renderer.m_graphicsProvider->GetBufferFactory();
     auto constantBuffer = factory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer,
@@ -226,12 +188,7 @@ void SceneRendererResources::EnsureObjectRenderCapacity(SceneRenderer& renderer,
     auto objectBuffer = factory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
         Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
-        (static_cast<uint64_t>(capacity) + SceneRenderer::kMaxSpatialDebugDraws) *
-            kObjectGPUDataSize, nullptr, kObjectGPUDataSize);
-    auto portalBuffer = factory->CreateBuffer(
-        Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
-        Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
-        std::max<uint64_t>(portalSlots, 1) * kObjectGPUDataSize, nullptr, kObjectGPUDataSize);
+        static_cast<uint64_t>(capacity) * kObjectGPUDataSize, nullptr, kObjectGPUDataSize);
     auto shadowConstantBuffer = factory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer,
         Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
@@ -244,17 +201,15 @@ void SceneRendererResources::EnsureObjectRenderCapacity(SceneRenderer& renderer,
         nullptr, kObjectGPUDataSize);
     void* constantMapped = constantBuffer ? constantBuffer->Map() : nullptr;
     void* objectMapped = objectBuffer ? objectBuffer->Map() : nullptr;
-    void* portalMapped = portalBuffer ? portalBuffer->Map() : nullptr;
     void* shadowConstantMapped = shadowConstantBuffer
         ? shadowConstantBuffer->Map() : nullptr;
     void* shadowObjectMapped = shadowObjectBuffer
         ? shadowObjectBuffer->Map() : nullptr;
-    if (!constantMapped || !objectMapped || !portalMapped ||
+    if (!constantMapped || !objectMapped ||
         !shadowConstantMapped || !shadowObjectMapped)
     {
         if (constantMapped) constantBuffer->Unmap();
         if (objectMapped) objectBuffer->Unmap();
-        if (portalMapped) portalBuffer->Unmap();
         if (shadowConstantMapped) shadowConstantBuffer->Unmap();
         if (shadowObjectMapped) shadowObjectBuffer->Unmap();
         throw std::runtime_error("Failed to grow scene object buffers to " +
@@ -265,8 +220,6 @@ void SceneRendererResources::EnsureObjectRenderCapacity(SceneRenderer& renderer,
         renderer.m_objectConstantBuffer->Unmap();
     if (renderer.m_objectDataBuffer && renderer.m_objectDataMapped)
         renderer.m_objectDataBuffer->Unmap();
-    if (renderer.m_portalObjectDataBuffer && renderer.m_portalObjectDataMapped)
-        renderer.m_portalObjectDataBuffer->Unmap();
     if (renderer.m_shadowConstantBuffer && renderer.m_shadowCBMapped)
         renderer.m_shadowConstantBuffer->Unmap();
     if (renderer.m_shadowObjectDataBuffer && renderer.m_shadowObjectDataMapped)
@@ -275,28 +228,23 @@ void SceneRendererResources::EnsureObjectRenderCapacity(SceneRenderer& renderer,
         renderer.RetireSceneBuffer(std::move(renderer.m_objectConstantBuffer));
     if (renderer.m_objectDataBuffer)
         renderer.RetireSceneBuffer(std::move(renderer.m_objectDataBuffer));
-    if (renderer.m_portalObjectDataBuffer)
-        renderer.RetireSceneBuffer(std::move(renderer.m_portalObjectDataBuffer));
     if (renderer.m_shadowConstantBuffer)
         renderer.RetireSceneBuffer(std::move(renderer.m_shadowConstantBuffer));
     if (renderer.m_shadowObjectDataBuffer)
         renderer.RetireSceneBuffer(std::move(renderer.m_shadowObjectDataBuffer));
     renderer.m_objectConstantBuffer = std::move(constantBuffer);
     renderer.m_objectDataBuffer = std::move(objectBuffer);
-    renderer.m_portalObjectDataBuffer = std::move(portalBuffer);
     renderer.m_shadowConstantBuffer = std::move(shadowConstantBuffer);
     renderer.m_shadowObjectDataBuffer = std::move(shadowObjectBuffer);
     renderer.m_objectCBMapped = constantMapped;
     renderer.m_objectDataMapped = objectMapped;
     renderer.m_objectUploadCache.Clear(); renderer.m_shadowUploadCache.Clear();
-    renderer.m_portalObjectDataMapped = portalMapped;
     renderer.m_shadowCBMapped = shadowConstantMapped;
     renderer.m_shadowObjectDataMapped = shadowObjectMapped;
     renderer.m_objectCapacity = capacity;
-    renderer.m_objectPortalViews = portalViews;
     if (renderer.m_activeFrameUploadContext)
     {
-        renderer.m_activeFrameUploadContext->bufferAllocations += 5;
+        renderer.m_activeFrameUploadContext->bufferAllocations += 4;
         ++renderer.m_activeFrameUploadContext->allocatorGrowths;
     }
 }
@@ -328,16 +276,6 @@ void SceneRendererResources::SelectRenderPassBuffers(SceneRenderer& renderer, ui
     if (slot.serial != serial) { slot.serial = serial; slot.cursor = 0; }
     if (slot.passes.size() <= slot.cursor) slot.passes.push_back(std::make_unique<SceneRenderer::RenderPassBuffers>());
     auto* selected = slot.passes[slot.cursor++].get();
-    // Portal views exist only with portals (SpatialManipulator); see
-    // SceneRenderer::m_objectPortalViews.
-    // ENGINE_PORTAL_SLOTS_ALWAYS=1 reserves them in every scene (A/B runs).
-    static const bool always = [] { const char* v = std::getenv("ENGINE_PORTAL_SLOTS_ALWAYS"); return v && v[0] == '1'; }();
-    // A packet recording reads the packet's manipulators, not the live list a
-    // commit may be changing beside it (todo.md B3).
-    const auto* recording = SceneRenderer::RecordingConstants();
-    const bool noManipulators = recording ? recording->manipulators.empty()
-        : scene.GetComponents<Engine::Components::SpatialManipulator>().empty();
-    renderer.m_wantedPortalViews = !always && noManipulators ? 0u : SceneRenderer::kMaxPortalRenderViews;
     const auto exchange = [&](SceneRenderer::RenderPassBuffers& buffers)
     {
         using std::swap;
@@ -346,7 +284,6 @@ void SceneRendererResources::SelectRenderPassBuffers(SceneRenderer& renderer, ui
         swap(buffers.constantsMapped, renderer.m_objectCBMapped); swap(buffers.objectsMapped, renderer.m_objectDataMapped);
         swap(buffers.shadowConstantsMapped, renderer.m_shadowCBMapped); swap(buffers.shadowObjectsMapped, renderer.m_shadowObjectDataMapped);
         swap(buffers.capacity, renderer.m_objectCapacity);
-        swap(buffers.portalViews, renderer.m_objectPortalViews);
         swap(buffers.objectCache, renderer.m_objectUploadCache); swap(buffers.shadowCache, renderer.m_shadowUploadCache);
     };
     if (!renderer.m_activeRenderPassBuffers)
@@ -356,18 +293,16 @@ void SceneRendererResources::SelectRenderPassBuffers(SceneRenderer& renderer, ui
         return;
     }
     const uint32_t requiredCapacity = renderer.m_objectCapacity;
-    const uint32_t requiredPortalViews = renderer.m_wantedPortalViews;
     exchange(*renderer.m_activeRenderPassBuffers);
     if (!selected->objects)
     {
         selected->capacity = requiredCapacity;
-        selected->portalViews = requiredPortalViews;
         const uint64_t capacity = requiredCapacity;
-        const uint64_t constants = capacity + uint64_t(requiredPortalViews) * (capacity + 2) + SceneRenderer::kMaxSpatialDebugDraws;
+        const uint64_t constants = capacity;
         auto* factory = renderer.m_graphicsProvider->GetBufferFactory();
         using Buffer = Engine::Graphics::IGraphicsBuffer;
         selected->constants = factory->CreateBuffer(Buffer::Usage::ConstantBuffer, Buffer::AccessMode::Upload, constants * SceneRenderer::kCBStride, nullptr, sizeof(uint32_t) * 4u);
-        selected->objects = factory->CreateBuffer(Buffer::Usage::ShaderResource, Buffer::AccessMode::Upload, (capacity + SceneRenderer::kMaxSpatialDebugDraws) * kObjectGPUDataSize, nullptr, kObjectGPUDataSize);
+        selected->objects = factory->CreateBuffer(Buffer::Usage::ShaderResource, Buffer::AccessMode::Upload, capacity * kObjectGPUDataSize, nullptr, kObjectGPUDataSize);
         selected->shadowConstants = factory->CreateBuffer(Buffer::Usage::ConstantBuffer, Buffer::AccessMode::Upload, capacity * 4 * SceneRenderer::kCBStride, nullptr, sizeof(uint32_t) * 4u);
         selected->shadowObjects = factory->CreateBuffer(Buffer::Usage::ShaderResource, Buffer::AccessMode::Upload, capacity * 4 * kObjectGPUDataSize, nullptr, kObjectGPUDataSize);
         selected->constantsMapped = selected->constants->Map(); selected->objectsMapped = selected->objects->Map();

@@ -28,15 +28,7 @@ namespace
 {
 glm::mat4 SpatialAudioWorldMatrix(const Engine::Core::Object& object)
 {
-    glm::mat4 world = object.transform.GetWorldMatrix();
-    if (object.transform.matrixLayer.enabled)
-        world = object.transform.matrixLayer.localToLayer * world;
-    if (Engine::Scene::Scene* scene = object.GetScene())
-    {
-        world = scene->MapSpatialMatrix(world,
-            { Engine::Scene::Scene::SpatialQueryDomain::Audio, &object });
-    }
-    return world;
+    return object.transform.GetWorldMatrix();
 }
 }
 

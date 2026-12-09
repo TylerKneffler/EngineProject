@@ -56,7 +56,6 @@
 #include "Core/Components/Constraints/Subconstraints/ParentConstraint.h"
 #include "Core/Components/Constraints/Subconstraints/PositionConstraint.h"
 #include "Core/Components/Constraints/Subconstraints/RotationConstraint.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Path/SplineGeometry.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
@@ -246,7 +245,6 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::ParentConstraint>();
     RegisterComponentType<Engine::Components::PositionConstraint>();
     RegisterComponentType<Engine::Components::RotationConstraint>();
-    RegisterComponentType<Engine::Components::SpatialManipulator>();
     RegisterComponentType<SplinePath>();
     RegisterComponentType<SplineGeometry>();
     RegisterComponentType<SplineInstancePlacementProvider>();

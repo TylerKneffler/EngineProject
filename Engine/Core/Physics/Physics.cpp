@@ -35,31 +35,6 @@ double Physics::GetFixedStep() const { return m_adapter->GetFixedStep(); }
 uint32_t Physics::GetMaximumSubsteps() const { return m_adapter->GetMaximumSubsteps(); }
 uint32_t Physics::GetSolverIterations() const { return m_adapter->GetSolverIterations(); }
 uint32_t Physics::GetLastSubstepCount() const { return m_adapter->GetLastSubstepCount(); }
-void Physics::SetPortalMeshCollider(const void* key,
-    const Engine::Components::RigidBody& owner,
-    const std::vector<glm::vec3>& vertices)
-{
-    m_adapter->SetPortalMeshCollider(key, owner, vertices);
-}
-void Physics::RemovePortalMeshCollider(const void* key)
-{
-    m_adapter->RemovePortalMeshCollider(key);
-}
-size_t Physics::GetPortalMeshColliderCount(
-    const Engine::Components::RigidBody& owner) const
-{
-    return m_adapter->GetPortalMeshColliderCount(owner);
-}
-void Physics::SetPortalApertureCollider(const void* key,
-    const std::vector<glm::vec3>& points, const glm::vec3& normal,
-    float halfWidth, float halfDepth)
-{
-    m_adapter->SetPortalApertureCollider(key, points, normal, halfWidth, halfDepth);
-}
-void Physics::RemovePortalApertureCollider(const void* key)
-{
-    m_adapter->RemovePortalApertureCollider(key);
-}
 std::vector<Physics::RaycastHit> Physics::RaycastAll(
     const glm::vec3& origin, const glm::vec3& direction,
     float distance, uint32_t mask) const
@@ -113,22 +88,6 @@ void Physics::NotifyRigidBodyTransformChanged(
     Engine::Components::RigidBody& body)
 {
     m_adapter->NotifyRigidBodyTransformChanged(body);
-}
-void Physics::SetPortalLocalMeshCollider(
-    Engine::Components::RigidBody& body, const void* key,
-    const std::vector<glm::vec3>& vertices)
-{
-    m_adapter->SetPortalLocalMeshCollider(body, key, vertices);
-}
-void Physics::ClearPortalLocalMeshCollider(
-    Engine::Components::RigidBody& body, const void* key)
-{
-    m_adapter->ClearPortalLocalMeshCollider(body, key);
-}
-bool Physics::HasPortalLocalMeshCollider(
-    const Engine::Components::RigidBody& body) const
-{
-    return m_adapter->HasPortalLocalMeshCollider(body);
 }
 void Physics::DestroyRigidBody(Engine::Components::RigidBody& body)
 {

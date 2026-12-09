@@ -31,6 +31,27 @@ namespace Engine::Editor
 {
 namespace
 {
+struct PickRaySegment
+{
+    struct { glm::vec3 origin{}, direction{}; } ray;
+    float maxDistance = 0.f;
+};
+
+// The straight pick ray with a unit direction; empty when the direction is
+// degenerate.
+std::vector<PickRaySegment> PickRay(const glm::vec3& origin,
+    const glm::vec3& direction, float maxDistance)
+{
+    const float length = glm::length(direction);
+    if (!std::isfinite(length) || length <= 1e-6f)
+        return {};
+    PickRaySegment segment;
+    segment.ray.origin = origin;
+    segment.ray.direction = direction / length;
+    segment.maxDistance = maxDistance;
+    return { segment };
+}
+
 struct TriangleIndex
 {
     struct Triangle { uint32_t ids[3]; glm::vec3 minimum, maximum, center; };
@@ -736,16 +757,14 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectHoverAsync(
     std::vector<HoverCandidate> candidates;
     float travelled = 0.f;
     bool geometryPending = false;
-    const auto segments = scene.TracePortalRay({ rayOrigin, rayDirection }, 10000.f);
+    const auto segments = PickRay(rayOrigin, rayDirection, 10000.f);
     for (const auto& segment : segments)
     {
         for (uint32_t item : spatialCache.index.QueryRay(segment.ray.origin,
             segment.ray.direction, segment.maxDistance))
         {
             auto* object = spatialCache.objects[item];
-            if (!object || !object->IsEnabledInHierarchy() ||
-                !Engine::Scene::Scene::IsObjectInSpatialRegion(
-                    object, segment.contentScopeRoot)) continue;
+            if (!object || !object->IsEnabledInHierarchy()) continue;
             auto* mesh = object->GetComponent<Engine::Components::Mesh>();
             auto* sprite = object->GetComponent<Engine::Components::Sprite>();
             if ((!mesh && !sprite) || (mesh && !mesh->IsEditorVisible())) continue;
@@ -1088,9 +1107,9 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
     uint64_t bestPlacementId = 0;
     float bestDistance = FLT_MAX;
     float travelledDistance = 0.f;
-    const std::vector<Engine::Scene::Scene::PortalRaySegment> segments =
-        scene.TracePortalRay({ rayOrigin, rayDir }, 10000.f);
-    for (const Engine::Scene::Scene::PortalRaySegment& segment : segments)
+    const std::vector<PickRaySegment> segments =
+        PickRay(rayOrigin, rayDir, 10000.f);
+    for (const PickRaySegment& segment : segments)
     {
         const auto candidates = spatialCache.index.QueryRay(segment.ray.origin,
             segment.ray.direction, segment.maxDistance);
@@ -1106,12 +1125,6 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
             {
                 continue;
             }
-            if (!Engine::Scene::Scene::IsObjectInSpatialRegion(
-                obj, segment.contentScopeRoot))
-            {
-                continue;
-            }
-
             float distance = 0.f;
             if (mesh && mesh->HasBounds())
             {
@@ -1134,8 +1147,8 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                 continue;
             }
 
-            // Sprites and meshes without CPU bounds retain the coarse sphere
-            // fallback, but test it in the current portal chart segment.
+            // Sprites and meshes without CPU bounds keep the coarse sphere
+            // fallback.
             const glm::vec3 center = obj->transform.GetWorldPosition();
             const float radius = glm::max(
                 glm::max(obj->transform.scale.x, obj->transform.scale.y),

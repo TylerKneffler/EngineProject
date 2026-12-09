@@ -847,8 +847,6 @@ void EditorState::ProcessPendingSceneLoad()
         Engine::Editor::EditorViewState::For(*m_scene).selectedMesh = nullptr;
         Engine::Editor::EditorViewState::For(*m_scene).SetWeightPaint(nullptr, -1);
         Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(false);
-        if (m_preferences)
-            m_preferences->SetSpatialDebugVisuals(m_scene->settings.portalDebugVisuals);
         m_hasUnsavedChanges = false;
         m_currentScenePath = NormalizeAssetPath(path);
         RememberLastScene(m_projectFilePath, m_currentScenePath);
@@ -995,9 +993,6 @@ void EditorState::LoadSceneNow(const std::string& path,
             Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(false);
             OutputDebugStringA("[EditorState::LoadScene] Scene loaded successfully\n");
             LogStartupFailure("Scene loaded successfully: " + resolvedPath);
-            if (m_preferences)
-                m_preferences->SetSpatialDebugVisuals(
-                    m_scene->settings.portalDebugVisuals);
             m_hasUnsavedChanges = false;
             m_currentScenePath = NormalizeAssetPath(resolvedPath);
             if (rememberScene) RememberLastScene(m_projectFilePath, m_currentScenePath);

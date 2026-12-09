@@ -65,8 +65,6 @@ struct PreparedDraw
     uint32_t automaticGroup = UINT32_MAX;
     uint32_t frameItemIndex = 0;
 
-    const Engine::Components::SpatialManipulator* traversalChartPortal = nullptr;
-    const Engine::Components::SpatialManipulator* spatialManipulator = nullptr;
     bool preview = false;
     bool terrain = false;
     // vertexBuffer / shadowVertexBuffer hold Model::SurfaceVertex (the lean
@@ -133,12 +131,10 @@ public:
     static Engine::Components::Mesh* ScreenLodPolicy(
         SceneRenderer& renderer,
         const PreparedDraw& draw,
-        bool hasPortalViews,
         bool includeEditorVisuals);
     static void BindObjectGeometry(
         PreparedDraw& draw,
         const SceneRenderer::FrameRenderItem& item,
-        bool useSourceChart,
         bool useSoftSurface);
     // From the draw's MaterialRenderRecord (any thread holding the camera
     // recording lock); materialKey keys the render material cache.

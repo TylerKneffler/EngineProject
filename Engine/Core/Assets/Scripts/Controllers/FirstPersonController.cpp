@@ -181,8 +181,8 @@ void FirstPersonController::ComputeLook(const glm::vec3& lookForward, float delt
     look.hasBody = body != nullptr;
     glm::vec3 forward = lookForward;
 
-    // Portal traversal intentionally remaps the body's whole gravity frame
-    // after controller update. Carry that external frame change into the
+    // Gameplay code may remap the body's whole gravity frame after
+    // controller update. Carry that external frame change into the
     // stored view direction on the following tick. Ordinary collision
     // impulses cannot enter this path because the capsule's rotation is
     // locked and the controller publishes the same upright basis each frame.

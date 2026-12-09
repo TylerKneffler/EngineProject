@@ -9,13 +9,6 @@ namespace Engine::Model
 {
     inline constexpr uint32_t MaxRealtimeLights = 64;
 
-    enum class PortalShadowPolicy : uint32_t
-    {
-        ReuseMain = 0,
-        Budgeted = 1,
-        PerView = 2
-    };
-
     enum class ShadowQualityPreset : uint32_t
     {
         Custom = 0, Off = 1, Low = 2, Medium = 3, High = 4, Ultra = 5
@@ -66,10 +59,6 @@ namespace Engine::Model
         uint32_t pcfRadius = 1;
         float cascadeSplitLambda = 0.79f;
         float cascadeTransitionFraction = 0.1f;
-        PortalShadowPolicy portalPolicy = PortalShadowPolicy::ReuseMain;
-        uint32_t portalAtlasResolution = 1024;
-        uint32_t portalCascadeCount = 2;
-        uint32_t portalViewBudget = 2;
     };
 
     inline void ApplyShadowQualityPreset(RealtimeShadowSettings& settings,
@@ -81,10 +70,6 @@ namespace Engine::Model
         settings.maximumShadowedLights = settings.enabled ? 1u : 0u;
         settings.cascadeSplitLambda = 0.65f;
         settings.cascadeTransitionFraction = 0.1f;
-        settings.portalPolicy = PortalShadowPolicy::ReuseMain;
-        settings.portalAtlasResolution = 1024;
-        settings.portalCascadeCount = 2;
-        settings.portalViewBudget = 2;
         settings.directionalFarDistance = 0.f;
         switch (quality)
         {
@@ -96,9 +81,6 @@ namespace Engine::Model
             settings.grassCasterDistance = 4.f;
             settings.foliageCasterDistance = 12.f;
             settings.pcfRadius = 0;
-            settings.portalAtlasResolution = 512;
-            settings.portalCascadeCount = 1;
-            settings.portalViewBudget = 1;
             break;
         case ShadowQualityPreset::Low:
             settings.directionalResolution = 256;
@@ -108,9 +90,6 @@ namespace Engine::Model
             settings.grassCasterDistance = 4.f;
             settings.foliageCasterDistance = 16.f;
             settings.pcfRadius = 0;
-            settings.portalAtlasResolution = 512;
-            settings.portalCascadeCount = 1;
-            settings.portalViewBudget = 1;
             break;
         case ShadowQualityPreset::Medium:
             settings.directionalResolution = 768;
@@ -140,9 +119,6 @@ namespace Engine::Model
             settings.grassCasterDistance = 24.f;
             settings.foliageCasterDistance = 96.f;
             settings.pcfRadius = 2;
-            settings.portalPolicy = PortalShadowPolicy::Budgeted;
-            settings.portalAtlasResolution = 2048;
-            settings.portalCascadeCount = 2;
             break;
         default: break;
         }

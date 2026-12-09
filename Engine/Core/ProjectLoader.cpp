@@ -333,17 +333,6 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             settings.realtimeShadows.cascadeTransitionFraction = std::clamp(
                 realtimeShadows.attribute("CascadeTransitionFraction").as_float(0.1f),
                 0.f, 0.3f);
-            settings.realtimeShadows.portalPolicy = static_cast<
-                Engine::Model::PortalShadowPolicy>(std::min<uint32_t>(
-                    realtimeShadows.attribute("PortalPolicy").as_uint(0u), 2u));
-            settings.realtimeShadows.portalAtlasResolution = std::clamp<uint32_t>(
-                realtimeShadows.attribute("PortalAtlasResolution").as_uint(1024u),
-                256u, 4096u);
-            settings.realtimeShadows.portalCascadeCount = std::clamp<uint32_t>(
-                realtimeShadows.attribute("PortalCascades").as_uint(2u), 1u, 4u);
-            settings.realtimeShadows.portalViewBudget = std::clamp<uint32_t>(
-                realtimeShadows.attribute("PortalViewBudget").as_uint(2u), 1u,
-                64u);
         }
 
         if (auto effects = prop.child("RenderingEffects"))
