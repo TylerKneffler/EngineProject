@@ -11,27 +11,11 @@ namespace Engine::Scene { class Scene; }
 // Static objects (Object::isStatic): the author's promise that an object does
 // not move while the game runs.
 //
-// What the flag does today:
-//  * Baking. When play starts, static prefab instances that are plain
-//    geometry are taken out of the scene and drawn as instanced placements
-//    (a runtime-only TerrainObjectLayer, the path forests use), so they cost
-//    no per-object update, transform or draw preparation. The editor is not
-//    affected: it only bakes inside play mode, whose scene is restored on stop.
-//  * Checking. Anything that contradicts the promise is reported: at play
-//    start for what can be seen in the scene, and while playing if a static
-//    object's transform changes anyway.
-//
-// A static object is baked when all of this holds:
-//  * it is the root of a prefab instance with no overrides besides its
-//    transform, at least two static instances of that prefab qualify, and it
-//    is enabled;
-//  * the prefab holds only Mesh, Material, PrimitiveObjectCollider and fixed
-//    ("Static") RigidBody components, and no blended (transparent) material;
-//  * its world transform is a rotation, a positive scale per axis (an uneven
-//    one becomes the placement's stretch) and a translation;
-//  * no component elsewhere in the scene refers to it by name.
-// Static objects that are not geometry (lights, cameras, terrain, emitters)
-// simply stay scene objects; that is not a problem and is not reported.
+// What the flag does on this branch: checking. Anything that contradicts the
+// promise is reported: at play start for what can be seen in the scene, and
+// while playing if a static object's transform changes anyway. (The terrain
+// branch also bakes static prefab instances into instanced placements; that
+// needs its placement layer, so here nothing is baked.)
 namespace Engine::Scene::StaticObjects
 {
 enum class Severity

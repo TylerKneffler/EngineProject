@@ -1258,12 +1258,6 @@ EditorUiContextMenuResult ImGuiEditorUi::ContextMenu(const void* id,const char* 
                         result.addLightProbeGroupRequested=ImGui::MenuItem("Light Probe Volume");
                         ImGui::EndMenu();
                     }
-                    if(ImGui::BeginMenu("Terrain")){
-                        result.addRoadRequested=ImGui::MenuItem("Road");
-                        if(ImGui::IsItemHovered())
-                            ImGui::SetTooltip("A road on the scene's terrain: click the ground to place its points.");
-                        ImGui::EndMenu();
-                    }
                     ImGui::EndMenu();
                 }
             }else result.addRequested=ImGui::MenuItem(addLabel);
