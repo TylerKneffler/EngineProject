@@ -734,14 +734,15 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 Proposal in city_notes.md; done parts in todo_history.md (2026-12-03: highways without curbs, gores, grade,
 corners computed once, T ends, cross-section preview).
-- [ ] City curb faults left: 470 open curb ends not at a highway, after overlapping roadways were cut (589 before; see city_notes "Curb lines: chain, cut, heal", 2026-12-09). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP`: export Roads as `lanes|x z ...` and put `#nocurbs ` before uncurbed roads. The remaining kinds:
+- [ ] City curb faults left: 457 open curb ends not at a highway, and 1,898 m of curb more than 0.5 m inside another curbed bed (589 ends and 5,787 m before cutting; see city_notes "Curb lines: chain, cut, heal", 2026-12-09; `.local/roads/faults/inside.py` measures the metres). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP`: export Roads as `lanes|x z ...` and put `#nocurbs ` before uncurbed roads. The remaining kinds:
   - Curbs ending 4-15 m short of a highway's edge (about 110).
-  - About 340 lines are kept whole because their cut ends do not heal:
+  - About 390 cuts are undone because their ends do not heal (the other curb ends 2-6 m away):
+    - busy junctions: several roads crossing in one spot, divided roads entering a cross street;
     - two collinear roads end to end with caps (a width step, e.g. x 1,505, z -7,504);
     - a tiny capped road lying over another;
-    - a narrow road's end inside a wide junction.
+    - shallow grazes where a curve runs just inside a neighbouring bed.
   - Curbs still inside another curbed bed (about 140).
-- [ ] Curb build cost: cutting curbs in roadbeds raised the city's curb build from 58 to about 215 ms (load time). A distance pre-check per span would skip most samples.
+- [ ] Curb build cost: cutting curbs in roadbeds raised the city's curb build from about 55 to about 245 ms (load time). A distance pre-check per span would skip most samples.
 - [ ] Colliders on the curbs: added but not yet walked (Play in the road test, walk up and along a curb and
   round a corner).
 - [ ] Check by hand in the editor: the Road inspector's cross-section strips (a preset, a custom spec, end

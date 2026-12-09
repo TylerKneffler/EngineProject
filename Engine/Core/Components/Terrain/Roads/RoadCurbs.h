@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 class IGraphicsProvider;
@@ -80,11 +81,13 @@ void HealRoadCurbGaps(const TerrainTrailNetwork& network, std::vector<RoadCurbLi
 // other's edge and HealRoadCurbGaps joins them round the union of the beds.
 // Uncurbed roads (highways, ramps) cut nothing: curbs end at them.
 // BuildRoadCurbLines does it between chaining and healing. sources: each
-// result line's line index; cutEnds: each cut end made, with its line's index;
-// caps: free-end caps (RoadCurbParts::caps) whose half circles count as roadbed.
+// result line's line index; cutEnds: each cut end made, with its cut's key
+// (line index << 32 | the cut's ordinal along the line); caps: free-end caps
+// (RoadCurbParts::caps) whose half circles count as roadbed; keepCuts: cuts
+// (keys) left undone.
 void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float margin = .1f,
-    std::vector<uint32_t>* sources = nullptr, std::vector<std::pair<glm::vec2, uint32_t>>* cutEnds = nullptr,
-    const std::vector<RoadCurbLine>* caps = nullptr);
+    std::vector<uint32_t>* sources = nullptr, std::vector<std::pair<glm::vec2, uint64_t>>* cutEnds = nullptr,
+    const std::vector<RoadCurbLine>* caps = nullptr, const std::unordered_set<uint64_t>* keepCuts = nullptr);
 
 // Draws curbs along a TerrainManager's roads: the curb lines swept with a
 // curb profile (face from below the roadbed to just above the sidewalk, a

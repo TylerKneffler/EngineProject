@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <glm/gtc/constants.hpp>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace Engine::Components
 {
@@ -749,17 +750,19 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
         parts = &built;
     }
     lines = ChainRoadCurbLines(*parts, capEnds);
-    // Cut where curbs run into other curbed roadbeds, then heal; a line
-    // whose cut ends stay open (the other road's curb ends too far off to
-    // join) is kept whole on a second pass.
+    // Cut where curbs run into other curbed roadbeds, then heal; a cut
+    // whose ends stay open (the other road's curb ends too far off to join)
+    // is undone on a second pass: that stretch of curb stays.
     std::vector<RoadCurbLine> cut = lines;
-    std::vector<std::pair<glm::vec2, uint32_t>> cutEnds;
+    std::vector<std::pair<glm::vec2, uint64_t>> cutEnds;
     std::vector<uint32_t> sources;
-    CutRoadCurbsInRoadbeds(network, cut, .1f, &sources, &cutEnds, capEnds ? &parts->caps : nullptr);
+    const std::vector<RoadCurbLine>* caps = capEnds ? &parts->caps : nullptr;
+    CutRoadCurbsInRoadbeds(network, cut, .1f, &sources, &cutEnds, caps);
     std::vector<RoadCurbLine> healed = cut;
     HealRoadCurbGaps(network, healed);
-    std::vector<bool> keep(lines.size(), false);
-    bool kept = false;
+    // Lines with cuts to undo, and those cuts (line << 32 | its cut's ordinal).
+    std::unordered_set<uint64_t> undo;
+    std::vector<bool> recut(lines.size(), false);
     {
         PointGrid ends(.5f);
         for (uint32_t i = 0; i < cutEnds.size(); ++i) ends.Add(cutEnds[i].first, i);
@@ -768,24 +771,35 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
                 for (glm::vec2 p : {line.points.front(), line.points.back()})
                     ends.Near(p, 1.e-3f, [&](uint32_t i, glm::vec2)
                     {
-                        keep[cutEnds[i].second] = kept = true;
+                        undo.insert(cutEnds[i].second);
+                        recut[uint32_t(cutEnds[i].second >> 32)] = true;
                         return false;
                     });
     }
-    if (!kept) return healed;
-    std::vector<RoadCurbLine> result;
-    result.reserve(cut.size());
+    if (undo.empty()) return healed;
+    // Those lines cut again without the undone cuts (keys renumbered to the
+    // subset), the rest as cut.
+    std::vector<RoadCurbLine> again;
+    std::unordered_set<uint64_t> undoAgain;
+    std::vector<uint32_t> index(lines.size(), UINT32_MAX);
     for (uint32_t i = 0; i < lines.size(); ++i)
-        if (keep[i]) result.push_back(std::move(lines[i]));
+        if (recut[i])
+        {
+            index[i] = uint32_t(again.size());
+            again.push_back(std::move(lines[i]));
+        }
+    for (uint64_t key : undo) undoAgain.insert(uint64_t(index[uint32_t(key >> 32)]) << 32 | (key & 0xffffffffu));
+    CutRoadCurbsInRoadbeds(network, again, .1f, nullptr, nullptr, caps, &undoAgain);
+    std::vector<RoadCurbLine> result = std::move(again);
     for (uint32_t i = 0; i < cut.size(); ++i)
-        if (!keep[sources[i]]) result.push_back(std::move(cut[i]));
+        if (!recut[sources[i]]) result.push_back(std::move(cut[i]));
     HealRoadCurbGaps(network, result);
     return result;
 }
 
 void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float margin,
-    std::vector<uint32_t>* sources, std::vector<std::pair<glm::vec2, uint32_t>>* cutEnds,
-    const std::vector<RoadCurbLine>* caps)
+    std::vector<uint32_t>* sources, std::vector<std::pair<glm::vec2, uint64_t>>* cutEnds,
+    const std::vector<RoadCurbLine>* caps, const std::unordered_set<uint64_t>* keepCuts)
 {
     if (sources) sources->clear();
     // The curbed roads' segments (not fills) and free-end caps in a grid of
@@ -881,8 +895,8 @@ void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<Road
             // end line (a wider road continuing a narrower one) is not inside.
             const float length = segment.trail < lengths.size() ? lengths[segment.trail] : 0.f;
             const float l = std::sqrt(l2), t = glm::dot(p - segment.a, d) / l2;
-            const float before = segment.arcStart <= 1.e-3f ? .05f / l : 0.f;
-            const float after = segment.arcStart + l >= length - 1.e-3f ? .05f / l : 0.f;
+            const float before = segment.arcStart <= 1.e-3f ? 1.e-3f / l : 0.f;
+            const float after = segment.arcStart + l >= length - 1.e-3f ? 1.e-3f / l : 0.f;
             if (t < before || t > 1.f - after) continue;
             const float across = glm::length(p - (segment.a + d * t));
             const auto& road = *trails[segment.trail].road;
@@ -920,6 +934,39 @@ void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<Road
             }
         }
         if (!line.closed) samples.push_back({n - 2, 1.f, isInside(line.points[n - 1])});
+        // Each inside run (a cut) gets an ordinal in sample order, from the
+        // first inside sample on a closed line; cuts in keepCuts are undone.
+        size_t first = 0;
+        if (line.closed && any)
+            while (!samples[first].in) ++first;
+        const size_t count = samples.size();
+        std::vector<uint32_t> runOf(count, 0u);
+        if (any)
+        {
+            uint32_t run = 0;
+            for (size_t k = 0; k < count; ++k)
+            {
+                const size_t at = (first + k) % count;
+                const bool startsRun = samples[at].in && (k == 0 || !samples[(at + count - 1) % count].in);
+                if (startsRun && k > 0) ++run;
+                runOf[at] = run;
+            }
+            if (keepCuts && !keepCuts->empty())
+            {
+                any = false;
+                for (size_t k = 0; k < count; ++k)
+                {
+                    if (samples[k].in && keepCuts->count(uint64_t(source) << 32 | runOf[k])) samples[k].in = false;
+                    any = any || samples[k].in;
+                }
+                if (line.closed && any)
+                {
+                    first = 0;
+                    while (!samples[first].in) ++first;
+                }
+            }
+        }
+        const auto keyOf = [&](const At& s) { return uint64_t(source) << 32 | runOf[size_t(&s - samples.data())]; };
         if (!any)
         {
             { result.push_back(std::move(line)); if (sources) sources->push_back(source); }
@@ -953,10 +1000,6 @@ void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<Road
             f = wrapped - float(i);
         };
         // A closed line starts at an inside sample, so each kept run is open.
-        size_t first = 0;
-        if (line.closed)
-            while (!samples[first].in) ++first;
-        const size_t count = samples.size();
         RoadCurbLine piece;
         bool open = false, cutStart = false;
         const auto Length = [](const RoadCurbLine& l)
@@ -982,7 +1025,7 @@ void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<Road
                         size_t i; float f;
                         boundary(s, previous, i, f);
                         pointAt(i, f, piece);
-                        if (cutEnds) cutEnds->push_back({piece.points.back(), source});
+                        if (cutEnds) cutEnds->push_back({piece.points.back(), keyOf(previous)});
                     }
                 }
                 // The line's own points in this run (a sample at f 0 is one).
@@ -994,7 +1037,7 @@ void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<Road
                 size_t i; float f;
                 boundary(previous, s, i, f);
                 pointAt(i, f, piece);
-                if (cutEnds) cutEnds->push_back({piece.points.back(), source});
+                if (cutEnds) cutEnds->push_back({piece.points.back(), keyOf(s)});
                 // A sliver between two cuts (a curb grazing another bed's
                 // edge) goes.
                 if (piece.points.size() >= 2 && !(cutStart && Length(piece) < 1.f)) { result.push_back(std::move(piece)); if (sources) sources->push_back(source); }
@@ -1007,7 +1050,7 @@ void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<Road
             size_t i; float f;
             boundary(samples[(first + count - 1) % count], samples[first], i, f);
             pointAt(i, f, piece);
-            if (cutEnds) cutEnds->push_back({piece.points.back(), source});
+            if (cutEnds) cutEnds->push_back({piece.points.back(), keyOf(samples[first])});
         }
         if (open && piece.points.size() >= 2 && !(line.closed && cutStart && Length(piece) < 1.f))
         { result.push_back(std::move(piece)); if (sources) sources->push_back(source); }
