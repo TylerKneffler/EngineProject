@@ -37,28 +37,8 @@
             "directory": false
         },
         {
-            "id": "asset:e6a80884-51f5-4e36-9c59-182e8d0cd313",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Belt metal 3.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bcb6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyelashes 30.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:a60000:60593",
             "path": "Prefabs/Fox/Fox.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:7d0000:226b4",
-            "path": "Models/mmd/sad cat dance/dancing VMD",
-            "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bd3c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Hand cover 26.mesh",
             "directory": false
         },
         {
@@ -72,43 +52,13 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:3c0000:ea15f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Default.material",
-            "directory": false
-        },
-        {
-            "id": "asset:a2e99af1-232b-4c38-86f0-7cf861f24797",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Head 29.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2b0000:31e591",
-            "path": "Models/mmd/Mococo/Textures/Jacket.png",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:2c00000:55ed9",
             "path": "Scripts/Demos/Snake/SnakeGameManager.h",
             "directory": false
         },
         {
-            "id": "asset:84496f2d-850d-4145-b220-36189e7464a1",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eyebrows 11.material",
-            "directory": false
-        },
-        {
-            "id": "asset:a64d9d51-4f70-4ba1-b5d6-db0525e3c088",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Shoe sole 21.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:60000:12e5ac",
             "path": "Textures/Sprites/Slime/slime_die.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:e0000:30b477",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Body 38.material",
             "directory": false
         },
         {
@@ -127,33 +77,13 @@
             "directory": false
         },
         {
-            "id": "asset:74877c3d-5cff-4a2e-ae56-1cbd7aae6658",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Collar Chain 8.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:180000:6bb30",
             "path": "Mesh/diagnostic_cube.obj",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:4b0000:f69e5",
-            "path": "Scenes/Animation/mmd_fbx.scene",
-            "directory": false
-        },
-        {
-            "id": "asset:215ac1a6-43d8-4868-b5d9-b27a28af0c79",
-            "path": "Models/mmd/sad cat dance/dancing VMD/Properties.vmdtrack",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:140000:709a1",
             "path": "Prefabs/CharacterCapsule.prefab",
-            "directory": false
-        },
-        {
-            "id": "asset:9a09c8fd-ee4e-43df-a909-07a18d83834f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline  Fur 34.material",
             "directory": false
         },
         {
@@ -172,36 +102,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:450000:31bffc",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket Belts 20.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:200000:10622d",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Hair Accessory 12.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:31bca2",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyebrows 11.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:afe70269-f45b-4fd3-bd73-6ff05ae846af",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Claws 7.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1370000:68df1",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials",
-            "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:120000:30d1cd",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Shoes 22.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:da0000:4e05",
             "path": "Textures/PBRDemo/Cooked/CopperSlate_Normal.ktx2",
             "directory": false
@@ -209,11 +109,6 @@
         {
             "id": "file:a8e05ef1:120000:2a011b",
             "path": "Scenes/Showcases/particle_stress_test.scene",
-            "directory": false
-        },
-        {
-            "id": "asset:4b439b85-8d12-4ef6-84e4-709c3197730d",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Head 29.morph",
             "directory": false
         },
         {
@@ -232,43 +127,8 @@
             "directory": false
         },
         {
-            "id": "asset:a36f6571-f677-40c2-944b-554e16d48cf2",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Teeth 33.material",
-            "directory": false
-        },
-        {
-            "id": "asset:dc405248-0675-45dc-b068-55595ddc4fef",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyelashes 30.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:30d238",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Tshirt 27.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:350000:31e597",
-            "path": "Models/mmd/Mococo/Textures/OutlineFur.png",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:3a0000:63a92",
             "path": "Scripts/Physics/FoxProceduralWalk.h",
-            "directory": false
-        },
-        {
-            "id": "asset:917693a4-d1a0-4cb2-850b-60bdedb3ae98",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Teeth 24.material",
-            "directory": false
-        },
-        {
-            "id": "asset:5007cd34-d460-4bcd-aca1-756ed30ebf62",
-            "path": "Models/mmd/sad cat dance/dancing VMD/Body.vmdtrack",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:390000:31e626",
-            "path": "Models/mmd/Mococo/Textures/Shoes_Extra.png",
             "directory": false
         },
         {
@@ -279,21 +139,6 @@
         {
             "id": "file:a8e05ef1:610000:f6981",
             "path": "Textures/PBRDemo/Cooked/CopperSlate_MetallicRoughness.ktx2",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:140000:31d2ef",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing_mmd.json",
-            "directory": false
-        },
-        {
-            "id": "asset:0ed0b5f2-0cde-483c-9931-a19b5d11f26c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Body 25.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:200000:106235",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Hair band 13.material",
             "directory": false
         },
         {
@@ -310,16 +155,6 @@
             "id": "file:a8e05ef1:3120000:4899c",
             "path": "Scripts/Animation/MmdDanceReplay.h",
             "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:c00000:6cb78",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Choker spikes 6.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:d0000:3078a0",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία",
-            "directory": true
         },
         {
             "id": "file:a8e05ef1:520000:109754",
@@ -342,33 +177,13 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:2d0000:31bc9e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyebrows 11.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:64ff79d8-dc66-4abd-90cc-62432f1ce202",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker metal 5.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:8a0000:e63a5",
             "path": "Scenes/Basics/default_2d.scene",
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:550000:31091e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker metal 5.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:110000:2a00ea",
             "path": "Scenes/Showcases/particle_showcase.scene",
-            "directory": false
-        },
-        {
-            "id": "asset:cb52ec1e-0e37-4a32-8ebd-adefc523f7d7",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Hair Accessory 12.material",
             "directory": false
         },
         {
@@ -392,16 +207,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:260000:133e0f",
-            "path": "Models/mmd",
-            "directory": true
-        },
-        {
-            "id": "asset:cbf8cf62-864b-4d57-b4cd-e302b9e7ed45",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eye highlight 10.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:150000:29fe7b",
             "path": "Other/real_bush/scene.gltf",
             "directory": false
@@ -412,23 +217,8 @@
             "directory": true
         },
         {
-            "id": "asset:febf9362-e0b8-4225-ae3f-fe9b1c3d5c56",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket 19.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:ed42a025-15da-47fa-b295-2cd7e20e53eb",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Headphones 15.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:600000:10826b",
             "path": "Scenes/Spatial/impossible_staircase_loop.scene",
-            "directory": false
-        },
-        {
-            "id": "asset:6a21f3bb-1a6b-4cc0-babb-a1980b081f18",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyebrows 11.mesh",
             "directory": false
         },
         {
@@ -442,11 +232,6 @@
             "directory": false
         },
         {
-            "id": "asset:70948269-a1b6-40b2-a970-ffdc9bf3f1a5",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Headphones 15.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:210000:7092d",
             "path": "Audio/TestTone.ogg",
             "directory": false
@@ -457,53 +242,8 @@
             "directory": false
         },
         {
-            "id": "asset:8c0bb497-d696-4db9-ae98-ca0dccd8a92f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline  Fur 34.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:1d0000:6bae8",
             "path": "Mesh/cube.obj",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:f0000:31c696",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline  Fur 34.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:334512eb-c360-4c1d-8525-2f1067f6321b",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket triangles 18.material",
-            "directory": false
-        },
-        {
-            "id": "asset:fdb8d373-9581-4668-b040-54c2c0eb5f96",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:31d032",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Shorts 23.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31b0a4",
-            "path": "Models/mmd/sad cat dance/sad cat dance.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:180000:31d049",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Tongue 31.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:3ce23459-142b-415d-b0c1-dc9a43963c79",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Collar gem 9.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:2e1140e9-bff2-4a67-ad3a-97cfdbbeecbd",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket Fur 17.mesh",
             "directory": false
         },
         {
@@ -517,48 +257,13 @@
             "directory": true
         },
         {
-            "id": "asset:96e1a450-9128-4306-b50b-4f6bab13d5cd",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Choker metal 5.material",
-            "directory": false
-        },
-        {
-            "id": "asset:f33ef78a-6b10-4ead-a7b6-667e3aac98e9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Hair band 13.material",
-            "directory": false
-        },
-        {
-            "id": "asset:4cafedf4-1e9a-47e6-8c06-a16bc624bc1c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Shoes 22.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:30000:33feaf",
             "path": "Scenes/Animation",
             "directory": true
         },
         {
-            "id": "asset:bde09a4e-8447-440b-b397-89bf2f877cc3",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Shorts 23.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1b0000:12df43",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Headphones 15.material",
-            "directory": false
-        },
-        {
-            "id": "asset:ab9848be-4cb8-48b4-8691-e2666034d7d3",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye white 32.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:2b0000:f8189",
             "path": "Models/crash-dummy/textures/crush_dummy_default_Occlusion.tga.png",
-            "directory": false
-        },
-        {
-            "id": "asset:0d12f5d1-12a5-4c72-ae48-d18f022db7cc",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket Belts 20.material",
             "directory": false
         },
         {
@@ -572,28 +277,13 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:130000:31bbf2",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye highlight 10.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:b0000:30b47c",
             "path": "Scenes/UI",
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:120000:324812",
-            "path": "Models/mmd/sad cat dance/dancing VMD/Properties.vmdtrack",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:210000:6bb4c",
             "path": "Mesh/impossible_staircase_flight.obj",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:90000:31c695",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Body 38.mesh",
             "directory": false
         },
         {
@@ -617,23 +307,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1f0000:227a1a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard.low.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bcd0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:2f40000:62ebc",
             "path": "Scripts/Particles/ParticleVfxShowcaseDriver.h",
-            "directory": false
-        },
-        {
-            "id": "asset:59ab439c-cef1-4f00-a492-0e82ff0327f9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Pink 2.mesh",
             "directory": false
         },
         {
@@ -647,43 +322,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:e40000:a343",
-            "path": "Models/mmd/sad cat dance",
-            "directory": true
-        },
-        {
             "id": "file:a8e05ef1:50000:30778c",
             "path": "Models/crash-dummy/crush_dummy_UE4_skinned/crush_dummy_UE4_skinned.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a0000:31b131",
-            "path": "Models/mmd/sad cat dance/Sad Cat Dance.wav",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2f0000:29f8af",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket Fur 17.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bbe3",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye highlight 10.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:280000:31e593",
-            "path": "Models/mmd/Mococo/Textures/Outfit1_Acc.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:580000:f856a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Facials extra 40.material",
-            "directory": false
-        },
-        {
-            "id": "asset:43bbad40-c42a-4ee3-8828-c69f428d7d3d",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye white 32.morph",
             "directory": false
         },
         {
@@ -692,28 +332,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:2d0000:f89d7",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Hair 35.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3b0000:3108b7",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Belt metal 3.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:8e7a4842-f52e-463e-b435-98e936d88fee",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Head 29.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:50000:2a0059",
             "path": "Scenes/Portals/portal_size_ratio.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:710000:51726",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker 4.mesh",
             "directory": false
         },
         {
@@ -724,11 +344,6 @@
         {
             "id": "file:a8e05ef1:290000:60e39",
             "path": "Scripts/Controllers/FirstPersonController.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:340000:31e58b",
-            "path": "Models/mmd/Mococo/Textures/BodyToon.png",
             "directory": false
         },
         {
@@ -757,28 +372,8 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:1e0000:30d200",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Teeth 24.material",
-            "directory": false
-        },
-        {
-            "id": "asset:ad4224e5-6130-474b-b09b-31930b98a7d2",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye highlight 10.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:6a0000:70830",
             "path": "Mesh/room_larger_inside_exterior.obj",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:6b0000:68b97",
-            "path": "Models/mmd/Mococo/Mococo Prefab",
-            "directory": true
-        },
-        {
-            "id": "asset:a85eca79-12c3-4a41-8559-0e2519eb4101",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Iris 16.morph",
             "directory": false
         },
         {
@@ -787,29 +382,14 @@
             "directory": false
         },
         {
-            "id": "asset:4ad1060a-d357-4b52-aa5a-ec3d45285788",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Pink 2.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:1d0000:12e5f6",
             "path": "Textures/Calibration/generate.py",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:380000:31e56c",
-            "path": "Models/mmd/Mococo/Mococo (FBX No Outline).fbx.materials.tsv",
             "directory": false
         },
         {
             "id": "file:a8e05ef1:810000:70aaf",
             "path": "Prefabs/Fox/Meshes",
             "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:160000:3078b9",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/headband.pmx",
-            "directory": false
         },
         {
             "id": "file:a8e05ef1:120000:35feea",
@@ -819,16 +399,6 @@
         {
             "id": "file:a8e05ef1:140000:29f903",
             "path": "Textures/Atmosphere/Cloud_Puff_A.ktx2",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a0000:31ad09",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/toonblack.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3d0000:310928",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker spikes 6.mesh",
             "directory": false
         },
         {
@@ -847,11 +417,6 @@
             "directory": false
         },
         {
-            "id": "asset:2d2a2424-f9b4-4aa4-8ab8-3127c4ed6532",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Tongue 31.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:7e0000:2e669",
             "path": "Scripts/Animation/MmdDanceReplay.cpp",
             "directory": false
@@ -860,11 +425,6 @@
             "id": "file:a8e05ef1:70000:12e599",
             "path": "Textures",
             "directory": true
-        },
-        {
-            "id": "asset:b5580e44-85bc-46f9-a9a4-2e1e6ae864ab",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker 4.mesh",
-            "directory": false
         },
         {
             "id": "file:a8e05ef1:2a0000:e63ab",
@@ -877,29 +437,9 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:2e0000:30d202",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Tongue 31.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:30d1cb",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Shoe sole 21.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a0000:324814",
-            "path": "Models/mmd/sad cat dance/dancing VMD/dancing.animpack",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:a10000:580fa",
             "path": "Models/Mixemo/Walking",
             "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bd04",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Hair band 13.mesh",
-            "directory": false
         },
         {
             "id": "file:a8e05ef1:1930000:d316b",
@@ -909,21 +449,6 @@
         {
             "id": "file:a8e05ef1:1870000:60417",
             "path": "Scripts/Demos/Snake/SnakeUI.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:31bd5f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Iris 16.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:e0c8275d-91ec-45b3-b757-6c0c2316d893",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Tshirt 27.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:11e0000:a1087",
-            "path": "Models/mmd/sad cat dance/dancing VMD/dancing.vmd",
             "directory": false
         },
         {
@@ -942,39 +467,9 @@
             "directory": false
         },
         {
-            "id": "asset:8dbdf0c0-5f95-4b2c-b988-308f044badb4",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eye line 28.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:b0000:30b47f",
             "path": "Scripts/Controllers",
             "directory": true
-        },
-        {
-            "id": "asset:84f88ecf-5bae-40df-8ed6-bc6d5a8ebaf5",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard.low.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:31c00b",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket Fur 17.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:d0000:31ad47",
-            "path": "Models/mmd/sad cat dance/praying.vmd",
-            "directory": false
-        },
-        {
-            "id": "asset:4103e801-969e-4eb0-8c5e-a2fde67fbbe3",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Body 25.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:da50c163-c6bd-4d7f-be57-662a3660573b",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Shorts 23.mesh",
-            "directory": false
         },
         {
             "id": "file:a8e05ef1:b0000:30b472",
@@ -1007,29 +502,9 @@
             "directory": false
         },
         {
-            "id": "asset:7c6bb6a9-1694-4fbe-94b2-02b8e1d4a54e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing_mmd.json",
-            "directory": false
-        },
-        {
-            "id": "asset:fea8b565-5f73-46fa-b354-834fbd872286",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Body 38.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:240000:227a8e",
             "path": "Scenes/Splines",
             "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:520000:e218e",
-            "path": "Models/mmd/sad cat dance/dancing.vmd",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:90000:32480e",
-            "path": "Models/mmd/sad cat dance/dancing VMD/Facial.vmdtrack",
-            "directory": false
         },
         {
             "id": "file:a8e05ef1:5f0000:ff4aa",
@@ -1042,18 +517,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:b00000:10c768",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/HairTailEar 14.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:120000:2a00da",
             "path": "Scenes/Showcases/particle_fluid_river.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a0000:12d9d6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Head 29.material",
             "directory": false
         },
         {
@@ -1077,11 +542,6 @@
             "directory": false
         },
         {
-            "id": "asset:cd41ebba-9839-4320-93e4-e1051d884186",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Claws 7.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:60000:12e5a5",
             "path": "Textures/PBRDemo/CopperSlate_Occlusion.png",
             "directory": false
@@ -1102,29 +562,9 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:2a0000:31e581",
-            "path": "Models/mmd/Mococo/Mococo.mmdrig.json",
-            "directory": false
-        },
-        {
-            "id": "asset:090fdb44-9bc1-4445-92b7-492a33ad3c70",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Iris 16.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:631de213-46c0-4073-b301-84c774d06cfa",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Body 38.material",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:3d0000:634e2",
             "path": "Scripts/Physics/FoxProceduralWalk.cpp",
             "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:340000:31e588",
-            "path": "Models/mmd/Mococo/Textures",
-            "directory": true
         },
         {
             "id": "file:a8e05ef1:880000:7098d",
@@ -1134,11 +574,6 @@
         {
             "id": "asset:529ee456-a553-4c8e-bf4f-e4a4ac08da9d",
             "path": "Prefabs/Fox/Meshes/fox1 1_1.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:340000:31e58a",
-            "path": "Models/mmd/Mococo/Textures/Body.png",
             "directory": false
         },
         {
@@ -1157,18 +592,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:170000:31d06f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Tongue 31.morph",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:60000:12e5c0",
             "path": "Textures/Sprites/Slime/slime_swallow.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:570000:31c409",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket triangles 18.mesh",
             "directory": false
         },
         {
@@ -1189,21 +614,6 @@
         {
             "id": "file:a8e05ef1:230000:70952",
             "path": "Audio/TestTone.wav",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:90000:3078bd",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/headband.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3d0000:31bbd9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Collar gem 9.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:9af3d420-3e05-4ca3-b00a-f1961cda538a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Shoes 22.material",
             "directory": false
         },
         {
@@ -1244,11 +654,6 @@
         {
             "id": "file:a8e05ef1:90000:36cb90",
             "path": "Materials/Water/LakeWater.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:31e627",
-            "path": "Models/mmd/dance1.vmd",
             "directory": false
         },
         {
@@ -1407,708 +812,8 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:370000:31e568",
-            "path": "Models/mmd/Mococo",
-            "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:330000:31e569",
-            "path": "Models/mmd/Mococo/Mococo (FBX No Outline).fbx",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:d0000:31e574",
-            "path": "Models/mmd/Mococo/Mococo Abyssgard - toon.pmx",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:d0000:31e578",
-            "path": "Models/mmd/Mococo/Mococo Abyssgard.pmx",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:140000:31d2e2",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing.animpack",
-            "directory": false
-        },
-        {
-            "id": "asset:c325651a-0945-45c8-b5da-867b1290b3e6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing.animpack",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:31d2e8",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing_body.anim",
-            "directory": false
-        },
-        {
-            "id": "asset:988c2320-fa6b-4623-bd48-86c48ebaa4c4",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing_body.anim",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:150000:31d2eb",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing_facial.anim",
-            "directory": false
-        },
-        {
-            "id": "asset:0a6b689e-367c-4645-8bda-9f96934c066b",
-            "path": "Models/mmd/Mococo/Mococo Prefab/dancing_facial.anim",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3170000:68ef0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Belt 1.material",
-            "directory": false
-        },
-        {
-            "id": "asset:18fa844b-1603-4217-92f1-a477d9f2db15",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Belt 1.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:6f0000:d3589",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Collar gem 9.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1c0000:692a9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Belt metal 3.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:4380000:327e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Body 25.material",
-            "directory": false
-        },
-        {
-            "id": "asset:3aec2d82-d170-411b-82f5-b702e2381416",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Body 25.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1e00000:6ac58",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Choker 4.material",
-            "directory": false
-        },
-        {
-            "id": "asset:24a17c4f-8e24-4b3d-950b-c0e8414cf099",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Choker 4.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:4f0000:6bdcb",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Choker metal 5.material",
-            "directory": false
-        },
-        {
-            "id": "asset:de32d0cd-a5df-4827-ad40-7b01351af7f9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Choker spikes 6.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:f00000:6f4de",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Claws 7.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:660000:cddc5",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Collar Chain 8.material",
-            "directory": false
-        },
-        {
-            "id": "asset:90c17aa3-ba6b-435f-9ad5-5dc9e4a22ea0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Collar gem 9.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:de0000:ea1ac",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eye highlight 10.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:370000:f0c0c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eye line 28.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:a90000:f5c54",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eye white 32.material",
-            "directory": false
-        },
-        {
-            "id": "asset:70bcc5ca-d5b1-4a4b-93eb-11e3c82dbd82",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eye white 32.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1010000:6a921",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eyebrows 11.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:930000:f8091",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eyelashes 30.material",
-            "directory": false
-        },
-        {
-            "id": "asset:f4415f9a-11e7-4df4-b8d2-d3804f44b3b4",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Eyelashes 30.material",
-            "directory": false
-        },
-        {
-            "id": "asset:b7bbb091-dfa9-439c-bd7b-0cb5e2e78f2f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Facials extra 40.material",
-            "directory": false
-        },
-        {
-            "id": "asset:e2cfda60-0a2f-47ba-bdda-efcbafdf86af",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/HairTailEar 14.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:7b0000:1146c6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Hand cover 26.material",
-            "directory": false
-        },
-        {
-            "id": "asset:834399c8-ef89-4ef0-9cbf-4a9a284f580c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Hand cover 26.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1d0000:12e3b4",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Iris 16.material",
-            "directory": false
-        },
-        {
-            "id": "asset:e54a2877-b70b-455a-9127-884c70561286",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Iris 16.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:290000:12e6bc",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket 19.material",
-            "directory": false
-        },
-        {
-            "id": "asset:15d85265-7fcc-4ea9-8052-87fd1be7e553",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket 19.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:12e6c2",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket Belts 20.material",
-            "directory": false
-        },
-        {
-            "id": "asset:57c40f53-3ae2-4ffb-bd1d-7a99a256fd85",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket Fur 17.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:e0000:30b465",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Jacket triangles 18.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:e0000:30b473",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline  Fur 34.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:e0000:30b479",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Claws 36.material",
-            "directory": false
-        },
-        {
-            "id": "asset:acbe9c2d-67a6-4618-854b-483014f10491",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Claws 36.material",
-            "directory": false
-        },
-        {
-            "id": "asset:e8e5f77d-632d-4d43-a730-4edd79a1205a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Hair 35.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:180000:30d1a1",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Jacket 39.material",
-            "directory": false
-        },
-        {
-            "id": "asset:4f512093-a9b7-4708-bc44-7a2ee4fa8ceb",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Jacket 39.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:260000:f5c62",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline outfit 37.material",
-            "directory": false
-        },
-        {
-            "id": "asset:49c94e41-646e-4ad0-b9eb-5973ba0e78b0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline outfit 37.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:f0000:30d1ad",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Pink 2.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:30d1c7",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Outline Teeth 33.material",
-            "directory": false
-        },
-        {
-            "id": "asset:5e7cbbf6-3ecf-42df-b01b-a2a69b50fd1e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Shoe sole 21.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:30d1da",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Shorts 23.material",
-            "directory": false
-        },
-        {
-            "id": "asset:ecbbbafc-b170-46cb-b01b-b543821b532f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Materials/Tongue 31.material",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:d0000:30d62a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes",
-            "directory": true
-        },
-        {
-            "id": "file:a8e05ef1:4d0000:30fe47",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Belt 1.mesh",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:320000:557c2",
             "path": "Scripts/Demos/Snake/SnakeFood.h",
-            "directory": false
-        },
-        {
-            "id": "asset:1774d293-8f3a-429c-8ec6-087ca72cf93d",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Belt 1.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:cffb5aa2-97ed-4f91-8703-7866b1adf7b7",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Belt metal 3.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:270000:3108cd",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Body 25.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3e0000:51605",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Body 25.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:8609bda2-a7ee-46cf-a84c-424e15307d74",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Choker spikes 6.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:5e0000:314a98",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Claws 7.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:31bbc6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Collar Chain 8.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:dc559136-f5de-45a5-8171-e0db81418117",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Collar Chain 8.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:d9cf6e2b-603c-4d7c-bf34-2cc98eb4649b",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye highlight 10.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bbf6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye line 28.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:94b17aa7-1f53-45f7-839c-69e1fa4549e8",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye line 28.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:4d0000:31bc32",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye line 28.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:4e13c917-e39f-481f-8661-aa5c8ceccba4",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye line 28.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:120000:31bc82",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye white 32.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:180000:31bc81",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eye white 32.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:963b27ea-8727-4af1-9b90-b7c0f03f875b",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyebrows 11.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bcac",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyelashes 30.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:06c7bfa3-5145-4332-b45c-a8e21a8f6974",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Eyelashes 30.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:160000:31bcba",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:13eeacde-fa02-46d4-ac8d-29a43a4ca58e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:76bed693-fe9d-4775-8ff4-f826e68f2599",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Facials extra 40.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bcd6",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Hair Accessory 12.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:04fad73b-83b2-49b6-a695-5a4548836112",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Hair Accessory 12.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:ce12afbf-7c0d-40b2-8a91-1be0b438ef54",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Hair band 13.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bd2a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/HairTailEar 14.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:5b779b8b-8a77-4772-a81f-b096818fa3f0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/HairTailEar 14.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:ed62af9a-bbee-4c2b-88ec-96b5cbb35843",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Hand cover 26.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:31bd45",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Head 29.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:31bd27",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Head 29.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:31bd5c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Headphones 15.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:310000:31bfc9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Iris 16.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:970000:31bfd9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket 19.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:07a4b4b8-6a9c-4d1e-a3fc-99e291b7e966",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket Belts 20.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:fbf53acf-d3e5-4500-b5e9-af7f52093bce",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket triangles 18.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:cdfc19c3-2ae2-4c1d-a4f0-2510bbf3d0e5",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Body 38.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:4c0000:31bfd4",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Body 38.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:f0000:31c6a3",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Claws 36.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:debecf1e-4fcf-4291-8a22-397d6812822a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Claws 36.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:420000:31c711",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Hair 35.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:d631fc04-5ad8-4ce1-9201-f922d3e9f3fa",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Hair 35.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:230000:31c852",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Jacket 39.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:467fab10-b87f-4a0f-92aa-6f4b68aff857",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Jacket 39.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:160000:31cfd0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline outfit 37.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:6776590c-ae07-412b-a0e2-f917eae0870e",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline outfit 37.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:200000:31c886",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Pink 2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:460000:31cd7a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Teeth 33.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:b2384517-1095-469b-bcec-5c7cbc238073",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Teeth 33.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:31cf85",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Teeth 33.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:e6081881-1550-4e04-a6a4-60502d03d8e9",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Outline Teeth 33.morph",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1d0000:31d016",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Shoe sole 21.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1b0000:31d013",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Shoes 22.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1d0000:31d035",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Teeth 24.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:4b92b1b2-884b-440e-bf91-1eafb67155ab",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Teeth 24.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:8a0000:31d03c",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Teeth 24.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:322e8ab1-a1bb-4f76-97ca-d8e9abaca652",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Teeth 24.morph",
-            "directory": false
-        },
-        {
-            "id": "asset:71907973-9f27-4637-908e-800d7f40401a",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Tongue 31.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1a0000:31d034",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Tshirt 27.mesh",
-            "directory": false
-        },
-        {
-            "id": "asset:e75a6519-49b0-4e2e-80c7-263dd4db94da",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Tshirt 27.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:31d28f",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard.prefab",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:31d2dc",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard.rig",
-            "directory": false
-        },
-        {
-            "id": "asset:d8437e64-2ade-42b2-a035-da7052204e88",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard.rig",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:31d2e0",
-            "path": "Models/mmd/Mococo/Mococo Prefab/Mococo Abyssgard_mixamo_com_1.anim",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:31e57a",
-            "path": "Models/mmd/Mococo/Mococo VRChat (Not Optimized).unitypackage",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2c0000:31e57d",
-            "path": "Models/mmd/Mococo/Mococo.mmdmap.json",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2c0000:31e582",
-            "path": "Models/mmd/Mococo/Mococo.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:300000:31e585",
-            "path": "Models/mmd/Mococo/ReadMe.txt",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:320000:31e58d",
-            "path": "Models/mmd/Mococo/Textures/Facials.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3c0000:31e58e",
-            "path": "Models/mmd/Mococo/Textures/Hair_Tail.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2c0000:31e590",
-            "path": "Models/mmd/Mococo/Textures/Head.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:2c0000:31e594",
-            "path": "Models/mmd/Mococo/Textures/OutlineBody.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:60000:31e623",
-            "path": "Models/mmd/Mococo/Textures/OutlineHair.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:60000:31e624",
-            "path": "Models/mmd/Mococo/Textures/OutlineJacket.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:40000:31e625",
-            "path": "Models/mmd/Mococo/Textures/OutlinePink.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1010000:70aa2",
-            "path": "Models/mmd/sad cat dance/camera.vmd",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:100000:324711",
-            "path": "Models/mmd/sad cat dance/dancing VMD/Body.vmdtrack",
-            "directory": false
-        },
-        {
-            "id": "asset:d3b75214-8eb3-4cf7-aa84-0b15c6ac01de",
-            "path": "Models/mmd/sad cat dance/dancing VMD/dancing.animpack",
-            "directory": false
-        },
-        {
-            "id": "asset:25660bf5-4c11-4d90-b7aa-6594e88f12ce",
-            "path": "Models/mmd/sad cat dance/dancing VMD/dancing.vmd",
-            "directory": false
-        },
-        {
-            "id": "asset:02f94481-5c2b-49e4-8512-f7a4f47e8592",
-            "path": "Models/mmd/sad cat dance/dancing VMD/Facial.vmdtrack",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:c0000:3078b3",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/headband with cat ears.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:c0000:3078b4",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/headband(black).png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:c0000:3078fd",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/rules for free content.txt",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:150000:313390",
-            "path": "Models/mmd/sad cat dance/headband with cat ears BY »½α¬ία/spa_SBl.png",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:c0000:31ad29",
-            "path": "Models/mmd/sad cat dance/headband.vmd",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:540000:31ad78",
-            "path": "Models/mmd/sad cat dance/rules for motion.txt",
             "directory": false
         },
         {
@@ -2254,11 +959,6 @@
         {
             "id": "file:a8e05ef1:2410000:61880",
             "path": "Scripts/Particles/FluidTestSceneDriver.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:2a0057",
-            "path": "Scenes/Animation/mmd.scene",
             "directory": false
         },
         {

@@ -267,7 +267,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     splash.SetProgress(0.75f, L"Loading startup scene...");
 
     // The opt-in playback audit runs a selected scene through the complete
-    // editor and UI frame loop. The MMD scene remains the default audit scene.
+    // editor and UI frame loop. The animation showcase is the default audit
+    // scene (the MMD scene and its assets live on the mmd branch).
     const auto requestedProfileScene =
         EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_SCENE");
     const bool autoProfilePlay = requestedProfileScene.has_value() ||
@@ -282,7 +283,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         ? *requestedProfileScene
         : autoProfilePlay
             ? (std::filesystem::path(ENGINE_ASSETS_PATH) / "Scenes" /
-                "Animation" / "mmd.scene").string()
+                "Showcases" / "animation_showcase.scene").string()
             : projectSettings.defaultScene;
     if (!startupScene.empty())
     {
