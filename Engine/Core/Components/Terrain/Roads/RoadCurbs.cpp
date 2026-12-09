@@ -403,6 +403,10 @@ RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float corne
         }
         return room;
     };
+    // A corner with a road without curbs: the fill keeps its arc, but the
+    // curbed road's curb runs on to where the two edges meet (the highway's
+    // edge) instead of stopping at the arc's tangent point, metres short.
+    bool sharpStops = false;
     const auto corner = [&](auto&& self, const auto& node, const Arm& a, const Arm& b, float alpha, int level,
         float apron, Piece& piece, float& ta, float& tb) -> void
     {
@@ -454,16 +458,16 @@ RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float corne
         if (!b.pseudo) r = std::min(r, std::max(roomTo(b) * .5f - tB, 0.f) * half);
         r = std::max(r, .05f);
         const float tangent = r / half;
-        ta = tA + tangent;
-        tb = tB + tangent;
-        const glm::vec2 pa = edgeA + a.u * ta, pb = edgeB + b.u * tb;
+        ta = sharpStops ? std::max(tA, 0.f) : tA + tangent;
+        tb = sharpStops ? std::max(tB, 0.f) : tB + tangent;
+        const glm::vec2 pa = edgeA + a.u * (tA + tangent), pb = edgeB + b.u * (tB + tangent);
         const glm::vec2 centre = pa + na * r;
         // The ends on the roads' real edges (see edgeAt).
         // Only a near one: a tangent point past a short road's end clamps to
         // its end, far from the arc, and drew long spikes.
         glm::vec2 unused;
-        glm::vec2 endA = a.pseudo ? pa : edgeAt(a.trail, edgeSide(a, true), a.s + float(a.sign) * ta, unused);
-        glm::vec2 endB = b.pseudo ? pb : edgeAt(b.trail, edgeSide(b, false), b.s + float(b.sign) * tb, unused);
+        glm::vec2 endA = a.pseudo ? pa : edgeAt(a.trail, edgeSide(a, true), a.s + float(a.sign) * (tA + tangent), unused);
+        glm::vec2 endB = b.pseudo ? pb : edgeAt(b.trail, edgeSide(b, false), b.s + float(b.sign) * (tB + tangent), unused);
         if (glm::length(endA - pa) > 12.f) endA = pa;
         if (glm::length(endB - pb) > 12.f) endB = pb;
         const float angleA = std::atan2(pa.y - centre.y, pa.x - centre.x);
@@ -568,6 +572,7 @@ RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float corne
             else if (alpha < glm::radians(170.f))
             {
                 float ta = 0.f, tb = 0.f;
+                sharpStops = !curbed;
                 if (chordAlpha > glm::radians(1.f) && chordAlpha < glm::radians(170.f))
                     corner(corner, node, ca, cb, chordAlpha, 0, apron, piece, ta, tb);
                 else if (alpha > glm::radians(1.f))

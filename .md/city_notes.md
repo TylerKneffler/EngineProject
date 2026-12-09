@@ -265,6 +265,8 @@ Proposal (phases):
    - Uncurbed roads (highways, ramps) cut nothing.
 3. **Heal.** `HealRoadCurbGaps` joins open ends within 2.5 m, so the two cut curbs meet round both beds.
 
+At a corner with an uncurbed road (a highway or ramp), no corner piece is drawn. The curbed road's curb runs to where the two roadbed edges meet, and the junction fill keeps its arc. Before 2026-12-09 the curb stopped at the arc's tangent point, the corner radius (3 m) or more short of the highway.
+
 If a cut's end is still open after healing, that one cut is undone: the line is cut again without it, so that stretch of curb stays. This happens when the other road's curb ends too far off, for example at a width step, a cap on another road's end, or a busy junction. Without this fallback, open ends grew from 589 to 834. Until 2026-12-09 the whole line was restored instead, which also lost the good cuts on long block outlines.
 
 Results on the city's 3,037 roads (`RoadSystemTests` with `ROAD_CITY_ROADS`):
