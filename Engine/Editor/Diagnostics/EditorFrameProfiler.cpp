@@ -373,8 +373,6 @@ namespace Engine::Editor
         factory->GetNativeSubmissionTimings().WriteJson(output);
         output << ",\"constant_arena_writes\":" << factory->GetConstantBufferArenaWrites()
             << ",\"constant_discard_maps\":" << factory->GetConstantBufferDiscardMaps();
-        output << ",\"spatial_active_fields\":" << scene->GetSpatialUpdateScheduler().activeCount
-            << ",\"spatial_dormant_fields\":" << scene->GetSpatialUpdateScheduler().dormantCount;
         const auto& renderCpu=sample.renderCpu;
         const auto frameUploadStats = Engine::Rendering::RenderSystem::For(*scene).GetCurrentFrameUploadStats();
         renderCpu.instances.WriteJson(output);

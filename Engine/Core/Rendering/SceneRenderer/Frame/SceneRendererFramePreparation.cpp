@@ -10,7 +10,6 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
-#include "Core/Components/SpatialUpdate.h"
 #include "Core/Model/MeshData.h"
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Rendering/Visibility/RenderBoundsCache.h"

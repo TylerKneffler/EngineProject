@@ -2,7 +2,6 @@
 #include <chrono>
 #include "Core/Components/TransformHierarchy.h"
 #include "Core/Scene/ComponentRegistry.h"
-#include "Core/Components/SpatialUpdate.h"
 #include <glm/gtc/quaternion.hpp>
 #include "Core/Scene/Object.h"
 #include "Core/Graphics/IPipelineState.h"
@@ -161,8 +160,6 @@ public:
     // read lazily from their own caches.
     const std::vector<Engine::Components::Transform*>& GatherPreparedTransforms();
 
-    bool UpdateSpatialScripts(bool editor=false) { return m_spatialUpdates.Tick(*this,editor); }
-    const auto& GetSpatialUpdateScheduler() const { return m_spatialUpdates; }
     // Per-frame diagnostic counters published by scripts and plugins.
     SceneCounters& GetCounters() { return m_counters; }
     const SceneCounters& GetCounters() const { return m_counters; }
@@ -633,7 +630,6 @@ private:
     uint64_t m_physicsActivityRevision=0;
     uint64_t m_updateRegistryRevision = 0;
     std::vector<Object*> m_updateObjects, m_poseObjects;
-    Engine::Components::SpatialUpdateScheduler m_spatialUpdates;
     SceneCounters m_counters;
     // Keeps immutable prefab prototypes alive while a trusted play restore
     // recreates its layers. Released once those layers finish preparing.
