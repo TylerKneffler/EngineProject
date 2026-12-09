@@ -1,0 +1,32 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.52,
+        0.5,
+        0.47
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": true,
+    "baseColorTexture": "Assets/Apocalypse/Kits/BrickTenement/Textures/Bricks101_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Kits/BrickTenement/Textures/Bricks101_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Kits/BrickTenement/Textures/Bricks101_ORM.ktx2",
+    "triplanarScale": 1.8,
+    "weathering": 1.6,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
+    "baseColorTextureTint": [
+        2.7619,
+        5.6947,
+        8.7677
+    ],
+    "vertexAlphaMasksTextures": true,
+    "occlusionTexture": "Assets/Apocalypse/Kits/BrickTenement/Textures/Bricks101_ORM.ktx2"
+}

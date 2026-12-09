@@ -6,12 +6,14 @@ struct ParticleConstants
     float4 cameraRight;
     float4 cameraUp;
     float4 particleParams;
+    float4 portalClipPlane;
 };
 [[vk::push_constant]] ParticleConstants cb;
 #define viewProjection cb.viewProjection
 #define cameraRight cb.cameraRight
 #define cameraUp cb.cameraUp
 #define particleParams cb.particleParams
+#define portalClipPlane cb.portalClipPlane
 [[vk::binding(0, 0)]] Texture2D particleTexture;
 [[vk::binding(6, 0)]] SamplerState particleSampler;
 struct GpuParticle
@@ -31,6 +33,7 @@ cbuffer ParticleConstants : register(b0)
     float4 cameraRight;
     float4 cameraUp;
     float4 particleParams;
+    float4 portalClipPlane;
 };
 Texture2D particleTexture : register(t0);
 SamplerState particleSampler : register(s0);
@@ -162,6 +165,9 @@ float SoftParticleFade(float4 svPosition, float viewDepth)
 
 float4 PSMain(ParticleVertex input) : SV_TARGET
 {
+    if (dot(portalClipPlane.xyz, portalClipPlane.xyz) > 0.0 &&
+        dot(float4(input.worldPosition, 1.0), portalClipPlane) < 0.0)
+        clip(-1.0);
     const float soft = SoftParticleFade(input.position, input.viewDepth);
     if (particleParams.x > 0.5)
     {
@@ -193,6 +199,9 @@ bool ProjectFluidParticle(GpuParticle particle, out float2 center,
     flowAxis = float2(1.0, 0.0);
     stretch = 1.0;
     depth = 0.0; // far plane (reverse-Z)
+    if (dot(portalClipPlane.xyz, portalClipPlane.xyz) > 0.0 &&
+        dot(float4(particle.positionAge.xyz, 1.0), portalClipPlane) < 0.0)
+        return false;
     float4 projected = mul(viewProjection,
         float4(particle.positionAge.xyz, 1.0));
     if (projected.w <= 0.001) return false;

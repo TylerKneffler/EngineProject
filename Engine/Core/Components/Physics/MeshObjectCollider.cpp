@@ -174,7 +174,7 @@ void MeshObjectCollider::ResolveContactSurfaces()
     const std::vector<AnimationBone*>* bones = skeleton
         ? &skeleton->ResolveBones() : nullptr;
     const std::vector<Mesh::Vertex> triangles =
-        mesh->BuildPosedTriangleStream(palette);
+        mesh->BuildPortalCutTriangleStream(palette);
     if (triangles.size() < 3) return;
     const glm::mat4 world = mesh->Owner->transform.GetWorldMatrix();
     std::vector<glm::vec3> positions(triangles.size());

@@ -1,0 +1,1514 @@
+{
+ "kit": "Brick tenement walk-up (modelled)",
+ "replaces": "Assets/Buildings/Kits/BrickTenement/kit.json",
+ "grid": {
+  "bay": 1.9,
+  "ground": 3.6,
+  "floor": 3.0,
+  "crown": 0.9,
+  "firstFloorRaise": 0.54,
+  "wall": 0.35,
+  "crownDepth": 0.55,
+  "pierHalf": 0.22
+ },
+ "frame": "x 0..bay across the facade, y up from the floor line, z out of the wall (facade plane z = 0, wall body to -wall); pivot bottom left of the facade plane",
+ "doorFrame": "doors: prefab, position (its pivot in the module frame: on the hinge axis at the bottom of the leaf, in its outside face, closed), yaw (degrees about +y), hinge (left: the leaf runs from the pivot along +x; right: along -x; up: a roll-down gate, pivot bottom left; centre: revolving door wings, pivot on the drum's axis), size (width, height)",
+ "lodPolicy": "tools/lod_policy.py, mass=True: per module lodDistances (near, far); its parts' lods are the meshes shown past each",
+ "lodDistances": [
+  75.0,
+  225.0
+ ],
+ "materials": {
+  "wall": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+  "trim": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+  "glass": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material"
+ },
+ "trimSheet": {
+  "size": 2048,
+  "pixelsPerMetre": 800,
+  "margin": 6,
+  "strips": {
+   "stone": [
+    0,
+    512
+   ],
+   "wood": [
+    512,
+    448
+   ],
+   "metal": [
+    960,
+    448
+   ],
+   "iron": [
+    1408,
+    256
+   ],
+   "planks": [
+    1664,
+    384
+   ]
+  }
+ },
+ "modules": {
+  "floor_window": {
+   "role": "floor.window",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_lod1.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_trim_lod1.mesh"
+     ],
+     "triangles": [
+      156,
+      156,
+      70
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.0,
+     0.07
+    ]
+   },
+   "trianglesPerLevel": [
+    208,
+    208,
+    122
+   ],
+   "lodDistances": [
+    75.0,
+    225.0
+   ]
+  },
+  "floor_window__white_sash": {
+   "role": "floor.window",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__white_sash.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_lod1.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_trim_lod1.mesh"
+     ],
+     "triangles": [
+      156,
+      156,
+      70
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.0,
+     0.07
+    ]
+   },
+   "trianglesPerLevel": [
+    208,
+    208,
+    122
+   ],
+   "lodDistances": [
+    75.0,
+    225.0
+   ]
+  },
+  "floor_window__six_over_six": {
+   "role": "floor.window",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_lod1.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_trim_lod1.mesh"
+     ],
+     "triangles": [
+      192,
+      192,
+      82
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.0,
+     0.07
+    ]
+   },
+   "trianglesPerLevel": [
+    244,
+    244,
+    134
+   ],
+   "lodDistances": [
+    75.0,
+    225.0
+   ]
+  },
+  "floor_window__two_over_two": {
+   "role": "floor.window",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_lod1.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_trim_lod1.mesh"
+     ],
+     "triangles": [
+      168,
+      168,
+      74
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.0,
+     0.07
+    ]
+   },
+   "trianglesPerLevel": [
+    220,
+    220,
+    126
+   ],
+   "lodDistances": [
+    75.0,
+    225.0
+   ]
+  },
+  "floor_blind": {
+   "role": "floor.blind",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/floor_blind.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_blind.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_blind.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_blind.mesh"
+     ],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.0,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    4,
+    4,
+    4
+   ],
+   "lodDistances": [
+    75.0,
+    225.0
+   ]
+  },
+  "ground_shop": {
+   "role": "ground.shop",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_lod1.mesh"
+     ],
+     "triangles": [
+      26,
+      26,
+      26
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_trim_lod1.mesh"
+     ],
+     "triangles": [
+      256,
+      256,
+      84
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop_glass.mesh",
+     "lods": [],
+     "triangles": [
+      8,
+      8,
+      8
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.18
+    ]
+   },
+   "trianglesPerLevel": [
+    290,
+    290,
+    118
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ]
+  },
+  "ground_shop__red_sign": {
+   "role": "ground.shop",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_lod1.mesh"
+     ],
+     "triangles": [
+      26,
+      26,
+      26
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_trim_lod1.mesh"
+     ],
+     "triangles": [
+      256,
+      256,
+      84
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign_glass.mesh",
+     "lods": [],
+     "triangles": [
+      8,
+      8,
+      8
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.18
+    ]
+   },
+   "trianglesPerLevel": [
+    290,
+    290,
+    118
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ]
+  },
+  "ground_shop__blue_sign": {
+   "role": "ground.shop",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_lod1.mesh"
+     ],
+     "triangles": [
+      26,
+      26,
+      26
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_trim_lod1.mesh"
+     ],
+     "triangles": [
+      256,
+      256,
+      84
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign_glass.mesh",
+     "lods": [],
+     "triangles": [
+      8,
+      8,
+      8
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.18
+    ]
+   },
+   "trianglesPerLevel": [
+    290,
+    290,
+    118
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ]
+  },
+  "ground_shop__door": {
+   "role": "ground.shop",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_lod1.mesh"
+     ],
+     "triangles": [
+      26,
+      26,
+      26
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_trim_lod1.mesh"
+     ],
+     "triangles": [
+      288,
+      288,
+      120
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_glass.mesh",
+     "lods": [],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.18
+    ]
+   },
+   "trianglesPerLevel": [
+    326,
+    326,
+    158
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/ShopDoorGreen_84x215_L.prefab",
+     "position": [
+      0.53,
+      0.0,
+      -0.3
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.84,
+      2.15
+     ],
+     "type": "ShopDoorGreen"
+    }
+   ]
+  },
+  "ground_shop__gate": {
+   "role": "ground.shop",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate.mesh"
+     ],
+     "triangles": [
+      26,
+      26,
+      26
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh"
+     ],
+     "triangles": [
+      170,
+      170,
+      170
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.18
+    ]
+   },
+   "trianglesPerLevel": [
+    196,
+    196,
+    196
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/RollGate_158x272.prefab",
+     "position": [
+      0.16,
+      0.0,
+      -0.02
+     ],
+     "yaw": 0.0,
+     "hinge": "up",
+     "size": [
+      1.58,
+      2.72
+     ],
+     "type": "RollGate"
+    }
+   ]
+  },
+  "ground_entrance": {
+   "role": "ground.entrance",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/ground_entrance.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_lod1.mesh"
+     ],
+     "triangles": [
+      32,
+      32,
+      32
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_trim_lod1.mesh"
+     ],
+     "triangles": [
+      558,
+      558,
+      166
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_glass.mesh",
+     "lods": [],
+     "triangles": [
+      2,
+      2,
+      2
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.9
+    ]
+   },
+   "trianglesPerLevel": [
+    592,
+    592,
+    200
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/PanelGlazedRed_45x204_L.prefab",
+     "position": [
+      0.5,
+      0.56,
+      -0.25
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.446,
+      2.04
+     ],
+     "type": "PanelGlazedRed"
+    },
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/PanelGlazedRed_45x204_R.prefab",
+     "position": [
+      1.4,
+      0.56,
+      -0.25
+     ],
+     "yaw": 0.0,
+     "hinge": "right",
+     "size": [
+      0.446,
+      2.04
+     ],
+     "type": "PanelGlazedRed"
+    }
+   ]
+  },
+  "ground_window": {
+   "role": "ground.window",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/ground_window.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_lod1.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_trim_lod1.mesh"
+     ],
+     "triangles": [
+      224,
+      224,
+      82
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/glass_window.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.07
+    ]
+   },
+   "trianglesPerLevel": [
+    276,
+    276,
+    134
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ]
+  },
+  "crown_cornice": {
+   "role": "crown.cornice",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice_lod1.mesh"
+     ],
+     "triangles": [
+      2,
+      2,
+      2
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice_trim_lod1.mesh"
+     ],
+     "triangles": [
+      402,
+      402,
+      114
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     0.9,
+     0.55
+    ]
+   },
+   "trianglesPerLevel": [
+    404,
+    404,
+    116
+   ],
+   "lodDistances": [
+    47.5,
+    142.5
+   ]
+  },
+  "crown_cornice__painted_green": {
+   "role": "crown.cornice",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green_lod1.mesh"
+     ],
+     "triangles": [
+      2,
+      2,
+      2
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_cornice__painted_green_trim_lod1.mesh"
+     ],
+     "triangles": [
+      402,
+      402,
+      114
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     0.9,
+     0.55
+    ]
+   },
+   "trianglesPerLevel": [
+    404,
+    404,
+    116
+   ],
+   "lodDistances": [
+    47.5,
+    142.5
+   ]
+  },
+  "crown_corner": {
+   "role": "crown.corner",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/crown_corner.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_corner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_corner.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/crown_corner.mesh"
+     ],
+     "triangles": [
+      62,
+      62,
+      62
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "max": [
+     1.0,
+     0.9,
+     1.0
+    ]
+   },
+   "trianglesPerLevel": [
+    62,
+    62,
+    62
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "corner_outer": {
+   "role": "corner.outer",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/corner_outer.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_outer.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_outer.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_outer.mesh"
+     ],
+     "triangles": [
+      10,
+      10,
+      10
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.22,
+     0.0,
+     -0.22
+    ],
+    "max": [
+     0.22,
+     1.0,
+     0.22
+    ]
+   },
+   "trianglesPerLevel": [
+    10,
+    10,
+    10
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "corner_inner": {
+   "role": "corner.inner",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/corner_inner.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_inner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_inner.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/corner_inner.mesh"
+     ],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "max": [
+     1.0,
+     1.0,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    12,
+    12,
+    12
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "overlay_fire_escape": {
+   "role": "overlay.fire_escape",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape_lod1.mesh"
+     ],
+     "triangles": [
+      1206,
+      1206,
+      410
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.25,
+     -2.9324,
+     0.0
+    ],
+    "max": [
+     3.55,
+     0.95,
+     1.0
+    ]
+   },
+   "trianglesPerLevel": [
+    1206,
+    1206,
+    410
+   ],
+   "lodDistances": [
+    97.1,
+    291.2
+   ]
+  },
+  "overlay_fire_escape__ladder": {
+   "role": "overlay.fire_escape",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape__ladder.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape__ladder.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/overlay_fire_escape__ladder_lod1.mesh"
+     ],
+     "triangles": [
+      1126,
+      1126,
+      426
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.25,
+     -2.3,
+     0.0
+    ],
+    "max": [
+     3.55,
+     0.95,
+     1.0
+    ]
+   },
+   "trianglesPerLevel": [
+    1126,
+    1126,
+    426
+   ],
+   "lodDistances": [
+    82.5,
+    247.5
+   ]
+  },
+  "core_stair": {
+   "role": "core.stair",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/core_stair.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_stair.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/core_stair.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/core_stair.mesh"
+     ],
+     "triangles": [
+      256,
+      256,
+      256
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     -0.2,
+     -5.6
+    ],
+    "max": [
+     2.6,
+     3.0,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    256,
+    256,
+    256
+   ],
+   "lodDistances": [
+    140.0,
+    420.0
+   ]
+  },
+  "core_top": {
+   "role": "core.top",
+   "replaces": "Assets/Buildings/Kits/BrickTenement/Modules/core_top.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/core_top.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/core_top.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/core_top.mesh"
+     ],
+     "triangles": [
+      84,
+      84,
+      84
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     -0.2,
+     -5.6
+    ],
+    "max": [
+     2.6,
+     3.0,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    84,
+    84,
+    84
+   ],
+   "lodDistances": [
+    140.0,
+    420.0
+   ]
+  },
+  "water_tank": {
+   "role": "roof.water_tank",
+   "replaces": "Assets/Buildings/Props/Roof/water_tank.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank_lod1.mesh"
+     ],
+     "triangles": [
+      870,
+      870,
+      400
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.46,
+     0.0,
+     -1.46
+    ],
+    "max": [
+     1.46,
+     6.2,
+     1.46
+    ]
+   },
+   "trianglesPerLevel": [
+    870,
+    870,
+    400
+   ],
+   "lodDistances": [
+    155.0,
+    465.0
+   ]
+  },
+  "bulkhead": {
+   "role": "roof.bulkhead",
+   "replaces": "Assets/Buildings/Props/Roof/bulkhead.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead.mesh"
+     ],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/bulkhead_trim.mesh"
+     ],
+     "triangles": [
+      54,
+      54,
+      54
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -1.4,
+     0.0,
+     -1.7
+    ],
+    "max": [
+     1.4,
+     2.74,
+     1.7
+    ]
+   },
+   "trianglesPerLevel": [
+    66,
+    66,
+    66
+   ],
+   "lodDistances": [
+    85.0,
+    255.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
+     "position": [
+      -0.44,
+      0.03,
+      1.645
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.88,
+      2.03
+     ],
+     "type": "SteelGrey"
+    }
+   ]
+  },
+  "chimney": {
+   "role": "roof.chimney",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney.mesh"
+     ],
+     "triangles": [
+      28,
+      28,
+      28
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/chimney_trim.mesh"
+     ],
+     "triangles": [
+      100,
+      100,
+      100
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.41,
+     0.0,
+     -0.56
+    ],
+    "max": [
+     0.41,
+     2.56,
+     0.56
+    ]
+   },
+   "trianglesPerLevel": [
+    128,
+    128,
+    128
+   ],
+   "lodDistances": [
+    64.0,
+    192.0
+   ]
+  },
+  "ground_service": {
+   "role": "ground.service",
+   "replaces": null,
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/wall_brick.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh"
+     ],
+     "triangles": [
+      48,
+      48,
+      48
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_trim.mesh"
+     ],
+     "triangles": [
+      116,
+      116,
+      116
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.35
+    ],
+    "max": [
+     1.9,
+     3.6,
+     0.84
+    ]
+   },
+   "trianglesPerLevel": [
+    164,
+    164,
+    164
+   ],
+   "lodDistances": [
+    90.0,
+    270.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/SteelGrey_88x203_L.prefab",
+     "position": [
+      0.51,
+      0.54,
+      -0.12
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.88,
+      2.03
+     ],
+     "type": "SteelGrey"
+    }
+   ]
+  }
+ }
+}

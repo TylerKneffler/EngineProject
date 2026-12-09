@@ -1,0 +1,847 @@
+{
+  "name": "Clinic",
+  "use": "medical",
+  "layout": "corridor",
+  "corridor": 1.8,
+  "roomWidth": 3.6,
+  "roomDepth": 6.0,
+  "minDepth": 2.6,
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Apocalypse/Interiors/Pieces/door_frame.mesh"
+  },
+  "doorLeaf": {
+    "prefab": "Assets/Apocalypse/Interiors/Doors/FlushInteriorOak_89x204_L.prefab",
+    "parts": [
+      {
+        "mesh": "Assets/Apocalypse/Interiors/Doors/Meshes/FlushInteriorOak_89x204_L_trim.mesh",
+        "lods": [],
+        "material": "Assets/Apocalypse/Kits/Doors/Materials/door_trim.material",
+        "lodDistances": [
+          51.0,
+          153.0
+        ]
+      }
+    ],
+    "hinge": [
+      0.055,
+      0.0,
+      0.02
+    ],
+    "swing": -90.0
+  },
+  "rooms": [
+    {
+      "name": "Examination room",
+      "weight": 3,
+      "minWidth": 2.6,
+      "minDepth": 2.8,
+      "props": [
+        {
+          "prop": "Stretcher",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Cabinet_Medical",
+          "at": "left",
+          "along": 0.3
+        },
+        {
+          "prop": "DeskSet_Steel",
+          "at": "right",
+          "along": 0.6
+        },
+        {
+          "prop": "Stool_Metal",
+          "at": "centre",
+          "along": 0.3
+        }
+      ]
+    },
+    {
+      "name": "Ward",
+      "weight": 2,
+      "minWidth": 3.2,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "HospitalBed",
+          "at": "back",
+          "along": 0.15
+        },
+        {
+          "prop": "HospitalBed_Iron",
+          "at": "back",
+          "along": 0.85
+        },
+        {
+          "prop": "Cabinet_Glass_Lab",
+          "at": "left",
+          "along": 0.8
+        },
+        {
+          "prop": "Chair_Visitor_Blue",
+          "at": "right",
+          "along": 0.8
+        }
+      ]
+    },
+    {
+      "name": "Waiting room",
+      "weight": 2,
+      "minWidth": 2.4,
+      "minDepth": 2.6,
+      "props": [
+        {
+          "prop": "Bench_Slat",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "Bench_Wood",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "WaterCooler",
+          "at": "right",
+          "along": 0.2
+        },
+        {
+          "prop": "Plant_Clay_Pot",
+          "at": "front",
+          "along": 0.95
+        }
+      ]
+    },
+    {
+      "name": "Dispensary",
+      "weight": 1,
+      "minWidth": 2.0,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "Cabinet_Medical",
+          "at": "back",
+          "along": 0.3
+        },
+        {
+          "prop": "Cabinet_Glass_Lab",
+          "at": "back",
+          "along": 0.9
+        },
+        {
+          "prop": "Filing_Grey",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "Fridge_White",
+          "at": "right",
+          "along": 0.5
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "prop": "ElevatorDoors",
+      "at": "coreWall",
+      "offset": [
+        1.3,
+        0.0
+      ]
+    },
+    {
+      "prop": "ElevatorDoors",
+      "at": "coreWall",
+      "offset": [
+        2.7,
+        0.0
+      ]
+    }
+  ],
+  "props": {
+    "Bench_Slat": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD0.mesh",
+      "size": [
+        2.23,
+        0.69
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Bench_Slat.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Slat.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Slat_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        54.9,
+        164.6
+      ]
+    },
+    "Bench_Wood": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Wood_Body_LOD0.mesh",
+      "size": [
+        1.21,
+        0.52
+      ],
+      "height": 0.89,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Bench_Wood.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Bench_Wood.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Wood_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Bench_Wood_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Cabinet_Glass_Lab": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD0.mesh",
+      "size": [
+        1.51,
+        0.98
+      ],
+      "height": 1.8,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Cabinet_Glass_Lab.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Cabinet_Glass_Lab.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        45.0,
+        135.0
+      ],
+      "glass": {
+        "triangles": [
+          8,
+          8,
+          8
+        ],
+        "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD0.mesh",
+        "lods": [
+          "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD1.mesh",
+          "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Glass_Lab_Glass_LOD2.mesh"
+        ],
+        "material": "Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material"
+      }
+    },
+    "Cabinet_Medical": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD0.mesh",
+      "size": [
+        1.02,
+        0.64
+      ],
+      "height": 1.8,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Cabinet_Medical.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Cabinet_Medical.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        45.0,
+        134.9
+      ],
+      "glass": {
+        "triangles": [
+          12,
+          12,
+          12
+        ],
+        "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Glass_LOD0.mesh",
+        "lods": [
+          "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Glass_LOD1.mesh",
+          "Assets/Apocalypse/Interiors/Business/Meshes/Cabinet_Medical_Glass_LOD2.mesh"
+        ],
+        "material": "Assets/Apocalypse/Interiors/Materials/interior_glass_dusty.material"
+      }
+    },
+    "Chair_Visitor_Blue": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD0.mesh",
+      "size": [
+        0.58,
+        0.62
+      ],
+      "height": 0.82,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Visitor_Blue.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Visitor_Blue.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Visitor_Blue_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "DeskSet_Steel": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD0.mesh",
+      "size": [
+        1.71,
+        1.72
+      ],
+      "parts": [
+        {
+          "prop": "Desk_Steel_Blue",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD0.mesh",
+          "height": 0.75,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Desk_Steel_Blue.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Desk_Steel_Blue.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Desk_Steel_Blue_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            41.7,
+            125.1
+          ]
+        },
+        {
+          "prop": "Chair_Office_Grey",
+          "offset": [
+            0.0,
+            0.0,
+            1.7
+          ],
+          "yaw": 180,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Grey_Body_LOD0.mesh",
+          "height": 1.0,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Chair_Office_Grey.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Chair_Office_Grey.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Grey_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Chair_Office_Grey_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "prop": "Computer_Flat",
+          "offset": [
+            0.25,
+            0.75,
+            0.12
+          ],
+          "yaw": 0,
+          "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD0.mesh",
+          "height": 0.37,
+          "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_Flat.prefab",
+          "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Flat.material",
+          "lods": [
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD1.mesh",
+            "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD2.mesh"
+          ],
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "ElevatorDoors": {
+      "mesh": "Assets/Apocalypse/Interiors/Pieces/elevator_doors.mesh",
+      "size": [
+        1.3,
+        0.12
+      ],
+      "height": 2.35
+    },
+    "Filing_Grey": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD0.mesh",
+      "size": [
+        0.48,
+        0.53
+      ],
+      "height": 1.32,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Filing_Grey.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Filing_Grey.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Filing_Grey_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Fridge_White": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_White_Body_LOD0.mesh",
+      "size": [
+        0.91,
+        0.86
+      ],
+      "height": 1.65,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Fridge_White.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Fridge_White.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_White_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Fridge_White_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        41.2,
+        123.8
+      ]
+    },
+    "HospitalBed": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/HospitalBed_Body_LOD0.mesh",
+      "size": [
+        0.99,
+        2.01
+      ],
+      "height": 1.12,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/HospitalBed.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/HospitalBed.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/HospitalBed_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/HospitalBed_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        49.6,
+        148.9
+      ]
+    },
+    "HospitalBed_Iron": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/HospitalBed_Iron_Body_LOD0.mesh",
+      "size": [
+        1.22,
+        1.97
+      ],
+      "height": 0.63,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/HospitalBed_Iron.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/HospitalBed_Iron.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/HospitalBed_Iron_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/HospitalBed_Iron_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        48.8,
+        146.2
+      ]
+    },
+    "Plant_Clay_Pot": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Clay_Pot_Body_LOD0.mesh",
+      "size": [
+        0.89,
+        0.89
+      ],
+      "height": 0.75,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Plant_Clay_Pot.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/Plant_Clay_Pot.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Clay_Pot_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/Plant_Clay_Pot_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Stool_Metal": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Stool_Metal_Body_LOD0.mesh",
+      "size": [
+        0.39,
+        0.37
+      ],
+      "height": 0.88,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Stool_Metal.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Stool_Metal.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Stool_Metal_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Stool_Metal_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Stretcher": {
+      "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Stretcher_Body_LOD0.mesh",
+      "size": [
+        1.94,
+        0.86
+      ],
+      "height": 1.21,
+      "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Stretcher.prefab",
+      "material": "Assets/Apocalypse/Interiors/Business/Materials/Stretcher.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Business/Meshes/Stretcher_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Business/Meshes/Stretcher_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        47.5,
+        142.4
+      ]
+    },
+    "WaterCooler": {
+      "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/WaterCooler_Body_LOD0.mesh",
+      "size": [
+        0.34,
+        0.35
+      ],
+      "height": 1.35,
+      "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/WaterCooler.prefab",
+      "material": "Assets/Apocalypse/Interiors/Offices/Materials/WaterCooler.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Offices/Meshes/WaterCooler_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Offices/Meshes/WaterCooler_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Bricks_Loose_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_A_Brick_LOD0.mesh",
+      "size": [
+        1.54,
+        1.5
+      ],
+      "height": 0.43,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_A_Brick_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_brick.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Bricks_Loose_B": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_B_Brick_LOD0.mesh",
+      "size": [
+        2.47,
+        3.17
+      ],
+      "height": 0.47,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Bricks_Loose_B.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Bricks_Loose_B_Brick_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_brick.material",
+          "lodDistances": [
+            79.1215,
+            237.364
+          ]
+        }
+      ]
+    },
+    "Chunk_Concrete_S_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD0.mesh",
+      "size": [
+        0.54,
+        0.35
+      ],
+      "height": 0.26,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Concrete_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_concrete.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_A_Break_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_break.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Chunk_Concrete_S_B": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Concrete_LOD0.mesh",
+      "size": [
+        0.42,
+        0.36
+      ],
+      "height": 0.31,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_B.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Concrete_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Concrete_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_concrete.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Break_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_B_Break_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_break.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Chunk_Concrete_S_C": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Concrete_LOD0.mesh",
+      "size": [
+        0.62,
+        0.59
+      ],
+      "height": 0.19,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Chunk_Concrete_S_C.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Concrete_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Concrete_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_concrete.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Break_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Break_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_break.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        },
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Rebar_LOD0.mesh",
+          "lods": [
+            "Assets/Apocalypse/Ruins/Meshes/Chunk_Concrete_S_C_Rebar_LOD1.mesh"
+          ],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_rebar.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "Glass_Shards_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_A_Glass_LOD0.mesh",
+      "size": [
+        1.57,
+        2.02
+      ],
+      "height": 0.16,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_A_Glass_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_glass.material",
+          "lodDistances": [
+            50.6187,
+            151.856
+          ]
+        }
+      ]
+    },
+    "Glass_Shards_B": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_B_Glass_LOD0.mesh",
+      "size": [
+        2.78,
+        3.4
+      ],
+      "height": 0.27,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/Glass_Shards_B.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/Glass_Shards_B_Glass_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/ruin_glass.material",
+          "lodDistances": [
+            85.0697,
+            255.209
+          ]
+        }
+      ]
+    },
+    "CinderBlock_A": {
+      "mesh": "Assets/Apocalypse/Ruins/Meshes/CinderBlock_A_LOD0.mesh",
+      "size": [
+        0.39,
+        0.21
+      ],
+      "height": 0.19,
+      "prefab": "Assets/Apocalypse/Ruins/Prefabs/CinderBlock_A.prefab",
+      "parts": [
+        {
+          "mesh": "Assets/Apocalypse/Ruins/Meshes/CinderBlock_A_LOD0.mesh",
+          "lods": [],
+          "material": "Assets/Apocalypse/Ruins/Materials/CinderBlock_A.material",
+          "lodDistances": [
+            40.0,
+            120.0
+          ]
+        }
+      ]
+    },
+    "PaperCardboard_Pile": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD0.mesh",
+      "size": [
+        1.64,
+        1.42
+      ],
+      "height": 0.92,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/PaperCardboard_Pile.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/PaperCardboard_Pile.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/PaperCardboard_Pile_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "CardboardBox_Open": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/CardboardBox_Open_Body_LOD0.mesh",
+      "size": [
+        0.43,
+        0.54
+      ],
+      "height": 0.34,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/CardboardBox_Open.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/CardboardBox_Open.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CardboardBox_Open_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/CardboardBox_Open_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Books_Encyclopedia": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD0.mesh",
+      "size": [
+        0.59,
+        0.2
+      ],
+      "height": 0.24,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Books_Encyclopedia.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Books_Encyclopedia.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Books_Encyclopedia_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Pillows": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Pillows_Body_LOD0.mesh",
+      "size": [
+        0.98,
+        0.47
+      ],
+      "height": 0.45,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Pillows.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Pillows.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Pillows_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Pillows_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ]
+    },
+    "Suitcase_Vintage": {
+      "mesh": "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD0.mesh",
+      "size": [
+        1.65,
+        0.26
+      ],
+      "height": 0.57,
+      "prefab": "Assets/Apocalypse/Interiors/Housing/Prefabs/Suitcase_Vintage.prefab",
+      "material": "Assets/Apocalypse/Interiors/Housing/Materials/Suitcase_Vintage.material",
+      "lods": [
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD1.mesh",
+        "Assets/Apocalypse/Interiors/Housing/Meshes/Suitcase_Vintage_Body_LOD2.mesh"
+      ],
+      "lodDistances": [
+        40.2,
+        120.5
+      ]
+    }
+  },
+  "damage": {
+    "damaged": {
+      "removed": 0.15,
+      "tipped": 0.2,
+      "shifted": 0.35,
+      "walls": 0.04,
+      "doors": 0.2,
+      "debris": 0.6,
+      "shift": 0.6
+    },
+    "partlyCollapsed": {
+      "removed": 0.3,
+      "tipped": 0.3,
+      "shifted": 0.3,
+      "walls": 0.2,
+      "doors": 0.45,
+      "debris": 1.6,
+      "shift": 0.9
+    },
+    "props": [
+      "Bricks_Loose_A",
+      "Bricks_Loose_B",
+      "Chunk_Concrete_S_A",
+      "Chunk_Concrete_S_B",
+      "Chunk_Concrete_S_C",
+      "Glass_Shards_A",
+      "Glass_Shards_B",
+      "CinderBlock_A",
+      "PaperCardboard_Pile",
+      "CardboardBox_Open",
+      "Books_Encyclopedia",
+      "Pillows",
+      "Suitcase_Vintage"
+    ]
+  }
+}

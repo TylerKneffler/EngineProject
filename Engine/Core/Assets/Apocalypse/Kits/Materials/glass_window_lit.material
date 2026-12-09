@@ -1,0 +1,26 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.048,
+        0.048,
+        0.0456
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0.0,
+    "roughness": 0.08,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": true,
+    "reflectionStrength": 1.0,
+    "shader": "Assets/Shaders/BuildingInterior.hlsl",
+    "interiorEnabled": true,
+    "interiorRoomDepth": 4.5,
+    "interiorLitShare": 0.0,
+    "interiorLightBrightness": 0.0,
+    "interiorDaylight": 0.2,
+    "interiorBlur": 0.85,
+    "interiorBlindShare": 0.75,
+    "interiorFurniture": 0.7,
+    "interiorTransmission": 0.25
+}

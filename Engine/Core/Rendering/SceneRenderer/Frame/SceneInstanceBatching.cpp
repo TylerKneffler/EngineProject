@@ -5,7 +5,9 @@
 #include "Core/Rendering/RenderUtilities.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
+#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Materials/Material.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Rendering/RenderJobs.h"
 #include <algorithm>
@@ -28,7 +30,7 @@ glm::vec2 SceneInstanceBatching::ScaleShadowLodDistances(glm::vec2 distances, bo
 
 SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& renderer,
     std::vector<PreparedDraw>& preparedDraws, bool shadowOnly, bool automaticInstancing,
-    bool includeEditorVisuals)
+    bool hasPortalViews, bool includeEditorVisuals)
 {
     using RenderClock = std::chrono::steady_clock;
     Result result;
@@ -62,16 +64,27 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         // The draw's mesh as prepared (MeshRenderState), not the live mesh.
         const auto* instanceData = draw.meshState && draw.meshState->geometry.instanced
             ? draw.meshState->geometry.instanceData.get() : nullptr;
-        const bool selected=includeEditorVisuals && (
+        const auto* drawLayer = includeEditorVisuals && renderer.GetViewOverlays().selectedPlacementId != 0 &&
+            renderer.GetViewOverlays().selectedPlacementLayer && instanceData && draw.object
+            ? draw.object->GetComponentInParent<
+                Engine::Components::TerrainObjectLayer>() : nullptr;
+        const bool selectedPlacement = includeEditorVisuals &&
+            renderer.GetViewOverlays().selectedPlacementId != 0 && renderer.GetViewOverlays().selectedPlacementLayer &&
+            drawLayer && drawLayer->Owner == renderer.GetViewOverlays().selectedPlacementLayer &&
+            instanceData &&
+            std::find(instanceData->placementIds.begin(),
+                instanceData->placementIds.end(), renderer.GetViewOverlays().selectedPlacementId) !=
+                    instanceData->placementIds.end();
+        const bool selected=includeEditorVisuals && (selectedPlacement ||
             draw.object==renderer.GetViewOverlays().selectedObject ||
             draw.mesh==renderer.GetViewOverlays().selectedMesh ||
             draw.mesh==renderer.GetViewOverlays().weightPaintMesh);
         // Blended draws stay on the ordinary path (each in its sorted place), except shared
         // parts (instance blocks): their stub instance data holds no placements, so only the
         // batched path draws them (a building's clear glass drew nothing, 2026-12-08).
-        if ((!automaticInstancing && !(draw.drawData.flags & (0x00100000u|0x00800000u))) || renderer.FrameMode2D() || !draw.mesh ||
+        if ((!automaticInstancing && !(draw.drawData.flags & (0x00100000u|0x00800000u))) || renderer.FrameMode2D() || hasPortalViews || !draw.mesh ||
             (draw.blended && !draw.meshState->usesInstanceBlocks) ||
-            draw.preview || draw.pmxOutline ||
+            draw.preview || draw.pmxOutline || draw.spatialManipulator || draw.traversalChartPortal ||
             draw.objectData.skinParams.y>0 || draw.meshConfig.hasMorphTargets || draw.meshConfig.hasSurfaceOffsets ||
             draw.vertexBuffer!=draw.meshState->geometry.VertexBuffer() || custom || selected || !draw.meshConfig.hasBounds) continue;
         if(staging.size()<=stagedCount) { staging.emplace_back(); stagedChanged=true; }
@@ -158,7 +171,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     {
         std::unordered_set<const Engine::Core::Object*> eligibleCasters;
         for(const auto& draw:preparedDraws)
-            if(draw.castsShadow && draw.vertexBuffer)
+            if(draw.castsShadow && draw.vertexBuffer && !(draw.spatialManipulator && draw.spatialManipulator->enabled))
                 eligibleCasters.insert(draw.object);
         renderer.m_shadowDebugSnapshot.casterCount=static_cast<uint32_t>(eligibleCasters.size());
     }
@@ -176,7 +189,8 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         // Shared parts (instance blocks) always draw through the batched
         // path: their stub instance data holds no placements of its own.
         if (automaticGroups[group].members.size()>1 || preparedDraws[automaticGroups[group].members.front()].gpuLod>=0 || (preparedDraws[automaticGroups[group].members.front()].drawData.flags & 0x00100000u) ||
-            preparedDraws[automaticGroups[group].members.front()].meshState->usesInstanceBlocks)
+            preparedDraws[automaticGroups[group].members.front()].meshState->usesInstanceBlocks ||
+            preparedDraws[automaticGroups[group].members.front()].meshConfig.gpuBladeField)
             for(auto index:automaticGroups[group].members) preparedDraws[index].automaticGroup=group;
     renderer.PassTimings().batchingMs=std::chrono::duration<double,std::milli>(RenderClock::now()-batchingStart).count();
 

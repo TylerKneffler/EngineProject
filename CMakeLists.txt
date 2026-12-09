@@ -613,6 +613,16 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    # GPU grass blade generation (GrassBlades.hlsl CSMain).
+    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/GrassBlades/GrassBlades.hlsl")
+    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/GrassBlades.CS.spv")
+    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
+            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+        DEPENDS "${SHADER_SOURCE}" VERBATIM)
+    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     # Volumetric cloud march (Clouds.hlsl CSMain): CLOUD_MARCH selects the
     # compute bindings; the VS/PS above use the graphics ones.
     set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/Clouds/Clouds.hlsl")
@@ -1069,6 +1079,25 @@ set_target_properties(Game PROPERTIES
 # VideoExporter — deterministic offline scene renderer. It is deliberately a
 # separate executable so a video export cannot alter normal Game.exe behavior.
 # ---------------------------------------------------------------------------
+# The landscape generator from the command line (Engine/Tools/LandscapeGenerate.cpp).
+# Every archived building assembled by the engine, written as world placements for the far
+# layers (tools/building_far_layer.py).
+add_executable(BuildingFarLayout EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/BuildingFarLayout.cpp")
+target_link_libraries(BuildingFarLayout PRIVATE Engine)
+target_include_directories(BuildingFarLayout PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+target_compile_definitions(BuildingFarLayout PRIVATE NOMINMAX)
+
+# Every archived building's far meshes baked into BuildingFarMeshes' cache ahead of play.
+add_executable(BuildingFarMeshBake EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/BuildingFarMeshBake.cpp")
+target_link_libraries(BuildingFarMeshBake PRIVATE Engine)
+target_include_directories(BuildingFarMeshBake PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+target_compile_definitions(BuildingFarMeshBake PRIVATE NOMINMAX)
+
+add_executable(LandscapeGenerate EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/LandscapeGenerate.cpp")
+target_link_libraries(LandscapeGenerate PRIVATE Engine)
+target_include_directories(LandscapeGenerate PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+target_compile_definitions(LandscapeGenerate PRIVATE NOMINMAX)
+
 # Compiles the shaders the engine has requested into its shader cache after
 # Editor or Game builds, so a shader edit costs build time instead of a stall
 # at the next launch (Engine/Tools/ShaderPrecompile.cpp; requests.txt in the
@@ -1248,6 +1277,12 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/StreamedPrefabBe
     set_tests_properties(StreamedPrefabRegression StreamedPrefabDenseRegression PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}" RESOURCE_LOCK streamed_prefab_fixtures)
 endif()
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CanopyLodStudy.cpp")
+    add_executable(CanopyLodStudy EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/CanopyLodStudy.cpp")
+    target_include_directories(CanopyLodStudy PRIVATE "${ENGINE_ROOT}/Engine")
+    target_link_libraries(CanopyLodStudy PRIVATE glm::glm)
+endif()
+
 if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/EditorPlayPipelineTests.cpp")
     enable_testing()
@@ -1488,6 +1523,74 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainPlacementEditingTests.cpp")
+    enable_testing()
+    add_executable(TerrainPlacementEditingTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainPlacementEditingTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/View/Views/Scene/ScenePlacementAndPicking.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/State/EditorViewState.cpp")
+    target_link_libraries(TerrainPlacementEditingTests PRIVATE Engine d3d11 dxgi)
+    target_include_directories(TerrainPlacementEditingTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(TerrainPlacementEditingTests PRIVATE NOMINMAX)
+    add_test(NAME TerrainPlacementEditing COMMAND TerrainPlacementEditingTests)
+    set_tests_properties(TerrainPlacementEditing PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 300)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/VolumeDetailTests.cpp")
+    enable_testing()
+    add_executable(VolumeDetailTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/VolumeDetailTests.cpp")
+    target_link_libraries(VolumeDetailTests PRIVATE Engine)
+    target_include_directories(VolumeDetailTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(VolumeDetailTests PRIVATE NOMINMAX)
+    add_test(NAME VolumeDetail COMMAND VolumeDetailTests)
+    set_tests_properties(VolumeDetail PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LushnessSurvey.cpp")
+    add_executable(LushnessSurvey EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/LushnessSurvey.cpp")
+    target_link_libraries(LushnessSurvey PRIVATE Engine)
+    target_include_directories(LushnessSurvey PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LushnessSurvey PRIVATE NOMINMAX)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshStampTests.cpp")
+    enable_testing()
+    add_executable(MeshStampTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MeshStampTests.cpp")
+    target_link_libraries(MeshStampTests PRIVATE Engine)
+    target_include_directories(MeshStampTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(MeshStampTests PRIVATE NOMINMAX)
+    add_test(NAME MeshStamp COMMAND MeshStampTests)
+    set_tests_properties(MeshStamp PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PlacementStretchTests.cpp")
+    enable_testing()
+    add_executable(PlacementStretchTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/PlacementStretchTests.cpp")
+    target_link_libraries(PlacementStretchTests PRIVATE Engine)
+    target_include_directories(PlacementStretchTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(PlacementStretchTests PRIVATE NOMINMAX)
+    add_test(NAME PlacementStretch COMMAND PlacementStretchTests)
+    set_tests_properties(PlacementStretch PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MeshAuthoringTests.cpp")
     enable_testing()
     add_executable(MeshAuthoringTests EXCLUDE_FROM_ALL
@@ -1520,6 +1623,23 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_include_directories(LightProbeSnapshotTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
     target_compile_definitions(LightProbeSnapshotTests PRIVATE NOMINMAX)
     add_test(NAME LightProbeSnapshot COMMAND LightProbeSnapshotTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ObjectCombineTests.cpp")
+    enable_testing()
+    add_executable(ObjectCombineTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/ObjectCombineTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/ObjectCombine.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MaterialMerge.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshBoolean.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Mesh/MeshCombine.cpp")
+    target_link_libraries(ObjectCombineTests PRIVATE Engine manifold)
+    target_include_directories(ObjectCombineTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
+    target_compile_definitions(ObjectCombineTests PRIVATE NOMINMAX)
+    add_test(NAME ObjectCombine COMMAND ObjectCombineTests)
+    set_tests_properties(ObjectCombine PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
@@ -2178,6 +2298,42 @@ if(EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ExportFrameRateTests.cpp")
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MatrixLayerPortalTests.cpp")
+    enable_testing()
+    # Regression executables are invoked explicitly by CTest/CI.  Keeping them
+    # out of the default IDE build prevents a running diagnostic from blocking
+    # Editor/Game builds by holding its own .exe open on Windows.
+    add_executable(MatrixLayerPortalTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MatrixLayerPortalTests.cpp"
+    )
+    target_link_libraries(MatrixLayerPortalTests PRIVATE Engine)
+    target_include_directories(MatrixLayerPortalTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+    )
+    add_test(NAME MatrixLayerPortalRegression COMMAND MatrixLayerPortalTests)
+    set_tests_properties(MatrixLayerPortalRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}"
+    )
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PortalTriggerTraversalTests.cpp")
+    enable_testing()
+    add_executable(PortalTriggerTraversalTests
+        "${ENGINE_LOCAL_TEST_ROOT}/PortalTriggerTraversalTests.cpp"
+    )
+    target_link_libraries(PortalTriggerTraversalTests PRIVATE Engine)
+    target_include_directories(PortalTriggerTraversalTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+    )
+    add_test(NAME PortalTriggerTraversalRegression COMMAND PortalTriggerTraversalTests
+        "${ENGINE_ROOT}/Engine/Core/Assets/Mesh/cube.obj")
+    set_tests_properties(PortalTriggerTraversalRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}"
+    )
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/FoxMeshColliderTests.cpp" AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/FoxRagdollBlendTests.cpp")
     enable_testing()
@@ -2219,6 +2375,50 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PortalRaycastTests.cpp")
+    enable_testing()
+    add_executable(PortalRaycastTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/PortalRaycastTests.cpp"
+    )
+    target_link_libraries(PortalRaycastTests PRIVATE Engine)
+    target_include_directories(PortalRaycastTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+    )
+    add_test(NAME PortalRaycastRegression COMMAND PortalRaycastTests)
+    set_tests_properties(PortalRaycastRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}"
+    )
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/VerticalPortalLoopTests.cpp")
+    enable_testing()
+    add_executable(VerticalPortalLoopTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/VerticalPortalLoopTests.cpp")
+    target_link_libraries(VerticalPortalLoopTests PRIVATE Engine)
+    target_include_directories(VerticalPortalLoopTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME VerticalPortalLoopStress COMMAND VerticalPortalLoopTests)
+    set_tests_properties(VerticalPortalLoopStress PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PortalScaleTraversalTests.cpp")
+    enable_testing()
+    add_executable(PortalScaleTraversalTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/PortalScaleTraversalTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Portals/PortalTraversalRepeater.cpp")
+    target_link_libraries(PortalScaleTraversalTests PRIVATE Engine)
+    target_include_directories(PortalScaleTraversalTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+        "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME PortalScaleTraversalRegression COMMAND PortalScaleTraversalTests)
+    set_tests_properties(PortalScaleTraversalRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ProjectManifestTests.cpp")
     enable_testing()
     add_executable(ProjectManifestTests EXCLUDE_FROM_ALL
@@ -2228,6 +2428,92 @@ if(NOT ENGINE_PROJECT_DIR AND
         "${ENGINE_ROOT}/Engine")
     add_test(NAME ProjectManifestAssetClosure COMMAND ProjectManifestTests)
     set_tests_properties(ProjectManifestAssetClosure PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ImpossibleStaircaseLoopTests.cpp")
+    enable_testing()
+    add_executable(ImpossibleStaircaseLoopTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/ImpossibleStaircaseLoopTests.cpp")
+    target_link_libraries(ImpossibleStaircaseLoopTests PRIVATE Engine)
+    target_include_directories(ImpossibleStaircaseLoopTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME ImpossibleStaircaseLoopRegression
+        COMMAND ImpossibleStaircaseLoopTests)
+    set_tests_properties(ImpossibleStaircaseLoopRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/WarpedGravityTests.cpp")
+    enable_testing()
+    add_executable(WarpedGravityTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/WarpedGravityTests.cpp")
+    target_link_libraries(WarpedGravityTests PRIVATE Engine)
+    target_include_directories(WarpedGravityTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME WarpedGravityRegression COMMAND WarpedGravityTests)
+    set_tests_properties(WarpedGravityRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/RoomLargerInsideTests.cpp")
+    enable_testing()
+    add_executable(RoomLargerInsideTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/RoomLargerInsideTests.cpp")
+    target_link_libraries(RoomLargerInsideTests PRIVATE Engine)
+    target_include_directories(RoomLargerInsideTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME RoomLargerInsideRegression COMMAND RoomLargerInsideTests)
+    set_tests_properties(RoomLargerInsideRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MovingPortalPairTests.cpp")
+    enable_testing()
+    add_executable(MovingPortalPairTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MovingPortalPairTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Portals/MovingPortalPairDriver.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Portals/PortalTraversalRepeater.cpp")
+    target_link_libraries(MovingPortalPairTests PRIVATE Engine)
+    target_include_directories(MovingPortalPairTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+        "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME MovingPortalPairRegression COMMAND MovingPortalPairTests)
+    set_tests_properties(MovingPortalPairRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CrossingWarpVolumesTests.cpp")
+    enable_testing()
+    add_executable(CrossingWarpVolumesTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CrossingWarpVolumesTests.cpp")
+    target_link_libraries(CrossingWarpVolumesTests PRIVATE Engine)
+    target_include_directories(CrossingWarpVolumesTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME CrossingWarpVolumesRegression
+        COMMAND CrossingWarpVolumesTests)
+    set_tests_properties(CrossingWarpVolumesRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TunnelBidirectionalTraversalTests.cpp")
+    enable_testing()
+    add_executable(TunnelBidirectionalTraversalTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TunnelBidirectionalTraversalTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Spatial/WarpVolumeTraversalRepeater.cpp")
+    target_link_libraries(TunnelBidirectionalTraversalTests PRIVATE Engine)
+    target_include_directories(TunnelBidirectionalTraversalTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+        "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME TunnelBidirectionalTraversalRegression
+        COMMAND TunnelBidirectionalTraversalTests)
+    set_tests_properties(TunnelBidirectionalTraversalRegression PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
@@ -2253,6 +2539,79 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainGenTests.cpp")
+    enable_testing()
+    add_executable(TerrainGenTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainGenTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainChunk.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainPatch.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGen.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenGeneration.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenStreaming.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenChunks.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenEditor.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenShapes.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/PerlinNoiseField.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainStreamingCameraDriver.cpp"
+    )
+    target_link_libraries(TerrainGenTests PRIVATE Engine)
+    target_include_directories(TerrainGenTests PRIVATE
+        "${ENGINE_ROOT}/Engine"
+        "${ENGINE_ROOT}/Engine/Core/Assets"
+    )
+    add_test(NAME TerrainGenGeneration
+        COMMAND TerrainGenTests)
+    set_tests_properties(TerrainGenGeneration PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}"
+    )
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainComponentTests.cpp")
+    enable_testing()
+    add_executable(TerrainComponentTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainComponentTests.cpp")
+    target_link_libraries(TerrainComponentTests PRIVATE Engine)
+    target_include_directories(TerrainComponentTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME TerrainComponentRegression COMMAND TerrainComponentTests)
+    set_tests_properties(TerrainComponentRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainViewportTests.cpp")
+    enable_testing()
+    add_executable(TerrainViewportTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainViewportTests.cpp")
+    target_link_libraries(TerrainViewportTests PRIVATE Engine)
+    target_include_directories(TerrainViewportTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME TerrainViewportRegression COMMAND TerrainViewportTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainManagerTests.cpp")
+    enable_testing()
+    add_executable(TerrainManagerTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainManagerTests.cpp")
+    target_link_libraries(TerrainManagerTests PRIVATE Engine)
+    target_include_directories(TerrainManagerTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME TerrainManagerRegression COMMAND TerrainManagerTests)
+    add_test(NAME TerrainCellWorkerRegression
+        COMMAND TerrainManagerTests --worker-only)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainFarTileSchedulingTests.cpp")
+    enable_testing()
+    add_executable(TerrainFarTileSchedulingTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainFarTileSchedulingTests.cpp")
+    target_link_libraries(TerrainFarTileSchedulingTests PRIVATE Engine)
+    target_include_directories(TerrainFarTileSchedulingTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME TerrainFarTileScheduling COMMAND TerrainFarTileSchedulingTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CompoundColliderTests.cpp")
     enable_testing()
     add_executable(CompoundColliderTests EXCLUDE_FROM_ALL
@@ -2264,6 +2623,104 @@ if(NOT ENGINE_PROJECT_DIR AND
         COMMAND CompoundColliderTests)
     set_tests_properties(CompoundColliderRegression PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainCapsuleTraversalTests.cpp")
+    enable_testing()
+    add_executable(TerrainCapsuleTraversalTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainCapsuleTraversalTests.cpp")
+    target_link_libraries(TerrainCapsuleTraversalTests PRIVATE Engine)
+    target_include_directories(TerrainCapsuleTraversalTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME TerrainCapsuleTraversalRegression
+        COMMAND TerrainCapsuleTraversalTests)
+    set_tests_properties(TerrainCapsuleTraversalRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainEditingToolsTests.cpp")
+    enable_testing()
+    add_executable(TerrainEditingToolsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainEditingToolsTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/View/Views/Scene/SceneTerrainTools.cpp"
+        # Ground cover generation (foliage density, repeatable placement).
+        "${ENGINE_ROOT}/Engine/Core/Assets/Grass/GrassField.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Grass/GrassBlades.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Grass/GrassStats.cpp")
+    target_link_libraries(TerrainEditingToolsTests PRIVATE Engine ImGui)
+    target_include_directories(TerrainEditingToolsTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    target_compile_definitions(TerrainEditingToolsTests PRIVATE NOMINMAX)
+    add_test(NAME TerrainEditingTools COMMAND TerrainEditingToolsTests)
+    set_tests_properties(TerrainEditingTools PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+# Bakes the landscape's bushes into its object archive (a tool, not a test).
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LandscapeBushBake.cpp")
+    add_executable(LandscapeBushBake EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/LandscapeBushBake.cpp")
+    target_link_libraries(LandscapeBushBake PRIVATE Engine)
+    target_include_directories(LandscapeBushBake PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LandscapeBushBake PRIVATE NOMINMAX)
+endif()
+
+# Bakes the LOD test map's lanes of trees and bushes (a tool, not a test).
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/LodTestBake.cpp")
+    add_executable(LodTestBake EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/LodTestBake.cpp")
+    target_link_libraries(LodTestBake PRIVATE Engine)
+    target_include_directories(LodTestBake PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LodTestBake PRIVATE NOMINMAX)
+endif()
+
+# Stamps the stamp test block's walls with the terrain brushes (a tool, not a test).
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/StampWallsTool.cpp")
+    add_executable(StampWallsTool EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/StampWallsTool.cpp")
+    target_link_libraries(StampWallsTool PRIVATE Engine)
+    target_include_directories(StampWallsTool PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(StampWallsTool PRIVATE NOMINMAX)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainVolumeTests.cpp")
+    enable_testing()
+    add_executable(TerrainVolumeTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainVolumeTests.cpp")
+    target_link_libraries(TerrainVolumeTests PRIVATE Engine)
+    target_include_directories(TerrainVolumeTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(TerrainVolumeTests PRIVATE NOMINMAX)
+    add_test(NAME TerrainVolume COMMAND TerrainVolumeTests)
+    set_tests_properties(TerrainVolume PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainFieldTests.cpp")
+    enable_testing()
+    add_executable(TerrainFieldTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainFieldTests.cpp")
+    target_link_libraries(TerrainFieldTests PRIVATE Engine)
+    target_include_directories(TerrainFieldTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(TerrainFieldTests PRIVATE NOMINMAX)
+    add_test(NAME TerrainField COMMAND TerrainFieldTests)
+    set_tests_properties(TerrainField PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/VolumeHoleRepro.cpp")
+    add_executable(VolumeHoleRepro EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/VolumeHoleRepro.cpp")
+    target_link_libraries(VolumeHoleRepro PRIVATE Engine)
+    target_include_directories(VolumeHoleRepro PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(VolumeHoleRepro PRIVATE NOMINMAX)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
@@ -2363,6 +2820,60 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainPerformanceSceneTests.cpp")
+    enable_testing()
+    add_executable(TerrainPerformanceSceneTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainPerformanceSceneTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainPerformance/TerrainPerformanceDriver.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/PerlinNoiseField.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainStreamingCameraDriver.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGen.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenGeneration.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenStreaming.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenChunks.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenEditor.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenShapes.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainChunk.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainPatch.cpp")
+    target_link_libraries(TerrainPerformanceSceneTests PRIVATE Engine)
+    target_include_directories(TerrainPerformanceSceneTests PRIVATE
+        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    # The legacy no-argument regression expects a mandatory runtime bake that
+    # the current authored scene no longer uses. Current scene measurements
+    # run through Scripts/benchmark_current_scenes.py.
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainStreamingPerformanceTests.cpp")
+    enable_testing()
+    add_executable(TerrainStreamingPerformanceTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainStreamingPerformanceTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainPerformance/TerrainPerformanceDriver.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/PerlinNoiseField.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainStreamingCameraDriver.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGen.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenGeneration.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenStreaming.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenChunks.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenEditor.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenShapes.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainChunk.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainPatch.cpp")
+    target_link_libraries(TerrainStreamingPerformanceTests PRIVATE Engine)
+    target_include_directories(TerrainStreamingPerformanceTests PRIVATE
+        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME TerrainStreamingPerformance COMMAND TerrainStreamingPerformanceTests)
+    set_tests_properties(TerrainStreamingPerformance PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" LABELS "performance" TIMEOUT 300)
+    add_test(NAME TerrainRenderedRangeRegression
+        COMMAND TerrainStreamingPerformanceTests)
+    set_tests_properties(TerrainRenderedRangeRegression PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" LABELS "rendered"
+        ENVIRONMENT "TERRAIN_CAPTURE_IMAGES=1;TERRAIN_CAPTURE_VIEW=high"
+        TIMEOUT 300)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/DefaultScenePerformanceTests.cpp")
     enable_testing()
     add_executable(DefaultScenePerformanceTests EXCLUDE_FROM_ALL
@@ -2389,6 +2900,28 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_test(NAME CameraTrackRegression COMMAND CameraTrackTests)
     set_tests_properties(CameraTrackRegression PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}"
+    )
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainGenRenderedBenchmark.cpp")
+    add_executable(TerrainGenRenderedBenchmark EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainGenRenderedBenchmark.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainChunk.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainPatch.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGen.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenGeneration.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenStreaming.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenChunks.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenEditor.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainGenShapes.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/PerlinNoiseField.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/TerrainGen/TerrainStreamingCameraDriver.cpp"
+    )
+    target_link_libraries(TerrainGenRenderedBenchmark PRIVATE Engine)
+    target_include_directories(TerrainGenRenderedBenchmark PRIVATE
+        "${ENGINE_ROOT}/Engine"
+        "${ENGINE_ROOT}/Engine/Core/Assets"
     )
 endif()
 
@@ -2500,6 +3033,50 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_test(NAME RetainedUILayoutAndSerialization COMMAND UILayoutTests)
     set_tests_properties(RetainedUILayoutAndSerialization PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GrassPerformanceTests.cpp")
+    enable_testing()
+    add_executable(GrassPerformanceTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/GrassPerformanceTests.cpp")
+    target_link_libraries(GrassPerformanceTests PRIVATE Engine d3d11)
+    target_compile_options(GrassPerformanceTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+    target_include_directories(GrassPerformanceTests PRIVATE
+        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME GrassPerformance COMMAND GrassPerformanceTests)
+    add_test(NAME TerrainSurfaceCullingDX11 COMMAND GrassPerformanceTests --terrain-surface-culling)
+    set_tests_properties(TerrainSurfaceCullingDX11 PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+    add_test(NAME OakGrassTransferDX11 COMMAND GrassPerformanceTests --oak-grass-transfer)
+    set_tests_properties(OakGrassTransferDX11 PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 180)
+    add_test(NAME OakMeadowSceneDX11 COMMAND GrassPerformanceTests --oak-meadow-scene)
+    set_tests_properties(OakMeadowSceneDX11 PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 180)
+    add_test(NAME ShaderPreparationCacheDX11 COMMAND GrassPerformanceTests --shader-preparation-cache)
+    set_tests_properties(ShaderPreparationCacheDX11 PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+    add_test(NAME GrassPlayerFloors COMMAND GrassPerformanceTests --grass-player-floors)
+    set_tests_properties(GrassPlayerFloors PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+    set_tests_properties(GrassPerformance PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
+    add_test(NAME ShadowSparseSlotsDX11 COMMAND GrassPerformanceTests --fade-render-check)
+    add_test(NAME ShadowRecordUploadOrderDX11 COMMAND GrassPerformanceTests --shadow-record-upload-order)
+    set_tests_properties(ShadowRecordUploadOrderDX11 PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
+    add_test(NAME ShadowSparseSlotsDX12 COMMAND GrassPerformanceTests --instance-render-dx12)
+    set_tests_properties(ShadowSparseSlotsDX11 ShadowSparseSlotsDX12
+        PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
+    if(ENGINE_VULKAN_ENABLED)
+        add_test(NAME ShadowSparseSlotsVulkan COMMAND GrassPerformanceTests --instance-render-vulkan)
+        set_tests_properties(ShadowSparseSlotsVulkan PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
+    endif()
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainColliderStreamingTests.cpp")
+    enable_testing()
+    add_executable(TerrainColliderStreamingTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainColliderStreamingTests.cpp")
+    target_link_libraries(TerrainColliderStreamingTests PRIVATE Engine)
+    target_include_directories(TerrainColliderStreamingTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME TerrainColliderStreaming COMMAND TerrainColliderStreamingTests)
+    set_tests_properties(TerrainColliderStreaming PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
@@ -2642,7 +3219,7 @@ if(NOT ENGINE_PROJECT_DIR AND
             set(expected_cap 0)
         endif()
         add_test(NAME TextureResidency_${cap} COMMAND TextureResidencyTests
-            "${ENGINE_ROOT}/Engine/Core/Assets/Textures/PBRDemo/CopperSlate_BaseColor.png"
+            "${ENGINE_ROOT}/Engine/Core/Assets/Models/Woodland/Oaks/Textures/Texture 1 1.png"
             "${expected_cap}")
         set_tests_properties(TextureResidency_${cap} PROPERTIES
             ENVIRONMENT "ENGINE_TEXTURE_MAX_DIMENSION=${cap};ENGINE_TEXTURE_STREAMING_BUDGET_MB=0" TIMEOUT 60)
@@ -2656,6 +3233,115 @@ if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
     target_link_libraries(TextureResidencyBackendTests PRIVATE Engine d3d11 dxgi)
     target_compile_definitions(TextureResidencyBackendTests PRIVATE NOMINMAX)
     target_include_directories(TextureResidencyBackendTests PRIVATE "${ENGINE_ROOT}/Engine")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/TerrainCullingBackendTests.cpp")
+    enable_testing()
+    add_executable(TerrainCullingBackendTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/TerrainCullingBackendTests.cpp")
+    target_link_libraries(TerrainCullingBackendTests PRIVATE Engine d3d11 dxgi)
+    target_compile_definitions(TerrainCullingBackendTests PRIVATE NOMINMAX)
+    target_include_directories(TerrainCullingBackendTests PRIVATE "${ENGINE_ROOT}/Engine")
+    set(terrain_culling_backends dx11 dx12)
+    if(ENGINE_VULKAN_ENABLED)
+        list(APPEND terrain_culling_backends vulkan)
+    endif()
+    foreach(backend IN LISTS terrain_culling_backends)
+        add_test(NAME TerrainCulling_${backend} COMMAND TerrainCullingBackendTests ${backend})
+        set_tests_properties(TerrainCulling_${backend} PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 180 RUN_SERIAL TRUE)
+    endforeach()
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/OakBackendCapture.cpp")
+    add_executable(OakBackendCapture EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/OakBackendCapture.cpp")
+    set_target_properties(OakBackendCapture PROPERTIES OUTPUT_NAME "TerrainPrefabAndOakTests")
+    target_link_libraries(OakBackendCapture PRIVATE Engine d3d11 dxgi)
+    target_compile_definitions(OakBackendCapture PRIVATE NOMINMAX)
+    target_compile_options(OakBackendCapture PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+    target_include_directories(OakBackendCapture PRIVATE
+        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME TerrainSharedPrefabs COMMAND OakBackendCapture shared-prefabs)
+    add_test(NAME OakClusterBenchmark_dx11 COMMAND OakBackendCapture cluster-benchmark-dx11)
+    add_test(NAME OakClusterBenchmark_dx12 COMMAND OakBackendCapture cluster-benchmark-dx12)
+    set_tests_properties(OakClusterBenchmark_dx11 OakClusterBenchmark_dx12 PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" RUN_SERIAL TRUE TIMEOUT 600 SKIP_RETURN_CODE 77)
+    set_tests_properties(TerrainSharedPrefabs PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 180 RUN_SERIAL TRUE)
+    set(oak_capture_backends dx11 dx12)
+    find_package(Python3 QUIET COMPONENTS Interpreter NumPy)
+    if(Python3_Interpreter_FOUND AND
+       EXISTS "${ENGINE_LOCAL_TEST_ROOT}/test_performance_inputs.py")
+        add_test(NAME PerformanceInputIdentity
+            COMMAND "${Python3_EXECUTABLE}" "${ENGINE_LOCAL_TEST_ROOT}/test_performance_inputs.py")
+    endif()
+    if(Python3_Interpreter_FOUND AND Python3_NumPy_FOUND AND
+       EXISTS "${ENGINE_LOCAL_TEST_ROOT}/test_shadow_ground.py")
+        add_test(NAME ShadowGroundAnalysisMath
+            COMMAND "${Python3_EXECUTABLE}" "${ENGINE_LOCAL_TEST_ROOT}/test_shadow_ground.py")
+    endif()
+    if(ENGINE_VULKAN_ENABLED)
+        list(APPEND oak_capture_backends vulkan)
+    endif()
+    foreach(backend IN LISTS oak_capture_backends)
+        add_test(NAME ScreenForest_${backend} COMMAND OakBackendCapture ${backend})
+        set_tests_properties(ScreenForest_${backend} PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 300 RUN_SERIAL TRUE
+            ENVIRONMENT "ENGINE_OAK_SCREEN_LOD=1")
+        add_test(NAME OakBackend_${backend} COMMAND OakBackendCapture ${backend})
+        set_tests_properties(OakBackend_${backend} PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 240 RUN_SERIAL TRUE)
+        add_test(NAME OakGroundCapture_${backend} COMMAND OakBackendCapture ${backend})
+        add_test(NAME OakEntranceCapture_${backend} COMMAND OakBackendCapture ${backend})
+        add_test(NAME OakEntrance1080Capture_${backend} COMMAND OakBackendCapture ${backend})
+        set_tests_properties(OakEntrance1080Capture_${backend} PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 600 RUN_SERIAL TRUE
+            ENVIRONMENT "ENGINE_OAK_GROUND_CAPTURE=1;ENGINE_OAK_WALK_VIEW=entrance;ENGINE_OAK_CAPTURE_SCALE=2")
+        set_tests_properties(OakEntranceCapture_${backend} PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 300 RUN_SERIAL TRUE
+            ENVIRONMENT "ENGINE_OAK_GROUND_CAPTURE=1;ENGINE_OAK_WALK_VIEW=entrance")
+        set_tests_properties(OakGroundCapture_${backend} PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 300 RUN_SERIAL TRUE
+            ENVIRONMENT "ENGINE_OAK_GROUND_CAPTURE=1")
+        if(Python3_Interpreter_FOUND AND Python3_NumPy_FOUND)
+            add_test(NAME OakEntrance1080Analysis_${backend}
+                COMMAND "${Python3_EXECUTABLE}" "${ENGINE_ROOT}/Scripts/analyze_shadow_ground.py"
+                    "${ENGINE_ROOT}/.local/tree-lod-oak-validation/entrance/1920x1080" --backend ${backend}
+                    --world-radius 0.25 --reference-directory "${ENGINE_ROOT}/.local/tree-lod-oak-validation/entrance"
+                    --check-retained-reference)
+            set_tests_properties(OakEntrance1080Analysis_${backend} PROPERTIES
+                DEPENDS "OakEntranceCapture_${backend};OakEntrance1080Capture_${backend}"
+                RUN_SERIAL TRUE TIMEOUT 90 SKIP_RETURN_CODE 77)
+            add_test(NAME OakEntranceAnalysis_${backend}
+                COMMAND "${Python3_EXECUTABLE}" "${ENGINE_ROOT}/Scripts/analyze_shadow_ground.py"
+                    "${ENGINE_ROOT}/.local/tree-lod-oak-validation/entrance" --backend ${backend} --check-retained-reference)
+            set_tests_properties(OakEntranceAnalysis_${backend} PROPERTIES
+                DEPENDS OakEntranceCapture_${backend} RUN_SERIAL TRUE TIMEOUT 60 SKIP_RETURN_CODE 77)
+            add_test(NAME OakEntranceWorldAnalysis_${backend}
+                COMMAND "${Python3_EXECUTABLE}" "${ENGINE_ROOT}/Scripts/analyze_shadow_ground.py"
+                    "${ENGINE_ROOT}/.local/tree-lod-oak-validation/entrance" --backend ${backend}
+                    --world-radius 0.25 --check-retained-reference)
+            set_tests_properties(OakEntranceWorldAnalysis_${backend} PROPERTIES
+                DEPENDS OakEntranceCapture_${backend} RUN_SERIAL TRUE TIMEOUT 60 SKIP_RETURN_CODE 77)
+            add_test(NAME OakWorldAnalysis_${backend}
+                COMMAND "${Python3_EXECUTABLE}" "${ENGINE_ROOT}/Scripts/analyze_shadow_ground.py"
+                    "${ENGINE_ROOT}/.local/tree-lod-oak-validation" --backend ${backend}
+                    --world-radius 0.25 --check-retained-reference)
+            set_tests_properties(OakWorldAnalysis_${backend} PROPERTIES
+                DEPENDS OakGroundCapture_${backend} RUN_SERIAL TRUE TIMEOUT 60 SKIP_RETURN_CODE 77)
+            add_test(NAME OakGroundAnalysis_${backend}
+                COMMAND "${Python3_EXECUTABLE}" "${ENGINE_ROOT}/Scripts/analyze_shadow_ground.py"
+                    "${ENGINE_ROOT}/.local/tree-lod-oak-validation" --backend ${backend} --check-retained-reference)
+            set_tests_properties(OakGroundAnalysis_${backend} PROPERTIES
+                DEPENDS OakGroundCapture_${backend} RUN_SERIAL TRUE TIMEOUT 60 SKIP_RETURN_CODE 77)
+        endif()
+    endforeach()
+    add_test(NAME OakBackend_dx12_gpu_validation COMMAND OakBackendCapture dx12)
+    set_tests_properties(OakBackend_dx12_gpu_validation PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 360 RUN_SERIAL TRUE
+        ENVIRONMENT "ENGINE_OAK_DX12_VALIDATION=gpu" SKIP_RETURN_CODE 77)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
@@ -2697,6 +3383,26 @@ if(NOT ENGINE_PROJECT_DIR AND WIN32 AND EXISTS "${ENGINE_ROOT}/Tests/TreeLodBack
     endforeach()
 endif()
 
+# Optional device-backed forest diagnostic; kept out of ordinary builds/tests.
+if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ForestPerformanceAudit.cpp")
+    add_executable(ForestPerformanceAudit EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/ForestPerformanceAudit.cpp")
+    target_link_libraries(ForestPerformanceAudit PRIVATE Engine d3d11 dxgi)
+    target_compile_definitions(ForestPerformanceAudit PRIVATE NOMINMAX ENGINE_BUILD_CONFIGURATION="$<CONFIG>")
+    target_compile_options(ForestPerformanceAudit PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+    target_include_directories(ForestPerformanceAudit PRIVATE
+        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    add_test(NAME DX12StaticGeometry COMMAND ForestPerformanceAudit static-buffer)
+    set_tests_properties(DX12StaticGeometry PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60 RUN_SERIAL TRUE)
+    if(ENGINE_VULKAN_ENABLED)
+        add_test(NAME VulkanStaticGeometry COMMAND ForestPerformanceAudit static-buffer-vulkan)
+        set_tests_properties(VulkanStaticGeometry PROPERTIES
+            WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60 RUN_SERIAL TRUE)
+    endif()
+endif()
+
 if(EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UploadRecordCacheTests.cpp")
     add_executable(UploadRecordCacheTests EXCLUDE_FROM_ALL
         "${ENGINE_LOCAL_TEST_ROOT}/UploadRecordCacheTests.cpp")
@@ -2722,6 +3428,15 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_ROOT}/Tests/ScenePickingTests.cpp
     target_link_libraries(ScenePickingTests PRIVATE Engine)
     target_include_directories(ScenePickingTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
     add_test(NAME ScenePicking COMMAND ScenePickingTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_ROOT}/Tests/GrassInteractionTests.cpp")
+    enable_testing()
+    add_executable(GrassInteractionTests EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Tests/GrassInteractionTests.cpp")
+    target_link_libraries(GrassInteractionTests PRIVATE Engine)
+    target_include_directories(GrassInteractionTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME GrassCapsuleInteraction COMMAND GrassInteractionTests)
+    set_tests_properties(GrassCapsuleInteraction PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_ROOT}/Tests/AsyncPrefabTests.cpp")
@@ -2751,17 +3466,71 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_ROOT}/Tests/SplineGeometryTests.c
     set_tests_properties(SplineGeometry PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
-# SplinePath editing: follow ground, resample and its saved settings.
+# Paths drawn on the terrain: SplinePath follow ground, resample, its saved
+# settings, and the cost of a trail edit (TerrainTrail is an asset script).
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTests.cpp")
     enable_testing()
     add_executable(SplineEditingTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTests.cpp")
+        "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/TerrainTrail.cpp")
     target_link_libraries(SplineEditingTests PRIVATE Engine)
     target_include_directories(SplineEditingTests PRIVATE
         "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
     target_compile_definitions(SplineEditingTests PRIVATE NOMINMAX)
     add_test(NAME SplineEditing COMMAND SplineEditingTests)
     set_tests_properties(SplineEditing PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+# Road system phases 1-2: lane profiles, junction stations, road paint (the
+# shader's CPU twin) and the Road script (.md/todo.md "Road system").
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.cpp")
+    enable_testing()
+    add_executable(RoadSystemTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/TerrainTrail.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Landscape/Road.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/View/Views/Scene/SceneRoadTool.cpp")
+    target_link_libraries(RoadSystemTests PRIVATE Engine)
+    target_include_directories(RoadSystemTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    target_compile_definitions(RoadSystemTests PRIVATE NOMINMAX)
+    add_test(NAME RoadSystem COMMAND RoadSystemTests)
+    set_tests_properties(RoadSystem PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+# City stage 6: the BuildingKit component on a generated building prefab.
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildingKitTests.cpp")
+    enable_testing()
+    add_executable(BuildingKitTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/BuildingKitTests.cpp")
+    target_link_libraries(BuildingKitTests PRIVATE Engine)
+    target_include_directories(BuildingKitTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(BuildingKitTests PRIVATE NOMINMAX)
+    add_test(NAME BuildingKit COMMAND BuildingKitTests)
+    set_tests_properties(BuildingKit PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+# City stage 6: the engine-side building assembler (BuildingAssembly).
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildingAssemblyTests.cpp")
+    add_executable(BuildingAssemblyTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/BuildingAssemblyTests.cpp")
+    target_link_libraries(BuildingAssemblyTests PRIVATE Engine)
+    target_include_directories(BuildingAssemblyTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(BuildingAssemblyTests PRIVATE NOMINMAX)
+    add_test(NAME BuildingAssembly COMMAND BuildingAssemblyTests)
+    set_tests_properties(BuildingAssembly PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
+endif()
+
+# City stage 4: building records, the streamed Buildings layer and its archive.
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp")
+    enable_testing()
+    add_executable(CityBuildingsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CityBuildingsTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/City/CityBuildingRecords.cpp")
+    target_link_libraries(CityBuildingsTests PRIVATE Engine)
+    target_include_directories(CityBuildingsTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets")
+    target_compile_definitions(CityBuildingsTests PRIVATE NOMINMAX)
+    add_test(NAME CityBuildings COMMAND CityBuildingsTests)
+    set_tests_properties(CityBuildings PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 300)
 endif()
 
 if(BUILD_TESTING AND EXISTS "${ENGINE_ROOT}/Tests/GraphicsQualityTests.cpp")

@@ -1,0 +1,235 @@
+{
+  "name": "Apartments",
+  "use": "residential",
+  "layout": "corridor",
+  "corridor": 1.5,
+  "roomWidth": 3.8,
+  "roomDepth": 6.5,
+  "minDepth": 2.4,
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "rooms": [
+    {
+      "name": "Bedroom",
+      "weight": 3,
+      "minWidth": 2.2,
+      "minDepth": 2.6,
+      "props": [
+        {
+          "prop": "bed",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "nightstand",
+          "at": "back",
+          "along": 0.12
+        },
+        {
+          "prop": "wardrobe",
+          "at": "left",
+          "along": 0.4
+        }
+      ]
+    },
+    {
+      "name": "Living room",
+      "weight": 2,
+      "minWidth": 2.6,
+      "minDepth": 2.8,
+      "props": [
+        {
+          "prop": "sofa",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "coffee_table",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "tv_stand",
+          "at": "front",
+          "along": 0.7
+        },
+        {
+          "prop": "armchair",
+          "at": "right",
+          "along": 0.5
+        },
+        {
+          "prop": "bookshelf",
+          "at": "left",
+          "along": 0.7
+        }
+      ]
+    },
+    {
+      "name": "Kitchen",
+      "weight": 2,
+      "minWidth": 2.0,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "kitchen",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "dining_table",
+          "at": "centre",
+          "along": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Bathroom",
+      "weight": 1,
+      "minWidth": 1.6,
+      "minDepth": 2.0,
+      "props": [
+        {
+          "prop": "bathtub",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "toilet",
+          "at": "left",
+          "along": 0.35
+        },
+        {
+          "prop": "vanity",
+          "at": "right",
+          "along": 0.35
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "prop": "elevator_doors",
+      "at": "coreWall",
+      "offset": [
+        1.3,
+        0.0
+      ]
+    },
+    {
+      "prop": "elevator_doors",
+      "at": "coreWall",
+      "offset": [
+        2.7,
+        0.0
+      ]
+    }
+  ],
+  "props": {
+    "armchair": {
+      "mesh": "Assets/Buildings/FloorKits/Props/armchair.mesh",
+      "size": [
+        0.9,
+        0.85
+      ]
+    },
+    "bathtub": {
+      "mesh": "Assets/Buildings/FloorKits/Props/bathtub.mesh",
+      "size": [
+        1.7,
+        0.75
+      ]
+    },
+    "bed": {
+      "mesh": "Assets/Buildings/FloorKits/Props/bed.mesh",
+      "size": [
+        1.6,
+        2.1
+      ]
+    },
+    "bookshelf": {
+      "mesh": "Assets/Buildings/FloorKits/Props/bookshelf.mesh",
+      "size": [
+        0.9,
+        0.35
+      ]
+    },
+    "coffee_table": {
+      "mesh": "Assets/Buildings/FloorKits/Props/coffee_table.mesh",
+      "size": [
+        1.1,
+        0.6
+      ]
+    },
+    "dining_table": {
+      "mesh": "Assets/Buildings/FloorKits/Props/dining_table.mesh",
+      "size": [
+        1.4,
+        1.9
+      ]
+    },
+    "elevator_doors": {
+      "mesh": "Assets/Buildings/FloorKits/Props/elevator_doors.mesh",
+      "size": [
+        1.3,
+        0.12
+      ]
+    },
+    "kitchen": {
+      "mesh": "Assets/Buildings/FloorKits/Props/kitchen.mesh",
+      "size": [
+        2.4,
+        0.62
+      ]
+    },
+    "nightstand": {
+      "mesh": "Assets/Buildings/FloorKits/Props/nightstand.mesh",
+      "size": [
+        0.5,
+        0.42
+      ]
+    },
+    "sofa": {
+      "mesh": "Assets/Buildings/FloorKits/Props/sofa.mesh",
+      "size": [
+        2.1,
+        0.9
+      ]
+    },
+    "toilet": {
+      "mesh": "Assets/Buildings/FloorKits/Props/toilet.mesh",
+      "size": [
+        0.42,
+        0.7
+      ]
+    },
+    "tv_stand": {
+      "mesh": "Assets/Buildings/FloorKits/Props/tv_stand.mesh",
+      "size": [
+        1.6,
+        0.45
+      ]
+    },
+    "vanity": {
+      "mesh": "Assets/Buildings/FloorKits/Props/vanity.mesh",
+      "size": [
+        0.7,
+        0.48
+      ]
+    },
+    "wardrobe": {
+      "mesh": "Assets/Buildings/FloorKits/Props/wardrobe.mesh",
+      "size": [
+        1.2,
+        0.6
+      ]
+    }
+  }
+}

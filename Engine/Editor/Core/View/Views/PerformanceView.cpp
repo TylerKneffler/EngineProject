@@ -8,6 +8,7 @@
 #include "Core/Components/Materials/Texture.h"
 #include "Engine/Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
@@ -581,6 +582,7 @@ void PerformanceView::SetFrameTimings(const EditorFrameProfileSample& sample,
                     { "Shadow", timing.gpuMilliseconds[static_cast<size_t>(Stage::Shadow)] },
                     { "Terrain", timing.gpuMilliseconds[static_cast<size_t>(Stage::Terrain)] },
                     { "Grass", timing.gpuMilliseconds[static_cast<size_t>(Stage::Grass)] },
+                    { "Portal", timing.gpuMilliseconds[static_cast<size_t>(Stage::Portal)] },
                     { "Other opaque", timing.gpuMilliseconds[static_cast<size_t>(Stage::Opaque)] },
                     { "Tree bark", timing.gpuMilliseconds[static_cast<size_t>(Stage::TreeBark)] },
                     { "Tree leaves/cards", timing.gpuMilliseconds[static_cast<size_t>(Stage::TreeLeaves)] },
@@ -773,7 +775,8 @@ void PerformanceView::DrawTimings(IEditorUi& ui)
             { "Geometry draws", shadow.geometryDrawMs },
             { "Submission wall time", shadow.submissionWallMs },
             { "Slowest batch", shadow.maxBatchMs },
-            { "Pass restore", shadow.passRestoreMs }
+            { "Pass restore", shadow.passRestoreMs },
+            { "Portals", shadow.portalMs }
         });
     }
     ui.ValueLabel("GPU grass batches / reused batches",(std::to_string(m_renderCpu.gpuGrassBatches)+" / "+std::to_string(m_renderCpu.grassBatchCacheHits)).c_str());
@@ -820,7 +823,7 @@ void PerformanceView::DrawTimings(IEditorUi& ui)
         {"Sorting",m_renderCpu.sortingMs},{"Occlusion queries / signature",m_renderCpu.occlusionMs},
         {"Material preparation",m_renderCpu.materialMs},{"Batch preparation",m_renderCpu.batchingMs},
         {"Data uploads",m_renderCpu.uploadMs},{"Draw submission",m_renderCpu.submissionMs},
-        {"Retained UI",m_renderCpu.retainedUiMs},
+        {"Retained UI",m_renderCpu.retainedUiMs},{"Portals / overlays",m_renderCpu.portalMs},
         {"Worker execution (summed)",m_renderCpu.workerActiveMs},{"Main-thread jobs",m_renderCpu.mainJobMs},
         {"Worker synchronization",m_renderCpu.workerWaitMs},{"Record packing (workers)",m_renderCpu.recordPackingMs},
         {"Worker queue delay (summed)",m_renderCpu.workerQueueMs},{"Dependency readiness (summed)",m_renderCpu.workerDependencyMs},
@@ -905,9 +908,9 @@ void PerformanceView::DrawTimings(IEditorUi& ui)
         (std::to_string(m_renderCpu.shadowVisibility.gpuTransitionBandInstancesByLod[0]) + " / " +
             std::to_string(m_renderCpu.shadowVisibility.gpuTransitionBandInstancesByLod[1]) + " / " +
             std::to_string(m_renderCpu.shadowVisibility.gpuTransitionBandInstancesByLod[2])).c_str());
-    ui.ValueLabel("Camera view IDs",
+    ui.ValueLabel("Camera and portal view IDs",
         [&]() { std::string ids; for (const auto& id : m_renderCpu.cameraVisibility.viewIdentities) {
-            if (!ids.empty()) ids += ", "; ids += std::to_string(id.id);
+            if (!ids.empty()) ids += ", "; ids += (id.portal ? "portal:" : "camera:") + std::to_string(id.id);
         } return ids; }().c_str());
     const auto& colorLods = m_renderCpu.colorSelectedLodDraws;
     const auto& shadowLods = m_renderCpu.shadowSelectedLodDraws;
@@ -926,7 +929,7 @@ void PerformanceView::DrawTimings(IEditorUi& ui)
         ui.ValueLabel("Frame upload allocator growths",
             std::to_string(uploads.allocatorGrowths).c_str());
     }
-    ui.DisabledLabel("Visibility totals are summed by camera or shadow render. Placement candidates are sent to each LOD cull and can overlap across transition bands; they are not post-GPU visible counts. Screen-size selected instance counts are CPU-resolved. Timing groups contain nested totals.");
+    ui.DisabledLabel("Visibility totals are summed by camera or shadow render. Placement candidates are sent to each LOD cull and can overlap across transition bands; they are not post-GPU visible counts. Screen-size selected instance counts are CPU-resolved. BVH counters omit portal/warped fallback culling. Timing groups contain nested totals.");
     ui.Separator();
     if (m_gpuTimingsValid)
         drawGroup("GPU stages (latest resolved sample)", m_gpuTimings);
@@ -1027,7 +1030,7 @@ void PerformanceView::DrawVisibility(IEditorUi& ui)
     using Stage = Engine::Graphics::GpuTimingStage;
     static constexpr std::pair<const char*, Stage> stages[] = {
         {"Shadow", Stage::Shadow}, {"Terrain", Stage::Terrain}, {"Grass", Stage::Grass},
-        {"Other opaque", Stage::Opaque}, {"Tree bark", Stage::TreeBark},
+        {"Portal", Stage::Portal}, {"Other opaque", Stage::Opaque}, {"Tree bark", Stage::TreeBark},
         {"Tree leaves/cards", Stage::TreeLeaves}, {"Foliage coverage depth", Stage::FoliageDepth},
         {"Transparent", Stage::Transparent}, {"Sky", Stage::Sky}};
     ui.DisabledLabel("Columns: triangles in / on screen (left the clipper; back faces included) / vertices shaded / pixels shaded.");
@@ -1209,7 +1212,21 @@ void PerformanceView::RecordSnapshot(float frameRate)
             << ",\"shadow_cascade_splits\":[" << shadow.cascadeSplits.x << ',' << shadow.cascadeSplits.y << ','
             << shadow.cascadeSplits.z << ',' << shadow.cascadeSplits.w << ']'
             << ",\"shadow_casters\":" << shadow.casterCount
-            << ",\"shadow_draws\":" << shadow.submittedCasterDrawCount;
+            << ",\"shadow_draws\":" << shadow.submittedCasterDrawCount
+            << ",\"shadow_portal_atlases\":" << shadow.portalAtlasCount
+            << ",\"shadow_rendered_portal_atlases\":"
+            << shadow.renderedPortalAtlasCount;
+        size_t managed = 0, active = 0;
+        // Hardware snapshots run at low frequency; never scan every collider
+        // for every body during physics setup.
+        for (const auto& object : m_scene->GetObjects())
+            if (const auto* manager = object->GetComponent<Engine::Components::TerrainManager>())
+            {
+                managed += manager->GetManagedColliderCellCount();
+                active += manager->GetActiveColliderCellCount();
+            }
+        out << ",\"terrain_collider_cells\":" << managed
+            << ",\"terrain_active_collider_cells\":" << active;
     }
     const auto writer=m_recording->GetWriterStatistics();
     out<<",\"recording_queue_bytes\":"<<writer.queuedBytes<<",\"recording_dropped_records\":"<<writer.dropped
@@ -1570,6 +1587,20 @@ void PerformanceView::DrawShadows(IEditorUi& ui)
         std::to_string(shadow.dynamicReceiverCount).c_str());
     ui.DisabledLabel("Baked receivers skip realtime shadow sampling but remain realtime casters for dynamic objects.");
 
+    ui.Separator();
+    ui.Label("Portal shadow atlases");
+    ui.ValueLabel("Allocated / rendered",
+        (std::to_string(shadow.portalAtlasCount) + " / " +
+            std::to_string(shadow.renderedPortalAtlasCount)).c_str());
+    if (shadow.portalAtlasResolution)
+    {
+        const std::string portalResolution =
+            std::to_string(shadow.portalAtlasResolution) + " x " +
+            std::to_string(shadow.portalAtlasResolution);
+        ui.ValueLabel("Per-view resolution", portalResolution.c_str());
+    }
+    else
+        ui.DisabledLabel("Portal views reuse the main directional atlas.");
 }
 
 void PerformanceView::DrawPanel(IEditorUi& ui)

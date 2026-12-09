@@ -127,6 +127,15 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         renderer.m_retiredMaterialShaderPipelines.clear();
     }
 
+    enum class PortalStencilMode
+    {
+        None,
+        Write,
+        Increment,
+        ResetDepth,
+        Read
+    };
+
     // format: Model::GpuVertexFormat (0 full, 1 terrain, 2 surface).
     auto buildConfiguredMaterialPipeline = [pipelineFactory, layout, terrainLayout, surfaceLayout](
                                          const Engine::Graphics::IShader* vertex,
@@ -134,6 +143,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                          bool doubleSided,
                                          bool blend,
                                          bool wireframe,
+                                         PortalStencilMode stencilMode,
                                          bool colorWriteEnabled,
                                          const char* description,
                                          int format,
@@ -167,10 +177,52 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                 .SetBlendOpAlpha(0);
         }
 
-        state.SetStencilEnable(false);
+        switch (stencilMode)
+        {
+        case PortalStencilMode::Write:
+            state.SetStencilEnable(true)
+                .SetStencilReadMask(0xFF)
+                .SetStencilWriteMask(0xFF)
+                .SetStencilFunc(7)
+                .SetStencilFailOp(0)
+                .SetStencilDepthFailOp(0)
+                .SetStencilPassOp(2)
+                .SetStencilRef(1);
+            break;
+        case PortalStencilMode::Increment:
+            state.SetStencilEnable(true)
+                .SetStencilReadMask(0xFF)
+                .SetStencilWriteMask(0xFF)
+                .SetStencilFunc(2)
+                .SetStencilFailOp(0)
+                .SetStencilDepthFailOp(0)
+                .SetStencilPassOp(3)
+                .SetStencilRef(1);
+            break;
+        case PortalStencilMode::Read:
+        case PortalStencilMode::ResetDepth:
+            state.SetStencilEnable(true)
+                .SetStencilReadMask(0xFF)
+                .SetStencilWriteMask(0x00)
+                .SetStencilFunc(2)
+                .SetStencilFailOp(0)
+                .SetStencilDepthFailOp(0)
+                .SetStencilPassOp(0)
+                .SetStencilRef(1);
+            break;
+        case PortalStencilMode::None:
+        default:
+            state.SetStencilEnable(false);
+            break;
+        }
+
         auto pipeline = state.SetDepthEnable(true)
             .SetDepthWriteEnable(
-                depthEqual ? false : (!overlay && !blend))
+                depthEqual ? false :
+                stencilMode == PortalStencilMode::ResetDepth ? true :
+                stencilMode == PortalStencilMode::Write ||
+                stencilMode == PortalStencilMode::Increment
+                    ? false : (!overlay && !blend))
             .SetDepthFunc(
                 // ENGINE_FOLIAGE_EQUAL_ALWAYS=1 (diagnostic): the foliage
                 // colour pass ignores the prepass depth, to tell a depth
@@ -178,7 +230,10 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                 depthEqual ? (blendMode == "DepthEqual" && std::getenv("ENGINE_FOLIAGE_EQUAL_ALWAYS") &&
                     std::getenv("ENGINE_FOLIAGE_EQUAL_ALWAYS")[0] == '1'
                     ? Engine::Graphics::Depth::CompareAlways : Engine::Graphics::Depth::CompareEqual) :
-                blend || overlay
+                stencilMode == PortalStencilMode::ResetDepth
+                    ? Engine::Graphics::Depth::CompareAlways :
+                stencilMode == PortalStencilMode::Write ||
+                stencilMode == PortalStencilMode::Increment || blend || overlay
                     ? Engine::Graphics::Depth::CompareNearerOrEqual
                     : Engine::Graphics::Depth::CompareNearer)
             .SetInputLayout(format == 1 ? terrainLayout : format == 2 ? surfaceLayout : layout,
@@ -196,6 +251,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
 
     auto buildMaterialPipelineVariant = [&](bool doubleSided, bool blend,
                                      bool wireframe,
+                                     PortalStencilMode stencilMode,
                                      bool colorWriteEnabled,
                                      const char* description,
                                      int format,
@@ -204,7 +260,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         auto pipeline = buildConfiguredMaterialPipeline(
             format == 1 ? terrainVsShader.get() : format == 2 ? surfaceVsShader.get() : vsShader.get(),
             shadowPass ? shadowPsShader.get() : psShader.get(),
-            doubleSided, blend, wireframe, colorWriteEnabled,
+            doubleSided, blend, wireframe, stencilMode, colorWriteEnabled,
             description, format, false, "Auto",
             // Sun shadow casters past the light's near plane (towers above
             // the depth range) are flattened onto it, not cut off: their tops
@@ -215,12 +271,12 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         if (colorWriteEnabled && !shadowPass)
             renderer.m_materialShaderBuilders.emplace(pipeline.get(),
                 [buildConfiguredMaterialPipeline, doubleSided, blend, wireframe,
-                 format](const Engine::Graphics::IShader* vertex,
+                 stencilMode, format](const Engine::Graphics::IShader* vertex,
                     const Engine::Graphics::IShader* pixel, bool overlay,
                     const std::string& blendMode)
                 {
                     return buildConfiguredMaterialPipeline(vertex, pixel,
-                        doubleSided, blend, wireframe, true,
+                        doubleSided, blend, wireframe, stencilMode, true,
                         "material shader asset", format, overlay, blendMode);
                 });
         return pipeline;
@@ -228,29 +284,78 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
 
     auto buildMaterialPipeline = [&](bool doubleSided, bool blend,
                                      bool wireframe,
+                                     PortalStencilMode stencilMode,
                                      bool colorWriteEnabled,
                                      const char* description,
                                      bool shadowPass = false)
     {
         auto base = buildMaterialPipelineVariant(doubleSided, blend,
-            wireframe, colorWriteEnabled, description, 0,
+            wireframe, stencilMode, colorWriteEnabled, description, 0,
             shadowPass);
         auto terrain = buildMaterialPipelineVariant(doubleSided, blend,
-            wireframe, colorWriteEnabled, description, 1,
+            wireframe, stencilMode, colorWriteEnabled, description, 1,
             shadowPass);
         renderer.m_terrainPipelineByBase.emplace(base.get(), std::move(terrain));
         renderer.AddSurfacePipeline(base.get(), buildMaterialPipelineVariant(doubleSided, blend,
-            wireframe, colorWriteEnabled, description, 2, shadowPass));
+            wireframe, stencilMode, colorWriteEnabled, description, 2, shadowPass));
         return base;
     };
 
     renderer.m_objectPipeline =
-        buildMaterialPipeline(false, false, false, true, "opaque material");
+        buildMaterialPipeline(false, false, false, PortalStencilMode::None,
+            true, "opaque material");
     renderer.m_objectDoubleSidedPipeline =
-        buildMaterialPipeline(true, false, false, true,
+        buildMaterialPipeline(true, false, false, PortalStencilMode::None,
+            true,
             "double-sided material");
     renderer.m_objectBlendPipeline =
-        buildMaterialPipeline(false, true, false, true, "blended material");
+        buildMaterialPipeline(false, true, false, PortalStencilMode::None,
+            true, "blended material");
+    // Terrain virtual texture fill: three colour targets (albedo sRGB, normal
+    // and roughness, layer mean sRGB), the topmost surface by depth, no
+    // culling (the terrain is seen from above). Null where unsupported.
+    renderer.m_terrainVirtualTexturePipeline.reset();
+    try
+    {
+        auto vtVertex = shaderCompiler->CompileFromFile(shaderPath.c_str(),
+            "VSTerrainVirtualTexture", Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
+        auto vtPixel = shaderCompiler->CompileFromFile(shaderPath.c_str(),
+            "PSTerrainVirtualTexture", Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
+        auto vtSurfaceVertex = shaderCompiler->CompileFromFile(shaderPath.c_str(),
+            "VSTerrainVirtualTextureSurface", Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
+        const auto buildVirtualTexture = [&](const Engine::Graphics::IShader* vertex,
+            const Engine::Graphics::IPipelineStateBuilder::VertexElement* elements, uint32_t count)
+            -> std::unique_ptr<Engine::Graphics::IPipelineState>
+        {
+            auto vtBuilder = pipelineFactory->CreateBuilder();
+            if (!vtBuilder) return {};
+            const int formats[3] = {29, 28, 29}; // R8G8B8A8_UNORM_SRGB, _UNORM, _UNORM_SRGB
+            return vtBuilder->SetVertexShader(vertex)
+                    .SetPixelShader(vtPixel.get())
+                    .SetFillMode(false)
+                    .SetCullMode(false)
+                    .SetFrontCounterClockwise(false)
+                    .SetDepthClipEnable(true)
+                    .SetBlendEnable(false)
+                    .SetColorWriteMask(0x0F)
+                    .SetStencilEnable(false)
+                    .SetDepthEnable(true)
+                    .SetDepthWriteEnable(true)
+                    .SetDepthFunc(Engine::Graphics::Depth::CompareNearer)
+                    .SetInputLayout(elements, count)
+                    .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
+                    .SetRenderTargetFormats(formats, 3u, 20)
+                    .Build();
+        };
+        if (vtVertex && vtPixel)
+        {
+            renderer.m_terrainVirtualTexturePipeline = buildVirtualTexture(vtVertex.get(), layout, 18u);
+            if (renderer.m_terrainVirtualTexturePipeline && vtSurfaceVertex)
+                renderer.AddSurfacePipeline(renderer.m_terrainVirtualTexturePipeline.get(),
+                    buildVirtualTexture(vtSurfaceVertex.get(), surfaceLayout, 6u));
+        }
+    }
+    catch (const std::exception&) { renderer.m_terrainVirtualTexturePipeline.reset(); }
     for (size_t sided = 0; sided < 2; ++sided)
     {
         // Each with its lean static twin (SceneRenderer::VertexFormatPipeline).
@@ -259,14 +364,14 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
             const auto* vertex = format == 2 ? surfaceVsShader.get() : vsShader.get();
             auto parallax = buildConfiguredMaterialPipeline(
                 vertex, parallaxDepthPsShader.get(), sided != 0, false, false,
-                true, "parallax depth-offset material", format,
+                PortalStencilMode::None, true, "parallax depth-offset material", format,
                 false, "Opaque");
             auto depth = buildConfiguredMaterialPipeline(
                 vertex, shadowPsShader.get(), sided != 0, false, false,
-                false, "foliage coverage depth", format, false, "Auto");
+                PortalStencilMode::None, false, "foliage coverage depth", format, false, "Auto");
             auto equal = buildConfiguredMaterialPipeline(
                 vertex, equalPsShader.get(), sided != 0, false, false,
-                true, "foliage visible-surface lighting", format, false,
+                PortalStencilMode::None, true, "foliage visible-surface lighting", format, false,
                 "DepthEqual");
             if (format == 0)
             {
@@ -314,38 +419,95 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         }
     }
     renderer.m_objectBlendDoubleSidedPipeline =
-        buildMaterialPipeline(true, true, false, true,
+        buildMaterialPipeline(true, true, false, PortalStencilMode::None,
+            true,
             "blended double-sided material");
 
     renderer.m_directionalShadowPipeline =
-        buildMaterialPipeline(false, false, false, false, "directional shadow caster", true);
+        buildMaterialPipeline(false, false, false, PortalStencilMode::None,
+            false, "directional shadow caster", true);
     renderer.m_directionalShadowDoubleSidedPipeline =
-        buildMaterialPipeline(true, false, false, false, "double-sided directional shadow caster", true);
+        buildMaterialPipeline(true, false, false, PortalStencilMode::None,
+            false, "double-sided directional shadow caster", true);
 
     renderer.m_objectWirePipeline =
-        buildMaterialPipeline(false, false, true, true,
+        buildMaterialPipeline(false, false, true, PortalStencilMode::None,
+            true,
             "wireframe opaque material");
     renderer.m_objectWireDoubleSidedPipeline =
-        buildMaterialPipeline(true, false, true, true,
+        buildMaterialPipeline(true, false, true, PortalStencilMode::None,
+            true,
             "wireframe double-sided material");
     renderer.m_objectBlendWirePipeline =
-        buildMaterialPipeline(false, true, true, true,
+        buildMaterialPipeline(false, true, true, PortalStencilMode::None,
+            true,
             "wireframe blended material");
     renderer.m_objectBlendWireDoubleSidedPipeline =
-        buildMaterialPipeline(true, true, true, true,
+        buildMaterialPipeline(true, true, true, PortalStencilMode::None,
+            true,
             "wireframe blended double-sided material");
 
     renderer.m_objectPreviewPipeline =
-        buildMaterialPipeline(false, true, false, true, "object preview");
+        buildMaterialPipeline(false, true, false, PortalStencilMode::None,
+            true, "object preview");
     renderer.m_objectPreviewDoubleSidedPipeline =
-        buildMaterialPipeline(true, true, false, true,
+        buildMaterialPipeline(true, true, false, PortalStencilMode::None,
+            true,
             "double-sided object preview");
     renderer.m_objectPreviewWirePipeline =
-        buildMaterialPipeline(false, true, true, true,
+        buildMaterialPipeline(false, true, true, PortalStencilMode::None,
+            true,
             "wireframe object preview");
     renderer.m_objectPreviewWireDoubleSidedPipeline =
-        buildMaterialPipeline(true, true, true, true,
+        buildMaterialPipeline(true, true, true, PortalStencilMode::None,
+            true,
             "wireframe double-sided object preview");
+
+    renderer.m_objectPortalStencilWritePipeline =
+        buildMaterialPipeline(true, false, false, PortalStencilMode::Write,
+            false, "portal stencil write");
+    renderer.m_objectPortalStencilIncrementPipeline =
+        buildMaterialPipeline(true, false, false, PortalStencilMode::Increment,
+            false, "recursive portal stencil increment");
+    renderer.m_objectPortalDepthResetPipeline =
+        buildMaterialPipeline(true, false, false, PortalStencilMode::ResetDepth,
+            false, "portal aperture depth reset");
+    renderer.m_objectPortalStencilReadPipeline =
+        buildMaterialPipeline(false, false, false, PortalStencilMode::Read,
+            true, "portal stencil read opaque");
+    renderer.m_objectPortalStencilReadDoubleSidedPipeline =
+        buildMaterialPipeline(true, false, false, PortalStencilMode::Read,
+            true, "portal stencil read double-sided");
+    renderer.m_objectPortalStencilReadBlendPipeline =
+        buildMaterialPipeline(false, true, false, PortalStencilMode::Read,
+            true, "portal stencil read blend");
+    renderer.m_objectPortalStencilReadBlendDoubleSidedPipeline =
+        buildMaterialPipeline(true, true, false, PortalStencilMode::Read,
+            true, "portal stencil read blend double-sided");
+    renderer.m_objectPortalStencilReadWirePipeline =
+        buildMaterialPipeline(false, false, true, PortalStencilMode::Read,
+            true, "portal stencil read wire");
+    renderer.m_objectPortalStencilReadWireDoubleSidedPipeline =
+        buildMaterialPipeline(true, false, true, PortalStencilMode::Read,
+            true, "portal stencil read wire double-sided");
+    renderer.m_objectPortalStencilReadBlendWirePipeline =
+        buildMaterialPipeline(false, true, true, PortalStencilMode::Read,
+            true, "portal stencil read wire blend");
+    renderer.m_objectPortalStencilReadBlendWireDoubleSidedPipeline =
+        buildMaterialPipeline(true, true, true, PortalStencilMode::Read,
+            true, "portal stencil read wire blend double-sided");
+    renderer.m_objectPortalStencilReadPreviewPipeline =
+        buildMaterialPipeline(false, true, false, PortalStencilMode::Read,
+            true, "portal stencil read preview");
+    renderer.m_objectPortalStencilReadPreviewDoubleSidedPipeline =
+        buildMaterialPipeline(true, true, false, PortalStencilMode::Read,
+            true, "portal stencil read preview double-sided");
+    renderer.m_objectPortalStencilReadPreviewWirePipeline =
+        buildMaterialPipeline(false, true, true, PortalStencilMode::Read,
+            true, "portal stencil read preview wire");
+    renderer.m_objectPortalStencilReadPreviewWireDoubleSidedPipeline =
+        buildMaterialPipeline(true, true, true, PortalStencilMode::Read,
+            true, "portal stencil read preview wire double-sided");
 
     Engine::Rendering::SceneRendererDebugPipelines::BuildObjectDebugPipelines(renderer,
         vsShader.get(),

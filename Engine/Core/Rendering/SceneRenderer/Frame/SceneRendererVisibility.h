@@ -38,7 +38,9 @@ public:
         const glm::vec3& cameraPosition,
         bool shadowOnly,
         bool includeEditorVisuals,
+        bool hasPortalViews,
         bool editorMode2D,
+        bool terrainWarpActive,
         std::vector<TerrainFootprint>& terrainBlockers,
         std::vector<TerrainFootprint>& solidBlockers);
 };

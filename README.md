@@ -4,6 +4,7 @@ A C++17 game engine and editor for Windows x64. It includes scene editing and se
 
 Skeletal animations are saved as individual `.anim` assets. A `.rig` records the skeleton and paths to the animations it can use; prefabs choose the active clip through `AnimationManager`. Double-click an animation asset, or select it and choose **Open Animation Editor**, to edit it with its preview rig. In the Animation Editor, use **Add to rig** to reference a compatible animation asset from another rig. Animation assets include a lightweight base skeleton without mesh weights for standalone asset previews.
 
+For terrain code ownership and authored versus generated data, see [Terrain architecture](terrain-architecture.md).
 
 ## Start with a packaged build
 
@@ -154,6 +155,9 @@ The standalone game renders every frame. The editor updates the scene only in Pl
 [Step Scene Physics]
            |
            v
+[Process Portal Traversal After Physics]
+           |
+           v
 [Flush Pending Object Changes]
 ```
 
@@ -179,7 +183,7 @@ The standalone game renders every frame. The editor updates the scene only in Pl
      [Present Frame]
 ```
 
-Core scene and component code lives in `Engine/Core/`; the editor, standalone game, and built-in demo scripts live in `Engine/Editor/`, `Engine/Game/`, and `Engine/Core/Assets/Scripts/`. See the [feature list](FEATURE_LIST.md) and [open work](todo.md).
+Core scene and component code lives in `Engine/Core/`; the editor, standalone game, and built-in demo scripts live in `Engine/Editor/`, `Engine/Game/`, and `Engine/Core/Assets/Scripts/`. See the [feature list](FEATURE_LIST.md) and [terrain work](todo.md).
 
 ## Third-party libraries and includes
 

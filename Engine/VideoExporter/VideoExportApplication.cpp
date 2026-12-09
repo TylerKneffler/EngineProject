@@ -999,6 +999,7 @@ int VideoExportApplication::Run(HINSTANCE instance)
         const uint32_t q = options.exportQuality;
         shadowSettings.directionalResolution = q == 1u ? 512u : q == 2u ? 1024u : 2048u;
         shadowSettings.directionalCascadeCount = q == 1u ? 1u : q == 2u ? 2u : 4u;
+        shadowSettings.portalAtlasResolution = q == 1u ? 256u : q == 2u ? 512u : 1024u;
         for (auto& band : lightingSettings.bands)
         {
             band.maxRealtimeLights = q == 1u ? 2u : q == 2u ? 8u : 32u;

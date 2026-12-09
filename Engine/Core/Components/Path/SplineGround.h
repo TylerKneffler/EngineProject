@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace Engine::Scene { class Scene; }
+namespace Engine::Components { class TerrainManager; }
 
 // Paths drawn on the ground (todo.md landscape demo step 7): the ground under
 // a path, "Follow ground" heights for its control points and an even
@@ -49,9 +50,15 @@ std::vector<glm::dvec3> ResamplePolyline(const std::vector<glm::dvec3>& curve, b
 // Distance from a point to a polyline (closed: with its closing segment).
 double DistanceToPolyline(const glm::dvec3& point, const std::vector<glm::dvec3>& line, bool closed);
 
-// The scene's ground. The terrain branch reads the Terrain Manager's field
-// here; this branch has no terrain, so it returns an empty function.
+// The Terrain Manager the scene's paths sit on: the one on the named object,
+// or with an empty name the scene's first.
+Engine::Components::TerrainManager* FindGroundManager(Engine::Scene::Scene& scene,
+    const std::string& objectName);
+// The scene's ground: the Terrain Manager's terrain field (seed heights and
+// volume edits; the top surface under open sky), else the scene's Terrain
+// components. Use it right away: it may hold terrain cells by pointer.
 GroundFunction SceneGround(Engine::Scene::Scene& scene, const std::string& objectName);
-// Changes whenever the ground SceneGround reads changes; always 0 here.
+// Changes whenever the ground SceneGround reads changes (the manager's
+// terrain field revision); 0 without a manager.
 uint64_t SceneGroundRevision(Engine::Scene::Scene& scene, const std::string& objectName);
 }

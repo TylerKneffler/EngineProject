@@ -20,6 +20,7 @@ enum class GpuTimingStage : uint32_t
     Shadow,
     Terrain,
     Grass,
+    Portal,
     Opaque,
     Transparent,
     TreeBark,
@@ -193,8 +194,8 @@ public:
 
     // Pipeline state
     virtual void SetPipeline(const IPipelineState* pipeline) = 0;
-    // Dynamic stencil reference; pipelines still define compare/write
-    // operations and masks.
+    // Dynamic stencil reference used to isolate independent portal apertures.
+    // Pipelines still define compare/write operations and masks.
     virtual void SetStencilReference(uint32_t) {}
 
     // Optional batched snapshot of immutable draw constants. Explicit APIs

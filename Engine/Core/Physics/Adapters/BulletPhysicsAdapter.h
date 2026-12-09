@@ -12,6 +12,7 @@ class BulletPhysicsAdapter final : public IPhysicsAdapter
 {
 public:
     using RaycastHit = Physics::RaycastHit;
+    using RaycastHitKind = Physics::RaycastHitKind;
 
     explicit BulletPhysicsAdapter(Engine::Scene::Scene& scene);
     ~BulletPhysicsAdapter() override;
@@ -44,6 +45,17 @@ public:
     void SetProfilingEnabled(bool enabled);
     StepTimings GetLastStepTimings() const;
     uint64_t GetImportedJointRebuildCount() const;
+    void SetPortalMeshCollider(const void* instanceKey,
+        const Engine::Components::RigidBody& owner,
+        const std::vector<glm::vec3>& worldVertices) override;
+    void RemovePortalMeshCollider(const void* instanceKey) override;
+    size_t GetPortalMeshColliderCount(
+        const Engine::Components::RigidBody& owner) const override;
+    void SetPortalApertureCollider(const void* instanceKey,
+        const std::vector<glm::vec3>& worldPoints,
+        const glm::vec3& worldNormal, float edgeHalfWidth,
+        float edgeHalfDepth) override;
+    void RemovePortalApertureCollider(const void* instanceKey) override;
     std::vector<RaycastHit> RaycastAll(const glm::vec3& origin,
         const glm::vec3& direction, float maxDistance,
         uint32_t collisionMask) const override;
@@ -66,6 +78,12 @@ public:
         Engine::Components::RigidBody& body) override;
     void BeforeRigidBodyDestroyed(
         Engine::Components::RigidBody& body) override;
+    void SetPortalLocalMeshCollider(Engine::Components::RigidBody& body,
+        const void* key, const std::vector<glm::vec3>& vertices) override;
+    void ClearPortalLocalMeshCollider(Engine::Components::RigidBody& body,
+        const void* key) override;
+    bool HasPortalLocalMeshCollider(
+        const Engine::Components::RigidBody& body) const override;
     void DestroyRigidBody(Engine::Components::RigidBody& body) override;
     bool IsClothSimulating(const Engine::Components::Cloth& cloth) const override;
     void ResetCloth(Engine::Components::Cloth& cloth) override;
