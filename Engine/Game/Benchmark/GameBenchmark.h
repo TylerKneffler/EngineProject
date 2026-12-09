@@ -49,6 +49,10 @@ struct GameBenchmarkSceneSample
     uint64_t farObjectCells = 0, farObjectQueuedCells = 0, farObjectBlocks = 0,
         farObjectPreparingBlocks = 0;
     bool farObjectsSettled = true;
+    // Every terrain manager ready for play (cells round the viewer, the distant terrain's first
+    // node set shown): what the scene's world-ready gate waits for. Reason: the first that was not.
+    bool terrainReady = true;
+    const char* terrainNotReady = "";
     uint64_t sceneGeneration = 0;
     bool camera = false;
     double cameraPosition[3]{};

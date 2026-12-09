@@ -2425,7 +2425,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                     state.render.submittedTriangles &&
                     (!benchmark->requireTerrain || state.terrains) &&
                     (!benchmark->requireStreamedCells || state.loadedCells) &&
-                    state.farObjectsSettled;
+                    state.farObjectsSettled && state.terrainReady;
                 if (!benchmarkReady && residencyWaitMs >=
                     1000.0 * benchmark->residencyTimeoutSeconds)
                 {
@@ -2433,6 +2433,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                         << state.camera << ", draws " << state.render.physicalDraws
                         << ", terrains " << state.terrains << ", loaded cells " << state.loadedCells
                         << ", far objects settled " << state.farObjectsSettled
+                        << ", terrain ready " << state.terrainReady << " (" << state.terrainNotReady << ")"
                         << ": cells " << state.farObjectCells << ", queued " << state.farObjectQueuedCells
                         << ", blocks " << state.farObjectBlocks << ", preparing "
                         << state.farObjectPreparingBlocks << ")\n";
