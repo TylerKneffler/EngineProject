@@ -66,22 +66,22 @@ yourself as part of the task, not later:
 ## Git
 
 - Commit only when asked, on the branch that owns the work (no new feature branch unless the user asks):
-  `main` is the lean starter engine (blank scenes, animation, cinematics, lighting, physics, particles, UI);
+  `base` is the lean starter engine (blank scenes, animation, cinematics, lighting, physics, particles, UI);
   `terrain` holds terrain, landscape, grass/foliage and all city work (buildings, roads, apocalypse);
-  `non-euclidean` holds portals and spatial warps; `mmd` holds the MMD assets (models, dances, MMD scenes;
-  the MMD import and animation code stays on `main`). Core fixes go on `main` and are merged into the theme
-  branches (user rule, 2026-12-09).
+  `non-euclidean` holds portals and spatial warps; `mmd` holds the MMD assets (the MMD code is on `base`);
+  `main` holds every feature together. Core fixes go on `base` and are merged into the theme branches and
+  `main`; never merge `main` or a theme branch into `base` or into another theme branch (user rule,
+  2026-12-09).
 - Batch: one commit when every requested stage is done, not one per step. Ask before pushing.
 - The working tree often carries the user's own uncommitted changes: never revert or reformat them; stage
   only your files.
 
 ## Notes and todo (`.md/`)
 
-- `todo.md`: open work as checkboxes. Finished items move to `todo_history.md` (an archive of 5,700+
-  lines: search it, never read it whole).
-- Topic notes: `engine_notes.md` (terrain, landscape, grass/foliage and city notes live on the `terrain`
-  branch).
-- Research write-ups: `*_research.md`, `parallel_recording.md`. `ATTRIBUTION.md` is generated, do not edit.
+- `todo.md`: open work for this branch as checkboxes. Finished items move to `todo_history.md` (search it,
+  never read it whole). Each branch keeps only its own items; `main` has the full todo and history.
+- Topic notes and research write-ups live on `terrain` (engine, landscape, grass/foliage, city, LOD and frame
+  research) and on `main` (all of them). `ATTRIBUTION.md` is generated, do not edit.
 - Open only the file your task needs.
 
 ## Components and scene scripts

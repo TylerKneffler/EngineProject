@@ -26,7 +26,6 @@ adds a frame/GPU line per view (`CYCLE=` keeps the normal view throughout). Read
 counts must reach zero for a half before that half may overlap anything. Images: capture A/B, unchanged but
 wind.
 
-
 **A. Recording reads only its packet.** Base-engine changes; each lands alone, keeps the image, and lowers the
 two tool counts.
 - [ ] A1 Frame constants in the packet, filled at the end of prepare: `Scene::settings` (60 sites), mode2D,
@@ -74,13 +73,6 @@ two tool counts.
     live-field hash in the record key exists because writers skip `MarkConfigurationDirty` (GrassField
     `castsShadows`/`shader` every frame): make them dirty the material, then key on the revision only.
     `RequestGraphicsFootprint` calls in recording stay (A7 "texture footprints").
-- [ ] A6 Terrain draws: `PrepareTerrainMaterial` looks up Terrain, TerrainBatchAppearance and TerrainManager
-  per terrain draw (~400 a frame), and terrain draws are never retained (~200 rebuilds a pass). A per-cell
-  terrain draw record built in prepare when the cell or its paint changes.
-  - [ ] Left: terrain draws are still never retained (rebuilt every pass; the stable record pointer allows
-    it now); `TerrainFrame::Find` walks `Object::Parent` while recording; the measurement-grid texture
-    (debug) is acquired while recording. Record build ~0.25 ms a frame in prepare (290 items): reading the
-    layer materials each frame; a revision on Terrain/batch/material fields would make it O(changes).
 - [ ] A7 Renderer state with one owner each. Prepare and recording share `SceneRenderer` members: the spatial
   index and bounds cache (rebuilt in `PrepareSpatialBounds`, queried by `Render`), the static item cache,
   retained draws, the persistent instance pool and batches, the frame upload buffers
