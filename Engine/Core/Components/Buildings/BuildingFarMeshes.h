@@ -56,6 +56,14 @@ public:
     // distance (m) draw their buildings' baked far meshes (coarsest level, from cacheDirectory)
     // in place of the archive's stand-in boxes; 0: boxes only.
     float distantDistance = 1500.f;
+    // Building review (BuildingStandInMode, .md/building_impostor_plan.md): what every loaded building
+    // draws whatever its distance. -1 Auto: by distance, or a cell's own BuildingStandIn; 0 its parts;
+    // 1-3 far level 0-2; 4 the facade shell (BuildingFarMeshSettings::Shell, baked when shellLevel).
+    int standInMode = -1;
+    bool shellLevel = false;
+    float shellPartsSample = 200.f;   // m
+    float shellCluster = 1.f;         // m
+    float shellBackingInset = .3f;    // m
 
     // Each frame before drawing (SceneFramePreparation), after the interiors.
     static void Update(Engine::Scene::Scene& scene);
@@ -103,6 +111,7 @@ private:
         // above keep drawing until then.
         std::future<std::shared_ptr<Merge>> merging;
         bool settled = false;                    // draws what it should (no merge outstanding)
+        int mode = -1;                           // BuildingStandInMode this run (standInMode or its BuildingStandIn)
     };
     // An archive cell not loaded (or loaded, its buildings not built yet) drawn from its baked
     // far meshes; the TerrainManager hides its stand-in boxes meanwhile (SetFarStandInsCovered).

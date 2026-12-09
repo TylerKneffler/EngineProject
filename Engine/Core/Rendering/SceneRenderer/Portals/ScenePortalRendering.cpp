@@ -640,9 +640,10 @@ void ScenePortalRendering::Render(ScenePortalRenderingContext& input)
                 return renderer.m_objectPortalStencilReadDoubleSidedPipeline.get();
             if (base == renderer.m_objectDoubleSidedPipeline.get())
                 return renderer.m_objectPortalStencilReadDoubleSidedPipeline.get();
-            if (base == renderer.m_objectBlendPipeline.get())
+            if (base == renderer.m_objectBlendPipeline.get() || base == renderer.m_objectGlassPipeline.get())
                 return renderer.m_objectPortalStencilReadBlendPipeline.get();
-            if (base == renderer.m_objectBlendDoubleSidedPipeline.get())
+            if (base == renderer.m_objectBlendDoubleSidedPipeline.get() ||
+                base == renderer.m_objectGlassDoubleSidedPipeline.get())
                 return renderer.m_objectPortalStencilReadBlendDoubleSidedPipeline.get();
             if (base == renderer.m_objectWirePipeline.get())
                 return renderer.m_objectPortalStencilReadWirePipeline.get();

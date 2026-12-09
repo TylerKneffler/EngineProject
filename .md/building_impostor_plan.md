@@ -201,6 +201,69 @@ Each stage ends with something to look at in the review scene.
 | 7 | **Tuning in the review scene**: switch distances, tolerance, atlas resolution, crossfade | The defaults, chosen from the numbers | Contact sheet + table |
 | 8 | **Roll out**: R4 replaces the 1.5-6 km boxes (and level 2 if stage 0 and 7 say so) for all kits; Far skyline stays boxes or gets R4 | The city with stand-ins | Whole-city A/B, walk bench, `TestFarMeshFloors` and a new R4 test |
 
+### Status (2026-12-09)
+
+- **Stage 1, done in part:**
+  - In place:
+    - `BuildingStandIn` (per cell) and `BuildingFarMeshes.standInMode`, with the env A/B override
+      `ENGINE_BUILDING_STANDIN` (-1 auto, 0 parts, 1-3 far level 0-2, 4 shell).
+    - The `BuildingReview` script: keys 0-5 and T.
+    - `tools/build_building_review_scene.py`, which writes
+      `Engine/Core/Assets/Scenes/Buildings/building_impostor_review.scene`. Each group shows one building five
+      times, left to right: parts, level 0, level 1, level 2, shell. The scene also has a 6×4 block and
+      viewpoints.
+  - Still to do: mannequins, the inspector panel, the compare tool.
+- **Stage 3, first cut (`BuildingFarMeshes.shellLevel`):**
+  - The shell is baked as one extra level after `levels`, so caches without it keep their keys.
+  - Distant archive cells still draw the last regular level.
+  - What the shell holds:
+    - each bay with a far card: the card, kept on its own material;
+    - every other shell piece: clustered at `shellPartsSample`, without its glass;
+    - a glass-coloured prism of the outline (`BuildingShadowProxyTriangles`, inset by `shellBackingInset`)
+      behind it all.
+  - No per-wall flat colour was needed.
+- **Findings** (Vulkan, 1600×900, this PC; GPU not recorded in the logs):
+  - Tenement (Apocalypse kit, has far cards): the shell is the closest stand-in so far.
+    - The windows are dark and in place, the ground floor is solid, and there are no slanted wedge walls.
+    - Levels 1 and 2 still have the wedges, the pale windows and the see-through ground floor.
+    - The water tank still floats on a clustered stub: its legs need keeping (stage 3 trim keep).
+  - Glass towers (kits without cards): the shell is a solid navy block, as level 2 is. It loses the bronze
+    or grey tint and the floors seen through the glass. That is the visibility problem stage 5 addresses.
+  - Block at 400 m: 11.1 ms with every building as parts (interiors included), 5.2 ms with every building as
+    the shell.
+  - Block at 1.5 km: 10.8 ms against 5.3 ms.
+  - Not yet measured against Auto (today's levels); that is stage 0.
+  - The "Block 1.5 km" viewpoint frames the groups row more than the block; move it.
+- **Glass (2026-12-09, stage 5 started):**
+  - Cause of the amber, see-through towers: blended glass scaled its reflection by its opacity, so
+    the opacity was raised to 0.9. A metallic bronze base then tinted the reflected sky amber.
+  - Fix: a new material property, `glassFresnel`.
+    - The reflection is drawn whole over what shows through.
+    - What shows through is (1 - opacity) × (1 - Fresnel).
+    - Shader: `ObjectSurface.hlsli`. The C++ side sends it as a negative reflection strength.
+  - Tower clear glass (bronze, grey, silver-blue, `tools/building_kit.py` CLEAR_GLASS):
+    near-neutral f0 of about 0.25, opacity 0.98 (user: 0.7 read as see-through), `glassFresnel` on.
+  - Stand-ins:
+    - The shell of a building whose clear glass is Fresnel glass is now open: the bay meshes, the
+      glass kept on its material, and the floor slabs; no cards and no prism. Shell key revision 2.
+    - The review scene sets `floorLevels` 3, so levels 0-2 keep real glass too.
+    - The engine default is still 2. Raising it re-bakes the city's far meshes.
+  - Floors "clear as day" through 0.98 glass. Blended glass in Blend mode at alpha 1.0 still showed
+    them, and the floors vanished when the glass was opaque, so the material was not the cause.
+    - Main cause: screen-space ambient occlusion. It is computed from depth, which blended glass
+      does not write, so it held the floors behind, and the glass reflection was multiplied by it.
+      Glass (`glassFresnel`) now skips it.
+    - Second cause: the saw-tooth wedges at each floor along the facade edges. A building's panes are
+      one draw in no order, and blended glass wrote no depth, so a far pane drawn after a near one
+      blended over it (at 0.98: replaced it). The floors' depth cut those far panes into wedges.
+      Glass now draws with its own pipeline pair (`m_objectGlassPipeline`, blended, depth write on),
+      so the nearest pane wins. Portal views map it to the stencil-read blend pipelines.
+    - Result: all five copies are clean reflective glass, near and far. Glass row view 16.9 → 19.8 ms,
+      close view 17.0 → 18.6 ms (Vulkan, this PC; one run each, not yet checked for noise).
+  - Result, glass tower group: all five copies now read as the same grey reflective glass with
+    floors behind, and the shell is the closest to the real building. It cost 15.3 → 17.1 ms on this
+    view (blended glass on every level).
+
 Stages 1-2 need no new stand-in code. They show today's levels up close and far, and give the baseline. Stages 3-5
 build R4 one property at a time, each measured.
 

@@ -1,9 +1,9 @@
 {
     "version": 1,
     "baseColor": [
-        0.24,
-        0.15,
-        0.07
+        0.3,
+        0.25,
+        0.18
     ],
     "specularModel": "MetallicRoughness",
     "metallic": 0.85,
@@ -11,8 +11,9 @@
     "castsShadows": true,
     "doubleSided": true,
     "normalScale": 1,
-    "baseColorAlpha": 0.9,
+    "baseColorAlpha": 0.98,
     "useVertexColors": false,
     "reflectionStrength": 1.0,
-    "alphaMode": "Blend"
+    "alphaMode": "Blend",
+    "glassFresnel": true
 }
