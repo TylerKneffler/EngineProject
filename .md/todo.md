@@ -734,8 +734,8 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 Proposal in city_notes.md; done parts in todo_history.md (2026-12-03: highways without curbs, gores, grade,
 corners computed once, T ends, cross-section preview).
-- [ ] City curb faults left: 457 open curb ends not at a highway, and 1,898 m of curb more than 0.5 m inside another curbed bed (589 ends and 5,787 m before cutting; see city_notes "Curb lines: chain, cut, heal", 2026-12-09; `.local/roads/faults/inside.py` measures the metres). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP`: export Roads as `lanes|x z ...` and put `#nocurbs ` before uncurbed roads. The remaining kinds:
-  - Curbs ending 4-15 m short of a highway's edge (about 110).
+- [ ] City curb faults left: 400 open curb ends not at a highway, and 1,894 m of curb more than 0.5 m inside another curbed bed (589 ends and 5,787 m before cutting; see city_notes "Curb lines: chain, cut, heal", 2026-12-09; `.local/roads/faults/inside.py` measures the metres). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP`: export Roads as `lanes|x z ...` and put `#nocurbs ` before uncurbed roads. The remaining kinds:
+  - Curbs ending 4-15 m short of a highway's edge (57, from 113 after the 2026-12-09 fix: mostly a road continuing end to end into a narrower ramp, where the curb rightly ends with the road).
   - About 390 cuts are undone because their ends do not heal (the other curb ends 2-6 m away):
     - busy junctions: several roads crossing in one spot, divided roads entering a cross street;
     - two collinear roads end to end with caps (a width step, e.g. x 1,505, z -7,504);
