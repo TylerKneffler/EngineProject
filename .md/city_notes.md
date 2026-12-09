@@ -254,6 +254,25 @@ Proposal (phases):
    parking lanes, direction) and the curb lines, replacing the street trails and curb boxes; park paths become
    narrow road profiles (no markings).
 
+## Curb lines: chain, cut, heal (2026-12-09)
+
+`BuildRoadCurbLines` (RoadCurbs.cpp) makes the curb outlines in three steps:
+
+1. **Chain.** Corners, caps and edge pieces whose ends lie within 3 cm are chained into lines (`ChainRoadCurbLines`).
+2. **Cut.** `CutRoadCurbsInRoadbeds` cuts each line where it runs more than 0.1 m into another curbed road's roadbed. This covers roadways that overlap, such as a narrow street drawn over an avenue's edge or two roads sharing a stretch.
+   - A segment's bed counts only straight across it. At the road's own ends it is inset by 5 cm, so a join or step piece on a road's end line is not inside it.
+   - A capped free end counts as its half circle.
+   - Uncurbed roads (highways, ramps) cut nothing.
+3. **Heal.** `HealRoadCurbGaps` joins open ends within 2.5 m, so the two cut curbs meet round both beds.
+
+If any cut end of a line is still open after healing, that line is restored whole on a second assembly. This happens when the other road's curb ends too far off, for example at a width step or a cap on another road's end. Without this fallback, open ends grew from 589 to 834.
+
+Results on the city's 3,037 roads (`RoadSystemTests` with `ROAD_CITY_ROADS`):
+
+- Open curb ends that are not at a highway: 589 → 470.
+- Closed lines: 3,149 → 3,206.
+- Curb build time: 58 → about 215 ms. The time is in sampling the lines every 0.5 m against the bed grid.
+
 ## Hierarchical far city (C5)
 
 Plan item C5 of the frame pipeline (todo.md): the distant city loaded and tested as a few coarse things,

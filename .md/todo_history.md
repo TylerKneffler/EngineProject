@@ -6118,3 +6118,11 @@ open items below were folded into it). Kept here as written.
   +-3 cm (the archive's 1/16 m step). Checked with the new `tools/ground_gap_overlay.py` on the Times Square
   street view (RTX A2000 laptop, Vulkan, low preset): 36 of 54 weeds, 13 of 20 bushes and 3 of 6 trees
   floated (+0.3 m typical, +1.15 m largest), afterwards all on the ground.
+
+### Road system (2026-12-09)
+
+- [x] **Curbs are cut where they run into another curbed road's roadbed, and the cut ends heal round both beds.** `CutRoadCurbsInRoadbeds` (RoadCurbs.cpp/.h) runs in `BuildRoadCurbLines` between chaining and healing. It samples each curb line every 0.5 m against a grid of the curbed segments and the free-end cap discs. A point is inside when it is more than 0.1 m inside a bed (straight across the segment only; inset 5 cm at the road's own ends). The cut boundary is found by bisection, and slivers under 1 m between two cuts are dropped. If a line's cut ends are still open after healing, the line is kept whole (a second assembly from the same cut pieces).
+  - City, 3,037 roads: open non-highway curb ends 589 → 470, closed lines 3,149 → 3,206, curb build 58 → about 215 ms. A 0.3 m margin gave 484 and 0.6 m gave 497. Without the keep-whole fallback the count rose to 834.
+  - New `TestOverlappingRoadways`: a narrow street over an avenue's edge, where every line must close and no curb point may lie inside a bed. `RoadSystemTests` passes.
+  - road_test "City street view" captured: curbs and corners render normally.
+  - Known limit: cut ends that do not heal (width steps between capped roads, tiny roads over others) leave those lines as before. These are kept as todo items.
