@@ -6140,3 +6140,431 @@ open items below were folded into it). Kept here as written.
   - A before/after capture of the West Side highway from over the Hudson could not confirm it (the far road is a few pixels; the difference was clouds and water). Not checked visually, not benched; left as a todo item.
 - [x] **Far-tile road markings checked.** Same-pose before/after capture looking down from 1,500 m at streets 1.7 km away (camera 1030, 1500, -6500; Vulkan, 1920x1080). With the change, the far avenues show crosswalk bands at every intersection and faint lane lines; before, they were bare roadbed. The difference image is a ring at each intersection: 1.8 % of pixels change by more than 8/255, and no seam at the loaded cells' edge.
   - 30-frame median 6.31 ms with the change, 6.14 ms without (RTX 4090, Vulkan). Within run-to-run noise, not a proper bench.
+
+### Performance: the frame as a pipeline (2026-12-09, done items moved from todo.md)
+
+- [x] Stage 1, the inventory (2026-12-06; engine_notes.md "Recording read audit"): 888 scene reads in the
+  recording sources (back half 270, front half 616), 8,429 accessor calls a frame at run time. 6,900 of them
+  were one lookup now carried on the draw (`PreparedDraw::objectMesh`); left ~1,530.
+- From "A1 Frame constants in the packet, filled at the end of prepare: `Scene::settings` (60 site":
+  - [x] Settings, resolved quality and elapsed time (2026-12-06): `SceneRenderer::FrameConstants` in the
+    packet, filled in `TakeNativeRenderPacket`; `FrameSettings()` / `FrameQuality()` / `FrameElapsedTime()`
+    read it while recording, including in the pass's worker jobs (`JobScheduler::ContextScope`, an
+    inherited context pointer), and the live scene elsewhere. Image and time unchanged.
+  - [x] mode2D and the camera snapshot (2026-12-06): `FrameConstants::cameras` (game and editor camera:
+    view, embedded-warp and 2D views, projection inputs, pose) captured in `TakeNativeRenderPacket`;
+    `Camera::RenderProjectionMatrix` is shared, so the projection is bit-identical. No transform writes
+    from the camera while recording.
+  - [x] Terrain manager parameters (2026-12-06): `TerrainManagerFrame` (Frame/SceneTerrainFrame.h) per
+    manager, with the macro colour map and trail bindings fetched once at capture; draws find theirs by
+    walking parent pointers. ~410 `GetComponentInParent<TerrainManager>` a frame gone. Still live: the
+    long-range sun shadow map (`GetSunShadowMap` follows the view's sun direction; with A6).
+- From "A2 Lists collected in prepare, not in `Render`: lights (`RealtimeLightingPipeline::Collect":
+  - [x] Lights, probes, particles (2026-12-06): `RealtimeLightingPipeline::Snapshot` (both charts) and
+    per-view `Select`; `LightProbeSnapshot` (`LightProbeSnapshotTests`: bit-identical to the old scan);
+    `ParticleFrame` (records, batches, fluid samples, GPU emitters, textures). All in `FrameConstants`.
+- From "A3 UI: `UIRenderer::Render` and `UILayout::Resolve` walk Canvas/UIObject/UIText while reco":
+  - [x] Game overlay (2026-12-06; engine_notes.md "Plan A3"): `UI::UIDrawList` (Core/UI/UIDrawList.h: NDC
+    vertices, segments with shared texture owners and font/image pipeline) built by
+    `SceneRenderer::PrepareUiOverlay` in `PrepareFrame` (owner thread, before the read audit), replayed by
+    `RecordUiOverlay` in `RecordFrame`, pipelined and serial alike: the B1 special case (UI recorded on the
+    owner in prepare) is gone. Editor Game view (play pipeline) builds before its passes and replays after.
+    `Scene::PrepareNativeUiLayout` and its stored layout removed. Recording-time UI reads 495 → 0 a frame.
+  - [x] Found and fixed (2026-12-06): `RecordFrame` with parallel shadow recording skipped the camera pass
+    when the shadow job had already finished at the split check (`wait_for(0) == ready` → only
+    `shadowJob.get()`), meant for a failed shadow pass. Tiny scenes (ui_test, pong) recorded no camera
+    pass in most frames (serial runs lost their UI that way before A3; likely also the blank `a1tm` bench
+    run). The branch now records the camera after `shadowJob.get()`.
+- From "A4 Mesh render state, the largest piece: the back half reads 27 Mesh members (instance ran":
+  - [x] Steps 4-5 (2026-12-06): `MeshRenderState` (Components/Mesh/MeshRenderState.h; `Mesh::RenderState()`,
+    keyed on revisions, buffers, instance data/blocks/source and the resident levels 0..2) on every frame item
+    and prepared draw; the packet holds the states (`meshStates`, replaces `meshBuffers`). The back half and
+    the shadow pass read no Mesh (recording_reads.py back-half Mesh count 86 → 0); still reached through the
+    state: instance data scratch (pool handle, slices, selection buffer) and block data revisions.
+- From "A5 Materials and textures: material records (155 reads in the front half) resolved per mat":
+  - [x] Material records (2026-12-06; engine_notes.md "Plan A5"): `MaterialRenderRecord` per material, rebuilt
+    in prepare when its key changes; frame items and prepared draws carry it, the packet holds the records and
+    through them the GPU textures. Recording reads no Material (source scan front 155 → 23, all
+    `PrepareTerrainMaterial`; back 8 → 0); owner checks in `ResolveMaterialRecord` /
+    `ResolveMaterialShaderSource` removed (run-time OwnerCheck 14.4 → 3.0 a frame).
+  - [x] Texture handles: material, sprite, particle, light cookie/IES and skybox textures resolved in prepare
+    (`FrameConstants::sky`, `photometry`); skybox and environment lighting resolved in prepare (`CaptureSky`).
+  - [x] Recording-time writes moved: `Material::shaderError` reported to the renderer and applied in the next
+    prepare; skybox members (`ResolveSkyboxTexture`) and `UpdateEnvironmentLighting` run in prepare only.
+- From "A6 Terrain draws: `PrepareTerrainMaterial` looks up Terrain, TerrainBatchAppearance and Te":
+  - [x] Terrain draw records (2026-12-06; engine_notes.md "Plan A6"): `TerrainDrawRecord`
+    (Frame/TerrainDrawRecord.h) per terrain item, built in prepare (`HoldFrameTerrainRecords`), kept while
+    its bytes are unchanged, held by the packet (`terrainRecords`: layer arrays and paint map owners).
+    `PrepareTerrainMaterial` reads only the record, the packet's `TerrainManagerFrame` and the pass flags.
+    Midtown run-time audit 331 → 27 reads a frame (terrain 304 → 0); images unchanged but wind.
+- From "A7 Renderer state with one owner each. Prepare and recording share `SceneRenderer` members":
+  - [x] First steps (2026-12-06; engine_notes.md "Plan A7, first steps"): shadow content checks read the
+    packet's items (they hashed an empty list in the game: designed refreshes back, +1.4 ms shadow pass);
+    recording with a packet never prepares; object upload buffers grow only in recording (packet's
+    `renderObjectSlotCount`); shader-source counts per pass; shader caches locked where preparation
+    touches them.
+  - [x] Packet fields (2026-12-06): frame serial and slot (`FrameSerial()` / `FrameSlot()`), material
+    preparation serial, the manipulator list; the material cache prune runs in the camera pass on the
+    packet's live-material set; `OnObjectsClearing` only requests the LOD-history clear (atomic flag).
+    Midtown 18.5 mean after these (17.99 the run before; inside today's noise band, recheck at B1).
+- From "B1 Recording on its own thread; the next update starts once the front half is done, beside":
+  - [x] Threading landed (2026-12-06): the simulation thread prepares frame N (game camera and UI overlay
+    taken there), a recording job records it while update N+1 runs, the next update starts at the camera
+    pass's front-half signal (phase 6), the window thread presents one frame later. Project setting
+    `gamePipelinedFrame` (Preferences "Pipelined frame", on by default), `ENGINE_PIPELINED_UPDATE=0/1`
+    overrides; editor edit mode and setting-off stay serial. 3 recording slots when pipelined.
+  - [x] Checks: Midtown dx12 full loop, grass_test/spin_test Vulkan, `ENGINE_MESH_STATE_VERIFY=1` 0
+    mismatches (phase 6 and after recording), no crashes; ref views match a4s (wind only).
+  - [x] Fence debug mode `ENGINE_PIPELINE_FENCE_LOG=1` (`[PipelineFence]` per site: calls, in flight, ms).
+  - [x] Removed (now probes): `TerrainManager::Update` (-1.2 ms), `TerrainObjectLayer::Update` (-1.4 ms).
+    Midtown A/B pairs: 18.96/18.76 serial vs 17.01/16.79 pipelined mean (-1.9 ms; median 17.45 vs 15.4-15.9).
+  - [x] Empty commits skip the fence (2026-12-06): a commit with no queued mutations, additions, removals
+    or pending starts neither waits nor releases the registry's retired lists. Midtown: 2 of 3 commits
+    empty; fence wait 2.3 → 1.1 ms, update 6.7 → 5.7 ms, frame unchanged (interleaved pairs 17.72/18.07
+    always-fence vs 18.45/18.20): the frame is recording (10.6) + prepare (6.3) in sequence, the update
+    already hidden behind the back half. Prepare beside recording (B2) is the next frame-time gain.
+- From "B2a shared state, written by prepare and read by phases 6-9 (map 2026-12-06; SR = Passes/":
+  - [x] Native frame buffers (light, bone, cluster, portal aperture, grid and skybox constants): done
+    2026-12-06. Preparation swaps only the bones into the members (`SelectNativeFrameBuffers`, its slot),
+    the packet carries that slot's bone buffer (`FrameConstants::boneBuffer`, bound through
+    `RecordingBoneBuffer()`), and recording swaps in the rest for its own slot
+    (`ActivateNativeFrameBuffers` from `SelectRenderPassBuffers`). Preparation no longer resets
+    `m_frameLightCount`. Ref views match b2front (wind only); Midtown 17.3 ms median (noise).
+  - [x] Render spatial index: two, by frame serial parity (`SpatialIndex(serial)`); each diffs the
+    slot bounds against its own last update (2026-12-06).
+  - [x] Early camera occlusion: two slots by serial parity (`EarlyOcclusion(serial)`) under
+    `m_earlyCameraOcclusionMutex`; `EndNativePacketRecording(packet)` joins the packet's slot, prepare
+    joins only a build reading its live items; `m_preparedCameraOcclusionView` behind a mutex.
+  - [x] `m_retiredMaterialShaderPipelines` and `m_retiredShadowTextures`: `RetireRenderResource` and
+    the take under `m_retiredRenderResourcesMutex` (2026-12-06).
+  - [x] Scene retired buffers: recording pushed into `Scene::m_retiredRenderBuffers` (cluster growth,
+    `RetireSceneBuffer`) beside the update's retire/take; now `Scene::QueueRetiredRenderBuffer` and
+    `m_retiredBuffersMutex` (2026-12-06).
+- From "B2 The front half packet-only too (A3, A5, A6, rest of A4): update + prepare of frame N+1 ":
+  - [x] B2b front half, Mesh (2026-12-06): phase 5 (`prepareItem`, `BindObjectGeometry` and the shadow
+    path that duplicated it, `ResolveObjectPipeline`, projected-size and solid-blocker tests, debug
+    heat/density, texture footprints) reads `MeshDrawConfig::front` (placement, wind, shadow proxy,
+    formats, counts, deformation buffers, instance-source bounds/UV scale) and `MeshRenderState`
+    (buffers, LOD levels, instance data and blocks). The UV-scale cache the footprints filled while
+    recording is now filled in preparation. Front-half source scan 353 → 153 reads (Mesh 231 → 31: the
+    occluder build). `ENGINE_MESH_STATE_VERIFY=1` 0 mismatches (Midtown loop, ref views); ref views
+    match a6 (wind only).
+  - [x] Terrain sun shadow map captured in preparation (`TerrainManagerFrame::sunShadow`, owner held by
+    the packet) for the frame's sun; recording no longer calls `GetSunShadowMap`. The other TerrainManager
+    "reads" in the scan are the packet's `TerrainManagerFrame` (same member names).
+  - [x] Occluder CPU geometry (2026-12-06): `Frame/OccluderGeometry.h` (positions and triangle indices,
+    occlusion-cache revision, back-faces flag), copied once per mesh in preparation
+    (`SceneRenderer::HoldFrameOccluders`, kept while the mesh's CPU/authored revisions and source vectors
+    are unchanged, dropped 240 frames after its last use), held by the packet (`occluders`) and pointed to
+    by `FrameRenderItem::occluder`. `BuildCameraOcclusionBuffer` rasterizes only these (building boxes and
+    terrain surfaces); the `ENGINE_VISIBILITY_OCCLUSION_MESHES=1` instanced-placement path still reads
+    live meshes (A/B only). Midtown: 471 meshes, 15 MB, occlusion counts unchanged, build 0.67 → 0.52 ms,
+    loop median 16.9 ms (b2b 16.6, noise). landscape_demo Vista: ~4 MB; renders the same (wind and clouds
+    only).
+  - [x] Item values recording read from live objects (2026-12-06): object layer (LOD scale, detail cost
+    weight), BakedLightingData values and sprite colour are copied onto the frame item every frame
+    (`RefreshFrameItemValues`, cached items too); the visibility funnel reads `meshConfig.front`.
+    Remaining scan hits checked: Camera/Scene/Environment/Texture are fallbacks for packet-less renders,
+    owner-thread prepare-end code (`StartPreparedCameraOcclusion`, `CaptureSky`) or debug paths (trace,
+    DRED tags, heat names, verifiers); Sprite getters return constants; SpatialManipulator reads only run
+    with manipulators, where the front-half signal is already withheld (keep the wait then);
+    `ENGINE_VISIBILITY_OCCLUSION_MESHES=1` (A/B) still reads live meshes (keep the wait then too);
+    `ENGINE_WIND_FRAME_STEP` reads the live frame index (capture override only).
+  - [x] Front-half wait can be dropped (2026-12-06): `SceneRenderer::RecordsWithoutFrontHalfWait` (not
+    with manipulators or `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`), `ENGINE_FRONT_HALF_WAIT=0`. Without the
+    wait: ref views match (wind only), `ENGINE_MESH_STATE_VERIFY=1` 0 mismatches and 0 instance data
+    edited in place. Alone it gained nothing: preparation still harvested the recording first, so
+    only the update overlapped it (B2a was not in effect).
+  - [x] B2a in effect (2026-12-06): the prepare step prepares the next frame first and harvests after
+    (`ENGINE_PREPARE_BESIDE_RECORDING=0`: old order; harvest first anyway with portals/warp volumes).
+    Backend per-slot state recording uses outside the renderer (persistent instance pool and batches,
+    automatic instancing) follows `IGraphicsContextFactory::GetRecordingFrameSlot/Serial` (set by each
+    pass), not the prepared slot that `BeginRecording` advances. The harvested frame keeps its scene
+    snapshot. Midtown DX12 medians: old order 16.6 / 16.9, prepare beside 16.2 / 16.2 / 16.2, plus no
+    front-half wait (now the default) 15.5 / 15.7 ms. Ref views wind-only, verifiers clean.
+    Now the simulation thread is the bound: update 8.1-8.3 + prepare 6.0 ms. The update was 5.2 ms when
+    it did not overlap the recording: CPU contention (job workers, memory) to find with B3, then C2/C3.
+- From "B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thr":
+  - [x] Stage numbers (2026-12-06): `stage_{simulation,recording,render,gpu}_{busy,idle}_ms` and
+    `limiting_stage` in frames.jsonl (simulation = update + prepare work without the recording waits),
+    `recording_slot_wait_ms`, `render_submit_wait_ms`, `recording_wall_ms`; `.local/apocalypse/bench/stages.py`.
+    Midtown: simulation limits 70 % of frames, GPU 14-19 %, recording 11-18 %.
+  - [x] Fair job loops (2026-12-06): a worker joins the urgent loop first, else the open loop with the
+    fewest workers (`ENGINE_JOB_LOOP_FAIR=0`: first listed). Recording ~0.4 ms shorter, frame within noise.
+  - [x] Commit fence (2026-12-06): the update was bimodal (2.5 vs 10-12 ms): structural commits
+    (`CommitPendingObjectChanges`) and retired removals waited for the recording in flight, 2.6 ms a frame
+    on average. Recording reads only its packet now (the last live read, the SpatialManipulator list in
+    `SelectRenderPassBuffers`, reads the packet's), so `Scene::FenceLiveRenderReaders` waits only for a
+    recording that still reads the live scene (portals, warp volumes, `ENGINE_VISIBILITY_OCCLUSION_MESHES=1`);
+    non-retired removals and background fences still wait. `ENGINE_LIVE_READER_FENCE=all`: old waits.
+    Midtown DX12 pairs: 13.19 / 13.25 ms vs 16.43 / 15.44 (p95 23.7 vs 28-31). Packet verifier: 0 instance
+    data edited in place. Ref views: no object missing; road detail sharper and one shadow edge softer than
+    with the old waits (streaming/shadow cache state at the capture frame?), not explained yet.
+- From "B4 Input latency. Decided (user, 2026-12-06): late-latch the camera (newest mouse/camera i":
+  - [x] Late latch (2026-12-06): `Components/Camera/CameraLateLatch.h` (interface a look controller
+    implements; `FirstPersonController` does, its look math split into a side-effect-free
+    `ComputeLook`); `SceneRenderer::LateLatchCamera` turns the packet's camera snapshot just before
+    recording launches (start of the next update, its input current) and restarts the prepared early
+    occlusion build with the latched view (the old one is joined as `superseded`). Only for the camera's
+    own view (no warp volumes, not 2D, target look). `ENGINE_CAMERA_LATE_LATCH=0` off (A/B),
+    `ENGINE_CAMERA_LATE_LATCH_LOG=1` logs the added turn and skip reasons. spin_test `--look-yaw 20`
+    (`--warmup 600`: the scripted click must land after the scripts start): every frame latched, mean
+    turn 2.85° = the next update's.
+- From "C1 Recording in parallel: with no scene access left, no recording mutex to share. The came":
+  - [x] Shadow caster signatures (`ShadowCascadeContent`, far region grid) in 128-item chunks on the
+    render jobs, partial sums added (order-independent, same result; `ENGINE_PARALLEL_SHADOW_CONTENT=0`
+    serial). Shadow recording 6.84 / 6.93 → 5.68 / 6.18 ms, frame 10.19 / 10.43 → 9.67 / 10.08 ms
+    (interleaved pairs, normal-view frames).
+  - [x] Each redrawn cascade its own job (2026-12-07): child packets (`GraphicsCommandPacket::AppendPacket`,
+    replayed inline in cascade order), automatic groups record into the job's packet
+    (`t_shadowCascadeContext`); needs hoisted culls. `ENGINE_PARALLEL_SHADOW_CASCADES=0` serial. No gain:
+    73 % of frames redraw one cascade and the cascade draw loop is only ~0.3 ms; frames with 2 cascades
+    submit 3.36 vs 3.33 ms. Kept for frames that redraw every cascade (cuts, fast turns).
+- From "The shadow cost is the hoisted culls' serial replay: 1.2-1.8 ms for ~630-790 groups (~2 us":
+  - [x] Shadow batches prefetched in the parallel gather (lookup and tile compare on the workers, as the
+    camera pass; the gather now gets the group's pipeline; `ENGINE_SHADOW_BATCH_PREFETCH=0` off):
+    shadow submission 1.72 / 1.60 → 1.51 / 1.56 ms (2026-12-07).
+  - [x] The per-range recording lock (`pipelineLock`) held only for the first pipeline compiles, not to
+    the end of the range (it made the camera and shadow batch loops take turns); Acquire, buffer
+    creation and the reference cull lock again. `ENGINE_NARROW_BATCH_LOCK=0` old scope. Shadow
+    recording 5.32 / 5.43 → 5.20 / 5.39 ms, frame 9.54 / 9.81 → 9.46 / 9.66 ms (near noise).
+- From "C2 Prepare: streaming off the frame's path (scene prepare p95 9-11 ms, mean 1.3 ms over me":
+  - [x] `BuildingFarMeshes::Run`: building index and per-cell lists rebuilt only when the BuildingAssembly
+    list or the enabled set changes, object lookups only after the list changed (2026-12-06). Frame within
+    noise (12.69 vs 12.50 / 12.83 ms); ref views wind only.
+  - [x] `Texture::StreamFrame`: the per-texture demand pass runs on the render jobs, counts gathered after
+    it in registry order (2026-12-06; `ENGINE_TEXTURE_STREAM_PARALLEL=0` serial). prepare_assets 0.68 →
+    0.42 ms, scene_prepare -0.3-0.5 ms; frames 12.17 / 11.75 vs 11.89 / 12.16 ms (noise), all runs of the
+    session now under 12.5 ms median. Ref views wind only.
+  - [x] Building builds off the frame's path (2026-12-07). `ENGINE_PREFAB_LOAD_PROFILE=1` over the Midtown
+    loop: scene graphics preparation was 1036 ms, 849 ms of it `BuildingAssembly` (110 builds, up to 79 ms a
+    frame): streamed furnishing draws 307 (mesh uploads on taking a read mesh), `AssembleBuilding` 187,
+    `DrawParts` 92, colliders 69 (7 builds, up to 26 ms), shadow proxy 62. Now: part meshes read by
+    `InstancedPartDraws`' reader thread get their vertex buffer there where the factory allows it (DX12;
+    `ENGINE_PART_MESH_WORKER_BUFFERS=0`); a building keeps its placements until a setting changes
+    (`ENGINE_BUILDING_PLACEMENT_CACHE=0`); running, placements are assembled on a job and the building
+    builds when they arrive, its far mesh drawing it meanwhile (`ENGINE_BUILDING_ASYNC_ASSEMBLY=0`). Graphics
+    preparation 764 ms over the loop; 2 pairs vs all three off: `prepare_graphics_ms` mean 0.28/0.33 vs
+    0.45/0.62, p99 6.8/8.9 vs 12.7/18.6; frame medians 11.31/11.66 vs 11.40/12.44 ms. Ref views unchanged.
+    Bench frames now carry `texture_evictions_total` / `texture_stream_upload_mib_total` (the loop evicts
+    ~105 textures and uploads ~150 MB in 600 frames: streaming does not thrash; `UploadMipTail` in the
+    profile is the load).
+  - [x] Frame items' spike half (2026-12-07): bench frames now carry the item timers
+    (`prepare_item_{validation,textures,shaders,mesh_state,lod,bounds}_ms`). In spike frames 3 of the 4 extra
+    ms were `FillMeshDrawConfig` → `Mesh::GetTextureUvWorldScale`, measuring every triangle of a mesh at its
+    first draw (vehicles 2-5 ms, merged far meshes of ~1M vertices up to 16 ms; 672 ms over the loop). Now
+    measured where the geometry is made: `Mesh::LoadFromFile` (mostly loader threads), shared prefab geometry
+    (`PrepareGeometry`, worker), building part meshes (reader thread), far mesh merges
+    (`Mesh::PrepareTerrainGeometry`, carried in by `SetTerrainGeometry`) (`ENGINE_UV_SCALE_PRECOMPUTE=0`
+    off); what is left is measured in 2048-triangle chunks on the render jobs (`ENGINE_UV_SCALE_PARALLEL=0`
+    serial). First-draw measuring 672 → 14 ms over the loop. 2 pairs vs both off: frames over 20 ms 23/29 vs
+    37/38, frame p95 18.3/20.0 vs 22.4/22.5 ms, `prepare_items_ms` p99 5.3/7.0 vs 13.3/13.0; medians in noise
+    (11.46/12.17 vs 11.48/11.86).
+  - [x] Reused items fill their MeshDrawConfig in one parallel pass after the loop (2026-12-07,
+    `ENGINE_PARALLEL_ITEM_CONFIG=0` off): `prepare_items_ms` median 2.38 -> 2.18 ms in two interleaved
+    pairs; simulation busy and frame median within noise.
+  - [x] Building graphics preparation after the async work (2026-12-07, `ENGINE_PREFAB_LOAD_PROFILE=1`, temporary
+    stage timers): `BuildingAssembly` 550-610 ms a loop = furnishing draws 226-274 (`InstancedPartDraws::Build`:
+    `SharedPrefabParts::Attach` 147, of it ~500 new shared-part objects 90-108, of that the material load 68:
+    texture path lookups 44, parse 25), `DrawParts` 108, shadow proxy 46, shell draws 45-52, doors 25-32. The
+    material cost comes in bursts: ~100 new parts in the frame a building's furnishings arrive (up to 21 ms),
+    real CPU (`QueryThreadCycleTime` ~3,000 cycles/us), not preemption; each first lookup of a texture path asks
+    the filesystem (~0.1 ms). Now a part whose mesh is still loading has its material warmed on the mesh reader
+    ahead of the queued reads (`Material::PrewarmFile`: parse, both path lookups, `Texture::Acquire`;
+    `ENGINE_PART_MATERIAL_PREWARM=0` off), and the parsed material tree is shared instead of copied. Profiled
+    pairs: `BuildingAssembly` 494/499 vs 551/573 ms a loop, worst build 21/27 vs 31 ms; bench pairs: frame p95 and
+    frames over 20 ms within noise. Ref views wind only. A per-file texture memo was tried and dropped (misses
+    dominate). Left in the burst: `DrawParts` (~1 ms a build, up to 15) and `Attach` bookkeeping per block.
+  - [x] `BuildingAssembly::DrawParts` (2026-12-07): grouping the shell's placements by mesh was ~30 compares a
+    placement in ordered maps keyed by mesh paths (long shared prefixes); now each placement's mesh is numbered
+    once by hash, blocks gathered by (number, block) and the ordered map filled once per distinct key (part
+    order unchanged), and floor-kit props are looked up once per name. Profiled: grouping 64 -> 42 ms a loop,
+    furnishing loop 35 -> 25 (doors 24 -> 11, the first run's maximum a one-time load). Ref views wind only.
+  - [x] The whole reused-item refresh in that parallel pass (2026-12-07): the loop copies the cached item (and
+    runs queued texture/shader work), the pass refreshes object values, material flags, fades, GPU LOD fields,
+    draw config and the mesh state (`Mesh::RenderState`, the item's own mesh), fresh states held in order after.
+    Sections measured first: serial loop 1.44 ms of 2.27, render-slot pass 0.44, validation 0.24. Two
+    interleaved pairs vs `ENGINE_PARALLEL_ITEM_CONFIG=0` (all serial): `prepare_items_ms` 1.74/1.77 vs 2.52/2.49,
+    simulation busy 7.96/7.99 vs 8.76/8.92 ms (medians), frame medians 11.41/11.17 vs 11.55/11.40; reuse counts
+    equal; ref views wind only.
+  - [x] Render-slot cleanup from a scene removal log (2026-12-07): every structure change (most frames while
+    streaming) asked `Scene::GetObjectId` for every slot's owner, 2.7 % of the simulation thread. The scene now
+    logs removed objects (`Scene::RemovalCursor` / `ForEachRemovedSince`; a whole-scene change or more than 64k
+    removals since a cursor answers false and the caller checks everything) and only their slots go
+    (`ENGINE_SLOT_REMOVAL_LOG=0` old check). A temporary cross-check over 600+ cleanups found no slot either
+    way. Two pairs: `prepare_items_ms` 1.55/1.54 vs 1.83/1.92, simulation busy 7.81/7.94 vs 8.02/8.62 ms.
+  - [x] Material record keys hashed on the workers (2026-12-07): `HoldFrameMaterialRecords` was 6.3 % of the
+    simulation thread (profile `.local/routes/fly/c4`), the per-material key (~30 fields, two strings, nine
+    texture handles; cache misses) serially for every item. Now `MaterialRecordKey` runs per item in parallel,
+    the serial loop keeps stamps, shader errors and record builds; materials with a custom reflection
+    environment are keyed in the loop (`ENGINE_PARALLEL_MATERIAL_KEYS=0` off). Record builds equal in both
+    modes (7.3-7.8k a run). Two pairs: `scene_prepare_ms` 4.44/4.80 vs 4.79/5.16, simulation busy 7.48/7.97 vs
+    7.87/8.39 ms (medians).
+  - [x] Prefab file checks and the overlay draw list (2026-12-07, simulation-thread profiles of the Midtown
+    loop): spawning a door asked the file system ~8 times (base path `exists`, two stamp pairs, `absolute`);
+    the answers are now kept a second per thread like `PrefabLod::LevelCount`, cleared when the engine writes
+    a prefab (`ENGINE_PREFAB_STAT_MEMO=0` asks every time). `SpawnDoors` 2.36 -> 0.66 %, file stats 1.68 ->
+    0.53 %. The UI draw list reserves the last list's size and keeps font atlases per resolved font and pixel
+    size (a path normalisation per text item before): `BuildDrawList` 4.36 -> 2.52 %. Output unchanged.
+- From "Frame items updated on change instead of walked (now ~1.55 ms). Left: the item copy (~2,30":
+  - [x] Stage 1, retained records (2026-12-07, RTX 4090, DX12 Midtown loop, two interleaved pairs,
+    medians): the parallel unchanged-test is the change list; the serial loop only notes the cached
+    entries of unchanged items, one parallel pass copies, refreshes and slots them after the rebuilt ones,
+    and each cache entry keeps its render slot (slot cleanup erases the entry when it frees a slot of the
+    object), so no slot-map lookup. Shared prefab part objects are `isStatic` (they never move), so their
+    test runs on the workers in frames without a prepared hierarchy (most frames while streaming: ~1,430
+    serial tests a frame before, 0 now). `prepare_items_ms` 1.80 -> 1.23-1.26 (loop 0.92 -> 0.24, slot
+    assignment 0.17 -> 0.05, refresh 0.20 -> 0.45 as it now holds the copy); frame unchanged (recording
+    limits). `ENGINE_FRAME_ITEM_DIRTY_LIST=0` old path; `ENGINE_FRAME_ITEM_CHECK=1` looks every slot up
+    anyway and logs mismatches and duplicate item keys: 0 over 900 frames; camera-visible items equal in
+    both modes (1,511-1,512). New bench fields `prepare_item_loop/refresh/slot_cleanup/slot_assign_ms`,
+    `prepare_item_serial_tests`, `prepare_transform_structure_fallback`.
+- From "C3 Update: terrain streaming decisions (`TerrainManager::Update` ~1 ms, far objects 0.75) ":
+  - [x] Physics body check in parallel (2026-12-06): `PrepareStep` asks each body read-only on job workers
+    (`RigidBody::CheckBodyUnchanged`, `NeedsTransformSync`) and runs `EnsureBodyIfChanged`/sync serially only
+    for the bodies that need it (`ENGINE_PHYSICS_PARALLEL_CHECK=0` = serial). Midtown DX12: `physics_setup_ms`
+    0.70 -> 0.16, `simulation_update_ms` 3.25 -> 2.65; PrepareStep 7.2 % -> 2.5 % of the sim thread.
+  - [x] Near terrain object layers cached (2026-12-06): `UpdateNearObjects` keeps the loaded cells'
+    `TerrainObjectLayer` children (`m_nearLayers`), rebuilt when the layer component revision or the loaded
+    cells change, instead of walking every child of every loaded cell each frame. Midtown DX12 (2 pairs vs a
+    baseline exe): `simulation_update_ms` 2.58 -> 2.04, `update_objects_ms` 1.37 -> 0.94,
+    `stage_simulation_busy_ms` 9.6 -> 9.0 (medians); frame median ~0.1 ms lower (11.6 ms). Ref views unchanged.
+  - [x] Building colliders off the scene thread (2026-12-07): a building's collider was 10-30 ms of triangle
+    gathering in its build plus 20-50 ms of Bullet BVH in `RigidBody::EnsureBody` (29k / 72k triangles). Now,
+    running, `BuildColliders` lists the pieces (paths, matrices) and a job gathers the triangles and builds
+    the shape (`RigidBody::PrepareTriangleShape`); the collider object is added when it lands
+    (`CollectColliders`) and its `MeshObjectCollider` hands the prepared shape to the body
+    (`SetPreparedTriangleShape`, used while mesh, geometry revision and `RigidBody::BodyScale` match).
+    `ENGINE_BUILDING_ASYNC_COLLIDERS=0`: in place. EnsureBody for them now < 0.5 ms. Unchanged inputs keep the
+    collider (key: placements, furnishings, scale), and a stream rebuild without colliders now removes the
+    old object (it stayed before). The loop's two collider builds fall in the bench warm-up: 2 pairs show
+    medians in noise (11.42/11.28 vs 12.21/11.37 ms), worst frames 36.5-38 vs 41.7-41.8 ms.
+  - [x] Distant node selection on a worker (2026-12-07): split, 2:1 balance, seams and build order are
+    `TerrainManager::SelectFarNodes` over a snapshot (`FarSelectionInput`); in play it runs as a job and the
+    frame applies it when it lands (`ApplyFarSelection`), discarded if a cell's leaves were dropped or the far
+    terrain cleared meanwhile (`m_farSelectionGeneration`); editor and loading choose inline.
+    `ENGINE_FAR_SELECTION_ASYNC=0` old path. Vulkan pair: main-thread selection 0.265 -> 0.019 ms a frame
+    (each choice ~4 ms before, now the snapshot copy); frame medians equal (GPU-bound there). DX12 Low pairs
+    (selection rare there): medians 12.87/12.71 vs 12.76/12.67 ms. Captures unchanged. Not run:
+    `TerrainManagerTests`, `TerrainFarTileSchedulingTests` (sources not on this PC's `.local/tests`).
+  - [x] `TrimMemoryBudget` without far nodes (2026-12-07): `GetMemoryUsage(false)` skips the far-node walk the
+    budget subtracted again (trim and the load gate). Vulkan loop: 0.24 -> 0.02 ms a call.
+  - [x] Distant node installs prepared on the worker (2026-12-07): the build job runs
+    `Mesh::PrepareTerrainGeometry` (winding, bounds, UV scale) and the main thread installs it
+    (`SetTerrainGeometry(Prepared&&, static, defer)`) into the node's own static vertex buffer instead of the
+    content-hashing `AcquireMeshBuffer`; DX12 creates that buffer on the worker, Vulkan on the main thread
+    (device-local, batched upload). `ENGINE_FAR_PREPARED_INSTALL=0` old path. Vulkan loop: 0.28 -> 0.058 ms a
+    node, install total 426 -> 219 ms; GPU time and captures unchanged; DX12 Low median 12.7 ms.
+  - [x] Hybrid building colliders (user decision 2026-12-07): a piece whose mesh is a closed axis-aligned box
+    (`ClosedBox`: every triangle on a bounds face, each face covered 1x or 2x) and furnishing footprints
+    collide as `btBoxShape`s in a compound with one BVH of the remaining triangles
+    (`RigidBody::PrepareBoxesAndTriangles`); non-uniform body scale or `ENGINE_BUILDING_BOX_COLLIDERS=0` = all
+    triangles. Midtown: 1,722 and 634 boxes for the 2 near buildings, 28 % of their triangles. Test
+    `BuildingAssemblyTests` (`TestHybridColliders`): rays on a turned tenement agree with its triangles
+    2842/2842. The BrickTenement kit yields only `corner_inner` (corner_outer and roof_slab lack a bottom,
+    partitions their ends).
+- From "C5 Less loaded: hierarchical far city. Far-mesh cells merged again per ring (256 m → 1 km ":
+  - [x] Stage 1 merged (2026-12-06): road kit items listed per 256 m square near the camera only
+    (`nearCell` / `nearMargin` in road_kit.json; `ENGINE_SHARED_PARTS_NEAR=0` old path). Midtown DX12 pairs
+    15.61 / 15.46 ms vs 16.01 / 16.46, instances submitted 459k vs 658k, tile prepare 0.78 vs 0.99 ms; ref
+    views differ by wind only. Pop-in (2026-12-06): 12 consecutive-frame pairs along the loop
+    (`--capture-every 50 --capture-burst 2`) show motion edges only, no object appearing or vanishing.
+- From "D1 GPU-driven submission: ExecuteIndirect draws (command = draw CBV, visible-list SRV, VBV":
+  - [x] Stage 1, fewer and cheaper binds (2026-12-06, branch pipeline-d1): one packet command per instance
+    draw (`IGraphicsContext::SubmitInstanceDraw`), DX12 draw-state filter during packet replays, batched
+    buffer keep-alive. `ENGINE_D1=0` (or `ENGINE_PACKED_INSTANCE_DRAWS` / `ENGINE_DX12_DRAW_STATE_CACHE` /
+    `ENGINE_DX12_BATCHED_RETAIN=0`) for the old path.
+  - [x] Stage 1 checked and merged (2026-12-06): Midtown DX12 pairs 15.50 / 15.23 ms vs `ENGINE_D1=0`
+    15.64 / 15.67, render thread 6.0 vs 6.9 ms, GPU unchanged; ref views with MSAA off and 4x differ by wind
+    only; Vulkan grass_test renders normally.
+  - [x] landscape_demo ForestEdge on DX12 (2026-12-06): on vs `ENGINE_D1=0` differs exactly as much as two
+    runs with D1 on (30.8 % of pixels, run-to-run variation), so D1 adds nothing.
+- From "D2 GPU time: exclusive stage timing (a barrier between stages, A/B only) to split the 8.3 ":
+  - [x] Vulkan GPU-only buffers in device memory (2026-12-07): `VulkanBufferFactory::CreateBuffer` put every
+    buffer in host-visible memory (system RAM on a discrete GPU), so compute outputs, the AO depth copy and
+    cull lists were read across PCIe. `AccessMode::Default` buffers (not constant buffers, whose bytes
+    `SetConstantBuffer` pushes from the CPU) are now device-local, initial data through the upload batcher
+    (its barrier now covers all later commands, not only vertex input). `ENGINE_VULKAN_DEVICE_LOCAL_BUFFERS=0`
+    old placement; `ENGINE_AMBIENT_OCCLUSION=0` turns AO off for A/B. Midtown loop on Vulkan (this PC):
+    frame median 72.9 -> 32.7 ms, GPU 70.9 -> 30.5 (AO 17.3 -> 0.8, terrain 17.6 -> 9.0, shadow 4.8 -> 2.8,
+    sky 2.5 -> 0.2), now level with DX12 default (33.8). Same view ("Ruins collapsed view") on/off: same
+    content, differences are clouds and shadow edges from scene time (frame times differ 2x); grass_test
+    renders normally. Not checked: the editor on Vulkan.
+  - [x] Vulkan per-frame upload buffers in ReBAR memory (2026-12-07): `AccessMode::Upload` buffers (not
+    constant buffers) take arena ranges in the DEVICE_LOCAL|HOST_VISIBLE type when its heap is >= 1 GiB, up to a
+    quarter of that heap (`ENGINE_VULKAN_REBAR_MB` caps it, `ENGINE_VULKAN_REBAR_UPLOADS=0` off), else system
+    memory; staging stays in system memory. Midtown loop with the regenerated overgrowth (~950k plants), this PC:
+    frame median 56.4 -> 45.8 ms, GPU 45.9 -> 35.3, render thread 34.3 -> 27.1; uses ~256 MB of the 991 MB cap.
+  - [x] Vulkan render scale (2026-12-07): `VulkanGameRenderer::ApplyRenderScale` sizes the scene, TAA history and
+    bloom images to the scaled extent; composition upsamples. `ENGINE_RENDER_SCALE=0.5` on Midtown: GPU 35.3 ->
+    28.1 ms (opaque 17.6 -> 10.8, terrain 8.4 -> 2.9; shadows, independent of render size, unchanged).
+    Low preset (`ENGINE_QUALITY_PRESET=3`): frame 45.8 -> 36.7 ms, GPU 35.3 -> 22.5; image upscaled correctly.
+    The capture readback buffer is allocated on the last frame; it failed twice with OUT_OF_DEVICE_MEMORY in
+    300-frame Low runs (passed in three others), so it now tries every host-visible coherent type, cached
+    first, and logs video memory when all fail. Not checked: the editor views with render scale on Vulkan.
+  - [x] Cloud march grid divisor (2026-12-07): scene setting `volumetricClouds.resolutionDivisor` (1-4, default
+    4, was a fixed 2; inspector "Cloud Resolution Divisor"; `ENGINE_CLOUD_DIVISOR` A/B). Clouds 4.22 -> 1.37 ms;
+    Hudson overlook sky at 4 vs 2 differs by mean 1.25/255, no visible change.
+  - [x] Vulkan render thread, first part of D1 stage 4 (2026-12-07, benched on the RTX 4090, Midtown loop,
+    interleaved pairs, medians): constant buffers in cached host memory (the push-constant copy read
+    write-combined memory every draw; `ENGINE_VULKAN_CACHED_CPU_READS=0` off) render thread 11.30 / 10.96 ->
+    8.80 / 8.51 ms, frame 13.07 / 12.47 -> 11.35 / 11.19; material-set bind filter (no key build and hash
+    when the slots did not change; `ENGINE_VULKAN_BIND_FILTER=0`) render thread 8.49 / 9.14 -> 8.09 / 8.29;
+    per-draw buffers as push descriptors (`ENGINE_VULKAN_PUSH_DESCRIPTORS=0`) 8.93 -> ~8.2. Ruins collapsed
+    view with all three off vs on: differences are wind in the leaves only. Vulkan now 11.2 ms vs DX12
+    10.67 (render thread 8.5 vs 5.5); recording (~9.5 ms) limits most frames on both.
+
+### Base city (2026-12-09, done items moved from todo.md)
+
+- From "**Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, ":
+  - [x] Far meshes shell-only, baked again (apocalypse); distant cells within 1,500 m draw level 2 instead of
+    boxes; far meshes actually draw now (they had no GPU buffers). There is a high walk route ("Midtown high
+    loop"). Details and benches are in buildings_notes.md "Far meshes".
+  - [x] Walk back under 16 ms (2026-12-08, DX12, RTX 4090, 1,800 frames): 28.4 -> 13.7-14.4 ms median, p95
+    103 -> 33-35 ms; "Midtown high loop" 25.1 -> 13.8-15.0 ms (first measured 12.3-12.8 / 12.5 while far
+    cells were baking again and drew boxes: adding `colliderHeight` changed every far-mesh key, see below). The cost was interior churn on the simulation thread,
+    not shadows: the floor window (`FloorsWithin`) shrank with side distance, so walking past a tower rebuilt its
+    colliders (tower walls whole, up to 1M triangles, mesh made on the scene thread) and respawned its doors
+    (304 collider builds a walk). Now the window is a height band (only the camera's height moves it), wall
+    pieces collide only on the window's floors, colliders and interior doors only within `colliderHeight`
+    (new property, 12 m) of the camera, and `BuildDoors` keeps door objects whose spots did not change (it
+    spawned them all again beside the old ones on every streamed rebuild). Collider builds 304 -> 25.
+  - [x] Far-mesh keys: `BuildingFarMeshKey` hashes the building's serialized fields, so adding the
+    run-time-only `colliderHeight` changed every key and cells baked again on sight (91 strays in three runs;
+    no cell was missing from the bake). Such properties are now left out of the key (list in
+    `BuildingFarMeshKey`); the older ones (interior, collider, door distances) can join at the next format
+    revision. Checked: walk, high loop and street runs create no cache file.
+  - [x] Walk p95 33-35 -> 17.8-18.0 ms (2026-12-08, DX12, RTX 4090, 1,800 frames; median 11.8-12.0 ms). See
+    buildings_notes "Walk p95". High loop 13.1 / p95 32.3 -> 12.2 / 30.2 ms.
+  - [x] Old far-mesh cache files (2,597, LFS) removed; new bake committed.
+
+### Setting: abandoned city (2026-12-09, done items moved from todo.md)
+
+- [x] Dense traffic on the city's streets (user, 2026-12-07). Through the road kit rows, not
+  by merging a street's cars into one mesh: kit vehicles are already instanced per type (one draw per type,
+  part and level, GPU level pick and cull per car), so a merged street would lose per-car LOD and culling
+  and cost more; draw cost follows vehicle types, not car count. Steps: raise the `ROWS` chances in
+  `tools/apocalypse_road_kit.py` (abandoned traffic 0.10 -> ~0.5, parked 0.35 -> ~0.8); maybe a "Jammed
+  traffic" group for avenues with tighter spacing, same ~20 types; regenerate the kit and the city's roads
+  (`tools/build_apocalypse_city.py`), values stay RoadKit row properties; capture an avenue view on
+  Vulkan and note the triangle and instance cost (for the target machine).
+  Done (rows and measurement below; closed 2026-12-09):
+  - [x] Rows (2026-12-07): parked 0.8, abandoned 0.5, "Jammed traffic" bumper to bumper on roads with
+    4+ travel lanes (6.5 m slots, chance 0.95, jitter 0.25 m, same 20 types); RoadKit row `yaw` turns one-way lanes' cars to face one way.
+    Kit and both setting scenes' road rows regenerated (rows only; apocalypse_notes.md phase 2).
+    Expected vehicles ~90k -> ~297k city-wide (jammed ~84k).
+  - [x] Measured (2026-12-07, RTX 4090, fog off): "Times Square street" on Vulkan 11.6 ms median, 7th Ave
+    jammed lane to lane, no overlaps. Midtown loop DX12 frame 10.36 -> 10.63 ms, GPU 7.6 -> 8.3, placement
+    triangles drawn 2.4M -> 5.1M, shadow triangles 0.17M -> 0.39M, draws 2,238 -> 2,244 (types, not cars);
+    Vulkan 11.19 -> 11.57 ms; world ready 12.2 -> 12.9 s (kit layout at load).
+- From "Combined prefabs (user, 2026-12-07: "street lamps, lights etc. should be 1 object with a c":
+  - [x] Compound colliders built (user, 2026-12-07): `TerrainObjectLayer::compoundColliders` (on; inspector
+    "Compound colliders", saved only when off; `ENGINE_COMPOUND_COLLIDERS=0` A/B) puts a square's static
+    box colliders into one object per body setting, a boxes-only compound (`RigidBody::PrepareBoxesAndTriangles`
+    on a `MeshObjectCollider` that now takes a prepared shape without a Mesh); other colliders and sheared
+    boxes keep their own objects; `FindColliderPlacement(object, child)` gives a hit's placement.
+    `CompoundColliderTests` (bodies rest on both boxes, fall through the gap, scale 1 and 2). DX12 Midtown
+    loop, RTX 4090, two pairs: streamed collider objects 803 -> 60, physics 0.54-0.56 -> 0.24-0.25 ms,
+    simulation update 1.79-1.86 -> 1.50-1.54, simulation stage busy -0.5 ms. Not checked by hand: walking
+    into props in Game.exe. The ~480 disabled items in frame preparation are not colliders (no mesh);
+    still open which objects they are.
