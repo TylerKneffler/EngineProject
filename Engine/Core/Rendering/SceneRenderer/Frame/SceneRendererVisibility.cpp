@@ -46,6 +46,7 @@ std::optional<TerrainFootprint> TerrainFootprintForItem(
     const glm::vec3& cameraPosition)
 {
     if (!item.mesh || !item.hasBounds || item.sprite ||
+        item.warpedVertexBuffer || item.traversalChartPortal ||
         item.blended)
         return std::nullopt;
     const glm::mat4& world = item.world;
@@ -261,12 +262,14 @@ void SceneRendererVisibility::PrepareTerrainOcclusion(
     const glm::vec3& cameraPosition,
     bool shadowOnly,
     bool includeEditorVisuals,
+    bool hasPortalViews,
     bool editorMode2D,
+    bool terrainWarpActive,
     std::vector<TerrainFootprint>& terrainBlockers,
     std::vector<TerrainFootprint>& solidBlockers)
 {
     const bool useTerrainOcclusion = !shadowOnly && !includeEditorVisuals &&
-        !editorMode2D;
+        !hasPortalViews && !editorMode2D && !terrainWarpActive;
     const bool terrainOcclusionEnabled = useTerrainOcclusion &&
         ReadEnvFlag("ENGINE_VISIBILITY_TERRAIN_OCCLUSION", true);
     const bool solidOcclusionEnabled = useTerrainOcclusion &&

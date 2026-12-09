@@ -1,0 +1,265 @@
+{
+  "name": "Office tower floor",
+  "use": "office",
+  "layout": "open",
+  "corridor": 1.8,
+  "roomWidth": 4.2,
+  "roomDepth": 7.0,
+  "minDepth": 2.6,
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "rooms": [
+    {
+      "name": "Meeting room",
+      "weight": 3,
+      "minWidth": 3.2,
+      "minDepth": 3.6,
+      "props": [
+        {
+          "prop": "meeting_table",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "tv_stand",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "planter",
+          "at": "front",
+          "along": 0.95
+        }
+      ]
+    },
+    {
+      "name": "Restrooms",
+      "weight": 3,
+      "minWidth": 3.2,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "toilet_stall",
+          "at": "back",
+          "along": 0.1
+        },
+        {
+          "prop": "toilet_stall",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "toilet_stall",
+          "at": "back",
+          "along": 0.9
+        },
+        {
+          "prop": "restroom_sinks",
+          "at": "front",
+          "along": 0.8
+        }
+      ]
+    },
+    {
+      "name": "Office",
+      "weight": 2,
+      "minWidth": 2.6,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "desk",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "bookshelf",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "planter",
+          "at": "right",
+          "along": 0.85
+        }
+      ]
+    },
+    {
+      "name": "Pantry",
+      "weight": 1,
+      "minWidth": 2.6,
+      "minDepth": 2.6,
+      "props": [
+        {
+          "prop": "kitchen",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "dining_table",
+          "at": "centre",
+          "along": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Copy room",
+      "weight": 1,
+      "minWidth": 2.0,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "storage_shelf",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "storage_shelf",
+          "at": "left",
+          "along": 0.5
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "prop": "planter",
+      "at": "front",
+      "spacing": [
+        7.0,
+        0.0
+      ]
+    },
+    {
+      "prop": "desk_pair",
+      "at": "rows",
+      "spacing": [
+        2.8,
+        7.2
+      ]
+    },
+    {
+      "prop": "cubicle",
+      "at": "rows",
+      "spacing": [
+        1.8,
+        3.6
+      ]
+    },
+    {
+      "prop": "elevator_doors",
+      "at": "coreWall",
+      "offset": [
+        1.3,
+        0.0
+      ]
+    },
+    {
+      "prop": "elevator_doors",
+      "at": "coreWall",
+      "offset": [
+        2.7,
+        0.0
+      ]
+    }
+  ],
+  "props": {
+    "bookshelf": {
+      "mesh": "Assets/Buildings/FloorKits/Props/bookshelf.mesh",
+      "size": [
+        0.9,
+        0.35
+      ]
+    },
+    "cubicle": {
+      "mesh": "Assets/Buildings/FloorKits/Props/cubicle.mesh",
+      "size": [
+        1.7,
+        1.7
+      ]
+    },
+    "desk": {
+      "mesh": "Assets/Buildings/FloorKits/Props/desk.mesh",
+      "size": [
+        1.4,
+        1.3
+      ]
+    },
+    "desk_pair": {
+      "mesh": "Assets/Buildings/FloorKits/Props/desk_pair.mesh",
+      "size": [
+        1.6,
+        2.6
+      ]
+    },
+    "dining_table": {
+      "mesh": "Assets/Buildings/FloorKits/Props/dining_table.mesh",
+      "size": [
+        1.4,
+        1.9
+      ]
+    },
+    "elevator_doors": {
+      "mesh": "Assets/Buildings/FloorKits/Props/elevator_doors.mesh",
+      "size": [
+        1.3,
+        0.12
+      ]
+    },
+    "kitchen": {
+      "mesh": "Assets/Buildings/FloorKits/Props/kitchen.mesh",
+      "size": [
+        2.4,
+        0.62
+      ]
+    },
+    "meeting_table": {
+      "mesh": "Assets/Buildings/FloorKits/Props/meeting_table.mesh",
+      "size": [
+        2.4,
+        2.5
+      ]
+    },
+    "planter": {
+      "mesh": "Assets/Buildings/FloorKits/Props/planter.mesh",
+      "size": [
+        0.8,
+        0.8
+      ]
+    },
+    "restroom_sinks": {
+      "mesh": "Assets/Buildings/FloorKits/Props/restroom_sinks.mesh",
+      "size": [
+        1.8,
+        0.55
+      ]
+    },
+    "storage_shelf": {
+      "mesh": "Assets/Buildings/FloorKits/Props/storage_shelf.mesh",
+      "size": [
+        1.8,
+        0.5
+      ]
+    },
+    "toilet_stall": {
+      "mesh": "Assets/Buildings/FloorKits/Props/toilet_stall.mesh",
+      "size": [
+        1.0,
+        1.6
+      ]
+    },
+    "tv_stand": {
+      "mesh": "Assets/Buildings/FloorKits/Props/tv_stand.mesh",
+      "size": [
+        1.6,
+        0.45
+      ]
+    }
+  }
+}

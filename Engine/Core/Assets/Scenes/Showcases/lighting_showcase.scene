@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <Scene xmlns:components="urn:engine-components" version="1">
-  <settings dimension="0" showGrid="true" gridHalfSize="15" gridCellSize="1" gridOpacity="0.25" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="" hdriLightingEnabled="false" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" outputExposure="0" renderMode="0" sceneViewUiOverlay="false">
+  <settings dimension="0" showGrid="true" gridHalfSize="15" gridCellSize="1" gridOpacity="0.25" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="" hdriLightingEnabled="false" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" outputExposure="0" renderMode="0" sceneViewUiOverlay="false" portalDebugVisuals="false" sceneCameraWarpLookThrough="false" portalDebugWireframe="false" portalDebugTintRemoteView="true" portalDebugOverlayAlpha="0.45" portalRecursionDepth="2" portalConnectionRepeatLimit="2" portalMaxViewsPerFrame="24">
     <gridColor _arrayEncoding="spaceSeparatedNumbers">0.3 0.3 0.35</gridColor>
     <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.4 0.5 0.8</gridOriginColor>
     <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.035 0.04 0.07</ambientColor>

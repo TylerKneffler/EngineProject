@@ -1,6 +1,7 @@
 #include "Engine/Editor/State/EditorViewState.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "HierarchyView.h"
+#include "Scene/SceneRoadTool.h"
 #include "Engine/Editor/Core/PrimitiveObjectFactory.h"
 #include "Engine/Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
@@ -181,10 +182,11 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
     if (worldMenu.addRequested || !worldMenu.primitive3D.empty() ||
         worldMenu.addSpriteRequested || worldMenu.addParticleEmitterRequested ||
         worldMenu.addLightProbeRequested ||
-        worldMenu.addLightProbeGroupRequested)
+        worldMenu.addLightProbeGroupRequested || worldMenu.addRoadRequested)
     {
         m_pendingAddParent = nullptr;
-        m_pendingAddType = !worldMenu.primitive3D.empty() ? PendingAddType::Primitive3D
+        m_pendingAddType = worldMenu.addRoadRequested ? PendingAddType::Road
+            : !worldMenu.primitive3D.empty() ? PendingAddType::Primitive3D
             : (worldMenu.addSpriteRequested ? PendingAddType::Sprite
             : (worldMenu.addParticleEmitterRequested ? PendingAddType::ParticleEmitter
             : (worldMenu.addLightProbeRequested ? PendingAddType::LightProbe
@@ -323,6 +325,11 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
             {
                 created=m_scene->AddObject("Light Probe Volume");
                 created->AddComponent<Engine::Components::LightProbeGroup>();
+            }
+            else if (m_pendingAddType == PendingAddType::Road)
+            {
+                created = RoadTool::CreateRoad(*m_scene);
+                if (!created) LogInteraction("Add road: the scene has no Terrain Manager");
             }
             else
             {
@@ -804,10 +811,11 @@ void HierarchyView::DrawObjectNode(
     }
     if (menu.addRequested || !menu.primitive3D.empty() || menu.addSpriteRequested ||
         menu.addParticleEmitterRequested ||
-        menu.addLightProbeRequested || menu.addLightProbeGroupRequested)
+        menu.addLightProbeRequested || menu.addLightProbeGroupRequested || menu.addRoadRequested)
     {
         m_pendingAddParent = obj;
-        m_pendingAddType = !menu.primitive3D.empty() ? PendingAddType::Primitive3D
+        m_pendingAddType = menu.addRoadRequested ? PendingAddType::Road
+            : !menu.primitive3D.empty() ? PendingAddType::Primitive3D
             : (menu.addSpriteRequested ? PendingAddType::Sprite
             : (menu.addParticleEmitterRequested ? PendingAddType::ParticleEmitter
             : (menu.addLightProbeRequested ? PendingAddType::LightProbe

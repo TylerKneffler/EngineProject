@@ -25,6 +25,7 @@ public:
         uint32_t viewportHeight,
         uint64_t instanceViewOrdinal,
         bool shadowOnly,
+        bool hasPortalViews,
         bool includeEditorVisuals,
         int instanceLodDisplayOverride = -1);
 

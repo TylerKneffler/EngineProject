@@ -1,0 +1,32 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.86,
+        0.84,
+        0.78
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": true,
+    "baseColorTexture": "Assets/Textures/Buildings/PBR/Concrete048/Concrete048_Color.ktx2",
+    "normalTexture": "Assets/Textures/Buildings/PBR/Concrete048/Concrete048_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Textures/Buildings/PBR/Concrete048/Concrete048_ORM.ktx2",
+    "triplanarScale": 2.0,
+    "weathering": 1.85,
+    "overrideTextureLod": true,
+    "textureLodEnabled": true,
+    "textureLodNearDistance": 40.0,
+    "textureLodFarDistance": 200.0,
+    "textureLodMipBias": 1.5,
+    "occlusionTexture": "Assets/Textures/Buildings/PBR/Concrete048/Concrete048_ORM.ktx2",
+    "baseColorTextureTint": [
+        2.761,
+        3.1839,
+        4.1179
+    ],
+    "vertexAlphaMasksTextures": true
+}

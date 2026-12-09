@@ -567,7 +567,7 @@ std::vector<uint8_t> MakeScenePreview(Engine::Scene::Scene& scene)
         const glm::vec3 baseColor = material
             ? glm::max(material->diffuseColor, glm::vec3(0.f))
             : glm::vec3(0.45f, 0.65f, 0.9f);
-        const glm::mat4 world = object->transform.GetWorldMatrix();
+        const glm::mat4 world = object->transform.GetWorldMatrixWithLayer();
         const auto project = [&](const Engine::Model::AnimationVertex& vertex,
             Projected& result)
         {

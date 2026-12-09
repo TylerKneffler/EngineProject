@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="ConcreteFrameMidrise_core_stair" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Kits/ConcreteFrameMidrise/Modules/core_stair.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="225" Mesh.gpuLod2Distance="675">
+        <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Kits/ConcreteFrameMidrise/Modules/core_stair.mesh</item>
+          <item>Assets/Apocalypse/Kits/ConcreteFrameMidrise/Modules/core_stair.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/ConcreteFrameMidrise/Materials/wall.material" />
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

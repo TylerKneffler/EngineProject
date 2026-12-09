@@ -1,0 +1,2238 @@
+<?xml version="1.0"?>
+<Scene xmlns:components="urn:engine-components" version="1">
+  <settings dimension="0" showGrid="false" gridHalfSize="10" gridCellSize="1" gridOpacity="0.40000000596046448" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="Assets/Textures/Skyboxes/editor-default-sky.png" hdriLightingEnabled="true" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" textureLodEnabled="false" textureLodNearDistance="12" textureLodFarDistance="48" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="-0.75" bloomEnabled="true" bloomIntensity="0.039999999105930328" colorGradingEnabled="true" gradingBalance="0" gradingContrast="1" gradingSaturation="1.1000000238418579" sunDiscEnabled="true" sunDiscAngularDiameter="0.80000001192092896" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="false" prefabBuildBudgetMs="1.5" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" waitForWorldBeforePlay="true" portalDebugVisuals="false" sceneCameraWarpLookThrough="false" portalDebugWireframe="false" portalDebugTintRemoteView="true" portalDebugOverlayAlpha="0.44999998807907104" portalRecursionDepth="2" portalConnectionRepeatLimit="2" portalMaxViewsPerFrame="24">
+    <graphicsQuality preset="0" geometry="-1" vegetation="-1" viewDistance="-1" texture="-1" material="-1" shadows="-1" renderScale="-1" />
+    <gridColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</gridColor>
+    <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
+    <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.12999999523162842 0.15000000596046448</ambientColor>
+    <atmosphereFog enabled="true" density="0.00019999999494757503" heightFalloff="0.0040000001899898052" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.25" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" lightShafts="false" lightShaftSamples="8" lightShaftStrength="1">
+      <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.64999997615814209 0.80000001192092896</inscatterColor>
+    </atmosphereFog>
+    <volumetricClouds enabled="true" coverage="0.44999998807907104" density="0.029999999329447746" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" maxDistance="30000">
+      <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.62000000476837158 0.75</ambientColor>
+    </volumetricClouds>
+    <physicalSky enabled="true" groundHeight="-40" rayleighScale="1" mieScale="3" mieScaleHeight="1200" mieAnisotropy="0.80000001192092896" ozoneScale="1" skyIntensity="2.4000000953674316" attenuateSun="true" aerialPerspective="true">
+      <groundAlbedo _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.30000001192092896 0.30000001192092896</groundAlbedo>
+    </physicalSky>
+    <autoExposure enabled="true" minEv="-4" maxEv="4" speedUp="3" speedDown="1" lowPercent="0.5" highPercent="0.94999998807907104" groundWeight="1" />
+    <ambientOcclusion enabled="true" radius="1.5" intensity="1" temporalBlend="0.15000000596046448" />
+    <gradingShadowTint _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.95999997854232788 1.0800000429153442</gradingShadowTint>
+    <gradingHighlightTint _arrayEncoding="spaceSeparatedNumbers">1.059999942779541 0.99000000953674316 0.89999997615814209</gradingHighlightTint>
+  </settings>
+  <objects>
+    <item name="Landscape Explorer" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">10 3.8 -30</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 3 0</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:FirstPersonController FirstPersonController.moveSpeed="25" FirstPersonController.sprintMultiplier="10" FirstPersonController.lookSensitivity="0.0024999999441206455" FirstPersonController.invertY="false" FirstPersonController.lockCursor="true" FirstPersonController.flightMode="true" FirstPersonController.flightResponse="3" FirstPersonController.flightGroundClearance="1.5" FirstPersonController.flightMinimumHeight="-38.799999237060547" />
+        <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Capsule" PrimitiveObjectCollider.radius="0.34999999403953552" PrimitiveObjectCollider.height="1.7999999523162842" PrimitiveObjectCollider.bendGrass="true" PrimitiveObjectCollider.alignToBoneChild="false" PrimitiveObjectCollider.fitToSkinnedMesh="false" PrimitiveObjectCollider.childBone="">
+          <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0 0</PrimitiveObjectCollider.center>
+          <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1 1 1</PrimitiveObjectCollider.size>
+        </components:PrimitiveObjectCollider>
+        <components:RigidBody RigidBody.bodyType="Dynamic" RigidBody.mass="75" RigidBody.useGravity="false" RigidBody.gravityScale="1" RigidBody.linearDamping="0.05000000074505806" RigidBody.angularDamping="0.05000000074505806" RigidBody.friction="0.80000001192092896" RigidBody.restitution="0" RigidBody.isTrigger="false" RigidBody.continuousCollision="true" RigidBody.freezePositionX="false" RigidBody.freezePositionY="false" RigidBody.freezePositionZ="false" RigidBody.freezeRotationX="true" RigidBody.freezeRotationY="true" RigidBody.freezeRotationZ="true" RigidBody.collisionLayer="1" RigidBody.collisionMask="-1" RigidBody.collisionIdentifier="">
+          <RigidBody.gravityDirection _arrayEncoding="spaceSeparatedNumbers">0 -1 0</RigidBody.gravityDirection>
+          <RigidBody.initialLinearVelocity _arrayEncoding="spaceSeparatedNumbers">0 0 0</RigidBody.initialLinearVelocity>
+          <RigidBody.initialAngularVelocity _arrayEncoding="spaceSeparatedNumbers">0 0 0</RigidBody.initialAngularVelocity>
+          <RigidBody.frictionBehaviors _arrayEncoding="spaceSeparatedNumbers" />
+        </components:RigidBody>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Performance overlay" enabled="false">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:PerformanceOverlayView />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Late afternoon sun" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 20 -10</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">1 2.4000000953674316 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Light Light.lightType="1" Light.intensity="3.2000000476837158" Light.range="8" Light.falloff="2" Light.intensityMode="0" Light.innerConeAngle="25" Light.outerConeAngle="35" Light.lightingChannels="-1" Light.cookieTexture="Assets/Textures/Atmosphere/Cloud_Shadow.png" Light.iesProfileTexture="" Light.cookieScale="2400" Light.cookieScrollX="6" Light.cookieScrollY="2" Light.baked="false" Light.castsShadows="true" Light.shadowStrength="1" Light.shadowDepthBias="0.00050000002374872565" Light.shadowNormalBias="0.059999998658895493" Light.shadowResolutionScale="1" Light.shadowFilterScale="1">
+          <Light.color _arrayEncoding="spaceSeparatedNumbers">1 0.95999997854232788 0.89999997615814209</Light.color>
+        </components:Light>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Atmosphere" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components _arrayEncoding="spaceSeparatedNumbers" />
+      <children>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LakeMist.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">180 -36 560</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1.7200000286102295 1 1.7200000286102295</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LakeMist.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1500 -36 -700</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">2.2400000095367432 1 2.2400000095367432</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LakeMist.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">1350 -36 -1300</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">2.0799999237060547 1 2.0799999237060547</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LakeMist.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">1500 -36 900</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1.5199999809265137 1 1.5199999809265137</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LakeMist.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-700 -36 1650</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1.2000000476837158 1 1.2000000476837158</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/ValleyMist.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">81.539699999999996 -37.5 275.55900000000003</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/MistCard.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">36.4893 -40 359.40899999999999</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/MistCard.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">116.70399999999999 -40 377.14499999999998</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/MistCard.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">168.78700000000001 -40 313.613</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3072 1157.5599999999999 2944</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-4096 1228.4400000000001 2304</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2944 1552.4400000000001 3968</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">1792 1200.1900000000001 3456</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+      </children>
+    </item>
+    <item name="Road test terrain" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:TerrainManager TerrainManager.cellsX="32" TerrainManager.cellsY="32" TerrainManager.cellWidth="4" TerrainManager.cellDepth="4" TerrainManager.loadedRadius="3" TerrainManager.unloadMarginCells="1" TerrainManager.editorRadius="3" TerrainManager.farRadius="4" TerrainManager.lod2Radius="2" TerrainManager.lod4Radius="3" TerrainManager.maxLodChangesPerUpdate="4" TerrainManager.maxLoadsPerUpdate="6" TerrainManager.maxUnloadsPerUpdate="4" TerrainManager.asyncStreaming="true" TerrainManager.prefetchAdjacentCells="true" TerrainManager.proceduralOakMeadow="false" TerrainManager.maxPreparedCells="4" TerrainManager.maxUploadsPerUpdate="4" TerrainManager.farVolumeDetail="2" TerrainManager.farVolumeStepMetres="32" TerrainManager.farVolumeInstallMilliseconds="1.5" TerrainManager.virtualTexture="false" TerrainManager.distantGrass="true" TerrainManager.virtualTextureLevels="6" TerrainManager.virtualTextureResolution="2048" TerrainManager.virtualTextureTexelMillimetres="4" TerrainManager.farObjectRadius="4" TerrainManager.maxCommitMilliseconds="2" TerrainManager.farObjectBlockCells="8" TerrainManager.farObjectMeshes="false" TerrainManager.nearObjectBlockCells="2" TerrainManager.volumeSampleSpacing="2" TerrainManager.volumeLod1Distance="160" TerrainManager.volumeLod2Distance="320" TerrainManager.volumeLod3Distance="640" TerrainManager.volumeFixedEdges="true" TerrainManager.volumeSteepLayer="4" TerrainManager.farObjectProjectLayer="Trees" TerrainManager.farCanopyDistance="2200" TerrainManager.batchFarCells="true" TerrainManager.fastRuntimeLighting="true" TerrainManager.longRangeShadows="true" TerrainManager.longRangeShadowSoftness="1.5" TerrainManager.stochasticTerrainVariation="true" TerrainManager.terrainMacroColorEnabled="true" TerrainManager.macroColorMap="true" TerrainManager.macroColorNear="256" TerrainManager.macroColorFar="640" TerrainManager.canopyRelief="0.60000002384185791" TerrainManager.paintResolution="0" TerrainManager.reliefMapping="true" TerrainManager.reliefShadows="false" TerrainManager.measurementGrid="false" TerrainManager.generateColliders="true" TerrainManager.streamCollidersByDistance="true" TerrainManager.manageAuthoredCellColliders="false" TerrainManager.streamedPrefabPath="" TerrainManager.reuseStreamedPrefabCells="false" TerrainManager.streamedPrefabCellName="Terrain Cell" TerrainManager.streamedPrefabHalfExtent="0" TerrainManager.streamedPrefabRadius="1" TerrainManager.colliderActivationDistance="1" TerrainManager.cpuBudgetMiB="512" TerrainManager.gpuBudgetMiB="256" TerrainManager.cacheBudgetMiB="1024" TerrainManager.viewerObjectName="Landscape Explorer" TerrainManager.viewerFollowsGameCamera="true" TerrainManager.cellDataDirectory="Engine/Core/Assets/TerrainData/RoadTest" TerrainManager.objectArchive="Assets/TerrainData/RoadTest/city_excerpt.objects" TerrainManager.heightArchive="Assets/TerrainData/RoadTest/world.heights" TerrainManager.paintArchive="Assets/TerrainData/RoadTest/world.paint" TerrainManager.cacheDirectory=".local/cache/road_test" TerrainManager.defaultPaintLayer="3" TerrainManager.layerRepeatMetres="2" TerrainManager.archiveFarTerrain="true" TerrainManager.archiveColorBrightness="0.85000002384185791" TerrainManager.steepMaterial="Assets/TerrainData/Sculpts/cliff_rock.material" TerrainManager.canopyCrownTable="Assets/Prefabs/Woodland/tree_crowns.json" TerrainManager.runtimeBakeDirectory="" TerrainManager.requireRuntimeBake="false" TerrainManager.cellDataGeneration="0" TerrainManager.buildingArchive="Assets/TerrainData/RoadTest/city_excerpt.buildings">
+          <TerrainManager.objectLayerNames>
+            </TerrainManager.objectLayerNames>
+          <TerrainManager.objectLayerSettings>
+            </TerrainManager.objectLayerSettings>
+          <TerrainManager.foliageFiles _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.objectFiles _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.objectLayerCells _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.volumeEdits _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.terrainLayers>
+            <item material="Assets/City/Manhattan/Materials/terrain_concrete.material" />
+            <item material="Assets/Materials/Terrain/PBR/sand.material" />
+            <item material="Assets/City/Manhattan/Materials/terrain_asphalt.material" />
+            <item material="Assets/Materials/Terrain/PBR/grass.material" />
+            <item material="Assets/Materials/Terrain/PBR/forest_soil.material" />
+          </TerrainManager.terrainLayers>
+          <TerrainManager.cells _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.proceduralRuns>
+            <item y="-4" start="-4" end="4" />
+            <item y="-3" start="-4" end="4" />
+            <item y="-2" start="-4" end="4" />
+            <item y="-1" start="-4" end="4" />
+            <item y="0" start="-4" end="4" />
+            <item y="1" start="-4" end="4" />
+            <item y="2" start="-4" end="4" />
+            <item y="3" start="-4" end="4" />
+            <item y="4" start="-4" end="4" />
+          </TerrainManager.proceduralRuns>
+          <TerrainManager.editedCells _arrayEncoding="spaceSeparatedNumbers" />
+        </components:TerrainManager>
+        <components:RoadCurbs RoadCurbs.terrainObjectName="" RoadCurbs.cornerRadius="3" RoadCurbs.curbWidth="0.15" RoadCurbs.reveal="0.02" RoadCurbs.bury="0.12" RoadCurbs.colliders="true" RoadCurbs.material="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Roads" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Main street" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-240 2 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">300 2 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Avenue" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3&gt; T3&gt; T3&gt; T3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2 -240</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 10.8 340</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="T street" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">120 2 -230</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">120 2 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Boulevard" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3 B1.5 T3.3&gt; T3.3&gt; M2 T3.3&lt; T3.3&lt; B1.5 W3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-150 2 -230</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-150 2 110</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Curve" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="1" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3&lt; T3&gt; P2.4" Road.endLanes="P2.4 T4.5&lt; T4.5&gt; P2.4" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-240 5.2 200</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-200 4.4 180</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 3" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-150 4.8 190</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 4" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 6.2 225</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 5" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-60 6.8 240</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 6" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-10 6.6 235</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Bend A" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.3&lt; T3.3&gt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">160 2 120</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">230 3.6 160</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Bend B" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.3&lt; T3.3&gt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">230 3.6 160</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">270 7.2 250</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Worn street" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.7" />
+            <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json">
+              <RoadKit.parking>
+                <item from="20" to="140" side="1" stall="6.1" />
+              </RoadKit.parking>
+            </components:RoadKit>
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-240 2 -180</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">100 2 -180</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Y branch" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="T3.3&lt; T3.3&gt;" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2 60</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">60 2.8 140</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 3" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">90 7.6 260</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Seventh" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3&gt; T3&gt; T3&gt; T3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 2 -235</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">260 2 -30</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Broadway" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3&gt; T3&gt; T3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">221.9867 2 -235</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">288.5912 2 -30</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Cross street" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+            <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json">
+              <RoadKit.parking>
+                <item from="0" to="-1" side="0" stall="6.1" />
+              </RoadKit.parking>
+            </components:RoadKit>
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">165 2 -130</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">370 2 -130</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="Kit row" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="P2.4 T3.3&lt; T3.3&gt; P2.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">395 2 -380</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">635 2 -380</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+        <item name="City excerpt" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children>
+            <item name="City 7 AVE 245" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.6 T3.05&lt; T3.05&lt; T3.05&lt; T3.05&lt; W4.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-350.79 2 -315.65</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-346.9 2 -237.68</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 4" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-348.57 2 -159.56</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City 7 AVE 255" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.1 P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40 W5.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-348.57 2 -159.56</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-350.01 2 -79.25</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-349.568 2 100</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City 7 AVE 257" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W9.0 P2.40 T3.38&lt; T3.38&lt; T3.38&lt; T3.38&lt; P2.40 W6.4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-351.299 2 -500</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-351.25 2 -475.45</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City BROADWAY 758" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.1 P2.40 T3.38&gt; T3.38&gt; T3.38&gt; T3.38&gt; P2.40 W4.5" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-426.312 2 100</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.38 2 78.89</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.79 2 -0.87</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 4" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-413.54 2 -79.71</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 5" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.28 2 -159.46</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  43 ST 4151" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.8 P2.40 T2.95&lt; T2.95&lt; P2.40 W4.5" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -475.279</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -475.454</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  44 ST 4157" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.6 P2.40 T4.30&lt; P2.40 W4.5" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -396.487</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-333.47 2 -396.5</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-352.14 2 -396.46</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 4" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -396.37</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  45 ST 4168" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.6 P2.40 T3.70&gt; T3.70&gt; P2.40 W4.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -315.916</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-463.29 2 -315.27</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -315.613</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  46 ST 4169" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.1 P2.40 T5.60&gt; P2.40 W3.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -237.437</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -238.105</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  47 ST 4175" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W6.6 P2.40 T4.30&gt; P2.40 W5.1" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -159.105</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.28 2 -159.46</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -159.345</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  48 ST 4179" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.2 P2.40 T5.60&lt; P2.40 W4.3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -79.689</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-413.54 2 -79.71</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -79.625</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  49 ST 4189" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W4.2 T3.70&gt; T3.70&gt; P2.40 W4.7" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 -1.319</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-350.17 2 -1.6</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-425.79 2 -0.87</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 4" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 -0.735</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+            <item name="City W  50 ST 4191" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+                <components:Road Road.terrainObjectName="Road test terrain" Road.lanes="W3.4 P2.40 T4.30&lt; P2.40 W4.8" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.1" Road.sidewalkLayer="0" />
+                <components:RoadKit RoadKit.kit="Assets/Roads/Kit/road_kit.json" RoadKit.junctions="Signalized">
+                  <RoadKit.rows>
+                    <item item="Street light" side="0" spacing="30" to="-1" offset="-1" />
+                    <item item="Hydrant" side="1" spacing="120" to="-1" offset="-1" />
+                  </RoadKit.rows>
+                </components:RoadKit>
+              </components>
+              <children>
+                <item name="Point 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-275 2 78.832</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+                <item name="Point 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">-505 2 78.927</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components />
+                  <children />
+                </item>
+              </children>
+            </item>
+          </children>
+        </item>
+        <item name="Park path" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SplinePath SplinePath.interpolation="1" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+            <components:TerrainTrail TerrainTrail.terrainObjectName="Road test terrain" TerrainTrail.halfWidth="1" TerrainTrail.edgeHalfWidth="1.4" TerrainTrail.strength="1" TerrainTrail.carveDepth="0.03" TerrainTrail.layer="4" TerrainTrail.crossableLayers="25" TerrainTrail.sampleSpacing="1" TerrainTrail.simplifyTolerance="0.03" />
+          </components>
+          <children>
+            <item name="Point 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 2 -225</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-90 2 -180</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+            <item name="Point 3" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">-60 2 -140</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components />
+              <children />
+            </item>
+          </children>
+        </item>
+      </children>
+    </item>
+    <item name="Kit row buildings" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">427.6 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_5bays_6floors_window_s2.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">437.1 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/Brownstone/Brownstone_3bays_4floors_s3.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">443.4 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/Brownstone/Brownstone_3bays_4floors_s4.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">449.7 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/Brownstone/Brownstone_3bays_5floors_s5.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">456 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/CastIronLoft/CastIronLoft_4bays_6floors_s6.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">468 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/CastIronLoft/CastIronLoft_3bays_7floors_shop_s7.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">477 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/GlassTowerModernist/GlassTowerModernist_32floors.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">524 2 -361</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/GlassTowerContemporary/GlassTowerContemporary_46floors_podium6.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">574 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/GlassResidential/GlassResidential_36floors.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">608 2 -371</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 3.14159265 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">420 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">427.6 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">435.2 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">442.8 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">450.4 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/Buildings/Prefabs/BrickTenement/BrickTenement_4bays_5floors_s1.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">458 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+        </item>
+      </children>
+    </item>
+    <item name="Assembled row" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Assembled BrickTenement 11" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">472 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="7.6" BuildingAssembly.depth="22" BuildingAssembly.floors="5" BuildingAssembly.seed="11" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.extra="Scaffolding">
+              <BuildingAssembly.choices>
+                <item role="floor.window" option="1" />
+              </BuildingAssembly.choices>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled BrickTenement 12" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">479.6 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="6" BuildingAssembly.seed="12" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0">
+              <BuildingAssembly.bayOverlays>
+                <item face="0" column="0" floor="0" name="Sign board" />
+                <item face="0" column="1" floor="0" name="Awning" />
+                <item face="0" column="3" floor="0" name="Awning" />
+                <item face="0" column="4" floor="0" name="Awning" />
+              </BuildingAssembly.bayOverlays>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled Brownstone 13" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">489.1 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/Brownstone/kit.json" BuildingAssembly.width="6.3" BuildingAssembly.depth="15" BuildingAssembly.floors="4" BuildingAssembly.seed="13" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled Brownstone 14" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">495.4 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/Brownstone/kit.json" BuildingAssembly.width="6.3" BuildingAssembly.depth="15" BuildingAssembly.floors="5" BuildingAssembly.seed="14" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.extra="Wall lamps">
+              <BuildingAssembly.choices>
+                <item role="crown.cornice" option="1" />
+              </BuildingAssembly.choices>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled CastIronLoft 15" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">501.7 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.width="12" BuildingAssembly.depth="30" BuildingAssembly.floors="6" BuildingAssembly.seed="15" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0">
+              <BuildingAssembly.overrides>
+                <item face="0" column="1" floor="2" module="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" />
+                <item face="0" column="1" floor="3" module="Assets/Buildings/Kits/CastIronLoft/Modules/floor_blind.mesh" />
+              </BuildingAssembly.overrides>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled GlassTowerModernist 16" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">518 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="30" BuildingAssembly.depth="24" BuildingAssembly.floors="32" BuildingAssembly.seed="16" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" BuildingAssembly.extra="Antenna" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled GlassTowerContemporary 17" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">552 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="42" BuildingAssembly.depth="40" BuildingAssembly.floors="46" BuildingAssembly.seed="17" BuildingAssembly.podiumFloors="6" BuildingAssembly.setback="6" />
+          </components>
+          <children />
+        </item>
+        <item name="Assembled GlassResidential 18" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">600 2 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassResidential/kit.json" BuildingAssembly.width="24" BuildingAssembly.depth="24" BuildingAssembly.floors="36" BuildingAssembly.seed="18" BuildingAssembly.podiumFloors="0" BuildingAssembly.setback="0" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="City excerpt buildings" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-334.603199 1.7 -491.924521</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.55842648 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">14.3734636 3.80520415 8.84757519</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Stone.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-382.764725 1.7 -196.99865</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.34338261 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">8.4759922 3.92044139 7.76216698</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Concrete.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-369.834515 1.7 -177.495865</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 1.56544324 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">17.2836285 4.73945522 14.5234995</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Stone.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-492.958888 1.7 -23.5400009</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56705219 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">27.4421272 33.9202232 12.2939339</Transform.scale>
+          </transform>
+        </item>
+        <item prefab="Assets/City/Manhattan/Prefabs/BlockoutBox_Brick.prefab" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-300.465797 1.7 -53.9972725</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 -1.56667455 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">33.5084381 5.96488142 7.86429167</Transform.scale>
+          </transform>
+        </item>
+      </children>
+    </item>
+    <item name="Outline street" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="L tenement" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">540 2 -440</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="21" BuildingAssembly.interior="3">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 12 0 12 -6 6 -6 6 -14 0 -14</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 1 1 1 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="U brownstone" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">556 2 -440</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/Brownstone/kit.json" BuildingAssembly.floors="4" BuildingAssembly.seed="22" BuildingAssembly.interior="1">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 18 0 18 -16 12 -16 12 -6 6 -6 6 -16 0 -16</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Wedge loft" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">578 2 -440</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/CastIronLoft/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="23" BuildingAssembly.interior="3">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 20 0 0 -30</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 0 0</edges>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Courtyard tenement" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">604 2 -440</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/BrickTenement/kit.json" BuildingAssembly.floors="6" BuildingAssembly.seed="24" BuildingAssembly.interior="0">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 24 0 24 -24 0 -24</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0 2 1 0</edges>
+                  <courts>
+                    <item>
+                      <outline _arrayEncoding="spaceSeparatedNumbers">8 -8 16 -8 16 -16 8 -16</outline>
+                    </item>
+                  </courts>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Setback tower" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">556 2 -478</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Buildings/Kits/GlassTowerModernist/kit.json" BuildingAssembly.floors="30" BuildingAssembly.seed="25" BuildingAssembly.interior="3">
+              <BuildingAssembly.tiers>
+                <item from="0">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">0 0 40 0 40 -30 0 -30</outline>
+                  <edges _arrayEncoding="spaceSeparatedNumbers">0</edges>
+                </item>
+                <item from="8">
+                  <outline _arrayEncoding="spaceSeparatedNumbers">5 -5 35 -5 35 -25 20 -25 20 -15 5 -15</outline>
+                </item>
+              </BuildingAssembly.tiers>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Views" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Overview view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-40 222 -330</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 2 -20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Crossroads view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.5 3.7 -45</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-1 2.5 2</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Crossroads aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">35 30 -45</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 2 0</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="T junction view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">140 14 -40</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">120 2 0</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Boulevard view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-140 3.7 -60</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-150 2.5 0</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Curve view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-200 21.2 150</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-140 5.8 215</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Worn street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-60 3.7 -175</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">40 2.5 -181</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Parking street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">185 3.7 -127.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">235 2.3 -133</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Parking aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">205 24 -150</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">215 2 -130</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Bend view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">190 16 100</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">230 3.6 160</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Y branch view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-20 22 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">40 2 110</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Shallow crossing view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">300 32 -175</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">255 2 -125</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Dead end view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265 14 -10</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">260 2 -35</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="City street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-347 3.7 -420</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-342 2.5 -200</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="City aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-300 32 -250</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-370 2 -165</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="City buildings aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-200 222 -560</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-390 22 -230</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">630 30 -428</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">585 7 -455</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline street south view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">636 24 -500</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">585 10 -455</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L inside view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">543 4.2 -451</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">548 4.5 -443</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L upstairs view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">543 7.6 -451</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">550 7.2 -441</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L through windows view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">546 8 -434</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">546 7.6 -445</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline tower lobby view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">559 4.2 -480</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">575 4.5 -495</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline tower offices view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">567 10.7 -487.7</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">590 10.3 -487.7</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline tower office view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">562 10.7 -484</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">557.5 9.9 -479.5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L apartment view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">551.2 7.4 -443.1</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">548.3 6.2 -445.4</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline L corridor view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">551 7.3 -441</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">546.5 6.5 -443.5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline wedge offices view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">580.5 8.2 -442</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">586 7.6 -452</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline courtyard view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">616 32 -446</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">616 6 -456</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline wedge tip view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">566 6 -475</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">579 10 -463</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline U view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">565 32 -470</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">565 8 -446</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Outline tower view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">636 47 -512</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">576 42 -493</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Kit row street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">447 3.7 -389</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">458 9 -371</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Kit row aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">470 32 -430</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">472 8 -365</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Kit row south view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">468 3.7 -372</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">448 9 -389</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Towers street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">497 3.7 -388</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">530 52 -355</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Towers aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">430 112 -500</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">545 72 -350</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled row street view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">474 3.7 -372</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">500 11 -392</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Assembled row aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">500 72 -300</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">560 22 -420</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+  </objects>
+</Scene>

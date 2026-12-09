@@ -1,0 +1,695 @@
+{
+ "kit": "PrecastFinTower (modelled)",
+ "replaces": "Assets/Buildings/Kits/PrecastFinTower/kit.json",
+ "grid": {
+  "bay": 1.829,
+  "ground": 6.0,
+  "floor": 4.17,
+  "crown": 4.5,
+  "firstFloorRaise": 0.0,
+  "wall": 0.15,
+  "crownDepth": 0.12,
+  "pierHalf": 0.3,
+  "roomBays": 2,
+  "blockBays": 1
+ },
+ "frame": "x 0..bay across the facade, y up from the floor line, z out of the wall (facade plane z = 0, wall body to -wall); pivot bottom left of the facade plane",
+ "doorFrame": "doors: prefab, position (its pivot in the module frame: on the hinge axis at the bottom of the leaf, in its outside face, closed), yaw (degrees about +y), hinge (left: the leaf runs from the pivot along +x; right: along -x; up: a roll-down gate, pivot bottom left; centre: revolving door wings, pivot on the drum's axis), size (width, height)",
+ "lodPolicy": "tools/lod_policy.py, mass=True: per module lodDistances (near, far); its parts' lods are the meshes shown past each",
+ "lodDistances": [
+  104.2,
+  312.8
+ ],
+ "materials": {
+  "wall": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+  "trim": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+  "glass": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/glass_grey.material"
+ },
+ "trimSheet": {
+  "size": 2048,
+  "pixelsPerMetre": 800,
+  "margin": 6,
+  "strips": {
+   "stone": [
+    0,
+    512
+   ],
+   "wood": [
+    512,
+    448
+   ],
+   "metal": [
+    960,
+    448
+   ],
+   "iron": [
+    1408,
+    256
+   ],
+   "planks": [
+    1664,
+    384
+   ]
+  }
+ },
+ "modules": {
+  "floor_block4": {
+   "role": "floor.block4",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/floor_block4.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4_lod1.mesh"
+     ],
+     "triangles": [
+      86,
+      86,
+      70
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4_trim.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4_trim_lod1.mesh"
+     ],
+     "triangles": [
+      128,
+      128,
+      120
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/glass_grey.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block4_glass.mesh",
+     "lods": [],
+     "triangles": [
+      8,
+      8,
+      8
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.15,
+     -0.008,
+     -0.13
+    ],
+    "max": [
+     1.829,
+     16.68,
+     0.33
+    ]
+   },
+   "trianglesPerLevel": [
+    222,
+    222,
+    198
+   ],
+   "lodDistances": [
+    417.2,
+    1251.6
+   ]
+  },
+  "floor_block1": {
+   "role": "floor.block1",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/floor_block1.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1.mesh"
+     ],
+     "triangles": [
+      26,
+      26,
+      26
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1_trim.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1_trim.mesh"
+     ],
+     "triangles": [
+      32,
+      32,
+      32
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/glass_grey.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/floor_block1_glass.mesh",
+     "lods": [],
+     "triangles": [
+      2,
+      2,
+      2
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.15,
+     -0.008,
+     -0.13
+    ],
+    "max": [
+     1.829,
+     4.17,
+     0.33
+    ]
+   },
+   "trianglesPerLevel": [
+    60,
+    60,
+    60
+   ],
+   "lodDistances": [
+    104.5,
+    313.4
+   ]
+  },
+  "ground_lobby": {
+   "role": "ground.lobby",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/ground_lobby.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby.mesh"
+     ],
+     "triangles": [
+      16,
+      16,
+      16
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby_trim.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby_trim.mesh"
+     ],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/glass_grey.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_lobby_glass.mesh",
+     "lods": [],
+     "triangles": [
+      2,
+      2,
+      2
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.15,
+     0.0,
+     -0.31
+    ],
+    "max": [
+     1.829,
+     6.0,
+     0.33
+    ]
+   },
+   "trianglesPerLevel": [
+    30,
+    30,
+    30
+   ],
+   "lodDistances": [
+    150.0,
+    450.0
+   ]
+  },
+  "ground_entrance": {
+   "role": "ground.entrance",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/ground_entrance.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance.mesh"
+     ],
+     "triangles": [
+      16,
+      16,
+      16
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance_trim.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance_trim.mesh"
+     ],
+     "triangles": [
+      86,
+      86,
+      86
+     ]
+    },
+    {
+     "part": "glass",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/glass_grey.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/ground_entrance_glass.mesh",
+     "lods": [],
+     "triangles": [
+      4,
+      4,
+      4
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.6
+    ],
+    "max": [
+     2.129,
+     6.0,
+     2.4
+    ]
+   },
+   "trianglesPerLevel": [
+    106,
+    106,
+    106
+   ],
+   "lodDistances": [
+    150.0,
+    450.0
+   ],
+   "doors": [
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/StorefrontAluminium_70x245_L.prefab",
+     "position": [
+      0.21,
+      0.0,
+      -0.27
+     ],
+     "yaw": 0.0,
+     "hinge": "left",
+     "size": [
+      0.7,
+      2.45
+     ],
+     "type": "StorefrontAluminium"
+    },
+    {
+     "prefab": "Assets/Apocalypse/Kits/Doors/StorefrontAluminium_70x245_R.prefab",
+     "position": [
+      1.619,
+      0.0,
+      -0.27
+     ],
+     "yaw": 0.0,
+     "hinge": "right",
+     "size": [
+      0.7,
+      2.45
+     ],
+     "type": "StorefrontAluminium"
+    }
+   ]
+  },
+  "crown_screen": {
+   "role": "crown.screen",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/crown_screen.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_screen.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_screen.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_screen.mesh"
+     ],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    },
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_screen_trim.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_screen_trim.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_screen_trim.mesh"
+     ],
+     "triangles": [
+      138,
+      138,
+      138
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.15,
+     0.0,
+     -0.4
+    ],
+    "max": [
+     1.829,
+     4.5,
+     0.33
+    ]
+   },
+   "trianglesPerLevel": [
+    150,
+    150,
+    150
+   ],
+   "lodDistances": [
+    112.5,
+    337.5
+   ]
+  },
+  "crown_parapet": {
+   "role": "crown.parapet",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/crown_parapet.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_parapet.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_parapet.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_parapet.mesh"
+     ],
+     "triangles": [
+      6,
+      6,
+      6
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -0.25
+    ],
+    "max": [
+     1.829,
+     1.1,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    6,
+    6,
+    6
+   ],
+   "lodDistances": [
+    45.7,
+    137.2
+   ]
+  },
+  "corner": {
+   "role": "corner",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/corner.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner.mesh"
+     ],
+     "triangles": [
+      10,
+      10,
+      10
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.3
+    ],
+    "max": [
+     0.3,
+     1.0,
+     0.3
+    ]
+   },
+   "trianglesPerLevel": [
+    10,
+    10,
+    10
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "corner_outer": {
+   "role": "corner.outer",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/corner_outer.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner_outer.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner_outer.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner_outer.mesh"
+     ],
+     "triangles": [
+      10,
+      10,
+      10
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     -0.3,
+     0.0,
+     -0.3
+    ],
+    "max": [
+     0.3,
+     1.0,
+     0.3
+    ]
+   },
+   "trianglesPerLevel": [
+    10,
+    10,
+    10
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "corner_inner": {
+   "role": "corner.inner",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/corner_inner.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner_inner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner_inner.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/corner_inner.mesh"
+     ],
+     "triangles": [
+      12,
+      12,
+      12
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "max": [
+     1.0,
+     1.0,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    12,
+    12,
+    12
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "crown_corner": {
+   "role": "crown.corner",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/crown_corner.mesh",
+   "parts": [
+    {
+     "part": "trim",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/trim_sheet.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_corner.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_corner.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/crown_corner.mesh"
+     ],
+     "triangles": [
+      20,
+      20,
+      20
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "max": [
+     1.0,
+     1.1,
+     1.0
+    ]
+   },
+   "trianglesPerLevel": [
+    20,
+    20,
+    20
+   ],
+   "lodDistances": [
+    40.0,
+    120.0
+   ]
+  },
+  "core_stair": {
+   "role": "core.stair",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/core_stair.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/core_stair.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/core_stair.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/core_stair.mesh"
+     ],
+     "triangles": [
+      336,
+      336,
+      336
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     -0.2,
+     -9.0
+    ],
+    "max": [
+     7.0,
+     4.17,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    336,
+    336,
+    336
+   ],
+   "lodDistances": [
+    225.0,
+    675.0
+   ]
+  },
+  "core_top": {
+   "role": "core.top",
+   "replaces": "Assets/Buildings/Kits/PrecastFinTower/Modules/core_top.mesh",
+   "parts": [
+    {
+     "part": "wall",
+     "material": "Engine/Core/Assets/Apocalypse/Kits/PrecastFinTower/Materials/wall.material",
+     "mesh": "Assets/Apocalypse/Kits/PrecastFinTower/Modules/core_top.mesh",
+     "lods": [
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/core_top.mesh",
+      "Assets/Apocalypse/Kits/PrecastFinTower/Modules/core_top.mesh"
+     ],
+     "triangles": [
+      84,
+      84,
+      84
+     ]
+    }
+   ],
+   "bounds": {
+    "min": [
+     0.0,
+     -0.2,
+     -9.0
+    ],
+    "max": [
+     7.0,
+     4.17,
+     0.0
+    ]
+   },
+   "trianglesPerLevel": [
+    84,
+    84,
+    84
+   ],
+   "lodDistances": [
+    225.0,
+    675.0
+   ]
+  }
+ }
+}

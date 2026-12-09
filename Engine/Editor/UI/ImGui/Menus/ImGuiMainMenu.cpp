@@ -24,6 +24,7 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
     GameBuildManager* buildManager) const
 {
     PollAssetGenerators(state);
+    if (m_terrainGenerator) m_terrainGenerator->Draw(state);
     if (state.ConsumeMeshCombineRequest())
     {
         if (!m_meshCombine) m_meshCombine = std::make_unique<MeshCombineWindow>();
@@ -31,6 +32,7 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
     }
     if (m_meshCombine) m_meshCombine->Draw(state);
     if (m_meshBoolean) m_meshBoolean->Draw(state);
+    if (m_impostorBake && m_generators) m_impostorBake->Draw(state, *m_generators);
     if (!ImGui::BeginMainMenuBar()) return;
     DrawFileMenu(state, playState, buildManager);
     if (ImGui::BeginMenu("Import"))
@@ -84,6 +86,13 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
 void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
 {
     if (!ImGui::BeginMenu("Tools")) return;
+    if (ImGui::MenuItem("Terrain generator..."))
+    {
+        if (!m_terrainGenerator) m_terrainGenerator = std::make_unique<TerrainGeneratorWindow>();
+        m_terrainGenerator->Open(state);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Regenerate the open terrain's map-scale base heights (size, relief, seed, erosion)");
     if (ImGui::MenuItem("Combine into mesh..."))
     {
         if (!m_meshCombine) m_meshCombine = std::make_unique<MeshCombineWindow>();
@@ -98,6 +107,14 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Union, difference or intersect of the Hierarchy selection (the first selected is the target)");
+    if (ImGui::MenuItem("Bake tree impostors..."))
+    {
+        if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
+        if (!m_impostorBake) m_impostorBake = std::make_unique<ImpostorBakeWindow>();
+        m_impostorBake->Open();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Octahedral impostors for tree prefabs: what far trees draw past the terrain's impostor distance");
     ImGui::Separator();
     if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
     auto* console = state.GetConsole();

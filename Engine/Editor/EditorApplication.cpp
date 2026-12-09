@@ -35,6 +35,7 @@
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
 #include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
+#include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Serialization/SceneSerializer.h"
 #endif
@@ -89,6 +90,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
     Engine::Serialization::RegisterComponentType<Rotate>("Rotate");
     Engine::Serialization::RegisterComponentType<FirstPersonController>("FirstPersonController");
+    Engine::Serialization::RegisterComponentType<PortalSplitAfterDelay>(
+        "PortalSplitAfterDelay");
     Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");
 #endif
@@ -264,8 +267,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     splash.SetProgress(0.75f, L"Loading startup scene...");
 
     // The opt-in playback audit runs a selected scene through the complete
-    // editor and UI frame loop. The animation showcase is the default audit
-    // scene (the MMD scene and its assets live on the mmd branch).
+    // editor and UI frame loop. The MMD scene remains the default audit scene.
     const auto requestedProfileScene =
         EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_SCENE");
     const bool autoProfilePlay = requestedProfileScene.has_value() ||
@@ -280,7 +282,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         ? *requestedProfileScene
         : autoProfilePlay
             ? (std::filesystem::path(ENGINE_ASSETS_PATH) / "Scenes" /
-                "Showcases" / "animation_showcase.scene").string()
+                "Animation" / "mmd.scene").string()
             : projectSettings.defaultScene;
     if (!startupScene.empty())
     {

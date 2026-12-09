@@ -857,7 +857,8 @@ void ParticleEmitter::ResolveCollisions(const glm::mat4& emitterWorld,
         for (const auto& hit : hits)
         {
             if (hit.object == Owner ||
-                (hit.rigidBody && hit.rigidBody->isTrigger))
+                (hit.rigidBody && hit.rigidBody->isTrigger) ||
+                hit.kind == Engine::Physics::Physics::RaycastHitKind::PortalSplitPiece)
                 continue;
             const glm::vec3 incoming = worldSpace ? particle.velocity :
                 basis * particle.velocity;

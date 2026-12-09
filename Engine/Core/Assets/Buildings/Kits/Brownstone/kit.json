@@ -1,0 +1,171 @@
+{
+  "name": "Brownstone / row house",
+  "bay": 2.1,
+  "ground": 5.4,
+  "floor": 3.2,
+  "crown": 0.9,
+  "firstFloorRaise": 1.6,
+  "entrance": "left",
+  "groundDefault": "ground.window",
+  "floors": [
+    3,
+    5
+  ],
+  "roof": [
+    "bulkhead"
+  ],
+  "overlays": {},
+  "pieces": {
+    "wall": 0.35,
+    "crownDepth": 0.6,
+    "pierHalf": 0.2,
+    "core": [
+      2.6,
+      5.6
+    ]
+  },
+  "floorKits": {
+    "ground": "Assets/Buildings/FloorKits/Apartments/floorkit.json",
+    "upper": "Assets/Buildings/FloorKits/Apartments/floorkit.json"
+  },
+  "interior": 3,
+  "modules": {
+    "floor.window": "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh",
+    "floor.blind": "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh",
+    "ground.window": "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh",
+    "ground.entrance": "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh",
+    "crown.cornice": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh",
+    "corner.outer": "Assets/Buildings/Kits/Brownstone/Modules/corner_outer.mesh",
+    "corner.inner": "Assets/Buildings/Kits/Brownstone/Modules/corner_inner.mesh",
+    "crown.corner": "Assets/Buildings/Kits/Brownstone/Modules/crown_corner.mesh",
+    "core.stair": "Assets/Buildings/Kits/Brownstone/Modules/core_stair.mesh",
+    "core.top": "Assets/Buildings/Kits/Brownstone/Modules/core_top.mesh"
+  },
+  "options": {
+    "floor.window": [
+      {
+        "name": "Green sash",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh"
+      },
+      {
+        "name": "Plain lintel",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh"
+      }
+    ],
+    "crown.cornice": [
+      {
+        "name": "Original",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice.mesh"
+      },
+      {
+        "name": "Black",
+        "asset": "Assets/Buildings/Kits/Brownstone/Modules/crown_cornice__black.mesh"
+      }
+    ]
+  },
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_Brownstone.material",
+  "lods": {
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_blind.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/floor_blind_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_window_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_window_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/ground_entrance_lod2.mesh"
+    ],
+    "Assets/Buildings/Kits/Brownstone/Modules/crown_corner.mesh": [
+      "Assets/Buildings/Kits/Brownstone/Modules/crown_corner_lod1.mesh",
+      "Assets/Buildings/Kits/Brownstone/Modules/crown_corner_lod1.mesh"
+    ]
+  },
+  "lodDistances": [
+    35.0,
+    120.0
+  ],
+  "props": {
+    "water_tank": "Assets/Buildings/Props/Roof/water_tank.mesh",
+    "bulkhead": "Assets/Buildings/Props/Roof/bulkhead.mesh",
+    "scaffold_bay": "Assets/Buildings/Props/Street/scaffold_bay.mesh",
+    "wall_lamp": "Assets/Buildings/Props/Street/wall_lamp.mesh",
+    "awning": "Assets/Buildings/Props/Street/awning.mesh",
+    "sign_board": "Assets/Buildings/Props/Street/sign_board.mesh",
+    "rooftop_plant": "Assets/Buildings/Props/Roof/rooftop_plant.mesh",
+    "antenna": "Assets/Buildings/Props/Roof/antenna.mesh",
+    "roof_slab": "Assets/Buildings/Props/Roof/roof_slab.mesh",
+    "roof_tri": "Assets/Buildings/Props/Roof/roof_tri.mesh",
+    "floor_tri": "Assets/Buildings/Props/Roof/floor_tri.mesh"
+  },
+  "overlayChoices": {
+    "Awning": {
+      "mesh": "Assets/Buildings/Props/Street/awning.mesh",
+      "size": [
+        1.0,
+        0.0
+      ],
+      "anchor": "top",
+      "offset": [
+        0.0,
+        -0.2
+      ]
+    },
+    "Sign board": {
+      "mesh": "Assets/Buildings/Props/Street/sign_board.mesh",
+      "size": [
+        1.0,
+        0.0
+      ],
+      "anchor": "top",
+      "offset": [
+        0.0,
+        -0.05
+      ]
+    },
+    "Scaffolding": {
+      "mesh": "Assets/Buildings/Props/Street/scaffold_bay.mesh",
+      "size": [
+        2.0,
+        3.0
+      ],
+      "anchor": "bottom",
+      "offset": [
+        0.0,
+        0.0
+      ]
+    },
+    "Wall lamp": {
+      "mesh": "Assets/Buildings/Props/Street/wall_lamp.mesh",
+      "size": [
+        0.0,
+        0.0
+      ],
+      "anchor": "top",
+      "offset": [
+        0.5,
+        -0.9
+      ]
+    }
+  },
+  "slots": {
+    "floor.window": "Windows",
+    "crown.cornice": "Cornice"
+  },
+  "glassParts": {
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_window.mesh": "Assets/Buildings/Kits/Brownstone/Modules/floor_window_glass.mesh",
+    "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh": "Assets/Buildings/Kits/Brownstone/Modules/floor_window__plain_lintel_glass.mesh",
+    "Assets/Buildings/Kits/Brownstone/Modules/ground_window.mesh": "Assets/Buildings/Kits/Brownstone/Modules/ground_window_glass.mesh"
+  },
+  "glassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window.material",
+  "clearGlassMaterial": "Engine/Core/Assets/Buildings/Materials/glass_window_clear.material"
+}

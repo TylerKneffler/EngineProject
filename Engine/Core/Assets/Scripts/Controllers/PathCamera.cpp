@@ -1,6 +1,7 @@
 #include "Scripts/Controllers/PathCamera.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Scene/Object.h"
@@ -20,6 +21,7 @@ PathCamera::PathCamera()
     RegisterField("startDistance", startDistance);
     RegisterField("loop", loop);
     RegisterField("takeOverOnPlay", takeOverOnPlay);
+    RegisterField("groundHeight", groundHeight);
     RegisterField("fixedFrameStep", fixedFrameStep);
 }
 
@@ -59,6 +61,7 @@ void PathCamera::Start()
     m_paused = false;
     m_tookOver = false;
     m_reportedStart = false;
+    m_hasGround = false;
     m_suspendedCameras.clear();
     if (suspended || !takeOverOnPlay || !Owner) return;
     auto* own = Owner->GetComponent<Engine::Components::Camera>();
@@ -116,6 +119,29 @@ void PathCamera::Update()
     pose.eye = PathPoint(*path, length, m_distance);
     pose.target = PathPoint(*path, length, m_distance + lookAhead) -
         glm::dvec3(0.0, double(lookDown) * lookAhead, 0.0);
+    if (groundHeight > 0.f)
+    {
+        // Ride the ground: the path gives x and z only. Heights are smoothed
+        // over ~0.15 s; where the ground is not loaded the path's own stands.
+        const Engine::Components::TerrainManager* terrain = nullptr;
+        for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
+            if (manager) { terrain = manager; break; }
+        double eyeGround = 0.0, targetGround = 0.0;
+        if (terrain && terrain->TryGetHeightAtWorldPosition(pose.eye, eyeGround) &&
+            terrain->TryGetHeightAtWorldPosition(pose.target, targetGround))
+        {
+            const double blend = m_hasGround ? 1.0 - std::exp(-double(fixedFrameStep ? 1.f / 60.f
+                : std::max(scene->GetDeltaTime(), 1.e-4f)) / .15) : 1.0;
+            m_eyeGround += (eyeGround - m_eyeGround) * blend;
+            m_targetGround += (targetGround - m_targetGround) * blend;
+            m_hasGround = true;
+        }
+        if (m_hasGround)
+        {
+            pose.eye.y = m_eyeGround + groundHeight;
+            pose.target.y = m_targetGround + groundHeight - double(lookDown) * lookAhead;
+        }
+    }
     pose.up = glm::vec3(0.f, 1.f, 0.f);
     camera->SetWorldPose(pose);
 }
@@ -144,6 +170,8 @@ bool PathCamera::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed |= ui.DragFloat("Look down (share)", &lookDown, .005f, 0.f, 1.f);
     changed |= ui.DragFloat("Start at (m)", &startDistance, 1.f, 0.f, 100000.f);
     changed |= ui.Checkbox("Loop", &loop);
+    changed |= ui.DragFloat("Ground height (m)", &groundHeight, .05f, 0.f, 500.f);
+    ui.Tooltip("Ride this far above the actual ground (the path gives only the horizontal route). 0 uses the path's own heights.");
     changed |= ui.Checkbox("Fixed frame step", &fixedFrameStep);
     ui.Tooltip("Advance speed / 60 each frame instead of by elapsed time: even motion in recordings however long frames take.");
     changed |= ui.Checkbox("Take over the view on Play", &takeOverOnPlay);

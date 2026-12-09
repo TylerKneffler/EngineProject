@@ -19,6 +19,7 @@
 #include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Prefab/PrefabAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "imgui.h"
@@ -338,7 +339,8 @@ bool EditorState::HasToolbarSection(ToolbarSection section) const
     case ToolbarSection::Tools:
         return m_toolbarVisibility.toolDetails &&
             !(skeleton.enabled && skeleton.submode == 1) &&
-            (mesh.enabled || skeleton.enabled ||
+            (GetGlobalToolbarSceneView()->GetEditMode() == SceneEditMode::Terrain ||
+                mesh.enabled || skeleton.enabled ||
                 (m_activeSceneAssetDocument &&
                     (m_activeSceneAssetDocument->meshStage ||
                         m_activeSceneAssetDocument->objectStage)));
@@ -407,6 +409,12 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
     }
     case ToolbarSection::Tools:
     {
+        if (auto* view = GetGlobalToolbarSceneView();
+            view && view->GetEditMode() == SceneEditMode::Terrain)
+        {
+            controlWidth = 225.f;
+            break;
+        }
         const MeshEditSession& mesh = m_activeSceneAssetDocument
             ? m_activeSceneAssetDocument->meshEdit
             : m_prefabDocumentFocused ? m_prefabMeshEdit : m_mainMeshEdit;
@@ -449,6 +457,10 @@ float EditorState::GetToolbarSectionPreferredWidth(ToolbarSection section) const
         return section == ToolbarSection::Mode ? 230.f :
             section == ToolbarSection::Tools ? 600.f :
             section == ToolbarSection::View ? 62.f : 0.f;
+    if (section == ToolbarSection::Tools)
+        if (auto* view = GetGlobalToolbarSceneView();
+            view && view->GetEditMode() == SceneEditMode::Terrain)
+            return 525.f;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     if (section == ToolbarSection::File)
     {
@@ -482,6 +494,12 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
     if (!scene) return;
 
     ToolbarRow row{singleRow, overflow};
+    if (auto* view = GetGlobalToolbarSceneView();
+        view && view->GetEditMode() == SceneEditMode::Terrain)
+    {
+        view->DrawTerrainToolbar([&](float width) { return row.Next(width); });
+        return;
+    }
     const auto button = [&](const char* label)
     {
         const bool animation = std::string_view(label) == "Animation Editor";
@@ -1148,14 +1166,16 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
     }
     else if (showEditMode)
     {
-        int mode = skeleton.enabled ? 2 : mesh.enabled ? 1 : 0;
-        const char* modes[]{ "Object", "Mesh", "Skeleton" };
+        int mode = skeleton.enabled ? 2 : mesh.enabled ? 1 :
+            view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
+        const char* modes[]{ "Object", "Mesh", "Skeleton", "Terrain" };
         ui.SetNextItemWidth(105.f);
-        if (ui.Combo("##GlobalEditMode", &mode, modes, 3))
+        if (ui.Combo("##GlobalEditMode", &mode, modes, 4))
         {
             SetSkeletonEditMode(scene, skeleton, mesh, false);
             SetMeshEditMode(scene, mesh, mode == 1);
             if (mode == 2) SetSkeletonEditMode(scene, skeleton, mesh, true);
+            if (mode == 3) view->SetEditMode(SceneEditMode::Terrain);
         }
         ui.Tooltip("Edit mode");
     }
@@ -1486,11 +1506,16 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
                         maximumObjectLods = std::max(maximumObjectLods,
                             static_cast<int>(std::min<size_t>(
                                 residentMesh->GetResidentRuntimeLodCount(), 3)));
+                    if (const auto* layer = dynamic_cast<const Engine::Components::TerrainObjectLayer*>(component))
+                        maximumObjectLods = std::max(maximumObjectLods,
+                            static_cast<int>(std::min<size_t>(
+                                layer->GetMaximumDefinedObjectLodCount(), 3)));
                     if (maximumObjectLods >= 3) break;
                 }
             if (maximumObjectLods >= 3) break;
         }
-        maximumObjectLods = std::clamp(maximumObjectLods, 1, 3);
+        maximumObjectLods = std::clamp(maximumObjectLods, 1,
+            static_cast<int>(Engine::Components::TerrainObjectLayer::MaximumObjectLods));
         m_toolbarTimings.lodSummaryMilliseconds += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - lodSummaryStart).count();
         int displayLod = view->GetTerrainObjectDisplayLod();
