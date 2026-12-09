@@ -260,18 +260,23 @@ Proposal (phases):
 
 1. **Chain.** Corners, caps and edge pieces whose ends lie within 3 cm are chained into lines (`ChainRoadCurbLines`).
 2. **Cut.** `CutRoadCurbsInRoadbeds` cuts each line where it runs more than 0.1 m into another curbed road's roadbed. This covers roadways that overlap, such as a narrow street drawn over an avenue's edge or two roads sharing a stretch.
-   - A segment's bed counts only straight across it. At the road's own ends it is inset by 5 cm, so a join or step piece on a road's end line is not inside it.
+   - A segment's bed counts only straight across it. At the road's own ends it is inset by 1 mm, so a join or step piece on a road's end line is not inside it. With 5 cm, a 10 cm strip across every junction node counted as outside, and curb bits survived there.
    - A capped free end counts as its half circle.
    - Uncurbed roads (highways, ramps) cut nothing.
 3. **Heal.** `HealRoadCurbGaps` joins open ends within 2.5 m, so the two cut curbs meet round both beds.
 
-If any cut end of a line is still open after healing, that line is restored whole on a second assembly. This happens when the other road's curb ends too far off, for example at a width step or a cap on another road's end. Without this fallback, open ends grew from 589 to 834.
+If a cut's end is still open after healing, that one cut is undone: the line is cut again without it, so that stretch of curb stays. This happens when the other road's curb ends too far off, for example at a width step, a cap on another road's end, or a busy junction. Without this fallback, open ends grew from 589 to 834. Until 2026-12-09 the whole line was restored instead, which also lost the good cuts on long block outlines.
 
 Results on the city's 3,037 roads (`RoadSystemTests` with `ROAD_CITY_ROADS`):
 
-- Open curb ends that are not at a highway: 589 → 470.
-- Closed lines: 3,149 → 3,206.
-- Curb build time: 58 → about 215 ms. The time is in sampling the lines every 0.5 m against the bed grid.
+| | No cutting | Whole lines restored | Single cuts undone |
+|---|---|---|---|
+| Open curb ends not at a highway | 589 | 470 | 457 |
+| Closed lines | 3,149 | 3,206 | 3,211 |
+| Curb more than 0.5 m inside a curbed bed (`.local/roads/faults/inside.py`) | 5,787 m | 2,739 m | 1,898 m |
+| Curb build time | 49-58 ms | about 225 ms | about 245 ms |
+
+The build time is in sampling the lines every 0.5 m against the bed grid.
 
 ## Hierarchical far city (C5)
 
