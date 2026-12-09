@@ -170,6 +170,14 @@
     "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank.mesh",
       "Assets/Apocalypse/Kits/BrickTenement/Props/Roof/water_tank_lod1.mesh"
+    ],
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service.mesh": [
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service.mesh",
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_card.mesh"
+    ],
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_trim.mesh": [
+      "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_trim.mesh",
+      ""
     ]
   },
   "lodDistances": [
@@ -417,6 +425,7 @@
     "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__red_sign_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__door_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material",
-    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__gate_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material"
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__gate_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material"
   }
 }

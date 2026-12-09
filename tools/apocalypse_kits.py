@@ -50,7 +50,8 @@ CONCRETE_TINT = [0.4, 0.4, 0.4]
 KIT_TABLE = {
     "Brownstone": {
         "script": "kit_brownstone.py",
-        "wall": ("Plaster003", 2.4), "wallTint": [1.0, 1.0, 1.0], "weathering": 0.7,
+        "wall": ("Plaster003", 2.4), "wallTint": [0.6, 0.6, 0.6],   # darkened 2026-12-08 (was 1.0)
+        "weathering": 0.7,
         "glass": "window",
         "references": [
             ("row_park_slope.jpg", "File:Park Slope Brownstone.jpg",
