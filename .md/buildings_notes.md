@@ -199,7 +199,16 @@ sources below):
   The walk bench now runs at a running pace (PathCamera speed 12 -> 5 m/s, user; numbers not
   comparable with the earlier ones): pads off 11.06-11.10 / 14.7-15.0 ms, pads on 11.4-11.6 /
   15.3-16.1 ms median / p95 (DX12, RTX 4090, background programs running).
-  Open: why the pads add 600 k terrain triangles (fills drawn under every building, ramp strips?).
+  Why (found the same day): `terrain_triangles` counts every terrain-format draw, and the
+  distant building meshes are terrain-format. The pads were not adding ground triangles: each
+  building's camera occluder box (BuildShadowProxy) started at the ground floor, and with the
+  ground cut down to the street it left a slit up to the entrance drop under every box, through
+  which the occlusion buffer saw the horizon; distant building meshes behind whole blocks stayed
+  drawn (130 -> 378 a frame). The box now reaches down through the base course (foundation, else
+  the kit's plinth depth). The pad's own fill is drawn no more either (`TerrainStampCut::
+  fillCollisionOnly`: closed in the collision chunks, open in the near leaves, hidden by the floor).
+  Walk bench with pads: 11.06 / 14.97 ms median / p95 (DX12, RTX 4090), as without them;
+  terrain-format triangles 3.93 M (3.98 M without pads).
 
 Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers),
 [Kips Bay Towers (SAH Archipedia)](https://sah-archipedia.org/buildings/NY-01-061-0014),

@@ -216,8 +216,23 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     if (id.x >= halfExtent.x * halfExtent.y)
         return;
     const uint2 halfPixel = uint2(id.x % halfExtent.x, id.x / halfExtent.x);
-    const float2 pixel = float2(halfPixel * 2u) + 1.0;
-    const float depth = DepthAt(int2(pixel));
+    // The nearest surface of the 2x2 full-resolution pixels this one stands for. With TAA
+    // the depth is rendered jittered: one fixed pixel of the block landed on the near or the
+    // far surface of a thin detail (a mullion, furniture behind glass) from frame to frame,
+    // the history matched neither and the surfaces' lookups (ScreenAmbientOcclusion) matched
+    // other texels each frame: the towers' glass flickered (2026-12-08). The nearest
+    // surface stays the same one under the jitter (the farthest flickered almost as before).
+    int2 chosen = int2(halfPixel * 2u) + 1;
+    float depth = 0.0, nearest = 3.4e38;
+    [unroll] for (uint corner = 0u; corner < 4u; ++corner)
+    {
+        const int2 at = int2(halfPixel * 2u) + int2(corner & 1u, corner >> 1);
+        const float cornerDepth = DepthAt(at);
+        if (cornerDepth <= 0.0) continue;
+        const float z = cameraForwardDepthB.w / (cornerDepth - cameraUpDepthA.w);
+        if (z < nearest) { nearest = z; depth = cornerDepth; chosen = at; }
+    }
+    const float2 pixel = float2(chosen) + 0.5;
     if (depth <= 0.0)
     {
         occlusionOutput[HeaderSize + id.x] = PackOcclusion(1.0, 0.0);
