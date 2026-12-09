@@ -146,6 +146,23 @@ sources below):
   the slab edges, columns and spandrels are trim). The far cards' Blender render takes both in (it read only
   the texture tints: `brickTint` x wall `baseColor`, `sheetScale`); cards and far meshes rebaked (far meshes
   bake the material colour). Near: slab bands and columns ~120 sRGB in sun (were 135-170).
+- **Tenements and brownstones darkened (2026-12-08, user):** the tenement brick wall
+  (`apocalypse_kit_tenement.WALL_COLOUR`) 0.86/0.84/0.78 -> 0.52/0.50/0.47, the brownstone plaster
+  (`wallTint`) 1.0 -> 0.6. Their trim is unchanged. Cards re-rendered, far meshes rebaked. CastIronLoft (brick,
+  0.95) is not changed.
+- **Every lot assembled (2026-12-08, user: "assemble real buildings on those lots... all lots"):** about
+  3,400 lots still drew their blockout boxes near (render mode 8, magenta). Causes and fixes in
+  `tools/city_assembly.py`:
+  - institutional/religious (2,776) and industrial/garage (887) styles had no kit (`KIT_FOR_STYLE` None).
+    `STYLE_FALLBACK` gives them one by year: before 1945 institutional is brick with ground-floor windows
+    (BrickTenement, `ground.window`), industrial the cast-iron loft; from 1945 both are ConcreteFrameMidrise.
+    Over 120 m they are towers, as any style;
+  - one-storey buildings under 7 m (1,707) stayed boxes: now down to `MIN_HEIGHT` 2.5 m, assembled as
+    ground floor and crown (`floors_for` allows 1 floor below ground + one floor);
+  - small and thin parts: `MIN_AREA` 50 -> 20 m², `MIN_SIDE` 4 -> 3 m (two bays).
+  Result: 44,900 buildings assembled, 87 boxes left in "Buildings" (walls and slivers
+  under 2.5 m or 3 m wide; `city_building_archive.py` prints the reasons). Walk bench (DX12, RTX 4090):
+  median 14.9-15.7 ms, p95 25.9-26.2 ms, from 13.3 / 22.4 ms before: the added buildings cost about 2 ms.
 
 Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers),
 [Kips Bay Towers (SAH Archipedia)](https://sah-archipedia.org/buildings/NY-01-061-0014),

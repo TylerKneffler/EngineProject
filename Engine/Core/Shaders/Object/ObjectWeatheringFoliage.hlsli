@@ -10,6 +10,15 @@ float WeatheringOctave(float value, float frequency, float footprint)
     return lerp(0.5, value, 1.0 - smoothstep(0.2, 0.8, footprint * frequency));
 }
 
+// The surface's own 2D coordinates for weathering noise: a wall's (along it, up it), a roof's or
+// ledge's ground plane. (along, height) on an upward face varied along one axis only: flat
+// roofs drew parallel moss and stain stripes (2026-12-08).
+float2 WeatheringFace(float3 worldPos, float3 normal)
+{
+    const float along = abs(normal.x) > abs(normal.z) ? worldPos.z : worldPos.x;
+    return abs(normal.y) > 0.7 ? worldPos.xz : float2(along, worldPos.y);
+}
+
 // Facade grime (Material::weathering): vertical rain streaks (narrow across
 // the wall, long down it) and blotches at two scales, in world space so any
 // wall of any building shares them. Walls only for the streaks; 0..1.
@@ -21,9 +30,10 @@ float WeatheringGrime(float3 worldPos, float3 normal, float amount, float footpr
     float streak = WeatheringOctave(CanopyValueNoise(float2(along * 1.7, worldPos.y * 0.06)), 1.7, footprint) * 0.7 +
         WeatheringOctave(CanopyValueNoise(float2(along * 4.3 + 3.1, worldPos.y * 0.12)), 4.3, footprint) * 0.3;
     streak = smoothstep(0.55, 0.9, streak) * wall;
-    float blotch = WeatheringOctave(CanopyValueNoise(float2(along, worldPos.y) * 0.09 + worldPos.xz * 0.02), 0.09,
+    const float2 face = WeatheringFace(worldPos, normal);
+    float blotch = WeatheringOctave(CanopyValueNoise(face * 0.09 + worldPos.xz * 0.02), 0.09,
             footprint) * 0.6 +
-        WeatheringOctave(CanopyValueNoise(float2(along, worldPos.y) * 0.37 + 7.1), 0.37, footprint) * 0.4;
+        WeatheringOctave(CanopyValueNoise(face * 0.37 + 7.1), 0.37, footprint) * 0.4;
     blotch = smoothstep(0.4, 0.85, blotch);
     return saturate(amount * (0.6 * streak + 0.4 * blotch));
 }
@@ -34,17 +44,20 @@ float WeatheringGrime(float3 worldPos, float3 normal, float amount, float footpr
 // staining, broad washes down the wall. World space, 0..1 each.
 float2 WeatheringDecay(float3 worldPos, float3 normal, float decay, float footprint)
 {
-    const float along = abs(normal.x) > abs(normal.z) ? worldPos.z : worldPos.x;
-    const float2 face = float2(along, worldPos.y);
+    const float2 face = WeatheringFace(worldPos, normal);
+    // The washes run down a wall (stretched in height); on a roof they are round patches.
+    const bool up = abs(normal.y) > 0.7;
+    const float2 washScale = up ? float2(0.1, 0.1) : float2(0.33, 0.035);
+    const float2 washFine = up ? float2(0.3, 0.3) : float2(1.1, 0.1);
     // Ledges and sills collect it; a flat roof (straight up) is not all moss.
     const float ledge = smoothstep(0.25, 0.7, normal.y) * (1.0 - 0.75 * smoothstep(0.9, 0.99, normal.y));
     float patch = WeatheringOctave(CanopyValueNoise(face * 0.045 + worldPos.xz * 0.013), 0.045, footprint) * 0.55 +
         WeatheringOctave(CanopyValueNoise(face * 0.21 + 11.3), 0.21, footprint) * 0.3 +
         WeatheringOctave(CanopyValueNoise(face * 1.3 + 4.7), 1.3, footprint) * 0.15;
     const float moss = smoothstep(0.5 - 0.2 * ledge, 0.66 - 0.2 * ledge, patch) * decay;
-    float wash = WeatheringOctave(CanopyValueNoise(float2(along * 0.33, worldPos.y * 0.035) + 23.9), 0.33,
+    float wash = WeatheringOctave(CanopyValueNoise(face * washScale + 23.9), max(washScale.x, washScale.y),
             footprint) * 0.65 +
-        WeatheringOctave(CanopyValueNoise(float2(along * 1.1, worldPos.y * 0.1) + 5.3), 1.1, footprint) * 0.35;
+        WeatheringOctave(CanopyValueNoise(face * washFine + 5.3), max(washFine.x, washFine.y), footprint) * 0.35;
     const float stain = smoothstep(0.42, 0.78, wash) * decay * (1.0 - 0.6 * ledge);
     return float2(moss, stain);
 }
