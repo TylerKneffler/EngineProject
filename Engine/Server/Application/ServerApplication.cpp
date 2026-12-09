@@ -11,9 +11,6 @@
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
 #include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
-#include "Core/Assets/Scripts/TerrainGen/TerrainGen.h"
-#include "Core/Assets/Scripts/TerrainGen/TerrainStreamingCameraDriver.h"
-#include "Core/Assets/Scripts/TerrainPerformance/TerrainPerformanceDriver.h"
 #include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
@@ -54,10 +51,6 @@ void RegisterServerComponents()
         "PortalSplitAfterDelay");
     Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");
-    Engine::Serialization::RegisterComponentType<TerrainStreamingCameraDriver>(
-        "TerrainStreamingCameraDriver");
-    Engine::Serialization::RegisterComponentType<TerrainPerformanceDriver>(
-        "TerrainPerformanceDriver");
 #endif
 }
 
@@ -300,24 +293,7 @@ void WriteObjectState(std::ostream& output, const Engine::Scene::Scene& scene,
         output << '}';
     }
 
-#ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
-    if (const auto* terrain = object.GetComponent<TerrainGen>())
-    {
-        output << ",\"terrainStreaming\":{\"loadedChunks\":"
-            << terrain->GetLoadedChunkCount()
-            << ",\"totalBuilt\":" << terrain->GetTotalChunksBuilt()
-            << ",\"totalUnloaded\":" << terrain->GetTotalChunksUnloaded()
-            << ",\"cachedChunks\":" << terrain->GetCachedChunkCount()
-            << ",\"cacheHits\":" << terrain->GetMeshCacheHits()
-            << ",\"cacheMisses\":" << terrain->GetMeshCacheMisses()
-            << ",\"queuedChunks\":" << terrain->GetQueuedChunkCount()
-            << ",\"generatingChunks\":" << terrain->GetInFlightChunkCount()
-            << ",\"lastMilliseconds\":"
-            << terrain->GetLastStreamingMilliseconds()
-            << ",\"maximumMilliseconds\":"
-            << terrain->GetMaximumStreamingMilliseconds() << '}';
-    }
-#endif
+
 
     WriteTraversalRenderInstances(output, scene, object);
 

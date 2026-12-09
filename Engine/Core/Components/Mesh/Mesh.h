@@ -13,7 +13,7 @@
 #include <initializer_list>
 #include <atomic>
 
-namespace Engine::Rendering { struct PreparedMeshBuffer; struct GpuBladeField; }
+namespace Engine::Rendering { struct PreparedMeshBuffer; }
 namespace Engine::Components
 {
 struct MeshRenderState;
@@ -343,9 +343,6 @@ public:
         std::vector<InstanceRange> ranges, int maximumLod);
     void SetInstanceBlocks(std::vector<InstanceBlock> blocks);
     bool UsesInstanceBlocks() const { return m_usesInstanceBlocks; }
-    // Transient: this instanced mesh is a GPU grass blade carrier (its visible
-    // list comes from the blade generation pass, Rendering/GpuGrassBlades.h).
-    std::shared_ptr<Engine::Rendering::GpuBladeField> gpuBladeField;
     // Copy-on-write (todo.md A4): SetInstanceBlocks publishes a new list and a
     // new stub; a holder of the shared list keeps the one it took.
     const std::vector<InstanceBlock>& GetInstanceBlocks() const

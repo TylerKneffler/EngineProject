@@ -6,8 +6,6 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Materials/Material.h"
-#include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
@@ -175,8 +173,6 @@ void SceneRendererFramePreparation::PrepareFrameItems(
     {
         const auto* mesh = lookup.mesh;
         const auto& layer = lookup.object->transform.matrixLayer;
-        const bool terrainCell = lookup.terrain != nullptr;
-        const auto* terrainBatch = lookup.terrainBatch;
         return entry.item.mesh == mesh && entry.item.material == lookup.material &&
             entry.item.spatialManipulator == lookup.spatialManipulator &&
             entry.item.bakedLighting == lookup.bakedLighting &&
@@ -187,9 +183,6 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             entry.instanceRevision == (mesh->GetInstanceData() ? mesh->GetInstanceData()->revision : 0) &&
             entry.instanceSource == mesh->GetInstanceSource() &&
             entry.sourceGeometryRevision == (mesh->GetInstanceSource() ? mesh->GetInstanceSource()->GetAuthoredGeometryRevision() : 0) &&
-            entry.item.terrainCell == terrainCell &&
-            entry.item.terrainSurface == (terrainCell || terrainBatch) &&
-            (!terrainBatch || entry.item.completeTerrainFootprint == (terrainBatch->completeFootprint && !terrainBatch->distantVisual)) &&
             entry.matrixLayerEnabled == layer.enabled &&
             (!layer.enabled || std::memcmp(&entry.matrixLayer, &layer.localToLayer, sizeof(layer.localToLayer)) == 0);
     };
@@ -234,10 +227,9 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             if (auto* material = lookup.material)
             {
                 material->Validate();
-                const bool terrain = lookup.terrain || lookup.terrainBatch;
                 materialWork[index] = uint8_t(
                     (material->NeedsTexturePreparation(provider) ? NeedsTextures : 0) |
-                    (material->NeedsShaderPrewarm(epoch, terrain) ? NeedsShaders : 0));
+                    (material->NeedsShaderPrewarm(epoch, false) ? NeedsShaders : 0));
             }
             auto* candidate = lookup.object;
             if (!candidate) return;
@@ -406,13 +398,6 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         item.bakedLighting = lookup.bakedLighting;
         RefreshFrameItemValues(item);
         item.castsShadows = !lookup.material || lookup.material->castsShadows;
-        item.terrainCell = lookup.terrain != nullptr;
-        item.terrainSurface = item.terrainCell;
-        if (const auto* batch = lookup.terrainBatch)
-        {
-            item.terrainSurface = true;
-            item.completeTerrainFootprint = batch->completeFootprint && !batch->distantVisual;
-        }
         item.belongsToPreview = renderer.GetViewOverlays().previewObject && Engine::Rendering::IsObjectOrDescendant(candidate, renderer.GetViewOverlays().previewObject);
         glm::mat4 authoredWorld = preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldMatrix(candidate->transform) : candidate->transform.GetWorldMatrix();
         if (candidate->transform.matrixLayer.enabled)
