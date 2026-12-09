@@ -653,15 +653,18 @@ GLASS_MATERIALS = {
     "grey": ((0.26, 0.29, 0.31), 0.80),         # residential window walls
     "window": ((0.06, 0.06, 0.06), 0.0),        # punched windows of the masonry kits: clear glass
 }
-# The clear glass over real interiors (glass_<name>_clear): (tint, opacity). Tinted and mostly
-# mirror (2026-12-08, user: the glass towers read as stacks of bare floors; at 0.6 opacity a
-# curtain wall barely showed). Blended glass scales its reflection by its opacity too, so the
-# opacity is high; the floors show faintly. Tints deeper than the kits' glass (GLASS_MATERIALS).
+# The clear glass over real interiors (glass_<name>_clear): (reflection colour, metallic, opacity).
+# Glass (Material.glassFresnel): the reflection is drawn whole over what shows through, and what
+# shows through, (1 - opacity) less the Fresnel reflectance, falls toward grazing angles: straight on
+# only a trace of the room shows (about 2%), along the facade it is a mirror (2026-12-09, user: the towers
+# should read as huge reflective tinted panes; 0.7 still read as see-through, 0.98 asked for). Before,
+# blended glass scaled its reflection by its opacity, and a metallic bronze base tinted the sky amber.
+# Reflection colour near neutral (f0 about 0.25, a little of the kit's tint).
 CLEAR_GLASS = {
-    "bronze": ((0.24, 0.15, 0.07), 0.9),
-    "silverblue": ((0.22, 0.35, 0.46), 0.9),
-    "grey": ((0.16, 0.21, 0.24), 0.9),
-    "window": ((0.05, 0.06, 0.06), 0.72),   # punched windows: a little more of the room shows
+    "bronze": ((0.30, 0.25, 0.18), 0.85, 0.98),
+    "silverblue": ((0.24, 0.30, 0.36), 0.85, 0.98),
+    "grey": ((0.24, 0.26, 0.28), 0.8, 0.98),
+    "window": ((0.05, 0.06, 0.06), 0.0, 0.72),   # punched windows: plain glass, as before
 }
 # Fake interiors behind the vision glass (Material | Interior). Each glass material
 # comes in each: glass_<name>.material the first (the city's), glass_<name>_<interior>
@@ -1417,12 +1420,13 @@ def write_kits():
         # It casts a full shadow (the shadow pass draws it solid): without it the
         # sun crossed the empty interiors through windows on both sides and lit
         # dots and dashed rows inside the buildings' shadows (city, 2026-12-02).
-        # Mostly mirror, tinted (CLEAR_GLASS), with the kit glass's full metallic reflection.
-        clear_tint, opacity = CLEAR_GLASS[name]
+        # Glass with Fresnel (CLEAR_GLASS): mirror along the facade, the room straight on.
+        clear_tint, clear_metallic, opacity = CLEAR_GLASS[name]
         path = MATERIAL.parent / f"glass_{name}_clear.material"
+        glass_fields = {"glassFresnel": True} if name != "window" else {}
         wa.write_material(path, baseColor=list(clear_tint), baseColorAlpha=opacity,
-                          metallic=metallic, roughness=0.04, useVertexColors=False, doubleSided=True,
-                          reflectionStrength=1.0, alphaMode="Blend", castsShadows=True)
+                          metallic=clear_metallic, roughness=0.04, useVertexColors=False, doubleSided=True,
+                          reflectionStrength=1.0, alphaMode="Blend", castsShadows=True, **glass_fields)
         clear_materials[name] = wa.engine_path(path)
     # Props shared by the kits (roof slab and roof props, scaffolding, lamps, antenna):
     # each kit.json lists them, so the engine's assembler (BuildingAssembly) finds them.

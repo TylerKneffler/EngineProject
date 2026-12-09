@@ -807,6 +807,9 @@ private:
     uint64_t m_prepassIdsBytes = 0, m_prepassFlagCount = 0;
     std::unique_ptr<IPipelineState> m_objectBlendPipeline;
     std::unique_ptr<IPipelineState> m_objectBlendDoubleSidedPipeline;
+    // Blended glass that writes depth (Material::glassFresnel).
+    std::unique_ptr<IPipelineState> m_objectGlassPipeline;
+    std::unique_ptr<IPipelineState> m_objectGlassDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectWirePipeline;
     std::unique_ptr<IPipelineState> m_objectWireDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectBlendWirePipeline;

@@ -184,6 +184,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.foliageSpecular = material.foliageSpecular;
         r.environmentDiffuseStrength = material.environmentDiffuseStrength;
         r.reflectionStrength = material.reflectionStrength;
+        r.glassFresnel = material.glassFresnel && material.GetAlphaMode() == Engine::Components::MaterialAlphaMode::Blend;
         r.interiorRoomDepth = material.interiorRoomDepth;
         r.interiorLitShare = material.interiorLitShare;
         r.interiorLightBrightness = material.interiorLightBrightness;

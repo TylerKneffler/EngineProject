@@ -2,6 +2,7 @@
 
 #include "Core/Components/Buildings/BuildingArchive.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Buildings/BuildingStandIn.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
@@ -199,6 +200,23 @@ BuildingFarMeshes::BuildingFarMeshes()
     RegisterFieldTooltip("distantDistance", "Building cells not loaded within this distance (m) draw their baked far "
         "meshes (coarsest level) instead of the stand-in boxes; 0 keeps the boxes. Cells without a baked file keep "
         "their boxes.");
+    RegisterField("standInMode", standInMode, "Far buildings");
+    RegisterFieldTooltip("standInMode", "Building review: what every loaded building draws while running, whatever "
+        "its distance. -1 Auto (by distance, or a cell's own Building Stand-in), 0 its parts, 1-3 far level 0-2, "
+        "4 the facade shell (when shellLevel bakes it).");
+    RegisterField("shellLevel", shellLevel, "Far buildings");
+    RegisterFieldTooltip("shellLevel", "Also bake the facade shell (a level after the others): the kit's far cards "
+        "where the modules are, the outline's walls exact, a dark volume behind the windows. Not drawn by distance "
+        "yet: review it with standInMode or a Building Stand-in. Changing it or its settings rebakes.");
+    RegisterField("shellPartsSample", shellPartsSample, "Far buildings");
+    RegisterFieldTooltip("shellPartsSample", "The shell's corners, crown, roof and props show the level they draw "
+        "at this distance (m).");
+    RegisterField("shellCluster", shellCluster, "Far buildings");
+    RegisterFieldTooltip("shellCluster", "Simplification cell (m) of the shell's corners, crown, roof and props "
+        "(its walls and cards are exact).");
+    RegisterField("shellBackingInset", shellBackingInset, "Far buildings");
+    RegisterFieldTooltip("shellBackingInset", "How far inside the walls the dark volume behind the shell's window "
+        "holes stands (m).");
 }
 
 BuildingFarMeshSettings BuildingFarMeshes::Settings() const
@@ -207,6 +225,10 @@ BuildingFarMeshSettings BuildingFarMeshes::Settings() const
     settings.levels = {{level0Sample, level0Cluster}, {level1Sample, level1Cluster}, {level2Sample, level2Cluster}};
     settings.glassColour = glassColour;
     settings.floorLevels = floorLevels;
+    settings.shell.enabled = shellLevel;
+    settings.shell.partsSample = shellPartsSample;
+    settings.shell.cluster = shellCluster;
+    settings.shell.backingInset = shellBackingInset;
     return settings;
 }
 
@@ -524,6 +546,15 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
     for (auto& [id, cell] : m_cells)
     {
         if (!cell.data) continue;
+        // Building review: the scene's mode, else the cell's own (BuildingStandIn), else by distance.
+        // ENGINE_BUILDING_STANDIN=<mode> overrides the scene's for a run (A/B captures).
+        static const int envMode = [] { const char* v = std::getenv("ENGINE_BUILDING_STANDIN"); return v && *v ? std::atoi(v) : -2; }();
+        const int sceneMode = envMode >= StandInAuto ? envMode : standInMode;
+        cell.mode = sceneMode >= StandInParts ? std::min(sceneMode, int(StandInShell)) : StandInAuto;
+        if (cell.mode == StandInAuto)
+            if (auto* cellObject = scene.FindObjectById(cell.object))
+                if (auto* standIn = cellObject->GetComponent<BuildingStandIn>())
+                    cell.mode = std::clamp(standIn->mode, int(StandInAuto), int(StandInShell));
         for (size_t i = 0; i < cell.buildings.size(); ++i)
         {
             auto& building = cell.buildings[i];
@@ -543,7 +574,8 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
             TransformBox(object->transform.GetWorldMatrix(), mesh.minimum, mesh.maximum, building.minimum, building.maximum);
             if (mesh.levels.empty()) { building.isFar = false; continue; }   // no far mesh: always its parts
             const float distance = BoxDistance(eye, building.minimum, building.maximum);
-            const bool wantFar = distance > nearDistance * (building.isFar ? .9f : 1.f);
+            const bool wantFar = cell.mode == StandInParts ? false : cell.mode >= StandInLevel0 ? true
+                : distance > nearDistance * (building.isFar ? .9f : 1.f);
             if (wantFar != building.isFar) changes.push_back({&cell, i, distance, wantFar});
         }
     }
@@ -581,7 +613,8 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
             if (building.isFar) ++m_statistics.farBuildings;
             else ++m_statistics.nearBuildings;
         }
-        const int level = any && BoxDistance(eye, low, high) > levelDistance ? 1 : 0;
+        const int level = cell.mode >= StandInLevel0 ? cell.mode - StandInLevel0
+            : any && BoxDistance(eye, low, high) > levelDistance ? 1 : 0;
         signature = MixKey(signature, uint64_t(level));
         // A finished merge shows even if the wanted one changed meanwhile (a
         // moving camera changes some cell every frame); the next starts after.
@@ -799,7 +832,8 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
                 auto& surfaces = groupSurfaces.back();
                 const auto& record = records[order[i].second];
                 const glm::mat4 matrix = glm::rotate(glm::translate(glm::mat4(1.f), record.position), record.yaw, glm::vec3(0.f, 1.f, 0.f));
-                const auto& farLevel = mesh.levels.back();
+                // The last of the settings' levels (the shell, when baked, comes after it).
+                const auto& farLevel = mesh.levels[std::min(mesh.levels.size(), std::max<size_t>(settings.levels.size(), 1)) - 1];
                 Append(group.opaque, farLevel.vertices, farLevel.indices, matrix);
                 for (const auto& surface : farLevel.surfaces)
                     Append(surfaces[surface.material], surface.vertices, surface.indices, matrix);

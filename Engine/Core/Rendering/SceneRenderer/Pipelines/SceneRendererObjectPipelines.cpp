@@ -152,7 +152,12 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                          bool depthClamp = false)
     {
         const bool depthEqual = blendMode == "DepthEqual" || blendMode == "DiagnosticDepthEqual";
-        if (blendMode == "Opaque" || depthEqual) blend = false;
+        // Glass (Material::glassFresnel): blended, and it writes depth, so of a building's panes,
+        // drawn in one draw in no order, the nearest wins. Without it a far pane drawn after a near
+        // one blended over it (0.98 opaque: replaced it), cut up by the floors' depth into wedges.
+        const bool glassDepth = blendMode == "GlassDepthWrite";
+        if (glassDepth) blend = true;
+        else if (blendMode == "Opaque" || depthEqual) blend = false;
         else if (blendMode == "Alpha" || blendMode == "Additive" || overlay) blend = true;
         auto materialBuilder = pipelineFactory->CreateBuilder();
         if (!materialBuilder)
@@ -218,6 +223,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
 
         auto pipeline = state.SetDepthEnable(true)
             .SetDepthWriteEnable(
+                glassDepth ? true :
                 depthEqual ? false :
                 stencilMode == PortalStencilMode::ResetDepth ? true :
                 stencilMode == PortalStencilMode::Write ||
@@ -255,13 +261,14 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                      bool colorWriteEnabled,
                                      const char* description,
                                      int format,
-                                     bool shadowPass = false)
+                                     bool shadowPass = false,
+                                     const char* blendModeName = "Auto")
     {
         auto pipeline = buildConfiguredMaterialPipeline(
             format == 1 ? terrainVsShader.get() : format == 2 ? surfaceVsShader.get() : vsShader.get(),
             shadowPass ? shadowPsShader.get() : psShader.get(),
             doubleSided, blend, wireframe, stencilMode, colorWriteEnabled,
-            description, format, false, "Auto",
+            description, format, false, blendModeName,
             // Sun shadow casters past the light's near plane (towers above
             // the depth range) are flattened onto it, not cut off: their tops
             // kept their shadows only while the stepped cascade's depth
@@ -287,17 +294,18 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                                      PortalStencilMode stencilMode,
                                      bool colorWriteEnabled,
                                      const char* description,
-                                     bool shadowPass = false)
+                                     bool shadowPass = false,
+                                     const char* blendModeName = "Auto")
     {
         auto base = buildMaterialPipelineVariant(doubleSided, blend,
             wireframe, stencilMode, colorWriteEnabled, description, 0,
-            shadowPass);
+            shadowPass, blendModeName);
         auto terrain = buildMaterialPipelineVariant(doubleSided, blend,
             wireframe, stencilMode, colorWriteEnabled, description, 1,
-            shadowPass);
+            shadowPass, blendModeName);
         renderer.m_terrainPipelineByBase.emplace(base.get(), std::move(terrain));
         renderer.AddSurfacePipeline(base.get(), buildMaterialPipelineVariant(doubleSided, blend,
-            wireframe, stencilMode, colorWriteEnabled, description, 2, shadowPass));
+            wireframe, stencilMode, colorWriteEnabled, description, 2, shadowPass, blendModeName));
         return base;
     };
 
@@ -422,6 +430,12 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
         buildMaterialPipeline(true, true, false, PortalStencilMode::None,
             true,
             "blended double-sided material");
+    renderer.m_objectGlassPipeline =
+        buildMaterialPipeline(false, true, false, PortalStencilMode::None,
+            true, "glass material", false, "GlassDepthWrite");
+    renderer.m_objectGlassDoubleSidedPipeline =
+        buildMaterialPipeline(true, true, false, PortalStencilMode::None,
+            true, "glass double-sided material", false, "GlassDepthWrite");
 
     renderer.m_directionalShadowPipeline =
         buildMaterialPipeline(false, false, false, PortalStencilMode::None,
