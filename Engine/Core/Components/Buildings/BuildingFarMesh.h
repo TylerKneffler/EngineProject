@@ -35,6 +35,20 @@ struct BuildingFarMeshSettings
     // Levels below this show a building's floors through its clear glass (buildings with an
     // interior); the others merge the glass opaque in glassColour.
     int floorLevels = 2;
+    // The facade shell (.md/building_impostor_plan.md, R4): one more level after `levels`, baked
+    // only when enabled (existing caches keep their keys otherwise). Its bays are the kit's far
+    // cards placed as the modules are (masked, on their own material); its walls the building's
+    // outline per tier, exact (no clustering), in the kit's wall colour; behind the cards' window
+    // holes a dark inner volume (the shadow proxy moved in by backingInset, in glassColour); the
+    // rest (corners, crown, roof, roof props, overlays, bays without a card) as each part draws at
+    // partsSample, clustered in cells of `cluster`. Glass parts stay out.
+    struct Shell
+    {
+        bool enabled = false;
+        float partsSample = 200.f;   // m: the distance level the non-card parts show
+        float cluster = 1.f;         // m: their clustering cell
+        float backingInset = .3f;    // m: the dark inner volume behind the window holes
+    } shell;
 };
 
 struct BuildingFarMeshLevel
@@ -55,6 +69,7 @@ struct BuildingFarMeshLevel
 
 struct BuildingFarMesh
 {
+    // The settings' levels in order, then the facade shell when it is enabled.
     std::vector<BuildingFarMeshLevel> levels;
     glm::vec3 minimum{0.f}, maximum{0.f};   // building frame
     uint64_t sourceTriangles = 0;           // what the merged parts held before simplifying

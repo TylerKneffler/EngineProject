@@ -2841,6 +2841,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         : (doubleSided
                             ? m_objectPreviewDoubleSidedPipeline.get()
                             : m_objectPreviewPipeline.get());
+            else if (alphaMode == Engine::Components::MaterialAlphaMode::Blend && !wireframeMode &&
+                record && record->glassFresnel && m_objectGlassPipeline)
+                    materialPipeline = doubleSided
+                        ? m_objectGlassDoubleSidedPipeline.get()
+                        : m_objectGlassPipeline.get();
             else if (alphaMode == Engine::Components::MaterialAlphaMode::Blend)
                     materialPipeline = wireframeMode
                         ? (doubleSided

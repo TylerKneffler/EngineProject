@@ -384,7 +384,9 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
                 std::clamp(record->parallaxShadowStrength, 0.f, 1.f) * 0.5f };
         data.environmentParams.z = allowEnvironmentDiffuse
             ? record->environmentDiffuseStrength : 0.f;
-        data.environmentParams.w = allowReflections ? record->reflectionStrength : 0.f;
+        // Glass (Material::glassFresnel) is sent as a negative strength (ObjectSurface.hlsli).
+        data.environmentParams.w = allowReflections
+            ? (record->glassFresnel ? -record->reflectionStrength : record->reflectionStrength) : 0.f;
         // The custom reflection environment, resolved and prepared with the
         // record (HoldFrameMaterialRecord).
         if (allowReflections && record->reflectionEnvironment)
