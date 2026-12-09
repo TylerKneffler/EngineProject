@@ -274,19 +274,9 @@ void Game::Update(float deltaTime)
         }
     }
     };
-    const auto spatialScripts = [&]
-    {
-        const auto scriptsStart = Clock::now();
-        m_scene.UpdateSpatialScripts();
-        afterObjects = profiling ? Clock::now() : Clock::time_point{};
-        static const bool scriptLog = std::getenv("ENGINE_UPDATE_TYPE_LOG") != nullptr;
-        if (scriptLog && profiling)
-            std::printf("[UpdateStages] begin->scripts %.2f ms, scripts %.2f ms\n",
-                std::chrono::duration<double, std::milli>(scriptsStart - updateBegin).count(),
-                std::chrono::duration<double, std::milli>(afterObjects - scriptsStart).count());
-    };
     const auto transforms = [&]
     {
+        afterObjects = profiling ? Clock::now() : Clock::time_point{};
         m_scene.PrepareTransformHierarchy();
     };
     const auto animationConstraints = [&]
@@ -356,7 +346,6 @@ void Game::Update(float deltaTime)
     try
     {
         phases.push_back(jobs.ScheduleOnOwner(componentUpdates));
-        phases.push_back(jobs.ScheduleOnOwner(spatialScripts, {phases.back()}));
         phases.push_back(jobs.ScheduleOnOwner(transforms, {phases.back()}));
         phases.push_back(jobs.ScheduleOnOwner(animationConstraints, {phases.back()}));
         phases.push_back(jobs.ScheduleOnOwner(physicsPreparation, {phases.back()}));

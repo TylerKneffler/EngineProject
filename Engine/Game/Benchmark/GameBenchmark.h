@@ -39,7 +39,7 @@ struct GameBenchmarkSceneSample
     // Script and plugin counters (Scene::GetCounters).
     std::vector<Engine::Scene::SceneCounter> counters;
     uint64_t loadedPrefabCells = 0, pooledPrefabCells = 0;
-    // Components/Terrain/TerrainEvents.h, taken this frame.
+    // Terrain events (TerrainEvents.h on the terrain branch); zero on main.
     uint32_t terrainChunkLevelChanges = 0, terrainChunkSeamChanges = 0, terrainStepSwaps = 0;
     uint32_t terrainFarSwaps = 0, terrainFarNodes = 0, terrainCellHandovers = 0;
     uint32_t terrainChunkFadeReversals = 0;
