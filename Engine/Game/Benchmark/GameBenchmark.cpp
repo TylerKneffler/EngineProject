@@ -1,4 +1,3 @@
-#include "Core/Components/Terrain/TerrainEvents.h"
 #include "Core/Rendering/Lod/AutoQuality.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -15,10 +14,6 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Materials/Texture.h"
-#include "Core/Components/Buildings/BuildingFarMeshes.h"
-#include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Renderers/IGameRenderer.h"
 #include <algorithm>
 #include <chrono>
@@ -154,17 +149,6 @@ GameBenchmark::GameBenchmark(const GameBenchmarkOptions& options,
 GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene)
 {
     GameBenchmarkSceneSample result;
-    {
-        using Events = Engine::Components::TerrainEvents;
-        result.terrainChunkLevelChanges = Events::chunkLevelChanges.exchange(0);
-        result.terrainChunkSeamChanges = Events::chunkSeamChanges.exchange(0);
-        result.terrainStepSwaps = Events::volumeStepSwaps.exchange(0);
-        result.terrainChunkFadeReversals = Events::chunkFadeReversals.exchange(0);
-        result.terrainFarSwaps = Events::farSwaps.exchange(0);
-        result.terrainFarNodes = Events::farNodesShown.exchange(0);
-        result.terrainCellHandovers = Events::cellHandovers.exchange(0);
-        result.transitions = Events::TakeTransitions();
-    }
     result.render = Engine::Rendering::RenderSystem::For(scene).GetLastRenderCpuTimings();
     result.shadow = Engine::Rendering::RenderSystem::For(scene).GetLastShadowCpuTiming();
     result.preparation = Engine::Rendering::RenderSystem::For(scene).GetLastPrepareTimings();
@@ -203,31 +187,15 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
     }
     result.counters = scene.GetCounters().Get();
     result.meshes = scene.GetComponents<Engine::Components::Mesh>().size();
-    result.terrains = scene.GetComponents<Engine::Components::Terrain>().size();
-    // ENGINE_PLACEMENT_DUMP=<n>: on the n-th sample, print placements per
-    // object layer name (diagnostic; which layer holds the resident placements).
+    // Terrain, placement and streaming fields stay zero: this branch has no
+    // terrain. ENGINE_PLACEMENT_DUMP=<n>: on the n-th sample, print scene
+    // objects by kind (diagnostic).
     static const int placementDumpAt = [] {
         const char* value = std::getenv("ENGINE_PLACEMENT_DUMP");
         return value ? std::atoi(value) : 0;
     }();
     static int placementDumpCalls = 0;
     const bool dumpPlacements = placementDumpAt > 0 && ++placementDumpCalls == placementDumpAt;
-    std::map<std::string, std::pair<size_t, size_t>> placementsByLayer;
-    for (auto* layer : scene.GetComponents<Engine::Components::TerrainObjectLayer>())
-    {
-        result.placements += layer->placements.size();
-        result.pendingPrefabLayers += layer->IsPrefabPreparationPending() ? 1 : 0;
-        if (dumpPlacements)
-        {
-            auto& entry = placementsByLayer[layer->layerName];
-            entry.first += layer->placements.size();
-            ++entry.second;
-        }
-    }
-    if (dumpPlacements)
-        for (const auto& [name, entry] : placementsByLayer)
-            std::printf("[PlacementDump] %-40s %10zu placements in %zu layers\n",
-                name.c_str(), entry.first, entry.second);
     if (dumpPlacements)
     {
         // Scene objects by name with digits removed (which kinds there are).
@@ -253,44 +221,6 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
             result.sharedPrefabIndices += source->GetIndexCount();
             result.sharedPrefabGeometryBytes += uint64_t(source->GetVertexCount()) * source->GetVertexStride()
                 + uint64_t(source->GetIndexCount()) * sizeof(uint32_t);
-        }
-    for (auto* manager : scene.GetComponents<Engine::Components::TerrainManager>())
-    {
-        result.storedCells += manager->GetCellCount() + manager->GetStreamedPrefabCellCount();
-        result.loadedCells += manager->GetLoadedCellCount() + manager->GetLoadedPrefabCellCount();
-        result.loadedPrefabCells += manager->GetLoadedPrefabCellCount();
-        result.pooledPrefabCells += manager->GetPooledPrefabCellCount();
-        result.preparingCells += manager->GetPreparingCellCount();
-        const auto farObjects = manager->GetFarObjectStatus();
-        result.farObjectCells += farObjects.computedCells;
-        result.farObjectQueuedCells += farObjects.queuedCells + farObjects.pendingCells;
-        result.farObjectBlocks += farObjects.blocks;
-        result.farObjectPreparingBlocks += farObjects.preparingBlocks;
-        result.farObjectsSettled = result.farObjectsSettled && farObjects.settled;
-        if (result.terrainReady && !manager->IsReadyForPlay())
-            result.terrainReady = false, result.terrainNotReady = manager->NotReadyReason();
-        if (manager == scene.GetComponents<Engine::Components::TerrainManager>().front())
-        {
-            const auto& t = manager->GetLastStreamingTiming();
-            result.streamTotalMs = t.totalMs; result.streamUnloadMs = t.unloadMs;
-            result.streamScheduleMs = t.loadOrScheduleMs; result.streamLodMs = t.lodMs;
-            result.streamCommitMs = t.commitMs; result.streamCommitSceneMs = t.commitSceneMs;
-            result.streamCommitGraphicsMs = t.commitGraphicsMs;
-            result.streamCommitPhysicsMs = t.commitPhysicsMs;
-            result.streamColliderMs = t.colliderActivationMs;
-            result.streamBatchMs = t.batchRefreshMs; result.streamTrimMs = t.memoryTrimMs;
-            result.streamFarObjectsMs = t.farObjectsMs;
-            result.streamCommitTerrainMs = t.commitTerrainMs;
-            result.streamCommitLayersMs = t.commitLayersMs;
-            result.streamCommitRestoreMs = t.commitRestoreMs;
-        }
-    }
-    // Buildings' far meshes still loading or baking count as unsettled far objects.
-    for (auto* farMeshes : scene.GetComponents<Engine::Components::BuildingFarMeshes>())
-        if (farMeshes && farMeshes->enabled)
-        {
-            result.farObjectQueuedCells += farMeshes->GetStatistics().pending;
-            result.farObjectsSettled = result.farObjectsSettled && farMeshes->GetStatistics().pending == 0;
         }
     return result;
 }

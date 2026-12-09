@@ -68,7 +68,7 @@ at mid distance.
 **Far detail and gameplay visibility (user, 2026-11-22).** Paths read as spots, far objects and far terrain disagree,
 and actors (players, NPCs, enemies) must render correctly at any distance: not hidden or revealed by grass that is
 drawn for one viewer and not another, not floating on coarse far terrain, never culled like scenery. Research,
-options and references: [far_detail_and_visibility_research.md](far_detail_and_visibility_research.md). Order:
+options and references: far_detail_and_visibility_research.md (on the `terrain` branch). Order:
 
 **Open decisions after the parallel-agent session (2026-11-22; agents/perf, agents/look and agents/terrain
 merged into main, worktrees removed; their comparison images are in `.local/agents/<name>/`):**
