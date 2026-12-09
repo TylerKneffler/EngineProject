@@ -335,6 +335,10 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   violation in one wide capture (GameBackendCapture+0x40cc5, not reproduced on rerun). Intermittent crash in a
   street capture: `TrackBuffer` in the shadow
   deferred culls (`SceneRendering.cpp` runDeferredCulls), not reproduced in 4 reruns.
+- [ ] **Building impostors (2026-12-09, user):** cheaper stand-ins that look like the buildings they replace and
+  keep players behind windows visible. Plan: [building_impostor_plan.md](building_impostor_plan.md) (review scene
+  and `standInMode` override first, then the facade shell R4, measured against today's levels). Next: stage 0
+  (measure today's far levels), stage 1 (review scene).
 - [ ] **Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, flat far
   copies, buildings flashing in the street):** done: `city_building_archive.py` assembles the skyline towers
   (3,864 of 4,255; GlassTowerContemporary 245, GlassTowerModernist 289, GlassResidential 1,899); their boxes

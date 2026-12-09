@@ -516,6 +516,9 @@ height steps so where both draw they coincide. 391 skyline boxes are not assembl
 
 ### Far meshes (`BuildingFarMeshes`, 2026-12-07)
 
+Building impostors (stand-ins past the far meshes, the review scene and its controls): see
+[building_impostor_plan.md](building_impostor_plan.md) (2026-12-09).
+
 - **Shell only.** A building's baked far levels hold its shell, without interior or core pieces (roles
   `interior*` and `core*` except `core.top`). Blend (glass) materials are merged as opaque dark glass
   (`glassColour`); Mask materials keep their own surface.
