@@ -734,12 +734,14 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
 
 Proposal in city_notes.md; done parts in todo_history.md (2026-12-03: highways without curbs, gores, grade,
 corners computed once, T ends, cross-section preview).
-- [ ] City curb faults left (540 open curb ends not at a highway, from 1,210; 2026-12-03 night): curbs
-  ending a few metres short of a highway's edge; roadways whose beds overlap along a stretch without
-  crossing (each draws its curb through the other: a sliver island; dropping edge curb inside another bed
-  left more open ends, 1,910, so it was reverted); a step where a narrow road ends end to end on a wide one
-  (x 1,505, z -7,504). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP` (export Roads as `lanes|x z ...`,
-  `#nocurbs ` before uncurbed ones; `ROAD_PRINT_STATIONS` lists the junction stations).
+- [ ] City curb faults left: 470 open curb ends not at a highway, after overlapping roadways were cut (589 before; see city_notes "Curb lines: chain, cut, heal", 2026-12-09). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP`: export Roads as `lanes|x z ...` and put `#nocurbs ` before uncurbed roads. The remaining kinds:
+  - Curbs ending 4-15 m short of a highway's edge (about 110).
+  - About 340 lines are kept whole because their cut ends do not heal:
+    - two collinear roads end to end with caps (a width step, e.g. x 1,505, z -7,504);
+    - a tiny capped road lying over another;
+    - a narrow road's end inside a wide junction.
+  - Curbs still inside another curbed bed (about 140).
+- [ ] Curb build cost: cutting curbs in roadbeds raised the city's curb build from 58 to about 215 ms (load time). A distance pre-check per span would skip most samples.
 - [ ] Colliders on the curbs: added but not yet walked (Play in the road test, walk up and along a curb and
   round a corner).
 - [ ] Check by hand in the editor: the Road inspector's cross-section strips (a preset, a custom spec, end

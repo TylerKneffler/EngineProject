@@ -744,6 +744,41 @@ void TestDividedAvenue()
     Require(open == 0);
 }
 
+// Overlapping roadways (city, 2026-12-09): a narrow street drawn over an
+// avenue's edge. Each curb is cut where it runs into the other's bed, and the
+// ends join round both beds: no curb inside a roadbed, every line closed.
+void TestOverlappingRoadways()
+{
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{-100.f, 0.f}, {100.f, 0.f}}, "T3.67< T3.67< T3.67>"));
+    const float avenue = TerrainTrailNetwork::Build(trails, 3.f)->Trails()[0].road->halfWidth0;
+    trails.push_back(RoadTrail({{-30.f, avenue - 1.f}, {30.f, avenue - 1.f}}, "T3.35> T3.35<"));
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    const float street = network->Trails()[1].road->halfWidth0;
+    const auto lines = BuildRoadCurbLines(*network, 3.f);
+    size_t open = 0, inside = 0;
+    for (const auto& line : lines)
+    {
+        open += !line.closed;
+        for (const auto& p : line.points)
+        {
+            if (std::abs(p.x) < 99.f && std::abs(p.y) < avenue - .5f) ++inside;
+            else if (std::abs(p.x) < 29.f && std::abs(p.y - (avenue - 1.f)) < street - .5f) ++inside;
+        }
+    }
+    if (open || inside)
+        std::printf("  overlapping roadways: %zu of %zu curb lines open, %zu points inside a bed\n", open, lines.size(),
+            inside);
+    if ((open || inside) && std::getenv("ROAD_OVERLAP_PRINT"))
+        for (const auto& line : lines)
+        {
+            std::printf("  line closed %d:", int(line.closed));
+            for (const auto& p : line.points) std::printf(" (%.1f %.1f)", p.x, p.y);
+            std::printf("\n");
+        }
+    Require(open == 0 && inside == 0);
+}
+
 // Downtown curb cases (city, 2026-12-03): every curb closes (dead ends cap).
 void TestDowntownCurbs()
 {
@@ -1442,6 +1477,7 @@ int main()
     TestJunctionFills();
     TestGoresGradeAndParts();
     TestDividedAvenue();
+    TestOverlappingRoadways();
     TestDowntownCurbs();
     TestCurbJunctionCases();
     TestSidewalks();

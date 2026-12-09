@@ -741,13 +741,278 @@ std::vector<RoadCurbLine> BuildRoadCurbLines(const TerrainTrailNetwork& network,
     // The network build's parts when they match (it computes them once for
     // its fills); else made here.
     std::vector<RoadCurbLine> lines;
-    if (const auto* parts = network.CurbParts(); parts && parts->cornerRadius == cornerRadius &&
-        parts->arcStep == arcStep)
-        lines = ChainRoadCurbLines(*parts, capEnds);
-    else
-        lines = ChainRoadCurbLines(BuildRoadCurbParts(network, cornerRadius, arcStep), capEnds);
-    HealRoadCurbGaps(network, lines);
-    return lines;
+    RoadCurbParts built;
+    const RoadCurbParts* parts = network.CurbParts();
+    if (!parts || parts->cornerRadius != cornerRadius || parts->arcStep != arcStep)
+    {
+        built = BuildRoadCurbParts(network, cornerRadius, arcStep);
+        parts = &built;
+    }
+    lines = ChainRoadCurbLines(*parts, capEnds);
+    // Cut where curbs run into other curbed roadbeds, then heal; a line
+    // whose cut ends stay open (the other road's curb ends too far off to
+    // join) is kept whole on a second pass.
+    std::vector<RoadCurbLine> cut = lines;
+    std::vector<std::pair<glm::vec2, uint32_t>> cutEnds;
+    std::vector<uint32_t> sources;
+    CutRoadCurbsInRoadbeds(network, cut, .1f, &sources, &cutEnds, capEnds ? &parts->caps : nullptr);
+    std::vector<RoadCurbLine> healed = cut;
+    HealRoadCurbGaps(network, healed);
+    std::vector<bool> keep(lines.size(), false);
+    bool kept = false;
+    {
+        PointGrid ends(.5f);
+        for (uint32_t i = 0; i < cutEnds.size(); ++i) ends.Add(cutEnds[i].first, i);
+        for (const auto& line : healed)
+            if (!line.closed && line.points.size() >= 2)
+                for (glm::vec2 p : {line.points.front(), line.points.back()})
+                    ends.Near(p, 1.e-3f, [&](uint32_t i, glm::vec2)
+                    {
+                        keep[cutEnds[i].second] = kept = true;
+                        return false;
+                    });
+    }
+    if (!kept) return healed;
+    std::vector<RoadCurbLine> result;
+    result.reserve(cut.size());
+    for (uint32_t i = 0; i < lines.size(); ++i)
+        if (keep[i]) result.push_back(std::move(lines[i]));
+    for (uint32_t i = 0; i < cut.size(); ++i)
+        if (!keep[sources[i]]) result.push_back(std::move(cut[i]));
+    HealRoadCurbGaps(network, result);
+    return result;
+}
+
+void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float margin,
+    std::vector<uint32_t>* sources, std::vector<std::pair<glm::vec2, uint32_t>>* cutEnds,
+    const std::vector<RoadCurbLine>* caps)
+{
+    if (sources) sources->clear();
+    // The curbed roads' segments (not fills) and free-end caps in a grid of
+    // 16 m cells, each listing those whose roadbed reaches it (a cap as
+    // segments.size() + its index).
+    const auto& trails = network.Trails();
+    const auto& lengths = network.TrailLengths();
+    const auto& segments = network.Segments();
+    const float cell = 16.f;
+    std::vector<uint32_t> curbed;
+    glm::vec2 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+    const auto reachOf = [&](const TerrainTrailNetwork::Segment& segment)
+    {
+        const auto& road = *trails[segment.trail].road;
+        return std::max(road.halfWidth0, road.halfWidth1);
+    };
+    for (uint32_t i = 0; i < segments.size(); ++i)
+    {
+        const auto& segment = segments[i];
+        if (segment.fill || segment.core <= 0.f) continue;
+        const auto& trail = trails[segment.trail];
+        if (!trail.road || !trail.road->curbs) continue;
+        curbed.push_back(i);
+        low = glm::min(low, glm::min(segment.a, segment.b) - reachOf(segment));
+        high = glm::max(high, glm::max(segment.a, segment.b) + reachOf(segment));
+    }
+    if (curbed.empty()) return;
+    std::vector<std::pair<glm::vec2, float>> discs;
+    if (caps)
+        for (const auto& cap : *caps)
+            if (cap.points.size() >= 2)
+                discs.push_back({(cap.points.front() + cap.points.back()) * .5f,
+                    glm::length(cap.points.back() - cap.points.front()) * .5f});
+    const uint32_t discBase = uint32_t(segments.size());
+    for (uint32_t d = 0; d < discs.size(); ++d) curbed.push_back(discBase + d);
+    const int countX = int(std::floor((high.x - low.x) / cell)) + 1, countZ = int(std::floor((high.y - low.y) / cell)) + 1;
+    // Cells first counted, then filled (offsets into one list).
+    std::vector<uint32_t> start(size_t(countX) * countZ + 1, 0u), list;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        if (pass == 1)
+        {
+            for (size_t c = 1; c < start.size(); ++c) start[c] += start[c - 1];
+            list.resize(start.back());
+        }
+        for (uint32_t i : curbed)
+        {
+            glm::vec2 a, b;
+            float reach;
+            if (i >= discBase) { a = b = discs[i - discBase].first; reach = discs[i - discBase].second; }
+            else { a = segments[i].a; b = segments[i].b; reach = reachOf(segments[i]); }
+            const glm::ivec2 from(glm::max(glm::min(a, b) - reach - low, glm::vec2(0.f)) / cell);
+            const glm::ivec2 to((glm::max(a, b) + reach - low) / cell);
+            for (int z = from.y; z <= std::min(to.y, countZ - 1); ++z)
+                for (int x = from.x; x <= std::min(to.x, countX - 1); ++x)
+                {
+                    const size_t c = size_t(z) * countX + x;
+                    if (pass == 0) ++start[c + 1];
+                    else list[start[c]++] = i;
+                }
+        }
+    }
+    // (Filling advanced each start to the next cell's: shift back.)
+    for (size_t c = start.size() - 1; c > 0; --c) start[c] = start[c - 1];
+    start[0] = 0;
+    // How far p lies inside a curbed roadbed (metres past its edge, negative
+    // outside): across a segment only (a road's flat end at its node, not a
+    // round cap reaching over the road it meets), at the road's half-width
+    // there (a tapering road's own curb stays on its edge).
+    const auto inside = [&](glm::vec2 p)
+    {
+        float best = -1.e9f;
+        const int x = int(std::floor((p.x - low.x) / cell)), z = int(std::floor((p.y - low.y) / cell));
+        if (x < 0 || z < 0 || x >= countX || z >= countZ) return best;
+        const size_t c = size_t(z) * countX + x;
+        for (uint32_t k = start[c]; k < start[c + 1]; ++k)
+        {
+            const uint32_t i = list[k];
+            if (i >= discBase)
+            {
+                // A capped free end's bed is its half circle (centre between
+                // the cap's ends, radius half that; its inner half lies in
+                // the road's own bed anyway).
+                const auto& [centre, radius] = discs[i - discBase];
+                best = std::max(best, radius - glm::length(p - centre));
+                continue;
+            }
+            const auto& segment = segments[i];
+            const glm::vec2 d = segment.b - segment.a;
+            const float l2 = glm::dot(d, d);
+            if (l2 <= 1.e-8f) continue;
+            // Strictly across at the road's ends: a join or step piece on its
+            // end line (a wider road continuing a narrower one) is not inside.
+            const float length = segment.trail < lengths.size() ? lengths[segment.trail] : 0.f;
+            const float l = std::sqrt(l2), t = glm::dot(p - segment.a, d) / l2;
+            const float before = segment.arcStart <= 1.e-3f ? .05f / l : 0.f;
+            const float after = segment.arcStart + l >= length - 1.e-3f ? .05f / l : 0.f;
+            if (t < before || t > 1.f - after) continue;
+            const float across = glm::length(p - (segment.a + d * t));
+            const auto& road = *trails[segment.trail].road;
+            const float u = length > 0.f ? std::clamp((segment.arcStart + std::sqrt(l2) * t) / length, 0.f, 1.f) : 0.f;
+            best = std::max(best, glm::mix(road.halfWidth0, road.halfWidth1, u) - across);
+        }
+        return best;
+    };
+    const auto isInside = [&](glm::vec2 p) { return inside(p) > margin; };
+
+    std::vector<RoadCurbLine> result;
+    result.reserve(lines.size());
+    const float step = .5f;
+    for (uint32_t source = 0; source < lines.size(); ++source)
+    {
+        auto& line = lines[source];
+        const size_t n = line.points.size();
+        if (n < 2) continue;
+        // Samples along the line (its points, and every half metre between),
+        // with what each is between: point index and fraction.
+        struct At { size_t i; float f; bool in; };
+        std::vector<At> samples;
+        const size_t spans = line.closed ? n : n - 1;
+        bool any = false;
+        for (size_t i = 0; i < spans; ++i)
+        {
+            const glm::vec2 a = line.points[i], b = line.points[(i + 1) % n];
+            const int count = std::max(1, int(std::ceil(glm::length(b - a) / step)));
+            for (int k = 0; k < count; ++k)
+            {
+                const float f = float(k) / float(count);
+                const bool in = isInside(glm::mix(a, b, f));
+                any = any || in;
+                samples.push_back({i, f, in});
+            }
+        }
+        if (!line.closed) samples.push_back({n - 2, 1.f, isInside(line.points[n - 1])});
+        if (!any)
+        {
+            { result.push_back(std::move(line)); if (sources) sources->push_back(source); }
+            continue;
+        }
+        const auto pointAt = [&](size_t i, float f, RoadCurbLine& out)
+        {
+            const size_t j = (i + 1) % n;
+            out.points.push_back(glm::mix(line.points[i], line.points[j], f));
+            out.toSidewalk.push_back(glm::normalize(glm::mix(line.toSidewalk[i], line.toSidewalk[j], f) + glm::vec2(1.e-6f, 0.f)));
+            out.depth.push_back(glm::mix(line.depth[i], line.depth[j], f));
+            out.apron.push_back(glm::mix(line.apron[i], line.apron[j], f));
+        };
+        // The edge between an outside sample and the next inside one (or
+        // back), by bisection along the line.
+        const auto boundary = [&](const At& out, const At& in, size_t& i, float& f)
+        {
+            // Position as a single parameter: i + f (spans wrap on closed lines).
+            float lo = float(out.i) + out.f, hi = float(in.i) + in.f;
+            if (line.closed && std::abs(hi - lo) > float(spans) / 2.f) hi += hi < lo ? float(spans) : -float(spans);
+            for (int k = 0; k < 12; ++k)
+            {
+                const float mid = (lo + hi) / 2.f;
+                float wrapped = std::fmod(mid + float(spans), float(spans));
+                const size_t mi = std::min(size_t(wrapped), spans - 1);
+                if (isInside(glm::mix(line.points[mi], line.points[(mi + 1) % n], wrapped - float(mi)))) hi = mid;
+                else lo = mid;
+            }
+            float wrapped = line.closed ? std::fmod(lo + float(spans), float(spans)) : std::clamp(lo, 0.f, float(n - 1));
+            i = std::min(size_t(wrapped), (line.closed ? spans : n - 1) - 1);
+            f = wrapped - float(i);
+        };
+        // A closed line starts at an inside sample, so each kept run is open.
+        size_t first = 0;
+        if (line.closed)
+            while (!samples[first].in) ++first;
+        const size_t count = samples.size();
+        RoadCurbLine piece;
+        bool open = false, cutStart = false;
+        const auto Length = [](const RoadCurbLine& l)
+        {
+            float total = 0.f;
+            for (size_t i = 1; i < l.points.size(); ++i) total += glm::length(l.points[i] - l.points[i - 1]);
+            return total;
+        };
+        for (size_t k = 0; k < count; ++k)
+        {
+            const At& s = samples[(first + k) % count];
+            const At& previous = samples[(first + k + count - 1) % count];
+            const bool hasPrevious = line.closed || k > 0;
+            if (!s.in)
+            {
+                if (!open)
+                {
+                    piece = RoadCurbLine{};
+                    open = true;
+                    cutStart = hasPrevious && previous.in;
+                    if (cutStart)
+                    {
+                        size_t i; float f;
+                        boundary(s, previous, i, f);
+                        pointAt(i, f, piece);
+                        if (cutEnds) cutEnds->push_back({piece.points.back(), source});
+                    }
+                }
+                // The line's own points in this run (a sample at f 0 is one).
+                if (s.f == 0.f) pointAt(s.i, 0.f, piece);
+                else if (s.f == 1.f) pointAt(s.i, 1.f, piece);
+            }
+            else if (open)
+            {
+                size_t i; float f;
+                boundary(previous, s, i, f);
+                pointAt(i, f, piece);
+                if (cutEnds) cutEnds->push_back({piece.points.back(), source});
+                // A sliver between two cuts (a curb grazing another bed's
+                // edge) goes.
+                if (piece.points.size() >= 2 && !(cutStart && Length(piece) < 1.f)) { result.push_back(std::move(piece)); if (sources) sources->push_back(source); }
+                open = false;
+            }
+        }
+        if (open && line.closed)
+        {
+            // The last run ends where the line wraps into its first sample.
+            size_t i; float f;
+            boundary(samples[(first + count - 1) % count], samples[first], i, f);
+            pointAt(i, f, piece);
+            if (cutEnds) cutEnds->push_back({piece.points.back(), source});
+        }
+        if (open && piece.points.size() >= 2 && !(line.closed && cutStart && Length(piece) < 1.f))
+        { result.push_back(std::move(piece)); if (sources) sources->push_back(source); }
+    }
+    lines = std::move(result);
 }
 
 void HealRoadCurbGaps(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float reach)
