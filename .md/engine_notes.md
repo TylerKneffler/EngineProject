@@ -986,6 +986,19 @@ mutex and a map find per call), `SetTexture` 4.9, `SetConstantBuffer` 4.3, `SetS
    recording thread emits only changed batches (with C1).
 Target after 1-3: render thread 4.7 → ~2 ms, recording smaller by the per-draw commands.
 
+## Screen AO flicker under TAA (2026-12-08, user: "regular flickering in reflective material")
+
+- Still camera at "Times Square street", 24 frames: rows of specks on tower glass changed every
+  frame (809 pixels > 24/255 a frame in a 300 x 300 crop). AO off: 53; TAA off: 311; GPU and CPU
+  occlusion off, AO temporal blend 0.02: no change.
+- Cause: AmbientOcclusion.hlsl took one fixed pixel of each 2x2 block. The depth is rendered
+  jittered (TAA), so at thin details (mullions, furniture behind the blended glass) that pixel lay
+  on the near or the far surface from frame to frame: the history matched neither (a fresh noisy
+  estimate every frame) and ScreenAmbientOcclusion's depth-matched lookup picked other texels.
+- Fix: each AO texel is computed at the nearest surface of its block (stable under the jitter):
+  84 a frame. Farthest instead: 648. Cost: surfaces behind a thin detail lose some AO (under a car
+  31 vs 27 before, 48 without AO, 8-bit grey). Grass and leaves still change with the wind.
+
 ## Did not work / reverted
 
 - Foliage depth pre-pass off (2026-11-21, to free GPU time): leaves went 1.0 → 4.8 ms on the field walk and

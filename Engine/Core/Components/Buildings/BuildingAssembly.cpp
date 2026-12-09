@@ -163,8 +163,8 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("groundDrop", "How far below the ground floor the pad lies (m). -1: the entrance drop, "
         "so the entrance steps land on it.");
     RegisterField("groundFill", groundFill, "Ground");
-    RegisterFieldTooltip("groundFill", "Fill the pad under the building. Off: the terrain is open inside the "
-        "outline (a basement brings its own floor).");
+    RegisterFieldTooltip("groundFill", "Fill the pad under the building in the terrain's collision (the drawn "
+        "ground is always open inside, hidden by the floor). Off: open there too (a basement brings its own floor).");
     RegisterField("ruinOpenings", ruinOpenings, "Building");
     RegisterFieldTooltip("ruinOpenings", "Share of a damaged or partly collapsed masonry building's upper bays "
         "that are broken out, in clusters (a partly collapsed one also loses part of its top floor). -1: by its "
@@ -1357,6 +1357,7 @@ void BuildingAssembly::UpdateGroundStamps(Engine::Scene::Scene& scene)
             continue;
         }
         stamp.cut.fill = building->groundFill;
+        stamp.cut.fillCollisionOnly = true;   // the floor and base course hide the drawn ground inside
         // Ground anywhere from well below the pad up to the ground floor (and the ramp's reach
         // above it) inside the footprint is replaced: the building was raised onto the highest
         // ground inside it (tools/apocalypse_ground_rule.py).
@@ -1890,8 +1891,18 @@ void BuildingAssembly::BuildShadowProxy(IGraphicsProvider* provider, const Build
     // leave a lit strip along the walls and under the roof, where it stops short).
     const bool solidProxy = shadowProxy && BuiltInterior() == InteriorNone;
     const auto shadowTriangles = solidProxy ? BuildingShadowProxyTriangles(kit, Spec()) : std::vector<glm::vec3>{};
-    const auto occluderTriangles = occluder ?
+    auto occluderTriangles = occluder ?
         BuildingShadowProxyTriangles(kit, Spec(), -OccluderOutset, -OccluderOutset) : std::vector<glm::vec3>{};
+    // Down through the base course (solid concrete under the outside walls): stopping at the
+    // ground floor it left a slit between the street and the floor, up to the entrance drop,
+    // where a ground pad (stampGround) cuts the ground away, and the occlusion buffer saw
+    // the horizon through every block (distant building meshes behind them drawn, 2026-12-08).
+    if (!kit.plinth.mesh.empty())
+    {
+        const float base = foundation > 0.f ? foundation : kit.plinth.depth;
+        for (auto& p : occluderTriangles)
+            if (std::abs(p.y) < 1e-3f) p.y = -base;
+    }
     if (shadowTriangles.size() < 3 && occluderTriangles.size() < 3) return;
     std::vector<Mesh::Vertex> vertices;
     vertices.reserve(shadowTriangles.size() + occluderTriangles.size());
