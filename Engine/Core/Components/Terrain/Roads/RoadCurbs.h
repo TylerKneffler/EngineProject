@@ -74,6 +74,17 @@ std::vector<RoadCurbLine> ChainRoadCurbLines(const RoadCurbParts& parts, bool ca
 // junctions whose corners do not quite meet (a median's nose between two
 // roadways, a corner past a bend), sub-metre gaps in the city.
 void HealRoadCurbGaps(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float reach = 2.5f);
+// Cuts curb lines where they run more than margin metres into another curbed
+// road's roadbed (roadways overlapping: a narrow street drawn over an
+// avenue, two roads sharing a stretch), so each road's curb ends on the
+// other's edge and HealRoadCurbGaps joins them round the union of the beds.
+// Uncurbed roads (highways, ramps) cut nothing: curbs end at them.
+// BuildRoadCurbLines does it between chaining and healing. sources: each
+// result line's line index; cutEnds: each cut end made, with its line's index;
+// caps: free-end caps (RoadCurbParts::caps) whose half circles count as roadbed.
+void CutRoadCurbsInRoadbeds(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float margin = .1f,
+    std::vector<uint32_t>* sources = nullptr, std::vector<std::pair<glm::vec2, uint32_t>>* cutEnds = nullptr,
+    const std::vector<RoadCurbLine>* caps = nullptr);
 
 // Draws curbs along a TerrainManager's roads: the curb lines swept with a
 // curb profile (face from below the roadbed to just above the sidewalk, a
