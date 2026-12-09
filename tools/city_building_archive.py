@@ -267,6 +267,7 @@ def main():
 
     print(f"{count} buildings assembled in {len(filed)} cells ({dict(kits)}); "
           f"{moved} boxes to '{STAND_IN_LAYER}', {kept} stay; {time.time() - started:.0f} s")
+    print(f"buildings that stay boxes, by reason: {dict(city_assembly.STAYS)}")
     print(f"boxes inside assembled buildings, now stand-ins: {inside} of '{BOXES_LAYER}', {sky_inside} skyline")
     print(f"skyline: {len(far)} of {len(sky)} boxes stand in for assembled towers ('{STAND_IN_LAYER}' and "
           f"'{FAR_SKYLINE_LAYER}'), {len(sky_rest)} stay ({outside} assembled beyond the cells); "

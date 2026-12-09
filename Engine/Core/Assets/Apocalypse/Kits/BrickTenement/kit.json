@@ -233,6 +233,10 @@
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh": [
       "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_trim.mesh",
       ""
+    ],
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh": [
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh",
+      "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_card.mesh"
     ]
   },
   "lodDistances": [
@@ -499,6 +503,7 @@
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
-    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material"
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material"
   }
 }

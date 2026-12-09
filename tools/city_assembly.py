@@ -48,6 +48,7 @@ TOWER_KITS = legacy.TOWERS
 
 
 _CACHE = {}
+STAYS = __import__("collections").Counter()   # why buildings stayed boxes (a run's report)
 
 
 def _cache(name, make):
@@ -98,6 +99,28 @@ SETBACK_HEIGHT = 120.0
 SETBACKS = ((0.55, 3.0), (0.8, 6.0))
 SETBACK_MIN_SIDE = 12.0
 SETBACK_MIN_AREA = 0.3
+
+
+# Styles the kit test leaves boxes (city_kit_test.KIT_FOR_STYLE None) and the kit they get here
+# (user, 2026-12-08: "assemble real buildings on those lots... all lots"), by the year built:
+# (before 1945, from 1945). Schools, churches and hospitals before the war: brick with windows
+# on the ground floor; warehouses and garages: the cast-iron loft; after the war both are
+# concrete frame mid-rises. Taller than TALL they are towers as any other style (kit_folder).
+OLD_YEAR = 1945
+STYLE_FALLBACK = {
+    "Institutional / religious": (("BrickTenement", "ground.window"), ("ConcreteFrameMidrise", None)),
+    "Industrial / garage": (("CastIronLoft", None), ("ConcreteFrameMidrise", None)),
+}
+
+
+def style_mapping(record):
+    """(kit folder or "glass", ground role or None) for a record's style, or None (stays a box)."""
+    style = record.get("styleKit", "")
+    mapping = legacy.KIT_FOR_STYLE.get(style)
+    if mapping is None and style in STYLE_FALLBACK:
+        old, new = STYLE_FALLBACK[style]
+        mapping = old if 0 < int(record.get("year") or 0) < OLD_YEAR else new
+    return mapping
 
 
 def kit_folder(record, mapping):
@@ -168,14 +191,18 @@ def floor_kit_settings(record, floors, kit):
 
 def floors_for(kit, height, tower):
     G, F, C = kit["ground"], kit["floor"], kit["crown"]
-    return max(2, int(round((height - G - (C if tower else C * 0.6)) / F)) + 1)
+    return max(1 if height < G + F else 2, int(round((height - G - (C if tower else C * 0.6)) / F)) + 1)
 
 
 JOG = 1.0            # m: shorter edges are merged into their neighbours
 STRAIGHT = 4.0       # degrees: points turning less are dropped
 MIN_COURT = 15.0     # m2: smaller light wells are left out (roofed over)
-MIN_AREA = legacy.MIN_AREA
-MIN_SIDE = legacy.MIN_SIDE
+MIN_AREA = 20.0      # m2 (the kit test's legacy.MIN_AREA, 50, left small buildings boxes; 2026-12-08)
+# m: lower records stay boxes (walls, platforms). The kit test keeps everything under
+# legacy.MIN_HEIGHT (7 m) a box; here one-storey buildings (garages, shops, sheds) are
+# assembled as a ground floor and crown (floors 1; user, 2026-12-08: "all lots").
+MIN_HEIGHT = 2.5
+MIN_SIDE = 3.0       # m: two bays (legacy.MIN_SIDE 4)
 COVERED = 0.3        # a part more than this share under taller buildings is dropped
 KEEP = 0.7           # a part cut by taller ones keeps its largest piece if that is this share of it
 PARTY_GAP = 1.5      # m: the strip out from an edge checked for a neighbour
@@ -393,16 +420,18 @@ def buildings(box, pad=200.0, keep=None):
     records, shaped = _cache("records", _records)
     kits = _cache("kits", lambda: {
         folder: json.loads((legacy.ASSETS / "Buildings" / "Kits" / folder / "kit.json").read_text(encoding="utf-8"))
-        for folder in ("BrickTenement", "Brownstone", "CastIronLoft", *TOWER_KITS)})
+        for folder in ("BrickTenement", "Brownstone", "CastIronLoft", "ConcreteFrameMidrise", *TOWER_KITS)})
     candidates, kept, specials = [], [], []
     for record, footprint, centre in shaped:
         if footprint is None or not box.contains(centre):
             continue
-        mapping = legacy.KIT_FOR_STYLE.get(record.get("styleKit", ""))
+        mapping = style_mapping(record)
         height = float(record["roof"]) - float(record["base"]) - legacy.BASE_SINK
         if "object" in record:
             specials.append(record["object"])
-        if "object" in record or "boxes" not in record or mapping is None or height < legacy.MIN_HEIGHT or                 (keep is not None and keep(record)):
+        if "object" in record or "boxes" not in record or mapping is None or height < MIN_HEIGHT or                 (keep is not None and keep(record)):
+            STAYS["special" if "object" in record else "no boxes" if "boxes" not in record else
+                  "no kit" if mapping is None else "low" if height < MIN_HEIGHT else "kept"] += 1
             kept.append(footprint)
             continue
         candidates.append((record, footprint, height, mapping))
@@ -430,10 +459,12 @@ def buildings(box, pad=200.0, keep=None):
                 if piece.geom_type != "Polygon" or piece.area < KEEP * part.area:
                     piece = part   # a sliver cut: keep the part whole
             if piece.area < MIN_AREA or min_side(piece) < MIN_SIDE:
+                STAYS["small or thin"] += 1
                 stays.add(record["bin"])
                 continue
             simple = simplify_outline(piece)
             if simple is None:
+                STAYS["outline degenerate"] += 1
                 stays.add(record["bin"])
                 continue
             outlines.append(simple)

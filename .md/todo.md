@@ -679,7 +679,8 @@ stamp plans are in city_notes.md; building design in buildings_notes.md.
   (`--wait-for-residency`) also needs every TerrainManager `IsReadyForPlay` (new `terrainReady`); shot.sh passes
   it. Streaky far towers fixed: the stand-in and blockout boxes' weathering noise (0.2-0.8 m octaves) aliased
   into vertical stripes past ~1 km; each octave now fades to its mean by the pixel footprint
-  (`WeatheringOctave`, ObjectWeatheringFoliage.hlsli). Glass towers' clear glass: see buildings_notes.md
+  (`WeatheringOctave`, ObjectWeatheringFoliage.hlsli). Flat roofs drew parallel moss/stain stripes (the noise
+  took (along the wall, height), constant on a roof): up-facing surfaces use x, z (`WeatheringFace`). Glass towers' clear glass: see buildings_notes.md
   "Clear glass". Open: a shorter first far set (play waits for it, up to the 30 s gate); an access
   violation in one wide capture (GameBackendCapture+0x40cc5, not reproduced on rerun). Intermittent crash in a
   street capture: `TrackBuffer` in the shadow

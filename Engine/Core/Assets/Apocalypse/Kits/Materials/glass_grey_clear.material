@@ -1,17 +1,17 @@
 {
     "version": 1,
     "baseColor": [
-        0.2236,
-        0.2436,
-        0.2418
+        0.1376,
+        0.1764,
+        0.1872
     ],
     "specularModel": "MetallicRoughness",
-    "metallic": 0.4,
+    "metallic": 0.8,
     "roughness": 0.04,
     "castsShadows": true,
     "doubleSided": true,
     "normalScale": 1,
-    "baseColorAlpha": 0.6,
+    "baseColorAlpha": 0.9,
     "useVertexColors": false,
     "reflectionStrength": 1.0,
     "alphaMode": "Blend",

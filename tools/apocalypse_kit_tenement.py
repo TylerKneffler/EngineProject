@@ -330,13 +330,18 @@ WINDOW_GLASS = {"interiorLitShare": 0.0, "interiorBlindShare": 0.7, "roughness":
                 "interiorTransmission": 0.45, "interiorDaylight": 0.55}
 
 
+# The brick wall's material colour (times the brick texture and the vertex tone). 0.86/0.84/0.78
+# until 2026-12-08 (user: darken the tenements); 0.6 of that since.
+WALL_COLOUR = [0.52, 0.5, 0.47]
+
+
 def write_materials():
     """wall: the city kit's brick (world-space projection, tinted by the vertex colour, masked by
     vertex alpha), aged. trim: the trim sheet by uv, tinted by the vertex colour. glass: the
     fake-interior glass with every room dark (nobody lives here)."""
     base = json.loads((ASSETS / "Buildings" / "Materials" / "kit_BrickTenement.material").read_text(encoding="utf-8"))
     brick = cook_brick()
-    base.update(baseColor=[0.86, 0.84, 0.78], weathering=1.6, triplanarScale=BRICK_METRES,
+    base.update(baseColor=WALL_COLOUR, weathering=1.6, triplanarScale=BRICK_METRES,
                 baseColorTexture=wa.asset_path(brick["color"]), normalTexture=wa.asset_path(brick["normal"]),
                 metallicRoughnessTexture=wa.asset_path(brick["orm"]), baseColorTextureTint=brick["tint"])
     if brick["occlusion"]:
