@@ -67,8 +67,11 @@ yourself as part of the task, not later:
 
 ## Git
 
-- Commit only when asked, directly on `main` (no feature branch unless the user asks). City work lives on
-  branch `city-scene`.
+- Commit only when asked, on the branch that owns the work (no new feature branch unless the user asks):
+  `main` is the lean starter engine (blank scenes, animation, cinematics, lighting, physics, particles, UI);
+  `terrain` holds terrain, landscape, grass/foliage and all city work (buildings, roads, apocalypse);
+  `non-euclidean` holds portals and spatial warps. Core fixes go on `main` and are merged into the theme
+  branches (user rule, 2026-12-09).
 - Batch: one commit when every requested stage is done, not one per step. Ask before pushing.
 - The working tree often carries the user's own uncommitted changes: never revert or reformat them; stage
   only your files.
