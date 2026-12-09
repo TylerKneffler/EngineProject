@@ -54,6 +54,15 @@ public:
     // How far below the ground floor the street in front of the entrance lies (m): the entrance
     // gets concrete steps down to it (set by tools/apocalypse_ground_rule.py). 0: none.
     float entranceDrop = 0.f;
+    // The ground meeting the building (TerrainManager near stitch cuts, source Buildings): the
+    // volume terrain is cut exactly along its ground-floor outline and laid as a level pad
+    // `groundDrop` below the ground floor (-1: entranceDrop, so the entrance steps land on it),
+    // ramping to the terrain round it over `groundBand` metres. Drawn and collided alike. With
+    // groundFill off the pad is left open under the building (a basement brings its own floor).
+    bool stampGround = false;
+    float groundBand = 2.5f;
+    float groundDrop = -1.f;
+    bool groundFill = true;
     // Share of a ruined (damaged or partly collapsed) masonry building's upper bays broken out,
     // in clusters; -1: by its ruin.
     float ruinOpenings = -1.f;
@@ -167,6 +176,9 @@ public:
     // could look into and closes the rest (built and dropped within a few per frame, the
     // nearest first). Editor scenes keep every interior.
     static void UpdateInteriors(Engine::Scene::Scene& scene);
+    // The ground pads (stampGround) of buildings that changed, moved, came or went, published
+    // to their TerrainManager per cell. Each frame, editor included.
+    static void UpdateGroundStamps(Engine::Scene::Scene& scene);
     // A building's collision, as its colliders are made (any thread): pieces are module mesh
     // paths placed by matrix (an empty path: a furnishing's unit footprint box). The triangles
     // of every piece, indexed; and the physics shape (RigidBody::PrepareBoxesAndTriangles):

@@ -54,6 +54,15 @@ namespace Engine::Model
         float grassCasterDistance = 150.f;
         // Wind-animated casters (trees among them) end here.
         float foliageCasterDistance = 250.f;
+        // Cached cascades redrawn because their casters changed (objects streamed in or out):
+        // a stepped middle cascade at most every contentRefreshFrames frames, the far
+        // cascade's changed regions checked every farRegionRefreshFrames. Each redraw is a
+        // frame with a whole extra cascade drawn (in a city ~20 M triangles, +8-15 ms CPU);
+        // longer intervals leave a streamed-in object's shadow missing a little longer
+        // (30: up to half a second at 60 fps; 8 and 4 before, then counted in half frames,
+        // redrew an extra cascade in 35-42 % of the city walk's frames, 2026-12-08).
+        uint32_t contentRefreshFrames = 30;
+        uint32_t farRegionRefreshFrames = 30;
         uint32_t pcfRadius = 1;
         float cascadeSplitLambda = 0.79f;
         float cascadeTransitionFraction = 0.1f;

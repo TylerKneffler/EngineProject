@@ -14,6 +14,7 @@
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Scene/Scene.h"
 #include <algorithm>
+#include <cstring>
 #include <chrono>
 #include <atomic>
 #include <map>
@@ -779,18 +780,26 @@ void VolumeTerrain::ReleaseStampObjects()
     m_stampObjects.clear();
 }
 
+void VolumeTerrain::SetExternalCuts(std::shared_ptr<const std::vector<TerrainStampCut>> cuts, uint64_t revision)
+{
+    m_externalCuts = std::move(cuts);
+    m_externalCutRevision = revision;   // ChooseKeys rehashes each chunk's cuts
+}
+
 std::shared_ptr<const std::vector<TerrainStampCut>> VolumeTerrain::StampCutsFor(const glm::vec3& minimum,
     const glm::vec3& maximum) const
 {
-    if (!m_stampCuts || m_stampCuts->empty()) return nullptr;
+    if ((!m_stampCuts || m_stampCuts->empty()) && (!m_externalCuts || m_externalCuts->empty())) return nullptr;
     // Chunk triangles reach a little past the box (seams, skirts).
     const float pad = 32.f * (m_volume ? m_volume->spacing : 1.f);
     auto reaching = std::make_shared<std::vector<TerrainStampCut>>();
-    for (const auto& cut : *m_stampCuts)
-        if (cut.high.x >= minimum.x - pad && cut.low.x <= maximum.x + pad &&
-            cut.high.y >= minimum.z - pad && cut.low.y <= maximum.z + pad &&
-            cut.yHigh >= minimum.y - pad && cut.yLow <= maximum.y + pad)
-            reaching->push_back(cut);
+    for (const auto* list : {m_stampCuts.get(), m_externalCuts.get()})
+        if (list)
+            for (const auto& cut : *list)
+                if (cut.high.x >= minimum.x - pad && cut.low.x <= maximum.x + pad &&
+                    cut.high.y >= minimum.z - pad && cut.low.y <= maximum.z + pad &&
+                    cut.yHigh >= minimum.y - pad && cut.yLow <= maximum.y + pad)
+                    reaching->push_back(cut);
     if (reaching->empty()) return nullptr;
     return reaching;
 }
@@ -1394,6 +1403,32 @@ void VolumeTerrain::ChooseKeys(const glm::dvec3& camera)
                         key.strides[size_t((dy + 1) * 9 + (dz + 1) * 3 + dx + 1)] =
                             (dx || dy || dz) ? StrideAt(chunk.world + glm::ivec3(dx, dy, dz), camera)
                             : key.detail ? -key.detail : 1 << key.level;
+        if (chunk.cutRevision != m_externalCutRevision)
+        {
+            // The external cuts reaching it (as StampCutsFor finds them), hashed by shape.
+            uint64_t signature = 0;
+            if (m_externalCuts)
+            {
+                const float pad = 32.f * (m_volume ? m_volume->spacing : 1.f);
+                signature = 1469598103934665603ull;
+                const auto mix = [&](float value) {
+                    uint32_t bits; std::memcpy(&bits, &value, sizeof(bits));
+                    signature = (signature ^ bits) * 1099511628211ull; };
+                for (const auto& cut : *m_externalCuts)
+                {
+                    if (cut.high.x < chunk.minimum.x - pad || cut.low.x > chunk.maximum.x + pad ||
+                        cut.high.y < chunk.minimum.z - pad || cut.low.y > chunk.maximum.z + pad ||
+                        cut.yHigh < chunk.minimum.y - pad || cut.yLow > chunk.maximum.y + pad) continue;
+                    for (const auto& p : cut.inner) { mix(p.x); mix(p.y); mix(p.z); }
+                    mix(cut.outer.empty() ? 0.f : cut.outer.front().x);
+                    mix(cut.fill ? 1.f : 0.f);
+                }
+                if (signature == 1469598103934665603ull) signature = 0;
+            }
+            chunk.cutSignature = signature;
+            chunk.cutRevision = m_externalCutRevision;
+        }
+        key.cuts = chunk.cutSignature;
         chunk.wanted = key;
         if (chunk.ready && chunk.ready->key != key) chunk.ready.reset();
     }
@@ -1859,6 +1894,21 @@ void VolumeTerrain::Update()
             key.level + 1 < LevelCount && !(BorderLevel() >= 0 && BordersDistant(chunk.world));
         const float morphDistance = !morphs ? 0.f : errorMorph > 0.f ? errorMorph : levelBounds[key.level];
         auto stampCuts = StampCutsFor(chunk.minimum, chunk.maximum);
+        // External cuts with a filled border (buildings' ground pads): closed by this chunk
+        // within its own square, and only by the chunk whose height holds the pad, so the
+        // chunks above and beside it do not fill it again.
+        std::shared_ptr<std::vector<TerrainStampCut>> fillCuts;
+        if (m_externalCuts)
+            for (const auto& cut : *m_externalCuts)
+            {
+                if (!cut.fill || cut.inner.empty() || cut.high.x < chunk.minimum.x || cut.low.x > chunk.maximum.x ||
+                    cut.high.y < chunk.minimum.z || cut.low.y > chunk.maximum.z) continue;
+                const float pad = cut.inner.front().y;
+                if (pad < chunk.minimum.y || pad >= chunk.maximum.y) continue;
+                if (!fillCuts) fillCuts = std::make_shared<std::vector<TerrainStampCut>>();
+                fillCuts->push_back(cut);
+            }
+        const glm::vec2 fillLow(chunk.minimum.x, chunk.minimum.z), fillHigh(chunk.maximum.x, chunk.maximum.z);
         if (key.detail > 0 && m_density)
         {
             // Detail: meshed from a lattice `factor` times finer (the finest
@@ -1872,7 +1922,7 @@ void VolumeTerrain::Update()
             chunk.job = std::async(std::launch::async,
                 [volume = m_volume, density = m_density, paint = m_paint, first, key, factor, alignment,
                  cellSamples, start, end, extent, weights, steep, rock, cellVolumes, bufferFactory, workerBuffer,
-                 cells, stampCuts]() mutable
+                 cells, stampCuts, fillCuts, fillLow, fillHigh]() mutable
                 {
                     JobSlot slot{&g_meshJobs};
                     Built built;
@@ -1882,7 +1932,12 @@ void VolumeTerrain::Update()
                     const auto detailStart = std::chrono::steady_clock::now();
                     MeshDetailChunk(*volume, cellVolumes, alignment, cellSamples, *density, first, cells, key,
                         factor, vertices, indices);
-                    if (stampCuts) StitchTerrainStamps(vertices, indices, *stampCuts);
+                    if (stampCuts)
+                    {
+                        std::vector<uint32_t> stitched;
+                        StitchTerrainStamps(vertices, indices, *stampCuts, &stitched);
+                        if (fillCuts) FillTerrainStampInteriors(vertices, indices, *fillCuts, &stitched, &fillLow, &fillHigh);
+                    }
                     static const bool detailLog = std::getenv("ENGINE_VOLUME_TERRAIN_LOG") != nullptr;
                     if (detailLog)
                         std::printf("[VolumeTerrain] detail chunk (%d, %d, %d) x%d: %zu triangles, %.0f ms\n",
@@ -1912,7 +1967,7 @@ void VolumeTerrain::Update()
         chunk.job = std::async(std::launch::async,
             [volume = m_volume, paint = m_paint, first, span, stride, seams, key, start, end, extent,
              weights, steep, rock, cellVolumes, bufferFactory, workerBuffer, cells, morphDistance,
-             stampCuts]() mutable
+             stampCuts, fillCuts, fillLow, fillHigh]() mutable
             {
                 JobSlot slot{&g_meshJobs};
                 for (size_t i = 0; i < cellVolumes.size(); ++i)
@@ -1925,6 +1980,8 @@ void VolumeTerrain::Update()
                 // Stitched stamps: cut along their footprints, strips to their borders.
                 std::vector<uint32_t> stitched;
                 if (stampCuts) StitchTerrainStamps(vertices, indices, *stampCuts, &stitched);
+                if (stampCuts && fillCuts)
+                    FillTerrainStampInteriors(vertices, indices, *fillCuts, &stitched, &fillLow, &fillHigh);
                 if (paint)
                 {
                     const auto paintStart = std::chrono::steady_clock::now();
