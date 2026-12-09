@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="LedgeClump_A" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Overgrowth/Meshes/LedgeClump_A_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="15" Mesh.gpuLod2Distance="45">
+        <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Overgrowth/Meshes/LedgeClump_A_LOD1.mesh</item>
+          <item>Assets/Apocalypse/Overgrowth/Meshes/LedgeClump_A_LOD2.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Overgrowth/Materials/Ivy_Clusters.material">
+        <Material.lodMaterials>
+          <item _valueType="string" />
+          <item>Engine/Core/Assets/Apocalypse/Overgrowth/Materials/Ivy_Far.material</item>
+        </Material.lodMaterials>
+      </components:Material>
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

@@ -1,0 +1,2869 @@
+{
+  "name": "Abandoned city streets",
+  "material": "Engine/Core/Assets/Buildings/Materials/kit_vertex.material",
+  "items": {
+    "Street light": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/StreetLight_Cobra.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/StreetLight_Cobra_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        230.0,
+        690.0
+      ],
+      "anchor": "curb",
+      "offset": 0.6,
+      "yaw": 0.0,
+      "spacing": 30.0,
+      "viewDistance": 600.0
+    },
+    "Traffic signal": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/TrafficSignal_MastArm.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/TrafficSignal_MastArm_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/TrafficSignal_MastArm_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/TrafficSignal_MastArm_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        213.7,
+        641.0
+      ],
+      "anchor": "curb",
+      "offset": 0.7,
+      "yaw": 0.0,
+      "spacing": 0.0,
+      "viewDistance": 400.0
+    },
+    "Stop sign": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_Stop.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Stop_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        67.5,
+        202.5
+      ],
+      "anchor": "curb",
+      "offset": 0.5,
+      "yaw": -90.0,
+      "spacing": 0.0,
+      "viewDistance": 250.0
+    },
+    "Street name sign": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_StreetName.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/Sign_StreetName_Body_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        85.0,
+        255.0
+      ],
+      "anchor": "curb",
+      "offset": 0.6,
+      "yaw": 0.0,
+      "spacing": 0.0,
+      "viewDistance": 250.0
+    },
+    "Hydrant": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Hydrant_Aged.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/Hydrant_Aged_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.5,
+      "yaw": 0.0,
+      "spacing": 0.0,
+      "viewDistance": 150.0
+    },
+    "Litter basket": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/LitterBasket_Slatted.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/LitterBasket_Slatted_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.7,
+      "yaw": 0.0,
+      "spacing": 0.0,
+      "viewDistance": 150.0
+    },
+    "Bus stop sign": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Street/Materials/Sign_Parking_A.material",
+          "levels": [
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Street/Meshes/Sign_Parking_A_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        62.5,
+        187.4
+      ],
+      "anchor": "curb",
+      "offset": 0.5,
+      "yaw": -90.0,
+      "spacing": 0.0,
+      "viewDistance": 250.0
+    },
+    "Ambulance_A": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Ambulance_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        172.5,
+        517.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Ambulance_A lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Ambulance_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Ambulance_A_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        172.5,
+        517.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Bus_School": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Bus_School.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        200.0,
+        600.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Bus_School lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Bus_School.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_School_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        200.0,
+        600.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Bus_Town": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Bus_Town.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        265.0,
+        795.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Bus_Town lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Bus_Town.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Town_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        265.0,
+        795.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Bus_Transit": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Bus_Transit.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        265.0,
+        795.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Bus_Transit lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Bus_Transit.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Bus_Transit_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        265.0,
+        795.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Coupe_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Coupe_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        107.5,
+        322.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Coupe_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Coupe_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Coupe_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        107.5,
+        322.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Hatch_95": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Hatch_95.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        97.5,
+        292.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Hatch_95 lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Hatch_95.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_95_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        97.5,
+        292.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Hatch_Pack_A": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Hatch_Pack_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        92.5,
+        277.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Hatch_Pack_A lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Hatch_Pack_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_A_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        92.5,
+        277.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Hatch_Pack_B": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Hatch_Pack_B.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        102.5,
+        307.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Hatch_Pack_B lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Hatch_Pack_B.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Hatch_Pack_B_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        102.5,
+        307.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Jeep_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Jeep_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        100.0,
+        300.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Jeep_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Jeep_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Jeep_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        100.0,
+        300.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Minivan_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Minivan_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        120.0,
+        360.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Minivan_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Minivan_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Minivan_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        120.0,
+        360.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Pickup_Classic": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Pickup_Classic.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        118.8,
+        356.2
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Pickup_Classic lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Pickup_Classic.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Classic_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        118.8,
+        356.2
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Pickup_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Pickup_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        132.5,
+        397.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Pickup_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Pickup_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        132.5,
+        397.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Pickup_Survivor": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Pickup_Survivor.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Survivor_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Survivor_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Survivor_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        127.5,
+        382.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Pickup_Survivor lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Pickup_Survivor.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Survivor_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Survivor_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Pickup_Survivor_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        127.5,
+        382.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "PickupVan_Dusty": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/PickupVan_Dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        102.5,
+        307.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "PickupVan_Dusty lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/PickupVan_Dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/PickupVan_Dusty_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        102.5,
+        307.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Police_Car": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Police_Car.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        135.0,
+        405.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Police_Car lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Police_Car.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Police_Car_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        135.0,
+        405.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Sedan_CrownVic": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Sedan_CrownVic.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        134.6,
+        403.9
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Sedan_CrownVic lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Sedan_CrownVic.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_CrownVic_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        134.6,
+        403.9
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Sedan_Pack_A": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Sedan_Pack_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        115.0,
+        345.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Sedan_Pack_A lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Sedan_Pack_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Pack_A_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        115.0,
+        345.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Sedan_Rusty": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Sedan_Rusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.0,
+        336.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Sedan_Rusty lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Sedan_Rusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Sedan_Rusty_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.0,
+        336.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "SUV_07": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_07.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        115.0,
+        345.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "SUV_07 lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_07.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_07_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        115.0,
+        345.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "SUV_Dusty": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_Dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        106.0,
+        318.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "SUV_Dusty lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_Dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Dusty_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        106.0,
+        318.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "SUV_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        120.0,
+        360.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "SUV_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/SUV_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/SUV_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        120.0,
+        360.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Taxi_CrownVic": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Taxi_CrownVic.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        134.6,
+        403.9
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Taxi_CrownVic lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Taxi_CrownVic.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Body_LOD1.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_CrownVic_Glass_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        134.6,
+        403.9
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Taxi_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Taxi_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        132.5,
+        397.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Taxi_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Taxi_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Taxi_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        132.5,
+        397.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Box_07": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Box_07.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        170.0,
+        510.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Box_07 lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Box_07.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_07_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        170.0,
+        510.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Box_95": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Box_95.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        160.0,
+        480.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Box_95 lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Box_95.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Box_95_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        160.0,
+        480.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Fire": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Fire.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        215.0,
+        645.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Fire lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Fire.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Fire_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        215.0,
+        645.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Garbage": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Garbage.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        195.0,
+        585.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Garbage lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Garbage.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Garbage_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        195.0,
+        585.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_RoadService": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_RoadService.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        140.0,
+        420.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_RoadService lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_RoadService.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_RoadService_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        140.0,
+        420.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Tow": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Tow.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        175.0,
+        525.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Truck_Tow lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Truck_Tow.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Truck_Tow_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        175.0,
+        525.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Van_92": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Van_92.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        130.0,
+        390.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Van_92 lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Van_92.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_92_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        130.0,
+        390.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Van_Postal": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Van_Postal.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        135.0,
+        405.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Van_Postal lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Van_Postal.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Postal_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        135.0,
+        405.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Van_Step_Rusted": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Van_Step_Rusted.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Step_Rusted_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Step_Rusted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Step_Rusted_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.5,
+        337.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Van_Step_Rusted lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Van_Step_Rusted.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Step_Rusted_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Step_Rusted_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Van_Step_Rusted_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.5,
+        337.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wagon_84": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wagon_84.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        125.0,
+        375.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wagon_84 lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wagon_84.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_84_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        125.0,
+        375.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wagon_Pack": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wagon_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        115.0,
+        345.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wagon_Pack lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wagon_Pack.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Body_LOD2.mesh"
+          ]
+        },
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/vehicle_glass_dusty.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Glass_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Glass_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wagon_Pack_Glass_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        115.0,
+        345.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Burnt_A": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.5,
+        337.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Burnt_A lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_A.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_A_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.5,
+        337.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Burnt_B": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_B.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.5,
+        337.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Burnt_B lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_B.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_B_Body_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        112.5,
+        337.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Burnt_SUV": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_SUV.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        127.2,
+        381.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Burnt_SUV lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Burnt_SUV.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Burnt_SUV_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        127.2,
+        381.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Rusted_Sedan": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Rusted_Sedan.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        111.2,
+        333.6
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Rusted_Sedan lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Rusted_Sedan.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Rusted_Sedan_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        111.2,
+        333.6
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Sedan_Modern": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Sedan_Modern.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        120.0,
+        360.0
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Sedan_Modern lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Sedan_Modern.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Modern_Body_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        120.0,
+        360.0
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Sedan_Red": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Sedan_Red.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Red_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Red_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Red_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        107.5,
+        322.5
+      ],
+      "anchor": "parking",
+      "offset": 0.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "Wreck_Sedan_Red lane": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Vehicles/Materials/Wreck_Sedan_Red.material",
+          "levels": [
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Red_Body_LOD0.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Red_Body_LOD1.mesh",
+            "Assets/Apocalypse/Vehicles/Meshes/Wreck_Sedan_Red_Body_LOD2.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        107.5,
+        322.5
+      ],
+      "anchor": "centre",
+      "offset": 1.7,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 450.0,
+      "shadowDistance": 120.0
+    },
+    "TrashBag": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/TrashBag.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/TrashBag_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.0,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 90.0
+    },
+    "CardboardBox": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/CardboardBox.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/CardboardBox_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.2,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 70.0
+    },
+    "TrashCan_Rusted": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/TrashCan_Rusted.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/TrashCan_Rusted_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.6,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 120.0
+    },
+    "Tyre_Old": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Tyre_Old.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Tyre_Old_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.9,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 80.0
+    },
+    "Can_Rusted": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Can_Rusted.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Can_Rusted_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.8,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 40.0
+    },
+    "Crate_Wood": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Crate_Wood.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/Crate_Wood_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.4,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 100.0
+    },
+    "Barrel_Rusted": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Barrel_Rusted.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/Barrel_Rusted_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.8,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 120.0
+    },
+    "Barrel_Dented": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Barrel_Dented.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Barrel_Dented_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.8,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 120.0
+    },
+    "Sofa_Dumped": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Sofa_Dumped.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/Sofa_Dumped_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        45.2,
+        135.5
+      ],
+      "anchor": "curb",
+      "offset": 1.6,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 140.0
+    },
+    "Television_Old": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Television_Old.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Television_Old_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.3,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 80.0
+    },
+    "PlasticChair": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/PlasticChair.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/PlasticChair_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.2,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 90.0
+    },
+    "CementBag": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/CementBag.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/CementBag_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.0,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 70.0
+    },
+    "Wheelchair": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Wheelchair.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Wheelchair_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 1.3,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 110.0
+    },
+    "BedFrame_Old": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/BedFrame_Old.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/BedFrame_Old_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        49.9,
+        149.6
+      ],
+      "anchor": "curb",
+      "offset": 1.7,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 140.0
+    },
+    "Jerrycan": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/Jerrycan.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/Jerrycan_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.9,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 60.0
+    },
+    "WheelRim_Rusted": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/WheelRim_Rusted.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/WheelRim_Rusted_LOD0.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "curb",
+      "offset": 0.7,
+      "yaw": 0.0,
+      "spacing": 8.0,
+      "viewDistance": 60.0
+    },
+    "RoadBarrier_A": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/RoadBarrier_A.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_A_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "centre",
+      "offset": 1.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 250.0
+    },
+    "RoadBarrier_B": {
+      "parts": [
+        {
+          "material": "Engine/Core/Assets/Apocalypse/Props/Materials/RoadBarrier_B.material",
+          "levels": [
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD0.mesh",
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD1.mesh",
+            "Assets/Apocalypse/Props/Meshes/RoadBarrier_B_LOD1.mesh"
+          ]
+        }
+      ],
+      "lodDistances": [
+        40.0,
+        120.0
+      ],
+      "anchor": "centre",
+      "offset": 1.0,
+      "yaw": 90.0,
+      "spacing": 8.0,
+      "viewDistance": 250.0
+    }
+  },
+  "junctions": {
+    "Signalized": [
+      {
+        "item": "Traffic signal",
+        "at": "approach",
+        "back": 1.0
+      },
+      {
+        "item": "Street name sign",
+        "at": "corner",
+        "back": 0.5
+      }
+    ],
+    "Stop": [
+      {
+        "item": "Stop sign",
+        "at": "approach",
+        "back": 1.5
+      },
+      {
+        "item": "Street name sign",
+        "at": "corner",
+        "back": 0.5
+      }
+    ],
+    "Names only": [
+      {
+        "item": "Street name sign",
+        "at": "corner",
+        "back": 0.5
+      }
+    ]
+  },
+  "mergeCell": 2048.0,
+  "nearCell": 256.0,
+  "nearMargin": 32.0,
+  "shadowDistance": 40.0,
+  "shadowLod": 1,
+  "groups": {
+    "Parked cars": {
+      "spacing": 6.5,
+      "items": {
+        "Sedan_CrownVic": 4,
+        "Sedan_Pack_A": 4,
+        "Hatch_Pack_A": 4,
+        "Hatch_95": 3,
+        "SUV_Pack": 4,
+        "SUV_Dusty": 3,
+        "Wagon_84": 3,
+        "Minivan_Pack": 3,
+        "Sedan_Rusty": 3,
+        "Van_92": 2,
+        "Pickup_Pack": 2,
+        "Taxi_CrownVic": 2,
+        "Truck_Box_95": 0.7,
+        "Police_Car": 0.4,
+        "Wreck_Sedan_Red": 1.5,
+        "Wreck_Rusted_Sedan": 1.5,
+        "Wreck_Burnt_A": 1,
+        "Wreck_Burnt_B": 1,
+        "Wreck_Burnt_SUV": 0.8
+      }
+    },
+    "Abandoned traffic": {
+      "spacing": 9.0,
+      "items": {
+        "Taxi_CrownVic lane": 9,
+        "Sedan_CrownVic lane": 3,
+        "Sedan_Pack_A lane": 3,
+        "Hatch_Pack_A lane": 3,
+        "Hatch_95 lane": 2,
+        "SUV_Pack lane": 3,
+        "SUV_Dusty lane": 2,
+        "Wagon_84 lane": 2,
+        "Minivan_Pack lane": 2,
+        "Van_92 lane": 2,
+        "Sedan_Rusty lane": 2,
+        "Pickup_Pack lane": 1.5,
+        "Truck_Box_95 lane": 1.2,
+        "Bus_Transit lane": 1,
+        "Police_Car lane": 0.7,
+        "Wreck_Burnt_A lane": 1.5,
+        "Wreck_Burnt_B lane": 1.5,
+        "Wreck_Burnt_SUV lane": 1,
+        "Wreck_Rusted_Sedan lane": 0.7
+      }
+    },
+    "Jammed traffic": {
+      "spacing": 6.5,
+      "items": {
+        "Taxi_CrownVic lane": 9,
+        "Sedan_CrownVic lane": 3,
+        "Sedan_Pack_A lane": 3,
+        "Hatch_Pack_A lane": 3,
+        "Hatch_95 lane": 2,
+        "SUV_Pack lane": 3,
+        "SUV_Dusty lane": 2,
+        "Wagon_84 lane": 2,
+        "Minivan_Pack lane": 2,
+        "Van_92 lane": 2,
+        "Sedan_Rusty lane": 2,
+        "Pickup_Pack lane": 1.5,
+        "Police_Car lane": 0.5,
+        "Wreck_Burnt_A lane": 1,
+        "Wreck_Burnt_B lane": 1,
+        "Wreck_Burnt_SUV lane": 0.7,
+        "Wreck_Rusted_Sedan lane": 0.7
+      }
+    },
+    "Wrecks": {
+      "spacing": 14.0,
+      "items": {
+        "Wreck_Burnt_A lane": 4,
+        "Wreck_Burnt_B lane": 4,
+        "Wreck_Burnt_SUV lane": 3,
+        "Wreck_Sedan_Red lane": 3,
+        "Wreck_Rusted_Sedan lane": 2.5,
+        "Truck_Box_95 lane": 1,
+        "Bus_Transit lane": 0.5,
+        "Police_Car lane": 0.4
+      }
+    },
+    "Sidewalk rubbish": {
+      "spacing": 9.0,
+      "items": {
+        "TrashBag": 8,
+        "CardboardBox": 5,
+        "TrashCan_Rusted": 3,
+        "Tyre_Old": 2,
+        "Can_Rusted": 3,
+        "Crate_Wood": 1,
+        "Barrel_Rusted": 1,
+        "Barrel_Dented": 1,
+        "Sofa_Dumped": 1,
+        "Television_Old": 1,
+        "PlasticChair": 1,
+        "CementBag": 1,
+        "Wheelchair": 0.3,
+        "BedFrame_Old": 0.3,
+        "Jerrycan": 0.5,
+        "WheelRim_Rusted": 1
+      }
+    }
+  }
+}

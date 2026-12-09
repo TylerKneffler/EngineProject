@@ -1,11 +1,18 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererDrawPreparation.h"
+#include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
 #include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
+#include "Core/Rendering/SceneRenderer/Frame/TerrainDrawRecord.h"
 
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
+#include "Core/Components/Terrain/Data/TerrainLayerArrays.h"
+#include "Core/Components/Terrain/Volume/VolumeTerrain.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
@@ -102,6 +109,7 @@ bool SceneRendererDrawPreparation::IsBelowProjectedSizeThreshold(
 Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
     SceneRenderer& renderer,
     const PreparedDraw& draw,
+    bool hasPortalViews,
     bool includeEditorVisuals)
 {
     auto* source = draw.object ? draw.objectMesh : nullptr;
@@ -116,12 +124,13 @@ Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
     // source and draw.mesh are the same mesh: its MeshDrawConfig (todo.md A4).
     const auto& config = draw.meshConfig;
     const bool eligible = source && config.screenLodSelection &&
-        !config.distanceLodOverride &&
+        !config.distanceLodOverride && !hasPortalViews &&
         !renderer.FrameMode2D() && !draw.blended && !draw.preview &&
         !draw.pmxOutline && draw.mesh && config.hasBounds &&
         !config.hasMorphTargets && !config.hasSurfaceOffsets &&
         draw.objectData.skinParams.y <= 0.f &&
         draw.vertexBuffer == draw.meshState->geometry.VertexBuffer() &&
+        !draw.spatialManipulator && !draw.traversalChartPortal &&
         !editorSelection &&
         (!draw.materialRecord || draw.materialRecord->fastFoliageSurface ||
             draw.materialRecord->shader.empty()) &&
@@ -132,6 +141,7 @@ Engine::Components::Mesh* SceneRendererDrawPreparation::ScreenLodPolicy(
 void SceneRendererDrawPreparation::BindObjectGeometry(
     PreparedDraw& draw,
     const SceneRenderer::FrameRenderItem& item,
+    bool useSourceChart,
     bool useSoftSurface)
 {
     // The mesh's geometry as prepared (MeshRenderState) and its config, not
@@ -143,8 +153,10 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
     auto* const ownBuffer = geometry ? geometry->VertexBuffer() : nullptr;
     draw.vertexBuffer = sprite
         ? item.spriteVertexBuffer
-        : (geometry ? (useSoftSurface ? front.posedVertexBuffer : ownBuffer) : nullptr);
-    // A posed buffer holds full vertices whatever the mesh's own is.
+        : (!useSourceChart && item.warpedVertexBuffer
+            ? item.warpedVertexBuffer
+            : (geometry ? (useSoftSurface ? front.posedVertexBuffer : ownBuffer) : nullptr));
+    // A posed or warped buffer holds full vertices whatever the mesh's own is.
     draw.surfaceFormat = geometry && front.surfaceFormat && draw.vertexBuffer == ownBuffer;
     draw.vertexStride = sprite
         ? sprite->GetVertexStride()
@@ -169,7 +181,8 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
     draw.shadowSurfaceFormat = shadowGeometry ? shadowGeometry->surfaceFormat
         : !sprite && draw.surfaceFormat;
     draw.shadowVertexCount = shadowGeometry ? shadowGeometry->vertexCount : draw.vertexCount;
-    const bool usesDirectMeshBuffer = !sprite;
+    const bool usesDirectMeshBuffer = !sprite && !useSourceChart &&
+        !item.warpedVertexBuffer;
     if (usesDirectMeshBuffer && geometry && geometry->IndexBuffer())
     {
         draw.indexBuffer = geometry->IndexBuffer();
@@ -525,5 +538,251 @@ void ApplyMaterialData(const ObjectGPUData& data, const glm::vec3& cameraPositio
     objectData.viewPositionAlphaCutoff = glm::vec4(cameraPosition,
         data.viewPositionAlphaCutoff.w);
 }
+}
+
+void SceneRendererDrawPreparation::PrepareTerrainMaterial(
+    SceneRenderer& renderer,
+    const SceneRenderer::FrameRenderItem& item,
+    PreparedDraw& draw,
+    ObjectGPUData& objectData,
+    bool includeEditorVisuals,
+    bool forceUnlitMode,
+    TerrainMaterialState& state)
+{
+    auto* object = item.object;
+    // Only terrain cells and batches carry layer materials. What the draw
+    // needs from its Terrain / TerrainBatchAppearance, layer materials, parent
+    // cell and layer arrays was read in preparation (A6, TerrainDrawRecord).
+    const auto* record = item.terrainRecord;
+    if (!record || !item.mesh)
+        return;
+    const auto& v = record->values;
+    // ENGINE_TERRAIN_LEVEL_DEBUG=1: flat colour by chunk level / distant node
+    // size (Object.hlsl, terrainTrailReserved.w 20 + level).
+    // (2: odd frames only, SceneRendering sets PassLevelDebugDraws.)
+    static const bool levelDebug = [] {
+        const char* value = std::getenv("ENGINE_TERRAIN_LEVEL_DEBUG");
+        return value != nullptr && value[0] && value[0] != '0' && value[0] != '2' && value[0] != '3'; }();
+    if (levelDebug || renderer.PassLevelDebugDraws())
+        objectData.terrainTrailReserved = glm::vec4(0.f, 0.f, 0.f,
+            (renderer.m_levelDistanceDraws && !levelDebug ? 40.f : 20.f) +
+            float(v.debugLevel >= 0 ? v.debugLevel : 9));
+    // Compact terrain vertices without a paint map (not distant): no layers.
+    if (v.layersOff)
+        return;
+
+    const bool textured = v.textured;
+    for (uint32_t slot = 0; slot < 6; ++slot)
+        draw.textures[slot] = nullptr;
+    // Masks: w albedo, x normal, y roughness or AO, z height blend. Slices a
+    // layer lacks hold neutral values, so the masks only skip fetches. Up to
+    // the shader's layer count (the inspector refuses more:
+    // TerrainManager::PaintLayerLimitReason).
+    constexpr size_t maxLayers = Engine::Components::TerrainLayerArrays::MaxLayers;
+    static_assert(sizeof(objectData.terrainLayerParams) / sizeof(objectData.terrainLayerParams[0]) == maxLayers &&
+        sizeof(objectData.terrainMacroColors) / sizeof(objectData.terrainMacroColors[0]) >= maxLayers,
+        "the object record's per-layer data must cover the terrain layers");
+    for (size_t layer = 0; layer < v.layerCount; ++layer)
+    {
+        objectData.terrainLayerParams[layer] = v.layerParams[layer];
+        // Macro colour: the authored one, else the arrays' measured mean;
+        // w the relief depth where a height map exists.
+        if (v.macroColorSet & (1u << layer))
+            objectData.terrainMacroColors[layer] = v.macroColors[layer];
+    }
+    objectData.terrainMapMasks |= v.mapMasks;
+    // Layers are shaded from three Texture2DArrays (slots 12-14, slice = layer).
+    // Until they are built the shader shows each layer's mean color.
+    const bool arrays = v.arrays;
+    if (arrays)
+    {
+        draw.textures[12] = record->arrayTextures[0].get();
+        draw.textures[13] = record->arrayTextures[1].get();
+        draw.textures[14] = record->arrayTextures[2].get();
+        draw.textureSlotCount = std::max(draw.textureSlotCount, 15u);
+    }
+
+    // Ground cover colours tint the ground under and beyond the cover (a
+    // volume chunk takes its cell's).
+    if (v.coverSet)
+    {
+        objectData.groundCoverColor = v.coverColor;
+        objectData.groundCoverRange = v.coverRange;
+    }
+    objectData.baseColor = glm::vec4(1.f);
+    objectData.materialParams.w = textured ? 2048.f : 0.f;
+    if (textured && arrays) objectData.materialParams.w += 262144.f;
+    // The draw's terrain manager as the frame was prepared (the packet's);
+    // read from the live manager on the immediate paths.
+    TerrainManagerFrame liveManager;
+    const TerrainManagerFrame* reliefManager = nullptr;
+    if (const auto* constants = SceneRenderer::RecordingConstants(); constants && constants->terrain)
+        reliefManager = constants->terrain->Find(object);
+    else if (auto* manager = object->GetComponentInParent<Engine::Components::TerrainManager>())
+    {
+        liveManager = TerrainManagerFrame::Capture(*manager, renderer.m_graphicsProvider);
+        reliefManager = &liveManager;
+    }
+    // Distant terrain keeps its own path (Object.hlsl flag 16384) and only
+    // learns that its layers are bound (4194304): its compact vertices carry
+    // no weights, so the near layered path must not run for it. The shader
+    // infers the layers from the macro colour and the slope (steep layer).
+    const bool distantLayers = v.distantVisual;
+    if (distantLayers)
+    {
+        objectData.materialParams.w = textured && arrays ? 4194304.f : 0.f;
+        if (reliefManager)
+        {
+            objectData.terrainSteep = glm::vec4(.25f, .45f,
+                static_cast<float>(std::clamp(reliefManager->volumeSteepLayer, 0, 5)), 1.f);
+            // Grass to the horizon (G1-G2): the loaded cells' ground cover on
+            // the distant nodes, weighted per pixel by the macro map's grass
+            // share; SceneRendering gives such draws the wind time.
+            const auto& cover = reliefManager->distantCover;
+            if (cover.strength > 0.f && reliefManager->distantGrass)
+            {
+                objectData.groundCoverColor = glm::vec4(cover.color, std::clamp(cover.strength, 0.f, 1.f));
+                objectData.groundCoverRange = glm::vec4(0.f, 0.f, float(cover.layerMask & 63u), cover.rootShade);
+            }
+        }
+    }
+    if (!distantLayers && textured && arrays &&
+        (reliefManager ? reliefManager->reliefMapping : v.terrainReliefMapping))
+    {
+        objectData.materialParams.w += 1048576.f;
+        if (reliefManager ? reliefManager->reliefShadows : v.terrainReliefShadows)
+            objectData.materialParams.w += 2097152.f;
+    }
+    // Paint map (slot 15) replaces the vertex weights where a cell has one.
+    // A volume chunk of a cell takes the cell's paint map too: its vertex
+    // weights are sampled at the chunk's spacing, which coarsens with its
+    // level, so materials followed the mesh LOD. Per pixel they do not.
+    // Its UV is the cell's 0..1 (VolumeTerrain ApplyPaintWeights); the
+    // steep layer, baked into the vertex weights, is blended in per pixel.
+    if (record->paintTexture)
+    {
+        draw.textures[15] = record->paintTexture.get();
+        draw.textureSlotCount = std::max(draw.textureSlotCount, 16u);
+        objectData.materialParams.w += 524288.f;
+        if (v.steepSet)
+            objectData.terrainSteep = v.steep;
+    }
+    auto* terrainManager = reliefManager;
+    if (!includeEditorVisuals && !forceUnlitMode && terrainManager &&
+        terrainManager->fastRuntimeLighting)
+    {
+        objectData.materialParams.w += v.distantVisual
+            ? 16384.f : 8192.f;
+        objectData.textureUvSets1.w = static_cast<float>(
+            std::max(terrainManager->loadedRadius, terrainManager->farRadius)) *
+            std::max(terrainManager->cellsX * terrainManager->cellWidth,
+                terrainManager->cellsY * terrainManager->cellDepth);
+    }
+    objectData.textureUvSets1.z = v.textureTiling;
+    // Layer textures map world X/Z, in the editor too: volume chunks (all
+    // terrain since the volume-first conversion) carry no per-cell UV, so
+    // the editor's view showed each layer as one flat texel.
+    if (terrainManager)
+        objectData.textureUvSets1.x = std::max(
+            terrainManager->cellsX * terrainManager->cellWidth,
+            terrainManager->cellsY * terrainManager->cellDepth);
+    // A standalone terrain maps world X/Z over its own extent, which also
+    // enables the cliff side projections; a standalone batch surface
+    // (VolumeTerrain) states its own extent.
+    if (!terrainManager && v.standaloneExtent >= 0.f)
+        objectData.textureUvSets1.x = v.standaloneExtent;
+    // Hex-tiling: the manager's stochastic variation switch; always on for
+    // standalone terrain.
+    if (!terrainManager || terrainManager->stochasticTerrainVariation)
+        objectData.materialParams.w += 65536.f;
+    if (terrainManager && terrainManager->terrainMacroColorEnabled)
+        objectData.materialParams.w += 131072.f;
+    // Macro color map: terrain leaves material slots 0-5 empty (slot 4 holds
+    // the long-range sun shadow), so the map borrows slot 5.
+    if (terrainManager)
+        if (const auto& macro = terrainManager->macro; macro.texture)
+        {
+            draw.textures[5] = macro.texture;
+            draw.textureSlotCount = std::max(draw.textureSlotCount, 6u);
+            // Its normals (slot 2, also unused by terrain) light distant tiles.
+            if (macro.normalTexture) draw.textures[2] = macro.normalTexture;
+            objectData.terrainMacroMap = macro.mapping;
+            // The fade must be complete where the loaded cells end (their
+            // nearest edge: loadedRadius cells past the camera's cell), or
+            // the two sides of the border differ: with 256-640 m and the edge
+            // at ~384 m the loaded side was a third of the way to the map's
+            // colour (user, 2026-11-28: a colour seam). The properties stay
+            // as set; the fade is clamped to the edge.
+            const float loadedEdge = std::max(1.f, float(terrainManager->loadedRadius)) *
+                float(terrainManager->cellsX) * terrainManager->cellWidth;
+            float macroFar = std::min(std::max(terrainManager->macroColorFar,
+                terrainManager->macroColorNear + 1.f), loadedEdge);
+            float macroNear = std::min(terrainManager->macroColorNear, macroFar * 0.6f);
+            // Distant tiles shaded from the paint (distantPaint): they are
+            // the loaded cells' material at 16 m, so the cells keep their
+            // layers to their edge and do not fade to the macro colour.
+            const bool distantPaint = terrainManager->distantPaintActive;
+            if (distantPaint) { macroNear = 1.e6f; macroFar = 1.e6f + 1.f; }
+            if (distantPaint && v.distantVisual && textured && arrays)
+            {
+                draw.textures[15] = macro.paintTexture;
+                draw.textureSlotCount = std::max(draw.textureSlotCount, 16u);
+                objectData.materialParams.w += 524288.f;
+                // The loaded cells' scanned rock for steep faces: slice + 1
+                // and tint (RGB8) packed in the trail offset's spare z,
+                // repeats per metre in w (the record is full).
+                const auto& rock = terrainManager->farRock;
+                if (rock.slice >= 0 && uint32_t(rock.slice) < v.materialCount &&
+                    (v.albedoMask & (1u << rock.slice)))
+                {
+                    const glm::vec3 tint = glm::clamp(rock.tint * .5f, glm::vec3(0.f), glm::vec3(1.f));
+                    const uint32_t packed = uint32_t(rock.slice + 1) |
+                        (uint32_t(std::lround(tint.r * 255.f)) << 8) |
+                        (uint32_t(std::lround(tint.g * 255.f)) << 16) |
+                        (uint32_t(std::lround(tint.b * 255.f)) << 24);
+                    std::memcpy(&objectData.terrainTrailOffset.z, &packed, sizeof(packed));
+                    objectData.terrainTrailOffset.w = rock.repeatsPerMetre;
+                }
+            }
+            objectData.terrainMacroParams = glm::vec4(macroNear, macroFar,
+                // z: bound (> 0.5) and the far canopy distance (Object.hlsl
+                // paints canopy over its last 10 %; 1 = everywhere).
+                // w: 0 without normals, else 1 + canopy relief.
+                std::max(1.f, terrainManager->farCanopyDistance), macro.normalTexture
+                    ? 1.f + std::clamp(terrainManager->canopyRelief, 0.f, 1.f) : 0.f);
+        }
+    // Trails (TerrainManager trails; Object.hlsl TerrainTrailSample): their
+    // segments and bin grid in slot 3, which terrain leaves empty.
+    if (terrainManager)
+        if (const auto& trails = terrainManager->trails; trails.texture)
+        {
+            draw.textures[3] = trails.texture;
+            draw.textureSlotCount = std::max(draw.textureSlotCount, 4u);
+            objectData.terrainTrailGrid = trails.grid;
+            objectData.terrainTrailKeys = trails.keys;
+            if (terrainManager->owner)
+            {
+                const glm::dvec3 origin = terrainManager->origin;
+                objectData.terrainTrailOffset.x = float(origin.x);
+                objectData.terrainTrailOffset.y = float(origin.z);
+            }
+        }
+    if (!terrainManager || !terrainManager->measurementGrid)
+        return;
+
+    if (!state.measurementGridTexture)
+    {
+        state.measurementGridTexture = Engine::Components::Texture::Acquire(
+            Engine::Components::Mesh::ResolveFilePath(
+                "Assets/Textures/Terrain/measurement_grid.png"));
+        state.measurementGridReady = state.measurementGridTexture &&
+            state.measurementGridTexture->Prepare(renderer.m_graphicsProvider);
+    }
+    if (!state.measurementGridReady)
+        return;
+    draw.textures[0] = state.measurementGridTexture->GetGraphicsTexture();
+    objectData.materialParams.w = 32768.f;
+    objectData.textureUvSets1.x = terrainManager->cellsX * terrainManager->cellWidth;
+    objectData.textureUvSets1.y = terrainManager->cellsY * terrainManager->cellDepth;
 }
 }

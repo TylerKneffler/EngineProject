@@ -19,11 +19,14 @@ namespace Engine::Rendering
 
         // One enabled realtime light as the scene had it when the frame was
         // prepared (plan A2): everything selection reads, so a recorded frame
-        // never walks the scene's lights.
+        // never walks the scene's lights. `variants` holds the light in both
+        // charts (index 1 mapped through spatial volumes, which only a view in
+        // the embedded chart uses) and, for a matrix-layer connection, the
+        // connected copy after each.
         struct LightSource
         {
             struct Variant { LightData data{}; std::string stableKey; };
-            Variant variant;
+            std::array<std::vector<Variant>, 2> variants;   // [mapped]
             int type = 0;
             float range = 0.f, colorMax = 0.f;
             std::string cookieTexture, iesProfileTexture;
@@ -49,6 +52,7 @@ namespace Engine::Rendering
             const std::vector<LightSource>& lights,
             LightData* destination,
             uint32_t capacity,
+            bool mapThroughSpatialVolumes = true,
             const Engine::Model::RealtimeShadowSettings* shadowSettings = nullptr,
             Engine::Model::RealtimeShadowSelection* shadowSelection = nullptr,
             const glm::vec3* importancePosition = nullptr,
@@ -60,6 +64,7 @@ namespace Engine::Rendering
             const Engine::Scene::Scene& scene,
             LightData* destination,
             uint32_t capacity,
+            bool mapThroughSpatialVolumes = true,
             const Engine::Model::RealtimeShadowSettings* shadowSettings = nullptr,
             Engine::Model::RealtimeShadowSelection* shadowSelection = nullptr,
             const glm::vec3* importancePosition = nullptr,

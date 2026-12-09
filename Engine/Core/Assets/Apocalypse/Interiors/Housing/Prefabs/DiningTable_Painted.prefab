@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="DiningTable_Painted" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Housing/Meshes/DiningTable_Painted_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="60.1" Mesh.gpuLod2Distance="180.4">
+        </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Housing/Materials/DiningTable_Painted.material" />
+      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.4793 0.5685</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.406 0.9586 1.137</PrimitiveObjectCollider.size>
+      </components:PrimitiveObjectCollider>
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

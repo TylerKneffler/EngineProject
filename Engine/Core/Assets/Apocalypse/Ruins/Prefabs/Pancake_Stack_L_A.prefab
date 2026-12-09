@@ -1,0 +1,101 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Pancake_Stack_L_A" enabled="true">
+    <components>
+      <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.meshPath="Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Collision.mesh" MeshObjectCollider.convex="false" />
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children>
+      <item name="Concrete" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="268.738" Mesh.gpuLod2Distance="806.213">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Concrete_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Concrete_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Break" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="268.738" Mesh.gpuLod2Distance="806.213">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Break_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Break_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Brick" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Brick_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="268.738" Mesh.gpuLod2Distance="806.213">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Brick_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Brick_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_brick.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Rubble" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Rubble_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="268.738" Mesh.gpuLod2Distance="806.213">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Rubble_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Rubble_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rubble.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Rebar" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Rebar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="268.738" Mesh.gpuLod2Distance="806.213">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Ruins/Meshes/Pancake_Stack_L_A_Rebar_LOD1.mesh</item>
+              <item _valueType="string" />
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rebar.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

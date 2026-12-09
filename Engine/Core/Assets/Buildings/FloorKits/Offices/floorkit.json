@@ -1,0 +1,158 @@
+{
+  "name": "Offices",
+  "use": "office",
+  "layout": "corridor",
+  "corridor": 1.8,
+  "roomWidth": 4.2,
+  "roomDepth": 7.0,
+  "minDepth": 2.6,
+  "partition": 0.12,
+  "door": [
+    1.0,
+    2.1
+  ],
+  "modules": {
+    "partition": "Assets/Buildings/FloorKits/Pieces/partition.mesh",
+    "door": "Assets/Buildings/FloorKits/Pieces/door.mesh"
+  },
+  "rooms": [
+    {
+      "name": "Office",
+      "weight": 4,
+      "minWidth": 2.6,
+      "minDepth": 3.0,
+      "props": [
+        {
+          "prop": "desk",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "bookshelf",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "storage_shelf",
+          "at": "front",
+          "along": 0.75
+        },
+        {
+          "prop": "planter",
+          "at": "right",
+          "along": 0.85
+        }
+      ]
+    },
+    {
+      "name": "Meeting room",
+      "weight": 2,
+      "minWidth": 3.2,
+      "minDepth": 3.6,
+      "props": [
+        {
+          "prop": "meeting_table",
+          "at": "centre",
+          "along": 0.5
+        },
+        {
+          "prop": "tv_stand",
+          "at": "back",
+          "along": 0.5
+        }
+      ]
+    },
+    {
+      "name": "Storage",
+      "weight": 1,
+      "minWidth": 2.0,
+      "minDepth": 2.4,
+      "props": [
+        {
+          "prop": "storage_shelf",
+          "at": "back",
+          "along": 0.5
+        },
+        {
+          "prop": "storage_shelf",
+          "at": "left",
+          "along": 0.5
+        },
+        {
+          "prop": "storage_shelf",
+          "at": "right",
+          "along": 0.5
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "prop": "elevator_doors",
+      "at": "coreWall",
+      "offset": [
+        1.3,
+        0.0
+      ]
+    },
+    {
+      "prop": "elevator_doors",
+      "at": "coreWall",
+      "offset": [
+        2.7,
+        0.0
+      ]
+    }
+  ],
+  "props": {
+    "bookshelf": {
+      "mesh": "Assets/Buildings/FloorKits/Props/bookshelf.mesh",
+      "size": [
+        0.9,
+        0.35
+      ]
+    },
+    "desk": {
+      "mesh": "Assets/Buildings/FloorKits/Props/desk.mesh",
+      "size": [
+        1.4,
+        1.3
+      ]
+    },
+    "elevator_doors": {
+      "mesh": "Assets/Buildings/FloorKits/Props/elevator_doors.mesh",
+      "size": [
+        1.3,
+        0.12
+      ]
+    },
+    "meeting_table": {
+      "mesh": "Assets/Buildings/FloorKits/Props/meeting_table.mesh",
+      "size": [
+        2.4,
+        2.5
+      ]
+    },
+    "planter": {
+      "mesh": "Assets/Buildings/FloorKits/Props/planter.mesh",
+      "size": [
+        0.8,
+        0.8
+      ]
+    },
+    "storage_shelf": {
+      "mesh": "Assets/Buildings/FloorKits/Props/storage_shelf.mesh",
+      "size": [
+        1.8,
+        0.5
+      ]
+    },
+    "tv_stand": {
+      "mesh": "Assets/Buildings/FloorKits/Props/tv_stand.mesh",
+      "size": [
+        1.6,
+        0.45
+      ]
+    }
+  }
+}

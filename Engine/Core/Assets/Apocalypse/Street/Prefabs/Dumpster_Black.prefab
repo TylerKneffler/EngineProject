@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Dumpster_Black" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Street/Meshes/Dumpster_Black_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="58.9" Mesh.gpuLod2Distance="176.7">
+        <Mesh.lodMeshes>
+          <item>Assets/Apocalypse/Street/Meshes/Dumpster_Black_Body_LOD1.mesh</item>
+          <item>Assets/Apocalypse/Street/Meshes/Dumpster_Black_Body_LOD1.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Street/Materials/Dumpster_Black.material" />
+      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0.775 0</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.356 1.55 1.759</PrimitiveObjectCollider.size>
+      </components:PrimitiveObjectCollider>
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

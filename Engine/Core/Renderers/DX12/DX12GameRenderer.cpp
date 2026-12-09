@@ -349,7 +349,7 @@ void DX12GameRenderer::BeginFrame()
     //   &rtv         — pointer to CPU descriptor handle(s).
     //   FALSE        — handles are NOT contiguous in the heap
     //                  (we pass individual handles, not a range).
-    //   &dsv         — depth-stencil view used for scene depth and stencil masks.
+    //   &dsv         — depth-stencil view used for scene depth and portal masks.
     m_commandList->RSSetViewports(1, &m_viewport);
     m_commandList->RSSetScissorRects(1, &m_scissorRect);
 

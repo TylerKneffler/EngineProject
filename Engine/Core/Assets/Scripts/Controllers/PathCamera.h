@@ -18,6 +18,8 @@ namespace Engine::Components { class Camera; }
 //   * P (while playing) pauses and resumes.
 //   * Put it on its own camera object (not the player's): it only moves
 //     that object's camera.
+//   * With TerrainManager::viewerFollowsGameCamera, terrain streams around
+//     this camera while it is the game camera.
 // ---------------------------------------------------------------------------
 class PathCamera : public Engine::Core::Script
 {
@@ -38,6 +40,10 @@ public:
     bool loop = true;
     PROPERTY(Inspector, EditAnywhere, Category = "Path Camera")
     bool takeOverOnPlay = false;
+    // Metres above the actual ground (0: the path's own heights). Walks set
+    // it: a path's stored heights go stale when the terrain changes.
+    PROPERTY(Inspector, EditAnywhere, Category = "Path Camera", ClampMin = "0")
+    float groundHeight = 0.f;
     // Advance speed / 60 per frame instead of by elapsed time (recordings:
     // even motion however long a frame takes).
     PROPERTY(Inspector, EditAnywhere, Category = "Path Camera")
@@ -60,5 +66,7 @@ private:
     bool m_pauseKeyDown = false;
     bool m_tookOver = false;
     bool m_reportedStart = false;
+    bool m_hasGround = false;
+    double m_eyeGround = 0.0, m_targetGround = 0.0;
     std::vector<Engine::Components::Camera*> m_suspendedCameras;
 };

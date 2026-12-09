@@ -6,10 +6,14 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Materials/Material.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
+#include "Core/Components/SpatialUpdate.h"
+#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Model/MeshData.h"
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Rendering/Visibility/RenderBoundsCache.h"
@@ -104,10 +108,31 @@ void SceneRendererFramePreparation::PrepareItemMaterial(SceneRenderer& renderer,
 
 void SceneRendererFramePreparation::PrepareFrameItems(
     SceneRenderer& renderer,
-    bool preparedTransforms)
+    uint64_t warpRevision,
+    bool hasActiveWarpVolume, bool preparedTransforms,
+    std::optional<Scene::SpatialWarpSnapshot>& warpSnapshot)
 {
     Scene& scene = renderer.GetScene();
     const auto& frameComponentLookupScratch = renderer.m_frameComponentLookupScratch;
+    std::unordered_map<Engine::Core::Object*,
+        std::vector<Engine::Components::SpatialManipulator::TraversalRenderInstance>>
+        traversalRenderInstances;
+    for (const SceneRenderer::FrameComponentLookup& lookup : frameComponentLookupScratch)
+    {
+        if (!lookup.object)
+            continue;
+        if (auto* manipulator = lookup.spatialManipulator)
+        {
+            std::vector<Engine::Components::SpatialManipulator::TraversalRenderInstance> instances;
+            manipulator->AppendTraversalRenderInstances(instances);
+            for (const auto& instance : instances)
+            {
+                if (instance.object)
+                    traversalRenderInstances[instance.object].push_back(instance);
+            }
+        }
+    }
+
     uint32_t skinPaletteSlot = 0;
     uint32_t boneMatrixOffset = 0;
     const auto afterLookup = scene.IsUpdateProfilingEnabled()
@@ -139,16 +164,21 @@ void SceneRendererFramePreparation::PrepareFrameItems(
     {
         const auto* mesh = lookup.mesh;
         return staticItemCache && mesh && !lookup.sprite && !lookup.skinnedMesh &&
-            !renderer.GetViewOverlays().previewObject &&
+            !hasActiveWarpVolume && !renderer.GetViewOverlays().previewObject &&
             (!(mesh->gpuLodSelection || mesh->screenLodSelection) || mesh->IsInstanced()) &&
             !mesh->HasMorphTargets() && !mesh->HasSurfaceOffsets() &&
-            !mesh->GetPreviousRuntimeLodMesh();
+            !mesh->GetPreviousRuntimeLodMesh() &&
+            traversalRenderInstances.find(lookup.object) == traversalRenderInstances.end();
     };
     const auto staticItemUnchanged = [&](const SceneRenderer::FrameComponentLookup& lookup,
         const SceneRenderer::StaticRenderItemCache& entry, uint64_t worldRevision)
     {
         const auto* mesh = lookup.mesh;
+        const auto& layer = lookup.object->transform.matrixLayer;
+        const bool terrainCell = lookup.terrain != nullptr;
+        const auto* terrainBatch = lookup.terrainBatch;
         return entry.item.mesh == mesh && entry.item.material == lookup.material &&
+            entry.item.spatialManipulator == lookup.spatialManipulator &&
             entry.item.bakedLighting == lookup.bakedLighting &&
             entry.worldRevision == worldRevision &&
             entry.meshRevision == mesh->GetConfigurationRevision() &&
@@ -156,7 +186,12 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             entry.instanceData == mesh->GetInstanceData().get() &&
             entry.instanceRevision == (mesh->GetInstanceData() ? mesh->GetInstanceData()->revision : 0) &&
             entry.instanceSource == mesh->GetInstanceSource() &&
-            entry.sourceGeometryRevision == (mesh->GetInstanceSource() ? mesh->GetInstanceSource()->GetAuthoredGeometryRevision() : 0);
+            entry.sourceGeometryRevision == (mesh->GetInstanceSource() ? mesh->GetInstanceSource()->GetAuthoredGeometryRevision() : 0) &&
+            entry.item.terrainCell == terrainCell &&
+            entry.item.terrainSurface == (terrainCell || terrainBatch) &&
+            (!terrainBatch || entry.item.completeTerrainFootprint == (terrainBatch->completeFootprint && !terrainBatch->distantVisual)) &&
+            entry.matrixLayerEnabled == layer.enabled &&
+            (!layer.enabled || std::memcmp(&entry.matrixLayer, &layer.localToLayer, sizeof(layer.localToLayer)) == 0);
     };
     std::vector<const SceneRenderer::StaticRenderItemCache*> reusableItems(frameComponentLookupScratch.size(), nullptr);
     // Disabled objects keep their lookup entry (enabling one sends no
@@ -199,9 +234,10 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             if (auto* material = lookup.material)
             {
                 material->Validate();
+                const bool terrain = lookup.terrain || lookup.terrainBatch;
                 materialWork[index] = uint8_t(
                     (material->NeedsTexturePreparation(provider) ? NeedsTextures : 0) |
-                    (material->NeedsShaderPrewarm(epoch, false) ? NeedsShaders : 0));
+                    (material->NeedsShaderPrewarm(epoch, terrain) ? NeedsShaders : 0));
             }
             auto* candidate = lookup.object;
             if (!candidate) return;
@@ -365,15 +401,172 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         if (mesh) item.shadowCasterFade = { std::max(0.f, mesh->runtimeShadowDistance), std::max(0.f, mesh->runtimeShadowFadeWidth) };
         item.sprite = sprite;
         item.material = lookup.material;
+        item.spatialManipulator = lookup.spatialManipulator;
         item.skinnedMesh = lookup.skinnedMesh;
         item.bakedLighting = lookup.bakedLighting;
         RefreshFrameItemValues(item);
         item.castsShadows = !lookup.material || lookup.material->castsShadows;
+        item.terrainCell = lookup.terrain != nullptr;
+        item.terrainSurface = item.terrainCell;
+        if (const auto* batch = lookup.terrainBatch)
+        {
+            item.terrainSurface = true;
+            item.completeTerrainFootprint = batch->completeFootprint && !batch->distantVisual;
+        }
         item.belongsToPreview = renderer.GetViewOverlays().previewObject && Engine::Rendering::IsObjectOrDescendant(candidate, renderer.GetViewOverlays().previewObject);
         glm::mat4 authoredWorld = preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldMatrix(candidate->transform) : candidate->transform.GetWorldMatrix();
+        if (candidate->transform.matrixLayer.enabled)
+        {
+            authoredWorld = candidate->transform.matrixLayer.localToLayer * authoredWorld;
+        }
         item.authoredWorld = authoredWorld;
-        item.world = authoredWorld;
+        item.world = hasActiveWarpVolume ? scene.MapSpatialMatrix(authoredWorld, { Scene::SpatialQueryDomain::Rendering, candidate }) : authoredWorld;
+        const auto splitInstances = traversalRenderInstances.find(candidate);
+        const bool hasSplitRenderInstances = !sprite && splitInstances != traversalRenderInstances.end() && !splitInstances->second.empty();
+        if (hasSplitRenderInstances)
+        {
+            item.world = splitInstances->second.front().world;
+            item.traversalClipPlane = splitInstances->second.front().clipPlane;
+            item.traversalChartPortal = splitInstances->second.front().chartPortal;
+        }
+
         const bool hasSkinnedMesh = lookup.skinnedMesh != nullptr;
+        if (hasActiveWarpVolume && mesh && !sprite &&
+            !hasSplitRenderInstances && !hasSkinnedMesh &&
+            !mesh->GetVertices().empty())
+        {
+            SceneRenderer::WarpedRenderMesh& cached = renderer.m_warpedRenderMeshes[candidate];
+            const uint64_t meshRevision = mesh->GetConfigurationRevision();
+            const bool cacheValid = cached.evaluated &&
+                cached.meshRevision == meshRevision &&
+                cached.warpRevision == warpRevision &&
+                std::memcmp(&cached.authoredWorld, &authoredWorld,
+                    sizeof(authoredWorld)) == 0;
+            if (cacheValid)
+            {
+                if (cached.affectedByWarp && cached.vertexBuffer)
+                {
+                    item.warpedVertexBuffer = cached.vertexBuffer.get();
+                    item.world = glm::translate(glm::mat4(1.f),
+                        cached.mappedOrigin);
+                }
+            }
+            else
+            {
+            if (!warpSnapshot)
+                warpSnapshot.emplace(scene.CaptureSpatialWarpSnapshot());
+            const glm::mat3 authoredLinear(authoredWorld);
+            const float authoredDeterminant = glm::determinant(authoredLinear);
+            const glm::mat3 authoredNormal =
+                std::isfinite(authoredDeterminant) &&
+                std::abs(authoredDeterminant) > 1e-7f
+                    ? glm::transpose(glm::inverse(authoredLinear))
+                    : glm::mat3(1.f);
+            const Scene::SpatialQuerySample originSample = warpSnapshot->Sample(
+                glm::vec3(authoredWorld[3]), candidate);
+            const auto& sourceVertices = mesh->GetVertices();
+            std::vector<Engine::Model::AnimationVertex> warpedVertices(
+                sourceVertices.size());
+            std::vector<uint8_t> affectedVertices(sourceVertices.size());
+            Engine::Rendering::RenderJobs::Get().For(sourceVertices.size(), 256,
+                [&](size_t index)
+            {
+                const auto& sourceVertex = sourceVertices[index];
+                Engine::Model::AnimationVertex warpedVertex = sourceVertex;
+                const glm::vec3 localPosition(sourceVertex.pos[0],
+                    sourceVertex.pos[1], sourceVertex.pos[2]);
+                const glm::vec3 worldPosition = glm::vec3(authoredWorld *
+                    glm::vec4(localPosition, 1.f));
+                const Scene::SpatialQuerySample sample = warpSnapshot->Sample(
+                    worldPosition, candidate);
+                affectedVertices[index] = sample.affectedByWarpVolume ? 1 : 0;
+
+                const glm::vec3 localNormal(sourceVertex.normal[0],
+                    sourceVertex.normal[1], sourceVertex.normal[2]);
+                const glm::vec3 rawWorldNormal = authoredNormal * localNormal;
+                const float jacobianDeterminant = glm::determinant(sample.jacobian);
+                const glm::mat3 warpedNormalMatrix =
+                    std::isfinite(jacobianDeterminant) &&
+                    std::abs(jacobianDeterminant) > 1e-7f
+                        ? glm::transpose(glm::inverse(sample.jacobian))
+                        : glm::mat3(1.f);
+                glm::vec3 warpedNormal = warpedNormalMatrix * rawWorldNormal;
+                const float normalLength = glm::length(warpedNormal);
+                warpedNormal = normalLength > 1e-6f
+                    ? warpedNormal / normalLength : glm::vec3(0.f, 1.f, 0.f);
+
+                const glm::vec3 localTangent(sourceVertex.tangent[0],
+                    sourceVertex.tangent[1], sourceVertex.tangent[2]);
+                glm::vec3 warpedTangent = sample.jacobian *
+                    (authoredLinear * localTangent);
+                warpedTangent -= warpedNormal * glm::dot(warpedTangent,
+                    warpedNormal);
+                const float tangentLength = glm::length(warpedTangent);
+                warpedTangent = tangentLength > 1e-6f
+                    ? warpedTangent / tangentLength : glm::vec3(1.f, 0.f, 0.f);
+
+                const glm::vec3 relativePosition = sample.point - originSample.point;
+                warpedVertex.pos[0] = relativePosition.x;
+                warpedVertex.pos[1] = relativePosition.y;
+                warpedVertex.pos[2] = relativePosition.z;
+                warpedVertex.normal[0] = warpedNormal.x;
+                warpedVertex.normal[1] = warpedNormal.y;
+                warpedVertex.normal[2] = warpedNormal.z;
+                warpedVertex.tangent[0] = warpedTangent.x;
+                warpedVertex.tangent[1] = warpedTangent.y;
+                warpedVertex.tangent[2] = warpedTangent.z;
+                warpedVertices[index] = warpedVertex;
+            });
+            const bool affectedByWarp = originSample.affectedByWarpVolume ||
+                std::any_of(affectedVertices.begin(), affectedVertices.end(),
+                    [](uint8_t affected) { return affected != 0; });
+            if (affectedByWarp)
+            {
+                const size_t byteSize = warpedVertices.size() *
+                    sizeof(Engine::Model::AnimationVertex);
+                const bool topologyChanged = cached.vertices.size() !=
+                    warpedVertices.size();
+                const bool contentsChanged = topologyChanged || cached.vertices.empty() ||
+                    std::memcmp(cached.vertices.data(), warpedVertices.data(),
+                        byteSize) != 0;
+                if (contentsChanged)
+                {
+                    if (topologyChanged || !cached.vertexBuffer ||
+                        renderer.DefersGraphicsRetirement())
+                    {
+                        scene.RetireGraphicsBuffer(std::move(cached.vertexBuffer));
+                        cached.vertexBuffer = renderer.m_graphicsProvider->GetBufferFactory()
+                            ->CreateBuffer(Engine::Graphics::IGraphicsBuffer::Usage::VertexBuffer,
+                                Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
+                                byteSize, warpedVertices.data());
+                    }
+                    else if (void* mapped = cached.vertexBuffer->Map())
+                    {
+                        std::memcpy(mapped, warpedVertices.data(), byteSize);
+                        cached.vertexBuffer->Unmap();
+                    }
+                    cached.vertices = std::move(warpedVertices);
+                }
+                if (cached.vertexBuffer)
+                {
+                    item.warpedVertexBuffer = cached.vertexBuffer.get();
+                    item.world = glm::translate(glm::mat4(1.f),
+                        originSample.point);
+                }
+            }
+            else
+            {
+                cached.vertexBuffer.reset();
+                cached.vertices.clear();
+            }
+            cached.authoredWorld = authoredWorld;
+            cached.mappedOrigin = originSample.point;
+            cached.meshRevision = meshRevision;
+            cached.warpRevision = warpRevision;
+            cached.affectedByWarp = affectedByWarp;
+            cached.evaluated = true;
+            }
+        }
 
         if (sprite)
         {
@@ -394,6 +587,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
 
         // Pack complete palettes by their actual size, including large rigs.
         {
+            if (mesh && !mesh->IsPortalPoseSnapshot())
             if (Engine::Components::SkinnedMesh* skinned = lookup.skinnedMesh)
             {
                 const auto* skeleton = skinned->ResolveSkeleton();
@@ -461,11 +655,11 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 }
                 renderer.m_frameRenderItems.push_back(current);
             };
-            if (source)
+            if (source && !draw.warpedVertexBuffer)
                 draw.geometryFade = source->GetRuntimeGeometryFade();
             if(source && source->IsInstanced() && (source->gpuLodSelection || source->screenLodSelection) &&
                 draw.object!=renderer.GetViewOverlays().selectedObject && source!=renderer.GetViewOverlays().selectedMesh && source!=renderer.GetViewOverlays().weightPaintMesh &&
-                source->IsRuntimeLodResident(0) && source->IsRuntimeLodResident(1) &&
+                !draw.warpedVertexBuffer && !draw.traversalChartPortal && source->IsRuntimeLodResident(0) && source->IsRuntimeLodResident(1) &&
                 (!draw.material || IsFastFoliageSurface(draw.material) ||
                     draw.material->shader.empty()))
             {
@@ -479,7 +673,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             if (source && (source->gpuLodSelection || source->screenLodSelection) && draw.object!=renderer.GetViewOverlays().selectedObject &&
                 source!=renderer.GetViewOverlays().selectedMesh && source!=renderer.GetViewOverlays().weightPaintMesh && !source->IsInstanced() &&
                 !source->HasMorphTargets() && !source->HasSurfaceOffsets() && !draw.skinJointCount &&
-                source->IsRuntimeLodResident(0) &&
+                !draw.warpedVertexBuffer && !draw.traversalChartPortal && source->IsRuntimeLodResident(0) &&
                 source->IsRuntimeLodResident(1))
             {
                 const int maximumLod = source->IsRuntimeLodResident(2) ? 2 : 1;
@@ -511,7 +705,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                 return;
             }
             publish(draw);
-            if (source)
+            if (source && !draw.warpedVertexBuffer)
                 if (auto* previous = source->GetPreviousRuntimeLodMesh())
                 {
                     draw.mesh = previous;
@@ -523,11 +717,24 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         };
         const size_t firstDraw = renderer.m_frameRenderItems.size();
         appendGeometry(item);
-        if (staticCandidate && renderer.m_frameRenderItems.size() == firstDraw + 1 && !mesh->HasMorphTargets() && !mesh->HasSurfaceOffsets())
+        if (hasSplitRenderInstances)
         {
+            for (size_t index = 1u; index < traversalRenderInstances[candidate].size(); ++index)
+            {
+                SceneRenderer::FrameRenderItem remoteItem = item;
+                remoteItem.world = traversalRenderInstances[candidate][index].world;
+                remoteItem.traversalClipPlane = traversalRenderInstances[candidate][index].clipPlane;
+                remoteItem.traversalChartPortal = traversalRenderInstances[candidate][index].chartPortal;
+                appendGeometry(remoteItem);
+            }
+        }
+        if (staticCandidate && renderer.m_frameRenderItems.size() == firstDraw + 1 && !item.warpedVertexBuffer && !hasSplitRenderInstances && !mesh->HasMorphTargets() && !mesh->HasSurfaceOffsets())
+        {
+            const auto& layer = candidate->transform.matrixLayer;
             renderer.m_staticRenderItemCache[candidate] = {
                 renderer.m_frameRenderItems.back(), worldRevision(),
                 mesh->GetConfigurationRevision(), mesh->GetAuthoredGeometryRevision(),
+                layer.enabled, layer.localToLayer,
                 mesh->GetInstanceData().get(), mesh->GetInstanceData() ? mesh->GetInstanceData()->revision : 0,
                 mesh->GetInstanceSource(), mesh->GetInstanceSource() ? mesh->GetInstanceSource()->GetAuthoredGeometryRevision() : 0 };
             if (mesh->IsInstanced()) ++renderer.m_lastPrepareTimings.instancedRenderItemsUpdated;
@@ -609,6 +816,12 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         // looked up in the scene's own object-id map: sorting every scene
         // object each time was ~2.7 % of the city's simulation thread
         // (2026-12-05; hash sets of them before that, 2026-11-28).
+        static thread_local std::vector<uintptr_t> charts;
+        charts.clear();
+        for(auto* chart:renderer.m_frameSpatialManipulatorScratch) charts.push_back(uintptr_t(chart));
+        std::sort(charts.begin(),charts.end());
+        const auto hasChart=[](const std::vector<uintptr_t>& sorted,uintptr_t value)
+        { return std::binary_search(sorted.begin(),sorted.end(),value); };
         const auto& owners=renderer.GetScene();
         const auto hasOwner=[&](uintptr_t value)
         { return owners.GetObjectId(reinterpret_cast<const Engine::Core::Object*>(value))!=0; };
@@ -629,7 +842,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         renderer.m_renderObjectSlotsRemovalCursor = owners.RemovalCursor();
         const auto gone=[&](uintptr_t value) { return known ? removed.count(value) != 0 : !hasOwner(value); };
         for(auto it=renderer.m_renderObjectSlots.begin();it!=renderer.m_renderObjectSlots.end();)
-            if(gone(std::get<0>(it->first)))
+            if(gone(std::get<0>(it->first)) || (std::get<2>(it->first) && !hasChart(charts,std::get<2>(it->first))))
             {
                 // A cached item must not keep a slot that is free again.
                 renderer.m_staticRenderItemCache.erase(reinterpret_cast<Engine::Core::Object*>(std::get<0>(it->first)));
@@ -651,7 +864,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             item.objectSlot = retained->slot;
         else
         {
-        SceneRenderer::RenderObjectKey key{uintptr_t(item.object),item.gpuLod,item.previousLod};
+        SceneRenderer::RenderObjectKey key{uintptr_t(item.object),item.gpuLod,uintptr_t(item.traversalChartPortal),item.previousLod};
         auto found=renderer.m_renderObjectSlots.find(key);
         if(found==renderer.m_renderObjectSlots.end())
         {
@@ -696,7 +909,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             std::set<SceneRenderer::RenderObjectKey> keys;
             for (const auto& item : renderer.m_frameRenderItems)
             {
-                if (!keys.insert({uintptr_t(item.object),item.gpuLod,item.previousLod}).second) ++duplicates;
+                if (!keys.insert({uintptr_t(item.object),item.gpuLod,uintptr_t(item.traversalChartPortal),item.previousLod}).second) ++duplicates;
                 if (item.terrainSurface) ++terrainItems;
             }
         }
@@ -732,7 +945,7 @@ void SceneRendererFramePreparation::PrepareSpatialBounds(SceneRenderer& renderer
             const auto& item = renderer.m_frameRenderItems[index];
             Engine::Rendering::RenderBoundsCache::Input input;
             input.slot = item.objectSlot; input.world = item.world;
-            if (item.hasBounds && !item.skinJointCount && !item.hasMorphTargets && !item.hasSurfaceOffsets)
+            if (item.hasBounds && !item.skinJointCount && !item.hasMorphTargets && !item.hasSurfaceOffsets && !item.warpedVertexBuffer && !item.traversalChartPortal)
             {
                 input.bounded = true; input.minimum = item.boundsMinimum; input.maximum = item.boundsMaximum;
             }

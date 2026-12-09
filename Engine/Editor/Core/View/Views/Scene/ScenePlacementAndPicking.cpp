@@ -1,5 +1,8 @@
 #include "ScenePlacementAndPicking.h"
 #include "SurfacePlacement.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
@@ -28,27 +31,6 @@ namespace Engine::Editor
 {
 namespace
 {
-struct PickRaySegment
-{
-    struct { glm::vec3 origin{}, direction{}; } ray;
-    float maxDistance = 0.f;
-};
-
-// The straight pick ray with a unit direction; empty when the direction is
-// degenerate.
-std::vector<PickRaySegment> PickRay(const glm::vec3& origin,
-    const glm::vec3& direction, float maxDistance)
-{
-    const float length = glm::length(direction);
-    if (!std::isfinite(length) || length <= 1e-6f)
-        return {};
-    PickRaySegment segment;
-    segment.ray.origin = origin;
-    segment.ray.direction = direction / length;
-    segment.maxDistance = maxDistance;
-    return { segment };
-}
-
 struct TriangleIndex
 {
     struct Triangle { uint32_t ids[3]; glm::vec3 minimum, maximum, center; };
@@ -596,6 +578,107 @@ bool IntersectSkinnedMesh(const Engine::Core::Object& object,
 }
 }
 
+bool ScenePlacementAndPicking::FindTerrainPlacement(
+    const Engine::Scene::Scene& scene, const Engine::Core::Object* terrainRoot,
+    const EditorUiVec2& mousePos, const EditorUiVec2& viewportSize,
+    glm::vec3& placement, glm::vec3& normal)
+{
+    glm::vec3 origin{}, direction{};
+    if (!terrainRoot || !BuildViewportRay(scene, mousePos, viewportSize,
+            origin, direction)) return false;
+    double nearest = std::numeric_limits<double>::max();
+    bool found = false;
+    for (const auto& entry : scene.GetObjects())
+    {
+        auto* object = entry.get();
+        if (!object || !object->IsEnabledInHierarchy() ||
+            !IsInObjectHierarchy(object, terrainRoot) ||
+            !object->GetComponent<Engine::Components::Terrain>()) continue;
+        auto* mesh = object->GetComponent<Engine::Components::Mesh>();
+        float boundsDistance = 0.f;
+        if (!mesh || !IntersectMeshBounds(*object, *mesh, origin,
+                direction, boundsDistance)) continue;
+        const auto& vertices = mesh->GetVertices();
+        const auto& indices = mesh->GetIndices();
+        const auto world = object->transform.GetWorldMatrixD();
+        const auto up = glm::transpose(glm::inverse(glm::dmat3(world))) *
+            glm::dvec3(0.0, 1.0, 0.0);
+        for (size_t i = 0; i + 2 < indices.size(); i += 3)
+        {
+            glm::dvec3 points[3];
+            bool valid = true;
+            for (int j = 0; j < 3; ++j)
+            {
+                if (indices[i + j] >= vertices.size()) { valid = false; break; }
+                const auto& v = vertices[indices[i + j]];
+                points[j] = glm::dvec3(world *
+                    glm::dvec4(v.pos[0], v.pos[1], v.pos[2], 1.0));
+            }
+            glm::dvec3 hitNormal;
+            if (valid && IntersectPlacementTriangle(glm::dvec3(origin),
+                    glm::dvec3(direction), points[0], points[1], points[2],
+                    nearest, hitNormal))
+            {
+                if (glm::dot(hitNormal, up) < 0.0) hitNormal = -hitNormal;
+                normal = glm::vec3(hitNormal);
+                found = true;
+            }
+        }
+    }
+    if (found) placement = glm::vec3(glm::dvec3(origin) +
+        glm::dvec3(direction) * nearest);
+    return found;
+}
+
+bool ScenePlacementAndPicking::FindTerrainSurfaceHit(
+    const Engine::Scene::Scene& scene, const Engine::Core::Object* terrainRoot,
+    const EditorUiVec2& mousePos, const EditorUiVec2& viewportSize,
+    glm::dvec3& hit)
+{
+    glm::vec3 origin{}, direction{};
+    if (!terrainRoot || !BuildViewportRay(scene, mousePos, viewportSize,
+            origin, direction)) return false;
+    float nearest = FLT_MAX;
+    for (const auto& entry : scene.GetObjects())
+    {
+        auto* object = entry.get();
+        auto* terrain = object && object->IsEnabledInHierarchy() &&
+            IsInObjectHierarchy(object, terrainRoot)
+            ? object->GetComponent<Engine::Components::Terrain>() : nullptr;
+        if (!terrain) continue;
+        const glm::dmat4 toLocal = glm::inverse(object->transform.GetWorldMatrixD());
+        const glm::vec3 localOrigin(toLocal * glm::dvec4(glm::dvec3(origin), 1.0));
+        const glm::vec3 localDirection(toLocal * glm::dvec4(glm::dvec3(direction), 0.0));
+        float distance = 0.f;
+        if (terrain->RaycastLocal(localOrigin, localDirection, distance) &&
+            distance > 0.f && distance < nearest)
+            nearest = distance;
+    }
+    if (nearest == FLT_MAX) return false;
+    hit = glm::dvec3(origin) + glm::dvec3(direction) * static_cast<double>(nearest);
+    return true;
+}
+
+bool ScenePlacementAndPicking::FindFieldSurfaceHit(const Engine::Scene::Scene& scene,
+    Engine::Components::TerrainManager& manager, const EditorUiVec2& mousePos,
+    const EditorUiVec2& viewportSize, glm::dvec3& hit, glm::vec3& normal)
+{
+    glm::vec3 origin{}, direction{};
+    if (!manager.Owner || !BuildViewportRay(scene, mousePos, viewportSize, origin, direction))
+        return false;
+    const auto field = manager.GetTerrainField();
+    if (!field) return false;
+    const glm::dmat4 toWorld = manager.Owner->transform.GetWorldMatrixD();
+    const glm::dmat4 toLocal = glm::inverse(toWorld);
+    const glm::vec3 localOrigin(toLocal * glm::dvec4(glm::dvec3(origin), 1.0));
+    const glm::vec3 localDirection(toLocal * glm::dvec4(glm::dvec3(direction), 0.0));
+    const auto found = field->Raycast(localOrigin, localDirection, 20000.f);
+    if (!found) return false;
+    hit = glm::dvec3(toWorld * glm::dvec4(glm::dvec3(found->position), 1.0));
+    normal = glm::normalize(glm::vec3(glm::dmat3(toWorld) * glm::dvec3(found->normal)));
+    return true;
+}
+
 void ScenePlacementAndPicking::ClearCaches()
 {
     skinnedEntries.clear();
@@ -653,14 +736,16 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectHoverAsync(
     std::vector<HoverCandidate> candidates;
     float travelled = 0.f;
     bool geometryPending = false;
-    const auto segments = PickRay(rayOrigin, rayDirection, 10000.f);
+    const auto segments = scene.TracePortalRay({ rayOrigin, rayDirection }, 10000.f);
     for (const auto& segment : segments)
     {
         for (uint32_t item : spatialCache.index.QueryRay(segment.ray.origin,
             segment.ray.direction, segment.maxDistance))
         {
             auto* object = spatialCache.objects[item];
-            if (!object || !object->IsEnabledInHierarchy()) continue;
+            if (!object || !object->IsEnabledInHierarchy() ||
+                !Engine::Scene::Scene::IsObjectInSpatialRegion(
+                    object, segment.contentScopeRoot)) continue;
             auto* mesh = object->GetComponent<Engine::Components::Mesh>();
             auto* sprite = object->GetComponent<Engine::Components::Sprite>();
             if ((!mesh && !sprite) || (mesh && !mesh->IsEditorVisible())) continue;
@@ -1003,9 +1088,9 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
     uint64_t bestPlacementId = 0;
     float bestDistance = FLT_MAX;
     float travelledDistance = 0.f;
-    const std::vector<PickRaySegment> segments =
-        PickRay(rayOrigin, rayDir, 10000.f);
-    for (const PickRaySegment& segment : segments)
+    const std::vector<Engine::Scene::Scene::PortalRaySegment> segments =
+        scene.TracePortalRay({ rayOrigin, rayDir }, 10000.f);
+    for (const Engine::Scene::Scene::PortalRaySegment& segment : segments)
     {
         const auto candidates = spatialCache.index.QueryRay(segment.ray.origin,
             segment.ray.direction, segment.maxDistance);
@@ -1021,6 +1106,12 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
             {
                 continue;
             }
+            if (!Engine::Scene::Scene::IsObjectInSpatialRegion(
+                obj, segment.contentScopeRoot))
+            {
+                continue;
+            }
+
             float distance = 0.f;
             if (mesh && mesh->HasBounds())
             {
@@ -1043,8 +1134,8 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                 continue;
             }
 
-            // Sprites and meshes without CPU bounds keep the coarse sphere
-            // fallback.
+            // Sprites and meshes without CPU bounds retain the coarse sphere
+            // fallback, but test it in the current portal chart segment.
             const glm::vec3 center = obj->transform.GetWorldPosition();
             const float radius = glm::max(
                 glm::max(obj->transform.scale.x, obj->transform.scale.y),

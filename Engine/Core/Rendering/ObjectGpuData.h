@@ -20,6 +20,8 @@ struct DrawCBData
     uint32_t padding;
 };
 
+constexpr uint32_t kPortalApertureNearClampFlag = 0x40000000u;
+constexpr uint32_t kPortalDepthResetFlag = 0x80000000u;
 constexpr uint32_t kClusteredLightingFlag = 0x00000001u;
 
 // Large, indexed records live in shader-readable buffers on every backend.
@@ -63,7 +65,12 @@ struct ObjectGPUData
     glm::vec4 lightingClusterParams;
     // camera forward, logarithmic depth scale
     glm::vec4 lightingCameraData;
-    glm::vec4 reservedLayout[2]{}; // unused; keeps the offsets Object.hlsl reads
+    // Enabled per portal draw through DrawCBData::flags; dot(world, plane)
+    // selects the connected half-space at the target aperture.
+    glm::vec4 portalClipPlane;
+    // Independent from portal-view clipping: active traversal bodies render
+    // their local and remote chart instances from one untouched mesh buffer.
+    glm::vec4 traversalClipPlane;
     glm::uvec4 lightingChannels{ 0xffffffffu, 0u, 0u, 0u };
     glm::vec4 subsurfaceColorWeight{ 0.f }; // RGB color, enabled weight
     glm::vec4 subsurfaceRadiusThickness{ 0.f }; // RGB scene units, thickness in scene units

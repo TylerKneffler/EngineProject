@@ -1,0 +1,21 @@
+{
+    "version": 1,
+    "baseColor": [
+        1.0,
+        1.0,
+        1.0
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1.0,
+    "baseColorTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Rubble_Mixed_M_B_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Rubble_Mixed_M_B_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Rubble_Mixed_M_B_ORM.ktx2",
+    "useVertexColors": false,
+    "weathering": 0.3,
+    "occlusionTexture": "Assets/Apocalypse/Ruins/Textures/Scans/Rubble_Mixed_M_B_ORM.ktx2",
+    "occlusionStrength": 0.7
+}

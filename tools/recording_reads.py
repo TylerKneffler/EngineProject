@@ -40,7 +40,7 @@ NOT_RECORDING = {"SceneFramePreparation.cpp", "SceneRendererFramePreparation.cpp
                  "MaterialRenderRecord.cpp", "TerrainDrawRecord.cpp"}
 
 # With --stage: the sources of view and draw preparation (the front half); the
-# rest (batching, LOD selection, uploads, passes) is the back half.
+# rest (batching, LOD selection, uploads, passes, portals) is the back half.
 FRONT_FILES = {"SceneRendererDrawPreparation.cpp", "SceneRendererDrawPreparation.h", "SceneRendererViewPreparation.cpp",
                "SceneRendererViewPreparation.h", "SceneRendererVisibility.cpp", "SceneRendererVisibility.h",
                "SceneTextureFootprints.cpp", "SceneTextureFootprints.h", "RetainedDraws.h"}

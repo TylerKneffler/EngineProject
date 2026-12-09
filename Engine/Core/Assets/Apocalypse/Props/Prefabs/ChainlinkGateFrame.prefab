@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="ChainlinkGateFrame" enabled="true">
+    <components>
+      <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
+        <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">-2.98e-08 1.258 -7.451e-09</PrimitiveObjectCollider.center>
+        <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1.908 2.516 0.148</PrimitiveObjectCollider.size>
+      </components:PrimitiveObjectCollider>
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children>
+      <item name="Primitive 1" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/ChainlinkGateFrame_posts_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="62.9" Mesh.gpuLod2Distance="188.7">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Props/Meshes/ChainlinkGateFrame_posts_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Props/Meshes/ChainlinkGateFrame_posts_LOD1.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Props/Materials/ChainlinkGateFrame_posts.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Primitive 2" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Props/Meshes/ChainlinkGateFrame_wire_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="62.9" Mesh.gpuLod2Distance="188.7">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Props/Meshes/ChainlinkGateFrame_wire_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Props/Meshes/ChainlinkGateFrame_wire_LOD1.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Props/Materials/ChainlinkGateFrame_wire.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

@@ -13,7 +13,7 @@
 #include <initializer_list>
 #include <atomic>
 
-namespace Engine::Rendering { struct PreparedMeshBuffer; }
+namespace Engine::Rendering { struct PreparedMeshBuffer; struct GpuBladeField; }
 namespace Engine::Components
 {
 struct MeshRenderState;
@@ -343,6 +343,9 @@ public:
         std::vector<InstanceRange> ranges, int maximumLod);
     void SetInstanceBlocks(std::vector<InstanceBlock> blocks);
     bool UsesInstanceBlocks() const { return m_usesInstanceBlocks; }
+    // Transient: this instanced mesh is a GPU grass blade carrier (its visible
+    // list comes from the blade generation pass, Rendering/GpuGrassBlades.h).
+    std::shared_ptr<Engine::Rendering::GpuBladeField> gpuBladeField;
     // Copy-on-write (todo.md A4): SetInstanceBlocks publishes a new list and a
     // new stub; a holder of the shared list keeps the one it took.
     const std::vector<InstanceBlock>& GetInstanceBlocks() const
@@ -384,7 +387,7 @@ public:
     std::vector<Vertex> BuildPosedVertices(
         const std::vector<glm::mat4>* skinPalette = nullptr,
         bool includeSurfaceOffsets = true) const;
-    std::vector<Vertex> BuildPosedTriangleStream(
+    std::vector<Vertex> BuildPortalCutTriangleStream(
         const std::vector<glm::mat4>* skinPalette = nullptr) const;
     // Posed-space displacement is transient and never enters the authored stream.
     void SetSurfaceOffsets(std::vector<glm::vec3> offsets,
@@ -522,6 +525,7 @@ public:
     // topology; upload buffers receive only the changed byte range.
     bool UpdateIndexedVertexRange(size_t first, const std::vector<Vertex>& vertices);
     // Installs an authored indexed surface without expanding shared vertices.
+    // Portal cuts expand only their transient CPU snapshot.
     bool SetIndexedGeometry(std::vector<Vertex> vertices,
         std::vector<uint32_t> indices);
     struct IndexedGeometryBounds
@@ -602,6 +606,8 @@ public:
     std::vector<float>& GetMorphWeights() { return m_morphWeights; }
     uint64_t GetMorphWeightsRevision() const;
     bool HasMorphTargets() const { return !m_morphTargets.empty(); }
+    void SetPortalPoseSnapshot(bool value) { m_portalPoseSnapshot = value; }
+    bool IsPortalPoseSnapshot() const { return m_portalPoseSnapshot; }
     IGraphicsBuffer* GetMorphDeltaBuffer() const
     { return m_morphDeltaBuffer.get(); }
     IGraphicsBuffer* GetMorphWeightBuffer() const
@@ -755,5 +761,6 @@ private:
     mutable std::vector<float> m_observedMorphWeights;
     mutable uint64_t m_morphWeightsRevision = 1;
     mutable bool m_morphWeightsObserved = false;
+    bool m_portalPoseSnapshot = false;
 };
 }

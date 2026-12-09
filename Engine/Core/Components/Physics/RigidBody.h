@@ -40,7 +40,8 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Physics")
     float gravityScale = 1.f;
     // Persistent world-space direction for this body's local gravity frame.
-    // Magnitude is controlled independently by gravityScale.
+    // Portal traversal remaps it so gravity remains coherent in the target
+    // spatial chart. Magnitude is controlled independently by gravityScale.
     PROPERTY(Inspector, EditAnywhere, Category = "Physics")
     glm::vec3 gravityDirection { 0.f, -1.f, 0.f };
     PROPERTY(Inspector, EditAnywhere, Category = "Physics", ClampMin = "0")
@@ -102,6 +103,8 @@ public:
     bool DidEndOverlap(const RigidBody* other) const;
     std::vector<RigidBody*> GetOverlappingBodies() const;
     // Conservative bounds of the complete active collision shape.
+    // Portal traversal samples this before replacing the shape with a split
+    // half so aperture fit checks retain the original body footprint.
     bool GetWorldCollisionBounds(glm::vec3& minimum, glm::vec3& maximum) const;
     // Debugging and validation of skinned convex-hull alignment.
     bool GetWorldMeshHullVertex(size_t index, glm::vec3& position) const;
@@ -109,6 +112,14 @@ public:
     bool IsColliding() const { return m_isColliding; }
     bool IsGrounded() const { return m_isGrounded; }
     void NotifyEditorTransformChanged();
+
+    // Runtime-only local half of a portal-split mesh. This replaces the
+    // owner's ordinary collider set while active so the dynamic body occupies
+    // only its source-space portion; the remote portion is a Physics proxy.
+    void SetPortalLocalMeshCollider(const void* instanceKey,
+        const std::vector<glm::vec3>& localVertices);
+    void ClearPortalLocalMeshCollider(const void* instanceKey);
+    bool HasPortalLocalMeshCollider() const;
 
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
@@ -197,6 +208,10 @@ private:
     bool NativeGetWorldMeshHullVertex(size_t index, glm::vec3& position) const;
     uint64_t NativeGetPhysicsBodyGeneration() const;
     void NativeNotifyEditorTransformChanged();
+    void NativeSetPortalLocalMeshCollider(const void* key,
+        const std::vector<glm::vec3>& vertices);
+    void NativeClearPortalLocalMeshCollider(const void* key);
+    bool NativeHasPortalLocalMeshCollider() const;
     struct Impl;
     static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakeBulletState();
     void BindBulletState(Engine::Physics::PhysicsComponentState* state);

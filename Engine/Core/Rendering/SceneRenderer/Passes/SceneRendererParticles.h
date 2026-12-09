@@ -24,7 +24,7 @@ struct ParticleFrame
         // The emitter texture's GPU texture when the frame was prepared (A5).
         std::shared_ptr<Engine::Graphics::IGraphicsTexture> texture;
         bool alphaBlend = false;
-        const Engine::Core::Object* owner = nullptr;
+        const Engine::Core::Object* owner = nullptr;   // portal region test only
         float softness = 0.f, nearFadeDistance = 0.f;
         bool textured = false;   // the emitter has a texture (resident or not)
     };
@@ -59,6 +59,7 @@ public:
     static void Snapshot(SceneRenderer& renderer, ParticleFrame& frame);
     static void RecordGpuSimulation(SceneRenderer& renderer, Engine::Graphics::IGraphicsContext* context);
     static void Render(SceneRenderer& renderer, Engine::Graphics::IGraphicsContext* context,
-        const glm::mat4& viewProjection, const glm::mat4& view);
+        const glm::mat4& viewProjection, const glm::mat4& view,
+        const Engine::Core::Object* contentScopeRoot, const glm::vec4& clipPlane, bool portalView);
 };
 }

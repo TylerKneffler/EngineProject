@@ -3,6 +3,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Rendering/RenderJobs.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include <stdexcept>
 
 namespace Engine::Scene
@@ -58,9 +59,10 @@ bool Scene::RestoreTrustedSnapshot(const Engine::Serialization::JsonValue& snaps
     if (!m_graphicsProvider || !snapshot.IsObject() ||
         snapshot["version"].AsInt() != 1)
         return false;
-    // No component retains prefab prototypes in this build.
-    (void)retainPrefabPrototypes;
     std::vector<std::shared_ptr<void>> retainedPrototypes;
+    if (retainPrefabPrototypes)
+        for (const auto* layer:GetComponents<Engine::Components::TerrainObjectLayer>())
+            if (layer) layer->AppendPrefabPrototypeRetention(retainedPrototypes);
     const bool previousSuppression=m_suppressSceneSnapshotPublication;
     m_suppressSceneSnapshotPublication = true;
     struct PublicationGuard

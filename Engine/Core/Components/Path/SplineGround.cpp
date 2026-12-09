@@ -1,5 +1,10 @@
 #include "Core/Components/Path/SplineGround.h"
 
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Scene/Object.h"
+#include "Core/Scene/Scene.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -195,14 +200,64 @@ double DistanceToPolyline(const glm::dvec3& point, const std::vector<glm::dvec3>
     return best;
 }
 
-// This branch has no terrain: nothing to follow, and the ground never changes.
-GroundFunction SceneGround(Engine::Scene::Scene&, const std::string&)
+Engine::Components::TerrainManager* FindGroundManager(Engine::Scene::Scene& scene,
+    const std::string& objectName)
 {
-    return {};
+    using Engine::Components::TerrainManager;
+    if (!objectName.empty())
+    {
+        auto* object = scene.FindObjectByName(objectName);
+        return object ? object->GetComponentInChildren<TerrainManager>(true) : nullptr;
+    }
+    for (const auto& object : scene.GetObjects())
+        if (object && !object->Parent)
+            if (auto* manager = object->GetComponentInChildren<TerrainManager>(true)) return manager;
+    return nullptr;
 }
 
-uint64_t SceneGroundRevision(Engine::Scene::Scene&, const std::string&)
+GroundFunction SceneGround(Engine::Scene::Scene& scene, const std::string& objectName)
 {
-    return 0;
+    if (auto* manager = FindGroundManager(scene, objectName))
+    {
+        auto field = manager->GetTerrainField();
+        if (!field) return {};
+        const glm::dmat4 toWorld = manager->Owner ? manager->Owner->transform.GetWorldMatrixD() : glm::dmat4(1.0);
+        const glm::dmat4 toLocal = glm::inverse(toWorld);
+        return [field, toWorld, toLocal](double x, double z) -> std::optional<double>
+        {
+            const glm::dvec4 local = toLocal * glm::dvec4(x, 0.0, z, 1.0);
+            const auto surface = field->SurfaceAt(static_cast<float>(local.x), static_cast<float>(local.z));
+            if (!surface) return std::nullopt;
+            return (toWorld * glm::dvec4(local.x, surface->height, local.z, 1.0)).y;
+        };
+    }
+    // Plain Terrain components: a ray straight down through each.
+    std::vector<const Engine::Components::Terrain*> terrains;
+    for (const auto* terrain : scene.GetComponents<Engine::Components::Terrain>())
+        if (terrain && terrain->Owner && terrain->Owner->IsEnabledInHierarchy()) terrains.push_back(terrain);
+    if (terrains.empty()) return {};
+    return [terrains](double x, double z) -> std::optional<double>
+    {
+        constexpr double Top = 1.0e5;
+        std::optional<double> best;
+        for (const auto* terrain : terrains)
+        {
+            const glm::dmat4 world = terrain->Owner->transform.GetWorldMatrixD();
+            const glm::dmat4 toLocal = glm::inverse(world);
+            const glm::vec3 origin(toLocal * glm::dvec4(x, Top, z, 1.0));
+            const glm::vec3 direction(toLocal * glm::dvec4(0.0, -1.0, 0.0, 0.0));
+            float distance = 0.f;
+            if (!terrain->RaycastLocal(origin, direction, distance) || distance < 0.f) continue;
+            const double height = Top - static_cast<double>(distance);
+            if (!best || height > *best) best = height;
+        }
+        return best;
+    };
+}
+
+uint64_t SceneGroundRevision(Engine::Scene::Scene& scene, const std::string& objectName)
+{
+    auto* manager = FindGroundManager(scene, objectName);
+    return manager ? manager->GetTerrainFieldRevision() : 0;
 }
 }

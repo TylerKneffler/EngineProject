@@ -19,6 +19,7 @@ public:
 
     static glm::vec2 ScaleShadowLodDistances(glm::vec2 distances, bool shadowOnly);
     static Result Prepare(SceneRenderer& renderer, std::vector<PreparedDraw>& preparedDraws,
-        bool shadowOnly, bool automaticInstancing, bool includeEditorVisuals);
+        bool shadowOnly, bool automaticInstancing, bool hasPortalViews,
+        bool includeEditorVisuals);
 };
 }

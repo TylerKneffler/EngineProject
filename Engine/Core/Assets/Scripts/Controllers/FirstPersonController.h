@@ -27,7 +27,7 @@ public:
 
     PROPERTY(Inspector, EditAnywhere, Category = "Movement")
     bool lockCursor = true;
-    // Set by an on-screen panel: frees the cursor for the UI
+    // Set by an on-screen panel (LodReviewPanel): frees the cursor for the UI
     // and stops mouse-look; the keys still move. Not serialized.
     bool pointerReleased = false;
 
@@ -38,6 +38,10 @@ public:
     bool flightMode = false;
     PROPERTY(Inspector, EditAnywhere, Category = "Flight", ClampMin = "0.5", ClampMax = "30")
     float flightResponse = 3.f;
+    // Kept above terrain (any TerrainManager in the scene) so fast flight
+    // cannot pass through ground whose colliders have not streamed in yet.
+    PROPERTY(Inspector, EditAnywhere, Category = "Flight", ClampMin = "0")
+    float flightGroundClearance = 1.5f;
     // Flight never goes below this world height (for example just above a
     // water surface). Very low values disable it.
     PROPERTY(Inspector, EditAnywhere, Category = "Flight")

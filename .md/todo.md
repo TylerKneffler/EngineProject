@@ -1,6 +1,6 @@
 ﻿# Todo
 
-Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in engine_notes.md and the research files. Terrain, landscape, grass/foliage and city work is tracked on the terrain branch.
+Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
 
 ## Performance: the frame as a pipeline (full CPU and GPU use)
 
@@ -35,10 +35,11 @@ two tool counts.
   render parameters (27 members, ~420 lookups a frame from the terrain material path and the virtual texture).
   - [ ] Frame index, profiling flag, structure revision (few reads; with B1).
 - [ ] A2 Lists collected in prepare, not in `Render`: lights (`RealtimeLightingPipeline::CollectLights`), light
-  probes and groups, particle emitters' draw data (32 sites;
+  probes and groups, spatial manipulators and warp volumes, particle emitters' draw data (32 sites;
   `PrepareTexture` writes), far building meshes.
-  - [ ] Left: particle GPU simulation (`RecordGpuSimulation` writes emitters while recording), far building
-    meshes.
+  - [ ] Left: warp volumes (`GatherOrderedVolumes` via `MapSpatial*` / `SampleSpatialPoint`, 13 a frame;
+    `ResolveCameraUsesSourceWarpChart`), particle GPU simulation (`RecordGpuSimulation` writes emitters
+    while recording), far building meshes.
 - [ ] A3 UI: `UIRenderer::Render` and `UILayout::Resolve` walk Canvas/UIObject/UIText while recording (~540
   lookups a frame). Resolve the layout in prepare into a UI draw list that the overlay pass replays.
   - [ ] Left: in-scene UI (editor Scene view with `sceneViewUiOverlay`, Game view without the overlay
@@ -129,6 +130,11 @@ two tool counts.
   ~4 ms for the front-half signal. Both are needed for the gain.
   - [ ] B2a shared state, written by prepare and read by phases 6-9 (map 2026-12-06; SR = Passes/
     SceneRendering.cpp, SFP = Frame/SceneFramePreparation.cpp, SRFP = Frame/SceneRendererFramePreparation.cpp):
+    - `m_warpedRenderMeshes`: prepare retires and rewrites buffers in place that phase 9 draws bind
+      (front-half signal is off with warp volumes today). Fix: new buffer each change, packet-held.
+    - `m_frameSpatialManipulatorScratch` read live by portal recording: use `RecordingConstants()->manipulators`.
+    - Warped buffers and live manipulators: only with portals/warp volumes, where the update keeps
+      waiting (`RecordsWithoutFrontHalfWait`).
     - `m_activeFrameUploadContext` and statistics (`m_frameLightCount`, ...): stats only, per-pass pointer.
     - `m_preparedCameraOcclusionView`: written in phase 3, read by the next prepare: fine only while
       prepare starts after the front-half signal.
@@ -277,6 +283,234 @@ two tool counts.
 
 Order: A1, A2, A7 → A4 back half → B1 (first measured overlap) → A3, A5, A6 → B2, B3 (B4 decided) → C1, C2 →
 D1, then C3-C6 and D2 as the profile says.
+
+## City scene: Manhattan
+
+Goal: a good base city first: a playable Manhattan, intact and as it stands today, built from open survey data,
+dressed with ground, streets, facades, street furniture and LOD from street level to the skyline. The
+destruction theming comes later ("Later: the setting" at the end); base work keeps its hooks (a damage state per
+building record, road wear, a spare paint layer). Measurements, data sources, the ground paint, road and mesh
+stamp plans are in city_notes.md; building design in buildings_notes.md.
+
+### Base city: next, in order (2026-12-01)
+
+1. **Roads finished** ("Road system" below): the city's remaining curb faults (busy junctions, width steps); curb colliders
+   walked.
+2. **Ground:** paved plazas painted as such (Parks feature codes); textures for asphalt and concrete (plain
+   colours today); street-level clutter in the footprint data (kiosks, subway entrances standing in Times Square
+   streets); Hudson Yards' rail yard pit.
+3. **Buildings:** the piece plan is done (outlines, hollow shells, interiors, floor kits, streaming, the
+   building tool's bays, outline and interior modes: 2026-12-03, todo_history.md); next the other kits (6),
+   landmarks (11). Towers over 60 m are assembled since 2026-12-07 (below). Follow-ups below.
+4. **Streetscape:** species-matched street trees; street furniture as instanced layers (street lights, traffic
+   lights and signs at junctions, hydrants, benches, bus shelters, subway entrances, newsstands).
+5. **Play:** walkable collision, navigation, player start and routes (12).
+
+- [ ] **Default interiors for every kit building (2026-12-07, branch building-interiors):** done: kit.json
+  "interior" (Modular in all 12 kits) is the default, a building's own setting overrides it ("Kit's default"
+  -1); new floor kits OfficeTower (meeting rooms, restrooms, offices, pantry, desks, cubicles, elevators) and
+  TowerLobby in both settings, elevators on the core in the other floor kits; floor window for furnishings and
+  colliders, GPU cull of furnishings past interiorDistance (buildings_notes.md "Default interiors"). Open:
+  capture a tower and a street view (rebakes the base far cache); measure interiorDistance 400 m vs the 1000 m
+  default on the target machine; hero buildings (own interiors, None where wanted); towers over 60 m and box
+  buildings still have none; kits for institutional and industrial (art deco done 2026-12-08: ArtDecoTower; tall post-war on the concrete kits); apocalypse restroom
+  stalls; rebake the apocalypse tower far meshes and rebuild the city so pinned "Offices" towers use OfficeTower.
+
+- [ ] **Special towers assembled; art deco kit (2026-12-08, user):** done: the 88 towers over 200 m (plain extruded
+  meshes at every distance) are skyline boxes assembled from the tower kits (buildings_notes.md "Art deco towers and
+  the special towers"); new kit ArtDecoTower (30 Rockefeller Plaza), setbacks for art deco towers over 120 m; city,
+  apocalypse city and road test rebuilt, far meshes rebaked. Open: hero tops for the landmarks (the Empire State
+  Building's mast, the Chrysler crown; they end flat now); a limestone texture set for the kit (Concrete034 tinted);
+  `manhattan_kits.scene` still holds the old special meshes (stale, see "Building fit faults"); render mode 8
+  checked in a wide view only.
+- [ ] Fog off in the apocalypse scenes (user, 2026-12-08) showed the harbor water plane (y 0, a mirror) past the
+  loaded cells and in Central Park. Cause: captures counted warmup before the far terrain's first node set
+  (541 nodes, ~14 s) swapped in; the far terrain itself draws. Fixed: the benchmark residency wait
+  (`--wait-for-residency`) also needs every TerrainManager `IsReadyForPlay` (new `terrainReady`); shot.sh passes
+  it. Streaky far towers fixed: the stand-in and blockout boxes' weathering noise (0.2-0.8 m octaves) aliased
+  into vertical stripes past ~1 km; each octave now fades to its mean by the pixel footprint
+  (`WeatheringOctave`, ObjectWeatheringFoliage.hlsli). Flat roofs drew parallel moss/stain stripes (the noise
+  took (along the wall, height), constant on a roof): up-facing surfaces use x, z (`WeatheringFace`). Glass towers' clear glass: see buildings_notes.md
+  "Clear glass". Open: a shorter first far set (play waits for it, up to the 30 s gate); an access
+  violation in one wide capture (GameBackendCapture+0x40cc5, not reproduced on rerun). Intermittent crash in a
+  street capture: `TrackBuffer` in the shadow
+  deferred culls (`SceneRendering.cpp` runDeferredCulls), not reproduced in 4 reruns.
+- [ ] **Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, flat far
+  copies, buildings flashing in the street):** done: `city_building_archive.py` assembles the skyline towers
+  (3,864 of 4,255; GlassTowerContemporary 245, GlassTowerModernist 289, GlassResidential 1,899); their boxes
+  stand in from the archive's "Assembled buildings" (to ~6 km) and the new scene layer "Far skyline", drawn only
+  past `TerrainObjectLayer::minimumDistance` 5,500 m (new property, per-block skip in both passes). Cause of the
+  street flash: `city_kit_test` module towers (no stand-in, popped in with their cells; one on a 3 x 3 m lot in
+  a roadbed at (205, -2710)), dropped on assembled lots. Far meshes keep glass as its own surface with the
+  kit's clear glass when the building has an interior.
+  - [ ] Walk p95 left (DX12, RTX 4090): GPU shadow refreshes (cascades redrawn 4-5 ms on alternate frames,
+    0.4 ms between: GPU busy p95 15 ms against median 11); cell unloads (one commit removes ~110 cell
+    subtrees in 25-27 ms, 2-3 a walk); furnishing part lists when an interior opens (`DrawParts` 5-10 ms for
+    20-44k floor-kit pieces, could go on a job like the shell's).
+  - [ ] High loop p95 30 ms (DX12, RTX 4090): scene prepare spikes in frames 1000-1400 (graphics 12 ms,
+    commit 12 ms, prefabs 6 ms mean over the worst 90 frames); not looked into yet.
+  - [ ] Far meshes show floors through clear glass (2026-12-08, user report: dark far shells hid the
+    interiors past 150 m): done in code (`floorLevels`, key revision 3, `TestFarMeshFloors`; buildings_notes
+    "Floors behind clear glass"); apocalypse far meshes rebaked and committed (2,727 cells, 2,125 MB, was
+    2,194). Checked on the dev laptop (RTX A2000, Vulkan, low preset, 1280x720): Times Square street view,
+    far meshes draw (render mode 8 green); floors behind the glass not made out at that size in the fog.
+    Open, on the RTX 4090 PC: look at towers 150-400 m away for the floors; bench the walk against
+    11.8-12.0 ms / p95 18 ms (DX12); towers may show through between floors (no cores in the far meshes).
+    The base city's `.local` far cache rebakes on first run.
+  - [ ] Base city far meshes: bake again (shell only) and check captures at Times Square and the Midtown
+    walk's end.
+
+### Road system (2026-11-30; phases 1-2 done 2026-12-01)
+
+Proposal in city_notes.md; done parts in todo_history.md (2026-12-03: highways without curbs, gores, grade,
+corners computed once, T ends, cross-section preview).
+- [ ] City curb faults left: 400 open curb ends not at a highway, and 1,894 m of curb more than 0.5 m inside another curbed bed (589 ends and 5,787 m before cutting; see city_notes "Curb lines: chain, cut, heal", 2026-12-09; `.local/roads/faults/inside.py` measures the metres). Measure with `ROAD_CITY_ROADS` + `ROAD_CURB_DUMP`: export Roads as `lanes|x z ...` and put `#nocurbs ` before uncurbed roads. The remaining kinds:
+  - Curbs ending 4-15 m short of a highway's edge (57, from 113 after the 2026-12-09 fix: mostly a road continuing end to end into a narrower ramp, where the curb rightly ends with the road).
+  - About 390 cuts are undone because their ends do not heal (the other curb ends 2-6 m away):
+    - busy junctions: several roads crossing in one spot, divided roads entering a cross street;
+    - two collinear roads end to end with caps (a width step, e.g. x 1,505, z -7,504);
+    - a tiny capped road lying over another;
+    - shallow grazes where a curve runs just inside a neighbouring bed.
+  - Curbs still inside another curbed bed (about 140).
+- [ ] Curb build cost: cutting curbs in roadbeds raised the city's curb build from about 55 to about 245 ms (load time). A distance pre-check per span would skip most samples.
+- [ ] Colliders on the curbs: added but not yet walked (Play in the road test, walk up and along a curb and
+  round a corner).
+- [ ] Check by hand in the editor: the Road inspector's cross-section strips (a preset, a custom spec, end
+  lanes); gore settings and grade length editing live; dragging a road's end with a T on it.
+
+### Later: the setting (destruction and post-apocalyptic theming)
+
+Not now: these come after the base city above is in good shape (user, 2026-12-01). Collected here so base work
+leaves room for them.
+
+- [ ] **Ruin and decay (was stage 10):** collapsed or broken-off buildings (cut heights plus rubble), collapsed Da
+  upper floors, damaged facades, rubble and abandoned cars along streets, flooded low ground (sea level rise from
+  the DEM), dust haze (~4-8 km visibility) and ash. The damage state per building record (stage 4) is the
+  cheapest source of visual variety. Rubble piles, craters, sinkholes, collapsed street sections and exposed
+  subway trenches use the terrain detail and mesh stamps (10a, 10c).
+- [ ] **Overgrowth:** the grass and foliage systems seeded from street trees and parks; grass allowed back onto
+  chosen roads and stamps (`growOnStamps`); heavier weeds through the lushness channel.
+- [ ] **Worn streets:** road paint faded and broken (`Road` wear: the base city uses 0.1, `city_streets.py`
+  `ROAD_WEAR`; 0.35 read broken), cracked asphalt; dead trees and stumps from
+  the census (1,802 and 1,194).
+- [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
+- [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).
+
+#### Setting: abandoned city (started 2026-12-03)
+
+Plan, decisions and where the assets live: apocalypse_notes.md. Everything of the setting is under
+`Assets/Apocalypse/` and `Scenes/Apocalypse/`.
+
+- [ ] Frame rate in the city: see "Performance: the frame as a pipeline" at the top. Content-side left
+  from the 60 fps plan: far meshes shipped with the building archive (not `.local/cache`) once the
+  format settles.
+- [ ] Phase 1, decals (engine): confirm the mesh-decal design (apocalypse_notes.md), then the Decal
+  component and draw path, the terrain drape, the decal atlas tool, the test scene's decal row.
+  **Waits until the prefabs (kits, ruins) are done** (user, 2026-12-04).
+- [ ] Doors as objects (user, 2026-12-04): kit modules carry their door leaves as prefabs of their own
+  (kit.json `doors`, `BuildingAssembly` makes them runtime objects under the building). Open: a door
+  component (open/close, interact) and, for the city's archive buildings (instances, not objects),
+  promoting the doors near the player to objects.
+- [ ] Road kit follow-ups (RoadKit parts, anchors, groups and scattered rows done 2026-12-03): colliders
+  on kit items; a moving benchmark; the row properties checked by hand in the inspector.
+- [ ] Building fit faults (user, 2026-12-03), what is left (windows cut at top and bottom, buried bases and
+  mismatched heights were fixed 2026-12-05, todo_history.md "2026-12-06"):
+  - the intact kit city is stale: `Scenes/City/manhattan_kits.scene` and `world_kits.objects` predate the
+    one-bay tower pieces (towers drawn as strips with sky between). The apocalypse scene lays its kit
+    buildings out afresh on every build; for the kit city run `python tools/city_kit_test.py` (it rewrites
+    `manhattan_kits.scene`; user to decide);
+  - one-bay tower pieces are about four times the tower modules: frame cost to measure on a quiet machine.
+- [ ] Modelled kits (user, 2026-12-04: pieces modelled, not generated): the brick tenement first
+  (`tools/blender/kit_tenement.py`, `tools/apocalypse_kit_tenement.py`, `Assets/Apocalypse/Kits/BrickTenement`;
+  in progress), shown assembled in the test scene for a go-ahead, then the other kits.
+- [ ] NYC street models (`tools/apocalypse_street_models.py`, `Assets/Apocalypse/Street`, 56 prefabs) and
+  their placement from open map data (`tools/apocalypse_street_furniture.py`, some 94k items in the city's
+  object archive; seen in the city at a junction on 2026-12-04). Open: the subway entrance is a canopy
+  model, not the classic stair with railings and globe lamps (to model; needs a hole in the sidewalk);
+  sidewalk sheds are dense (37k pieces); water tanks stand at the footprint's roof height (check).
+- [ ] Ruins (`tools/apocalypse_ruins.py`, `tools/blender/ruins.py`, `Assets/Apocalypse/Ruins`): 68 pieces
+  (rubble, chunks, slabs, reinforcing bars, beams, walls with holes, fallen floors) and four examples
+  (`Example_*`), in the test scene west of the pad (views "Ruins ..."). Open: place them in the city (which
+  buildings are ruined is a design decision: by hand in the editor, or a painted rule), and ruined
+  variants of the kit modules so a standing building can have a broken bay.
+- [ ] Ruined buildings (user, 2026-12-04: a seeded noise rule picks ordinary buildings to ruin):
+  `tools/apocalypse_ruin_rule.py`, settings `Assets/Apocalypse/Ruins/ruin_rule.json`, run by the city build.
+  Each building's state is its `BuildingAssembly.ruin` (saved in the setting's `world.buildings`, editable
+  in the inspector: partly collapsed drops crown and roof props, collapsed assembles nothing); rubble,
+  wall ends and blockages are placements in the "Ruins" layer. Bays left out of ruined facades: done
+  2026-12-05 (`BreakOpenings`, `BuildingAssembly.ruinOpenings`: clusters of upper bays, a ragged top on
+  partly collapsed ones). Jagged wall stubs in each kit's own wall material and colour now edge the
+  openings (kit.json "ruin", 2026-12-05). Open: kit-specific broken exterior pieces (user, 2026-12-05:
+  to add later; the stubs reuse the ruin set's brick wall ends), a ruin brush (user: not needed yet), ivy
+  hung across an opening (the ivy tool does not know which bays are gone), and the near prefab layers (ruins, ivy, furniture) not drawing within a normal capture warmup
+  at `nearObjectBlockCells="2"` (some ruin LOD0 meshes were 30 MB; being remade).
+- [ ] Interiors (`tools/apocalypse_interiors.py`, `tools/blender/interiors.py`, `Assets/Apocalypse/Interiors`):
+  221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
+  the test scene (views "Room ..."). 2026-12-04: every kit building furnished on every floor (floor kits,
+  stair core, doors as objects with saved state, clear glass, wrecked ruin floors; the whole city through
+  `tools/apocalypse_interior_rule.py`; apocalypse_notes.md "Interiors in the buildings"). Open: wall and
+  ceiling materials, door texture, core ground floor (terrain under the stair, stretched), floor holes in
+  ruins, undo for door edits, cost of the city's interiors on the target machine.
+- [ ] Performance: the avenue view measured 25 ms (40 fps) on 2026-12-04 with one-bay towers, 40 vehicle
+  types and ivy, from 13 ms before them. Road kit rows trimmed to about twenty vehicle types; measure
+  again, then the tower modules and the ivy sheets.
+- [ ] Combined prefabs (user, 2026-12-07: "street lamps, lights etc. should be 1 object with a combined
+  mesh"). Audit done (apocalypse_notes.md "Prefab parts and scene objects"): already so. Every street
+  prefab is one object with one atlas-baked mesh per level and no Light; only booth, shelter and vehicle
+  glass (alpha blend) is a second part, and parts are shared scene-wide (`SharedPrefabParts`), so no
+  prefab makes objects per placement and merging changes ~0 objects. The per-placement objects are
+  streamed colliders, one object per collider per placement near the camera (Midtown loop: ~590
+  enabled + ~580 disabled). Proposed, for the user to pick:
+  - engine (built 2026-12-07, todo_history.md "Compound colliders built"): `TerrainObjectLayer` collider streaming makes one static body per (layer, collider square)
+    with a compound of the placements' boxes (RigidBody already builds box compounds,
+    `PrepareBoxesAndTriangles`) instead of an object each: ~1,170 objects on the loop down to ~100
+    (~50 enabled; offline estimate). About 200 lines and a unit test; a hit then reports the square's object, not the prop
+    (a child-index to placement map if gameplay needs the prop);
+  - content: sidewalk sheds collide as a solid 2.9 x 3.7 x 3.5 m box (you cannot walk under them;
+    39 % of the loop's colliders): a deck-only box instead; roof units and water tanks (20 %) without
+    colliders if roofs are out of reach;
+  - optional: glass baked opaque into the body atlas for vehicles and booths (~95 shared objects
+    city-wide; loses see-through windows).
+- [ ] Remodelling in Blender beyond vehicles (apocalypse_notes.md "Remodelling in Blender", order to
+  confirm): street furniture, facade kit detail pieces, roof props and furniture, landmarks.
+- [ ] Phase 3, the setting's kits: ruined copies of the facade kits under `Assets/Apocalypse/Kits`,
+  overgrowth overlays, the setting's object archive pointed at them.
+- [ ] Phase 4, ground and overgrowth. Done 2026-12-03: overgrowth layers along every road
+  (`tools/apocalypse_overgrowth.py`: 102k trees, 274k bushes, 914k weed patches in the setting's object
+  archive); the setting's ground materials (`tools/apocalypse_ground.py`: cracked asphalt Asphalt021,
+  stained paving, weathered curb); dust haze through the height fog with light shafts (the physical sky's
+  aerial perspective off). Open: lushness paint, dead trees, rubble, ivy on facades (agent at work).
+- [ ] City on the dev laptop (RTX A2000 Laptop, 4 GB; 2026-12-08): at the default preset the Times Square
+  view runs out of video memory (`vkAllocateMemory(static geometry)` / `(scene capture)`, VkResult -2) in
+  2 of 3 Vulkan captures; the low preset (`ENGINE_QUALITY_PRESET=3`) runs. After such a failed frame the
+  game crashes tearing the scene down (`Scene::~Scene` -> `Component::~Component` erasing from the
+  scene's component snapshot cache, `TerrainBatchAppearance` destructor): the failure is now logged
+  ("[Game] simulation frame failed"), the teardown crash is not fixed.
+- [ ] Building decay follow-ups (first decay tier done 2026-12-03): flat roofs come out almost all moss;
+  broken and boarded windows.
+- [ ] Phase 5, atmosphere tuned against the look targets; performance pass on the Midtown loop.
+- [ ] Check by hand in the editor: the two scenes open; a prop and a vehicle prefab (levels, collider).
+- [ ] Vehicles from found models (CC Attribution, credits in `.md/ATTRIBUTION.md`;
+  `tools/apocalypse_vehicle_models.py` runs `tools/blender/import_vehicle.py`: real size, one baked 2K
+  atlas, glass as its own blended part, three detail levels). Done 2026-12-03: `Taxi_CrownVic` (33k / 9k /
+  2.2k triangles, interior), `Bus_Town` (40k / 10k / 2.5k, seats), `Wreck_Burnt_A` and `_B` (2k / 1.2k /
+  0.5k); in the test scene and the road kit's groups. Open: replace the generated stand-ins still used
+  (sedan, compact, SUV, van, pickup) from the downloads in `.local/apocalypse/models/` (seven more there,
+  not reviewed; dozens more candidates in `sketchfab_candidates.json`); the taxi's grille badge blanked;
+  abandoned variants (heavier dirt, broken glass, flat tyres); raw scans (1-2.5 M triangles) need a
+  high-to-low bake; textures are 1024 px from the mirror (the originals need a Sketchfab account).
+- [ ] The hand-built Blender taxi (`tools/blender/taxi.py`) was judged too far from the references (user,
+  2026-12-03) and is not used; kept as a starting point if an own version is wanted later (an own version
+  traced from a CC BY model still needs its credit).
+
+## Foliage and LOD (2026-12-03)
+
+Far impostors, the impostor bake tool and the LOD priority chain are done (todo_history.md).
+
+- [ ] Check far impostors in the landscape demo on the game PC (not the dev PC): trees past 4 km switch to
+  their impostor without a pop, shadows and colour match; the far-block path has not run yet.
+- [ ] Check by hand in the editor: Tools > Bake tree impostors (list, bake, rescan); a layer's "Far
+  impostors" and "Keep LOD detail"; a prefab mesh's "Own LOD distances" winning over its layer.
 
 ## Editor modeling tools (2026-12-01)
 

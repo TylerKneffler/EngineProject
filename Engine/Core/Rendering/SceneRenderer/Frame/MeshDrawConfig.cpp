@@ -67,6 +67,7 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
         f.hasInstanceSource = drawn->GetInstanceSource() != nullptr;
         f.surfaceFormat = drawn->UsesSurfaceVertexFormat();
         f.terrainFormat = drawn->UsesTerrainVertexFormat();
+        f.portalPoseSnapshot = drawn->IsPortalPoseSnapshot();
         f.foliageWindTree = drawn->foliageWindTree;
         f.useLightProbes = drawn->useLightProbes;
         f.farShadowCaster = drawn->farShadowCaster;
@@ -90,6 +91,7 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
     config.deformationBoundsPadding = drawn->GetDeformationBoundsPadding();
     config.boundsMinimum = drawn->GetBoundsMin();
     config.boundsMaximum = drawn->GetBoundsMax();
+    config.gpuBladeField = drawn->gpuBladeField.get();
     config.lodTransitionWidth = drawn->lodTransitionWidth;
     config.cullAfterLastLod = drawn->cullAfterLastLod;
     config.finalLodCullDistance = drawn->finalLodCullDistance;
@@ -127,7 +129,7 @@ template<class T>
 bool Differs(const T& a, const T& b) { return std::memcmp(&a, &b, sizeof(T)) != 0; }
 
 constexpr const char* kFieldNames[] = {
-    "bounds", "lodBounds", "deformationBoundsPadding", "lodTransitionWidth",
+    "bounds", "lodBounds", "gpuBladeField", "deformationBoundsPadding", "lodTransitionWidth",
     "finalLodCullDistance", "ownerFinalLodCullDistance", "screenLodPixels", "instanceLodBand",
     "handoverRole", "hasBounds", "hasLodBounds", "usesGrassShadowBudget", "useBoundsForShadowCulling",
     "cullAfterLastLod", "ownerCullAfterLastLod", "screenLodSelection", "distanceLodOverride",
@@ -140,6 +142,7 @@ uint32_t CompareMeshDrawConfig(const MeshDrawConfig& a, const MeshDrawConfig& b)
     const auto test = [&](bool differs) { if (differs) bits |= 1u << bit; ++bit; };
     test(a.hasBounds && (Differs(a.boundsMinimum, b.boundsMinimum) || Differs(a.boundsMaximum, b.boundsMaximum)));
     test(a.hasLodBounds && (Differs(a.lodBoundsMinimum, b.lodBoundsMinimum) || Differs(a.lodBoundsMaximum, b.lodBoundsMaximum)));
+    test(a.gpuBladeField != b.gpuBladeField);
     test(Differs(a.deformationBoundsPadding, b.deformationBoundsPadding));
     test(Differs(a.lodTransitionWidth, b.lodTransitionWidth));
     test(Differs(a.finalLodCullDistance, b.finalLodCullDistance));
@@ -160,7 +163,7 @@ uint32_t CompareMeshDrawConfig(const MeshDrawConfig& a, const MeshDrawConfig& b)
     test(a.hasSurfaceOffsets != b.hasSurfaceOffsets);
     test(a.ownerFullElements != b.ownerFullElements);
     test(Differs(a.front, b.front));
-    static_assert(sizeof(kFieldNames) / sizeof(kFieldNames[0]) == 21);
+    static_assert(sizeof(kFieldNames) / sizeof(kFieldNames[0]) == 22);
     return bits;
 }
 

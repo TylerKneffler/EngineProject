@@ -1,0 +1,356 @@
+# Apocalypse setting: plan and notes
+
+The abandoned-city setting (DayZ-like survival in an overgrown, ruined Manhattan), built on the kit city
+(`Scenes/City/manhattan_kits.scene`). Started 2026-12-03. Open work is in `todo.md` ("Setting: abandoned
+city"); this file holds the plan, the decisions and how the content is organised.
+
+Look targets: `.local/reference-images/apocalypse/` (overgrown avenue with yellow taxis, dusty ruined street,
+overgrown towers, empty weedy avenue, sepia collapse).
+
+## Decisions (user, 2026-12-03)
+
+| Question | Decision |
+|---|---|
+| Vehicles | Found models and scans under CC Attribution (credits kept in `.md/ATTRIBUTION.md`), cleaned up and given detail levels in Blender; own versions against them later if wanted (user, 2026-12-03, after the generated set and a hand-built Blender taxi both fell short); not interactable for now |
+| Decals | A decal feature in the engine |
+| Props along streets | Extend RoadKit so its items can be prefabs, and set the city's roads up with it |
+| Building decay | The setting gets its own kits (duplicated from the city's), not a scene-wide switch |
+| Kits | The kit pieces are to be modelled (Blender, against reference photos, or found scanned pieces), not generated, on the same bay grid and piece names so the assembler keeps working; plain wall fill, roofs, floors and far boxes stay generated. Brick tenement first, shown assembled for a go-ahead (user, 2026-12-04) |
+| Street models | NYC outdoor models: found first, modelled where none exist; placed from real map data where the city publishes it, plausible fill elsewhere; exact positions not needed (user, 2026-12-04). Enough vehicles for now |
+| Terrain | The setting's scene has its own terrain copy |
+| Organisation | The setting's assets are kept apart from the base city's |
+
+## Where things are
+
+Everything of the setting lives under `Engine/Core/Assets/Apocalypse/`, scenes under `Scenes/Apocalypse/`.
+The base city (`Assets/City`, `Assets/Buildings`, `Assets/Roads`, `Scenes/City`) is read, never written.
+
+```
+Assets/Apocalypse/
+  Props/      Meshes, Textures, Materials, Prefabs, ATTRIBUTION.md   scanned street props
+  Vehicles/   Meshes, Materials, Prefabs                             generated vehicles
+  Textures/PBR/<set>/                                                shared texture sets (ambientCG CC0)
+  Terrain/Test/                                                      the test scene's archives
+  Terrain/Manhattan/                                                 the city's own heights, paint, objects, cell data
+  Kits/       (phase 3)  the ruined facade kits and their materials
+  Roads/      (phase 2)  the setting's road kit (road_kit.json)
+  Decals/     (phase 1)  decal textures, materials and prefabs
+Scenes/Apocalypse/
+  apocalypse_test.scene        inspection scene: lineups, a dressed street, a camera per case
+  manhattan_apocalypse.scene   the city under the setting
+```
+
+| Tool | Writes |
+|---|---|
+| `tools/apocalypse_props.py` | `Apocalypse/Props` (Poly Haven scans, three levels, KTX2, colliders) |
+| `tools/apocalypse_vehicles.py` | `Apocalypse/Vehicles` (lofted bodies, three generated levels, paint and burnt variants) |
+| `tools/apocalypse_test_scene.py` | the test scene and its terrain; holds `ENVIRONMENT` (the setting's atmosphere) |
+| `tools/build_apocalypse_city.py` | the city scene and its terrain copy (`--refresh` copies the kit city's archives again) |
+
+Captures: `sh .local/apocalypse/shot.sh <tag> "<view>"...` (test scene, half-size PNGs in `.local/apocalypse/`),
+`shot_city.sh` with `SCENE=` for the city's viewpoints.
+
+New content is checked in the test scene first (a lineup row and a place in the vignette), then goes into
+the city.
+
+## Plan
+
+Phases in order; each ends with the feature shown in the test scene, then in the city. Engine work follows
+the editor-first rule (`AGENTS.md`): every result is saved scene data with inspector properties.
+
+### Phase 0: first content (done 2026-12-03)
+
+26 scanned props, 22 vehicle prefabs (taxi, sedan, compact, SUV, van, pickup, bus; paints and burnt shells),
+the test scene, the city scene with the setting's atmosphere, road wear 0.6 and its own terrain copy.
+
+### Phase 1: decals (engine)
+
+What it is for: cracks, oil and water stains, scorch marks, blood, leaf litter, rubbish and graffiti, on
+roads, sidewalks and facades. The engine has none today (road markings are drawn by the road surface
+material). Design: mesh decals (user go-ahead 2026-12-03). The plan below is from reading the renderer
+(2026-12-03, nothing built yet); file and line references are in the session's plan report.
+
+**What the code already gives.** Blended materials draw after every opaque, depth-tested without depth
+writes, are skipped by occlusion, the depth prepass and the terrain virtual texture, and are fogged
+correctly: most of what a decal needs.
+
+**What is missing or in the way.**
+- Blended materials are not batched (`SceneInstanceBatching::Prepare` skips them), and shared prefab parts
+  in a running scene have no placements on the ordinary path: a blended part placed by a RoadKit or a
+  terrain layer most likely draws nothing in Play. To check with `ENGINE_DRAW_DUMP`: the clear building
+  glass and the vehicles' dusty glass are probably missing in Play for the same reason.
+- No backend has a rasterizer depth bias (the pipeline builder has no setter).
+- The material flag float is full; free bits are in the per-draw flags (bits 1-18).
+- `conformToGround` fits one plane per placement: it does not drape over a curb.
+- A blended material casts shadows by default.
+
+**Decisions taken as recommended (say if any should differ).**
+1. Decal settings live on the Material ("Material | Decal": decal, depth offset, offset per metre, fade
+   start, fade end), so they reach RoadKit and layer decals, which carry only mesh and material; the
+   `Decal` component holds placement and geometry.
+2. Depth bias as a vertex-shader pull toward the camera along the view ray: the same on DX12, DX11 and
+   Vulkan, no new pipelines. Slight bleed over thin occluders at long range, bounded by the fade.
+3. Blended batching is opened for decal draws only at first; glass through shared parts is checked and
+   fixed separately.
+4. Atlas tiles as one small quad mesh per tile with its UVs baked in (instance records have no spare
+   lane for a UV rectangle).
+5. Instanced decals lie on the local ground plane; only hand-placed decals drape per vertex.
+6. Default fade 45-60 m on terrain (under the terrain's first level switch); road decals longer per
+   material.
+
+**Milestones.**
+1. One decal quad on a wall and on the ground, right in every pass: the Material's decal properties; the
+   record lane (`pmxEdgeColor`) and a draw flag; shadows forced off; `Object.hlsl` vertex offset and
+   per-pixel distance fade; the `Decal` component (flat quad, runtime child mesh, as `SplineGeometry`);
+   tests in `.local/tests/DecalTests.cpp`; editor check on all three backends.
+2. Decal draws allowed into instance batches.
+3. `tools/apocalypse_decals.py` (atlas, material, tile meshes, prefabs); RoadKit items for decals (a
+   `conform` flag, scale jitter); terrain layers (expected to work after 2).
+4. Draping for hand-placed ground decals (grid over the terrain field, rebuilt on a field revision).
+5. GPU cull distance from the fade end; editor placement tool (click a surface, R turns, scale handle).
+
+**Risks to measure:** the height error between the terrain field and the drawn chunk mesh (sets the
+default offset); decals crossing a curb are cut by the curb mesh; relief-mapped terrain layers can make a
+decal appear to slide at grazing angles; a decal batch is unsorted against other blended draws.
+
+### Phase 2: RoadKit items as prefabs, and the setting's road kit (engine + content)
+
+Today a kit item is a bare mesh drawn with the kit's one material, so textured props and vehicles cannot
+be items.
+- `RoadKitDefinition::Item` gets `prefab` (in place of `mesh`): the item draws the prefab's parts with
+  their own materials and detail levels (the same shared prefab parts the building assembler uses), and
+  takes its collider. Mesh items keep working.
+- New anchors beside `curb` and `building`: `parking` (in the P lane, parallel to the curb) and `lane`
+  (in a travel lane, by index), so vehicles stand where cars stand.
+- Rows get scatter settings: `chance` (share of slots filled), `jitter` (along and across), `yawJitter`,
+  and a list of items to draw from by weight, seeded per road, so a row reads as abandoned traffic and
+  not a parade. All inspector properties on the RoadKit.
+- `Assets/Apocalypse/Roads/road_kit.json`: the city's street furniture plus vehicles, barriers, rubbish,
+  debris and (after phase 1) decal items; junction rule sets with jammed junctions and checkpoints.
+- `tools/apocalypse_road_kits.py` gives every road of the setting's scene its rows from the road's class
+  (avenue: jammed lanes; side street: parked cars and rubbish; highway: wrecks and barriers), as
+  `city_road_kits.py` does for the base city. Hand edits in the editor's road kit tool are kept.
+- Dense traffic (2026-12-07): through the rows, not merged meshes (kit vehicles are instanced per type,
+  so draws follow the ~20 types, not the car count). `ROWS`: parked 0.35 -> 0.8, abandoned 0.10 -> 0.5;
+  roads with sidewalks and 4+ travel lanes (`AVENUE_LANES`, 385 of 3,037 roads) get "Jammed traffic" in
+  every lane, bumper to bumper: 6.5 m slots, chance 0.95, jitter along 0.25 m, the abandoned traffic's
+  types without the bus and box truck (longest member 5.4 m, Police_Car: at least 0.6 m between bumpers). New RoadKit row property `yaw` (degrees, default 0): lanes whose direction
+  is against their side's (one-way roads, `Road.lanes` `>`/`<`) get 180, so a one-way avenue's cars all
+  face one way (before, the left half faced oncoming). Expected vehicles in the city (row math, junctions
+  estimated): ~90k -> ~297k (parked 72k -> 165k, abandoned 16k -> 46k, jammed 84k, wrecks 1.7k), 20 types.
+  Applied to the committed scenes' rows only (the full `build_apocalypse_city.py` run would also re-lay
+  the buildings and need a new far mesh bake); the next full run gives the same rows.
+
+### Phase 3: the setting's kits (content, some shader work)
+
+Copies of the facade kits under `Assets/Apocalypse/Kits/<Kit>` with their own materials, so decay never
+shows in the intact city.
+- `tools/building_kit.py` takes an output root and a "ruined" preset: heavier weathering, darker and
+  less saturated walls, soot above openings, boarded and broken window variants, missing cornice pieces,
+  rust on fire escapes, glass materials with interiors dark (no lit rooms) and a share of panes broken
+  (a shader option on the interior glass: needs deciding when reached).
+- Overgrowth pieces as overlay modules: ivy sheets and hanging vines (alpha-tested cards, generated),
+  roof shrubs and saplings from the woodland assets.
+- The setting's object archive (`Apocalypse/Terrain/Manhattan/world.objects`) is rewritten to place the
+  setting's kit modules in place of the city's (`tools/city_kit_test.py` with the new root).
+- Damage states from the building records (collapsed tops, burnt floors) come after, with rubble piles.
+
+### Remodelling in Blender (proposal, 2026-12-03; order to confirm)
+
+The city's models are blockout quality today (generated, vertex-coloured). Remodel in Blender what the
+player sees up close and what is not parametric; keep generated what is a system. In this order, each
+set starting with one model shown in the test scene for a go-ahead:
+
+| Order | Set | Today | In Blender |
+|---|---|---|---|
+| 1 | Vehicles (7 types) | generated stand-ins | real-vehicle bodies, interiors, see-through glass, wrecked variants |
+| 2 | Street furniture (road kit: street light, traffic signal, signs, hydrant, litter basket; later bus shelter, subway entrance, newsstand, mailbox, phone booth) | boxes and prisms on one material | NYC-pattern pieces with textures; the scanned props fill the rest |
+| 3 | Facade kit detail pieces (doors, window frames and sashes, cornices and brackets, stoops and railings, fire escapes, shopfronts, roll-down gates, awnings) | generated modules | modelled modules on the same bay grid, replacing the generated ones by name (the kits already allow it); the setting's ruined variants are made from these (phase 3) |
+| 4 | Roof props and interior furniture (water tanks, bulkheads, AC units; floor kit props) | boxes | modelled, the scanned furniture where it fits |
+| 5 | Landmarks (the 90 special buildings) | extruded footprints | hero models, a few at a time |
+
+Stay generated: wall and blind modules, the assembler's roofs and floors, blockout boxes and far forms,
+road surfaces and curbs, terrain.
+
+### Phase 4: ground and overgrowth (content, the setting's terrain copy)
+
+- Paint: lushness raised along curbs, in tree pits, plazas and parks; grass allowed onto chosen roads
+  (`growOnStamps`); the gravel layer as rubble in collapse zones.
+- Cracked asphalt and broken concrete materials for the paved layers (the setting's own terrain
+  materials).
+- Street trees overgrown, dead trees and stumps from the census; saplings through paving.
+- Flooded low ground from the DEM (later).
+
+### Phase 5: atmosphere and tuning
+
+Tune `ENVIRONMENT` against the look targets (dust haze, overcast, warm low sun; a second preset for the
+clear overgrown look); performance pass on the 3 km Midtown loop with the setting's content (target 80 fps
+while moving).
+
+## Notes
+
+- **Sets added 2026-12-04:** `Street` (NYC street models, placed from map data), `Ruins` (rubble and broken
+  building pieces, example set pieces) and `Interiors` (furniture and fixtures by building use). Each has
+  its tool (`tools/apocalypse_<set>.py`), a `pieces.json` (sizes, categories, placement) and its own
+  ATTRIBUTION.md beside the assets. All three are shown in the test scene (`SET_ROWS`, `interior_rooms`).
+- **Ruin rule (2026-12-04):** `tools/apocalypse_ruin_rule.py`, settings in
+  `Assets/Apocalypse/Ruins/ruin_rule.json` (each parameter documented in its `_doc`). Only the kit buildings
+  (city_kit_test's non-hero lots) take part; landmarks and kept buildings never. Score = weight x quantile of
+  seeded fractal gradient noise at the lot (districts, `noise.scale` m) + (1 - weight) x hash(seed, BIN);
+  the top `shares` become Collapsed / Partly collapsed / Damaged (capped by `max_share`; exclusions on
+  floors, glass kits and `keep_intact` viewpoint radii move a building to a lighter state). It runs through
+  two optional hooks in `city_kit_test.py` (`FLOORS_HOOK`: fewer floors or 0 to leave a building out;
+  `MODULES_HOOK`: drop cornice/roof props), writes the setting's own `world.buildings` (the city's
+  assembled buildings, which are what the loaded cells draw, minus the collapsed, partly collapsed
+  ones with fewer floors) and points the scene at it, lays pieces into the archive's "Ruins" and "Ruin
+  debris" layers and adds two viewpoints ("Ruins collapsed view", "Ruins partly collapsed view").
+  `--no-ruins` on the city build skips it. Editor-first gap: the states live only in the build's
+  output; the records already carry a `damage` field (build_city_blockout.DAMAGE_STATES) meant for this.
+  Captures: near prefab layers (ruins, bushes, ivy, street furniture) were not drawn with
+  `nearObjectBlockCells="2"` within the default warmup; with `"1"` and `--warmup 1500` the ruin heaps
+  appear (their LOD0 meshes are up to 30 MB per part and stream in slowly).
+- **Interiors in the buildings (2026-12-04):** every kit building can be furnished on every floor
+  (`BuildingAssembly.interior` = 3, Modular). Pieces:
+  - Floor kits `Assets/Apocalypse/Interiors/FloorKits/<use>/floorkit.json` (15: Apartments, Offices,
+    OpenOffice, Clinic, Lobby and ten shop kinds), written by `tools/apocalypse_interiors.py --kits` from
+    the interior prefabs: props with their own parts and materials (`parts`, lodDistances from
+    `tools/lod_policy.py`), the interior door frame (`Pieces/door_frame.mesh`), `doorLeaf` (prefab, hinge,
+    swing), `damage` shares for ruin 1 and 2 and the debris props. The six kits' `kit.json` `floorKits`
+    point at them (`FLOOR_KITS` in `tools/apocalypse_kit_tenement.py`); clear glass is the kit's
+    `glass_<tone>_clear.material` where a floor is furnished.
+  - Interior doors: three leaves modelled in Blender (`tools/blender/kit_doors.py`: four-panel cream and
+    brown, flush oak; `Interiors/Doors`, `--doors`).
+  - Doors are objects: kit doors and interior doors spawn as children with a `Door` component
+    (`Engine/Core/Components/Buildings/Door.h`: open 0..1, swing, lift for roll gates). Their state is the
+    building's: `BuildingAssembly.doorStates` (key -> open, saved, edited in the inspector's "Doors" list or
+    on the door object), else a seeded share open (`doorOpenShare`, `ruinDoorOpenShare`). Interior leaves are
+    objects within `colliderDistance` (and always in the editor), instanced beyond.
+  - Ruins: ruin 1 (damaged) and 2 (partly collapsed) wreck each floor (`WreckFloor` in
+    BuildingAssembler.cpp): props removed, tipped over (face down or on a side) or shifted, partitions
+    removed, door leaves gone, debris scattered (role `interior.debris.*`, no colliders). Ruin 3: nothing.
+  - A raised first floor (brownstone stoop) gets a landing and inner steps from the entrance down to the
+    hall (`interior.landing`).
+  - The city: `tools/apocalypse_interior_rule.py` sets interior 3 and the floor kits per building in the
+    setting's `world.buildings` (kept use from the city assembly; shop kind by kit and seed; 8 % of office
+    floors clinics); `apocalypse_ruin_rule.building_archive()` calls it on each rebuild.
+  - Test scene: `tools/apocalypse_interior_scene.py` -> `Scenes/Apocalypse/interiors_test.scene` (one
+    building per kit plus the tenement damaged and partly collapsed; views "<name> street/hall/floor
+    2/window/room").
+  Open: interior walls and ceilings are plain grey (no plaster/wallpaper materials); the four-panel doors'
+  trim texture is harsh up close; the stair core is stretched on tall ground floors (the terrain under
+  it is gone since the buildings stand on their base course, 2026-12-05); no floor holes for ruins (debris only); Door edits on a spawned door
+  do not go through the editor's undo; no reference photos were collected for the interior doors.
+  Streaming (user, 2026-12-04): rooms, partitions, landings, stairs and doors are always built; only the
+  furnishings (`interior.prop.*`, `interior.debris.*` and their colliders) wait for `interiorDistance`
+  (1000 m for now). Structure casts sun shadows, furnishings do not. A building with an interior gets no
+  solid shadow proxy (it sat 0.5 m inside the walls and lit only a strip along walls and ceilings), so
+  sunlight comes in through the windows.
+- **Nothing grows in the roadbed (user, 2026-12-07):** trees belong on sidewalks only, and weed patches
+  in the parking and travel lanes grew up through the road kit's parked and abandoned cars (which the
+  engine lays at slots of its own, so the overgrowth cannot dodge them one by one).
+  `apocalypse_overgrowth` now lays trees and weeds from the curb outward only (weeds 0.3 m past it) and
+  drops any tree, bush or weed inside any road's bed (`RoadBeds`: side streets crossing an avenue, the
+  inside of bends): 110,823 left out, 82,449 trees / 229,234 bushes / 635,729 weeds remain.
+- **Overgrowth on the ground (2026-12-08):** trees, bushes and weeds stand on the terrain under each
+  (`settle()` in `apocalypse_overgrowth`, from the height archive; `--settle` redoes only that on the
+  archive as it is, keeping editor edits). Heights taken along the road's centre line floated half of them
+  more than 0.3 m (up to 27 m): the road's points meet the terrain only at themselves, and sidewalks are
+  terrain. Check a view with `python tools/ground_gap_overlay.py <capture run folder>` (rings and dotted
+  lines from each root to the terrain; needs a capture from 2026-12-08 on, which records the camera).
+- **Things inside the assembled buildings (2026-12-04):** overgrowth, ivy and roof furniture were
+  laid out for the city's blockout boxes and kit-test buildings, so bushes, weeds and trees grew
+  inside the assembled buildings (about 15,000, through floors and windows), ivy hung on walls that
+  are not there, and roof units sank into top floors or floated. `tools/apocalypse_footprints.py`
+  reads the assembled buildings' tiers (outline, floor heights from the kit; collapsed ones left
+  out): `apocalypse_overgrowth` leaves out plants inside them (38,773) and hangs ivy on their own
+  street walls (ivy 68,534 -> 210,036 pieces: every assembled building now gets it, not only the old
+  boxes'), and `apocalypse_ruin_rule.seat_roof_items` moves roof furniture onto the roof of the
+  highest tier over it. Left: the 8,364 old "Buildings" boxes with no assembled building (kiosks,
+  the Times Square booths) still draw as boxes.
+- **Kit-test towers (2026-12-04):** `apocalypse_ruin_rule.drop_assembled_kit_modules` removes the old "Kit
+  buildings" layer pieces inside assembled building footprints (they drew a second facade). 162,828
+  dropped; 243,835 remain, towers with no assembled building yet, which need assembled buildings later.
+- **Buildings on the ground (2026-12-05):** the ground inside a Manhattan footprint rises above the
+  building's base (its record's y, the lowest ground along its outline) by 1.2 m in the median and 5.5 m at
+  the 99th percentile, so the terrain covered ground floors. Cutting the terrain under each building was
+  tried and taken out again (user): the terrain stays as authored, and the buildings are raised instead.
+  `tools/apocalypse_ground_rule.py` (called by `apocalypse_ruin_rule.building_archive()` on every
+  rebuild; standalone it updates the archive in place and is idempotent):
+  - each building's y goes to the highest ground inside its footprint plus 2 cm (collapsed ones stay);
+  - it stands on a concrete base course: kit.json `plinth` (`BuildingKitDefinition::Plinth`: the unit box
+    `Kits/Modules/plinth_box.mesh` with `Kits/Materials/plinth_concrete.material`, 6 cm proud of the
+    wall, 1.5 m deep), laid under each outside wall by the assembler. Where the ground falls further,
+    `BuildingAssembly.foundation` takes it down to the lowest ground along the walls and 1 m out from
+    them, plus 0.3 m buried (21,730 buildings; median 2.4 m, up to 27.5 m at the waterfront, where it
+    stands as a retaining wall);
+  - an entrance above the street gets concrete steps (`BuildingAssembly.entranceDrop`: floor over the
+    lowest ground 1 m out from the front; 30,669 buildings): a block under the entrance module's own
+    steps (kit.json plinth `stoop`: their span along the bay and reach, measured from the trim mesh), then
+    18 cm risers on 28 cm treads out to the street. Deeper than 3 m (`MAX_STEPS`, 460 buildings) the door
+    opens over the base with no steps;
+  - both are inspector properties ("Building"), so a building can be set by hand.
+  What sits on the buildings follows them: `seat_roof_items` seats roof furniture on the raised roofs,
+  `raise_ruin_pieces` lifts the ruin pieces on a raised building by its raise (from the buildings'
+  `RAISED`), and ivy is laid out from the setting's raised archive. The data in place was settled once
+  on 2026-12-05 (17,289 roof items, 604 ruin pieces, ivy laid out again). Interiors, stair cores and
+  doors are the assembler's and move with the building. Checked 2026-12-05 by capture: a Brownstone
+  stoop (steps down to the sidewalk), a 25 m cliffside base in upper Manhattan (grounded), the stair
+  core hall (no terrain).
+  Later the same day: the base course runs under party walls too (a party wall stood over open ground
+  where the neighbour was raised less or the lot beside is open; seen beside the Park Avenue
+  viaduct, which turned out to be painted terrain, not a road deck), and a foundation deeper than a
+  storey plus the kit's plinth depth carries basement storeys on a masonry kit's outside walls
+  (`basement.window`: its floor windows, floors -1, -2 ..., fake-room glass since nothing is behind
+  them), the plinth under them; the glass kits keep the plain base. The cliffside tenements read as
+  hillside buildings now. BuildingAssemblyTests `TestBaseCourse`.
+- **Ruined facades and tall ground floors (2026-12-05):** a damaged or partly collapsed masonry
+  building loses clusters of upper bays (`BreakOpenings` in BuildingAssembler.cpp, after the assembly;
+  the module, its overlays and props on that bay go; `BuildingAssembly.ruinOpenings`, -1: 0.06 damaged,
+  0.14 partly collapsed), and a partly collapsed one a ragged top (runs of its top floor's bays, sometimes
+  the floor under). Seeded by the building; never the ground floor; glass kits untouched. Each opening has
+  jagged wall stubs against the intact bays beside it (kit.json "ruin", `BuildingKitDefinition::Ruin`:
+  the ruin set's WallEnd_Brick_L/R copied per kit as `Modules/ruin_end_L/R.mesh` in the colour of the
+  kit's walls, drawn on the kit's wall material (triplanar), their inside faces on the set's plaster;
+  `apocalypse_kit_tenement.ruin_for`). Kit-specific broken pieces are to come (user). The ivy does not
+  know the openings yet. A tall ground floor's stair core climbs in whole
+  flights (Brownstone 2 x 2.7 m, glass towers 2 x 3.5 m) instead of one stretched flight; the upper ones
+  are `core.flight`, the core without its doorway (`apocalypse_kit_tenement.closed_core`, written beside
+  each kit's core_stair.mesh). BuildingAssemblyTests `TestRuinOpenings`, `TestBaseCourse`.
+- **Fit of the distant boxes (2026-12-05):** about 70 % of the box buildings ended in a part storey
+  (windows cut by the roof): the box facades now fit whole storeys to the box height
+  (`BoxFacadeMapping`). The assembled buildings' stand-in boxes are fitted to their building's roof
+  (`fit_stand_ins`, run after the archive is written), so the roofline no longer jumps when a cell
+  loads.
+- **Prefab parts and scene objects (audit 2026-12-07, branch city-prefab-merge):** the city's prefabs
+  are already "one object, combined mesh": the street models' importer bakes every opaque material of
+  a model into one atlas (one `Body` mesh per level), so every street light, signal, sign, hydrant,
+  basket, bench, rack, meter, kiosk and roof unit is one object with one Mesh and one Material; none
+  carries a Light. Only PhoneBooth_Glass, BusShelter_Glass, StreetLight_Davit (not placed) and the 29
+  vehicles keep a second part, their alpha-blended glass, which one Mesh cannot share with the opaque
+  body (one Material per Mesh, no submeshes). Neither draw path makes objects per placement: RoadKit
+  items (lights, signals, signs, hydrants, baskets, cars) and the archive layers draw through
+  `SharedPrefabParts`, one scene object per distinct (geometry, material, level, shadow role) for the
+  whole scene, so a prefab's part count costs a few objects city-wide, not per instance (a vehicle type:
+  2 parts x 3 levels). RoadKit ignores prefab colliders (kit items do not collide).
+  The per-instance objects are the archive layers' streamed colliders: `TerrainObjectLayer::Update`
+  makes one "Prefab collider" object (PrimitiveObjectCollider + RigidBody) per collider per placement in
+  the 3 x 3 cells round the camera and keeps them disabled out to 3 cells. Offline on the Midtown loop
+  (world.objects, 128 m cells, the loop's 96 points): ~590 enabled and ~580 disabled collider objects on
+  average (max 883 / 1,120), 5,900 made over a lap; sidewalk sheds 39 %, roof units and water tanks
+  20 %, assembled-building boxes 11 %, bike racks, meters and baskets most of the rest. City-wide
+  167k placements carry a collider. The lever is there, not in the meshes (todo.md "Setting: abandoned
+  city", item "Combined prefabs"). Glass made opaque and baked into the body atlas would drop ~3 shared
+  objects per vehicle or booth type (~95 city-wide) at the cost of see-through windows.
+- **Vehicles, next (2026-12-03):** the generated set (`tools/apocalypse_vehicles.py`) is a stand-in. Each
+  vehicle is to be modelled in Blender by script (.claude/rules/modelling-assets.md): the taxi first, shown in the
+  test scene for the user's go-ahead, then the others; the road kit's items are swapped as they land.
+- **Vehicles, stand-ins (2026-12-03):** no realistic CC0 vehicle models with usable licences were found (the free
+  realistic ones are marketplace assets with their own licences; the CC0 packs are stylised low-poly), so
+  they are generated. Paint is one chipped-paint texture tinted by the material's base colour; the chip
+  pattern's size is `PAINT_REPEAT`. Bodies are faceted up close; they are made for street distance.
+- **Props (2026-12-03):** PropCook cannot reduce hard-surface models made of many UV islands, so far
+  levels of those are vertex-clustered (`cluster_level`).
+- **Test scene:** `Road.sidewalkLayer` did not paint the street's W lanes there (painted in the archive
+  instead); not looked into.
+- **Measured:** the city scene's Times Square street view, 1080p capture: 14.2 ms median (no setting
+  content placed in the city yet).

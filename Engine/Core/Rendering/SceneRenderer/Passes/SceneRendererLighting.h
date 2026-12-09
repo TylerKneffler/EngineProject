@@ -144,7 +144,7 @@ public:
         const glm::vec3& sunDirection,
         const glm::vec3& sunRadiance);
 
-    // Sun disc constants for the skybox draw:
+    // Sun disc constants shared by the main and portal skybox draws:
     // direction (xyz, w = cosine of the disc radius) and radiance (rgb,
     // w = disc intensity); zero radiance disables the disc.
     static void ResolveSkySun(const SceneRenderer& renderer, const glm::vec3& sunDirection,

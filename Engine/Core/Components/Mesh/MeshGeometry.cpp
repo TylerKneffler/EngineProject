@@ -81,8 +81,9 @@ bool Mesh::SetDeformedVertices(const std::vector<Vertex>& vertices)
     ClearRuntimeLods();
     ClearSurfaceOffsets();
 
-    // The new stream may hold more vertices than the old one: recreate the
-    // upload buffer when its size changes instead of rejecting the update.
+    // A real portal cut adds intersection vertices, so the two clipped halves
+    // generally contain more vertices than the original mesh. Recreate the
+    // upload buffer when its size changes instead of rejecting the cut.
     m_terrainVertices.clear();
     m_indices.clear();
     ReplaceIndexBuffer({});
@@ -107,8 +108,8 @@ bool Mesh::SetDeformedVertices(const std::vector<Vertex>& vertices)
         UpdateBounds();
         m_ready = true;
         // Rigid bodies cache mesh-collider topology by component revision.
-        // The vertex count may have changed, so physics must rebuild its
-        // collision/raycast representation before the next simulation step.
+        // Portal cuts may add intersection vertices, so physics must rebuild
+        // its collision/raycast representation before the next simulation step.
         MarkConfigurationDirty();
         return true;
     }

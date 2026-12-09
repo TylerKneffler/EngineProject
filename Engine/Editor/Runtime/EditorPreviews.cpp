@@ -42,6 +42,10 @@ bool AdvanceEditorPreviews(Engine::Scene::Scene& scene, float deltaTime)
         }, {phases.back()}));
         phases.push_back(jobs.ScheduleOnOwner([&]
         {
+            advanced = scene.UpdateSpatialScripts(true) || advanced;
+        }, {phases.back()}));
+        phases.push_back(jobs.ScheduleOnOwner([&]
+        {
             scene.CommitPendingObjectChanges();
         }, {phases.back()}));
         jobs.Wait(phases.back());

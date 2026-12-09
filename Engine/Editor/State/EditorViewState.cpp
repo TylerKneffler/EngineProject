@@ -7,6 +7,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -181,6 +182,13 @@ void EditorViewState::SelectObject(Object* object)
     selectedObject = object;
     selectedPlacementId = 0;
     selectedPlacementLayer = nullptr;
+    if (const auto* handle = object
+            ? object->GetComponent<Engine::Components::TerrainPlacementHandle>() : nullptr;
+        handle && handle->placementId != 0 && object->Parent)
+    {
+        selectedPlacementId = handle->placementId;
+        selectedPlacementLayer = object->Parent;
+    }
 }
 
 void EditorViewState::SetMeshEditPose(bool enabled)

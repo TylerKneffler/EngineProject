@@ -554,6 +554,16 @@ void VSMain(
     }
 #endif
     oPos = mul(objectData.viewProjection, worldPosition);
+    // Portal apertures are stencil masks rather than visible surfaces. Keep a
+    // mask in front of the near plane rasterizable while the camera approaches
+    // it, otherwise the connected view abruptly disappears before crossing.
+    if ((draw.drawFlags & 0x40000000u) != 0u && oPos.w > 0.0)
+        oPos.z = min(oPos.z, oPos.w); // reverse-Z: the near plane is z = w
+    // Portal depth reset draws reuse the procedural aperture geometry but
+    // place it at the far plane, clearing local-scene depth only inside the
+    // aperture's stencil mask before the connected view is rendered.
+    if ((draw.drawFlags & 0x80000000u) != 0u)
+        oPos.z = 0.0; // reverse-Z far plane
     oWorldPos = shadeAtRest ? shadingPosition : worldPosition.xyz;
     oNormal = worldNormal;
     oUv = objectData.spriteUvRect.xy + localUv.xy * objectData.spriteUvRect.zw;
@@ -722,6 +732,10 @@ void VSTerrainMain(
     }
     const float4 worldPosition = mul(objectData.world, float4(morphed, 1.0));
     oPos = mul(objectData.viewProjection, worldPosition);
+    if ((draw.drawFlags & 0x40000000u) != 0u && oPos.w > 0.0)
+        oPos.z = min(oPos.z, oPos.w); // reverse-Z: the near plane is z = w
+    if ((draw.drawFlags & 0x80000000u) != 0u)
+        oPos.z = 0.0; // reverse-Z far plane
     oWorldPos = worldPosition.xyz;
     oNormal = normalize(mul((float3x3)objectData.world, localNormal));
     oUv = objectData.spriteUvRect.xy + uv * objectData.spriteUvRect.zw;

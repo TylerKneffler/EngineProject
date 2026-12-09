@@ -1,0 +1,109 @@
+{
+  "built": "2026-11-30",
+  "origin_lat_lon": [
+    40.7831,
+    -73.9712
+  ],
+  "axes": "+x across the avenues, +z up them (28.9 deg east of true north), +y up (NAVD88 metres)",
+  "terrain": {
+    "heights": "Assets/City/Manhattan/Terrain/world.heights",
+    "paint": "Assets/City/Manhattan/Terrain/world.paint",
+    "extent_cells": 98,
+    "cell_m": 128.0,
+    "spacing_m": 4.0,
+    "water_level_m": 0.0,
+    "dem": {
+      "url": "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage",
+      "dataset": "USGS 3DEP (public domain)",
+      "fine_m": 4.0,
+      "coarse_m": 16.0
+    }
+  },
+  "sources": {
+    "footprints": {
+      "url": "https://data.cityofnewyork.us/resource/5zhs-2jue.json",
+      "dataset": "NYC Open Data Building Footprints (5zhs-2jue)",
+      "filter": "base_bbl starts with 1 (Manhattan)"
+    },
+    "shoreline": {
+      "url": "https://data.cityofnewyork.us/resource/gthc-hcne.geojson",
+      "dataset": "NYC Open Data Borough Boundaries, water-clipped (gthc-hcne)"
+    }
+  },
+  "rules": {
+    "simplify_m": 0.5,
+    "min_area_m2": 15.0,
+    "min_height_m": 2.0,
+    "one_box_fill": 0.85,
+    "max_boxes": 8,
+    "box_cover": 0.92,
+    "min_box_area_m2": 6.0,
+    "special_height_m": 200.0,
+    "landmarks": [
+      "Empire State Building",
+      "Chrysler Building",
+      "One World Trade Center",
+      "30 Rockefeller Plaza",
+      "Flatiron Building",
+      "Grand Central Terminal"
+    ]
+  },
+  "stats": {
+    "footprints": 45171,
+    "dropped": 138,
+    "base_min_m": -1.0,
+    "base_median_m": 9.5,
+    "base_max_m": 79.5,
+    "kept": 45033,
+    "height_median_m": 17.8,
+    "height_max_m": 472.4,
+    "over_60m": 2208,
+    "over_120m": 499,
+    "over_200m": 88,
+    "over_300m": 15,
+    "boxes": 76252,
+    "buildings_split": 10474,
+    "special_buildings": 90,
+    "special_triangles": 2310,
+    "box_tones": {
+      "Brick": 35784,
+      "Stone": 26898,
+      "Concrete": 12079,
+      "Glass": 1491
+    },
+    "streamed_boxes": 71997,
+    "streamed_cells": 3095,
+    "boxes_per_cell_max": 112,
+    "skyline_boxes": 4255,
+    "object_archive_mib": 11.73,
+    "records": 45033,
+    "records_with_mappluto": 44991,
+    "records_mib": 10.6,
+    "style_kits": {
+      "Shopfront ground floors": 8645,
+      "Pre-war elevator apartment": 2793,
+      "Art deco tower": 908,
+      "Institutional / religious": 2776,
+      "Post-war brick": 2292,
+      "Brick tenement walk-up": 13177,
+      "Brownstone / row house": 9681,
+      "Industrial / garage": 888,
+      "Cast-iron / loft": 1329,
+      "Glass curtain wall": 2544
+    },
+    "land_parts": 28,
+    "land_km2": 58.8,
+    "routes": {
+      "Midtown loop": {
+        "streets": [
+          "7 AVE",
+          "CENTRAL PARK S",
+          "5 AVE",
+          "W  42 ST"
+        ],
+        "points": 96,
+        "length_m": 3907
+      }
+    }
+  }
+}

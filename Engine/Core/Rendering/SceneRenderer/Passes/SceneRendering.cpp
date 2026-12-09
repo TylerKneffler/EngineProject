@@ -1,6 +1,7 @@
 #include "Core/Rendering/Lod/LodPriority.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Rendering/Lod/CellHandover.h"
+#include "Core/Components/Terrain/TerrainEvents.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Rendering/Visibility/OcclusionBuffer.h"
@@ -10,6 +11,7 @@
 #include "Core/Rendering/Visibility/StableShadowCascade.h"
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/Instancing/PreparedInstanceDraw.h"
+#include "Core/Rendering/GpuGrassBlades.h"
 #include "Core/Rendering/Diagnostics/DebugDrawTags.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Frame/RetainedDraws.h"
@@ -29,6 +31,12 @@
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Materials/Material.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
+#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -37,6 +45,7 @@
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
 #include "Core/Components/Lighting/LightProbe.h"
+#include "Core/Rendering/Portal/PortalRenderPolicy.h"
 #include "Core/Model/LightingData.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Graphics/IShader.h"
@@ -48,6 +57,9 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneInstanceBatching.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneTextureFootprints.h"
+#include "Core/Rendering/SceneRenderer/Portals/ScenePortalViewScheduling.h"
+#include "Core/Rendering/Portal/PortalPassPreparation.h"
+#include "Core/Rendering/Portal/SpatialDebugGeometry.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneNativeRenderPacket.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererShadows.h"
 #include "Core/Rendering/RenderUtilities.h"
@@ -57,6 +69,7 @@
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererGeometrySubmission.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererLodSelection.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererDirectionalShadowSubmission.h"
+#include "Core/Rendering/SceneRenderer/Portals/ScenePortalRendering.h"
 #include <glm/glm.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
@@ -68,19 +81,6 @@
 
 namespace
 {
-struct GridCBData
-{
-    glm::mat4 invVP;
-    glm::vec3 cameraPos;
-    float cellSize;
-    glm::vec4 gridColor;
-    glm::vec4 axisColor;
-    float fadeDistance;
-    float nearPlane;
-    float farPlane;
-    float mode2D;
-};
-static_assert(sizeof(GridCBData) == 128);
 // ENGINE_TRACE_LAYER=<name part>: counts one layer through the camera pass
 // (RenderCpuTimings::trace*), to find the stage that drops it.
 bool TracedObject(const Engine::Core::Object* object)
@@ -655,7 +655,7 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
     uint64_t meshOccluderCount = 0;
     for (const auto& item : frameRenderItems)
     {
-        if (!item.mesh || item.blended)
+        if (!item.mesh || item.blended || item.warpedVertexBuffer || item.traversalChartPortal)
             continue;
         // Terrain surfaces and building occlusion boxes: their geometry as
         // prepared (OccluderGeometry, B2b), not the mesh's CPU vectors.
@@ -810,7 +810,7 @@ void SceneRenderer::StartPreparedCameraOcclusion()
         last = m_preparedCameraOcclusionView;
     }
     if (!enabled || !last.camera || !last.width || !last.height || m_scene.m_mode2D ||
-        !m_graphicsProvider ||
+        !m_frameSpatialManipulatorScratch.empty() || !m_graphicsProvider ||
         !ReadEnvFlag("ENGINE_VISIBILITY_OCCLUSION_BUFFER", m_scene.settings.cpuOcclusionCulling) ||
         !ReadEnvFlag("ENGINE_EARLY_CAMERA_OCCLUSION", true))
         return;
@@ -925,7 +925,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     const bool parallelShadowPass = shadowPrepared.signal != nullptr;
     // Pipelined frame: tells the waiting update this pass's front half is done
     // (phase 6 below), or that the pass ended (any return or throw). Taken, so
-    // a nested pass never fires it.
+    // a nested pass (portal views) never fires it.
     struct FrontHalfSignal
     {
         std::function<void()>* signal;
@@ -956,6 +956,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             PruneRenderMaterialCache(*live);
         }
     }
+    const auto& frameManipulators = RecordingConstants()
+        ? RecordingConstants()->manipulators : m_frameSpatialManipulatorScratch;
     // Per-slot recording state outside the renderer (instance pools and
     // batches) follows this pass's frame, not the next prepared one.
     if (auto* contexts = m_graphicsProvider ? m_graphicsProvider->GetContextFactory() : nullptr)
@@ -996,7 +998,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             metrics.workerJobs=endJobs.jobs-jobs.jobs; metrics.workerTasks=endJobs.workerTasks-jobs.workerTasks;
             metrics.otherMs=std::max(0.,metrics.totalMs-metrics.startupMs-metrics.terrainPreparationMs-
                 metrics.cullingMs-metrics.sortingMs-metrics.occlusionMs-metrics.materialMs-
-                metrics.batchingMs-metrics.uploadMs-metrics.submissionMs-metrics.retainedUiMs);
+                metrics.batchingMs-metrics.uploadMs-metrics.submissionMs-metrics.retainedUiMs-metrics.portalMs);
             metrics.physicalDraws=draws; metrics.candidateTriangles=triangles; metrics.views=1;
         }
     } measurement{PassTimings(),PassOrdinaryDraws(),PassOrdinaryTriangles()};
@@ -1010,6 +1012,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     PassObjectDataUploadBytes() = 0;
     PassOcclusionCulled() = 0;
     PassTerrainOcclusionCulled() = 0;
+    PassParticlePortalDraws() = 0;
     if (shadowOnly) m_shadowDebugSnapshot = {};
     else
     {
@@ -1130,6 +1133,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         throw std::runtime_error("Render pass upload buffers do not cover persistent object slots");
     PassOrdinaryDraws() = 0;
     PassOrdinaryTriangles() = 0;
+    const uint32_t portalRenderSlotsPerView = m_objectCapacity + 2u;
+    const uint32_t portalObjectSlotCount =
+        m_objectPortalViews * portalRenderSlotsPerView;
 
     // Scene View always uses its navigation camera. Game View supplies its
     // active scene camera explicitly, so hierarchy selection cannot hijack
@@ -1142,7 +1148,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         return;
     }
 
-    // Render phase 2: establish the camera and per-view transforms.
+    // Render phase 2: establish the camera chart and per-view transforms.
     slowRenderLog.Mark(2);
 
     const auto instanceSerial=FrameSerial();
@@ -1175,6 +1181,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     PassTimings().instances.residentBytes=m_persistentInstances.ResidentBytes();
     glm::mat4 authoredCameraWorld(1.f);
     bool hasAuthoredCameraWorld = false;
+    bool cameraInsideInteriorOnlyWarp = false;
     const bool mode2D = FrameMode2D();
     // The packet's copy of the camera (TakeNativeRenderPacket); the live
     // camera only on the immediate paths or for a camera not captured.
@@ -1186,17 +1193,57 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     {
         authoredCameraWorld = cameraSnapshot->authoredWorld;
         hasAuthoredCameraWorld = cameraSnapshot->hasOwner;
+        cameraInsideInteriorOnlyWarp = cameraSnapshot->insideInteriorOnlyWarp;
         view = cameraSnapshot->view;
+        if (((!cameraOverride && !FrameSettings().sceneCameraWarpLookThrough) ||
+            cameraInsideInteriorOnlyWarp) && !mode2D && cameraSnapshot->hasEmbeddedView)
+            view = cameraSnapshot->embeddedView;
         if (mode2D && cameraSnapshot->hasOwner)
             view = cameraSnapshot->view2D;
     }
     else if (cam->Owner)
     {
         authoredCameraWorld = cam->Owner->transform.GetWorldMatrix();
+        if (cam->Owner->transform.matrixLayer.enabled)
+        {
+            authoredCameraWorld = cam->Owner->transform.matrixLayer.localToLayer *
+                authoredCameraWorld;
+        }
         hasAuthoredCameraWorld = true;
+        const glm::vec3 authoredCameraPosition(authoredCameraWorld[3]);
+        for(const auto* volume:frameManipulators)
+            if(volume && volume->Owner && volume->Owner->IsEnabledInHierarchy() &&
+                volume->enabled && volume->definesWarpVolume && volume->renderWarpInteriorOnly &&
+                volume->ContainsWorldPoint(authoredCameraPosition))
+            { cameraInsideInteriorOnlyWarp=true; break; }
+
     }
 
     if (!cameraSnapshot) view = cam->GetViewMatrix();
+    // Camera::GetViewMatrix uses the source chart for a camera already inside
+    // a warp volume. The editor needs an explicit opt-in for that behavior so
+    // its default view remains an accurate inspection of the embedded space.
+    // (CaptureCameraSnapshot computes the same views for a captured camera.)
+    if (!cameraSnapshot && ((!cameraOverride && !FrameSettings().sceneCameraWarpLookThrough) ||
+        cameraInsideInteriorOnlyWarp) && !mode2D && cam->Owner)
+    {
+        glm::mat4 embeddedWorld = authoredCameraWorld;
+        embeddedWorld = m_scene.MapSpatialMatrix(embeddedWorld,
+            { Scene::SpatialQueryDomain::Camera, cam->Owner });
+        const glm::vec3 eye = glm::vec3(embeddedWorld[3]);
+        if (!cam->useTransformRotation)
+        {
+            const glm::vec3 target = m_scene.MapSpatialPoint(cam->target,
+                { Scene::SpatialQueryDomain::Camera });
+            view = glm::lookAtLH(eye, target, cam->up);
+        }
+        else
+        {
+            const glm::vec3 forward = glm::normalize(glm::vec3(embeddedWorld[2]));
+            const glm::vec3 up = glm::normalize(glm::vec3(embeddedWorld[1]));
+            view = glm::lookAtLH(eye, eye + forward, up);
+        }
+    }
     if (!cameraSnapshot && mode2D && cam->Owner)
     {
         const glm::vec3 cameraWorld = cam->Owner->transform.GetWorldPosition();
@@ -1280,6 +1327,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Review position (ScreenCoverage.h ReviewLodPosition): packed as
         // -(1 + position); Object.hlsl and InstanceCull.hlsl read it.
         if (reviewLod >= 0.f) lodFadeFraction = -(1.f + reviewLod);
+        if (!shadowOnly)
+        {
+            Engine::Components::TerrainEvents::cameraSpeed = static_cast<float>(fade.speed);
+            Engine::Components::TerrainEvents::lodFadeExtraWidth = lodFadeFraction;   // the share, for the record
+        }
     }
     {
         const auto temporal = Engine::Rendering::RenderingEffects::Get().Settings().antiAliasing;
@@ -1358,7 +1410,56 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // distance by its scale"; InstanceCull.hlsl takes selection.w bit 32.
     const bool placementCoverageLod = Engine::Rendering::ScreenCoverageLodEnabled();
     const float instanceBandFadeMode = placementCoverageLod ? 5.f : 4.f;
-    const bool useTerrainOcclusion = !shadowOnly && !includeEditorVisuals && !mode2D;
+    const auto resolvePortalTarget =[&](Engine::Components::SpatialManipulator* source)
+        -> Engine::Components::SpatialManipulator*
+    {
+        if (!source)
+            return nullptr;
+        if (Engine::Components::SpatialManipulator* target = source->ResolveTarget())
+            return target;
+        // Support older and edit-mode scenes whose serialized link exists on
+        // only one endpoint. Connections belong to manipulators, not meshes,
+        // so inspect every scene object rather than the render draw list.
+        for (Engine::Components::SpatialManipulator* candidate :
+            frameManipulators)
+        {
+            if (!candidate || candidate->Owner == source->Owner)
+                continue;
+            if (candidate->ResolveTarget() == source)
+                return candidate;
+        }
+        return nullptr;
+    };
+    const bool hasPortalViews = std::any_of(
+        frameManipulators.begin(),
+        frameManipulators.end(),
+        [&](Engine::Components::SpatialManipulator* portal)
+        {
+            if (!portal || !portal->Owner ||
+                !portal->Owner->IsEnabledInHierarchy() || !portal->enabled)
+                return false;
+            const auto mode = static_cast<Engine::Components::
+                SpatialManipulator::ConnectionMode>(portal->connectionMode);
+            if (mode != Engine::Components::SpatialManipulator::
+                    ConnectionMode::Portal &&
+                mode != Engine::Components::SpatialManipulator::
+                    ConnectionMode::LinkedPortal)
+                return false;
+            const auto* target = resolvePortalTarget(portal);
+            return target && target->enabled && target->Owner &&
+                portal->HasCompatiblePortalShapeWith(*target);
+        });
+    const bool terrainWarpActive = std::any_of(
+        frameManipulators.begin(),
+        frameManipulators.end(),
+        [](const Engine::Components::SpatialManipulator* manipulator)
+        {
+            return manipulator && manipulator->enabled &&
+                manipulator->definesWarpVolume && manipulator->Owner &&
+                manipulator->Owner->IsEnabledInHierarchy();
+        });
+    const bool useTerrainOcclusion = !shadowOnly && !includeEditorVisuals &&
+        !hasPortalViews && !mode2D && !terrainWarpActive;
     // Software occlusion buffer for this camera: the terrain drawn this
     // frame is rasterized at low resolution, and anything whose bounds lie
     // entirely behind it is skipped (OcclusionBuffer.h). Terrain meshes keep
@@ -1384,7 +1485,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // The shadow pass of the same camera runs first and knows this view, so
     // it starts the camera's buffer (see EarlyCameraOcclusion); the camera
     // pass adopts it when the view is bit-identical, else builds its own.
-    const bool cameraOcclusionView = !includeEditorVisuals && !mode2D;
+    const bool cameraOcclusionView = !includeEditorVisuals && !hasPortalViews &&
+        !mode2D && !terrainWarpActive;
     // The CPU occlusion buffer ignores the TAA jitter: a sub-pixel shift is
     // below its resolution, and the jittered matrix never matched the early
     // buffer the shadow pass started (unjittered), so every TAA frame
@@ -1419,7 +1521,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             std::lock_guard<std::mutex> lock(m_preparedCameraOcclusionViewMutex);
             m_preparedCameraOcclusionView = {};
             if (useTerrainOcclusion && occlusionBufferEnabled && cameraOverride == cam &&
-                !mode2D)
+                !cameraInsideInteriorOnlyWarp && !mode2D && frameManipulators.empty())
                 m_preparedCameraOcclusionView = {cam, aspect, viewportWidth, viewportHeight};
         }
         // Urgent (JobScheduler::UrgentScope): this pass waits on it shortly.
@@ -1462,7 +1564,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // differed from their tile's vanished and popped back (2026-11-24).
     const auto perPlacementFade = [&](glm::vec4& fade, const Engine::Rendering::MeshDrawConfig::Front* mesh)
     {
-        if (!shadowOnly && mesh && mesh->perPlacementLod && mesh->instanced &&
+        if (!shadowOnly && !hasPortalViews && mesh && mesh->perPlacementLod && mesh->instanced &&
             fade.w >= 2.f && fade.w < 3.5f)
             // Plain distance (6), not screen coverage (7): ground cover
             // distances are authored for the plants as placed, and scaling
@@ -1471,6 +1573,34 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     };
     const auto grassInteraction = Engine::Rendering::SelectVegetationBendCapsules(
         nativePacket ? nativePacket->grassCapsules : m_frameGrassCapsules, cameraPosition);
+    bool cameraUsesSourceWarpChart = false;
+    if (hasAuthoredCameraWorld)
+    {
+        cameraUsesSourceWarpChart = Engine::Rendering::SceneRendererViewPreparation::ResolveCameraUsesSourceWarpChart(
+            *this,
+            cam,
+            authoredCameraWorld,
+            cameraInsideInteriorOnlyWarp,
+            cameraOverride,
+            mode2D,
+            proj,
+            view,
+            frameManipulators,
+            FrameSettings().sceneCameraWarpLookThrough);
+    }
+    // A source-chart view continues through a finite nonlinear volume instead
+    // of projecting its already embedded bend with a straight raster camera.
+    // Editor views stay embedded unless Spatial Debug explicitly enables the
+    // Scene Camera Warp Look-Through option.
+    const auto sourceChartWorld = [](const FrameRenderItem& item)
+    {
+        return item.authoredWorld;
+    };
+    const auto useSourceChartMesh = [&](const FrameRenderItem& item)
+    {
+        return cameraUsesSourceWarpChart && item.mesh && !item.sprite &&
+            glm::all(glm::equal(item.traversalClipPlane, glm::vec4(0.f)));
+    };
     const auto phaseMark_p3 = std::chrono::steady_clock::now();
     {
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
@@ -1482,6 +1612,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
     // Render phase 3: prepare view lighting, clustered lights, and shadows.
     slowRenderLog.Mark(3);
+    // Light data is view-chart-specific. Rebuild it for every view so an
+    // inside-volume game camera cannot leave source-chart lights bound when
+    // the editor view subsequently renders the embedded chart (or vice versa).
     Engine::Model::RealtimeShadowSelection shadowSelection{};
     std::array<std::string, 4> cookiePaths{};
     std::array<std::string, 4> iesPaths{};
@@ -1490,14 +1623,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             static_cast<Engine::Model::LightData*>(m_lightDataMapped),
             std::min(kMaxLights,
                 m_distanceLightingSettings.maximumRealtimeLights),
-            &m_realtimeShadowSettings,
+            !cameraUsesSourceWarpChart, &m_realtimeShadowSettings,
             &shadowSelection, &cameraPosition, &cookiePaths, &iesPaths);
     else
         m_frameLightCount = m_realtimeLightingPipeline.CollectLights(m_scene,
             static_cast<Engine::Model::LightData*>(m_lightDataMapped),
             std::min(kMaxLights,
                 m_distanceLightingSettings.maximumRealtimeLights),
-            &m_realtimeShadowSettings,
+            !cameraUsesSourceWarpChart, &m_realtimeShadowSettings,
             &shadowSelection, &cameraPosition, &cookiePaths, &iesPaths);
     // Physical sky: the sun light passes through the atmosphere before any
     // view lighting, shadow or fog reads it.
@@ -1834,7 +1967,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         ? PassTimings().shadowVisibility
         : PassTimings().cameraVisibility;
     viewVisibility.viewIdentity=diagnosticViewIdentity;
-    viewVisibility.viewIdentities.push_back({diagnosticViewIdentity,shadowOnly});
+    viewVisibility.viewIdentities.push_back({diagnosticViewIdentity,false,shadowOnly});
     ++viewVisibility.views;
     viewVisibility.frameItems += frameRenderItems.size();
     Engine::Rendering::SceneRendererVisibility::PrepareTerrainOcclusion(
@@ -1843,7 +1976,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         cameraPosition,
         shadowOnly,
         includeEditorVisuals,
+        hasPortalViews,
         mode2D,
+        terrainWarpActive,
         terrainBlockers,
         solidBlockers);
     // The occlusion buffer job started after the camera matrix; it ran
@@ -1915,7 +2050,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // (retests below). Single objects (automatic batches) keep the limits:
     // past them they use this frame's CPU buffer.
     static const char* twoPhaseOverride = std::getenv("ENGINE_GPU_OCCLUSION_TWO_PHASE");
-    const bool twoPhaseWanted = !shadowOnly && !includeEditorVisuals &&
+    const bool twoPhaseWanted = !shadowOnly && !hasPortalViews && !includeEditorVisuals &&
         (twoPhaseOverride ? twoPhaseOverride[0] != '0' : FrameSettings().gpuOcclusionTwoPhase);
     bool gpuPyramidWithinLimits = false;
     const Engine::Graphics::IGraphicsBuffer* cpuOcclusionPyramid = occlusionPyramid;
@@ -1961,7 +2096,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     PassTimings().startupMs=std::chrono::duration<double,std::milli>(terrainPreparationStart-measurement.start).count();
     PassTimings().terrainPreparationMs=std::chrono::duration<double,std::milli>(RenderClock::now()-terrainPreparationStart).count();
     const auto cullingStart = RenderClock::now();
-    const bool useSpatialCandidates = !shadowOnly &&
+    const bool useSpatialCandidates = !shadowOnly && !hasPortalViews &&
         !mode2D;
     std::vector<uint32_t> visibleRenderSlots;
     Engine::Rendering::RenderSpatialQueryStatistics spatialQueryStatistics;
@@ -2010,7 +2145,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     };
     const auto hiddenBySolid = [&](const FrameRenderItem& item)
     {
-        if (!item.mesh || item.blended || item.sprite || !item.hasBounds)
+        if (!item.mesh || item.blended || item.sprite || item.warpedVertexBuffer ||
+            item.traversalChartPortal || !item.hasBounds)
             return false;
         if (solidOcclusionEnabled && Engine::Rendering::SceneRendererVisibility::HiddenBySolid(
             item, cameraPosition, solidBlockers))
@@ -2041,7 +2177,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         cameraPosition,
         shadowOnly,
         includeEditorVisuals,
+        hasPortalViews,
         mode2D,
+        cameraUsesSourceWarpChart,
         hiddenByTerrain,
         hiddenBySolid,
         [viewProjection](const FrameRenderItem& item, const glm::mat4& itemWorld)
@@ -2053,7 +2191,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         {
             return Engine::Rendering::SceneRendererViewPreparation::ComputeNearestLightingDistanceSquared(
                 item, itemWorld, cameraPosition);
-        });
+        },
+        useSourceChartMesh,
+        sourceChartWorld);
     auto& renderObjects = shadowOnly ? m_shadowViewRenderItemScratch : m_viewRenderItemScratch;
     renderObjects = std::move(visibilityState.renderObjects);
     PassTimings().visibilityAccepted += renderObjects.size();
@@ -2153,7 +2293,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // never stalls this frame waiting for an answer.
     const uint64_t occlusionSignature =
         Engine::Rendering::SceneRendererViewPreparation::BuildOcclusionSignature(
-            renderObjects, viewProjection);
+            renderObjects, viewProjection, useSourceChartMesh, sourceChartWorld);
     const uint64_t occlusionViewId =
         static_cast<uint64_t>(reinterpret_cast<uintptr_t>(this)) ^
         (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(cam)) << 1u);
@@ -2186,6 +2326,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // of base pipeline variants. Resolve each variant once per view.
     std::map<std::pair<IPipelineState*, std::string>,
         std::pair<IPipelineState*, std::string>> foliagePipelines;
+    TerrainMaterialState terrainMaterialState;
 
     const auto materialStart = RenderClock::now();
     // Scene texture policy is identical for every draw in this view. Resolve
@@ -2218,7 +2359,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     std::unordered_map<const Engine::Components::Mesh::InstanceData*, size_t> detailCostGroups;
     std::vector<Engine::Model::ProjectLayer> detailCostLayers;
     bool collectDetailCost = false;
-    if (!shadowOnly && !includeEditorVisuals &&
+    if (!shadowOnly && !hasPortalViews && !includeEditorVisuals &&
         Engine::Rendering::DetailBudget::Get().Enabled())
     {
         auto& collector = GetDetailCostCollector();
@@ -2316,7 +2457,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     std::unique_lock<std::mutex> retainedLock;
     RetainedDrawView* retainedView = nullptr;
     std::unique_ptr<PreparedDraw> retainedCheck;
-    if (retainedDrawsEnabled && !shadowOnly && !includeEditorVisuals &&
+    if (retainedDrawsEnabled && !shadowOnly && !hasPortalViews && !includeEditorVisuals &&
         !wireframeMode && !performanceHeatMode)
     {
         if (!m_retainedDraws) m_retainedDraws = std::make_shared<RetainedDrawCache>();
@@ -2500,7 +2641,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // dither under 0.5 m), so a band whose distance range misses the
         // block's bounds draws nothing. Skipping it here saves recording the
         // near bands of every distant forest block.
-        if (!shadowOnly && mesh && meshConfig.instanceLodBand >= 0 &&
+        if (!shadowOnly && !hasPortalViews && mesh && meshConfig.instanceLodBand >= 0 &&
             meshConfig.hasBounds)
         {
             const auto bounds = Engine::Rendering::TransformBounds(
@@ -2657,9 +2798,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             const DrawCBData drawData{ slot,
                 forceUnlitMode ? 0u : qualityLightCount,
                 (clusteredLightingEnabled ? kClusteredLightingFlag : 0u) |
-                    (mesh && mf.instanced ? (0x20000000u | (renderItem->geometryFade.w>=2.f ? 0x00100000u:0u)):0u), 0u };
+                    (mesh && mf.instanced ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u), 0u };
             draw.drawData = drawData;
-            objectData.geometryFade = mesh && meshConfig.instanceLodBand>=0 ? glm::vec4(float(meshConfig.instanceLodBand),draw.gpuLodDistances.x,draw.gpuLodDistances.y,instanceBandFadeMode) : scaleGeometryFade(renderItem->geometryFade, lodScale);
+            objectData.geometryFade = mesh && meshConfig.instanceLodBand>=0 ? glm::vec4(float(meshConfig.instanceLodBand),draw.gpuLodDistances.x,draw.gpuLodDistances.y,instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mf.runtimeGeometryFade:renderItem->geometryFade, lodScale);
             if (objectData.geometryFade.w >= 2.f && !Engine::Rendering::FairVisibilityLod()) {
                 objectData.geometryFade.y *= quality.geometry;
                 objectData.geometryFade.z *= quality.geometry;
@@ -2684,11 +2825,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             objectData.placementFade = mesh ? glm::vec4(mf.placementFadeStart, mf.placementFadeEnd,
                 grassMinimumPixels, grassPixelSize) : glm::vec4(0.f);
             std::copy(grassInteraction.data.begin(), grassInteraction.data.end(), objectData.grassCapsules);
+            draw.traversalChartPortal = renderItem->traversalChartPortal;
         };
         // Raster state from the material's alpha mode and sidedness.
         const auto resolveDrawPipeline = [&](PreparedDraw& draw,
             Engine::Components::MaterialAlphaMode alphaMode, bool doubleSided,
-            bool useSoftSurface)
+            bool useSourceChart, bool useSoftSurface)
         {
             Engine::Graphics::IPipelineState* materialPipeline = nullptr;
             if (isPreview)
@@ -2716,9 +2858,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             ? m_objectDoubleSidedPipeline.get()
                             : m_objectPipeline.get());
             const auto pipelineResolveStart = fastOnly ? RenderClock::time_point{} : RenderClock::now();
-            // The buffer BindObjectGeometry binds below (posed or the mesh's
-            // own) decides the vertex format custom shaders are built for.
-            draw.surfaceFormat = !sprite && mesh && mf.surfaceFormat && !useSoftSurface;
+            // The buffer BindObjectGeometry binds below (warped, posed or the
+            // mesh's own) decides the vertex format custom shaders are built for.
+            draw.surfaceFormat = !sprite && mesh && mf.surfaceFormat &&
+                !(!useSourceChart && renderItem->warpedVertexBuffer) && !useSoftSurface;
             draw.surfaceShaderResolved = false;
             // Workers share the view's foliage pipeline map.
             materialPipeline = SceneRendererMaterialShaders::ResolveObjectPipeline(
@@ -2741,7 +2884,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.constantBufferOffset = static_cast<UINT64>(slot) * kCBStride;
             const auto geometryBindStart = fastOnly ? RenderClock::time_point{} : RenderClock::now();
             SceneRendererDrawPreparation::BindObjectGeometry(
-                draw, *renderItem, useSoftSurface);
+                draw, *renderItem, useSourceChart, useSoftSurface);
             if (!fastOnly)
                 materialGeometryBindingMs += std::chrono::duration<double,std::milli>(
                     RenderClock::now()-geometryBindStart).count();
@@ -2754,11 +2897,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (retainedView && mesh && mat && record && !sprite && !belongsToPreview &&
             !renderItem->terrainSurface && !mf.terrainFormat &&
             !bakedStaticReceiver && !hasSceneLightProbeContributors &&
+            !renderItem->warpedVertexBuffer && !renderItem->traversalChartPortal &&
             renderItem->skinJointCount == 0 && !mf.posedVertexBuffer &&
-            !meshConfig.hasMorphTargets)
+            !meshConfig.hasMorphTargets && !useSourceChartMesh(*renderItem))
         {
             retainedSignature.materialRevision = record->revision;
             retainedSignature.lightingBand = lightingBand;
+            retainedSignature.spatialManipulator = renderItem->spatialManipulator;
             SceneRendererDrawPreparation::MaterialTextureIdentity(*record, retainedSignature.textures);
             retainedSignature.flags = (beyondLightingDistance ? 1u : 0u) |
                 (allowNormalMapping ? 2u : 0u) | (allowParallaxMapping ? 4u : 0u) |
@@ -2822,6 +2967,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             objectData.viewProjection = viewProjection;
             objectData.sphereView = view;
             objectData.world = renderItem->world;
+            objectData.traversalClipPlane = renderItem->traversalClipPlane;
             objectData.viewPositionAlphaCutoff = glm::vec4(cameraPosition,
                 objectData.viewPositionAlphaCutoff.w);
             applyTextureLod(objectData, record);
@@ -2838,7 +2984,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             applyDrawFrameState(draw, casterFade, qualityLightCount);
             draw.indexBuffer = draw.shadowIndexBuffer = nullptr;
             draw.indexCount = draw.shadowIndexCount = 0;
-            resolveDrawPipeline(draw, alphaMode, draw.doubleSided, false);
+            resolveDrawPipeline(draw, alphaMode, draw.doubleSided, false, false);
         };
         // Built in place: a PreparedDraw is ~2 KB, and zero-filling a local
         // then copying it into the vector showed in frame profiles. The
@@ -2907,6 +3053,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Explicit scope of the bundled forest audit; wind may be disabled.
             preparedDraw.treeGeometry = mf.treeTimingGeometry;
         }
+        preparedDraw.spatialManipulator = renderItem->spatialManipulator;
         preparedDraw.preview = isPreview;
         preparedDraw.terrain = mesh && mf.terrainFormat;
         // terrainSurface: the object has a Terrain or TerrainBatchAppearance
@@ -2929,10 +3076,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 drawTarget->pop_back();
                 return 0;
             }
-            const glm::mat4& world = renderItem->world;
+            const bool useSourceChart = useSourceChartMesh(*renderItem);
+            const glm::mat4 world = useSourceChart
+                ? sourceChartWorld(*renderItem) : renderItem->world;
             const bool useSoftSurface = !GetViewOverlays().meshEditPose &&
-                mf.posedVertexBuffer;
-            preparedDraw.objectData.geometryFade=meshConfig.instanceLodBand>=0 ? glm::vec4(float(meshConfig.instanceLodBand),scaledShadowLodDistances(preparedDraw.gpuLodDistances),instanceBandFadeMode) : scaleGeometryFade(renderItem->geometryFade, lodScale);
+                mf.posedVertexBuffer &&
+                !mf.portalPoseSnapshot &&
+                (useSourceChart || !renderItem->warpedVertexBuffer);
+            preparedDraw.objectData.geometryFade=meshConfig.instanceLodBand>=0 ? glm::vec4(float(meshConfig.instanceLodBand),scaledShadowLodDistances(preparedDraw.gpuLodDistances),instanceBandFadeMode) : scaleGeometryFade(hasPortalViews && renderItem->geometryFade.w>=2.f ? mf.runtimeGeometryFade:renderItem->geometryFade, lodScale);
             perPlacementFade(preparedDraw.objectData.geometryFade, mesh ? &mf : nullptr);
             // w: a far caster's minimum distance (Mesh::farShadowMinDistance);
             // Object.hlsl fades it in where the fixed band fades out.
@@ -2963,14 +3114,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             }
             preparedDraw.objectData.world = world;
             preparedDraw.objectData.viewProjection = viewProjection;
+            preparedDraw.objectData.traversalClipPlane =
+                renderItem->traversalClipPlane;
             preparedDraw.objectData.spriteUvRect = { 0.f, 0.f, 1.f, 1.f };
             if (renderItem->skinJointCount > 0 && !useSoftSurface)
                 preparedDraw.objectData.skinParams = {
                     static_cast<float>(renderItem->skinPaletteOffset),
                     static_cast<float>(renderItem->skinJointCount), 0.f, 0.f };
             if (!useSoftSurface && !GetViewOverlays().meshEditPose &&
-                meshConfig.hasMorphTargets &&
-                mf.morphDeltaBuffer && mf.morphWeightBuffer)
+                !mf.portalPoseSnapshot && meshConfig.hasMorphTargets &&
+                mf.morphDeltaBuffer && mf.morphWeightBuffer &&
+                (useSourceChart || !renderItem->warpedVertexBuffer))
             {
                 preparedDraw.morphDeltaBuffer = mf.morphDeltaBuffer;
                 preparedDraw.morphWeightBuffer = mf.morphWeightBuffer;
@@ -3005,16 +3159,20 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Independent prefab cards carry their authored caster sidedness.
             if (meshConfig.instanceLodBand>=0)
                 preparedDraw.shadowDoubleSided=preparedDraw.doubleSided;
-            preparedDraw.drawData = { slot, 0u, mf.instanced ? (0x20000000u | (renderItem->geometryFade.w>=2.f ? 0x00100000u:0u)):0u, 0u };
+            preparedDraw.drawData = { slot, 0u, mf.instanced ? (0x20000000u | (renderItem->geometryFade.w>=2.f && !hasPortalViews ? 0x00100000u:0u)):0u, 0u };
+            preparedDraw.traversalChartPortal =
+                renderItem->traversalChartPortal;
             SceneRendererDrawPreparation::BindObjectGeometry(
-                preparedDraw, *renderItem, useSoftSurface);
+                preparedDraw, *renderItem, useSourceChart, useSoftSurface);
             ++slot;
             return 0;
         }
         preparedDraw.occlusionCandidate = occlusionQueriesEnabled &&
             !wireframeMode &&
             !sortedItem.blended && !sprite &&
-            renderItem->geometryFade.w < .5f;
+            renderItem->geometryFade.w < .5f &&
+            !renderItem->warpedVertexBuffer &&
+            !renderItem->traversalChartPortal;
         preparedDraw.occlusionId = static_cast<uint64_t>(
             reinterpret_cast<uintptr_t>(obj));
         // Version 3 and later bake lighting into generated material assets.
@@ -3042,7 +3200,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 ? baked.irradiance
                 : (probeLighting.valid
                     ? probeLighting.irradiance : glm::vec3(0.f));
-        glm::mat4 world = renderItem->world;
+        const bool useSourceChart = useSourceChartMesh(*renderItem);
+        glm::mat4 world = useSourceChart
+            ? sourceChartWorld(*renderItem) : renderItem->world;
         if (sprite)
         {
             if (mode2D)
@@ -3081,9 +3241,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         objectData.viewProjection = viewProjection;
         objectData.sphereView = view;
         objectData.world = world;
+        objectData.traversalClipPlane = renderItem->traversalClipPlane;
         objectData.spriteUvRect = { 0.f, 0.f, 1.f, 1.f };
         const bool useSoftSurface = !GetViewOverlays().meshEditPose && mesh &&
-            mf.posedVertexBuffer;
+            mf.posedVertexBuffer &&
+            !mf.portalPoseSnapshot &&
+            (useSourceChart || !renderItem->warpedVertexBuffer);
         if (renderItem->skinJointCount > 0 && !useSoftSurface)
         {
             objectData.skinParams = {
@@ -3091,8 +3254,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static_cast<float>(renderItem->skinJointCount), 0.f, 0.f };
         }
         const bool useGpuMorphs = !useSoftSurface && !GetViewOverlays().meshEditPose && mesh && !sprite &&
-            meshConfig.hasMorphTargets &&
-            mf.morphDeltaBuffer && mf.morphWeightBuffer;
+            !mf.portalPoseSnapshot && meshConfig.hasMorphTargets &&
+            mf.morphDeltaBuffer && mf.morphWeightBuffer &&
+            (useSourceChart || !renderItem->warpedVertexBuffer);
         if (useGpuMorphs)
         {
             preparedDraw.morphDeltaBuffer = mf.morphDeltaBuffer;
@@ -3152,6 +3316,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 cameraPosition, 0.5f);
         }
         section(4);
+        SceneRendererDrawPreparation::PrepareTerrainMaterial(
+            *this, *renderItem, preparedDraw, objectData, includeEditorVisuals,
+            forceUnlitMode, terrainMaterialState);
         materialLock.unlock();
         if (includeEditorVisuals && mesh == GetViewOverlays().weightPaintMesh &&
             GetViewOverlays().weightPaintBone >= 0)
@@ -3206,7 +3373,54 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (forceUnlitMode)
             objectData.ambientUnlit.w = 1.f;
 
-        const uint32_t qualityLightCount = beyondLightingDistance ? 0u :
+        // Static terrain's inexpensive directional pass must keep the sun
+        // through the detailed-to-far-field join. The generic lighting
+        // distance cap otherwise leaves an ambient-only dark ring before the
+        // unlit distant terrain starts.
+        const bool fastTerrainLighting =
+            (static_cast<uint32_t>(objectData.materialParams.w) & 8192u) != 0u &&
+            objectData.ambientUnlit.w < 0.5f;
+        const bool farTerrainVertexLighting =
+            (static_cast<uint32_t>(objectData.materialParams.w) & 16384u) != 0u;
+        if (fastTerrainLighting || farTerrainVertexLighting)
+        {
+            // w: shadowed sun index + 1. Distant tiles take far-cascade
+            // shadows too (Object.hlsl, flag 16384).
+            objectData.bakedDirectional = glm::vec4(terrainSunRadiance,
+                shadowSelection.valid && terrainSunIndex ==
+                    static_cast<int>(shadowSelection.lightIndex)
+                    ? static_cast<float>(terrainSunIndex + 1) : 0.f);
+            objectData.bakedLightDirection = glm::vec4(terrainSunDirection, 0.f);
+            // Long-range sun shadow from the far height grid. Terrain leaves
+            // material slots 0-5 empty, so the map borrows slot 4.
+            // The packet's map (captured in prepare for the frame's sun); the
+            // live manager only on the immediate paths.
+            Engine::Components::TerrainManager::SunShadowMap sunShadow;
+            if (terrainSunIndex >= 0 && renderItem->object)
+            {
+                if (const auto* constants = RecordingConstants(); constants && constants->terrain)
+                {
+                    if (const auto* managerFrame = constants->terrain->Find(renderItem->object))
+                        sunShadow = managerFrame->sunShadow;
+                }
+                else if (auto* manager = renderItem->object->GetComponentInParent<
+                        Engine::Components::TerrainManager>(); manager && manager->longRangeShadows)
+                {
+                    // Camera passes only (terrain lighting): the camera lock.
+                    std::lock_guard<std::recursive_mutex> sunShadowLock(m_cameraRecordingMutex);
+                    sunShadow = manager->GetSunShadowMap(m_graphicsProvider, terrainSunDirection);
+                }
+            }
+            {
+                if (sunShadow.texture)
+                {
+                    preparedDraw.textures[4] = sunShadow.texture;
+                    objectData.terrainSunShadow = sunShadow.mapping;
+                }
+            }
+        }
+        const uint32_t qualityLightCount = fastTerrainLighting
+            ? 0u : beyondLightingDistance ? 0u :
             (lightingBand
                 ? std::min(passFrameLightCount, lightingBand->maxRealtimeLights)
                 : passFrameLightCount);
@@ -3215,7 +3429,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
 
         section(2);
         // Finish view constants, select raster state, then bind draw geometry.
-        resolveDrawPipeline(preparedDraw, alphaMode, doubleSided, useSoftSurface);
+        resolveDrawPipeline(preparedDraw, alphaMode, doubleSided, useSourceChart, useSoftSurface);
         if (performanceHeatMode)
         {
             PerformanceHeatDrawInput heat;
@@ -3532,6 +3746,64 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Terrain virtual texture (camera views): configured from the scene's
     // terrain manager; the terrain draws it covers read it (Object.hlsl) and
     // are drawn into it at the start of submission (phase 9).
+    bool terrainVirtualTextureActive = false;
+    if (!shadowOnly && !hasPortalViews && m_terrainVirtualTexturePipeline)
+    {
+        Engine::Rendering::TerrainVirtualTexture::Settings settings;
+        TerrainManagerFrame liveManager;
+        const TerrainManagerFrame* manager = nullptr;
+        if (const auto* constants = RecordingConstants(); constants && constants->terrain)
+            manager = constants->terrain->managers.empty() ? nullptr : &constants->terrain->managers.front();
+        else if (const auto& managers = m_scene.GetComponents<Engine::Components::TerrainManager>(); !managers.empty())
+        {
+            liveManager.virtualTexture = managers.front()->virtualTexture;
+            liveManager.virtualTextureLevels = managers.front()->virtualTextureLevels;
+            liveManager.virtualTextureResolution = managers.front()->virtualTextureResolution;
+            liveManager.virtualTextureTexelMillimetres = managers.front()->virtualTextureTexelMillimetres;
+            manager = &liveManager;
+        }
+        if (manager)
+        {
+            // ENGINE_TERRAIN_VIRTUAL_TEXTURE=0/1 overrides the property (A/B runs).
+            static const int overrideValue = [] {
+                const char* v = std::getenv("ENGINE_TERRAIN_VIRTUAL_TEXTURE");
+                return v ? (v[0] == '1' ? 1 : 0) : -1;
+            }();
+            settings.enabled = overrideValue >= 0 ? overrideValue == 1 : manager->virtualTexture;
+            settings.levels = uint32_t(std::max(manager->virtualTextureLevels, 1));
+            settings.resolution = uint32_t(std::max(manager->virtualTextureResolution, 64));
+            settings.texelSize = manager->virtualTextureTexelMillimetres * .001f;
+        }
+        if (!m_terrainVirtualTexture) m_terrainVirtualTexture = std::make_unique<Engine::Rendering::TerrainVirtualTexture>();
+        terrainVirtualTextureActive = m_terrainVirtualTexture->Configure(m_graphicsProvider, settings);
+        if (terrainVirtualTextureActive)
+        {
+            glm::vec4 constants = m_terrainVirtualTexture->ShaderConstants();
+            static const bool vtDebug = std::getenv("ENGINE_TERRAIN_VT_DEBUG") != nullptr;
+            static const int vtDebugLevel = vtDebug ? std::max(1, std::atoi(std::getenv("ENGINE_TERRAIN_VT_DEBUG"))) : 0;
+            if (vtDebug) constants.w = 1.f + float(vtDebugLevel);
+            const auto arrays = m_terrainVirtualTexture->Textures();
+            // Terrain draws bind through slot 26, and the submission loop then
+            // rebinds every slot up to the highest count bound so far from the
+            // next draw's own array: slots 16-23 hold the view's cookies and
+            // IES profiles (BindPhotometryTextures), so every draw carries them
+            // there, or the sun's cookie turns black for later draws (grass
+            // after terrain went dark).
+            std::array<const Engine::Graphics::IGraphicsTexture*, 8> photometry{};
+            for (size_t i = 0; i < photometryTextures.size() && i < photometry.size(); ++i)
+                photometry[i] = photometryTextures[i].get();
+            for (auto& draw : preparedDraws)
+            {
+                for (size_t i = 0; i < photometry.size(); ++i) draw.textures[16 + i] = photometry[i];
+                if (Engine::Rendering::TerrainVirtualTexture::Fills(draw))
+                {
+                    draw.objectData.terrainTrailReserved = constants;
+                    for (uint32_t i = 0; i < 3; ++i) draw.textures[24 + i] = arrays[i];
+                    draw.textureSlotCount = std::max(draw.textureSlotCount, 27u);
+                }
+            }
+        }
+    }
     // Render phase 6: apply screen LOD, upload object records, and build instance batches.
     slowRenderLog.Mark(6);
     if (MeshStateVerifyEnabled())
@@ -3540,12 +3812,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         VerifyMeshRenderStates(preparedDraws, frameRenderItems, shadowOnly ? 1 : 0);
     }
     // Pipelined frame: from here on this pass reads its packet and the mesh
-    // render states (A4). The camera pass waited for its occlusion buffer in visibility; an early
+    // render states (A4), unless spatial manipulators or portal views are in
+    // the frame (warp volumes, portal passes: live reads to the end). The
+    // camera pass waited for its occlusion buffer in visibility; an early
     // build nothing adopted (it reads occluder vertices) is joined first.
     // From then on the live meshes may change under this pass (the phase 7
     // check below is skipped: it would compare with the next frame's meshes).
     bool frontHalfReleased = false;
-    if (frontHalfDone.signal)
+    if (frontHalfDone.signal && frameManipulators.empty() && !hasPortalViews && !terrainWarpActive)
     {
         if (!shadowOnly)
         {
@@ -3584,7 +3858,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 }
     }
     if(!shadowOnly && !(includeEditorVisuals && instanceLodDisplayOverride >= 0)) for(auto& draw:preparedDraws)
-        if(SceneRendererDrawPreparation::ScreenLodPolicy(*this, draw, includeEditorVisuals)) draw.drawData.flags|=0x00800000u;
+        if(SceneRendererDrawPreparation::ScreenLodPolicy(*this, draw, hasPortalViews, includeEditorVisuals)) draw.drawData.flags|=0x00800000u;
     SceneRendererObjectRecordUpload recordUpload(
         *this, preparedDraws, shadowOnly);
     PassTimings().materialRecordUploadMs = std::chrono::duration<double,
@@ -3609,7 +3883,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     using AutomaticGroup = Engine::Rendering::DrawBatchPreparation::Group;
     const auto phaseMark_p6Batching = std::chrono::steady_clock::now();
     auto instanceBatching = SceneInstanceBatching::Prepare(*this,
-        preparedDraws, shadowOnly, automaticInstancing, includeEditorVisuals);
+        preparedDraws, shadowOnly, automaticInstancing, hasPortalViews, includeEditorVisuals);
     if (traceLayer && !shadowOnly)
         for (const auto& draw : preparedDraws)
             PassTimings().traceDraws += TracedObject(draw.object);
@@ -3720,12 +3994,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             Engine::Rendering::SceneRendererLighting::AmbientOcclusionBuffer(*this));
     }
 
+    const auto isSpatialManipulatorCarrierDraw = [&](const PreparedDraw& draw)
+    {
+        return draw.spatialManipulator && draw.spatialManipulator->enabled;
+    };
+
     SceneRendererGeometrySubmission geometrySubmission(*this, context);
 
     SceneRendererLodSelection lodSelection;
     lodSelection.Prepare(*this, preparedDraws, cam, cameraPosition,
         viewProjection, detailWidth, detailHeight, instanceViewOrdinal,
-        shadowOnly, includeEditorVisuals,
+        shadowOnly, hasPortalViews, includeEditorVisuals,
         instanceLodDisplayOverride);
     if (!shadowOnly)
         for (const auto& draw : preparedDraws)
@@ -3762,7 +4041,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         uint32_t lod = 0;
         uint64_t view = 0;
     };
-    static_assert(sizeof(Engine::Rendering::InstanceCullConstants) <= 128);
+    static_assert(sizeof(Engine::Rendering::InstanceCullConstants) <= 128 &&
+        sizeof(Engine::Rendering::GpuBladeConstants) <= 128);
     std::vector<DeferredCull> deferredCulls;
     bool deferCulls = false;
     // Two-phase occlusion: a hoisted pool batch's retest of what last frame's
@@ -3849,7 +4129,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const bool screenColor=!shadowOnly && !visibility &&
             instanceLodDisplayOverride < 0 &&
             SceneRendererDrawPreparation::ScreenLodPolicy(*this,
-                representative, includeEditorVisuals);
+                representative, hasPortalViews, includeEditorVisuals);
         // The group's meshes as prepared (MeshRenderState), not the live ones.
         const auto& representativeState=*representative.meshState;
         if(gather && !representativeState.geometry.instanced) gather->usable=false;
@@ -3901,7 +4181,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // has ~13 species ranges at 3 levels over every tile in reach).
             // ENGINE_COVER_TILE_SKIP=0 turns it off, for A/B runs.
             static const bool coverSkipEnabled=[]{ const char* v=std::getenv("ENGINE_COVER_TILE_SKIP"); return !(v && v[0]=='0'); }();
-            const bool coverSkip=coverSkipEnabled && instanceLodDisplayOverride<0 && gpuLod &&
+            const bool coverSkip=coverSkipEnabled && !hasPortalViews && instanceLodDisplayOverride<0 && gpuLod &&
                 representative.meshConfig.instanceLodBand<0 && representative.objectData.placementFade.y>0.f;
             std::vector<glm::vec2> memberDistances;
             const auto memberDistance=[&](size_t index)->glm::vec2
@@ -4445,13 +4725,44 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     uint64_t(sourceRange.vertexCount / 3u) * count;
                 if(!(replaySlot && replaySlot->lookedUp) && !std::is_sorted(tiles.begin(),tiles.end(),tileOrder))
                     std::sort(tiles.begin(),tiles.end(),tileOrder);
+                // GPU grass blade carriers (Rendering/GpuGrassBlades.h): the
+                // blade generation pass writes their visible list. Camera only.
+                auto* const bladeField=representative.meshConfig.gpuBladeField;
+                if(bladeField && (shadowOnly || !bladeField->data)) continue;
+                // Only with the blade shader itself: until the material shader
+                // has compiled the default pipeline would read blade records as
+                // pool indices (unbounded root SRV reads hang the GPU).
+                if(bladeField && !representative.surfaceShaderResolved) continue;
+                // Measurement only: ENGINE_GPU_GRASS_DEBUG=1 generates blades
+                // without drawing them, 2 skips the carrier altogether, 3 draws
+                // zero-height blades, 4 acts as a renderer without blades.
+                static const int bladeDebug=[]{ const char* v=std::getenv("ENGINE_GPU_GRASS_DEBUG"); return v ? std::atoi(v) : 0; }();
+                if(bladeField && bladeDebug==2) continue;
                 bool gpu=instanceLodDisplayOverride < 0 && gpuInstanceCulling &&
                     recordContext->SupportsIndirectDraws() &&
-                    (count>=32 || gpuLod || representative.meshConfig.instanceLodBand>=0);
+                    (count>=32 || gpuLod || representative.meshConfig.instanceLodBand>=0 || bladeField);
+                if(bladeField && bladeDebug==4) gpu=false; // tests the mesh grass fallback
                 // The parallel replay runs only once the cull pipeline was tried
-                // (nothing below writes then).
+                // (nothing below writes then) and never for blade carriers.
                 std::unique_lock<std::recursive_mutex> pipelineLock;
                 if(!parallelReplay) pipelineLock=LockRecordingShared();
+                if(gpu && bladeField && !m_grassBladeAttempted)
+                {
+                    m_grassBladeAttempted=true;
+                    auto shader=m_graphicsProvider->GetShaderCompiler()->CompileFromFile(
+                        EngineShaderPath("GrassBlades.hlsl"),"CSMain",Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0);
+                    if(shader) m_grassBladePipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(shader.get());
+                    else std::fprintf(stderr,"GrassBlades.hlsl: %s\n",m_graphicsProvider->GetShaderCompiler()->GetLastError().c_str());
+                }
+                if(bladeField && !(gpu && m_grassBladePipeline))
+                {
+                    // Not drawable here (the editor's fixed-LOD view aside):
+                    // the meadow falls back to mesh grass (GrassBlades::Update).
+                    if(instanceLodDisplayOverride < 0 && (bladeDebug==4 ||
+                        !gpuInstanceCulling || !recordContext->SupportsIndirectDraws() || m_grassBladeAttempted))
+                        bladeField->unavailable=true;
+                    continue;
+                }
                 if(gpu && !m_instanceCullAttempted)
                 {
                     m_instanceCullAttempted=true;
@@ -4463,7 +4774,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             EngineShaderPath("InstanceCullJobs.hlsl"),"CSJobs",Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
                             m_instanceCullJobsPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(jobs.get());
                 }
-                gpu=gpu && m_instanceCullPipeline;
+                gpu=gpu && (m_instanceCullPipeline || bladeField);
                 // The lock covered the pipelines' first compile only; held to
                 // the end of the range it made the camera and shadow passes'
                 // batch loops take turns (todo.md C1). What the rest shares
@@ -4472,6 +4783,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static const bool narrowBatchLock=ReadEnvFlag("ENGINE_NARROW_BATCH_LOCK",true);
                 if(narrowBatchLock && pipelineLock.owns_lock()) pipelineLock.unlock();
                 if(gpu && !deferCulls) gpu=recordContext->BeginComputePass();
+                if(bladeField && !gpu) continue;
                 DrawCBData constants=representative.drawData;
                 constants.objectIndex=objectBase; constants.flags|=(uint32_t(residentLod)<<21)|0x00080000u;
                 // A range with a shorter reach than its mesh (fine grass among shrubs).
@@ -4491,11 +4803,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 std::unique_lock<std::recursive_mutex> acquireLock;
                 if(!parallelReplay) acquireLock=LockRecordingShared();
                 // Two-phase occlusion for this batch (hoisted camera culls only).
-                const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && cullOcclusionFlag==4 &&
+                const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && !bladeField && cullOcclusionFlag==4 &&
                     !OcclusionProbe().active;
                 auto& batches=shadowOnly ? m_shadowPersistentBatches : m_persistentBatches;
                 auto& buffers=batches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
-                    0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
+                    bladeField ? bladeField->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
                         : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch, prefetch,
                     parallelReplay ? &m_recordingMutex : nullptr);
                 bool retestRecorded=false;
@@ -4561,7 +4873,46 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 else if(buffers.modeChanged) ++storage.cacheMode;
                 else if(buffers.membershipChanged) ++storage.cacheMembership;
                 else if(buffers.metadataChanged) ++storage.cacheMetadata;
-                if(gpu)
+                if(gpu && bladeField)
+                {
+                    // Reset the draw arguments, then one group per patch of the
+                    // camera-centred grid (GrassBlades.hlsl).
+                    recordContext->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
+                    Engine::Rendering::GpuBladeConstants blade{};
+                    std::memcpy(blade.viewProjection,&cullViewProjection[0][0],sizeof(blade.viewProjection));
+                    const float patch=std::max(.5f,bladeField->patchSize), reach=std::max(1.f,bladeField->reach);
+                    blade.camera[0]=cameraPosition.x; blade.camera[1]=cameraPosition.y; blade.camera[2]=cameraPosition.z; blade.camera[3]=reach;
+                    const int side=int(std::ceil(2.f*reach/patch))+1;
+                    blade.grid[0]=int(std::floor((cameraPosition.x-reach)/patch));
+                    blade.grid[1]=int(std::floor((cameraPosition.z-reach)/patch));
+                    blade.grid[2]=side; blade.grid[3]=1;
+                    blade.draw[0]=tiles.front().range.z; blade.draw[1]=sourceRange.vertexCount;
+                    blade.draw[2]=bladeField->capacity; blade.draw[3]=(cullOcclusionFlag && automaticOcclusion ? 1u:0u) | (bladeDebug==3 ? 2u:0u);
+                    auto* data=bladeField->data.get();
+                    if(deferCulls)
+                    {
+                        DeferredCull deferred{m_grassBladePipeline.get(),data,data,automaticOcclusion ? automaticOcclusion : data,buffers.output.get()};
+                        deferred.size=sizeof(blade); deferred.groups=uint32_t(side*side);
+                        std::memcpy(deferred.reset.data(),&blade,sizeof(blade));
+                        blade.grid[3]=0; std::memcpy(deferred.cull.data(),&blade,sizeof(blade));
+                        deferredCulls.push_back(deferred); ++PassTimings().gpuBatches;
+                    }
+                    else
+                    {
+                    const auto bind=[&]{
+                        recordContext->SetComputePipeline(m_grassBladePipeline.get());
+                        recordContext->SetComputeReadBuffer(data); recordContext->SetComputeReadBuffer(data,1);
+                        recordContext->SetComputeReadBuffer(automaticOcclusion ? automaticOcclusion : data,2);
+                        recordContext->SetComputeWriteBuffer(buffers.output.get());
+                        recordContext->SetComputeConstants(&blade,sizeof(blade));
+                    };
+                    bind(); recordContext->DispatchCompute(1); recordContext->StorageBarrier(buffers.output.get());
+                    blade.grid[3]=0;
+                    bind(); recordContext->DispatchCompute(uint32_t(side*side));
+                    recordContext->StorageBarrier(buffers.output.get()); recordContext->EndComputePass(); ++PassTimings().gpuBatches;
+                    }
+                }
+                else if(gpu)
                 {
                     ++PassTimings().gpuGrassBatches;
                     if(shadowOnly) ++(parallelReplay ? replay->shadowGpuGrassBatches : m_lastShadowCpuTiming.gpuGrassBatches);
@@ -4678,7 +5029,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     retest.draw.compact = nullptr;
                     retest.drawReady = true;
                 }
-                if (prepassVisibility && gpu && buffers.output)
+                if (prepassVisibility && gpu && !bladeField && buffers.output)
                 {
                     const uint64_t bytes = buffers.output->GetSize();
                     if (!buffers.compact || buffers.compact->GetSize() < bytes)
@@ -4698,10 +5049,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         " lod " + std::to_string(residentLod) + " outputBytes " + std::to_string(buffers.output ? buffers.output->GetSize() : 0) +
                         (buffers.cold ? " cold" : "") + (buffers.membershipChanged ? " membership" : "") +
                         (buffers.metadataChanged ? " metadata" : "") + " allocations " + std::to_string(buffers.allocations));
-                if(!deferCulls)
+                if(!(bladeField && bladeDebug==1) && !deferCulls)
                 instanceDraw.Submit(*recordContext, levelPipeline, m_emptyMorphDeltaBuffer.get(),
                     m_emptyMorphWeightBuffer.get());
-                if (drawCapture) drawCapture->push_back(instanceDraw);
+                if (drawCapture && !(bladeField && bladeDebug==1)) drawCapture->push_back(instanceDraw);
                 ++submitted.draws;
                 submitted.instances += buffers.candidates;
                 submitted.triangles += static_cast<uint64_t>(
@@ -4821,7 +5172,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // the explicit pre-view phase. This keeps Vulkan render passes unnested and
     // lets DX12 bind a depth-only target without reconstructing prior OM state.
     const auto phaseMark_p7 = std::chrono::steady_clock::now();
-    // Render phase 7: submit directional shadow passes.
+    // Render phase 7: submit directional and portal shadow passes.
     slowRenderLog.Mark(7);
     if (MeshStateVerifyEnabled() && !shadowOnly && !frontHalfReleased)
     {
@@ -5044,14 +5395,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // single-owner view cache untouched.
         Engine::Rendering::RenderJobs::Get().For(shadowCascadeCount,1,[&](size_t cascade)
         {
-            const auto frameVisible=
+            const auto frameVisible=hasPortalViews ? std::vector<uint8_t>{} :
                 SpatialIndex(instanceSerial).QueryUncached(drawShadowViewProjections[cascade]);
             auto& visible=cascadeVisible[cascade];
             visible.resize(preparedDraws.size(),0);
             for(size_t drawIndex=0;drawIndex<preparedDraws.size();++drawIndex)
             {
                 const PreparedDraw& draw=preparedDraws[drawIndex];
-                if (!draw.castsShadow || !draw.shadowVertexBuffer) continue;
+                if (!draw.castsShadow || !draw.shadowVertexBuffer ||
+                    isSpatialManipulatorCarrierDraw(draw)) continue;
                 if(!frameVisible.empty() &&
                     !frameVisible[frameRenderItems[draw.frameItemIndex].objectSlot]) continue;
                 visible[drawIndex]=!SceneRendererShadows::IsOutsideCascade(draw, drawShadowCascades, static_cast<uint32_t>(cascade));
@@ -5311,11 +5663,184 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_lastShadowCpuTiming.passRestoreMs = 0.0;
     }
 
+    // Render phase 8: schedule portal views and prepare their stencil/aperture work.
     slowRenderLog.Mark(8);
+    const auto portalStart = std::chrono::steady_clock::now();
+    if (shadowOnly && shadowSelection.valid &&
+        m_realtimeShadowSettings.portalPolicy !=
+            Engine::Model::PortalShadowPolicy::ReuseMain)
+    {
+        auto* bufferFactory = m_graphicsProvider->GetBufferFactory();
+        auto* textureFactory = m_graphicsProvider->GetTextureFactory();
+        const uint32_t portalResolution = std::clamp(static_cast<uint32_t>(
+            static_cast<float>(m_realtimeShadowSettings.portalAtlasResolution) *
+            shadowSelection.resolutionScale), 256u, 4096u);
+        const uint32_t portalCascadeCount = std::clamp(
+            m_realtimeShadowSettings.portalCascadeCount, 1u, 4u);
+        for (PortalShadowCacheEntry& entry : m_portalShadowCache)
+        {
+            if (entry.ownerCamera != cam || !entry.targetChart ||
+                !entry.selected)
+                continue;
+            if (!entry.atlas || entry.atlasResolution != portalResolution)
+            {
+                if (entry.atlas)
+                    RetireRenderResource(m_retiredShadowTextures, std::move(entry.atlas));
+                entry.atlas = textureFactory
+                    ? textureFactory->CreateDepthTexture2D(
+                        portalResolution, portalResolution)
+                    : nullptr;
+                entry.atlasResolution = entry.atlas ? portalResolution : 0u;
+                entry.rendered = false;
+            }
+            // A recorded native frame may still be reading these upload
+            // buffers when the next frame prepares its portal shadows.
+            if (entry.bufferCapacity != m_objectCapacity ||
+                t_recordingNativeCommands)
+            {
+                if (entry.constantBuffer && entry.constantMapped)
+                    entry.constantBuffer->Unmap();
+                if (entry.objectBuffer && entry.objectMapped)
+                    entry.objectBuffer->Unmap();
+                if (entry.constantBuffer)
+                    RetireSceneBuffer(std::move(entry.constantBuffer));
+                if (entry.objectBuffer)
+                    RetireSceneBuffer(std::move(entry.objectBuffer));
+                entry.constantBuffer = bufferFactory->CreateBuffer(
+                    Engine::Graphics::IGraphicsBuffer::Usage::ConstantBuffer,
+                    Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
+                    static_cast<uint64_t>(m_objectCapacity) * 4u * kCBStride,
+                    nullptr, sizeof(DrawCBData));
+                entry.objectBuffer = bufferFactory->CreateBuffer(
+                    Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
+                    Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
+                    static_cast<uint64_t>(m_objectCapacity) * 4u *
+                        sizeof(ObjectGPUData), nullptr, sizeof(ObjectGPUData));
+                entry.constantMapped = entry.constantBuffer
+                    ? entry.constantBuffer->Map() : nullptr;
+                entry.objectMapped = entry.objectBuffer
+                    ? entry.objectBuffer->Map() : nullptr;
+                entry.bufferCapacity = entry.constantMapped && entry.objectMapped
+                    ? m_objectCapacity : 0u;
+                entry.rendered = false;
+            }
+            if (!entry.atlas || !entry.constantMapped || !entry.objectMapped)
+                continue;
+
+            const auto portalCascades = SceneRendererShadows::BuildCascades(
+                *this, shadowSelection, quality, cam, entry.view, portalResolution,
+                portalCascadeCount);
+            entry.viewProjections = portalCascades.viewProjections;
+            entry.cascadeSplits = portalCascades.splits;
+            entry.cascadeData = portalCascades.data;
+            entry.cameraData = portalCascades.cameraData;
+            for (uint32_t cascade = 0; cascade < portalCascades.count; ++cascade)
+            {
+                for (const PreparedDraw& draw : preparedDraws)
+                {
+                    const uint32_t recordIndex = cascade * m_objectCapacity +
+                        draw.drawData.objectIndex;
+                    ObjectGPUData shadowData = draw.objectData;
+                    shadowData.viewProjection =
+                        portalCascades.viewProjections[cascade];
+                    shadowData.shadowCasterFade.z=1.f;
+                    shadowData.materialParams.w = static_cast<float>(
+                        static_cast<uint32_t>(shadowData.materialParams.w) &
+                        (1u | 32u));
+                    shadowData.ambientUnlit.w = 1.f;
+                    shadowData.environmentParams = glm::vec4(0.f);
+                    std::memcpy(static_cast<uint8_t*>(entry.objectMapped) +
+                        static_cast<size_t>(recordIndex) * sizeof(ObjectGPUData),
+                        &shadowData, sizeof(shadowData));
+                    DrawCBData shadowDraw = draw.drawData;
+                    shadowDraw.objectIndex = recordIndex;
+                    shadowDraw.lightCount = 0;
+                    shadowDraw.flags &= ~kClusteredLightingFlag;
+                    std::memcpy(static_cast<uint8_t*>(entry.constantMapped) +
+                        static_cast<uint64_t>(recordIndex) * kCBStride,
+                        &shadowDraw, sizeof(shadowDraw));
+                }
+            }
+            entry.objectBuffer->FlushMappedWrites(0,
+                static_cast<uint64_t>(portalCascades.count) *
+                    m_objectCapacity * sizeof(ObjectGPUData));
+            if (!context->BeginDepthOnlyPass(entry.atlas.get(), Engine::Graphics::Depth::ClearValue))
+                continue;
+            context->SetStructuredBuffer(6, m_lightDataBuffer.get());
+            context->SetStructuredBuffer(7, entry.objectBuffer.get());
+            context->SetStructuredBuffer(8, RecordingBoneBuffer());
+            const uint32_t tileResolution = portalCascades.count > 1u
+                ? portalResolution / 2u : portalResolution;
+            for (uint32_t cascade = 0; cascade < portalCascades.count; ++cascade)
+            {
+                const uint32_t tileX = portalCascades.count > 1u
+                    ? cascade & 1u : 0u;
+                const uint32_t tileY = portalCascades.count > 1u
+                    ? cascade >> 1u : 0u;
+                context->SetViewport({ static_cast<float>(tileX * tileResolution),
+                    static_cast<float>(tileY * tileResolution),
+                    static_cast<float>(tileResolution),
+                    static_cast<float>(tileResolution), 0.f, 1.f });
+                context->SetScissorRect({
+                    static_cast<int32_t>(tileX * tileResolution),
+                    static_cast<int32_t>(tileY * tileResolution),
+                    static_cast<int32_t>((tileX + 1u) * tileResolution),
+                    static_cast<int32_t>((tileY + 1u) * tileResolution) });
+                for (const PreparedDraw& draw : preparedDraws)
+                {
+                    if (!draw.castsShadow || !draw.vertexBuffer ||
+                        isSpatialManipulatorCarrierDraw(draw) ||
+                        !Scene::IsObjectInSpatialRegion(draw.object,
+                            entry.contentScopeRoot) ||
+                        !Engine::Rendering::Portal::
+                            IsTraversalInstanceVisibleInConnectedChart(
+                                draw.traversalChartPortal, entry.targetChart))
+                        continue;
+                    Engine::Graphics::IPipelineState* shadowPipeline =
+                        draw.shadowDoubleSided
+                            ? m_directionalShadowDoubleSidedPipeline.get()
+                            : m_directionalShadowPipeline.get();
+                    context->SetPipeline(geometrySubmission.GeometryPipeline(draw, shadowPipeline));
+                    const uint32_t recordIndex = cascade * m_objectCapacity +
+                        draw.drawData.objectIndex;
+                    context->SetConstantBuffer(0, entry.constantBuffer.get(),
+                        static_cast<uint64_t>(recordIndex) * kCBStride);
+                    for (uint32_t textureSlot = 0;
+                        textureSlot < 12; ++textureSlot)
+                        if (textureSlot != 7u)
+                            context->SetTexture(
+                                textureSlot, draw.textures[textureSlot]);
+                    geometrySubmission.SubmitGeometry(draw);
+                }
+            }
+            context->EndDepthOnlyPass();
+            entry.rendered = true;
+        }
+    }
+
+    const auto updatePortalShadowDebug = [&]()
+    {
+        m_shadowDebugSnapshot.portalAtlasCount = 0;
+        m_shadowDebugSnapshot.renderedPortalAtlasCount = 0;
+        for (const PortalShadowCacheEntry& entry : m_portalShadowCache)
+        {
+            if (entry.atlas)
+                ++m_shadowDebugSnapshot.portalAtlasCount;
+            if (entry.atlas && entry.rendered)
+                ++m_shadowDebugSnapshot.renderedPortalAtlasCount;
+        }
+        m_shadowDebugSnapshot.portalAtlasResolution =
+            m_realtimeShadowSettings.portalPolicy ==
+                Engine::Model::PortalShadowPolicy::ReuseMain
+                ? 0u : m_realtimeShadowSettings.portalAtlasResolution;
+    };
+
     if (shadowOnly)
     {
+        updatePortalShadowDebug();
         m_lastShadowCpuTiming.instances=PassTimings().instances;
         const auto shadowEnd = std::chrono::steady_clock::now();
+        m_lastShadowCpuTiming.portalMs = shadowElapsedMs(portalStart, shadowEnd);
         m_lastShadowCpuTiming.totalMs = shadowElapsedMs(
             shadowCpuStart, shadowEnd);
         return;
@@ -5346,9 +5871,40 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         return Stage::Opaque;
     };
     PassOrdinaryDraws()=0;
-    // Render phase 9: submit camera geometry and debug overlays.
+    // Render phase 9: submit camera geometry, portal views, and debug overlays.
     slowRenderLog.Mark(9);
     const auto submissionStart=RenderClock::now();
+    // Terrain virtual texture fill: once per prepared frame, before any
+    // terrain draw samples it.
+    if (terrainVirtualTextureActive)
+    {
+        const auto serial = FrameSerial();
+        static const bool skipFill = std::getenv("ENGINE_TERRAIN_VT_NOFILL") != nullptr; // diagnostics
+        static const bool uploadOnly = std::getenv("ENGINE_TERRAIN_VT_UPLOADONLY") != nullptr; // diagnostics
+        if (uploadOnly) ensureRecordsUploaded();
+        if (serial != m_terrainVirtualTextureSerial && !skipFill && !uploadOnly)
+        {
+            m_terrainVirtualTextureSerial = serial;
+            ensureRecordsUploaded();
+            const auto fillStart = RenderClock::now();
+            m_terrainVirtualTexture->Record(context, m_graphicsProvider, preparedDraws, cameraPosition,
+                m_terrainVirtualTexturePipeline.get(),
+                FrameSlot(),
+                [&](const PreparedDraw& draw) { geometrySubmission.SubmitGeometry(draw); },
+                VertexFormatPipeline(m_terrainVirtualTexturePipeline.get(), true) != m_terrainVirtualTexturePipeline.get()
+                    ? VertexFormatPipeline(m_terrainVirtualTexturePipeline.get(), true) : nullptr);
+            static const bool vtLog = std::getenv("ENGINE_TERRAIN_VT_LOG") != nullptr;
+            if (vtLog)
+            {
+                const auto& vt = m_terrainVirtualTexture->LastStatistics();
+                if (vt.rectangles)
+                    std::printf("[TerrainVT] %u rects, %u draws, %llu texels, %u full levels, %.2f ms record\n",
+                        vt.rectangles, vt.draws, static_cast<unsigned long long>(vt.texels), vt.fullLevels,
+                        std::chrono::duration<double, std::milli>(RenderClock::now() - fillStart).count());
+            }
+        }
+    }
+    slowRenderLog.Sub("c.vt");
     const double uploadBeforeSubmission=PassTimings().uploadMs;
     // Resolve coverage before expensive masked-surface lighting. Both passes
     // consume the SAME visibility/LOD output and constants, including editor
@@ -5357,7 +5913,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     std::vector<uint8_t> foliageDepthPrepared(automaticGroups.size(), 0);
     // ENGINE_TERRAIN_ONLY=1 (diagnostics): the camera view draws terrain only.
     static const bool terrainOnlyDebug = ReadEnvFlag("ENGINE_TERRAIN_ONLY", false);
-    const bool foliageDepthEnabled = !wireframeMode && !terrainOnlyDebug &&
+    const bool foliageDepthEnabled = !wireframeMode && !hasPortalViews && !terrainOnlyDebug &&
         !m_diagnosticOpaqueDepthEqual && ReadEnvFlag("ENGINE_FOLIAGE_DEPTH_PREPASS", true);
     // Opaque instanced groups (building kits, props) join the prepass too: the
     // colour replay then shades each pixel once instead of every interior
@@ -5371,6 +5927,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         return draw.mesh && draw.meshState->geometry.instanced && draw.materialRecord &&
             draw.materialRecord->shader.empty() && !draw.blended && !draw.preview &&
             !draw.terrain && !draw.terrainCell && !draw.pmxOutline &&
+            !draw.spatialManipulator && !draw.traversalChartPortal &&
             !draw.meshConfig.usesGrassShadowBudget && ((flags & 32u) || opaquePrepass) && !(flags & 64u) &&
             draw.objectData.skinParams.y <= 0.f && !draw.meshConfig.hasMorphTargets &&
             !draw.meshConfig.hasSurfaceOffsets &&
@@ -5676,6 +6233,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if(!lodSelection.IsSelected(draw)) continue;
         if (!draw.vertexBuffer)
             continue;
+        // Spatial manipulators are logical scene components. Meshes or
+        // materials accidentally attached to their carrier object never act
+        // as runtime visualization for portals, matrix links, or warp volumes.
+        if (isSpatialManipulatorCarrierDraw(draw))
+            continue;
         if (draw.occlusionCandidate &&
             context->IsOccluded(draw.occlusionId))
         {
@@ -5754,19 +6316,31 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Editor views only: the selection test walks the draw's parents
         // (0.14 ms a game camera pass for nothing, 2026-12-06).
         if (!includeEditorVisuals) continue;
-        const bool selectedObject =
+        const uint64_t selectedPlacementId = GetViewOverlays().selectedPlacementId;
+        const auto* instanceData = draw.mesh && draw.meshState->geometry.instanced
+            ? draw.meshState->geometry.instanceData.get() : nullptr;
+        const auto* drawLayer = draw.object
+            ? draw.object->GetComponentInParent<
+                Engine::Components::TerrainObjectLayer>() : nullptr;
+        const bool selectedPlacement = selectedPlacementId != 0 &&
+            GetViewOverlays().selectedPlacementLayer && drawLayer &&
+            drawLayer->Owner == GetViewOverlays().selectedPlacementLayer && instanceData &&
+            std::find(instanceData->placementIds.begin(),
+                instanceData->placementIds.end(), selectedPlacementId) !=
+                    instanceData->placementIds.end();
+        const bool selectedObject = selectedPlacementId == 0 &&
             (GetViewOverlays().selectedMesh ? draw.mesh == GetViewOverlays().selectedMesh
                 : draw.object == GetViewOverlays().selectedObject);
         if (includeEditorVisuals && !draw.preview &&
             draw.mesh != GetViewOverlays().weightPaintMesh &&
-            selectedObject && m_objectOutlinePipeline)
+            (selectedPlacement || selectedObject) && m_objectOutlinePipeline)
         {
             context->SetPipeline(geometrySubmission.GeometryPipeline(
                 draw, m_objectOutlinePipeline.get()));
             context->SetConstantBuffer(
                 0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
             geometrySubmission.SubmitGeometry(draw, false,
-                0);
+                selectedPlacement ? selectedPlacementId : 0);
         }
     }
     runRetests();   // no transparent draw this view
@@ -5883,38 +6457,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
     }
 
-    ensureRecordsUploaded();
-    RenderParticles(context, proj * view, view);
-    // Scene helpers (grid) after opaque objects so blending works correctly.
-    if (includeEditorVisuals && FrameSettings().showGrid && m_gridPipeline)
-    {
-        const auto& settings = FrameSettings();
-        GridCBData gridData{};
-        // Reconstruct grid rays relative to the camera. Inverting a matrix
-        // with a large camera translation loses precision near the horizon.
-        gridData.invVP = glm::inverse(proj * glm::mat4(glm::mat3(view)));
-        gridData.cameraPos = cameraPosition;
-        gridData.cellSize = settings.gridCellSize;
-        gridData.gridColor = { settings.gridColor.x, settings.gridColor.y, settings.gridColor.z, settings.gridOpacity };
-        // One zoom level for the whole plane keeps the grid's hierarchy
-        // stable as the camera moves. The shader uses axisColor.a for it.
-        const float gridBaseSpacing = std::max(std::abs(settings.gridCellSize), 0.000001f);
-        const float gridZoomLevel = mode2D ? 0.f : std::clamp(
-            std::log10(std::max(std::abs(cameraPosition.y) / gridBaseSpacing,
-                0.000001f)), -6.f, 8.f);
-        gridData.axisColor = { settings.gridOriginColor.x, settings.gridOriginColor.y,
-            settings.gridOriginColor.z, gridZoomLevel };
-        gridData.fadeDistance = settings.gridFadeDistance;
-        gridData.nearPlane = cameraProjection.nearPlane;
-        gridData.farPlane = cameraProjection.farPlane;
-        gridData.mode2D = mode2D ? 1.f : 0.f;
-        std::memcpy(m_gridCBMapped, &gridData, sizeof(GridCBData));
-        context->SetPipeline(m_gridPipeline.get());
-        context->SetConstantBuffer(0, m_gridConstantBuffer.get(), 0);
-        // Fullscreen triangle (3 vertices, no vertex buffer).
-        context->DrawInstanced(3, 1, 0, 0);
-    }
-    slowRenderLog.Sub("c.overlays");
+    ScenePortalRenderingContext portalRendering{
+        *this, context, preparedDraws, automaticGroups, cam, view, proj,
+        viewProjection, cameraPosition, viewportWidth, viewportHeight,
+        portalRenderSlotsPerView, portalObjectSlotCount,
+        cameraUsesSourceWarpChart, includeEditorVisuals, mainShadowCascades,
+        geometrySubmission, lodSelection, submitAutomaticGroup,
+        isSpatialManipulatorCarrierDraw, ensureRecordsUploaded,
+        resolvePortalTarget };
+    ScenePortalRendering::Render(portalRendering);
+    slowRenderLog.Sub("c.portals");
     const auto retainedUiStart=RenderClock::now();
     // Screen-space retained UI is a game-view pass. The scene editor camera
     // should inspect UI objects in the scene without applying runtime
@@ -5927,6 +6479,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_uiRenderer->Render(*this, context, aspect, static_cast<float>(viewportHeight), false,
             !t_recordingNativeCommands);
     slowRenderLog.Sub("c.ui");
+    updatePortalShadowDebug();
     slowRenderLog.Sub("c.debug");
     // Texture footprints join here (not in FootprintJoin's destructor) so the
     // slow-render log times the wait: 1.4 ms median, 7 ms p90 in the city (2026-12-05).

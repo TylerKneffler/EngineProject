@@ -64,6 +64,7 @@
 #include "Core/Assets/Scripts/Controllers/PathCamera.h"
 #include "Core/Assets/Scripts/Utilities/PerformanceOverlayView.h"
 #include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
+#include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Game/Application/PerformanceOverlay.h"
@@ -275,6 +276,8 @@ void RegisterGameComponents()
     ::Engine::Serialization::RegisterComponentType<Rotate>("Rotate");
     ::Engine::Serialization::RegisterComponentType<FirstPersonController>("FirstPersonController");
     ::Engine::Serialization::RegisterComponentType<MainMenuGameManager>("MainMenuGameManager");
+    ::Engine::Serialization::RegisterComponentType<PortalSplitAfterDelay>(
+        "PortalSplitAfterDelay");
     ::Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");
 #endif
@@ -572,7 +575,7 @@ private:
                     // B2a: the next frame is prepared beside the recording
                     // still running (both read only their own packets), then
                     // the recording is harvested. Not when the recording
-                    // reads live scene state (live mesh occluders) or with
+                    // reads live scene state (portals, warp volumes) or with
                     // ENGINE_PREPARE_BESIDE_RECORDING=0 (A/B): harvest first.
                     static const bool prepareBesideRecording = [] {
                         const char* v = std::getenv("ENGINE_PREPARE_BESIDE_RECORDING"); return !(v && v[0] == '0'); }();
@@ -927,7 +930,7 @@ private:
             RecordFrame(*frame, *out);
         });
         // B2b: the front half reads only the packet too, so the update need
-        // not wait for it (still waits with live mesh occluders).
+        // not wait for it (still waits with portals or warp volumes).
         if (!frame->drawPacket ||
             !Engine::Rendering::RenderSystem::For(m_scene).RecordsWithoutFrontHalfWait(*frame->drawPacket))
             latch->Wait();
@@ -1135,7 +1138,7 @@ public:
                     "simulation_update_ms,update_handoff_wait_ms,scene_prepare_ms,command_record_ms,"
                     "prepare_handoff_wait_ms,particle_replay_ms,worker_record_ms,shadow_replay_ms,clear_ms,scene_replay_ms,end_frame_ms,queue_submission_ms,"
                     "present_ms,gpu_valid,gpu_stage_sum_ms,gpu_shadow_ms,gpu_terrain_ms,gpu_grass_ms,"
-                    "gpu_opaque_ms,gpu_transparent_ms\n";
+                    "gpu_portal_ms,gpu_opaque_ms,gpu_transparent_ms\n";
         }
         m_worker = std::thread([this] { Run(); });
     }
@@ -1569,6 +1572,8 @@ private:
                     ::Engine::Graphics::GpuTimingStage::Terrain)]
                 << ',' << telemetry.gpuMilliseconds[static_cast<size_t>(
                     ::Engine::Graphics::GpuTimingStage::Grass)]
+                << ',' << telemetry.gpuMilliseconds[static_cast<size_t>(
+                    ::Engine::Graphics::GpuTimingStage::Portal)]
                 << ',' << telemetry.OpaqueMilliseconds()
                 << ',' << telemetry.gpuMilliseconds[static_cast<size_t>(
                     ::Engine::Graphics::GpuTimingStage::Transparent)]
