@@ -136,7 +136,7 @@
           <Camera.target _arrayEncoding="spaceSeparatedNumbers">283.659532 18.1425583 -3220.39605</Camera.target>
           <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
         </components:Camera>
-        <components:PathCamera PathCamera.pathObjectName="Midtown loop" PathCamera.speed="12" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="true" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="false" />
+        <components:PathCamera PathCamera.pathObjectName="Midtown loop" PathCamera.speed="5" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="true" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="false" />
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers" />
     </item>

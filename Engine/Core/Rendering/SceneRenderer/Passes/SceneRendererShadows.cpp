@@ -304,7 +304,10 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
     glm::mat4 farRegionViewProjection(1.f);
     if (shadowSelection.valid)
     {
-        ++renderer.m_directionalShadowFrameCounter;
+        // Counted once a frame: this runs for the shadow pass and again for the camera pass,
+        // and the cache policy below (shadow pass only) counted its ages in half frames, so
+        // its "every 4 frames" checks ran every 2 (2026-12-08).
+        if (shadowOnly) ++renderer.m_directionalShadowFrameCounter;
         const ShadowCascadeSet requestedShadowCascades = BuildCascades(
             renderer, shadowSelection, quality, cam, view, renderer.m_directionalShadowResolution,
             renderer.m_realtimeShadowSettings.directionalCascadeCount);
@@ -431,6 +434,14 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                         renderer.m_directionalShadowRefreshCursor =
                             (refreshCascade + 1u) % refreshCount;
                     }
+                    // A/B overrides of the project's intervals: ENGINE_SHADOW_CONTENT_FRAMES,
+                    // ENGINE_SHADOW_REGION_FRAMES.
+                    static const int contentOverride = [] { const char* v = std::getenv("ENGINE_SHADOW_CONTENT_FRAMES"); return v && *v ? std::atoi(v) : 0; }();
+                    static const int regionOverride = [] { const char* v = std::getenv("ENGINE_SHADOW_REGION_FRAMES"); return v && *v ? std::atoi(v) : 0; }();
+                    const uint64_t contentFrames = uint64_t(std::max(1, contentOverride > 0 ? contentOverride
+                        : int(renderer.m_realtimeShadowSettings.contentRefreshFrames)));
+                    const uint64_t regionFrames = uint64_t(std::max(1, regionOverride > 0 ? regionOverride
+                        : int(renderer.m_realtimeShadowSettings.farRegionRefreshFrames)));
                     if (requestedShadowCascades.hasFarCascade)
                     {
                         const uint32_t farCascade = requestedShadowCascades.count - 1u;
@@ -453,7 +464,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                             renderer.m_directionalShadowFarRegionContentValid &&
                             context->SupportsDepthRectangleClear() &&
                             renderer.m_directionalShadowFrameCounter -
-                                renderer.m_directionalShadowFarRegionCheckFrame >= 4u)
+                                renderer.m_directionalShadowFarRegionCheckFrame >= regionFrames)
                         {
                             renderer.m_directionalShadowFarRegionCheckFrame =
                                 renderer.m_directionalShadowFrameCounter;
@@ -504,7 +515,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                             // levels and leaf textures were still streaming in,
                             // which nothing announces; a still camera never
                             // crosses a step), and stayed so until the next step.
-                            if (!directionalShadowDirtyMask[cascade] && age >= 8u &&
+                            if (!directionalShadowDirtyMask[cascade] && age >= contentFrames &&
                                 (age >= 120u || ShadowCascadeContent(frameRenderItems,
                                     renderer.m_directionalShadowCachedViewProjections[cascade]) !=
                                     renderer.m_directionalShadowCascadeContent[cascade]))

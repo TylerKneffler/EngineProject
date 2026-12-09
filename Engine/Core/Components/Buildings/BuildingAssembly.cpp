@@ -11,6 +11,8 @@
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Editing/TerrainMeshStamp.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -21,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <limits>
@@ -28,6 +31,7 @@
 #include <mutex>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace Engine::Components
 {
@@ -150,6 +154,17 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("entranceDrop", entranceDrop, "Building");
     RegisterFieldTooltip("entranceDrop", "How far below the ground floor the street in front of the entrance lies "
         "(m): the entrance gets concrete steps down to it. 0: none.");
+    RegisterField("stampGround", stampGround, "Ground");
+    RegisterFieldTooltip("stampGround", "Cut the terrain exactly along the ground-floor outline and lay it as a "
+        "level pad under the building, ramping to the ground round it (drawn and collided).");
+    RegisterField("groundBand", groundBand, "Ground");
+    RegisterFieldTooltip("groundBand", "Width (m) of the ramp from the pad's edge to the terrain round it.");
+    RegisterField("groundDrop", groundDrop, "Ground");
+    RegisterFieldTooltip("groundDrop", "How far below the ground floor the pad lies (m). -1: the entrance drop, "
+        "so the entrance steps land on it.");
+    RegisterField("groundFill", groundFill, "Ground");
+    RegisterFieldTooltip("groundFill", "Fill the pad under the building. Off: the terrain is open inside the "
+        "outline (a basement brings its own floor).");
     RegisterField("ruinOpenings", ruinOpenings, "Building");
     RegisterFieldTooltip("ruinOpenings", "Share of a damaged or partly collapsed masonry building's upper bays "
         "that are broken out, in clusters (a partly collapsed one also loses part of its top floor). -1: by its "
@@ -1231,6 +1246,152 @@ bool BuildingAssembly::UpdateBounds()
     m_floorHeight = kit->floor;
     m_resolvedInterior = BuiltInterior();
     return true;
+}
+
+namespace
+{
+// UpdateGroundStamps' state per scene: each stamping building's pad, and the cells to publish.
+struct GroundStamp
+{
+    uint64_t signature = 0;
+    uint64_t placement = 0;    // the building's and the manager's transform revisions, checked every frame
+    uint32_t frame = 0;        // the last frame it was listed
+    bool valid = false;        // the outline made a cut (otherwise remembered, not retried each frame)
+    Engine::Components::TerrainManager* manager = nullptr;
+    std::pair<int, int> cell{0, 0};
+    Engine::Components::TerrainStampCut cut;
+};
+struct GroundStamps
+{
+    std::unordered_map<const BuildingAssembly*, GroundStamp> stamps;
+    std::set<std::pair<Engine::Components::TerrainManager*, std::pair<int, int>>> dirty;
+    uint32_t frame = 0;
+    uint64_t revision = 0;     // the scene's BuildingAssembly list and the manager, at the last full pass
+    size_t cursor = 0;         // where the next partial pass starts
+};
+std::unordered_map<const Engine::Scene::Scene*, GroundStamps>& GroundStampState()
+{
+    static std::unordered_map<const Engine::Scene::Scene*, GroundStamps> state;
+    return state;
+}
+}
+
+void BuildingAssembly::UpdateGroundStamps(Engine::Scene::Scene& scene)
+{
+    auto& state = GroundStampState()[&scene];
+    const auto managers = scene.GetComponents<TerrainManager>();
+    auto* manager = managers.empty() ? nullptr : managers.front();
+    // A/B runs only: ENGINE_BUILDING_GROUND_STAMPS=0 lifts every pad (stampGround stays the setting).
+    static const bool stampsOff = [] { const char* v = std::getenv("ENGINE_BUILDING_GROUND_STAMPS"); return v && v[0] == '0'; }();
+    if (stampsOff) manager = nullptr;
+    const uint32_t frame = ++state.frame;
+    // Buildings added or removed (a cell streamed): every building, a moved one redone. Otherwise a
+    // sixteenth of them each frame, rehashed in full (an inspector edit, a move, a toggle shows
+    // within 16 frames), so a frame stays cheap with thousands of buildings loaded.
+    const auto& buildings = scene.GetComponents<BuildingAssembly>();
+    const uint64_t revision = (scene.GetComponentRevision<BuildingAssembly>() + 1) * 1099511628211ull ^ uint64_t(uintptr_t(manager));
+    const bool full = revision != state.revision;
+    state.revision = revision;
+    const size_t count = buildings.size();
+    const size_t visits = full ? count : std::min(count, count / 16 + 1);
+    const auto drop = [&](std::unordered_map<const BuildingAssembly*, GroundStamp>::iterator it) {
+        if (it->second.valid) state.dirty.insert({it->second.manager, it->second.cell});
+        return state.stamps.erase(it);
+    };
+    for (size_t visit = 0; visit < visits; ++visit)
+    {
+        auto* building = buildings[full ? visit : (state.cursor + visit) % count];
+        if (!building || !building->Owner) continue;
+        const bool wanted = manager && manager->Owner && building->stampGround && building->Owner->IsEnabledInHierarchy();
+        auto found = state.stamps.find(building);
+        if (!wanted)
+        {
+            if (found != state.stamps.end()) drop(found);
+            continue;
+        }
+        const uint64_t placement = building->Owner->transform.GetWorldRevision() * 1099511628211ull ^
+            manager->Owner->transform.GetWorldRevision() ^ uint64_t(uintptr_t(manager)) * 31ull;
+        if (found != state.stamps.end())
+        {
+            found->second.frame = frame;
+            if (full && found->second.placement == placement) continue;
+        }
+        uint64_t signature = 1469598103934665603ull;
+        const auto mix = [&](uint64_t value) { signature = (signature ^ value) * 1099511628211ull; };
+        const auto mixFloat = [&](float value) { uint32_t bits; std::memcpy(&bits, &value, 4); mix(bits); };
+        mix(building->Owner->transform.GetWorldRevision());
+        mix(manager->Owner->transform.GetWorldRevision());
+        mix(uint64_t(uintptr_t(manager)));
+        mixFloat(building->groundBand); mixFloat(building->groundDrop); mixFloat(building->entranceDrop);
+        mixFloat(building->width); mixFloat(building->depth); mix(building->groundFill ? 1 : 2);
+        for (const auto& tier : building->tiers)
+        {
+            mix(uint64_t(tier.fromFloor));
+            for (const auto& p : tier.outline) { mixFloat(p.x); mixFloat(p.y); }
+        }
+        if (found != state.stamps.end() && found->second.signature == signature) { found->second.placement = placement; continue; }
+        // The ground-floor outline (building frame: x along the front, z out of it), at the pad.
+        std::vector<glm::vec2> outline;
+        for (const auto& tier : building->tiers)
+            if (tier.fromFloor == 0 && tier.outline.size() >= 3) { outline = tier.outline; break; }
+        if (outline.empty())
+            outline = {{0.f, 0.f}, {building->width, 0.f}, {building->width, -building->depth}, {0.f, -building->depth}};
+        const float padDrop = std::max(0.f, building->groundDrop >= 0.f ? building->groundDrop : building->entranceDrop);
+        const glm::dmat4 toManager = glm::inverse(manager->Owner->transform.GetWorldMatrixD()) *
+            building->Owner->transform.GetWorldMatrixD();
+        std::vector<glm::vec3> border;
+        for (const auto& p : outline)
+            border.push_back(glm::vec3(toManager * glm::dvec4(p.x, -padDrop, p.y, 1.0)));
+        GroundStamp stamp;
+        stamp.signature = signature;
+        stamp.placement = placement;
+        stamp.frame = frame;
+        stamp.manager = manager;
+        if (found != state.stamps.end() && found->second.valid) state.dirty.insert({found->second.manager, found->second.cell});
+        const float spanX = float(manager->cellsX) * manager->cellWidth, spanZ = float(manager->cellsY) * manager->cellDepth;
+        if (spanX <= 0.f || spanZ <= 0.f ||
+            !MakeTerrainStampCut(std::move(border), std::max(building->groundBand, .05f), false, stamp.cut))
+        {
+            stamp.cut = {};
+            state.stamps[building] = std::move(stamp);
+            continue;
+        }
+        stamp.cut.fill = building->groundFill;
+        // Ground anywhere from well below the pad up to the ground floor (and the ramp's reach
+        // above it) inside the footprint is replaced: the building was raised onto the highest
+        // ground inside it (tools/apocalypse_ground_rule.py).
+        const float pad = stamp.cut.inner.front().y;
+        stamp.cut.yLow = std::min(stamp.cut.yLow, pad - std::max(building->foundation, 2.f) - 2.f);
+        stamp.cut.yHigh = std::max(stamp.cut.yHigh, pad + padDrop + std::max(building->groundBand, 2.f) + 2.f);
+        stamp.valid = true;
+        const glm::vec2 middle = (stamp.cut.low + stamp.cut.high) * .5f;
+        stamp.cell = {int(std::floor(middle.x / spanX)), int(std::floor(middle.y / spanZ))};
+        state.dirty.insert({manager, stamp.cell});
+        state.stamps[building] = std::move(stamp);
+    }
+    // Buildings gone (removed with their cell, destroyed): only a full pass lists every building.
+    if (full)
+        for (auto it = state.stamps.begin(); it != state.stamps.end();)
+            it = it->second.frame == frame ? std::next(it) : drop(it);
+    else
+        state.cursor = count ? (state.cursor + visits) % count : 0;
+    if (state.dirty.empty()) return;
+    // Each changed cell's pads, together.
+    std::map<std::pair<TerrainManager*, std::pair<int, int>>, std::vector<TerrainStampCut>> byCell;
+    for (const auto& key : state.dirty) byCell[key];
+    for (const auto& [building, stamp] : state.stamps)
+    {
+        const auto cell = byCell.find({stamp.manager, stamp.cell});
+        if (stamp.valid && cell != byCell.end()) cell->second.push_back(stamp.cut);
+    }
+    for (auto& [key, cuts] : byCell)
+    {
+        // A manager gone with its scene objects is not called (managers listed this frame only).
+        if (std::find(managers.begin(), managers.end(), key.first) == managers.end()) continue;
+        key.first->SetNearStitchCuts(key.second, cuts.empty() ? nullptr
+            : std::make_shared<const std::vector<TerrainStampCut>>(std::move(cuts)), TerrainManager::NearCutSource::Buildings);
+    }
+    state.dirty.clear();
 }
 
 void BuildingAssembly::UpdateInteriors(Engine::Scene::Scene& scene)

@@ -38,6 +38,7 @@ namespace Engine::Scene { class Scene; }
 
 namespace Engine::Components
 {
+class BuildingAssembly;
 class Camera;
 class TerrainObjectLayer;
 class VolumeTerrain;
@@ -164,8 +165,17 @@ public:
     // edge exactly (TerrainMeshStamp.h). A leaf stitches the cuts of its cell
     // and the eight around it that reach it; a cell whose cuts change builds
     // the leaves near it again. Null or empty clears the cell.
-    void SetNearStitchCuts(Cell cell, std::shared_ptr<const std::vector<TerrainStampCut>> cuts);
-    void ClearNearStitchCuts();
+    // Each source (NearCutSource) keeps its own cuts per cell; all are stitched together.
+    // A colliding source's cuts (buildings' ground pads) also cut the cells' collision
+    // chunks (VolumeTerrain::SetExternalCuts), so walking follows the stitched ground;
+    // curbs have colliders of their own.
+    enum class NearCutSource : uint32_t { Curbs = 0, Buildings = 1 };
+    void SetNearStitchCuts(Cell cell, std::shared_ptr<const std::vector<TerrainStampCut>> cuts,
+        NearCutSource source = NearCutSource::Curbs);
+    void ClearNearStitchCuts(NearCutSource source = NearCutSource::Curbs);
+    // The loaded cells' collision chunks given the colliding sources' cuts reaching them
+    // (in each cell's space); each frame, only cells whose cuts changed (Update).
+    void SyncCollisionCuts();
     size_t GetNearStitchCutCount() const;
     // Cells that own a .volumeedit file (cellDataDirectory, scanned once;
     // AddVolumeEdit adds to it).
@@ -1179,6 +1189,14 @@ private:
     std::set<Cell> m_farStandInsReleased;
     std::set<Cell> m_farStandInsCovered;   // SetFarStandInsCovered
     bool FarStandInsReplaced(const Terrain& terrain) const;
+    // Each loaded cell's buildings (children with a BuildingAssembly), for FarStandInsReplaced:
+    // walking every child of a cell with GetComponent was ~4 % of the simulation thread in the
+    // city (BuildingFarMeshes asks for every distant cell each frame, 2026-12-08). Rebuilt when
+    // the scene's BuildingAssembly revision changes (a cell object freed and another
+    // made at its address adds or removes buildings, which changes it too).
+    struct CellBuildingList { uint64_t revision = UINT64_MAX;
+        std::vector<std::pair<const Engine::Core::Object*, const BuildingAssembly*>> buildings; };
+    mutable std::unordered_map<const Engine::Core::Object*, CellBuildingList> m_cellBuildingLists;
     // Near/far cell handover (Rendering/CellHandover.h): a cell whose own
     // objects are ready cross-fades from the far trees over
     // SceneSettings::lodTransitionSeconds before it counts as covered (and its
@@ -1415,7 +1433,10 @@ private:
     // Near leaves: each loaded cell's paint as the leaves
     // read it, by the cell's surface revision (an edit builds them again).
     std::map<Cell, std::pair<uint64_t, std::shared_ptr<const VolumeTerrain::Paint>>> m_nearPaint;
-    std::map<Cell, std::shared_ptr<const std::vector<TerrainStampCut>>> m_nearStitchCuts;
+    std::map<Cell, std::map<NearCutSource, std::shared_ptr<const std::vector<TerrainStampCut>>>> m_nearStitchCuts;
+    // Bumped when a colliding source's cuts change; each loaded cell's VolumeTerrain keeps the
+    // revision its external cuts were made at (SyncCollisionCuts).
+    uint64_t m_collisionCutRevision = 1;
     // Replaced near leaf meshes, released once the frames in flight are done.
     std::vector<std::pair<uint64_t, std::unique_ptr<Mesh>>> m_retiredNearMeshes;
 public:

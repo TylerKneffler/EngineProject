@@ -323,6 +323,63 @@ bool MakeTerrainStampCut(std::vector<glm::vec3> border, float band, bool flat, T
     return true;
 }
 
+namespace
+{
+// Whether a polygon (x, z; counter-clockwise) turns the same way at every corner
+// (collinear points, such as strip points along an edge, allowed).
+bool ConvexInPlan(const std::vector<glm::vec3>& polygon)
+{
+    const size_t n = polygon.size();
+    for (size_t i = 0; i < n; ++i)
+    {
+        const glm::vec3& a = polygon[i], & b = polygon[(i + 1) % n], & c = polygon[(i + 2) % n];
+        const float cross = (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x);
+        if (cross < -1e-6f) return false;
+    }
+    return true;
+}
+
+// Ear clipping of a simple polygon (vertex indices, counter-clockwise in x, z): triangles
+// (a, b, c) counter-clockwise. Collinear corners are dropped without a triangle.
+void EarClipInPlan(const std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t> ring,
+    std::vector<uint32_t>& triangles)
+{
+    const auto at = [&](uint32_t v) { return glm::vec2(vertices[v].pos[0], vertices[v].pos[2]); };
+    const auto cross = [](glm::vec2 a, glm::vec2 b, glm::vec2 c) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+    size_t guard = ring.size() * ring.size() + 8;
+    while (ring.size() > 3 && guard-- > 0)
+    {
+        const size_t n = ring.size();
+        bool clipped = false;
+        for (size_t i = 0; i < n && !clipped; ++i)
+        {
+            const uint32_t ia = ring[(i + n - 1) % n], ib = ring[i], ic = ring[(i + 1) % n];
+            const glm::vec2 a = at(ia), b = at(ib), c = at(ic);
+            const float turn = cross(a, b, c);
+            if (std::abs(turn) <= 1e-7f) { ring.erase(ring.begin() + std::ptrdiff_t(i)); clipped = true; break; }
+            if (turn < 0.f) continue;   // reflex
+            bool inside = false;
+            for (size_t k = 0; k < n && !inside; ++k)
+            {
+                const uint32_t v = ring[k];
+                if (v == ia || v == ib || v == ic) continue;
+                const glm::vec2 p = at(v);
+                if (p == a || p == b || p == c) continue;
+                inside = cross(a, b, p) >= 0.f && cross(b, c, p) >= 0.f && cross(c, a, p) >= 0.f;
+            }
+            if (inside) continue;
+            triangles.insert(triangles.end(), {ia, ib, ic});
+            ring.erase(ring.begin() + std::ptrdiff_t(i));
+            clipped = true;
+        }
+        if (!clipped) break;   // not simple: leave the rest open
+    }
+    if (ring.size() == 3 && std::abs(cross(at(ring[0]), at(ring[1]), at(ring[2]))) > 1e-7f)
+        triangles.insert(triangles.end(), {ring[0], ring[1], ring[2]});
+}
+}
+
 size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vector<uint32_t>& indices,
     const std::vector<TerrainStampCut>& cuts, std::vector<uint32_t>* touched, const glm::vec2* clipLow,
     const glm::vec2* clipHigh)
@@ -470,6 +527,24 @@ size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vecto
                 if (touched) touched->push_back(static_cast<uint32_t>(vertices.size() - 1));
                 return static_cast<uint32_t>(vertices.size() - 1);
             };
+            // A concave piece (a building's L- or U-shaped pad, BuildingAssembly::
+            // stampGround): ear-clipped, as a fan from its centre would cover the
+            // notch. Convex pieces keep the fan (curbs: unchanged).
+            if (!ConvexInPlan(polygon))
+            {
+                std::vector<uint32_t> ring;
+                for (const auto& point : polygon) ring.push_back(addVertex(point));
+                std::vector<uint32_t> triangles;
+                EarClipInPlan(vertices, ring, triangles);
+                for (size_t t = 0; t + 2 < triangles.size(); t += 3)
+                {
+                    // Counter-clockwise in (x, z), as the fan's (c, k, k + 1).
+                    if (upPositive) indices.insert(indices.end(), {triangles[t], triangles[t + 2], triangles[t + 1]});
+                    else indices.insert(indices.end(), {triangles[t], triangles[t + 1], triangles[t + 2]});
+                    ++added;
+                }
+                continue;
+            }
             // A fan from the piece's centre: points along its edges (strip
             // points, clip points) make no slivers.
             glm::vec3 centre(0.f);

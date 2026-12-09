@@ -83,9 +83,20 @@ bool TerrainManager::FarStandInsReplaced(const Terrain& terrain) const
     // The cell's buildings (RestoreCellBuildings: children of the cell object) have built
     // their draws; a cell with none has nothing to wait for.
     if (!terrain.Owner) return false;
-    for (const auto* child : terrain.Owner->Children)
-        if (const auto* building = child ? child->GetComponent<BuildingAssembly>() : nullptr)
-            if (child->IsEnabledInHierarchy() && !building->IsBuilt()) return false;
+    auto* scene = terrain.Owner->GetScene();
+    const uint64_t revision = scene ? scene->GetComponentRevision<BuildingAssembly>() : 0;
+    if (m_cellBuildingLists.size() > 4096) m_cellBuildingLists.clear();   // unloaded cells' entries
+    auto& list = m_cellBuildingLists[terrain.Owner];
+    if (!scene || list.revision != revision)
+    {
+        list.revision = revision;
+        list.buildings.clear();
+        for (const auto* child : terrain.Owner->Children)
+            if (const auto* building = child ? child->GetComponent<BuildingAssembly>() : nullptr)
+                list.buildings.emplace_back(child, building);
+    }
+    for (const auto& [child, building] : list.buildings)
+        if (child->IsEnabledInHierarchy() && !building->IsBuilt()) return false;
     return true;
 }
 

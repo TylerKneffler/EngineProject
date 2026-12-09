@@ -590,6 +590,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
     // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
     Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
+    // Their ground pads (stampGround) into the terrain's stitched cuts.
+    Engine::Components::BuildingAssembly::UpdateGroundStamps(m_scene);
     Engine::Components::BuildingFarMeshes::Update(m_scene);
     // Road kits (street furniture along roads): rebuilt when their road or its
     // junctions change, within ~2 ms a frame (a city has thousands; the rest
