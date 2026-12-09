@@ -10,9 +10,9 @@ namespace Engine::Rendering
 struct RenderViewIdentity
 {
     uint64_t id=0;
-    bool portal=false,shadow=false;
+    bool shadow=false;
     bool operator==(const RenderViewIdentity& other) const
-    { return id==other.id && portal==other.portal && shadow==other.shadow; }
+    { return id==other.id && shadow==other.shadow; }
 };
 struct InstanceStorageTimings
 {
@@ -168,7 +168,7 @@ struct RenderCpuTimings
     uint64_t clusterCacheHits=0,clusterUploadBytes=0;
     uint64_t instanceTileReused=0,instanceTileBuilt=0,instanceTileWorkerPasses=0;
     uint64_t batchEligibleDraws=0,batchCacheHits=0,batchWorkerJobs=0,batchReusedKeys=0;
-    double workerActiveMs=0, mainJobMs=0, workerWaitMs=0, retainedUiMs=0, portalMs=0;
+    double workerActiveMs=0, mainJobMs=0, workerWaitMs=0, retainedUiMs=0;
     double workerQueueMs=0,workerDependencyMs=0;
     uint64_t configuredWorkers=0;
     uint64_t workerJobs=0, workerTasks=0;
@@ -225,7 +225,7 @@ struct RenderCpuTimings
         ADD(instanceTilePrepareMs); ADD(instanceTileReused); ADD(instanceTileBuilt); ADD(instanceTileWorkerPasses);
         ADD(clusterPreparationMs); ADD(clusterCacheHits); ADD(clusterUploadBytes);
         ADD(batchEligibleDraws); ADD(batchCacheHits); ADD(batchWorkerJobs); ADD(batchReusedKeys);
-        ADD(workerActiveMs); ADD(mainJobMs); ADD(workerWaitMs); ADD(retainedUiMs); ADD(portalMs);
+        ADD(workerActiveMs); ADD(mainJobMs); ADD(workerWaitMs); ADD(retainedUiMs);
         ADD(workerQueueMs); ADD(workerDependencyMs);
         configuredWorkers=std::max(configuredWorkers,value.configuredWorkers);
         ADD(workerJobs); ADD(workerTasks);

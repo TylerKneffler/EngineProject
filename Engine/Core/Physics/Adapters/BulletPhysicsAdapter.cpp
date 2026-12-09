@@ -64,41 +64,6 @@ uint64_t ContactIdentity(const btManifoldPoint& point,
     return hash;
 }
 
-void AddPortalRimBox(btTriangleMesh& triangles, const glm::vec3& first,
-    const glm::vec3& second, const glm::vec3& normal,
-    const glm::vec3& outward, float halfWidth,
-    float halfDepth)
-{
-    const glm::vec3 edge = second - first;
-    const float edgeLength = glm::length(edge);
-    if (edgeLength <= 1e-5f)
-        return;
-    // The authored polygon describes the usable opening. A symmetric box
-    // around its edge steals half its width from that opening, so keep almost
-    // all of the rim on the exterior. Let it overlap the opening by only five
-    // millimetres, however: a separation here can become a real collision
-    // seam where the generated rim meets an independently triangulated room
-    // floor or wall, allowing a capsule to slip out beside the portal.
-    const glm::vec3 inside = -glm::normalize(outward) * 0.005f;
-    const glm::vec3 outside = glm::normalize(outward) *
-        (std::max(halfWidth, 0.001f) * 2.f + 0.001f);
-    const glm::vec3 depth = glm::normalize(normal) *
-        std::max(halfDepth, 0.001f);
-    const std::array<glm::vec3, 8> vertices {
-        first + inside - depth, second + inside - depth,
-        second + outside - depth, first + outside - depth,
-        first + inside + depth, second + inside + depth,
-        second + outside + depth, first + outside + depth
-    };
-    constexpr std::array<std::array<int, 3>, 12> faces {{
-        {{0, 2, 1}}, {{0, 3, 2}}, {{4, 5, 6}}, {{4, 6, 7}},
-        {{0, 1, 5}}, {{0, 5, 4}}, {{1, 2, 6}}, {{1, 6, 5}},
-        {{2, 3, 7}}, {{2, 7, 6}}, {{3, 0, 4}}, {{3, 4, 7}}
-    }};
-    for (const auto& face : faces)
-        triangles.addTriangle(ToBullet(vertices[face[0]]),
-            ToBullet(vertices[face[1]]), ToBullet(vertices[face[2]]), true);
-}
 }
 
 struct BulletPhysicsAdapter::Impl
@@ -128,19 +93,6 @@ struct BulletPhysicsAdapter::Impl
     std::chrono::steady_clock::time_point preparedAfterSimulation{};
     bool stepPrepared = false;
     BulletPhysicsAdapter::StepTimings lastStepTimings{};
-    struct PortalMeshCollider
-    {
-        const Engine::Components::RigidBody* owner = nullptr;
-        std::vector<glm::vec3> vertices;
-        glm::vec3 normal { 0.f };
-        float edgeHalfWidth = 0.f;
-        float edgeHalfDepth = 0.f;
-        std::unique_ptr<btTriangleMesh> triangles;
-        std::unique_ptr<btBvhTriangleMeshShape> shape;
-        std::unique_ptr<btCollisionObject> object;
-    };
-    std::unordered_map<const void*, PortalMeshCollider> portalMeshColliders;
-    std::unordered_map<const void*, PortalMeshCollider> portalApertureColliders;
     std::vector<std::unique_ptr<btTypedConstraint>> pmxJoints;
     struct PmxBindingState
     {
@@ -279,26 +231,6 @@ void BulletPhysicsAdapter::BeforeRigidBodyDestroyed(
     if (!m_impl->pmxJoints.empty()) ClearPmxJoints();
 }
 
-void BulletPhysicsAdapter::SetPortalLocalMeshCollider(
-    Engine::Components::RigidBody& body, const void* key,
-    const std::vector<glm::vec3>& vertices)
-{
-    EnsureRigidBodyState(body);
-    body.NativeSetPortalLocalMeshCollider(key, vertices);
-}
-
-void BulletPhysicsAdapter::ClearPortalLocalMeshCollider(
-    Engine::Components::RigidBody& body, const void* key)
-{
-    body.NativeClearPortalLocalMeshCollider(key);
-}
-
-bool BulletPhysicsAdapter::HasPortalLocalMeshCollider(
-    const Engine::Components::RigidBody& body) const
-{
-    return body.NativeHasPortalLocalMeshCollider();
-}
-
 void BulletPhysicsAdapter::DestroyRigidBody(Engine::Components::RigidBody& body)
 {
     ClearPmxJoints();
@@ -416,158 +348,6 @@ BulletPhysicsAdapter::StepTimings BulletPhysicsAdapter::GetLastStepTimings() con
 uint64_t BulletPhysicsAdapter::GetImportedJointRebuildCount() const
 { return m_impl->pmxJointRebuildCount; }
 
-void BulletPhysicsAdapter::RemovePortalMeshCollider(const void* instanceKey)
-{
-    if (!m_impl || !instanceKey)
-        return;
-    const auto found = m_impl->portalMeshColliders.find(instanceKey);
-    if (found == m_impl->portalMeshColliders.end())
-        return;
-    if (found->second.object && m_impl->state && m_impl->state->world)
-    {
-        m_impl->state->portalProxyFilter->ignoredOwner.erase(
-            found->second.object.get());
-        m_impl->state->portalProxyFilter->portalStaticGeometry.erase(
-            found->second.object.get());
-        m_impl->state->world->removeCollisionObject(found->second.object.get());
-    }
-    m_impl->portalMeshColliders.erase(found);
-}
-
-void BulletPhysicsAdapter::SetPortalMeshCollider(const void* instanceKey,
-    const Engine::Components::RigidBody& owner,
-    const std::vector<glm::vec3>& worldVertices)
-{
-    if (!m_impl || !m_impl->state || !instanceKey)
-        return;
-    const auto existing = m_impl->portalMeshColliders.find(instanceKey);
-    if (existing != m_impl->portalMeshColliders.end() &&
-        existing->second.owner == &owner &&
-        SamePoints(existing->second.vertices, worldVertices))
-    {
-        return;
-    }
-    RemovePortalMeshCollider(instanceKey);
-    auto* ownerObject = static_cast<btCollisionObject*>(
-        owner.GetNativeCollisionObjectForPhysics());
-    if (!ownerObject || worldVertices.size() < 3u)
-        return;
-
-    Impl::PortalMeshCollider collider;
-    collider.owner = &owner;
-    collider.vertices = worldVertices;
-    collider.triangles = std::make_unique<btTriangleMesh>();
-    for (size_t index = 0; index + 2u < worldVertices.size(); index += 3u)
-    {
-        collider.triangles->addTriangle(ToBullet(worldVertices[index]),
-            ToBullet(worldVertices[index + 1u]),
-            ToBullet(worldVertices[index + 2u]), true);
-    }
-    collider.shape = std::make_unique<btBvhTriangleMeshShape>(
-        collider.triangles.get(), true);
-    collider.object = std::make_unique<btCollisionObject>();
-    collider.object->setCollisionShape(collider.shape.get());
-    collider.object->setWorldTransform(btTransform::getIdentity());
-
-    btCollisionObject* proxy = collider.object.get();
-    m_impl->state->portalProxyFilter->ignoredOwner.emplace(proxy, ownerObject);
-    m_impl->state->portalProxyFilter->portalStaticGeometry.emplace(proxy);
-    m_impl->state->world->addCollisionObject(proxy,
-        static_cast<short>(owner.collisionLayer),
-        static_cast<short>(owner.collisionMask));
-    m_impl->portalMeshColliders.emplace(instanceKey, std::move(collider));
-}
-
-size_t BulletPhysicsAdapter::GetPortalMeshColliderCount(
-    const Engine::Components::RigidBody& owner) const
-{
-    if (!m_impl)
-        return 0u;
-    size_t count = 0u;
-    for (const auto& pair : m_impl->portalMeshColliders)
-        if (pair.second.owner == &owner)
-            ++count;
-    return count;
-}
-
-void BulletPhysicsAdapter::RemovePortalApertureCollider(const void* instanceKey)
-{
-    if (!m_impl || !instanceKey)
-        return;
-    const auto found = m_impl->portalApertureColliders.find(instanceKey);
-    if (found == m_impl->portalApertureColliders.end())
-        return;
-    if (found->second.object && m_impl->state && m_impl->state->world)
-    {
-        m_impl->state->portalProxyFilter->portalStaticGeometry.erase(
-            found->second.object.get());
-        m_impl->state->world->removeCollisionObject(found->second.object.get());
-    }
-    m_impl->portalApertureColliders.erase(found);
-}
-
-void BulletPhysicsAdapter::SetPortalApertureCollider(const void* instanceKey,
-    const std::vector<glm::vec3>& worldPoints, const glm::vec3& worldNormal,
-    float edgeHalfWidth, float edgeHalfDepth)
-{
-    if (!m_impl || !m_impl->state || !instanceKey)
-        return;
-    const glm::vec3 normalizedNormal = glm::length(worldNormal) > 1e-5f
-        ? glm::normalize(worldNormal) : glm::vec3(0.f);
-    const auto existing = m_impl->portalApertureColliders.find(instanceKey);
-    if (existing != m_impl->portalApertureColliders.end() &&
-        SamePoints(existing->second.vertices, worldPoints) &&
-        existing->second.normal.x == normalizedNormal.x &&
-        existing->second.normal.y == normalizedNormal.y &&
-        existing->second.normal.z == normalizedNormal.z &&
-        existing->second.edgeHalfWidth == edgeHalfWidth &&
-        existing->second.edgeHalfDepth == edgeHalfDepth)
-    {
-        return;
-    }
-    RemovePortalApertureCollider(instanceKey);
-    if (worldPoints.size() < 3u || glm::length(worldNormal) <= 1e-5f)
-        return;
-
-    Impl::PortalMeshCollider collider;
-    collider.vertices = worldPoints;
-    collider.normal = normalizedNormal;
-    collider.edgeHalfWidth = edgeHalfWidth;
-    collider.edgeHalfDepth = edgeHalfDepth;
-    collider.triangles = std::make_unique<btTriangleMesh>();
-    const glm::vec3 normal = normalizedNormal;
-    glm::vec3 centroid(0.f);
-    for (const glm::vec3& point : worldPoints)
-        centroid += point;
-    centroid /= static_cast<float>(worldPoints.size());
-    for (size_t index = 0; index < worldPoints.size(); ++index)
-    {
-        const glm::vec3 first = worldPoints[index];
-        const glm::vec3 second = worldPoints[(index + 1u) % worldPoints.size()];
-        const glm::vec3 edge = second - first;
-        glm::vec3 outward = glm::cross(normal, edge);
-        if (glm::length(outward) <= 1e-5f)
-            continue;
-        outward = glm::normalize(outward);
-        // cross(normal, edge) points inward for the usual counter-clockwise
-        // aperture winding.  Detect winding rather than relying on it.
-        if (glm::dot(outward, centroid - (first + second) * 0.5f) > 0.f)
-            outward = -outward;
-        AddPortalRimBox(*collider.triangles, first, second, normal, outward,
-            edgeHalfWidth, edgeHalfDepth);
-    }
-    collider.shape = std::make_unique<btBvhTriangleMeshShape>(
-        collider.triangles.get(), true);
-    collider.object = std::make_unique<btCollisionObject>();
-    collider.object->setCollisionShape(collider.shape.get());
-    collider.object->setWorldTransform(btTransform::getIdentity());
-    m_impl->state->portalProxyFilter->portalStaticGeometry.emplace(
-        collider.object.get());
-    m_impl->state->world->addCollisionObject(collider.object.get(),
-        static_cast<short>(-1), static_cast<short>(-1));
-    m_impl->portalApertureColliders.emplace(instanceKey, std::move(collider));
-}
-
 std::vector<BulletPhysicsAdapter::RaycastHit> BulletPhysicsAdapter::RaycastAll(
     const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
     uint32_t collisionMask) const
@@ -605,25 +385,6 @@ std::vector<BulletPhysicsAdapter::RaycastHit> BulletPhysicsAdapter::RaycastAll(
         {
             result.rigidBody = body;
             result.object = body->Owner;
-        }
-        for (const auto& pair : m_impl->portalMeshColliders)
-        {
-            if (pair.second.object.get() != collisionObject)
-                continue;
-            result.kind = RaycastHitKind::PortalSplitPiece;
-            result.rigidBody = const_cast<Engine::Components::RigidBody*>(
-                pair.second.owner);
-            result.object = result.rigidBody ? result.rigidBody->Owner : nullptr;
-            result.instanceKey = pair.first;
-            break;
-        }
-        for (const auto& pair : m_impl->portalApertureColliders)
-        {
-            if (pair.second.object.get() != collisionObject)
-                continue;
-            result.kind = RaycastHitKind::PortalApertureRim;
-            result.instanceKey = pair.first;
-            break;
         }
         hits.push_back(result);
     }
@@ -691,23 +452,6 @@ BulletPhysicsAdapter::SweepSphereAll(const glm::vec3& origin,
             hit.rigidBody = body;
             hit.object = body->Owner;
         }
-        for (const auto& pair : m_impl->portalMeshColliders)
-            if (pair.second.object.get() == entry.object)
-            {
-                hit.kind = RaycastHitKind::PortalSplitPiece;
-                hit.rigidBody = const_cast<Engine::Components::RigidBody*>(
-                    pair.second.owner);
-                hit.object = hit.rigidBody ? hit.rigidBody->Owner : nullptr;
-                hit.instanceKey = pair.first;
-                break;
-            }
-        for (const auto& pair : m_impl->portalApertureColliders)
-            if (pair.second.object.get() == entry.object)
-            {
-                hit.kind = RaycastHitKind::PortalApertureRim;
-                hit.instanceKey = pair.first;
-                break;
-            }
         hits.push_back(hit);
     }
     std::sort(hits.begin(), hits.end(), [](const RaycastHit& a,
@@ -775,12 +519,10 @@ PhysicsWorldState::PhysicsWorldState()
       broadphase(std::make_unique<btDbvtBroadphase>()),
       solver(std::make_unique<btSequentialImpulseConstraintSolver>()),
       world(std::make_unique<btSoftRigidDynamicsWorld>(dispatcher.get(), broadphase.get(),
-          solver.get(), collisionConfiguration.get())),
-      portalProxyFilter(std::make_unique<PortalProxyFilter>())
+          solver.get(), collisionConfiguration.get()))
 {
     gContactAddedCallback = ContactFrictionAdded;
     world->setGravity(btVector3(0.f, -9.81f, 0.f));
-    world->getPairCache()->setOverlapFilterCallback(portalProxyFilter.get());
     softBodyInfo.m_broadphase = broadphase.get();
     softBodyInfo.m_dispatcher = dispatcher.get();
     softBodyInfo.m_gravity = world->getGravity();
@@ -1369,14 +1111,6 @@ void BulletPhysicsAdapter::Reset()
     for (const auto& object : scene.GetObjects())
         for (Engine::Core::Component* component : object->Components)
             if (auto* bone = dynamic_cast<Engine::Components::IKBone*>(component)) bone->DestroyBody(true);
-    for (const auto& pair : m_impl->portalMeshColliders)
-        if (pair.second.object)
-            m_impl->state->world->removeCollisionObject(pair.second.object.get());
-    m_impl->portalMeshColliders.clear();
-    for (const auto& pair : m_impl->portalApertureColliders)
-        if (pair.second.object)
-            m_impl->state->world->removeCollisionObject(pair.second.object.get());
-    m_impl->portalApertureColliders.clear();
     m_impl->state = std::make_unique<Engine::Physics::PhysicsWorldState>();
     m_impl->state->world->getSolverInfo().m_numIterations =
         static_cast<int>(m_impl->solverIterations);

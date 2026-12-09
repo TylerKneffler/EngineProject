@@ -67,7 +67,6 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
         f.hasInstanceSource = drawn->GetInstanceSource() != nullptr;
         f.surfaceFormat = drawn->UsesSurfaceVertexFormat();
         f.terrainFormat = drawn->UsesTerrainVertexFormat();
-        f.portalPoseSnapshot = drawn->IsPortalPoseSnapshot();
         f.foliageWindTree = drawn->foliageWindTree;
         f.useLightProbes = drawn->useLightProbes;
         f.farShadowCaster = drawn->farShadowCaster;

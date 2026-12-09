@@ -29,7 +29,6 @@ void SceneRendererLodSelection::Prepare(
     uint32_t viewportHeight,
     uint64_t instanceViewOrdinal,
     bool shadowOnly,
-    bool hasPortalViews,
     bool includeEditorVisuals,
     int instanceLodDisplayOverride)
 {
@@ -140,7 +139,7 @@ void SceneRendererLodSelection::Prepare(
     {
         const auto& draw = draws[index];
         if (isBeyondFinalLod(draw)) continue;
-        auto* policy = SceneRendererDrawPreparation::ScreenLodPolicy(renderer, draw, hasPortalViews, includeEditorVisuals);
+        auto* policy = SceneRendererDrawPreparation::ScreenLodPolicy(renderer, draw, includeEditorVisuals);
         if (!policy || draw.meshState->geometry.instanced)
             continue;
         if (!draw.meshConfig.hasLodBounds)

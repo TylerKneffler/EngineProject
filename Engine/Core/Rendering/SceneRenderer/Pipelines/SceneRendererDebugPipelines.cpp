@@ -24,39 +24,6 @@ void SceneRendererDebugPipelines::BuildObjectDebugPipelines(
     if (!shaderCompiler || !pipelineFactory)
         throw std::runtime_error("Failed to get shader compiler or pipeline factory for debug pipelines");
 
-    const auto buildSpatialDebugPipeline = [&](bool wireframe)
-    {
-        auto debugBuilder = pipelineFactory->CreateBuilder();
-        if (!debugBuilder)
-            throw std::runtime_error("Failed to create spatial debug pipeline builder");
-        auto pipeline = debugBuilder->SetVertexShader(vsShader)
-            .SetPixelShader(psShader)
-            .SetFillMode(wireframe)
-            .SetCullMode(false)
-            .SetFrontCounterClockwise(false)
-            .SetDepthClipEnable(true)
-            .SetBlendEnable(true)
-            .SetSrcBlend(4)
-            .SetDestBlend(5)
-            .SetBlendOp(0)
-            .SetSrcBlendAlpha(1)
-            .SetDestBlendAlpha(0)
-            .SetBlendOpAlpha(0)
-            .SetDepthEnable(false)
-            .SetDepthWriteEnable(false)
-            .SetDepthFunc(Engine::Graphics::Depth::CompareAlways)
-            .SetInputLayout(layout, static_cast<uint32_t>(layoutCount))
-            .SetPrimitiveTopology(
-                Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
-            .SetRenderTargetFormat(10, 20)
-            .Build();
-        if (!pipeline)
-            throw std::runtime_error("Failed to build spatial debug pipeline: " + debugBuilder->GetLastError());
-        return pipeline;
-    };
-    renderer.m_objectSpatialDebugPipeline = buildSpatialDebugPipeline(false);
-    renderer.m_objectSpatialDebugWirePipeline = buildSpatialDebugPipeline(true);
-
     auto outlineBuilder = pipelineFactory->CreateBuilder();
     if (!outlineBuilder)
         throw std::runtime_error("Failed to create outline pipeline state builder");

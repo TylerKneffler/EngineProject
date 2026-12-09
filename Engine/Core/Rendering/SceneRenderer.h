@@ -55,8 +55,6 @@ struct MaterialRenderRecord;
 struct TerrainDrawRecord;
 struct OccluderGeometry;
 class SceneInstanceBatching;
-class ScenePortalRendering;
-class ScenePortalViewScheduling;
 class SceneRendererDebugPipelines;
 class SceneRendererDirectionalShadowSubmission;
 class SceneRendererDrawPreparation;
@@ -107,7 +105,6 @@ public:
     using IGraphicsContext = Engine::Graphics::IGraphicsContext;
     using IPipelineState = Engine::Graphics::IPipelineState;
     using IGraphicsBuffer = Engine::Graphics::IGraphicsBuffer;
-    using SpatialWarpSnapshot = Scene::SpatialWarpSnapshot;
     using RetiredGraphicsResources = Scene::RetiredGraphicsResources;
 
     // Use RenderSystem::For(scene); a renderer is bound to one scene for life.
@@ -149,14 +146,8 @@ public:
     {
         const Camera* camera = nullptr;    // the key; never dereferenced while recording
         bool hasOwner = false;
-        glm::mat4 authoredWorld{1.f};      // owner world (matrix layer applied)
-        bool insideInteriorOnlyWarp = false;
+        glm::mat4 authoredWorld{1.f};      // owner world
         glm::mat4 view{1.f};               // Camera::GetViewMatrix()
-        // Render's view when it maps the authored world through the camera
-        // domain itself (editor view without warp look-through, or a camera
-        // inside an interior-only warp); valid when hasOwner and not 2D.
-        bool hasEmbeddedView = false;
-        glm::mat4 embeddedView{1.f};
         glm::mat4 view2D{1.f};             // the 2D editor view; valid when hasOwner and 2D
         glm::dvec3 poseEye{0.0};           // GetWorldPose().eye
         Engine::Components::Camera::Projection projection;
@@ -184,9 +175,6 @@ public:
         // recording binds it, not m_boneDataBuffer (the next preparation's).
         IGraphicsBuffer* boneBuffer = nullptr;
         uint64_t materialPreparationSerial = 0;
-        // m_frameSpatialManipulatorScratch as prepared (the components are
-        // still read live; A2 "warp volumes").
-        std::vector<Engine::Components::SpatialManipulator*> manipulators;
         // Materials still in the scene after a structure change, or null:
         // the camera pass prunes m_renderMaterialCache to them (A7: the cache
         // belongs to recording; preparation only says what is live).
@@ -343,13 +331,12 @@ public:
     // snapshot of `camera` along the look its object's CameraLateLatch
     // component gives for the newest input; the early occlusion build
     // preparation started restarts with that view. Only for a view that is
-    // the camera's own (no spatial manipulators, not 2D, target-based look).
+    // the camera's own (not 2D, target-based look).
     // True when the view changed.
     bool LateLatchCamera(const NativeRenderPacket& packet, const Engine::Components::Camera& camera);
     // Pipelined frame (todo.md B2b): whether the update may run beside the
     // whole recording of `packet`, not only beside its back half. False when
-    // recording still reads live scene state: portals and warp volumes
-    // (manipulators, warped buffers) or ENGINE_VISIBILITY_OCCLUSION_MESHES=1
+    // recording still reads live scene state: ENGINE_VISIBILITY_OCCLUSION_MESHES=1
     // (live instance sources). ENGINE_FRONT_HALF_WAIT=1 keeps the wait (A/B).
     bool RecordsWithoutFrontHalfWait(const NativeRenderPacket& packet) const;
     // Whether the next frame may be prepared while `packet` still records
@@ -396,10 +383,6 @@ public:
     {
         return m_lastOrdinaryTriangleCount;
     }
-    uint32_t GetLastParticlePortalDrawCount() const
-    {
-        return m_lastParticlePortalDrawCount;
-    }
     uint32_t GetLastSkinnedObjectCount() const
     {
         return m_lastSkinnedObjectCount;
@@ -422,9 +405,6 @@ public:
         uint32_t submittedCasterDrawCount = 0;
         uint32_t bakedReceiverCount = 0;
         uint32_t dynamicReceiverCount = 0;
-        uint32_t portalAtlasCount = 0;
-        uint32_t renderedPortalAtlasCount = 0;
-        uint32_t portalAtlasResolution = 0;
     };
     const ShadowDebugSnapshot& GetShadowDebugSnapshot() const
     {
@@ -448,7 +428,6 @@ public:
         double submissionWallMs = 0, maxBatchMs = 0;
         uint64_t submissionThreadCycles = 0;
         double passRestoreMs = 0;
-        double portalMs = 0;
         double totalMs = 0;
         // Directional cascades (atlas tiles) re-rendered this frame, as a bit
         // mask; the others were kept from earlier frames.
@@ -539,8 +518,6 @@ private:
     CameraSnapshot CaptureCameraSnapshot(const Camera& camera) const;
     friend class SceneInstanceBatching;
     friend class TerrainVirtualTexture;
-    friend class ScenePortalRendering;
-    friend class ScenePortalViewScheduling;
     friend class SceneRendererDebugPipelines;
     friend class SceneRendererDirectionalShadowSubmission;
     friend class SceneRendererDrawPreparation;
@@ -605,7 +582,7 @@ private:
         std::vector<Batch> batches;
         std::vector<FluidSurfaceBatch> fluidSurfaces;
         // One fog record (camera position + fog0..3) per particle pass this
-        // frame (main view and each portal view); reused across frames.
+        // frame; reused across frames.
         std::vector<std::unique_ptr<IGraphicsBuffer>> fogBuffers;
         uint32_t fogCursor = 0;
     };
@@ -647,7 +624,6 @@ private:
         uint32_t occlusionCulled = 0, terrainOcclusionCulled = 0;
         uint32_t ordinaryDraws = 0;
         uint64_t ordinaryTriangles = 0;
-        uint32_t particlePortalDraws = 0;
         bool levelDebugDraws = false;
     } m_shadowPassState;
     // A job recording part of a pass into counters of its own, added to the
@@ -664,7 +640,6 @@ private:
     uint32_t& PassTerrainOcclusionCulled() { return t_shadowPass ? m_shadowPassState.terrainOcclusionCulled : m_lastTerrainOcclusionCulledCount; }
     uint32_t& PassOrdinaryDraws() { return t_shadowPass ? m_shadowPassState.ordinaryDraws : m_lastOrdinaryDrawCount; }
     uint64_t& PassOrdinaryTriangles() { return t_shadowPass ? m_shadowPassState.ordinaryTriangles : m_lastOrdinaryTriangleCount; }
-    uint32_t& PassParticlePortalDraws() { return t_shadowPass ? m_shadowPassState.particlePortalDraws : m_lastParticlePortalDrawCount; }
     bool& PassLevelDebugDraws() { return t_shadowPass ? m_shadowPassState.levelDebugDraws : m_levelDebugDraws; }
     auto& PassScreenLodHistory() { return t_shadowPass ? m_shadowScreenLodHistory : m_screenLodHistory; }
     // State both passes share (.md/parallel_recording.md, stage 3): the
@@ -691,9 +666,7 @@ public:
     // halves. Render takes it (nested passes do not see it) and calls it once
     // the pass reaches phase 6 with every live-scene read of its front half
     // done (visibility, draw preparation, the CPU occlusion builds that read
-    // occluder vertices), or on exit: always on exit when the frame has
-    // spatial manipulators or portal views (their passes read the live scene
-    // later on).
+    // occluder vertices), or on exit.
     static thread_local std::function<void()>* t_frontHalfSignal;
     // Set on the thread recording the camera pass alongside a parallel
     // shadow pass: the camera pass keeps the render pass buffers the shadow
@@ -708,18 +681,12 @@ private:
     { m_scene.QueueRetiredRenderBuffer(std::unique_ptr<IGraphicsBuffer>(std::forward<Buffer>(buffer))); }
     std::unique_ptr<IPipelineState> m_particlePipeline;
     std::unique_ptr<IPipelineState> m_particleAlphaPipeline;
-    std::unique_ptr<IPipelineState> m_particlePortalPipeline;
-    std::unique_ptr<IPipelineState> m_particlePortalAlphaPipeline;
     std::unique_ptr<IPipelineState> m_particleGpuPipeline;
     std::unique_ptr<IPipelineState> m_particleGpuAlphaPipeline;
-    std::unique_ptr<IPipelineState> m_particleGpuPortalPipeline;
-    std::unique_ptr<IPipelineState> m_particleGpuPortalAlphaPipeline;
     std::unique_ptr<IPipelineState> m_fluidSurfacePipeline;
-    std::unique_ptr<IPipelineState> m_fluidSurfacePortalPipeline;
     std::vector<ParticleDrawSlot> m_particleDrawSlots;
 
     std::unique_ptr<IPipelineState> m_skyboxPipeline;
-    std::unique_ptr<IPipelineState> m_portalSkyboxStencilReadPipeline;
     // Volumetric clouds (Shaders/Clouds/Clouds.hlsl): a compute march at half
     // resolution into m_cloudSamples, composited over the sky by m_cloudPipeline.
     std::unique_ptr<IPipelineState> m_cloudPipeline;
@@ -815,23 +782,6 @@ private:
     std::unique_ptr<IPipelineState> m_objectPreviewDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectPreviewWirePipeline;
     std::unique_ptr<IPipelineState> m_objectPreviewWireDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilWritePipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilIncrementPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalDepthResetPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadBlendPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadBlendDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadWirePipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadWireDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadBlendWirePipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadBlendWireDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadPreviewPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadPreviewDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadPreviewWirePipeline;
-    std::unique_ptr<IPipelineState> m_objectPortalStencilReadPreviewWireDoubleSidedPipeline;
-    std::unique_ptr<IPipelineState> m_objectSpatialDebugPipeline;
-    std::unique_ptr<IPipelineState> m_objectSpatialDebugWirePipeline;
     std::unique_ptr<IPipelineState> m_objectOutlinePipeline;
     std::unique_ptr<IPipelineState> m_pmxOutlinePipeline;
     std::unique_ptr<IPipelineState> m_directionalShadowPipeline;
@@ -1011,34 +961,6 @@ private:
     FarShadowRegionContent m_directionalShadowFarRegionContent{};
     bool m_directionalShadowFarRegionContentValid = false;
     uint64_t m_directionalShadowFarRegionCheckFrame = 0;
-    struct PortalShadowCacheEntry
-    {
-        uint64_t key = 0;
-        const Engine::Components::Camera* ownerCamera = nullptr;
-        const Engine::Components::SpatialManipulator* targetChart = nullptr;
-        const Object* contentScopeRoot = nullptr;
-        glm::mat4 view { 1.f };
-        glm::vec3 cameraPosition { 0.f };
-        uint32_t depth = 0;
-        float screenArea = 0.f;
-        uint64_t touchedGeneration = 0;
-        std::shared_ptr<Engine::Graphics::IGraphicsTexture> atlas;
-        uint32_t atlasResolution = 0;
-        std::unique_ptr<IGraphicsBuffer> constantBuffer;
-        void* constantMapped = nullptr;
-        std::unique_ptr<IGraphicsBuffer> objectBuffer;
-        void* objectMapped = nullptr;
-        uint32_t bufferCapacity = 0;
-        std::array<glm::mat4, 4> viewProjections{
-            glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f) };
-        glm::vec4 cascadeSplits { 0.f };
-        glm::vec4 cascadeData { 0.f };
-        glm::vec4 cameraData { 0.f };
-        bool rendered = false;
-        bool selected = false;
-    };
-    std::vector<PortalShadowCacheEntry> m_portalShadowCache;
-    uint64_t m_portalShadowGeneration = 0;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>>
         m_retiredShadowTextures;
     std::unique_ptr<IGraphicsBuffer> m_objectConstantBuffer;
@@ -1050,8 +972,6 @@ private:
     void* m_shadowCBMapped = nullptr;
     std::unique_ptr<IGraphicsBuffer> m_shadowObjectDataBuffer;
     void* m_shadowObjectDataMapped = nullptr;
-    std::unique_ptr<IGraphicsBuffer> m_portalObjectDataBuffer;
-    void* m_portalObjectDataMapped = nullptr;
     std::unique_ptr<IGraphicsBuffer> m_lightDataBuffer;
     void* m_lightDataMapped = nullptr;
     std::unique_ptr<IGraphicsBuffer> m_boneDataBuffer;
@@ -1082,20 +1002,16 @@ private:
     uint32_t m_clusterLightIndexCapacity = 0;
     std::vector<glm::uvec2> m_clusterHeaderScratch;
     std::vector<uint32_t> m_clusterLightIndexScratch;
-    std::unique_ptr<IGraphicsBuffer> m_portalApertureBuffer;
-    void* m_portalApertureMapped = nullptr;
     struct NativeFrameBuffers
     {
         std::unique_ptr<IGraphicsBuffer> grid, skybox, lights, bones;
         std::unique_ptr<IGraphicsBuffer> clusterHeaders, clusterIndices;
-        std::unique_ptr<IGraphicsBuffer> portalAperture;
         void* gridMapped = nullptr;
         void* skyboxMapped = nullptr;
         void* lightsMapped = nullptr;
         void* bonesMapped = nullptr;
         void* clusterHeadersMapped = nullptr;
         void* clusterIndicesMapped = nullptr;
-        void* portalApertureMapped = nullptr;
         uint32_t boneCapacity = 0;
         uint32_t clusterHeaderCapacity = 0;
         uint32_t clusterIndexCapacity = 0;
@@ -1109,10 +1025,7 @@ private:
     void BuildGridPipeline();
     void BuildParticlePipeline();
     void RenderParticles(IGraphicsContext* context,
-        const glm::mat4& viewProjection, const glm::mat4& view,
-        const Object* contentScopeRoot = nullptr,
-        const glm::vec4& clipPlane = glm::vec4(0.f),
-        bool portalView = false);
+        const glm::mat4& viewProjection, const glm::mat4& view);
     void BuildSkyboxPipeline();
     void BuildObjectPipeline();
     void EnsureObjectRenderCapacity(uint32_t requiredObjects);
@@ -1134,7 +1047,6 @@ private:
         Engine::Components::Mesh* mesh = nullptr;
         Engine::Components::Sprite* sprite = nullptr;
         Engine::Components::Material* material = nullptr;
-        Engine::Components::SpatialManipulator* spatialManipulator = nullptr;
         Engine::Components::SkinnedMesh* skinnedMesh = nullptr;
         // Identity only (static item cache key): recording reads `baked`.
         const Engine::Rendering::BakedLightingData* bakedLighting = nullptr;
@@ -1153,10 +1065,6 @@ private:
         // spriteTexture's GPU texture when the item was prepared (A5; the
         // packet holds it: m_frameTextureOwners).
         const Engine::Graphics::IGraphicsTexture* spriteGraphicsTexture = nullptr;
-        // When a mesh crosses a nonlinear warp boundary, this buffer holds
-        // the per-vertex mapped positions, normals and tangents.  It is a
-        // renderer-owned view of the authored mesh, never the mesh itself.
-        IGraphicsBuffer* warpedVertexBuffer = nullptr;
         glm::mat4 world{1.f};
         glm::mat4 authoredWorld{1.f};
         glm::vec3 boundsMinimum{0.f}, boundsMaximum{0.f};
@@ -1171,14 +1079,8 @@ private:
         bool terrainSurface = false;
         bool terrainCell = false;
         bool completeTerrainFootprint = false;
-        // Non-zero only for a portal-split chart instance. Object.hlsl clips
-        // against this world-space plane without modifying the mesh buffer.
-        glm::vec4 traversalClipPlane{0.f};
         glm::vec4 geometryFade{0.f, 1.f, 0.f, 0.f};
         glm::vec2 shadowCasterFade{0.f,1.f};
-        // The portal endpoint whose coordinate chart owns world and the clip
-        // plane. Portal views remap only instances in their near-side chart.
-        const Engine::Components::SpatialManipulator* traversalChartPortal = nullptr;
         glm::vec2 spriteWorldSize{1.f};
         glm::vec4 spriteUvRect{0.f, 0.f, 1.f, 1.f};
         uint32_t skinPaletteOffset = 0;
@@ -1284,7 +1186,7 @@ private:
     // mesh.RenderState(), held for this frame; the item's meshState.
     const Engine::Components::MeshRenderState* HoldFrameMeshState(const Engine::Components::Mesh& mesh);
     // Compact reverse map from stable render-object slots to the frame items
-    // that use them. Several LOD or portal items may share a slot.
+    // that use them. Several LOD items may share a slot.
     std::vector<uint32_t> m_frameItemsByRenderSlotOffsets;
     std::vector<uint32_t> m_frameItemsByRenderSlot;
     struct StaticRenderItemCache
@@ -1293,8 +1195,6 @@ private:
         uint64_t worldRevision = 0;
         uint64_t meshRevision = 0;
         uint64_t geometryRevision = 0;
-        bool matrixLayerEnabled = false;
-        glm::mat4 matrixLayer{1.f};
         const void* instanceData = nullptr;
         uint64_t instanceRevision = 0;
         const Engine::Components::Mesh* instanceSource = nullptr;
@@ -1306,7 +1206,7 @@ private:
         mutable uint32_t slot = UINT32_MAX;
     };
     std::unordered_map<Object*, StaticRenderItemCache> m_staticRenderItemCache;
-    using RenderObjectKey=std::tuple<uintptr_t,int,uintptr_t,bool>;
+    using RenderObjectKey=std::tuple<uintptr_t,int,bool>;
     std::map<RenderObjectKey,uint32_t> m_renderObjectSlots;
     std::vector<uint32_t> m_freeRenderObjectSlots;
     uint32_t m_renderObjectSlotCount=0;
@@ -1319,7 +1219,6 @@ private:
         Engine::Components::Mesh* mesh = nullptr;
         Engine::Components::Sprite* sprite = nullptr;
         Engine::Components::Material* material = nullptr;
-        Engine::Components::SpatialManipulator* spatialManipulator = nullptr;
         Engine::Components::SkinnedMesh* skinnedMesh = nullptr;
         const Engine::Rendering::BakedLightingData* bakedLighting = nullptr;
         // Resolved with the rest so per-frame item preparation avoids two
@@ -1439,7 +1338,7 @@ private:
         Engine::Rendering::UploadRecordCache objectCache,shadowCache;
         void* constantsMapped=nullptr; void* objectsMapped=nullptr;
         void* shadowConstantsMapped=nullptr; void* shadowObjectsMapped=nullptr;
-        uint32_t capacity=0, portalViews=0;
+        uint32_t capacity=0;
     };
     struct RenderPassBufferSlot
     {
@@ -1460,7 +1359,7 @@ private:
     };
     std::vector<std::unique_ptr<FrameUploadContext>> m_frameUploadContexts;
     FrameUploadContext* m_activeFrameUploadContext=nullptr;
-    // Recording's slot (lights, clusters, grid, skybox, portal aperture in
+    // Recording's slot (lights, clusters, grid, skybox in
     // the members; ActivateNativeFrameBuffers) and preparation's (bones in
     // the members; SelectNativeFrameBuffers): two frames in flight at once.
     NativeFrameBuffers* m_activeNativeFrameBuffers = nullptr;
@@ -1536,8 +1435,6 @@ private:
     std::vector<size_t> m_frameLookupFree;
     uint64_t m_frameLookupRevision = 0;
     bool m_frameLookupEditPose = false;
-    std::vector<Engine::Components::SpatialManipulator*>
-        m_frameSpatialManipulatorScratch;
 
     struct ViewRenderItem
     {
@@ -1551,21 +1448,6 @@ private:
     std::vector<ViewRenderItem> m_viewRenderItemScratch;
     std::vector<ViewRenderItem> m_shadowViewRenderItemScratch;   // the shadow pass's (parallel recording)
 
-    struct WarpedRenderMesh
-    {
-        std::unique_ptr<IGraphicsBuffer> vertexBuffer;
-        std::vector<Engine::Model::AnimationVertex> vertices;
-        glm::mat4 authoredWorld { 1.f };
-        glm::vec3 mappedOrigin { 0.f };
-        uint64_t meshRevision = 0;
-        uint64_t warpRevision = 0;
-        bool evaluated = false;
-        bool affectedByWarp = false;
-    };
-    // Object ownership remains in m_objects; this cache only owns transient
-    // GPU upload buffers. Entries are replaced when topology changes and are
-    // pruned as objects leave the scene.
-    std::unordered_map<const Object*, WarpedRenderMesh> m_warpedRenderMeshes;
     uint32_t m_frameLightCount = 0;
     Engine::Model::RealtimeShadowSettings m_realtimeShadowSettings;
     // Temporal anti-aliasing per camera: the previous frame's unjittered
@@ -1597,7 +1479,6 @@ private:
     uint32_t m_lastTerrainOcclusionCulledCount = 0;
     uint32_t m_lastOrdinaryDrawCount = 0;
     uint64_t m_lastOrdinaryTriangleCount = 0;
-    uint32_t m_lastParticlePortalDrawCount = 0;
     uint32_t m_lastSkinnedObjectCount = 0;
     ShadowDebugSnapshot m_shadowDebugSnapshot;
     ShadowCpuTiming m_lastShadowCpuTiming{};
@@ -1634,33 +1515,13 @@ private:
     // chunks and their GPU buffers had been generated successfully.
     static constexpr uint32_t kInitialObjectCapacity = 512;
     static constexpr uint32_t kInitialSkinnedObjectCapacity = 64;
-    static constexpr uint32_t kMaxSpatialObjects = 64;
-    // The editor diagnostic expands a linked 8-point portal pair into point
-    // markers, boundary bars, correspondence bars, and plane normals. Keep
-    // enough transient space for every logical spatial object; it is never
-    // used by runtime portal rendering.
-    static constexpr uint32_t kMaxSpatialVerticesPerObject = 1024;
-    // Recorded DX12/Vulkan draws consume upload-buffer contents later, when
-    // the command list executes. Every portal view therefore owns immutable
-    // aperture, depth-reset, and connected-scene slots for the whole frame.
-    static constexpr uint32_t kMaxPortalRenderViews = 64;
-    // Sky constant ring: slot 0 main sky, 1..kMaxPortalRenderViews portal
-    // skies, then the volumetric cloud pass.
-    static constexpr uint32_t kCloudConstantSlot = kMaxPortalRenderViews + 1u;
-    static constexpr uint32_t kMaxSpatialDebugDraws =
-        kMaxSpatialObjects * kMaxSpatialVerticesPerObject / 24;
+    // Sky constant ring: slot 0 the sky, then the volumetric cloud pass.
+    static constexpr uint32_t kCloudConstantSlot = 1u;
     static constexpr uint32_t kInitialBoneMatrixCapacity = kInitialSkinnedObjectCapacity * 256;
     static constexpr uint32_t kMaxLights =
         Engine::Model::MaxRealtimeLights;
     static constexpr uint32_t kCBStride = 256;
     uint32_t m_objectCapacity = kInitialObjectCapacity;
-    // Portal views the object constant buffers hold room for (each one a full
-    // copy of the object slots) and how many the scene needs: all of
-    // kMaxPortalRenderViews with portals, none without. Reserving 64 views
-    // always made each buffer set ~68 MB at 4096 slots, and every growth
-    // while walking the landscape cost 10-146 ms of upload-heap allocation.
-    uint32_t m_objectPortalViews = kMaxPortalRenderViews;
-    uint32_t m_wantedPortalViews = kMaxPortalRenderViews;
     uint32_t m_boneMatrixCapacity = kInitialBoneMatrixCapacity;
 };
 }

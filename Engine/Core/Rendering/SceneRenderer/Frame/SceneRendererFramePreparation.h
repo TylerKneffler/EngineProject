@@ -19,9 +19,7 @@ public:
         bool validated = false, bool texturesNeeded = true, bool shadersNeeded = true);
     static void PrepareFrameItems(
         SceneRenderer& renderer,
-        uint64_t warpRevision,
-        bool hasActiveWarpVolume, bool preparedTransforms,
-        std::optional<Scene::SpatialWarpSnapshot>& warpSnapshot);
+        bool preparedTransforms);
 
     static void PrepareSpatialBounds(SceneRenderer& renderer);
 private:

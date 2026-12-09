@@ -35,7 +35,6 @@
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Utilities/Rotate.h"
 #include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
-#include "Core/Assets/Scripts/Portals/PortalSplitAfterDelay.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Serialization/SceneSerializer.h"
 #endif
@@ -90,8 +89,6 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
     Engine::Serialization::RegisterComponentType<Rotate>("Rotate");
     Engine::Serialization::RegisterComponentType<FirstPersonController>("FirstPersonController");
-    Engine::Serialization::RegisterComponentType<PortalSplitAfterDelay>(
-        "PortalSplitAfterDelay");
     Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");
 #endif

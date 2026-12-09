@@ -29,7 +29,7 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
     if (!pixelShader)
         throw std::runtime_error("Failed to compile skybox pixel shader: " + shaderCompiler->GetLastError());
 
-    const auto buildSkyboxPipeline = [&](bool stencilClip, const char* description)
+    const auto buildSkyboxPipeline = [&](const char* description)
     {
         auto builder = pipelineFactory->CreateBuilder();
         if (!builder)
@@ -48,24 +48,12 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
             .SetPrimitiveTopology(
                 Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
             .SetRenderTargetFormat(10, 20);
-        if (stencilClip)
-        {
-            state.SetStencilEnable(true)
-                .SetStencilReadMask(0xFF)
-                .SetStencilWriteMask(0x00)
-                .SetStencilFunc(2)
-                .SetStencilFailOp(0)
-                .SetStencilDepthFailOp(0)
-                .SetStencilPassOp(0)
-                .SetStencilRef(1);
-        }
         auto pipeline = state.Build();
         if (!pipeline)
             throw std::runtime_error(std::string("Failed to build ") + description + " pipeline: " + builder->GetLastError());
         return pipeline;
     };
-    renderer.m_skyboxPipeline = buildSkyboxPipeline(false, "skybox");
-    renderer.m_portalSkyboxStencilReadPipeline = buildSkyboxPipeline(true, "portal skybox stencil read");
+    renderer.m_skyboxPipeline = buildSkyboxPipeline("skybox");
 
     // Volumetric clouds: a fullscreen pass blended (premultiplied alpha)
     // over the sky before the scene's surfaces, so they hide it.
@@ -216,7 +204,7 @@ void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)
         { "TEXCOORD", 0, 2, 0, 32, true }
     };
 
-    const auto build = [&](bool alphaBlend, bool portalView, bool gpu)
+    const auto build = [&](bool alphaBlend, bool gpu)
     {
         auto builder = factory->CreateBuilder();
         auto& state = builder->SetVertexShader(gpu ? gpuVertex.get() : vertex.get())
@@ -235,15 +223,6 @@ void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)
             .SetDepthEnable(true)
             .SetDepthWriteEnable(false)
             .SetDepthFunc(Engine::Graphics::Depth::CompareNearerOrEqual);
-        if (portalView)
-            state.SetStencilEnable(true)
-                .SetStencilReadMask(0xFF)
-                .SetStencilWriteMask(0x00)
-                .SetStencilFunc(2)
-                .SetStencilFailOp(0)
-                .SetStencilDepthFailOp(0)
-                .SetStencilPassOp(0)
-                .SetStencilRef(1);
         auto pipeline = state
             .SetInputLayout(gpu ? nullptr : layout, gpu ? 0 : 3)
             .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
@@ -252,21 +231,16 @@ void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)
         if (!pipeline)
             throw std::runtime_error(std::string("Particle pipeline ") +
                 (gpu ? "GPU " : "CPU ") +
-                (alphaBlend ? "alpha " : "additive ") +
-                (portalView ? "portal: " : "main: ") +
+                (alphaBlend ? "alpha: " : "additive: ") +
                 builder->GetLastError());
         return pipeline;
     };
-    renderer.m_particlePipeline = build(false, false, false);
-    renderer.m_particleAlphaPipeline = build(true, false, false);
-    renderer.m_particlePortalPipeline = build(false, true, false);
-    renderer.m_particlePortalAlphaPipeline = build(true, true, false);
-    renderer.m_particleGpuPipeline = build(false, false, true);
-    renderer.m_particleGpuAlphaPipeline = build(true, false, true);
-    renderer.m_particleGpuPortalPipeline = build(false, true, true);
-    renderer.m_particleGpuPortalAlphaPipeline = build(true, true, true);
+    renderer.m_particlePipeline = build(false, false);
+    renderer.m_particleAlphaPipeline = build(true, false);
+    renderer.m_particleGpuPipeline = build(false, true);
+    renderer.m_particleGpuAlphaPipeline = build(true, true);
 
-    const auto buildFluid = [&](bool portalView)
+    const auto buildFluid = [&]()
     {
         auto builder = factory->CreateBuilder();
         auto& state = builder->SetVertexShader(fluidVertex.get())
@@ -277,11 +251,6 @@ void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)
             .SetBlendOp(0).SetSrcBlendAlpha(1).SetDestBlendAlpha(5)
             .SetBlendOpAlpha(0).SetDepthEnable(true)
             .SetDepthWriteEnable(false).SetDepthFunc(Engine::Graphics::Depth::CompareNearerOrEqual);
-        if (portalView)
-            state.SetStencilEnable(true).SetStencilReadMask(0xFF)
-                .SetStencilWriteMask(0x00).SetStencilFunc(2)
-                .SetStencilFailOp(0).SetStencilDepthFailOp(0)
-                .SetStencilPassOp(0).SetStencilRef(1);
         auto pipeline = state.SetInputLayout(nullptr, 0)
             .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
             .SetRenderTargetFormat(10, 20).Build();
@@ -289,8 +258,7 @@ void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)
             throw std::runtime_error("Fluid surface pipeline: " + builder->GetLastError());
         return pipeline;
     };
-    renderer.m_fluidSurfacePipeline = buildFluid(false);
-    renderer.m_fluidSurfacePortalPipeline = buildFluid(true);
+    renderer.m_fluidSurfacePipeline = buildFluid();
 }
 
 void SceneRendererPipelines::UpdateEnvironmentLighting(SceneRenderer& renderer, const Engine::Components::Texture* texture)

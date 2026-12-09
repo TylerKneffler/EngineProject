@@ -647,11 +647,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:1820000:6720c",
-            "path": "Scripts/Spatial/WarpVolumeTraversalRepeater.h",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:b0000:1a7f60",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/ec768c4f992b9783.farmesh",
             "directory": false
@@ -6209,11 +6204,6 @@
         {
             "id": "file:a8e05ef1:b50000:58562",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/08aaacf6bbfc314d.farmesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:50000:2a0058",
-            "path": "Scenes/Portals/animated_fox_portal_test.scene",
             "directory": false
         },
         {
@@ -15252,11 +15242,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:120000:2a0125",
-            "path": "Scenes/Spatial/quarter_turn_warp_optics.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:100000:20badb",
             "path": "Apocalypse/Interiors/Housing/Meshes/Bed_Metal_Stained_Body_LOD1.mesh",
             "directory": false
@@ -16344,11 +16329,6 @@
         {
             "id": "file:a8e05ef1:d0000:213a3e",
             "path": "Apocalypse/Interiors/Housing/Meshes/Rug_Tabriz_Body_LOD0.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:520000:109754",
-            "path": "Scenes/Spatial/smooth_shrinking_tunnel.scene",
             "directory": false
         },
         {
@@ -20677,11 +20657,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:c0000:30b4ad",
-            "path": "Scripts/Spatial",
-            "directory": true
-        },
-        {
             "id": "asset:febf9362-e0b8-4225-ae3f-fe9b1c3d5c56",
             "path": "Models/mmd/Mococo/Mococo Prefab/Meshes/Jacket 19.mesh",
             "directory": false
@@ -21544,11 +21519,6 @@
         {
             "id": "file:a8e05ef1:3a0000:207981",
             "path": "Apocalypse/Interiors/Offices/Meshes/Shelves_SteelFrame_A_Body_LOD2.mesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:600000:10826b",
-            "path": "Scenes/Spatial/impossible_staircase_loop.scene",
             "directory": false
         },
         {
@@ -30597,11 +30567,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:b0000:30b45f",
-            "path": "Scenes/Portals",
-            "directory": true
-        },
-        {
             "id": "file:a8e05ef1:410000:cbd4",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/2424670c82b927d5.farmesh",
             "directory": false
@@ -37577,11 +37542,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:50000:2a0059",
-            "path": "Scenes/Portals/portal_size_ratio.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:500000:12c234",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/220ee7cca2f3fc09.farmesh",
             "directory": false
@@ -38294,11 +38254,6 @@
         {
             "id": "file:a8e05ef1:1a0000:12de55",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/27c3bc0be9beafe1.farmesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:530000:106d14",
-            "path": "Scenes/Portals/portal_split_on_destroy.scene",
             "directory": false
         },
         {
@@ -43174,11 +43129,6 @@
         {
             "id": "file:a8e05ef1:110000:1317e9",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/6205b369d1aac3df.farmesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:13b0000:65f72",
-            "path": "Scripts/Spatial/WarpVolumeTraversalRepeater.cpp",
             "directory": false
         },
         {
@@ -48242,11 +48192,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:270000:2a005b",
-            "path": "Scenes/Portals/vertical_portal_gravity_loop.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:100000:1a34c2",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/aea320c5f2a5dc72.farmesh",
             "directory": false
@@ -49315,11 +49260,6 @@
             "id": "file:a8e05ef1:350000:1a4f59",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/c4ad734fc28cd973.farmesh",
             "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:b0000:30b472",
-            "path": "Scenes/Spatial",
-            "directory": true
         },
         {
             "id": "file:a8e05ef1:640000:1a4f5c",
@@ -51247,11 +51187,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:5f0000:ff4aa",
-            "path": "Scenes/Portals/moving_portal_pair.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:260000:1a6baf",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/dc72673e051cc332.farmesh",
             "directory": false
@@ -52259,11 +52194,6 @@
         {
             "id": "file:a8e05ef1:c0000:1a7e5b",
             "path": "Apocalypse/Terrain/Manhattan/FarBuildings/e8a3b26f424d0992.farmesh",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:50000:2a0186",
-            "path": "Scenes/Spatial/three_room_portal_stack_loop.scene",
             "directory": false
         },
         {
@@ -59397,11 +59327,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:b0000:30b4a2",
-            "path": "Scripts/Portals",
-            "directory": true
-        },
-        {
             "id": "file:a8e05ef1:1a0000:29fa3c",
             "path": "Models/Woodland/Oaks/Meshes/Big_oak_tree_001_LOD2 3_1.mesh",
             "directory": false
@@ -61537,11 +61462,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:9b0000:107f9d",
-            "path": "Scenes/Portals/portal_traversal_demo.scene",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:b0000:30b468",
             "path": "Scenes/Procedural",
             "directory": true
@@ -61589,31 +61509,6 @@
         {
             "id": "file:a8e05ef1:120000:2a00db",
             "path": "Scenes/Showcases/particle_fluid_test.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:3f0000:10813f",
-            "path": "Scenes/Spatial/crossing_warp_volumes.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:130000:2a0165",
-            "path": "Scenes/Spatial/room_larger_inside.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:440000:10985a",
-            "path": "Scenes/Spatial/spiral_warp_column.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:620000:108dda",
-            "path": "Scenes/Spatial/s_curve_corridor.scene",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:110000:2a0177",
-            "path": "Scenes/Spatial/three_room_matrix_ring.scene",
             "directory": false
         },
         {
@@ -61794,36 +61689,6 @@
         {
             "id": "file:a8e05ef1:3b0000:6417f",
             "path": "Scripts/Physics/FoxRagdollBlend.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1d20000:64468",
-            "path": "Scripts/Portals/MovingPortalPairDriver.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:290000:651d4",
-            "path": "Scripts/Portals/MovingPortalPairDriver.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1070000:46b6f",
-            "path": "Scripts/Portals/PortalSplitAfterDelay.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:1340000:65674",
-            "path": "Scripts/Portals/PortalSplitAfterDelay.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:c20000:656dc",
-            "path": "Scripts/Portals/PortalTraversalRepeater.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:6a0000:65d09",
-            "path": "Scripts/Portals/PortalTraversalRepeater.h",
             "directory": false
         },
         {
