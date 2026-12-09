@@ -1,7 +1,6 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
 #include "Core/Rendering/RenderingEffects.h"
@@ -183,8 +182,7 @@ void EditorState::InitializePanels()
                     if (!ui.BeginViewportHeader("##SceneEditMode", 230.f))
                         return false;
                     int mode = m_mainSkeletonEdit.enabled ? 2
-                        : m_mainMeshEdit.enabled ? 1
-                        : mainSceneView->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
+                        : m_mainMeshEdit.enabled ? 1 : 0;
                     const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                     if (controls.changed)
                     {
@@ -196,8 +194,6 @@ void EditorState::InitializePanels()
                         if (mode == 2)
                             SetSkeletonEditMode(m_scene.get(), m_mainSkeletonEdit,
                                 m_mainMeshEdit, true);
-                        if (mode == 3)
-                            mainSceneView->SetEditMode(SceneEditMode::Terrain);
                     }
                     if (m_mainMeshEdit.enabled)
                         SyncMeshEditSelection(m_scene.get(), m_mainMeshEdit);
@@ -650,21 +646,6 @@ void EditorState::WireupCallbacks()
         SelectObject(obj);
     };
     m_viewFactory->OnDeleteSelectionRequested = [this]() {
-        // A selected terrain placement is a record in its layer, not an
-        // object: delete the record and drop the selection proxy with it.
-        if (Engine::Scene::Scene* scene = GetActiveDocumentScene())
-            if (auto* selected = Engine::Editor::EditorViewState::For(*scene).selectedObject)
-                if (auto* handle = selected->GetComponent<
-                        Engine::Components::TerrainPlacementHandle>())
-                {
-                    if (handle->RemovePlacement())
-                    {
-                        m_hasUnsavedChanges = true;
-                        MarkSceneEdited();
-                    }
-                    SelectObject(nullptr);
-                    return;
-                }
         if (m_prefabDocumentFocused)
         {
             if (m_primaryHierarchy)

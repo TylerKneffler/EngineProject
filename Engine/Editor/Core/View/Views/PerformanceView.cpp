@@ -8,7 +8,6 @@
 #include "Core/Components/Materials/Texture.h"
 #include "Engine/Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
-#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
@@ -1211,17 +1210,6 @@ void PerformanceView::RecordSnapshot(float frameRate)
             << shadow.cascadeSplits.z << ',' << shadow.cascadeSplits.w << ']'
             << ",\"shadow_casters\":" << shadow.casterCount
             << ",\"shadow_draws\":" << shadow.submittedCasterDrawCount;
-        size_t managed = 0, active = 0;
-        // Hardware snapshots run at low frequency; never scan every collider
-        // for every body during physics setup.
-        for (const auto& object : m_scene->GetObjects())
-            if (const auto* manager = object->GetComponent<Engine::Components::TerrainManager>())
-            {
-                managed += manager->GetManagedColliderCellCount();
-                active += manager->GetActiveColliderCellCount();
-            }
-        out << ",\"terrain_collider_cells\":" << managed
-            << ",\"terrain_active_collider_cells\":" << active;
     }
     const auto writer=m_recording->GetWriterStatistics();
     out<<",\"recording_queue_bytes\":"<<writer.queuedBytes<<",\"recording_dropped_records\":"<<writer.dropped
