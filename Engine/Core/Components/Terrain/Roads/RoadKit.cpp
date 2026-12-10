@@ -530,9 +530,53 @@ std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
         trail->SidewalksAt(along, left, right);
         return side > 0 ? right : left;
     };
+    // A road with decks (bridges) or tunnels: the road's own height where the
+    // point is on a deck or in a tunnel.
+    const bool decked = trail && (!trail->decks.empty() || !trail->tunnels.empty()) &&
+        trail->heights.size() == trail->points.size();
+    // Metres along the road nearest a point, and the road's direction there.
+    const auto alongOf = [&](glm::vec2 foot, glm::vec2& direction) {
+        float best = std::numeric_limits<float>::max(), along = 0.f, arc = 0.f;
+        for (size_t i = 1; i < trail->points.size(); ++i)
+        {
+            const glm::vec2 a = trail->points[i - 1], ab = trail->points[i] - a;
+            const float length = glm::length(ab);
+            const float t = length > 0.f ? std::clamp(glm::dot(foot - a, ab) / (length * length), 0.f, 1.f) : 0.f;
+            const float distance = glm::length(foot - (a + ab * t));
+            if (distance < best)
+            {
+                best = distance;
+                along = arc + t * length;
+                direction = length > 0.f ? ab / length : glm::vec2(1.f, 0.f);
+            }
+            arc += length;
+        }
+        return along;
+    };
+    const auto deckAt = [&](glm::vec2 foot, float& height) {
+        glm::vec2 direction;
+        const float along = alongOf(foot, direction);
+        if (!trail->OffGround(along)) return false;
+        height = trail->HeightAt(along);
+        return std::isfinite(height);
+    };
+    // A vehicle on a deck's grade pitches with it (poles and lights stay upright).
+    const auto pitchOnDeck = [&](glm::mat4& placed) {
+        const glm::vec2 foot(placed[3].x, placed[3].z);
+        glm::vec2 direction;
+        const float along = alongOf(foot, direction);
+        if (!trail->OffGround(along)) return;
+        const float grade = .5f * (trail->HeightAt(along + 1.f) - trail->HeightAt(along - 1.f));
+        if (!std::isfinite(grade) || std::abs(grade) < 1.e-4f) return;
+        const glm::vec3 position(placed[3]);
+        const glm::vec3 axis = glm::cross(glm::vec3(direction.x, 0.f, direction.y), glm::vec3(0.f, 1.f, 0.f));
+        placed = glm::translate(glm::mat4(1.f), position) * glm::rotate(glm::mat4(1.f), std::atan(grade), axis) *
+            glm::translate(glm::mat4(1.f), -position) * placed;
+    };
     // The street surface under a point (manager space).
     const auto heightAt = [&](glm::vec2 foot) {
         float height = 0.f;
+        if (decked && deckAt(foot, height)) return height;
         if (field)
         {
             // The street surface lies near the seed ground: march down from
@@ -625,6 +669,7 @@ std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
                 }
             }
             manager[3].y += heightAt(glm::vec2(manager[3].x, manager[3].z));
+            if (decked && item.HasBounds()) pitchOnDeck(manager);
             if (item.HasBounds())
             {
                 const Footprint footprint = FootprintOf(manager, item.boundsCentre, item.boundsSize, TouchMargin);
@@ -1051,6 +1096,10 @@ uint64_t RoadKit::ContentSignature(const Frame& frame) const
         MixValue(hash, trail->sidewalkRight);
         MixValue(hash, trail->sidewalkLayer);
         for (const auto& span : trail->sidewalkSpans) MixValue(hash, span);
+        // Decks: the kit stands on them.
+        for (const auto& deck : trail->decks) MixValue(hash, deck);
+        for (const auto& tunnel : trail->tunnels) MixValue(hash, tunnel);
+        for (const float height : trail->heights) MixValue(hash, height);
         if (const auto* road = trail->road.get())
         {
             MixValue(hash, road->halfWidth0);

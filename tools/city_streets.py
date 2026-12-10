@@ -4,7 +4,7 @@ data that stays editable by hand (a bake, not runtime generation).
 
 Run after tools/city_ground.py (it reads .local/city/ground.npz). Writes
   Engine/Core/Assets/City/Manhattan/Terrain/world.paint     paint: concrete, river bed, asphalt, grass, soil
-  Engine/Core/Assets/City/Manhattan/Materials/terrain_*.material   concrete and asphalt (untextured for now)
+  Engine/Core/Assets/City/Manhattan/Materials/terrain_*.material   concrete and asphalt (ambientCG textures)
   .local/city/streets.json                                  the street trails (build_city_blockout.py reads it)
   .local/city/park_paths.json                               park path trails (city_parks.py, OpenStreetMap)
   .local/city/streetscape.json                              street trees and park trees
@@ -61,6 +61,15 @@ SOURCES = {
     "sidewalk": "https://data.cityofnewyork.us/resource/52n9-sdep.json",
     "parks": "https://data.cityofnewyork.us/resource/y6ja-fw4f.json",
 }
+# Fields fetched per layer (default the_geom), and the cache folder that holds them: a
+# layer fetched with more fields gets its own folder, so old geometry-only pages are not read.
+LAYER_FIELDS = {"parks": ("the_geom,sub_code", "parks_features")}
+# Parks feature codes (Planimetrics `sub_code`) painted as paving: hard ball fields, every
+# court (4910xx: basketball, handball, tennis, ...), pools, running tracks and rinks.
+# The park boundary (498000) and Greenstreets (498500) are green; so are football and
+# soccer fields (often turf) and grassy ball fields. Measured 2026-12-10: the paint had
+# 75-97 % grass on the paved ones (.local/city/plazas/measure.py).
+PAVED_PARK_CODES = ("490010", "4910", "495000", "496000", "497000")   # codes or code prefixes
 CENTERLINES = "https://data.cityofnewyork.us/resource/inkn-q76z.json"
 ROAD_TYPES = ("1", "2", "9", "10", "13")     # street, highway, ramp, alley, U-turn
 NO_CURB_TYPES = ("2", "9")                   # highways and ramps: barriers, not curbs (Road.curbs off)
@@ -83,6 +92,14 @@ PATH_LAYERS = {"asphalt": ASPHALT, "concrete": CONCRETE, "soil": SOIL}
 PAVING_SET = "PavingStones112"
 PAVING_REPEAT = 7.6
 PAVING_LAYER_REPEAT = 2.0   # the city's TerrainManager.layerRepeatMetres: what terrainUvScale divides
+# Roadbed asphalt (the asphalt layer): smooth, intact, grey with darker tyre-worn bands
+# (ambientCG CC0, 4.6 m across). No cracks or patches: the road paint and wear draw over
+# it, and the setting has its own cracked layer (tools/apocalypse_ground.py). Its colour
+# map is tinted so its mean is ASPHALT_COLOR, the roadbeds' measured mean, so the far
+# look keeps the old flat colour.
+ASPHALT_SET = "Asphalt020L"
+ASPHALT_REPEAT = 4.6
+ASPHALT_COLOR = (0.075, 0.075, 0.08)
 SUPERSAMPLE = 2                 # coverage samples per vertex spacing and axis
 
 # Weeds (part 7, the lushness plane; weeds()): colours at full lushness, and where.
@@ -153,8 +170,8 @@ def curl(url, params, out):
     subprocess.run(args, check=True)
 
 
-def fetch_pages(name, url, where, select, refresh):
-    folder = CACHE / name
+def fetch_pages(name, url, where, select, refresh, folder_name=None):
+    folder = CACHE / (folder_name or name)
     folder.mkdir(parents=True, exist_ok=True)
     records, page = [], 0
     while True:
@@ -183,7 +200,8 @@ def band_polygon():
 
 def fetch(refresh):
     band = f"within_polygon(the_geom, '{band_polygon()}')"
-    layers = {name: fetch_pages(name, url, band, "the_geom", refresh) for name, url in SOURCES.items()}
+    layers = {name: fetch_pages(name, url, band, *LAYER_FIELDS.get(name, ("the_geom", None)), refresh=refresh)
+              for name, url in SOURCES.items()}
     types = ",".join(f"'{t}'" for t in ROAD_TYPES)
     streets = fetch_pages("lanes", CENTERLINES,
                           f"boroughcode='1' AND rw_type in ({types}) AND from_level_code='{GROUND_LEVEL}' "
@@ -211,6 +229,12 @@ def project(geometry):
 def geometries(records):
     """The records' polygons in the city frame."""
     return [project(shape(r["the_geom"])) for r in records if r.get("the_geom")]
+
+
+def paved_park_feature(record):
+    """Whether a Parks record is a paved feature (PAVED_PARK_CODES)."""
+    code = str(record.get("sub_code") or "")
+    return any(code == c or (len(c) < 6 and code.startswith(c)) for c in PAVED_PARK_CODES)
 
 
 def coverage(shapes):
@@ -242,11 +266,12 @@ def coverage(shapes):
     return total.astype(np.float32) / (255.0 * SUPERSAMPLE * SUPERSAMPLE)
 
 
-def paint(roadbed, parks, osm, heights):
+def paint(roadbed, parks, osm, heights, paved_parks=()):
     """Weight planes from the roadbed and park polygons and the OpenStreetMap
     areas (city_parks.Parks): off the roadbed, water takes the bed layer, then
-    paved areas concrete, dirt soil, and green ground (parks, lawns, woods)
-    grass, woods with a share of soil; concrete elsewhere."""
+    paved areas (OpenStreetMap's and the parks' paved features, paved_parks)
+    concrete, dirt soil, and green ground (parks, lawns, woods) grass, woods
+    with a share of soil; concrete elsewhere."""
     road = coverage(roadbed)
     bed = city_ground.river_bed(heights)
     land = 1.0 - bed
@@ -254,7 +279,7 @@ def paint(roadbed, parks, osm, heights):
     free = land * (1.0 - road)
     water = np.minimum(share[city_parks.WATER], free)
     free = free - water
-    paved = np.minimum(share[city_parks.PAVED], free)
+    paved = np.minimum(np.maximum(share[city_parks.PAVED], coverage(paved_parks)), free)
     free = free - paved
     soil = np.minimum(share[city_parks.SOIL], free)
     free = free - soil
@@ -277,7 +302,8 @@ def write_materials():
     concrete flags (PAVING_SET, ambientCG CC0), PAVING_REPEAT metres a repeat,
     tiled regularly on the city frame's axes (Material::terrainRegularTiling:
     the frame runs along the street grid, so the joints run with the streets).
-    Asphalt stays untextured (a measured mean colour). Their lush tint is the
+    Asphalt is a smooth asphalt set (ASPHALT_SET, ambientCG CC0) tinted to the
+    roadbeds' measured mean colour (ASPHALT_COLOR). Their lush tint is the
     weeds (part 7): where the lushness plane is painted, asphalt turns toward
     WEED_COLOR and concrete toward MOSS_COLOR (tints over 1 lighten the dark
     asphalt; Material::lushTint takes up to 4)."""
@@ -293,10 +319,21 @@ def write_materials():
                       occlusionTexture=f"{prefix}_AmbientOcclusion.jpg", heightTexture=f"{prefix}_Displacement.jpg",
                       terrainHeightBlendStrength=0.3, heightScale=0.004,
                       terrainUvScale=round(PAVING_LAYER_REPEAT / PAVING_REPEAT, 4), terrainRegularTiling=True)
-    color, lush = [0.075, 0.075, 0.08], WEED_COLOR
-    tint = [round(min(t / c, 4.0), 3) for t, c in zip(lush, color)]
-    wa.write_material(MATERIALS / "terrain_asphalt.material", baseColor=color, terrainMacroColor=color,
-                      metallic=0, roughness=0.85, lushTint=tint, lushStrength=1.0)
+    # No occlusion map: its mean is 0.62 (the paving's 0.89), and it darkened the street
+    # and the road paint drawn on it by about 40 % (road_test, 2026-12-10).
+    folder = building_materials.ensure_set(ASPHALT_SET, ASSETS / "Textures" / "Terrain" / "PBR",
+                                           ("Color", "NormalGL", "Displacement"))
+    prefix = f"Assets/Textures/Terrain/PBR/{ASPHALT_SET}/{ASPHALT_SET}"
+    mean = building_materials.mean_linear_color(folder / f"{ASPHALT_SET}_Color.jpg")
+    # The terrain bakes baseColorTextureTint into the layer (baseColor is not used there).
+    color = [round(c / m, 4) for c, m in zip(ASPHALT_COLOR, mean)]   # texture mean -> ASPHALT_COLOR
+    tint = [round(min(t / c, 4.0), 3) for t, c in zip(WEED_COLOR, ASPHALT_COLOR)]
+    wa.write_material(MATERIALS / "terrain_asphalt.material", baseColor=[1.0, 1.0, 1.0], baseColorTextureTint=color,
+                      terrainMacroColor=list(ASPHALT_COLOR),
+                      metallic=0, roughness=0.85, lushTint=tint, lushStrength=1.0,
+                      baseColorTexture=f"{prefix}_Color.jpg", normalTexture=f"{prefix}_NormalGL.jpg",
+                      heightTexture=f"{prefix}_Displacement.jpg", terrainHeightBlendStrength=0.3, heightScale=0.003,
+                      terrainUvScale=round(PAVING_LAYER_REPEAT / ASPHALT_REPEAT, 4))
 
 
 def weeds(planes, curbs):
@@ -707,8 +744,10 @@ def main():
     print({name: len(records) for name, records in layers.items()} | {"centerlines": len(streets)}, flush=True)
     write_materials()
     roadbed, parks = geometries(layers["roadbed"]), geometries(layers["parks"])
+    green_parks = geometries([r for r in layers["parks"] if not paved_park_feature(r)])
+    paved_parks = geometries([r for r in layers["parks"] if paved_park_feature(r)])
     osm = city_parks.Parks(parks, roadbed, ground.heights, args.refresh)
-    planes, stats = paint(roadbed, parks, osm, ground.heights)
+    planes, stats = paint(roadbed, green_parks, osm, ground.heights, paved_parks)
     curbs, trees = fetch_streetscape(args.refresh)
     lushness = weeds(planes, curbs)
     stats["weedy_paving_km2"] = round(float((lushness * (planes[ASPHALT] + planes[CONCRETE])).sum())

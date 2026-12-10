@@ -552,6 +552,30 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
     TerrainMaterialState& state)
 {
     auto* object = item.object;
+    // Road markings on a mesh (Material::roadMarkings: bridge decks' roadbeds,
+    // Object.hlsl TerrainRoadPaintAt): its terrain manager's trails in slot 3,
+    // where its occlusion map would be (not drawn: flag 8 off).
+    if (!item.terrainRecord && item.materialRecord && item.materialRecord->roadMarkings && object && item.mesh)
+    {
+        TerrainManagerFrame live;
+        const TerrainManagerFrame* frame = nullptr;
+        if (const auto* constants = SceneRenderer::RecordingConstants(); constants && constants->terrain)
+            frame = constants->terrain->Find(object);
+        else if (auto* manager = object->GetComponentInParent<Engine::Components::TerrainManager>())
+        {
+            live = TerrainManagerFrame::Capture(*manager, renderer.m_graphicsProvider);
+            frame = &live;
+        }
+        if (frame && frame->trails.texture)
+        {
+            draw.textures[3] = frame->trails.texture;
+            draw.textureSlotCount = std::max(draw.textureSlotCount, 4u);
+            objectData.terrainTrailKeys = frame->trails.keys;
+            objectData.terrainTrailGrid = glm::vec4(0.f, 0.f, 0.f, -1.f);   // a mesh's markings (Object.hlsl)
+            if ((static_cast<uint32_t>(objectData.materialParams.w) & 8u) != 0u) objectData.materialParams.w -= 8.f;
+        }
+        return;
+    }
     // Only terrain cells and batches carry layer materials. What the draw
     // needs from its Terrain / TerrainBatchAppearance, layer materials, parent
     // cell and layer arrays was read in preparation (A6, TerrainDrawRecord).

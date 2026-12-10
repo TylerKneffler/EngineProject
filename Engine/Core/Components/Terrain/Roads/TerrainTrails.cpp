@@ -215,6 +215,18 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
         Mix(hash, &trail.sidewalkLayer, sizeof(trail.sidewalkLayer));
         if (!trail.sidewalkSpans.empty())
             Mix(hash, trail.sidewalkSpans.data(), trail.sidewalkSpans.size() * sizeof(TerrainTrail::SidewalkSpan));
+        if (!trail.decks.empty() || !trail.tunnels.empty())
+        {
+            Mix(hash, trail.decks.data(), trail.decks.size() * sizeof(TerrainTrail::DeckSpan));
+            const uint32_t tunnelCount = uint32_t(trail.tunnels.size());
+            Mix(hash, &tunnelCount, sizeof(tunnelCount));
+            Mix(hash, trail.tunnels.data(), trail.tunnels.size() * sizeof(TerrainTrail::DeckSpan));
+            Mix(hash, &trail.tunnelFlood, sizeof(trail.tunnelFlood));
+            const uint32_t roofCount = uint32_t(trail.tunnelRoofs.size());
+            Mix(hash, &roofCount, sizeof(roofCount));
+            Mix(hash, trail.tunnelRoofs.data(), trail.tunnelRoofs.size() * sizeof(TerrainTrail::DeckSpan));
+            if (!trail.heights.empty()) Mix(hash, trail.heights.data(), trail.heights.size() * sizeof(float));
+        }
         if (!trail.points.empty())
             Mix(hash, trail.points.data(), trail.points.size() * sizeof(glm::vec2));
         if (const auto* road = trail.road.get())
@@ -258,12 +270,20 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
             const int pieces = trail.road && pieceLength > RoadSegmentLength
                 ? static_cast<int>(std::ceil(pieceLength / RoadSegmentLength)) : 1;
             // Cut points along the piece (0..1): the even pieces, and where
-            // sidewalk spans begin or end.
+            // sidewalk spans and decks begin or end.
             std::vector<float> cuts;
             for (int k = 0; k <= pieces; ++k) cuts.push_back(float(k) / pieces);
             if (pieceLength > 1e-6f)
                 for (const auto& span : trail.sidewalkSpans)
                     for (const float at : {span.from, span.to})
+                    {
+                        const float t = (at - arc) / pieceLength;
+                        if (t > 1e-4f && t < 1.f - 1e-4f) cuts.push_back(t);
+                    }
+            if (pieceLength > 1e-6f)
+                for (const auto* spans : {&trail.decks, &trail.tunnels})
+                for (const auto& deck : *spans)
+                    for (const float at : {deck.from, deck.to})
                     {
                         const float t = (at - arc) / pieceLength;
                         if (t > 1e-4f && t < 1.f - 1e-4f) cuts.push_back(t);
@@ -279,6 +299,9 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                 segment.trail = index;
                 segment.arcStart = arc + pieceLength * cuts[k];
                 const float middle = segment.arcStart + pieceLength * (cuts[k + 1] - cuts[k]) * .5f;
+                // A deck or a tunnel is off the ground: no segment (nothing
+                // shades, carves or meets it there).
+                if (trail.OffGround(middle)) continue;
                 trail.SidewalksAt(middle, segment.sidewalkLeft, segment.sidewalkRight);
                 if (trail.road)
                 {
@@ -816,6 +839,21 @@ bool TerrainTrailNetwork::Carve(float originX, float originZ, int countX, int co
     return changed;
 }
 
+std::vector<uint32_t> TerrainTrailNetwork::RecordTexels() const
+{
+    std::vector<uint32_t> texels(m_trails.size(), 0);
+    if (m_segments.empty()) return texels;
+    const size_t binCount = static_cast<size_t>(m_binsX) * m_binsZ;
+    size_t next = (binCount + 1 + 3) / 4 + (m_binList.size() + 3) / 4 + m_segments.size() * SegmentTexels;
+    for (size_t trail = 0; trail < m_trails.size(); ++trail)
+        if (const auto* road = m_trails[trail].road.get())
+        {
+            texels[trail] = static_cast<uint32_t>(next);
+            next += RoadRecordTexels + road->lines.size() + road->stalls.size();
+        }
+    return texels;
+}
+
 TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* layerFarColors,
     size_t layerColorCount) const
 {
@@ -826,14 +864,11 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
     const size_t listTexels = (m_binList.size() + 3) / 4;
     const size_t segmentTexels = m_segments.size() * SegmentTexels;
     // Road records, then stations.
-    std::vector<uint32_t> recordTexel(m_trails.size(), 0);
+    const std::vector<uint32_t> recordTexel = RecordTexels();
     size_t next = binTexels + listTexels + segmentTexels;
     for (size_t trail = 0; trail < m_trails.size(); ++trail)
         if (const auto* road = m_trails[trail].road.get())
-        {
-            recordTexel[trail] = static_cast<uint32_t>(next);
             next += RoadRecordTexels + road->lines.size() + road->stalls.size();
-        }
     const size_t stationTexel = next;
     const size_t total = next + m_stations.size();
     layout.width = 2048;

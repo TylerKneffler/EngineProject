@@ -39,6 +39,27 @@ public:
     // depth where they meet (0: a step at its edge; at most 8).
     PROPERTY(Inspector, EditAnywhere, Category = "Road", ClampMin = "0", ClampMax = "8")
     float gradeLength = 6.f;
+    // Decks (bridges): stretches, metres along the path from its first point,
+    // that leave the ground and run at the control points' own heights:
+    // "from-to" pairs separated by spaces, "end" for the path's end, e.g.
+    // "120-480 610-end". Not carved or painted there, no junction with what
+    // it passes over; the terrain's RoadDecks builds the deck.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    std::string decks;
+    // Tunnels: stretches as decks (same "from-to" form) that run under the
+    // ground at the control points' own heights, through a bore; the ground
+    // above is not painted or carved; the terrain's RoadTunnels builds the liner.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    std::string tunnels;
+    // The roofed parts of the tunnel stretches (same "from-to" form); the
+    // rest of a stretch is an open trench down to the roof. Empty: roofed
+    // all through.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    std::string tunnelRoofs;
+    // Metres of standing water over each tunnel's lowest roadbed point (a
+    // flooded tube); 0: dry.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    float tunnelFlood = 0.f;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
     bool crosswalks = true;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
@@ -65,6 +86,11 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Markings", ClampMin = "0", ClampMax = "1")
     float goreLineWidth = .2f;
 
+    // The decks parsed (metres along a path of this length); false, with
+    // error set, when decks does not parse.
+    static bool ParseDecks(const std::string& spec, float length,
+        std::vector<Engine::Components::TerrainTrail::DeckSpan>& out, std::string* error = nullptr);
+
     // Why the lanes did not parse (empty when they did).
     const std::string& GetProfileError() const { return m_profileError; }
 
@@ -85,6 +111,7 @@ public:
 protected:
     void CustomizeTrail(Engine::Components::TerrainTrail& trail) const override;
     void MixSettings(uint64_t& hash) const override;
+    bool KeepsHeights() const override;
 
 private:
     mutable std::string m_profileError;

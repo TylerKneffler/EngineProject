@@ -1,0 +1,19 @@
+{
+    "version": 1,
+    "baseColor": [
+        1.0,
+        1.0,
+        1.0
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 0.32,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": false,
+    "baseColorTexture": "Assets/Roads/Textures/TunnelTile/tunnel_tile_color.png",
+    "normalTexture": "Assets/Roads/Textures/TunnelTile/tunnel_tile_normal.png",
+    "triplanarScale": 1.2,
+    "weathering": 1.15
+}

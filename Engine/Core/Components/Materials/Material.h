@@ -151,6 +151,15 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 2.0")
     float weathering { 0.f };
 
+    // Road markings: draws the markings of a road (lane lines, wear) as the
+    // terrain does on the ground, at the mesh's road-space UVs (u metres
+    // along the road, v metres across it, + right) for the road whose record
+    // the second UV's x holds (TerrainTrailNetwork::RecordTexels). Bridge
+    // decks' roadbeds (RoadDecks). Uses the occlusion texture slot: the
+    // material's occlusion map is not drawn.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR")
+    bool roadMarkings { false };
+
     // Masked foliage: varies hue (yellow-green to blue-green) and value with
     // world-space noise at crown (~9 m) and stand (~70 m) scales, so forests
     // are not one flat green. Near leaf cards and card crowns

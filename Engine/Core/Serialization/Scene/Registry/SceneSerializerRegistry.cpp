@@ -61,6 +61,7 @@
 #include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Path/SplineFollower.h"
 #include "Core/Components/Cinematics/CameraTrack.h"
@@ -253,6 +254,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::SpatialManipulator>();
     RegisterComponentType<SplinePath>();
     RegisterComponentType<SplineGeometry>();
+    RegisterComponentType<Engine::Components::Decal>();
     RegisterComponentType<SplineInstancePlacementProvider>();
     RegisterComponentType<SplineFollower>();
     RegisterComponentType<CameraTrack>();

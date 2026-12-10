@@ -29,6 +29,9 @@ struct EditorUiViewportInput;
 // Dropping a road's end on another road's end makes them one road (same
 // lanes; RoadTool::JoinRoads): two T roads across a street become one road
 // crossing it, a 4-way junction.
+// Heights (bridge decks, Road::decks): Shift-drag a point to raise or lower
+// it; a point standing above the ground (a deck's) keeps its height while
+// dragged along.
 // Every edit is reported as a scene edit (one undo step per click or drag).
 class SceneSplineTool
 {
@@ -82,6 +85,13 @@ private:
     // Other roads' ends moving with the dragged point (RoadTool::FindAttachments).
     std::vector<RoadTool::Attachment> m_attachments;
     std::vector<const Engine::Core::Object*> m_attachedRoads;
+    // The drag's start: the point's height and the mouse's y (Shift-drag
+    // moves it up and down), and whether it stood above the ground (it keeps
+    // its height while dragged along).
+    double m_dragHeight = 0.0;
+    float m_dragMouseY = 0.f;
+    bool m_dragRaised = false;
+    bool m_dragVertical = false;
     // A short note in the viewport (roads joined, or why not), for a few seconds.
     std::string m_message;
     int m_messageFrames = 0;

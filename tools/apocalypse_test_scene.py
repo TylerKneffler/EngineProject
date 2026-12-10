@@ -13,7 +13,7 @@ under the abandoned city's atmosphere (ENVIRONMENT: dust haze, heavier cloud, mu
 grading), which the city scene's setting pass will share.
 
 Writes
-  Engine/Core/Assets/Apocalypse/Terrain/Test/world.heights, world.paint
+  Engine/Core/Assets/Apocalypse/Terrain/Test/world.heights, world.paint, <cell>.volumeedit (the tunnel's bore)
   Engine/Core/Assets/Scenes/Apocalypse/apocalypse_test.scene
 The terrain manager, player, sun and overlay come from Scenes/terrain/material_lineup.scene.
 
@@ -38,6 +38,7 @@ import apocalypse_road_kit   # noqa: E402
 import apocalypse_vehicle_models   # noqa: E402
 import city_streets   # noqa: E402
 import road_test_scene as rt   # noqa: E402
+import road_tunnel_bore   # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Engine" / "Core" / "Assets"
@@ -61,6 +62,204 @@ KIT_ROADS = [
     ("Kit street", "W3 P2.4 T3.3< T3.3> P2.4 W3", [(-110, KIT_STREET_Z), (240, KIT_STREET_Z)]),
     ("Kit avenue", "W4 P2.4 T3> T3> T3> T3> P2.4 W4", [(150, -124), (150, 10)]),
 ]
+# A bridge (.md/bridges_plan.md phase 1): an overpass east along z = -20 over the kit
+# avenue: a level deck 6 m up over the avenue, ramps of ~6 % from the ground west of it
+# and down to the scene's east edge, rounded where the grade changes (vertical curves).
+# Its deck (Road.decks) is a viaduct the length of both ramps; RoadDecks on the terrain
+# builds it, on girders.
+OVERPASS_Z, OVERPASS_X = -20.0, (-40.0, 250.0)
+OVERPASS_PROFILE = [(30.0, 0.0), (130.0, 6.0), (170.0, 6.0), (250.0, 0.0)]   # (x, rise over the ground)
+OVERPASS_CURVE = 8.0          # metres either side of a grade change it is rounded over
+OVERPASS_DECK_FROM = 20.0     # x where the deck begins (the ground road before it)
+OVERPASS = ("Overpass", "W1.5 S1 T3.5< T3.5> S1 W1.5")
+CARVE = 0.15                  # the roads' carve (road_test_scene.road_item): the deck meets the roadbed
+
+
+def overpass_rise(x):
+    """The deck's rise over the ground at x: the profile's straight grades, averaged over
+    OVERPASS_CURVE either side (a parabolic rounding at each break)."""
+    xs, rises = zip(*OVERPASS_PROFILE)
+    window = np.linspace(x - OVERPASS_CURVE, x + OVERPASS_CURVE, 33)
+    return float(np.interp(window, xs, rises).mean())
+
+
+def overpass_points():
+    """(x, z, height above the ground) every 4 m, the deck's top on the roadbed's level."""
+    return [(x, OVERPASS_Z, overpass_rise(x) - CARVE) for x in np.arange(OVERPASS_X[0], OVERPASS_X[1] + 1e-6, 4.0)]
+
+
+def overpass_item():
+    name, lanes = OVERPASS
+    points = overpass_points()
+    road = rt.road_item(name, lanes, "", [(x, z) for x, z, _ in points],
+                        {"wear": "0.6", "curbs": "false", "sidewalkLayer": str(rt.CONCRETE),
+                         "decks": f"{OVERPASS_DECK_FROM - OVERPASS_X[0]:g}-end"})
+    road.find(f"components/{{{NS}}}Road").set("Road.terrainObjectName", TERRAIN)
+    for item, (x, z, rise) in zip(road.find("children"), points):
+        item.find("transform/Transform.position").text = rt.vec((x, BASE + rise, z))
+    # The setting's kit on the deck (phase 2): it stands on the deck, not the ground under it.
+    kit = ET.SubElement(road.find("components"), f"{{{NS}}}RoadKit", {"RoadKit.kit": apocalypse_road_kit.KIT_ASSET})
+    kit_rows = ET.SubElement(kit, "RoadKit.rows")
+    ET.SubElement(kit_rows, "item", {"item": "Street light", "from": "0", "to": "-1", "side": "0",
+                                     "spacing": "30", "offset": "-1"})
+    for row in apocalypse_road_kit.rows(lanes, classes={"packed": apocalypse_road_kit.DENSITY["packed"]}):
+        ET.SubElement(kit_rows, "item", row)
+    return road
+
+
+OVERPASS_PIER_SPACING = 24.0   # metres between piers along the deck
+OVERPASS_PIER_CLEAR = 15.0     # metres either side of the avenue's centre kept free (its roadway and sidewalks)
+OVERPASS_PIER_MIN_RISE = 1.6   # no pier where the deck is lower than this over the ground
+
+
+def overpass_piers():
+    """The overpass's piers (.md/bridges_plan.md phase 2): ordinary objects with a BridgePier, a
+    first set every OVERPASS_PIER_SPACING along the deck, one each side of the avenue; moved
+    by hand from here. Each fits itself to the deck above."""
+    group = ET.Element("item", name="Overpass piers", enabled="true")
+    group.append(rt.transform((0, 0, 0)))
+    ET.SubElement(group, "components")
+    children = ET.SubElement(group, "children")
+    avenue = 150.0
+    xs = [avenue - OVERPASS_PIER_CLEAR, avenue + OVERPASS_PIER_CLEAR]
+    for direction in (-1, 1):
+        x = xs[0 if direction < 0 else 1] + direction * OVERPASS_PIER_SPACING
+        while OVERPASS_X[0] < x < OVERPASS_X[1] and overpass_rise(x) >= OVERPASS_PIER_MIN_RISE:
+            xs.append(x)
+            x += direction * OVERPASS_PIER_SPACING
+    for k, x in enumerate(sorted(xs)):
+        item = ET.SubElement(children, "item", name=f"Pier {k + 1}", enabled="true")
+        item.append(rt.transform((x, BASE, OVERPASS_Z)))
+        comps = ET.SubElement(item, "components")
+        ET.SubElement(comps, f"{{{NS}}}BridgePier", {
+            "BridgePier.style": "Hammerhead", "BridgePier.terrainObjectName": "",
+            "BridgePier.material": "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material",
+            "BridgePier.columnWidth": "1.6", "BridgePier.columnDepth": "1.2", "BridgePier.capDepth": "1.4",
+            "BridgePier.capInset": "0.5", "BridgePier.bury": "1", "BridgePier.alignToRoad": "true",
+            "BridgePier.colliders": "true"})
+        ET.SubElement(item, "children")
+    return group
+
+
+# A tunnel (.md/bridges_plan.md "Tunnels", phase 4): a ridge in the scene's south-west
+# corner and a road east along z = TUNNEL_Z through it to the kit avenue, level with the
+# ground. Where the ridge stands RIDGE_COVER or more over the road the road runs in a tunnel
+# (Road.tunnels; RoadTunnels on the terrain lines it); either side of it an open cut down to
+# the road. The bore is volume terrain: the cut and the tube saved as the cells' volume
+# edits (write_bore), as the editor's volume brush saves them.
+RIDGE_X, RIDGE_HEIGHT = 10.0, 16.0
+RIDGE_TOP, RIDGE_FOOT = 14.0, 52.0     # half widths across the ridge (x): its flat top, its foot
+RIDGE_END = (-92.0, -74.0)             # z where it starts to fall off to the north, and where it ends
+RIDGE_COVER = 7.5                      # metres of ridge over the road where the tunnel's roof begins
+TRENCH_START = 1.0                     # metres of ridge where the open trench down to it begins
+TUNNEL_Z, TUNNEL_X = -104.0, (-120.0, 150.0)
+TUNNEL = ("Tunnel", "S0.6 T3.5< T3.5> S0.6")
+TUNNEL_CLEARANCE = 4.8                 # RoadTunnels.clearance
+BORE_MARGIN = 1.6                      # RoadTunnels.boreMargin
+
+
+def smootherstep(edge0, edge1, x):
+    t = np.clip((np.asarray(x, dtype=np.float64) - edge0) / (edge1 - edge0), 0.0, 1.0)
+    return t * t * t * (t * (t * 6 - 15) + 10)
+
+
+def ridge(x, z):
+    """The ridge's height over the flat ground: a flat top RIDGE_TOP either side of RIDGE_X
+    falling to nothing at RIDGE_FOOT, from the scene's south edge to RIDGE_END."""
+    across = smootherstep(RIDGE_FOOT, RIDGE_TOP, np.abs(np.asarray(x, dtype=np.float64) - RIDGE_X))
+    along = smootherstep(RIDGE_END[1], RIDGE_END[0], z)
+    return RIDGE_HEIGHT * across * along
+
+
+def entrances(cover=RIDGE_COVER):
+    """x of the west and east entrances: where the ridge over the road reaches `cover` (the
+    roof's; TRENCH_START: the open trench's ends)."""
+    xs = np.arange(RIDGE_X - RIDGE_FOOT, RIDGE_X + 1e-6, 0.05)
+    west = float(xs[np.argmax(ridge(xs, TUNNEL_Z) >= cover)])
+    return west, 2 * RIDGE_X - west
+
+
+def tunnel_item():
+    name, lanes = TUNNEL
+    west, east = entrances()
+    open_west, open_east = entrances(TRENCH_START)
+    xs = list(np.arange(TUNNEL_X[0], TUNNEL_X[1] + 1e-6, 10.0))
+    road = rt.road_item(name, lanes, "", [(x, TUNNEL_Z) for x in xs],
+                        {"wear": "0.5", "curbs": "false",
+                         "tunnels": f"{open_west - TUNNEL_X[0]:g}-{open_east - TUNNEL_X[0]:g}",
+                         "tunnelRoofs": f"{west - TUNNEL_X[0]:g}-{east - TUNNEL_X[0]:g}"})
+    road.find(f"components/{{{NS}}}Road").set("Road.terrainObjectName", TERRAIN)
+    for item, x in zip(road.find("children"), xs):
+        item.find("transform/Transform.position").text = rt.vec((x, BASE - CARVE, TUNNEL_Z))
+    # A jammed tube: the setting's packed traffic, standing on the road's own heights in the tunnel.
+    kit = ET.SubElement(road.find("components"), f"{{{NS}}}RoadKit", {"RoadKit.kit": apocalypse_road_kit.KIT_ASSET})
+    kit_rows = ET.SubElement(kit, "RoadKit.rows")
+    for row in apocalypse_road_kit.rows(lanes, classes={"packed": apocalypse_road_kit.DENSITY["packed"]}):
+        ET.SubElement(kit_rows, "item", row)
+    return road
+
+
+def road_tunnels():
+    return ET.Element(f"{{{NS}}}RoadTunnels", {
+        "RoadTunnels.terrainObjectName": "", "RoadTunnels.clearance": f"{TUNNEL_CLEARANCE:g}",
+        "RoadTunnels.catwalkSide": "1", "RoadTunnels.catwalkWidth": "0.9", "RoadTunnels.catwalkHeight": "0.8",
+        "RoadTunnels.curbWidth": "0.3", "RoadTunnels.curbHeight": "0.25", "RoadTunnels.lightHeight": "0.15",
+        "RoadTunnels.lightDrop": "0.35", "RoadTunnels.entranceFrame": "1.2", "RoadTunnels.step": "4",
+        "RoadTunnels.colliders": "true",
+        "RoadTunnels.surfaceMaterial": "Engine/Core/Assets/Roads/Materials/deck_asphalt.material",
+        "RoadTunnels.wallMaterial": "Engine/Core/Assets/Roads/Materials/tunnel_tile.material",
+        "RoadTunnels.ceilingMaterial": "Engine/Core/Assets/Roads/Materials/tunnel_tile.material",
+        "RoadTunnels.structureMaterial": "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material",
+        "RoadTunnels.lightMaterial": "Engine/Core/Assets/Roads/Materials/tunnel_light.material"})
+
+
+def bore_edits():
+    """The bore as the editor's "Bore tunnels" makes it (road_tunnel_bore, RoadTunnels'
+    defaults) for the Tunnel road: its points at the road's level, the open cuts out to where
+    the ridge meets it."""
+    west, east = entrances()
+    open_west, open_east = entrances(TRENCH_START)
+    points = [(x, TUNNEL_Z) for x in np.arange(TUNNEL_X[0], TUNNEL_X[1] + 1e-6, 10.0)]
+    half = 0.6 + 3.5                       # the lanes' half width (S0.6 T3.5 either side)
+    return road_tunnel_bore.bore_edits(points, [BASE - CARVE] * len(points), half,
+                                       (open_west - TUNNEL_X[0], open_east - TUNNEL_X[0]), lambda x, z: ground(x, z),
+                                       roof=(west - TUNNEL_X[0], east - TUNNEL_X[0]),
+                                       clearance=TUNNEL_CLEARANCE, bore_margin=BORE_MARGIN)
+
+
+def write_bore():
+    """The bore as the cells' volume edit files (<cell>.volumeedit beside the archives, cell
+    space, each edit in the cell holding the centre of its bounds), as TerrainManager::AddVolumeEdit
+    saves them; the scene lists none, so loading it keeps the files."""
+    cells = road_tunnel_bore.to_cells(bore_edits(), SPAN)
+    for old in DATA.glob("*.volumeedit"):
+        old.unlink()
+    for (cx, cz), edits in cells.items():
+        (DATA / f"{cx}_{cz}.volumeedit").write_text(
+            "# Volume terrain edits (TerrainVolumeEdit), cell space, applied in order.\n"
+            "# The tunnel's bore (tools/apocalypse_test_scene.py write_bore, as RoadTunnels::BoreEdits).\n"
+            + "\n".join(road_tunnel_bore.file_line(e) for e in edits) + "\n", encoding="utf-8", newline="\n")
+    return sum(len(edits) for edits in cells.values())
+
+
+# Views into the tunnel: eye and target at absolute heights (the ground over them is the ridge).
+TUNNEL_VIEWS = [
+    ("Tunnel west entrance", (-60, BASE + 2.2, -101.5), (0, BASE + 1.5, -104)),
+    ("Tunnel inside", (-6, BASE + 1.6, -102.5), (40, BASE + 1.2, -104)),
+    ("Tunnel catwalk", (2, BASE + 2.4, -108.6), (30, BASE + 1.6, -106)),
+]
+
+
+def road_decks():
+    return ET.Element(f"{{{NS}}}RoadDecks", {
+        "RoadDecks.terrainObjectName": "", "RoadDecks.thickness": "0.35", "RoadDecks.parapetHeight": "1.05",
+        "RoadDecks.parapetWidth": "0.4", "RoadDecks.sidewalkRaise": "0.18", "RoadDecks.step": "4",
+        "RoadDecks.girders": "5", "RoadDecks.girderDepth": "1.3", "RoadDecks.girderWidth": "0.45",
+        "RoadDecks.colliders": "true",
+        "RoadDecks.surfaceMaterial": "Engine/Core/Assets/Roads/Materials/deck_asphalt.material",
+        "RoadDecks.structureMaterial": "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material"})
+
+
 PAD = (0.0, 54.0, 130.0, 112.0)   # the lineup's concrete pad: x0, z0, x1, z1
 # The lineup's rows: size class, z, spacing between neighbours' boxes.
 ROWS = [(("large", "barrier"), 62.0, 2.0), (("medium",), 74.0, 1.2), (("small",), 84.0, 0.9)]
@@ -151,6 +350,11 @@ VIEWS = [
     ("Street models east", (30, 3.0, 30), (45, 1.5, 12)),
     ("Kit junction", (135, 4, -75), (150, 2.5, -60)),
     ("Kit junction aerial", (128, 24, -82), (150, 0, -60)),
+    ("Overpass", (115, 3, -52), (150, 5, -20)),
+    ("Overpass under", (146, 1.7, -42), (150, 4.5, -5)),
+    ("Overpass ramp", (-10, 1.7, -24), (80, 3, -20)),
+    ("Overpass deck", (100, 5.8, -21), (170, 6.5, -20)),
+    ("Tunnel ridge", (-70, 30, -40), (10, 0, -104)),
     ("Ruins overview", (-56, 26, 150), (-56, 0, 100)),
     ("Ruins collapsed corner", (-88, 6, 134), (-98, 5, 114)),
     ("Ruins pancaked", (-76, 5, 130), (-84, 3.5, 114)),
@@ -203,14 +407,16 @@ VIEWS = [
 
 
 def ground(x, z):
-    return np.full(np.shape(x), BASE, dtype=np.float64) if np.ndim(x) else BASE
+    """The flat ground and the ridge the tunnel runs through."""
+    height = BASE + ridge(x, z)
+    return height if np.ndim(x) else float(height)
 
 
 def write_archives():
-    """Flat ground; paint: grass (lush: overgrown), the lineup's pad concrete."""
+    """Flat ground and the ridge; paint: grass (lush: overgrown), the lineup's pad concrete."""
     axis = FIRST + np.arange(SIDE) * SPACING
     gx, gz = np.meshgrid(axis, axis)
-    heights = np.full(gx.shape, BASE)
+    heights = ground(gx, gz)
     DATA.mkdir(parents=True, exist_ok=True)
     quantized = np.clip(np.rint(heights * SCALE), -32768, 32767).astype("<i2")
     signature = int.from_bytes(hashlib.blake2b(quantized.tobytes(), digest_size=8).digest(), "little") | 1
@@ -604,13 +810,19 @@ def main():
                 "RoadCurbs.terrainObjectName": "", "RoadCurbs.cornerRadius": "3", "RoadCurbs.curbWidth": "0.15",
                 "RoadCurbs.reveal": "0.02", "RoadCurbs.bury": "0.12", "RoadCurbs.colliders": "true",
                 "RoadCurbs.material": "Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material"})
+            item.find("components").append(road_decks())
+            item.find("components").append(road_tunnels())
             city_streets.set_layers(manager)
             for tag in ("objectLayerNames", "objectLayerSettings", "foliageFiles", "objectFiles",
-                        "objectLayerCells", "volumeEdits", "cells", "proceduralRuns", "editedCells"):
+                        "objectLayerCells", "cells", "proceduralRuns", "editedCells"):
                 element = manager.find(f"TerrainManager.{tag}")
                 if element is not None:
                     for child in list(element):
                         element.remove(child)
+            # No volume edit list: the scene then keeps the cells' .volumeedit files (the bore,
+            # write_bore); one saved from the editor lists them.
+            if (edits := manager.find("TerrainManager.volumeEdits")) is not None:
+                manager.remove(edits)
             runs = manager.find("TerrainManager.proceduralRuns")
             for row in range(-EXTENT, EXTENT + 1):
                 ET.SubElement(runs, "item", y=str(row), start=str(-EXTENT), end=str(EXTENT))
@@ -638,6 +850,10 @@ def main():
         for row in apocalypse_road_kit.rows(lanes):
             ET.SubElement(kit_rows, "item", row)
         roads.append(road)
+    roads.append(overpass_item())
+    roads.append(overpass_piers())
+    roads.append(tunnel_item())
+    bored = write_bore()
     placed = lineup(group(objects, "Prop lineup"))
     vignette = group(objects, "Vignette")
     for name, x, z, yaw, lift in VIGNETTE:
@@ -657,11 +873,16 @@ def main():
     views = group(objects, "Views")
     for name, eye, target in VIEWS:
         views.append(rt.camera_item(f"{name} view", eye, target))
+    for name, eye, target in TUNNEL_VIEWS:
+        view = rt.camera_item(f"{name} view", eye, target)
+        view.find("transform/Transform.position").text = rt.vec(eye)
+        view.find(f"components/{{{NS}}}Camera/Camera.target").text = rt.vec(target)
+        views.append(view)
     ET.indent(root, "  ")
     SCENE.write_text('<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n",
                      encoding="utf-8", newline="\n")
     print(f"{SCENE.relative_to(ROOT)}: {placed} props in the lineup, {len(VIGNETTE)} in the vignette, "
-          f"{len(VIEWS)} views")
+          f"{len(VIEWS) + len(TUNNEL_VIEWS)} views, {bored} bore edits")
 
 
 if __name__ == "__main__":

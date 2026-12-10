@@ -73,8 +73,13 @@ std::vector<RoadCurbLine> ChainRoadCurbLines(const RoadCurbParts& parts, bool ca
 // Joins open curb ends within reach of each other (BuildRoadCurbLines does it;
 // reach is under half the narrowest roadbed, so no road runs through a joined gap): what is left of
 // junctions whose corners do not quite meet (a median's nose between two
-// roadways, a corner past a bend), sub-metre gaps in the city.
-void HealRoadCurbGaps(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float reach = 2.5f);
+// roadways, a corner past a bend), sub-metre gaps in the city. Gaps up to
+// alongReach join when the gap runs along a curbed roadbed's edge (within
+// alongTolerance of it, not into an uncurbed bed): curbs cut a few metres apart
+// on another road's edge at a busy junction. caps: free-end caps whose half
+// circles count as roadbed (as for CutRoadCurbsInRoadbeds).
+void HealRoadCurbGaps(const TerrainTrailNetwork& network, std::vector<RoadCurbLine>& lines, float reach = 2.5f,
+    const std::vector<RoadCurbLine>* caps = nullptr, float alongReach = 8.f, float alongTolerance = .5f);
 // Cuts curb lines where they run more than margin metres into another curbed
 // road's roadbed (roadways overlapping: a narrow street drawn over an
 // avenue, two roads sharing a stretch), so each road's curb ends on the
