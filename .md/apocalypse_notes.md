@@ -157,6 +157,26 @@ shows in the intact city.
 
 ### Remodelling in Blender (proposal, 2026-12-03; order to confirm)
 
+- Junctions, wrecks, bare roads, no overlaps (2026-12-10):
+  - No overlaps: kit vehicles carry `bounds` (their prefab's box collider); `RoadKit::Layout` keeps a
+    footprint grid per road and leaves out a row slot that overlaps one laid out before (single items,
+    then rows in order: parked cars before lanes), after one retry without its jitter. Only within one
+    road's kit: two roads' rows are kept apart by the junctions' clear zones as before.
+  - Scenes (kit `scenes`, `apocalypse_road_kit.SCENES` via `scenes()`): vehicles laid out together, with
+    yaw, roll (180 on its roof, 90 on its side) and pitch; a tilted member rests on its box. Crash T-bone,
+    head-on, rear-end, pileup, rollover, bus crash, police roadblock, flipped car/wreck, car on its side.
+    A scene stands anywhere an item does (rows, groups, items, junction fills): "Abandoned traffic" and
+    "Wrecks" draw a few.
+  - Junction fill (RoadKit `junction*` properties, inspector "Junction fill"): per junction a chance, then
+    by weight a lockup (both roads' lanes queued across each other through the box and crosswalks), a
+    column (one road's lanes running through one way; now and then every lane fleeing the same way), a
+    car or two stalled mid-turn, or a scene. One road fills a junction: the lowest trail index of those
+    meeting there (`JunctionIndex` over `JunctionStations`); kit groups "Junction traffic" and "Junction
+    scenes".
+  - Density classes per road (`DENSITY`, a CRC of the road's object name): empty 8 %, bare 12 % (a few
+    parked cars), sparse 30 %, normal 35 %, packed 15 %; they scale the traffic and parked row chances
+    and the junction chance (0.5 for normal). Applied to the committed `manhattan_apocalypse.scene` as
+    before (rows rewritten, zero-chance rows dropped: 1,555 of them; 2,069 streets with junction fill).
 The city's models are blockout quality today (generated, vertex-coloured). Remodel in Blender what the
 player sees up close and what is not parametric; keep generated what is a system. In this order, each
 set starting with one model shown in the test scene for a go-ahead:
@@ -197,6 +217,24 @@ while moving).
   `Assets/Apocalypse/Ruins/ruin_rule.json` (each parameter documented in its `_doc`). Only the kit buildings
   (city_kit_test's non-hero lots) take part; landmarks and kept buildings never. Score = weight x quantile of
   seeded fractal gradient noise at the lot (districts, `noise.scale` m) + (1 - weight) x hash(seed, BIN);
+- Outskirts (2026-12-10, `tools/apocalypse_outskirts.py`, also run by `build_apocalypse_city.py`): the land
+  off the island (not river bed, not `city_parks.island_mask`, 150 m clear of the city's roads: 472 km2)
+  gets no buildings. A shore belt (within 3 km of the city, 121.5 km2) is placed forest; beyond it the
+  land is paint only (forest floor) until the far canopy is turned on (`farCanopyDistance` is 0).
+  - Paint (outer vertices only, river bed share kept): forest floor grass 0.55 +- 0.2 with soil, plains
+    0.95 grass, lushness >= 0.7.
+  - Plains: 7 open grass plains (4 in the belt), 320-850 m across, on flat land (< 4 deg); meadow patches
+    and lone trees.
+  - Placements (archive layers "Outskirts forest", "Outskirts undergrowth", "Outskirts meadow"): 535k
+    trees (broadleaf, conifers on the 35-70 m heights, edge trees), 233k undergrowth (bushes, logs,
+    rocks), 63k meadow patches; trees off > 38 deg slopes and 4 m clear of road edges. Written by the
+    script as ordinary placements (as the overgrowth is), editable with the placement brush.
+  - Roads: OSM motorway/trunk/primary only (cache `.local/apocalypse/outskirts/osm_roads.json`), tunnels
+    and long or over-water bridges dropped, clipped to outer land, joined by name, runs under 150 m
+    dropped: 1,419 roads, 653 km, group "Outskirts roads" (no curbs, wear 0.95, kit traffic only:
+    empty 55 %, sparse 35 %, some 10 %). `apocalypse_overgrowth.roads()` skips that group, so the
+    overgrowth and the city-road clearance see the 3,037 city roads only.
+  - `--refresh` refetches OSM, `--dry` prints the stats only. Bridges into the city: `bridges_plan.md`.
   the top `shares` become Collapsed / Partly collapsed / Damaged (capped by `max_share`; exclusions on
   floors, glass kits and `keep_intact` viewpoint radii move a building to a lighter state). It runs through
   two optional hooks in `city_kit_test.py` (`FLOORS_HOOK`: fewer floors or 0 to leave a building out;

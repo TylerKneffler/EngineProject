@@ -69,6 +69,10 @@ def decayed(material):
     out = dict(material)
     for key, value in DECAY[kind].items():
         if key == "tint":
+            # Clear tower glass (glassFresnel) keeps its colour: the tint dimmed its reflection
+            # (user, 2026-12-10: towers stay highly tinted and reflective, commit 9c7c63eb).
+            if material.get("glassFresnel"):
+                continue
             out["baseColor"] = [round(c * t, 4) for c, t in zip(material.get("baseColor", [1, 1, 1]), value)]
         else:
             out[key] = value
