@@ -92,6 +92,7 @@ struct MaterialRenderRecord
     int baseColorUvSet = 0, metallicRoughnessUvSet = 0, normalUvSet = 0,
         occlusionUvSet = 0, emissiveUvSet = 0, heightUvSet = 0;
     bool useVertexColors = true, subsurfaceEnabled = false, vertexAlphaMasksTextures = false;
+    bool roadMarkings = false;   // Material::roadMarkings
     bool impostorBillboard = false, interiorEnabled = false, edgeEnabled = false;
     bool heightIsDepth = false, parallaxSelfShadow = false, parallaxClampUv = false;
     bool parallaxDepthOffset = false, parallaxCostView = false;

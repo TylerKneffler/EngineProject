@@ -1312,6 +1312,21 @@ float4 ObjectSurfacePS(
             grime = saturate(grime + 0.6 * max(worn.x, worn.y));
         }
     }
+    // Road markings (Material::roadMarkings: bridge decks' roadbeds): the
+    // road's paint at the mesh's road-space UV (metres along the road, across
+    // it) for the record in uv1.x; the trails in slot 3, terrainTrailGrid.w
+    // -1 (SceneRendererDrawPreparation::PrepareTerrainMaterial).
+    const float2 roadUvDx = ddx(uv), roadUvDy = ddy(uv);
+    [branch] if ((flags & (32u | 2048u | 32768u)) == 0u && objectData.terrainTrailGrid.w < 0.0 &&
+        objectData.terrainTrailKeys.w != 0u)
+    {
+        const float2 footprint = min(float2(max(abs(roadUvDx.y), abs(roadUvDy.y)),
+            max(abs(roadUvDx.x), abs(roadUvDy.x))), 16.0);
+        float3 paintColour;
+        const float paint = TerrainRoadPaintAt(objectData.terrainTrailKeys.w, uint(uv1.x + 0.5), uv.x, uv.y,
+            float2(0.0, 0.0), footprint, worldPos.xz, 1.0, paintColour);
+        base.rgb = lerp(base.rgb, paintColour, saturate(paint));
+    }
     float subsurfaceThickness = objectData.subsurfaceRadiusThickness.w;
     if ((flags & 128u) && objectData.subsurfaceColorWeight.w > 0.0)
         subsurfaceThickness *= subsurfaceThicknessMap.SampleBias(

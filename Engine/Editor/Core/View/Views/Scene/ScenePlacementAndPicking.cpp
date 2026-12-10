@@ -5,6 +5,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -676,6 +677,74 @@ bool ScenePlacementAndPicking::FindFieldSurfaceHit(const Engine::Scene::Scene& s
     if (!found) return false;
     hit = glm::dvec3(toWorld * glm::dvec4(glm::dvec3(found->position), 1.0));
     normal = glm::normalize(glm::vec3(glm::dmat3(toWorld) * glm::dvec3(found->normal)));
+    return true;
+}
+
+bool ScenePlacementAndPicking::FindSurfaceHit(const Engine::Scene::Scene& scene,
+    const EditorUiVec2& mousePos, const EditorUiVec2& viewportSize,
+    glm::dvec3& hit, glm::vec3& normal, const Engine::Core::Object** hitObject)
+{
+    using Engine::Components::Decal;
+    glm::vec3 origin{}, direction{};
+    if (hitObject) *hitObject = nullptr;
+    if (!BuildViewportRay(scene, mousePos, viewportSize, origin, direction)) return false;
+    float best = FLT_MAX;
+    const auto rayBox = [&](const glm::vec3& minimum, const glm::vec3& maximum) {
+        return TriangleIndex::RayBox(origin, direction, minimum, maximum, best);
+    };
+    const auto testObject = [&](const Engine::Core::Object& object, const Engine::Components::Mesh& mesh) {
+        if (!Decal::IsPaintable(object, mesh)) return;
+        Decal::ForEachPlacement(object, mesh, rayBox,
+            [&](const glm::mat4& world, const Engine::Components::Mesh& source, size_t, size_t) {
+                if (std::abs(glm::determinant(world)) < 1e-12f) return;
+                const glm::mat4 inverse = glm::inverse(world);
+                const glm::vec3 localOrigin(inverse * glm::vec4(origin, 1.f));
+                const glm::vec3 localDirection(inverse * glm::vec4(direction, 0.f));
+                const auto triangles = StaticIndex(source);
+                float distance = FLT_MAX;
+                size_t triangle = 0;
+                if (!triangles || !triangles->Intersect(localOrigin, localDirection, distance, &triangle) ||
+                    distance >= best) return;
+                const auto& ids = triangles->triangles[triangle].ids;
+                const glm::vec3& a = triangles->vertices[ids[0]];
+                glm::vec3 faceNormal = glm::transpose(glm::inverse(glm::mat3(world))) *
+                    glm::cross(triangles->vertices[ids[1]] - a, triangles->vertices[ids[2]] - a);
+                if (glm::dot(faceNormal, faceNormal) < 1e-20f) return;
+                faceNormal = glm::normalize(faceNormal);
+                best = distance;
+                normal = glm::dot(faceNormal, direction) > 0.f ? -faceNormal : faceNormal;
+                if (hitObject) *hitObject = &object;
+            });
+    };
+    UpdateSpatialCache(scene);
+    for (uint32_t candidate : spatialCache.index.QueryRay(origin, direction, FLT_MAX))
+    {
+        const Engine::Core::Object* object = spatialCache.objects[candidate];
+        const auto* mesh = object ? object->GetComponent<Engine::Components::Mesh>() : nullptr;
+        if (!mesh || !object->IsEnabledInHierarchy() || !mesh->IsEditorVisible() ||
+            mesh->UsesInstanceBlocks()) continue;
+        testObject(*object, *mesh);
+    }
+    // Shared prefab parts stay disabled (their world-space blocks draw them).
+    for (const auto& entry : scene.GetObjects())
+    {
+        const auto* mesh = entry ? entry->GetComponent<Engine::Components::Mesh>() : nullptr;
+        if (mesh && mesh->UsesInstanceBlocks()) testObject(*entry, *mesh);
+    }
+    for (auto* manager : scene.GetComponents<Engine::Components::TerrainManager>())
+    {
+        glm::dvec3 terrainHit{};
+        glm::vec3 terrainNormal{};
+        if (!manager || !FindFieldSurfaceHit(scene, *manager, mousePos, viewportSize, terrainHit, terrainNormal))
+            continue;
+        const float distance = glm::dot(glm::vec3(terrainHit) - origin, direction);
+        if (distance <= 0.f || distance >= best) continue;
+        best = distance;
+        normal = glm::dot(terrainNormal, direction) > 0.f ? -terrainNormal : terrainNormal;
+        if (hitObject) *hitObject = nullptr;
+    }
+    if (best == FLT_MAX) return false;
+    hit = glm::dvec3(origin) + glm::dvec3(direction) * static_cast<double>(best);
     return true;
 }
 

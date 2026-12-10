@@ -26,11 +26,12 @@ void Mix(uint64_t& hash, const void* data, size_t size)
 }
 
 // Douglas-Peucker: keeps the points that hold the line within tolerance.
-void Simplify(const std::vector<glm::vec2>& points, size_t first, size_t last, float tolerance,
+// (x, y, z): y is 0 unless the trail keeps its heights (decks).
+void Simplify(const std::vector<glm::vec3>& points, size_t first, size_t last, float tolerance,
     std::vector<bool>& keep)
 {
     if (last <= first + 1) return;
-    const glm::vec2 a = points[first], b = points[last], ab = b - a;
+    const glm::vec3 a = points[first], b = points[last], ab = b - a;
     const float lengthSquared = glm::dot(ab, ab);
     float worst = -1.f;
     size_t worstIndex = first;
@@ -173,6 +174,7 @@ void TerrainTrail::Publish()
     // Sample the spline evenly, take it into the manager's space and keep
     // the samples that hold the curve within the tolerance.
     m_polyline.clear();
+    m_heights.clear();
     const float length = path->GetControlPointCount() >= 2 ? path->GetLength() : 0.f;
     if (std::isfinite(length) && length > 1.e-3f)
     {
@@ -180,7 +182,8 @@ void TerrainTrail::Publish()
             static_cast<size_t>(std::ceil(length / std::max(sampleSpacing, .25f))), 1, 1u << 20);
         const glm::dmat4 toManager = manager->Owner
             ? glm::inverse(manager->Owner->transform.GetWorldMatrixD()) : glm::dmat4(1.0);
-        std::vector<glm::vec2> samples;
+        const bool heights = KeepsHeights();
+        std::vector<glm::vec3> samples;
         samples.reserve(steps + 1);
         // One pass over the points: EvaluatePosition per sample collected
         // them every time (740 ms per edit while dragging a point of an
@@ -188,13 +191,18 @@ void TerrainTrail::Publish()
         for (const glm::vec3& world : path->SampleCurve(steps))
         {
             const glm::dvec4 local = toManager * glm::dvec4(glm::dvec3(world), 1.0);
-            samples.emplace_back(static_cast<float>(local.x), static_cast<float>(local.z));
+            samples.emplace_back(static_cast<float>(local.x), heights ? static_cast<float>(local.y) : 0.f,
+                static_cast<float>(local.z));
         }
         std::vector<bool> keep(samples.size(), false);
         keep.front() = keep.back() = true;
         Simplify(samples, 0, samples.size() - 1, std::max(simplifyTolerance, 0.f), keep);
         for (size_t i = 0; i < samples.size(); ++i)
-            if (keep[i]) m_polyline.push_back(samples[i]);
+            if (keep[i])
+            {
+                m_polyline.emplace_back(samples[i].x, samples[i].z);
+                if (heights) m_heights.push_back(samples[i].y);
+            }
     }
     Engine::Components::TerrainTrail trail;
     trail.points = m_polyline;
@@ -205,6 +213,7 @@ void TerrainTrail::Publish()
     trail.layer = std::clamp(layer, 0, 5);
     trail.crossableLayers = static_cast<uint32_t>(crossableLayers);
     trail.farColor = farColor;
+    trail.heights = m_heights;
     CustomizeTrail(trail);
     manager->SetTrail(reinterpret_cast<uintptr_t>(this), std::move(trail));
 }

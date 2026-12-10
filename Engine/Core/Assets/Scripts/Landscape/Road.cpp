@@ -7,8 +7,11 @@
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <sstream>
 
 using Engine::Components::RoadLane;
 using Engine::Components::RoadLineSpec;
@@ -179,6 +182,18 @@ Road::Road()
     RegisterField("sidewalkLayer", sidewalkLayer, "Road");
     RegisterField("curbs", curbs, "Road");
     RegisterField("gradeLength", gradeLength, "Road");
+    RegisterField("decks", decks, "Bridge");
+    RegisterField("tunnels", tunnels, "Bridge");
+    RegisterFieldTooltip("tunnels", "Tunnels: stretches as for decks (\"from-to\" metres along the path, \"end\" for "
+        "its end) that run under the ground at the control points' heights, through a bore in the volume terrain. "
+        "The terrain's Road Tunnels builds the liner (roadbed, walls, ceiling, catwalk, entrances).");
+    RegisterField("tunnelRoofs", tunnelRoofs, "Bridge");
+    RegisterFieldTooltip("tunnelRoofs", "The roofed parts of the tunnels (\"from-to\" metres as for Tunnels). The rest "
+        "of a tunnel stretch is an open trench between retaining walls, from grade down to the roof's entrance. "
+        "Empty: each tunnel is roofed all through.");
+    RegisterField("tunnelFlood", tunnelFlood, "Bridge");
+    RegisterFieldTooltip("tunnelFlood", "Metres of standing water over each tunnel's lowest roadbed point (a flooded "
+        "tube: it pools where the road dips under the river). 0: dry.");
     RegisterField("crosswalks", crosswalks, "Markings");
     RegisterField("stopLines", stopLines, "Markings");
     RegisterField("lineWidth", lineWidth, "Markings");
@@ -199,6 +214,10 @@ Road::Road()
     RegisterFieldTooltip("sidewalkLayer", "Terrain paint layer of the sidewalks (the W lanes at either edge of Lanes), "
         "painted past the curb; they wrap junction corners and stop at crossing roads. -1: not painted.");
     RegisterFieldTooltip("curbs", "Curbs along its sides (RoadCurbs on the terrain). Off for highways and ramps.");
+    RegisterFieldTooltip("decks", "Bridge decks: stretches, metres along the path, that leave the ground and run at "
+        "the control points' own heights (drag the points up). from-to pairs separated by spaces, end for the "
+        "path's end, e.g. 120-480 610-end. Not carved or painted there, no junction with roads below; the "
+        "terrain's Road Decks builds the deck.");
     RegisterFieldTooltip("crosswalks", "Crosswalks where other roads cross or meet this one, past their curb.");
     RegisterFieldTooltip("stopLines", "Stop lines before crosswalks, across the lanes approaching the junction.");
     RegisterFieldTooltip("wear", "Share of the paint worn away (0 fresh, 1 gone).");
@@ -218,23 +237,79 @@ void Road::MixSettings(uint64_t& hash) const
     const char separator = '|';
     Mix(hash, &separator, 1);
     Mix(hash, endLanes.data(), endLanes.size());
+    Mix(hash, &separator, 1);
+    Mix(hash, decks.data(), decks.size());
+    Mix(hash, &separator, 1);
+    Mix(hash, tunnels.data(), tunnels.size());
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
         gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer), gradeLength, gores ? 1.f : 0.f, goreAngle,
-        chevronSpacing, chevronWidth, goreLineWidth};
+        chevronSpacing, chevronWidth, goreLineWidth, tunnelFlood};
     Mix(hash, fields, sizeof(fields));
     // The road kit's sections change the sidewalks along it, its parking the paint.
     if (Owner)
         if (const auto* kit = Owner->GetComponent<Engine::Components::RoadKit>()) kit->MixSections(hash);
 }
 
+bool Road::ParseDecks(const std::string& spec, float length,
+    std::vector<Engine::Components::TerrainTrail::DeckSpan>& out, std::string* error)
+{
+    out.clear();
+    std::istringstream words(spec);
+    std::string word;
+    const auto number = [&](const std::string& text, float& value) {
+        if (text == "end") { value = length; return true; }
+        char* stop = nullptr;
+        value = std::strtof(text.c_str(), &stop);
+        return !text.empty() && stop && *stop == 0 && std::isfinite(value);
+    };
+    while (words >> word)
+    {
+        const size_t dash = word.find('-', 1);
+        Engine::Components::TerrainTrail::DeckSpan deck;
+        if (dash == std::string::npos || !number(word.substr(0, dash), deck.from) ||
+            !number(word.substr(dash + 1), deck.to) || deck.to <= deck.from)
+        {
+            if (error) *error = "decks: \"" + word + "\" is not from-to (metres, to past from; end for the path's end)";
+            out.clear();
+            return false;
+        }
+        deck.from = std::clamp(deck.from, 0.f, length);
+        deck.to = std::clamp(deck.to, 0.f, length);
+        if (deck.to > deck.from) out.push_back(deck);
+    }
+    return true;
+}
+
+bool Road::KeepsHeights() const
+{
+    return decks.find_first_not_of(" \t") != std::string::npos ||
+        tunnels.find_first_not_of(" \t") != std::string::npos;
+}
+
 void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
 {
     m_profileError.clear();
+    {
+        float length = 0.f;
+        for (size_t i = 1; i < trail.points.size(); ++i) length += glm::length(trail.points[i] - trail.points[i - 1]);
+        std::string error;
+        if (!ParseDecks(decks, length, trail.decks, &error)) m_profileError = error;
+        if (!ParseDecks(tunnels, length, trail.tunnels, &error))
+            m_profileError = error.replace(0, 6, "tunnels:");   // "decks:" in ParseDecks' message
+        if (!ParseDecks(tunnelRoofs, length, trail.tunnelRoofs, &error))
+            m_profileError = error.replace(0, 6, "tunnelRoofs:");
+        if (trail.tunnels.empty()) trail.tunnelRoofs.clear();
+        if (trail.decks.empty() && trail.tunnels.empty()) trail.heights.clear();
+        trail.tunnelFlood = trail.tunnels.empty() ? 0.f : std::max(tunnelFlood, 0.f);
+    }
     RoadProfile start, end;
     std::string error;
     if (!Engine::Components::ParseRoadProfile(lanes, start, &error))
     {
         m_profileError = "lanes: " + error;
+        trail.decks.clear();
+        trail.tunnels.clear();
+        trail.heights.clear();
         return; // drawn as a plain trail with its own widths
     }
     end = start;

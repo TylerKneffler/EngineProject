@@ -3498,6 +3498,17 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/RoadSystemTests.
     set_tests_properties(RoadSystem PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
+# Decals: the Decal component's clipping core and saved settings.
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/DecalTests.cpp")
+    enable_testing()
+    add_executable(DecalTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/DecalTests.cpp")
+    target_link_libraries(DecalTests PRIVATE Engine)
+    target_include_directories(DecalTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(DecalTests PRIVATE NOMINMAX)
+    add_test(NAME Decal COMMAND DecalTests)
+    set_tests_properties(Decal PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
 # City stage 6: the BuildingKit component on a generated building prefab.
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildingKitTests.cpp")
     enable_testing()
