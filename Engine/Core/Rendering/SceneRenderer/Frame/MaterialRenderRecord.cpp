@@ -217,6 +217,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.useVertexColors = material.useVertexColors;
         r.subsurfaceEnabled = material.subsurfaceEnabled;
         r.vertexAlphaMasksTextures = material.vertexAlphaMasksTextures;
+        r.roadMarkings = material.roadMarkings;
         r.impostorBillboard = material.impostorBillboard;
         r.interiorEnabled = material.interiorEnabled;
         r.edgeEnabled = material.edgeEnabled;

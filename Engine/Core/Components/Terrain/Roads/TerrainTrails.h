@@ -114,6 +114,60 @@ struct TerrainTrail
         float left = -1.f, right = -1.f;
     };
     std::vector<SidewalkSpan> sidewalkSpans;
+    // Decks (bridges, .md/bridges_plan.md): stretches, metres along the trail
+    // from its first point, where it leaves the ground. There it is neither
+    // shaded nor carved, ground cover and placements do not keep off it, it
+    // makes no junction with what it passes over and the curbs stop; RoadDecks
+    // builds the deck. heights: each point's height (manager space y), set
+    // with decks: the deck's top runs through them.
+    struct DeckSpan
+    {
+        float from = 0.f, to = 0.f;
+    };
+    std::vector<DeckSpan> decks;
+    // Tunnels (.md/bridges_plan.md "Tunnels"): stretches under the ground,
+    // through a bore; off the ground network as decks are (the ground above
+    // is not painted). RoadTunnels builds the liner. Heights as for decks.
+    std::vector<DeckSpan> tunnels;
+    // The roofed parts of the tunnel stretches (same form; a stretch none of
+    // them overlaps is roofed all through). The rest of a stretch is an open
+    // trench between retaining walls, down from grade to the roof.
+    std::vector<DeckSpan> tunnelRoofs;
+    // Metres of standing water over each tunnel's lowest roadbed point (the
+    // setting's flooded tubes; RoadTunnels draws it). 0: dry.
+    float tunnelFlood = 0.f;
+    std::vector<float> heights;
+    bool OnDeck(float along) const
+    {
+        for (const auto& deck : decks)
+            if (along > deck.from && along < deck.to) return true;
+        return false;
+    }
+    bool InTunnel(float along) const
+    {
+        for (const auto& tunnel : tunnels)
+            if (along > tunnel.from && along < tunnel.to) return true;
+        return false;
+    }
+    // On a deck or in a tunnel: the road keeps its own heights there.
+    bool OffGround(float along) const { return OnDeck(along) || InTunnel(along); }
+    // The height at a distance along the trail, from heights (NaN without them).
+    float HeightAt(float along) const
+    {
+        if (heights.size() != points.size() || points.empty()) return std::numeric_limits<float>::quiet_NaN();
+        float arc = 0.f;
+        for (size_t i = 1; i < points.size(); ++i)
+        {
+            const float length = glm::length(points[i] - points[i - 1]);
+            if (along <= arc + length)
+            {
+                const float t = length > 0.f ? std::clamp((along - arc) / length, 0.f, 1.f) : 0.f;
+                return heights[i - 1] + (heights[i] - heights[i - 1]) * t;
+            }
+            arc += length;
+        }
+        return heights.back();
+    }
     // The sidewalks at a distance along the trail (spans applied).
     void SidewalksAt(float along, float& left, float& right) const
     {
@@ -272,6 +326,9 @@ public:
         glm::uvec4 keys{0u};       // bins z, list offset, segment offset, texture width
     };
     GpuLayout PackGpu(const glm::vec3* layerFarColors, size_t layerColorCount) const;
+    // Each trail's road record texel in PackGpu's layout (0: no road): what a
+    // deck's mesh carries to draw its road's markings (RoadDecks).
+    std::vector<uint32_t> RecordTexels() const;
 
 private:
     void FindStations();

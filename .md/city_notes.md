@@ -147,6 +147,19 @@ As written; steps 1, 3, most of 4, the brush part of 5 and step 6 are done (todo
 The grass and foliage systems grow on the painted grass layer, so overgrowth follows the paint. Lushness
 adds weeds to asphalt without a seventh layer.
 
+**Parks' paved features (2026-12-10):** the Parks layer's courts (4910xx), hard ball fields (490010),
+pools (495000), running tracks (496000) and rinks (497000) are painted concrete
+(`city_streets.PAVED_PARK_CODES`, fetched with `sub_code` into `.local/city/streets/parks_features`).
+Park boundaries (498000), Greenstreets, football and soccer fields (often turf) and grassy ball fields stay
+green.
+
+**Paved layer textures (intact city, `tools/city_streets.py` write_materials):** concrete is PavingStones112
+(5 ft flags, 7.6 m a repeat, on the city frame's axes). Asphalt (2026-12-10) is Asphalt020L, smooth grey
+asphalt with darker tyre-worn bands, 4.6 m a repeat, its colour map tinted (`baseColorTextureTint`; the
+terrain ignores a layer's `baseColor`) so its mean stays the measured 0.075, 0.075, 0.08 and the distance
+looks as before. No occlusion map: Asphalt020L's averages 0.62 and darkened the street and its paint by
+about 40 %. Both ambientCG CC0. The setting has its own cracked asphalt (apocalypse_notes.md).
+
 **Data:**
 
 | Data | Gives |
@@ -264,6 +277,9 @@ Proposal (phases):
    - A capped free end counts as its half circle.
    - Uncurbed roads (highways, ramps) cut nothing.
 3. **Heal.** `HealRoadCurbGaps` joins open ends within 2.5 m, so the two cut curbs meet round both beds.
+   - Then (2026-12-10) ends up to 8 m apart join when the gap runs along a curbed roadbed's edge: every point within 0.5 m of an edge and none inside an uncurbed bed. Two curbs cut a few metres apart on an avenue's edge (a sidewalk island between two streets at a busy node) meet along it; a gap across a road (deep inside its bed) or across a sidewalk (off every edge) stays open. In this pass a line closes on itself only when it is at least four times the gap long, so a short straight curb is not folded into a ring.
+
+Where a corner's two edges meet inside a third road of the junction, the corner becomes two sub-corners rounding that road's edge, joined along it. The edge is taken straight from the node, so this stands only if the join stays within 1 m of the road's real edge (2026-12-10); two roads side by side touched it 50 m out and drew a 97 m join along its centre line. Otherwise the plain corner is kept and the cut trims it.
 
 At a corner with an uncurbed road (a highway or ramp), no corner piece is drawn. The curbed road's curb runs to where the two roadbed edges meet, and the junction fill keeps its arc. Before 2026-12-09 the curb stopped at the arc's tangent point, the corner radius (3 m) or more short of the highway.
 
@@ -277,6 +293,11 @@ Results on the city's 3,037 roads (`RoadSystemTests` with `ROAD_CITY_ROADS`):
 | Closed lines | 3,149 | 3,206 | 3,211 |
 | Curb more than 0.5 m inside a curbed bed (`.local/roads/faults/inside.py`) | 5,787 m | 2,739 m | 1,898 m |
 | Curb build time | 49-58 ms | about 225 ms | about 245 ms |
+
+Along-edge heal (2026-12-10, measured with `.local/roads/faults/faults.py`, which counts an end within 1.5 m of a highway's bed as at the highway; so its numbers differ from the table's): open ends not at a highway 434 -> 392, curb more than 0.5 m inside a curbed bed 2,169 -> 1,716 m, closed lines 3,209 -> 3,226, build time unchanged.
+With the sub-corner edge check after it (2026-12-10): 386 open ends, 1,600 m inside, 3,228 closed lines.
+
+Known limit (2026-12-10): a node's arms take the road's direction at the station (`makeArm`, `Polyline::At`), so at a road's inner vertex the arm leaving backward points along the next segment, reversed: a sharp bend at a node reads as straight on. Fixing it alone made other junction cases worse (the logic was tuned on these arms); see road.md "City curb faults left".
 
 The build time is in sampling the lines every 0.5 m against the bed grid.
 

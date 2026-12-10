@@ -6568,3 +6568,179 @@ open items below were folded into it). Kept here as written.
     simulation update 1.79-1.86 -> 1.50-1.54, simulation stage busy -0.5 ms. Not checked by hand: walking
     into props in Game.exe. The ~480 disabled items in frame preparation are not colliders (no mesh);
     still open which objects they are.
+
+### Road system (2026-12-10)
+
+- [x] **Curb ends cut a few metres apart on another road's edge now join along that edge.** `HealRoadCurbGaps` (RoadCurbs.cpp) has a second pass after the 2.5 m one: open ends up to `alongReach` 8 m apart join when every point of the gap lies within `alongTolerance` 0.5 m of a curbed roadbed's edge and not inside an uncurbed bed (so never across a road or a sidewalk), and a line closes on itself in that pass only when at least 4 times the gap long (a straight stub curb was folded into a ring). The roadbed depth grid moved out of `CutRoadCurbsInRoadbeds` into `RoadbedDepth` (city dump byte-identical before the new pass). Case: the node at (1954.2, 3435.9), a street 17.5 m short of a five-road node and a street leaving it, 5.3 m apart: their curbs had run on to the avenue's centre line, now the island closes (`TestBusyNodeCurbs` in RoadSystemTests, fails without the pass). City, 3,037 roads: open ends not at a highway 434 -> 392, curb more than 0.5 m inside a curbed bed 2,169 -> 1,716 m, closed lines 3,209 -> 3,226; curb build time unchanged within noise (370-450 ms on this PC, 3 runs each). The 101 new gaps over 2.5 m were listed and the longest looked at in the dump drawings; not captured in the renderer. Tools in `.local/roads/faults/` (export_roads.py, faults.py, view.py; inside.py was gone).
+- [x] **Junction corners round a third road's edge only where that edge is really there.** In `BuildRoadCurbParts`, a corner whose two edges meet inside a third road became two sub-corners joined along that road's edge, taken straight from the node; two roads running side by side (551 and 552 at (1751.8, -7751.0), overlapping 2 m) touched it ~50 m out, where it had curved away, and the join ran 97 m along its centre line. Now the join is sampled every 2 m and must stay within 1 m of the road's real edge (`offEdge`: from the nearest centre-line point; past the road's end within its half-width plus the corner radius counts as on it), else the plain corner is kept and the cut step trims what lies in the bed. Tolerance tried at 0.25/0.5/1/2 m (1 m left least curb in beds); a fixed 12 m length limit broke an existing unit test. City: 37 corners change (looked at 8 in the dump drawings: long diagonals gone, notches cleaner, rounded corners kept), corners with a segment over 12 m 26 -> 9, open ends not at a highway 392 -> 386, curb inside curbed beds 1,716 -> 1,600 m; build time unchanged. `TestSideBySideCorner` (the city's 21 roads within 150 m) fails on the old path (97.2 m) and passes. `ROAD_CURB_DUMP` now also writes `city_parts.txt` (corner, cap, edge pieces and the chained lines) for tracing a curb to its source.
+
+### Base city (2026-12-10)
+
+- [x] **The intact city's asphalt is textured.** `tools/city_streets.py` write_materials (run alone:
+  `python -c "import city_streets; city_streets.write_materials()"` in `tools/`) writes
+  `City/Manhattan/Materials/terrain_asphalt.material` with Asphalt020L (ambientCG CC0, smooth grey asphalt
+  with darker tyre-worn bands, chosen over Asphalt023L/030/033 from previews; colour, normal and height
+  maps in `Assets/Textures/Terrain/PBR/Asphalt020L`), 4.6 m a repeat (`terrainUvScale` 0.4348), tinted by
+  `baseColorTextureTint` 0.48/0.48/0.55 so its mean is the old flat 0.075, 0.075, 0.08
+  (`terrainMacroColor` keeps it for the distance). The occlusion map is left out (mean 0.62: the first try
+  darkened the street and the road paint ~40 %). road_test "City street view", Vulkan, before/after: mean
+  difference 0.38/255 (same tone and paint, a faint grain in the shadowed street); "Crossroads view" in sun
+  shows grain and wear with no visible repeat. Concrete was already textured (PavingStones112), so the
+  todo's "textures for asphalt and concrete" is done. Scenes using it: manhattan_blockout, road_test, and
+  the apocalypse test scenes (the setting's city swaps in its own cracked asphalt). Not checked: the
+  Manhattan blockout scene itself (too heavy to load here casually) and the editor's material inspector.
+
+- [x] **Parks' courts, hard ball fields, pools, tracks and rinks are painted as paving.** The saved paint had
+  75-97 % grass on them: the Parks layer was fetched as geometry only, so every park feature painted green.
+  `tools/city_streets.py` now fetches the Parks layer with `sub_code` (cache `.local/city/streets/
+  parks_features`). `paint()` takes the paved features (`PAVED_PARK_CODES`: 490010, 4910xx, 495000,
+  496000, 497000) with OpenStreetMap's paved areas, ahead of green, and the other park polygons stay green.
+  The full run needs `.local/city/ground.npz`, which is not on this PC, so `.local/city/plazas/bake.py` baked
+  it once into `City/Manhattan/Terrain/world.paint`. Within each feature's coverage, the grass and soil
+  share moved to concrete (1,506 features, 63.9 ha); road, water and lushness are kept. The result was
+  copied over the identical apocalypse copy (`Apocalypse/Terrain/Manhattan/world.paint`). Measured after
+  (`measure.py`): those codes are now 81-97 % concrete (before 1-35 %; the rest is edge blur on the 4 m
+  grid, plus pools' 14 % water), and every other code is unchanged. Central Park's tennis courts are clay
+  in reality: left as concrete, follow-up in todo.md. Capture (manhattan_blockout, Vulkan, camera over
+  the Central Park Tennis Center at (314, 1027)): the courts read as one paved area with the clubhouse beside
+  the reservoir (`.local/city/plazas/capture/after.png`); no before image was taken.
+
+### Todo cleanup (2026-12-10, done parts and stale items moved from todo.md)
+
+- [x] **Default interiors for every kit building (2026-12-07).** kit.json "interior" (Modular in all 12 kits) is the
+  default, a building's own setting overrides it ("Kit's default" -1); new floor kits OfficeTower (meeting rooms,
+  restrooms, offices, pantry, desks, cubicles, elevators) and TowerLobby in both settings, elevators on the core in
+  the other floor kits; floor window for furnishings and colliders, GPU cull of furnishings past interiorDistance
+  (buildings_notes.md "Default interiors"). Art deco kit: ArtDecoTower (2026-12-08).
+- [x] **Special towers assembled; art deco kit (2026-12-08, user).** The 88 towers over 200 m (plain extruded meshes
+  at every distance) are skyline boxes assembled from the tower kits (buildings_notes.md "Art deco towers and the
+  special towers"); new kit ArtDecoTower (30 Rockefeller Plaza), setbacks for art deco towers over 120 m; city,
+  apocalypse city and road test rebuilt, far meshes rebaked. (`manhattan_kits.scene` still holds the old special
+  meshes: "Building fit faults".)
+- [x] **Fog off in the apocalypse scenes showed the harbor water plane (2026-12-08, user).** Cause: captures
+  counted warmup before the far terrain's first node set (541 nodes, ~14 s) swapped in. Fixed: the benchmark
+  residency wait (`--wait-for-residency`) also needs every TerrainManager `IsReadyForPlay` (`terrainReady`);
+  shot.sh passes it. Streaky far towers fixed: the boxes' weathering noise octaves fade to their mean by the pixel
+  footprint (`WeatheringOctave`, ObjectWeatheringFoliage.hlsli). Flat roofs' parallel moss stripes: up-facing
+  surfaces use x, z (`WeatheringFace`). Glass towers' clear glass: buildings_notes.md "Clear glass".
+- [x] **Towers over 60 m assembled; far building fixes (2026-12-07, user report: walls missing, flat far copies,
+  buildings flashing in the street).** `city_building_archive.py` assembles the skyline towers (3,864 of 4,255;
+  GlassTowerContemporary 245, GlassTowerModernist 289, GlassResidential 1,899); their boxes stand in from the
+  archive's "Assembled buildings" (to ~6 km) and the scene layer "Far skyline", drawn only past
+  `TerrainObjectLayer::minimumDistance` 5,500 m (per-block skip in both passes). Street flash: `city_kit_test`
+  module towers (no stand-in, popped in with their cells), dropped on assembled lots. Far meshes keep glass as its
+  own surface with the kit's clear glass when the building has an interior. Far meshes show floors through clear
+  glass (2026-12-08): `floorLevels`, key revision 3, `TestFarMeshFloors` (buildings_notes "Floors behind clear
+  glass"); apocalypse far meshes rebaked and committed (2,727 cells, 2,125 MB); on the RTX A2000 laptop (Vulkan,
+  low, 1280x720) far meshes draw at Times Square, floors not made out at that size in the fog.
+- [x] **Dropped from todo.md (2026-12-10, stale):** "the avenue view measured 25 ms (40 fps) on 2026-12-04 with
+  one-bay towers, 40 vehicle types and ivy, from 13 ms before them; road kit rows trimmed to about twenty vehicle
+  types; measure again". Superseded by the frame-pipeline plan's Midtown measurements (2026-12-06 onward).
+- [x] **Combined prefabs audited (user, 2026-12-07: "street lamps, lights etc. should be 1 object with a combined
+  mesh").** Already so: every street prefab is one object with one atlas-baked mesh per level and no Light; only
+  booth, shelter and vehicle glass (alpha blend) is a second part, and parts are shared scene-wide
+  (`SharedPrefabParts`). The per-placement objects were streamed colliders (~1,170 on the Midtown loop); the
+  engine's compound colliders per (layer, collider square) were built (todo_history.md "Compound colliders
+  built").
+- [x] **Phase 4, ground and overgrowth (2026-12-03/04).** Overgrowth layers along every road
+  (`tools/apocalypse_overgrowth.py`: 102k trees, 274k bushes, 914k weed patches in the setting's object archive);
+  the setting's ground materials (`tools/apocalypse_ground.py`: cracked asphalt Asphalt021, stained paving,
+  weathered curb); dust haze through the height fog with light shafts. Ivy on facades: every assembled
+  building's street walls (210,036 pieces; apocalypse_notes.md "Things inside the assembled buildings").
+- [x] **Vehicles from found models (2026-12-03).** CC Attribution, credits in `.md/ATTRIBUTION.md`;
+  `tools/apocalypse_vehicle_models.py` runs `tools/blender/import_vehicle.py`: real size, one baked 2K atlas,
+  glass as its own blended part, three detail levels. `Taxi_CrownVic` (33k / 9k / 2.2k triangles, interior),
+  `Bus_Town` (40k / 10k / 2.5k, seats), `Wreck_Burnt_A` and `_B` (2k / 1.2k / 0.5k); in the test scene and the
+  road kit's groups. The hand-built Blender taxi (`tools/blender/taxi.py`) was judged too far from the
+  references (user, 2026-12-03) and is not used; kept as a starting point (an own version traced from a CC BY
+  model still needs its credit).
+
+### Bridges (2026-12-10)
+
+- [x] **Phase 1, deck spans (2026-12-10).** `Road.decks` ("from-to" metres along, `end` for the path's end;
+  inspector "Bridge"): the trail keeps its points' heights there (`TerrainTrail::decks`, `heights`, simplified in
+  3D) and the network leaves the stretch out (no shading, carve or clearance, no junction with roads under it;
+  the curbs stop and no cap is drawn under a deck's end). `RoadDecks` (on the terrain object, beside
+  `RoadCurbs`) builds each deck: asphalt roadbed (`Assets/Roads/Materials/deck_asphalt.material`), raised
+  sidewalks over the W lanes, parapets, slab, ends, static mesh colliders. Test scene: "Overpass" (x = 60, a
+  crest 8 m over the kit street; views Overpass, Overpass under, Overpass deck). `RoadSystemTests`
+  `TestRoadDecks`. No markings on decks yet (todo.md "Bridges").
+- [x] **Phase 2, kit on decks (2026-12-10).** `RoadKit` stands its items on the deck where they are over one
+  (the road's own heights), not on the ground below; the overpass carries packed traffic and street lights.
+- [x] **Flat decks (2026-12-10).** The test overpass rebuilt flat (`OVERPASS_PROFILE`: level 6 m deck over the
+  avenue, about 6 % ramps), girders under the slab (`RoadDecks.girders`, `girderDepth`), kit items pitched to the
+  deck's grade. Road tool: Shift-drag moves a point up or down; a point raised over 0.5 m keeps its height when
+  dragged along (`SceneSplineTool`).
+- [x] **Piers (2026-12-10).** `BridgePier` (Hammerhead, Bent, River with cutwater and batter): an ordinary object
+  under a deck; its mesh fits the deck it stands under (underside from the deck height, thickness and girders;
+  width from the road), rebuilt when either moves. Seven hammerheads under the test overpass.
+- [x] **Water cut to the shore (2026-12-10).** `WaterBody` replaces the 40 km "Harbor water" plane in
+  `manhattan_apocalypse.scene` (`tools/build_apocalypse_city.py` `shore_water`): water only where the terrain's
+  top is below the level (+ `shoreOverlap`), clipped along the shoreline, open water past the map's edge; chunks
+  of 8 x 8 cells as runtime children with the object's Material. Built on a worker from one pass over the height
+  archive (cells the field holds use its heights; through the field's seed it took over 40 s, a whole terrain
+  cell built each): 1.1 s, 426k triangles (whole-under cells as one quad). Play waits for the first build.
+  RTX A2000 Laptop, high Hudson view, 120 frames: old plane median 36.1 ms, cut water 34.6 ms (noise level).
+- [x] **Markings on decks (2026-12-10).** The road paint in road space: `TerrainRoadPaintAt` (ObjectTerrainMacro.hlsli:
+  a road record, along, across, stations, footprints) behind `TerrainTrailRoadPaint`. `/shader-check`: DIFFERENT
+  only by the inlining's structure (a one-case `OpSwitch` and its phis around the inner function's early
+  returns; same arithmetic). A mesh whose material has `roadMarkings` (inspector, `.material`) draws its road's
+  markings at its UVs (metres along, across) for the record in uv1.x (`TerrainTrailNetwork::RecordTexels`): draw
+  preparation binds the trails in slot 3 (its occlusion map is not drawn) and marks the draw
+  (`terrainTrailGrid.w` -1). `RoadDecks` writes the roadbed's road space; `deck_asphalt.material` sets the flag.
+  The overpass deck shows the worn double yellow and its edge lines; road_test unchanged.
+- [x] **Tunnels: stretches, liner, test tunnel (2026-12-10).** `Road.tunnels` (as `decks`; `TerrainTrail::tunnels`,
+  `InTunnel`, `OffGround`): the stretch keeps its points' heights, leaves the ground network (no paint or carve
+  above), and curbs and RoadKit treat it as a deck. `RoadTunnels` on the terrain (beside `RoadDecks`) sweeps
+  each stretch: roadbed with road space (markings via `deck_asphalt`), a curb on one side and the raised
+  catwalk on the other (`catwalkSide`), tiled walls and ceiling (`tunnel_tile.material`, textures from
+  `tools/tunnel_tile_texture.py`), emissive light strips (`tunnel_light.material`), concrete entrance frames;
+  colliders. `apocalypse_test.scene`: a ridge in the south-west, the "Tunnel" road through it with packed
+  traffic, the bore and open cuts as the cells' `.volumeedit` boxes (`write_bore`), views "Tunnel ridge /
+  west entrance / inside / catwalk". The first bore (0.8 m round the liner) left rock over the catwalk wall and
+  in the ceiling corners: the box's soft edge loses about a metre; now 1.6 m. Engine fix on the way: the
+  field seed (`TerrainManagerField.cpp` `FieldSource::Heights`) treats an unreadable archive cell as absent
+  instead of throwing (edited edge cells' neighbours). RoadSystemTests `TestRoadTunnels`.
+- [x] **Tunnel bore step, round tubes (2026-12-10).** The NY river tunnels are round cast-iron tubes with a
+  flat roadway slab and a flat ceiling inside (ducts below and above), so the liner stays boxy and the bore
+  goes round: `RoadTunnels::BoreEdits` gives box sections `boxSection` (12 m) behind each entrance (cut-and-cover,
+  where the cover is thin), capsules between (radius round the liner's corners plus `boreMargin`), each followed
+  by a box putting the rock back under the roadbed (same bounds centre, so the same owning cell and order), and
+  open cuts from each entrance out to where the ground (the terrain field) meets the road. "Bore tunnels" in the
+  inspector adds them through `TerrainManager::AddVolumeEdit` (skips a tunnel whose tube is held already).
+  Box pieces overlap by the margin (a 0.25 m overlap left only 0.25 m clear at the liner's corners at a
+  joint); the entrance facade reaches at least `boreMargin` + 0.4 round the opening, with a sill (the bore showed
+  as a lit slot over a 1.2 m frame). `crownRise` arches the ceiling (default 0). Test tunnel rebored with the
+  same edits (`write_bore`); RoadSystemTests check the liner lies `boreMargin` inside the bore.
+- [x] **Tunnel trench approaches (2026-12-10).** The road left grade at the entrance in an open rock cut, a step
+  from the painted ground road to the liner. Now a Road's `tunnelRoofs` ("from-to", the roofed part of each tunnel
+  stretch; empty: roofed all through, as before) splits a stretch: outside the roof `RoadTunnels` builds an open
+  trench (roadbed with markings, curb, catwalk, concrete retaining walls `trenchWall` thick, tops rising from
+  `trenchParapet` at grade to the entrance frame's head, capped and closed at the open end; no ceiling or lights),
+  the frames at the roof's ends. `BoreEdits`: the tube over the roof only (its first box reaching just to the
+  entrance), a tight trench cut over the open parts (from 0.3 m under the roadbed, edge inside the walls).
+  `tools/road_tunnel_bore.py` takes `roof=`. Test scene: trench from 1 m of ridge (scene edited in place: the
+  generator's full rerun overwrote 110 editor-saved prop positions, so only the Road line was kept). City
+  (`apocalypse_tunnels.py`): trench from 1 m of cover, roof from 7.5 m. Checked: test west entrance (and from
+  above), Holland west trench from above (RTX A2000 Laptop). Test: `TestRoadTunnels` trench case.
+
+- [x] **Flooded tunnels (2026-12-10).** `Road.tunnelFlood` (metres of standing water over the tunnel stretch's
+  lowest roadbed point, 0 dry) on the trail; `RoadTunnels` draws a level sheet wall to wall wherever the roadbed is
+  under it, clipped where the road rises out (`waterMaterial`, `Roads/Materials/tunnel_water.material`). Its shader
+  `Assets/Shaders/CoveredWater.hlsl` is Water.hlsl reflecting a dim enclosure instead of the sky (hook
+  `WATER_REFLECTED_COLOR`; LakeWater unchanged). City: only the Brooklyn-Battery tubes, 1.5 m (user choice);
+  checked in "Brooklyn-Battery Tunnel inside view". Test: RoadSystemTests `TestRoadTunnels` (V-shaped tube).
+
+- [x] **River tunnels in the city (2026-12-10).** `tools/apocalypse_tunnels.py`: the Lincoln (three tubes),
+  Holland, Queens-Midtown and Brooklyn-Battery tubes (two each) from the outskirts' OSM cache, ways joined
+  end to start, Queens-Midtown's one-lane ways merged per tube; nine Roads in a "Tunnels" group (two 3.2 m
+  lanes, tunnel stretch where 7.5 m of ground stands over the road, packed or normal traffic). Profile: down
+  from each entrance at 4 %, 14 m under the ground or river bed (to -29 m under the rivers), that depth
+  limited to 4 % too. `RoadTunnels` on "Manhattan terrain" (box sections 80 m); the bore (5,975 edits in 108
+  cells) written as the cells' `.volumeedit` files through `tools/road_tunnel_bore.py` (the Python copy of
+  `RoadTunnels::BoreEdits`, now also the test scene's); views "<tunnel> <side> entrance view" and
+  "<tunnel> inside view". Checked: the Lincoln tube under the Hudson (lined, lit, the grade), the New
+  Jersey entrances (Lincoln's tubes side by side in a rock face), Holland's, Brooklyn's, and the harbor's
+  water. `WaterBody` now keeps water to what joins the open water past the map's edge (a flood over the
+  heights at its sample step, each sample the lowest height round it so narrow channels join): inland
+  hollows below the waterline stay dry (the tunnels' open cuts), 376k triangles (was 426k).

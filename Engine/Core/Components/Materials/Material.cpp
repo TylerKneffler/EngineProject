@@ -45,6 +45,7 @@ Material::Material()
     RegisterField("facadeTintVariation", facadeTintVariation, "PBR");
     RegisterField("vertexAlphaMasksTextures", vertexAlphaMasksTextures, "PBR");
     RegisterField("weathering", weathering, "PBR");
+    RegisterField("roadMarkings", roadMarkings, "PBR");
     RegisterField("foliageColorVariation", foliageColorVariation, "Alpha");
     RegisterField("foliageTranslucency", foliageTranslucency, "Alpha");
     RegisterField("foliageCrownScatter", foliageCrownScatter, "Alpha");
@@ -406,6 +407,7 @@ bool Material::LoadFromFile(const std::string& path)
             ? std::clamp(root["facadeTintVariation"].AsFloat(), 0.f, .5f) : 0.f;
         vertexAlphaMasksTextures = root.Has("vertexAlphaMasksTextures") && root["vertexAlphaMasksTextures"].AsBool();
         weathering = root.Has("weathering") ? std::clamp(root["weathering"].AsFloat(), 0.f, 2.f) : 0.f;
+        roadMarkings = root.Has("roadMarkings") && root["roadMarkings"].AsBool();
         foliageColorVariation = root.Has("foliageColorVariation")
             ? std::clamp(root["foliageColorVariation"].AsFloat(), 0.f, 1.f) : 0.f;
         foliageTranslucency = root.Has("foliageTranslucency")
@@ -543,6 +545,7 @@ bool Material::SaveToFile(const std::string& path) const
     if (facadeTintVariation > 0.f) root.Set("facadeTintVariation", JsonValue(facadeTintVariation));
     if (vertexAlphaMasksTextures) root.Set("vertexAlphaMasksTextures", JsonValue(true));
     if (weathering > 0.f) root.Set("weathering", JsonValue(weathering));
+    if (roadMarkings) root.Set("roadMarkings", JsonValue(true));
     if (foliageColorVariation > 0.f)
         root.Set("foliageColorVariation", JsonValue(foliageColorVariation));
     if (foliageTranslucency > 0.f)

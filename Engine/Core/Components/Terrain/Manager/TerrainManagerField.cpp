@@ -4,6 +4,7 @@
 #include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
 #include "Core/Scene/Object.h"
 
+#include <stdexcept>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -62,9 +63,18 @@ struct TerrainManager::FieldSource
             Engine::Core::Object object;
             auto* terrain = object.AddComponent<Terrain>();
             terrain->Resize(layout.cellsX, layout.cellsY, layout.cellWidth, layout.cellDepth);
-            builder(cell, *terrain);
-            heights = terrain->heights;
-            read = heights.size() == expected;
+            // A cell the builder has no data for (past the archive's edge,
+            // reached as a volume edit's neighbour) is no ground, not an error.
+            try
+            {
+                builder(cell, *terrain);
+                heights = terrain->heights;
+                read = heights.size() == expected;
+            }
+            catch (const std::exception&)
+            {
+                read = false;
+            }
         }
         if (!read && !archivePath.empty())
         {

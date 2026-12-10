@@ -312,6 +312,24 @@ std::shared_ptr<const std::vector<float>> TerrainField::SeedHeights(Cell cell) c
     return data && data->valid ? data->heights : nullptr;
 }
 
+bool TerrainField::CachedSeedHeights(Cell cell, std::vector<float>& heights) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto found = m_cells.find(cell);
+    if (found == m_cells.end()) return false;
+    const auto& data = found->second.data;
+    if (!data || !data->valid || !data->heights) return false;
+    heights = *data->heights;
+    return true;
+}
+
+bool TerrainField::ReadSeedHeights(Cell cell, std::vector<float>& heights) const
+{
+    if (CachedSeedHeights(cell, heights)) return true;
+    const size_t expected = static_cast<size_t>(m_layout.cellsX + 1) * (m_layout.cellsY + 1);
+    return m_seed && m_seed(cell, heights) && heights.size() == expected;
+}
+
 void TerrainField::Invalidate(Cell cell)
 {
     std::lock_guard<std::mutex> lock(m_mutex);

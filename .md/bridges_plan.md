@@ -1,8 +1,8 @@
-# Bridges: plan (abandoned city, 2026-12-10)
+# Bridges and tunnels: plan (abandoned city, 2026-12-10; revised the same day)
 
 Bridges joining Manhattan to the outskirts (`tools/apocalypse_outskirts.py`: forest, plains and the real
-main roads across the rivers), and the outskirts' own river crossings. Nothing is built yet: today every
-road stops at the shore, and `apocalypse_outskirts.py` leaves out OpenStreetMap bridge ways over water
+main roads across the rivers), the outskirts' own river crossings, and the four river tunnels. Decks exist
+(phases below); the crossings are not built yet: every road stops at the shore, and `apocalypse_outskirts.py` leaves out OpenStreetMap bridge ways over water
 (they are this plan's). Open items are in `todo.md` ("Bridges").
 
 ## The crossings
@@ -33,7 +33,7 @@ Deck heights are approximate, from memory: check each against a source before bu
 | Brooklyn Bridge | East River | suspension, stone towers | ~840 m | 3 + 3 | (2,490, -8,580) | ~40 m |
 
 Not bridges: the Lincoln and Holland Tunnels (Hudson) and the Queens-Midtown and Brooklyn-Battery Tunnels
-(East River). Their approaches end at portals; a later item can open (or flood) them.
+(East River). Open through the volume terrain: "Tunnels" below.
 
 **Outskirts to outskirts** (phase 5): the outer roads stop at these today. Throgs Neck (~5.2 km of bridge
 ways), Bronx-Whitestone, the New Jersey Turnpike's Hackensack and Passaic crossings (Eastern and Western
@@ -76,25 +76,104 @@ wear and paint come from the trail network's road records). A bridge needs a roa
    These are ordinary properties of the bridge object, so the editor can change them. Which bridges stay
    passable is a gameplay decision for you.
 
+## Decisions (user, 2026-12-10)
+
+- **The crossings join the island to the outskirts over the water**: the real bridges in the table above, from
+  the city's streets to the outer main roads (`tools/apocalypse_outskirts.py`), not test humps.
+- **Flat decks.** A real deck is level or on a gentle grade (2-5 %), at its real height over the water, and
+  reaches the ground through long approaches (viaducts on piers, or embankments), not a hump from shore to
+  shore. The deck's profile comes from the points' heights (as now), set from sources per bridge.
+- **Piers and towers are hand-placed objects**: each pier, tower and anchorage is an ordinary scene object (a
+  prefab with its mesh and collider) a person can move, add or delete in the editor; a tool may place the
+  first set at the real positions, the result is still those objects. The deck rests on them visually; the
+  deck itself stays the road's (`RoadDecks`).
+- **Real New York bridge types and styles**, one kit per type, landmark parts modelled to references:
+
+| Type | Bridges | What it needs |
+|---|---|---|
+| Suspension, stone towers | Brooklyn | Gothic double-arch granite towers, main cables, diagonal stays, the raised promenade between the roadways |
+| Suspension, steel towers | Manhattan, Williamsburg, George Washington | steel towers (Manhattan's arched portals, Williamsburg's lattice, the GWB's open lattice), cables, suspenders, stiffening trusses (Manhattan, Williamsburg), anchorages |
+| Cantilever truss | Queensboro | steel cantilever trusses with finials on masonry piers, upper and lower roadways, the Roosevelt Island pier |
+| Suspension + lift + truss | Robert F. Kennedy (Triborough) | the Hell Gate suspension span, the Harlem River lift span with its towers, the Bronx Kill truss, long viaducts |
+| Steel arch | Washington Bridge, Alexander Hamilton | arch ribs under the deck, spandrel columns, masonry approach arches (Washington) |
+| Swing truss | Macombs Dam, 145th Street, Madison Avenue, Third Avenue, Willis Avenue, University Heights | a through truss on a centre pivot pier with a fender, low over the water |
+| Vertical lift | Broadway, Roosevelt Island | lift span between two towers |
+| Girder viaduct | approaches, outskirts crossings | parametric girders on parametric piers (generated: truly parametric) |
+
+- **Tunnels** (Lincoln, Holland, Queens-Midtown, Brooklyn-Battery): open, through the volume terrain; see below.
+
+## Tunnels
+
+The volume terrain can be bored (`TerrainVolumeEdit`: capsules and boxes subtracted along a path, or a mesh),
+so a tunnel is the road running through a bore, as you described. One thing does not work as hoped: the road
+paint and carve find their road by x and z only (`ObjectTerrainMacro.hlsli` `TerrainTrailSample`), so a
+road painted on the bore's floor would also paint the ground above the tunnel. A tunnel stretch therefore
+leaves the ground network the way a deck does, and its road is drawn by a liner instead:
+
+1. **Tunnel stretches on a Road** (`Road.tunnels`, as `decks`): the trail keeps its points' heights there
+   (below ground) and leaves the network (no paint or carve on the ground above).
+2. **The bore** (done: `RoadTunnels` "Bore tunnels"; the real tubes are round cast-iron rings with a flat
+   roadway and ceiling inside, so the bore is round past box sections at the entrances): volume edits subtracted along the stretch, saved with the terrain
+   as authored edits (the terrain rule: a one-off authoring step baked into its data); entrances where the road
+   meets the ground, cut into the slope as at the real ones (Lincoln's helix in Weehawken, Holland's plazas).
+3. **The liner** (`RoadTunnels` beside `RoadDecks`, the same sweep): roadbed, the raised catwalk along one
+   wall (the real tunnels' walkway: the escape path), tiled walls (glazed cream tile, the real tubes' look),
+   the ceiling, an entrance facade at each end; colliders. It covers the bore's rough surface, so the volume only
+   has to make room.
+   Approaches (done): a Road's `tunnelRoofs` marks the roofed part of a tunnel stretch; the rest is an open
+   trench (retaining walls rising from a parapet at grade to the entrance frame), so the road leaves grade
+   inside the liner, with no step to the painted ground road.
+4. **Fixtures as kit rows** (RoadKit on the tunnel stretch): the continuous light strip along the wall's top,
+   exit signs, fire cabinets and emergency phones every ~100 m, cross-passage doors to the neighbouring tube,
+   ventilation louvres in the ceiling. Abandoned traffic and wrecks as on any road (a jammed tube is the
+   setting's best tunnel view).
+5. **The escape path**: the catwalk, cross passages between tubes (Lincoln has three, Queens-Midtown and
+   Brooklyn-Battery two), and stairs up inside the ventilation buildings (real ones: Holland's four, on both
+   shores and two in the river) to the street: the walking route when the roadway is blocked or flooded.
+6. **Setting state**: dark (no power), partly flooded toward the low point under the river (a water plane in
+   the tube), or blocked at an entrance; properties of the tunnel object.
+   Flooding is done: `Road.tunnelFlood` (metres over the lowest roadbed point), drawn by `RoadTunnels` with
+   `waterMaterial` (`tunnel_water.material`, shader `CoveredWater.hlsl`).
+
+**Water cut to the shore** (user, 2026-12-10; needed before any tunnel): the water today is one 40 km
+blended plane at y = 0 ("Harbor water"), so it runs through anything below the waterline under land (a
+tunnel approach, a basement, a station). A `WaterBody` component replaces it: water only where the
+terrain's top surface (`TerrainField` seed heights) lies below the water level, cut along the shoreline
+(marching squares on each cell's height grid), open water past the terrain's edge; rebuilt when the heights
+change, so sculpting a shore moves the water (the whole map for now, about 1.1 s on a worker). Done
+2026-12-10. Under the rivers the tunnels run below the bed,
+so the water stays above them.
+
+Markings on decks and in tunnels are the same work: the road paint as a function of road space
+(`TerrainRoadPaint` with a road record, not a terrain position), drawn by the liner's and the deck's material.
+
 ## Phases
 
-1. **Deck spans** (engine): Road deck stretches (no carve, no paint, no grade crossing), the deck mesh and
-   its collider, markings through the refactored road paint. Check on a test scene: a straight road over a
-   200 m channel in `apocalypse_test.scene` (the kit street's water side). RoadSystemTests cases: no carve
-   under a span; no station where a span passes over another road; the deck's height along the span.
-2. **Kit on decks**: RoadKit heights on spans; abandoned traffic and wrecks on a test bridge.
-3. **Approaches**: embankment and viaduct ramps; piers.
-4. **Manhattan's crossings**: a tool step (`tools/apocalypse_bridges.py`) builds each crossing above as a
-   Road with its deck span. It uses the OSM bridge ways, deck heights from sources, and lanes from the tags.
-   It joins the city's streets to the outskirts roads at the real landings. Each bridge gets a parametric
-   structure first, then its landmark parts as they are modelled.
-5. **Outskirts' crossings**: the same for the outer bridges (parametric girders and trusses only).
-6. **Setting state and far view**: damage states and roadblocks; far meshes; a perf pass (state the GPU with
-   every number).
+Done (2026-12-10): deck stretches on a Road, `RoadDecks`, the kit standing on decks, phase 1 (the flat test
+"Overpass" in `apocalypse_test.scene`), the pier kit of phase 2 (`BridgePier`; the placing step is open) and
+the water cut to the shore, the markings on decks (`Material::roadMarkings`), and of phase 4 the tunnel
+stretches, the `RoadTunnels` liner and a test tunnel through a ridge in `apocalypse_test.scene` (`todo_history.md`
+"Bridges", "Tunnels"). The bore step and the four river tunnels in `manhattan_apocalypse.scene` are done too. Open in phase 4:
+fixtures, cross passages and stairs, setting state, joining the entrances to the streets.
+
+1. **Flat decks and approaches**: the test overpass rebuilt as a real overpass (level deck over the street,
+   3-5 % ramps, girders); kit vehicles pitched to the grade.
+2. **Piers as objects**: a pier kit (column, hammerhead or two-column bent, masonry pier with cutwater for
+   water piers; parametric) and a tool step that places them along a deck at a spacing, as ordinary objects
+   to move by hand; the deck's underside girders between them.
+3. **Markings on decks and in tunnels** (shader refactor, `/shader-check` before and after).
+4. **Water cut to the shore** (`WaterBody`, above), then **tunnels**: tunnel stretches, the bore, the liner, fixtures, the escape path; first a test tunnel through
+   a hill in `apocalypse_test.scene`, then the four Manhattan tunnels from OSM (`tunnel=yes` ways; the
+   outskirts script drops them today).
+5. **Manhattan's bridges, one type at a time**: the road joined to the city's streets and the outskirts roads
+   at the real landings, deck heights from sources, piers placed, then the type's structure (generated where
+   parametric, landmark towers modelled in Blender to references: Brooklyn first, with your go-ahead on each).
+6. **The outskirts' crossings** (girders and trusses), far views (baked far meshes), setting state (collapsed
+   spans, roadblocks), a perf pass (state the GPU with every number).
 
 ## Open questions for you
 
+- Tunnels: decided 2026-12-10 ("whatever works best/matches the rest of the roads"): the liner approach.
 - Which crossings stay passable in the setting (all intact; a few collapsed; one way out only)?
-- Do the outer roads join the bridges at the real interchanges (the ramps OSM tags as links, which phase 4
-  would bring back near the landings), or end at simple at-grade junctions?
-- The tunnels: closed, flooded, or open as alternative routes?
+- Do the outer roads join the bridges at the real interchanges (OSM's link ramps near the landings), or at
+  simple at-grade junctions?

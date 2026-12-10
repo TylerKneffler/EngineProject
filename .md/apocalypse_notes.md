@@ -98,6 +98,23 @@ correctly: most of what a decal needs.
 6. Default fade 45-60 m on terrain (under the terrain's first level switch); road decals longer per
    material.
 
+**Built (2026-12-10).** `Engine/Core/Components/Decals/Decal.h`: a mesh decal, as planned (runtime child
+mesh, rebuilt on settings, transform or material change, not saved). It differs from the plan in two places:
+the image, tint and opacity are on the `Decal` (its material is made from them, alpha blended, no shadows,
+double-sided; an own `Material` on the object replaces it), and decals drape from the first version. They
+clip the triangles of every mesh in their box (plain, instanced, shared prefab blocks), and terrain from a
+height grid (`TryGetHeightAtWorldPosition`, `terrainSpacing`), onto faces within `maximumAngle` of +Z. The
+image spans X and Y, projected along Z; seen from +Z the image's right is local -X (left-handed space). An
+empty or partial build is retried every 2 s for 30 s (terrain and blocks streaming in).
+Editor: `SceneDecalTool` (Scene View, "Paint decals" button or G). It holds a brush: image, size (keep
+aspect), turn and turn jitter, tint, opacity, depth and offset. A click on a wall, prop or ground
+(`ScenePlacementAndPicking::FindSurfaceHit`) adds a Decal object under a "Decals" group; each placement is
+one undo step. Tests: `.local/tests/DecalTests.cpp` (clipping, facing, corner fold, UV orientation, saved
+settings). Checked in captures (`.local/decals/test`, Vulkan): a wall decal and ground decals 1 cm up. In
+road_test the ground decals show only with far terrain off: road.md "Distant terrain over the carved roads".
+No depth pull yet, so the `surfaceOffset` (1 cm default) is the only bias; coarse terrain levels far off may
+cover ground decals.
+
 **Milestones.**
 1. One decal quad on a wall and on the ground, right in every pass: the Material's decal properties; the
    record lane (`pmxEdgeColor`) and a draw flag; shadows forced off; `Object.hlsl` vertex offset and

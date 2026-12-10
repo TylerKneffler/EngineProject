@@ -63,6 +63,18 @@ bool PickGround(Engine::Scene::Scene& scene, const SplinePath& path, const Edito
     return false;
 }
 
+// The ground straight under a world position (the path's Terrain Manager);
+// false without one.
+bool PickGroundUnder(Engine::Scene::Scene& scene, const SplinePath& path, const glm::dvec3& position,
+    glm::dvec3& hit)
+{
+    auto* manager = Engine::Path::FindGroundManager(scene, path.groundObjectName);
+    double height = 0.0;
+    if (!manager || !manager->TryGetHeightAtWorldPosition(position, height)) return false;
+    hit = {position.x, height, position.z};
+    return true;
+}
+
 double SegmentDistanceXZ(const glm::dvec3& point, const glm::dvec3& a, const glm::dvec3& b)
 {
     const glm::dvec2 p(point.x, point.z), from(a.x, a.z), ab(b.x - a.x, b.z - a.z);
@@ -135,8 +147,8 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
     }
     const bool road = RoadTool::IsRoad(*path);
     ui.DrawViewportText({14.f, input.available.y - 58.f}, road
-        ? "Road: click ground to add a point (its ends snap to other roads), Ctrl-click to insert, drag points, "
-          "Delete removes, P or Esc ends"
+        ? "Road: click ground to add a point (its ends snap to other roads), Ctrl-click to insert, drag points "
+          "(Shift-drag: up and down, for bridge decks), Delete removes, P or Esc ends"
         : "Path: click ground to add a point, Ctrl-click to insert, drag points, Delete removes, P or Esc ends",
         {1.f, .8f, .35f, 1.f});
 
@@ -265,6 +277,13 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         // Pick a point and drag it (a road's joined ends come along).
         result.select = points[static_cast<size_t>(hovered)];
         m_dragPoint = scene.GetObjectId(result.select);
+        const glm::dvec3 start = result.select->transform.GetWorldPositionD();
+        m_dragHeight = start.y;
+        m_dragMouseY = io.MousePos.y;
+        m_dragVertical = false;
+        // Standing clearly above the ground (a deck's point): keeps its height.
+        glm::dvec3 below{};
+        m_dragRaised = PickGroundUnder(scene, *path, start, below) && start.y - below.y > path->groundOffset + .5;
         m_attachments.clear();
         m_attachedRoads.clear();
         if (road)
@@ -305,6 +324,37 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
             }
         }
     }
+    else if (m_dragPoint && input.leftDown && !navigating && (io.KeyShift || m_dragVertical))
+    {
+        // Up and down (Shift held at any time during the drag): the mouse's
+        // travel scaled by the point's distance from the camera.
+        Engine::Core::Object* point = scene.FindObjectById(m_dragPoint);
+        if (point && point->Parent == path->Owner)
+        {
+            if (!m_dragVertical)
+            {
+                m_dragVertical = true;
+                m_dragHeight = point->transform.GetWorldPositionD().y;
+                m_dragMouseY = io.MousePos.y;
+            }
+            glm::dvec3 position = point->transform.GetWorldPositionD();
+            double metresPerPixel = .02;
+            if (auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>())
+            {
+                const double distance = glm::length(position - scene.editorCamera.transform.GetWorldPositionD());
+                const double fov = glm::radians(double(camera->fov > 1.f ? camera->fov : 60.f));
+                metresPerPixel = 2.0 * distance * std::tan(fov * .5) / std::max(1.0, double(input.available.y));
+            }
+            position.y = m_dragHeight + double(m_dragMouseY - io.MousePos.y) * metresPerPixel;
+            if (std::abs(position.y - point->transform.GetWorldPositionD().y) > 1e-4)
+            {
+                SplinePath::SetPointWorldPosition(*point, position);
+                if (!m_attachments.empty()) RoadTool::MoveAttachments(scene, *path, m_attachments, position);
+            }
+            m_dragRaised = true;   // released and dragged along again: keeps the height set
+            result.editActive = true;
+        }
+    }
     else if (m_dragPoint && input.leftDown && !navigating)
     {
         Engine::Core::Object* point = scene.FindObjectById(m_dragPoint);
@@ -314,7 +364,8 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
             // A road's first or last point joins another road it is dragged onto.
             if (road && !points.empty() && (point == points.front() || point == points.back()))
                 RoadTool::SnapEnd(scene, *path, hit, &m_attachedRoads);
-            const glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
+            const double height = m_dragRaised ? point->transform.GetWorldPositionD().y : hit.y + path->groundOffset;
+            const glm::dvec3 position(hit.x, height, hit.z);
             if (glm::length(position - point->transform.GetWorldPositionD()) > 1e-4)
             {
                 SplinePath::SetPointWorldPosition(*point, position);

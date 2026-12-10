@@ -31,6 +31,7 @@ The kit city's scene, changed as text so everything else stays as it is:
     two object layers ("Ruins", "Ruin debris"); two viewpoints look at ruins;
   - its alleys (tools/apocalypse_alleys.py): gates and chain-link fences, some open, across
     their mouths, electrical wires strung between their walls, dumpsters and bags along them.
+  - its harbor water cut to the shore (WaterBody): no water under land below the waterline;
   - the land across the rivers (tools/apocalypse_outskirts.py): forest in a belt along the
     shores, a few open grassy plains, the real main roads (mostly empty), into its own paint
     and object archive; the bridges to it are .md/bridges_plan.md.
@@ -159,6 +160,26 @@ def far_buildings(body):
     return body[:layer] + block + body[end:]
 
 
+WATER = {"shoreOverlap": "0.5", "sampleStride": "2", "chunkCells": "8", "outerReach": "20000", "cellExtent": "0"}
+
+
+def shore_water(body):
+    """The harbor water cut to the shore (WaterBody, .md/bridges_plan.md "Water cut to the
+    shore") in place of the 40 km plane mesh, so nothing below the waterline under land (a
+    tunnel approach, a basement) has the water running through it. Its Material stays."""
+    start = body.index('<item name="Harbor water"')
+    end = body.index("</item>", start)
+    item = body[start:end]
+    mesh = re.search(r"\n\s*<components:Mesh [^>]*/>", item)
+    if mesh is None:
+        return body   # done already
+    indent = re.match(r"\n(\s*)", mesh.group(0)).group(1)
+    attributes = " ".join(f'WaterBody.{key}="{value}"' for key, value in ({"terrainObjectName": ""} | WATER).items())
+    item = item[:mesh.start()] + "\n" + indent + f"<components:WaterBody {attributes}/>" + item[mesh.end():]
+    item = re.sub(r"(<Transform.scale[^>]*>)[^<]*", r"\g<1>1 1 1", item, count=1)
+    return body[:start] + item + body[end:]
+
+
 def road_kits(body):
     """Each road's RoadKit on the setting's kit, the setting's rows after its own."""
     def dress(match):
@@ -252,6 +273,7 @@ def main():
     body, outskirts = apocalypse_outskirts.apply(body, "--refresh" in sys.argv)
     print("outskirts: " + ", ".join(f"{key} {value}" for key, value in outskirts.items() if key != "plains"))
     body = far_buildings(body)
+    body = shore_water(body)
     SCENE.write_text(head + body, encoding="utf-8", newline="\n")
     print(f"far meshes: rerun BuildingFarMeshBake Engine/Core/Assets/Apocalypse/Terrain/Manhattan/world.buildings --shell "
           f"--cache {FAR_MESHES} (cells it does not hold bake in play, on first sight)")

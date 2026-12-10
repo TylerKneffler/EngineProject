@@ -27,6 +27,14 @@ public:
         const Engine::Core::Object* terrainRoot,
         const EditorUiVec2& mousePos, const EditorUiVec2& viewportSize,
         glm::dvec3& hit);
+    // Decal painting target: the nearest surface under the mouse, on any
+    // paintable mesh (Decal::IsPaintable: placed objects, instanced layers,
+    // shared prefab parts) or on a terrain manager's field, in world space,
+    // with the surface normal turned toward the camera. `object`: the mesh's
+    // object (null on terrain).
+    static bool FindSurfaceHit(const Engine::Scene::Scene& scene,
+        const EditorUiVec2& mousePos, const EditorUiVec2& viewportSize,
+        glm::dvec3& hit, glm::vec3& normal, const Engine::Core::Object** object = nullptr);
     // Volume sculpting target: the first crossing of the manager's terrain
     // field (TerrainField::Raycast: seed ground and volume edits, so carved
     // holes and overhangs), in world space, with the surface normal (world).

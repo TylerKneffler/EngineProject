@@ -94,6 +94,11 @@ public:
     bool HasEdits(Cell cell) const;
     // The seed's heights of a cell (nullptr when the seed cannot give it).
     std::shared_ptr<const std::vector<float>> SeedHeights(Cell cell) const;
+    // The same heights for a scan over many cells (WaterBody): a cached cell's,
+    // else straight from the seed, without caching the cell or reading its edits.
+    bool ReadSeedHeights(Cell cell, std::vector<float>& heights) const;
+    // Only a cached cell's seed heights (false when the cell is not cached).
+    bool CachedSeedHeights(Cell cell, std::vector<float>& heights) const;
 
     // Forget cached cells whose seed or edits changed (and the neighbours
     // their edits reach).

@@ -84,7 +84,8 @@ yourself as part of the task, not later:
 - `todo.md`: open work as checkboxes. Finished items move to `todo_history.md` (an archive of 5,700+
   lines: search it, never read it whole).
 - Topic notes: `engine_notes.md`, `landscape_notes.md`, `landscape_detail_process.md`, `foliage_notes.md`,
-  `grass_notes.md`, `city_notes.md`, `buildings_notes.md`, `apocalypse_notes.md`, `impostor_notes.md`.
+  `grass_notes.md`, `city_notes.md`, `road.md` (open road work and progress), `buildings_notes.md`,
+  `apocalypse_notes.md`, `impostor_notes.md`.
 - Research write-ups: `*_research.md`, `parallel_recording.md`. `ATTRIBUTION.md` is generated, do not edit.
 - Open only the file your task needs.
 

@@ -1,0 +1,15 @@
+# Volume terrain edits (TerrainVolumeEdit), cell space, applied in order.
+# The tunnel's bore (tools/apocalypse_test_scene.py write_bore, as RoadTunnels::BoreEdits).
+subtract box 35.8 4.25 23.7 5.8 4 6.3 0 0.3 0.5 detail 2
+subtract box 41 4.25 23.7 2.6 4 6.3 0 0.3 0.5 detail 2
+subtract capsule 0 4.25 23.7 10 4.25 23.7 6.87731 0.5 detail 2
+add box 5 -6.62731 23.7 12.3773 6.87731 7.37731 0 0.3 0.3 detail 2
+subtract capsule 10 4.25 23.7 20 4.25 23.7 6.87731 0.5 detail 2
+add box 15 -6.62731 23.7 12.3773 6.87731 7.37731 0 0.3 0.3 detail 2
+subtract capsule 20 4.25 23.7 30 4.25 23.7 6.87731 0.5 detail 2
+add box 25 -6.62731 23.7 12.3773 6.87731 7.37731 0 0.3 0.3 detail 2
+subtract capsule 30 4.25 23.7 31.6 4.25 23.7 6.87731 0.5 detail 2
+add box 30.8 -6.62731 23.7 8.17731 6.87731 7.37731 0 0.3 0.3 detail 2
+subtract box 46.5 6.775 23.7 3.75 5.225 5.2 0 0.3 0.5 detail 2
+subtract box 52.075 6.775 23.7 2.325 5.225 5.2 0 0.3 0.5 detail 2
+subtract box 55.85 3.42978 23.7 2.55 1.57978 6.9 0 0.3 0.5 detail 2

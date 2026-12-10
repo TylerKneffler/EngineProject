@@ -1,9 +1,9 @@
 {
     "version": 1,
     "baseColor": [
-        0.075,
-        0.075,
-        0.08
+        1.0,
+        1.0,
+        1.0
     ],
     "specularModel": "MetallicRoughness",
     "metallic": 0,
@@ -11,6 +11,11 @@
     "castsShadows": true,
     "doubleSided": false,
     "normalScale": 1,
+    "baseColorTextureTint": [
+        0.4848,
+        0.4753,
+        0.5537
+    ],
     "terrainMacroColor": [
         0.075,
         0.075,
@@ -21,5 +26,11 @@
         2.0,
         0.688
     ],
-    "lushStrength": 1.0
+    "lushStrength": 1.0,
+    "baseColorTexture": "Assets/Textures/Terrain/PBR/Asphalt020L/Asphalt020L_Color.jpg",
+    "normalTexture": "Assets/Textures/Terrain/PBR/Asphalt020L/Asphalt020L_NormalGL.jpg",
+    "heightTexture": "Assets/Textures/Terrain/PBR/Asphalt020L/Asphalt020L_Displacement.jpg",
+    "terrainHeightBlendStrength": 0.3,
+    "heightScale": 0.003,
+    "terrainUvScale": 0.4348
 }

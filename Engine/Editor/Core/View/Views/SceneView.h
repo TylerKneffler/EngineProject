@@ -15,6 +15,7 @@
 #include "Scene/SceneBuildingTool.h"
 #include "Scene/SceneInteriorTool.h"
 #include "Scene/SceneRoadKitTool.h"
+#include "Scene/SceneDecalTool.h"
 #include "Scene/SceneSplineTool.h"
 #include "Core/Serialization/PreparedPrefab.h"
 #include "Engine/Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
@@ -339,6 +340,7 @@ private:
     SceneBuildingTool m_buildingTool;
     SceneInteriorTool m_interiorTool;
     SceneRoadKitTool m_roadKitTool;
+    SceneDecalTool m_decalTool;
     bool m_splineEditActive = false;
 };
 }

@@ -20,7 +20,12 @@
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
+#include "Core/Components/Terrain/Roads/BridgePier.h"
+#include "Core/Components/Terrain/Roads/RoadDecks.h"
+#include "Core/Components/Terrain/Roads/RoadTunnels.h"
+#include "Core/Components/Terrain/Water/WaterBody.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Buildings/BuildingFarMeshes.h"
 #include "Core/Components/Buildings/BuildingKit.h"
@@ -584,8 +589,17 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
     const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
     for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
+    // Decals (Decal): the surfaces in each box, clipped into its runtime mesh.
+    for (auto* decal:m_scene.GetComponents<Engine::Components::Decal>()) decal->PrepareGeometry(m_graphicsProvider);
     // Road curbs (RoadCurbs): swept per loaded terrain cell.
     for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
+    // Bridge decks (RoadDecks): the roads' stretches off the ground.
+    for (auto* decks:m_scene.GetComponents<Engine::Components::RoadDecks>()) decks->PrepareGeometry(m_graphicsProvider);
+    for (auto* pier:m_scene.GetComponents<Engine::Components::BridgePier>()) pier->PrepareGeometry(m_graphicsProvider);
+    // Road tunnels' liners (RoadTunnels).
+    for (auto* tunnels:m_scene.GetComponents<Engine::Components::RoadTunnels>()) tunnels->PrepareGeometry(m_graphicsProvider);
+    // Water cut to the shore (WaterBody).
+    for (auto* water:m_scene.GetComponents<Engine::Components::WaterBody>()) water->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
     // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
