@@ -9,6 +9,7 @@
 #include "Core/Components/Mesh/Lod/LodPathListEditor.h"
 #include "Core/Serialization/PrefabLod.h"
 #include "Core/Components/Mesh/MeshLodProfile.h"
+#include "Core/Components/Mesh/Impostor.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include <fstream>
@@ -286,10 +287,23 @@ void Mesh::PrepareAuthoredLods(IGraphicsProvider* graphicsProvider)
 
     // Ordinary objects draw LOD 0..2 (see SceneRendererFramePreparation).
     constexpr size_t MaximumAlternates = 2;
-    size_t wanted = 0;
-    while (wanted < MaximumAlternates && wanted < lodMeshes.size() &&
-        !lodMeshes[wanted].empty())
-        ++wanted;
+    std::vector<std::string> levels;
+    while (levels.size() < MaximumAlternates && levels.size() < lodMeshes.size() &&
+        !lodMeshes[levels.size()].empty())
+        levels.push_back(lodMeshes[levels.size()]);
+    // A baked Impostor is the next level after the authored ones (it takes
+    // LOD 2 when both are used); its Material supplies that level's material.
+    auto* impostor = Owner->GetComponent<Impostor>();
+    int impostorLevel = 0;
+    if (impostor && impostor->show && impostor->DrawsItself() && impostor->MissingRequirement().empty() &&
+        impostor->IsBaked())
+    {
+        if (levels.size() == MaximumAlternates) levels.pop_back();
+        levels.push_back(impostor->MeshAsset());
+        impostorLevel = static_cast<int>(levels.size());
+    }
+    if (impostor) impostor->SetInstalledLevel(impostorLevel);
+    const size_t wanted = levels.size();
 
     uint64_t signature = 0;
     if (wanted > 0)
@@ -307,8 +321,16 @@ void Mesh::PrepareAuthoredLods(IGraphicsProvider* graphicsProvider)
         mix(&revision, sizeof(revision));
         for (size_t index = 0; index < wanted; ++index)
         {
-            mix(lodMeshes[index].data(), lodMeshes[index].size());
+            mix(levels[index].data(), levels[index].size());
             mix("\n", 1);
+        }
+        // A rebake writes the same paths: its file time makes it a new list.
+        if (impostorLevel > 0)
+        {
+            std::error_code timeError;
+            const auto written = std::filesystem::last_write_time(
+                ResolveFilePath(levels[size_t(impostorLevel) - 1]), timeError).time_since_epoch().count();
+            mix(&written, sizeof(written));
         }
         if (signature == 0) signature = 1;
     }
@@ -344,7 +366,7 @@ void Mesh::PrepareAuthoredLods(IGraphicsProvider* graphicsProvider)
         try
         {
             auto alternate = std::make_unique<Mesh>();
-            alternate->LoadFromFile(lodMeshes[next - 1]);
+            alternate->LoadFromFile(levels[next - 1]);
             alternate->foliageWindStrength = foliageWindStrength;
             alternate->foliageWindTree = foliageWindTree;
             alternate->deformationBoundsPadding = deformationBoundsPadding;

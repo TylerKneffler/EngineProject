@@ -3,6 +3,8 @@
 #include "Core/Serialization/PrefabLod.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/Impostor.h"
+#include "Core/Scene/Object.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
@@ -929,6 +931,11 @@ bool Material::DrawProperties(Engine::Core::IInspectorUi& ui)
 
 Material* Material::GetLodMaterial(int lod)
 {
+    // The level an Impostor installed on this object (Mesh::PrepareAuthoredLods).
+    if (lod > 0 && Owner)
+        if (auto* impostor = Owner->GetComponent<Impostor>(); impostor && impostor->InstalledLevel() == lod)
+            if (auto* material = impostor->LevelMaterial())
+                return material;
     if (lod <= 0 || static_cast<size_t>(lod) > lodMaterials.size()) return this;
     const std::string& path = lodMaterials[static_cast<size_t>(lod) - 1];
     if (path.empty()) return this;

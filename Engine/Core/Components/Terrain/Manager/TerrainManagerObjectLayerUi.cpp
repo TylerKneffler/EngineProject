@@ -122,7 +122,8 @@ bool TerrainManager::DrawObjectLayerSettings(Engine::Core::IInspectorUi& ui)
         changed |= ui.Checkbox("Far impostors", &settings.farImpostors);
         ui.Tooltip("Past the impostor distance the far blocks draw this layer's placements as their octahedral "
             "impostors (one baked view of the object, turned to the camera) instead of their last detail level. "
-            "Placements need an impostor prefab (Tools > Bake tree impostors); those without keep their last level. "
+            "Placements need an Impostor component on their prefab's root, baked (Tools > Bake impostors); those without "
+            "keep their last level. "
             "Not with \"Far blocks draw meshes\".");
         if (settings.farImpostors)
         {

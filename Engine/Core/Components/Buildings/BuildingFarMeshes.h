@@ -60,15 +60,23 @@ public:
     // draws whatever its distance. -1 Auto: by distance, or a cell's own BuildingStandIn; 0 its parts;
     // 1-3 far level 0-2; 4 the facade shell (BuildingFarMeshSettings::Shell, baked when shellLevel).
     int standInMode = -1;
+    // The facade shell (R4): baked (into its own files beside the levels') and drawn by distance:
+    // loaded cells past shellDistance draw it instead of their level, archive cells not loaded
+    // draw it from shellDistance out to shellMaxDistance (level 2 nearer, their boxes beyond).
     bool shellLevel = false;
-    float shellPartsSample = 200.f;   // m
-    float shellCluster = 1.f;         // m
+    float shellDistance = 1500.f;     // m
+    float shellMaxDistance = 6000.f;  // m
+    bool shellCardsOpaque = true;     // window cards opaque in the shells (alpha-tested ones flickered)
+    float shellPartsSample = 1500.f;  // m: the shell draws past shellDistance
+    float shellCluster = 2.f;         // m
     float shellBackingInset = .3f;    // m
 
     // Each frame before drawing (SceneFramePreparation), after the interiors.
     static void Update(Engine::Scene::Scene& scene);
 
     BuildingFarMeshSettings Settings() const;
+    bool ShellsOn() const;   // shellLevel, or ENGINE_BUILDING_SHELLS for a run
+    bool CardsOpaque() const;   // shellCardsOpaque, or ENGINE_BUILDING_SHELL_CARDS_OPAQUE for a run
 
     void Disabled() override;
     void OnDestroy() override;
@@ -76,7 +84,7 @@ public:
 
     // pending: cells still loading or baking (queued ones too).
     struct Statistics { size_t cells = 0, ready = 0, baking = 0, pending = 0, merged = 0, farBuildings = 0, nearBuildings = 0, objects = 0;
-        size_t distantCells = 0, distantMissing = 0; };
+        size_t distantCells = 0, distantMissing = 0, distantShells = 0; };
     const Statistics& GetStatistics() const { return m_statistics; }
 
 private:
@@ -120,6 +128,9 @@ private:
         std::future<std::shared_ptr<Merge>> job;
         std::vector<uint64_t> objects;
         bool missing = false;                    // no baked file: its boxes stay
+        bool shell = false;                      // its objects draw the shells (else level 2)
+        bool jobShell = false;                   // the job loads the shells
+        bool shellMissing = false;               // no shell file: level 2 instead
         int releaseFrames = -1;                  // counting down to removal once its boxes return
     };
     using GridCell = std::pair<int, int>;

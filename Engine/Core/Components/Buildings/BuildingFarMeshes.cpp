@@ -104,13 +104,16 @@ FarBuffers MakeFarBuffers(IGraphicsBufferFactory* factory, const Mesh::PreparedT
 }
 
 // SceneRenderMode::Buildings category of a far level (Mesh::debugCategory): level 0 2, level 1 6,
-// the distant cells' last level 7.
-uint8_t FarCategory(int level, bool distant) { return distant ? 7 : level >= 1 ? 6 : 2; }
+// the distant cells' last level 7, the facade shell 8.
+// The facade shell's level index: after Settings()'s three regular levels.
+constexpr int ShellLevel = 3;
+
+uint8_t FarCategory(int level, bool distant, bool shell) { return shell ? 8 : distant ? 7 : level >= 1 ? 6 : 2; }
 
 // A runtime far mesh object under parent: one material's merged geometry. Its id, or 0.
 uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent, Mesh::PreparedTerrainGeometry& data,
     FarBuffers buffers, const std::string& materialPath, const std::string& name, bool castShadows,
-    uint8_t category, const glm::dvec3& position = glm::dvec3(0.0))
+    uint8_t category, const glm::dvec3& position = glm::dvec3(0.0), bool opaqueMasks = false)
 {
     if (data.geometry.indices.empty()) return 0;
     auto* object = scene.AddObject(name);
@@ -137,6 +140,10 @@ uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent,
     if (materialComponent->LoadFromFile(materialPath))
     {
         materialComponent->castsShadows = materialComponent->castsShadows && castShadows;
+        // Shells' window cards (BuildingFarMeshes::shellCardsOpaque): alpha-tested windows a
+        // pixel wide or less flickered on a still camera (the jitter flips each pixel between
+        // wall and hole); opaque, their glass texels draw as dark windows, filtered by the mips.
+        if (opaqueMasks && materialComponent->GetAlphaMode() == MaterialAlphaMode::Mask) materialComponent->alphaMode = "Opaque";
         materialComponent->OnAfterDeserialize(provider);
     }
     if (!mesh->IsReady()) mesh->OnAfterDeserialize(provider);
@@ -205,9 +212,19 @@ BuildingFarMeshes::BuildingFarMeshes()
         "its distance. -1 Auto (by distance, or a cell's own Building Stand-in), 0 its parts, 1-3 far level 0-2, "
         "4 the facade shell (when shellLevel bakes it).");
     RegisterField("shellLevel", shellLevel, "Far buildings");
-    RegisterFieldTooltip("shellLevel", "Also bake the facade shell (a level after the others): the kit's far cards "
-        "where the modules are, the outline's walls exact, a dark volume behind the windows. Not drawn by distance "
-        "yet: review it with standInMode or a Building Stand-in. Changing it or its settings rebakes.");
+    RegisterFieldTooltip("shellLevel", "Building impostors: bake the facade shell (the kit's far cards where the "
+        "modules are, the outline's walls exact, a dark volume behind the windows; curtain walls keep their glass "
+        "and floors) and draw it past shellDistance, out to shellMaxDistance in place of the stand-in boxes. Kept "
+        "in files of its own beside the levels' (BuildingFarMeshBake --shell bakes them ahead).");
+    RegisterField("shellDistance", shellDistance, "Far buildings");
+    RegisterFieldTooltip("shellDistance", "Buildings farther than this (m) draw their facade shell (with shellLevel): "
+        "loaded cells instead of their far level, cells not loaded instead of level 2.");
+    RegisterField("shellMaxDistance", shellMaxDistance, "Far buildings");
+    RegisterFieldTooltip("shellMaxDistance", "Building cells not loaded draw their facade shell out to this distance "
+        "(m); beyond it their stand-in boxes (with shellLevel; distantDistance still bounds level 2).");
+    RegisterField("shellCardsOpaque", shellCardsOpaque, "Far buildings");
+    RegisterFieldTooltip("shellCardsOpaque", "The shells' window cards draw opaque (their glass as dark windows) "
+        "instead of alpha-tested: windows a pixel wide or less flickered even on a still camera.");
     RegisterField("shellPartsSample", shellPartsSample, "Far buildings");
     RegisterFieldTooltip("shellPartsSample", "The shell's corners, crown, roof and props show the level they draw "
         "at this distance (m).");
@@ -219,13 +236,27 @@ BuildingFarMeshes::BuildingFarMeshes()
         "holes stands (m).");
 }
 
+bool BuildingFarMeshes::ShellsOn() const
+{
+    // A/B override: ENGINE_BUILDING_SHELLS=0 or 1 sets shellLevel for a run.
+    static const int env = [] { const char* v = std::getenv("ENGINE_BUILDING_SHELLS"); return v && *v ? (v[0] != '0') : -1; }();
+    return env >= 0 ? env == 1 : shellLevel;
+}
+
+bool BuildingFarMeshes::CardsOpaque() const
+{
+    // A/B override: ENGINE_BUILDING_SHELL_CARDS_OPAQUE=0 or 1 sets shellCardsOpaque for a run.
+    static const int env = [] { const char* v = std::getenv("ENGINE_BUILDING_SHELL_CARDS_OPAQUE"); return v && *v ? (v[0] != '0') : -1; }();
+    return env >= 0 ? env == 1 : shellCardsOpaque;
+}
+
 BuildingFarMeshSettings BuildingFarMeshes::Settings() const
 {
     BuildingFarMeshSettings settings;
     settings.levels = {{level0Sample, level0Cluster}, {level1Sample, level1Cluster}, {level2Sample, level2Cluster}};
     settings.glassColour = glassColour;
     settings.floorLevels = floorLevels;
-    settings.shell.enabled = shellLevel;
+    settings.shell.enabled = ShellsOn();
     settings.shell.partsSample = shellPartsSample;
     settings.shell.cluster = shellCluster;
     settings.shell.backingInset = shellBackingInset;
@@ -334,6 +365,7 @@ struct BuildingFarMeshes::Merge
     std::vector<bool> shownFar;
     int level = -1;
     bool merged = false;
+    bool shell = false;   // distant cells: the facade shells (else level 2)
     uint64_t signature = 0;
 };
 
@@ -401,10 +433,11 @@ void BuildingFarMeshes::ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge
     RemoveObjects(scene, cell);
     auto* cellObject = scene.FindObjectById(cell.object);
     if (!cellObject) return;
+    const bool shell = merge.level >= ShellLevel;
     const auto add = [&](Mesh::PreparedTerrainGeometry& data, FarBuffers& buffers, const std::string& materialPath,
                          const std::string& name) {
         if (const uint64_t id = AddFarObject(scene, *cellObject, data, std::move(buffers), materialPath, name,
-                merge.level < shadowLevels, FarCategory(merge.level, false)))
+                merge.level < shadowLevels, FarCategory(merge.level, false, shell), glm::dvec3(0.0), shell && CardsOpaque()))
             cell.objects.push_back(id);
     };
     for (auto& group : merge.groups)
@@ -496,30 +529,61 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
         if (!cell.data && !cell.job.valid() && !cell.failed && running < size_t(std::max(1, bakeJobs)))
         {
             std::vector<Engine::Serialization::JsonValue> sources;
-            std::vector<uint64_t> keys;
+            std::vector<uint64_t> keys, shellKeys;
             for (const auto& building : cell.buildings)
             {
                 keys.push_back(building.key);
                 auto* object = scene.FindObjectById(building.object);
                 auto* assembly = object ? object->GetComponent<BuildingAssembly>() : nullptr;
                 sources.push_back(assembly ? assembly->Serialize() : Engine::Serialization::JsonValue());
+                if (settings.shell.enabled) shellKeys.push_back(assembly ? BuildingFarShellKey(*assembly, settings) : 0);
             }
-            const std::string path = BuildingFarMeshCellPath(Mesh::ResolveFilePath(cacheDirectory), cell.key);
-            cell.job = std::async(std::launch::async, [path, sources = std::move(sources), keys = std::move(keys), settings]() {
+            const std::string directory = Mesh::ResolveFilePath(cacheDirectory);
+            const std::string path = BuildingFarMeshCellPath(directory, cell.key);
+            cell.job = std::async(std::launch::async, [path, directory, sources = std::move(sources), keys = std::move(keys),
+                                                          shellKeys = std::move(shellKeys), settings]() {
                 auto data = std::make_shared<BuildingFarMeshCell>();
-                if (ReadBuildingFarMeshCell(path, *data) && data->keys == keys) return data;
-                data->keys = keys;
-                data->buildings.resize(sources.size());
-                for (size_t i = 0; i < sources.size(); ++i)
+                std::vector<BuildingAssembly> buildings;
+                const auto building = [&](size_t i) -> const BuildingAssembly& {
+                    if (buildings.empty())
+                    {
+                        buildings.resize(sources.size());
+                        for (size_t k = 0; k < sources.size(); ++k) buildings[k].Deserialize(sources[k]);
+                    }
+                    return buildings[i];
+                };
+                // The levels (their file has no shell: it is kept apart).
+                if (!ReadBuildingFarMeshCell(path, *data) || data->keys != keys)
                 {
-                    BuildingAssembly building;
-                    building.Deserialize(sources[i]);
-                    std::string error;
-                    if (!BakeBuildingFarMesh(building, settings, data->buildings[i], error))
-                        data->buildings[i] = {};
+                    auto levelSettings = settings;
+                    levelSettings.shell.enabled = false;
+                    *data = {};
+                    data->keys = keys;
+                    data->buildings.resize(sources.size());
+                    for (size_t i = 0; i < sources.size(); ++i)
+                    {
+                        std::string error;
+                        if (!BakeBuildingFarMesh(building(i), levelSettings, data->buildings[i], error))
+                            data->buildings[i] = {};
+                    }
+                    if (!WriteBuildingFarMeshCell(path, *data))
+                        std::fprintf(stderr, "[FarBuildings] could not write %s\n", path.c_str());
                 }
-                if (!WriteBuildingFarMeshCell(path, *data))
-                    std::fprintf(stderr, "[FarBuildings] could not write %s\n", path.c_str());
+                // The shells, from their own file.
+                if (settings.shell.enabled)
+                {
+                    BuildingFarMeshCell shells;
+                    if (!ReadBuildingFarShellCell(directory, shellKeys, shells))
+                    {
+                        shells = {};
+                        shells.keys = shellKeys;
+                        for (size_t i = 0; i < sources.size(); ++i)
+                            shells.buildings.push_back(BakeBuildingFarShellMesh(building(i), settings));
+                        if (!WriteBuildingFarShellCell(directory, shells))
+                            std::fprintf(stderr, "[FarBuildings] could not write the shells of %s\n", path.c_str());
+                    }
+                    AppendBuildingFarShells(*data, shells);
+                }
                 return data;
             });
             ++running;
@@ -613,8 +677,12 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
             if (building.isFar) ++m_statistics.farBuildings;
             else ++m_statistics.nearBuildings;
         }
+        // Auto: level 0, level 1 past levelDistance, the shell (the level after the regular
+        // ones; a building without one draws its last level) past shellDistance.
+        const float cellDistance = any ? BoxDistance(eye, low, high) : 0.f;
         const int level = cell.mode >= StandInLevel0 ? cell.mode - StandInLevel0
-            : any && BoxDistance(eye, low, high) > levelDistance ? 1 : 0;
+            : settings.shell.enabled && cellDistance > shellDistance * (cell.level >= ShellLevel ? .9f : 1.f) ? ShellLevel
+            : cellDistance > levelDistance ? 1 : 0;
         signature = MixKey(signature, uint64_t(level));
         // A finished merge shows even if the wanted one changed meanwhile (a
         // moving camera changes some cell every frame); the next starts after.
@@ -645,10 +713,10 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
     static int frame = 0;
     if (log && ++frame % 120 == 0)
         std::fprintf(stderr, "[FarBuildings] cells %zu ready %zu baking %zu merged %zu, buildings far %zu near %zu, objects %zu, "
-            "distant %zu (missing %zu)\n",
+            "distant %zu (shells %zu, missing %zu)\n",
             m_statistics.cells, m_statistics.ready, m_statistics.baking, m_statistics.merged,
             m_statistics.farBuildings, m_statistics.nearBuildings, m_statistics.objects,
-            m_statistics.distantCells, m_statistics.distantMissing);
+            m_statistics.distantCells, m_statistics.distantShells, m_statistics.distantMissing);
 }
 }
 
@@ -663,8 +731,9 @@ void BuildingFarMeshes::RemoveDistant(Engine::Scene::Scene& scene, GridCell, Dis
     if (distant.job.valid()) m_retiringMerges.push_back(std::move(distant.job));
 }
 
-// Archive cells beyond the loaded ones: each cell's buildings' baked far meshes (coarsest level)
-// merged on a worker into one mesh per material, under the TerrainManager at the cell's origin.
+// Archive cells beyond the loaded ones: each cell's buildings' baked far meshes (coarsest level
+// within shellDistance, the facade shells beyond it out to shellMaxDistance) merged on a worker
+// into one mesh per material, under the TerrainManager at the cell's origin.
 // Shown, the cell's stand-in boxes are hidden; a cell that loads keeps them until its own
 // buildings and far meshes draw (no hole, no box in between).
 void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3& eye)
@@ -674,7 +743,11 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
     static const float overrideDistance = [] {
         const char* v = std::getenv("ENGINE_FAR_BUILDINGS_DISTANT");
         return v && *v ? std::max(0.f, float(std::atof(v))) : -1.f; }();
-    const float distantDistance = overrideDistance >= 0.f ? overrideDistance : this->distantDistance;
+    const float levelReach = overrideDistance >= 0.f ? overrideDistance : this->distantDistance;
+    // With the shells, cells reach out to shellMaxDistance (ENGINE_FAR_BUILDINGS_DISTANT=0 keeps
+    // every box still).
+    const bool shells = ShellsOn() && overrideDistance != 0.f;
+    const float distantDistance = std::max(levelReach, shells ? shellMaxDistance : 0.f);
     auto* manager = distantDistance > 0.f ? FindDistantManager(scene, 0) : nullptr;
     const uint64_t managerId = manager ? scene.GetObjectId(manager->Owner) : 0;
     const auto archive = manager && distantDistance > 0.f ? manager->GetBuildingArchive() : nullptr;
@@ -775,48 +848,87 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
             try { merge = distant.job.get(); }
             catch (const std::exception& failure) { std::fprintf(stderr, "[FarBuildings] distant cell failed: %s\n", failure.what()); }
             --running;
-            if (!merge || merge->groups.empty()) distant.missing = true;
+            if (distant.jobShell && !(merge && merge->shell)) distant.shellMissing = true;
+            if (!merge || merge->groups.empty()) distant.missing = distant.objects.empty();
             else
             {
+                // The new meshes replace the old ones (level 2 <-> shells) in the same frame.
+                RemoveDistant(scene, cell, distant);
                 const glm::dvec3 origin(cell.first * spanX, 0.0, cell.second * spanZ);
+                const uint8_t category = FarCategory(0, true, merge->shell);
                 for (auto& group : merge->groups)
                 {
                     if (const uint64_t id = AddFarObject(scene, *parent, group.preparedOpaque, std::move(group.opaqueBuffers),
-                            material, group.name, false, FarCategory(0, true), origin))
+                            material, group.name, false, category, origin, merge->shell && CardsOpaque()))
                         distant.objects.push_back(id);
                     for (auto& [surfaceMaterial, data] : group.preparedSurfaces)
                         if (const uint64_t id = AddFarObject(scene, *parent, data, std::move(group.surfaceBuffers[surfaceMaterial]),
-                                surfaceMaterial, group.name + " glass", false, FarCategory(0, true), origin))
+                                surfaceMaterial, group.name + " glass", false, category, origin, merge->shell && CardsOpaque()))
                             distant.objects.push_back(id);
                 }
+                distant.shell = merge->shell;
                 manager->SetFarStandInsCovered(cell, true);
             }
         }
         if (distant.missing) { ++m_statistics.distantMissing; continue; }
-        if (!distant.objects.empty()) { ++m_statistics.distantCells; continue; }
-        ++m_statistics.pending;
+        // Shells past shellDistance (a tenth nearer to go back), level 2 nearer or without them.
+        const bool wantShell = shells && !distant.shellMissing &&
+            distance > shellDistance * (distant.shell && !distant.objects.empty() ? .9f : 1.f);
+        if (!distant.objects.empty())
+        {
+            ++m_statistics.distantCells;
+            m_statistics.distantShells += distant.shell;
+            if (distant.shell == wantShell) continue;
+        }
+        else ++m_statistics.pending;
         if (distant.job.valid() || running >= size_t(std::max(1, bakeJobs))) continue;
         ++running;
+        distant.jobShell = wantShell;
         const size_t limit = size_t(std::max(10000, mergeVertexLimit));
         auto* factory = WorkerBufferFactory(scene);
-        distant.job = std::async(std::launch::async, [archive, cell, directory, settings, limit, factory]() -> std::shared_ptr<Merge> {
+        distant.job = std::async(std::launch::async, [archive, cell, directory, settings, limit, factory, wantShell]() -> std::shared_ptr<Merge> {
             std::vector<BuildingArchive::Record> records;
             if (!archive->ReadCell(cell, records) || records.empty()) return nullptr;
             // The cell's buildings by key, as the bake (BuildingFarMeshBake) files them.
             std::vector<std::pair<uint64_t, size_t>> order;
+            std::vector<uint64_t> shellKeyOf(records.size(), 0);
             for (size_t i = 0; i < records.size(); ++i)
             {
                 BuildingAssembly building;
                 building.Deserialize(records[i].building);
                 order.emplace_back(BuildingFarMeshKey(building, settings), i);
+                if (wantShell) shellKeyOf[i] = BuildingFarShellKey(building, settings);
             }
             std::stable_sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-            std::vector<uint64_t> keys;
-            for (const auto& entry : order) keys.push_back(entry.first);
+            std::vector<uint64_t> keys, shellKeys;
+            for (const auto& entry : order)
+            {
+                keys.push_back(entry.first);
+                shellKeys.push_back(shellKeyOf[entry.second]);
+            }
+            // The shells (their file's only level), else the last of the settings' levels.
             BuildingFarMeshCell data;
-            if (!ReadBuildingFarMeshCell(BuildingFarMeshCellPath(directory, BuildingFarMeshCellKey(keys)), data) ||
-                data.keys != keys || data.buildings.size() != keys.size()) return nullptr;
+            bool shell = wantShell && ReadBuildingFarShellCell(directory, shellKeys, data);
+            if (!shell && (!ReadBuildingFarMeshCell(BuildingFarMeshCellPath(directory, BuildingFarMeshCellKey(keys)), data) ||
+                    data.keys != keys || data.buildings.size() != keys.size()))
+                return nullptr;
+            const size_t levelIndex = shell ? 0 : std::max<size_t>(settings.levels.size(), 1) - 1;
+            // A building whose shell did not bake draws its last level instead (else it would
+            // be a hole: the cell's boxes are hidden).
+            if (shell && std::any_of(data.buildings.begin(), data.buildings.end(), [](const auto& b) { return b.levels.empty(); }))
+            {
+                BuildingFarMeshCell levels;
+                if (ReadBuildingFarMeshCell(BuildingFarMeshCellPath(directory, BuildingFarMeshCellKey(keys)), levels) &&
+                    levels.keys == keys && levels.buildings.size() == keys.size())
+                    for (size_t i = 0; i < data.buildings.size(); ++i)
+                        if (data.buildings[i].levels.empty() && !levels.buildings[i].levels.empty())
+                        {
+                            const size_t last = std::min(levels.buildings[i].levels.size(), std::max<size_t>(settings.levels.size(), 1)) - 1;
+                            data.buildings[i].levels.push_back(std::move(levels.buildings[i].levels[last]));
+                        }
+            }
             auto merge = std::make_shared<Merge>();
+            merge->shell = shell;
             merge->groups.emplace_back().name = "Distant buildings";
             std::vector<std::map<std::string, Engine::Model::TerrainMeshData>> groupSurfaces(1);
             for (size_t i = 0; i < order.size(); ++i)
@@ -832,8 +944,7 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
                 auto& surfaces = groupSurfaces.back();
                 const auto& record = records[order[i].second];
                 const glm::mat4 matrix = glm::rotate(glm::translate(glm::mat4(1.f), record.position), record.yaw, glm::vec3(0.f, 1.f, 0.f));
-                // The last of the settings' levels (the shell, when baked, comes after it).
-                const auto& farLevel = mesh.levels[std::min(mesh.levels.size(), std::max<size_t>(settings.levels.size(), 1)) - 1];
+                const auto& farLevel = mesh.levels[std::min(mesh.levels.size() - 1, levelIndex)];
                 Append(group.opaque, farLevel.vertices, farLevel.indices, matrix);
                 for (const auto& surface : farLevel.surfaces)
                     Append(surfaces[surface.material], surface.vertices, surface.indices, matrix);

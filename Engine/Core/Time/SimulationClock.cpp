@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "SimulationClock.h"
 
+#include <cstdlib>
+
 namespace Engine::Time
 {
 void SimulationClock::Reset()
@@ -25,10 +27,21 @@ void SimulationClock::UseVariableStep()
 
 float SimulationClock::Advance(double variableDeltaSeconds)
 {
-    const double delta = m_fixedStep
+    double delta = m_fixedStep
         ? m_fixedDeltaSeconds
         : std::max(0.0, std::isfinite(variableDeltaSeconds)
             ? variableDeltaSeconds : 0.0);
+    // Diagnostics: ENGINE_FREEZE_TIME=<seconds> stops simulation time there (a zero step after
+    // it; frames still count), so everything driven by time (traffic, animation, particles,
+    // wind, clouds, water) holds still for flicker checks on a still camera.
+    static const double freezeAt = [] { const char* v = std::getenv("ENGINE_FREEZE_TIME"); return v && *v ? std::atof(v) : -1.0; }();
+    if (freezeAt >= 0.0 && m_elapsedSeconds + delta >= freezeAt)
+    {
+        ++m_frameIndex;
+        m_elapsedSeconds = std::max(m_elapsedSeconds, freezeAt);
+        m_deltaSeconds = 0.f;
+        return m_deltaSeconds;
+    }
     ++m_frameIndex;
     // Derive fixed time from the integer frame index so long exports do not
     // accumulate a different rounding error based on frame history.

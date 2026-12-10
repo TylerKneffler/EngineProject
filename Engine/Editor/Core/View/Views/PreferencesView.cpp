@@ -1623,6 +1623,16 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
     ui.Tooltip("Higher is smoother and steadier; lower reacts faster to motion with less trailing.");
     if (ui.SliderFloat("TAA Sharpening", &aa.taaSharpen, 0.f, 1.f)) changed();
     ui.Tooltip("Restores the detail TAA softens, most visible while the camera moves. 0 is off.");
+    if (ui.SliderFloat("TAA History Weight (Still)", &aa.taaStillFeedback, .75f, .98f)) changed();
+    ui.Tooltip("History kept by pixels that do not move. Higher steadies thin detail on a still camera; "
+        "moving pixels use the weights above.");
+    if (ui.SliderFloat("TAA Still Clamp Floor", &aa.taaStillFloor, 0.f, .5f)) changed();
+    ui.Tooltip("Smallest change a still pixel keeps its history through, as a share of its brightness: thin "
+        "detail on a flat background (a tower's edge on the sky) stops blinking. Too high softens animated things "
+        "seen from a still camera. 0 is off.");
+    if (ui.SliderFloat("TAA Still Clamp", &aa.taaStillClip, 1.f, 8.f)) changed();
+    ui.Tooltip("How much history a still pixel keeps against this frame. Higher stops thin detail (window "
+        "frames, sills, leaves) blinking on a still camera; too high lets animated things trail. 1.25 is the old behaviour.");
     if (ui.Checkbox("TAA Fast Settle", &aa.taaFastSettle)) changed();
     ui.Tooltip("Pixels that just came into view (the leading edge of a turn) settle in a few frames "
         "instead of about ten, and their first frame is softened so dithered fades and jagged edges do not show.");
@@ -2120,6 +2130,9 @@ bool PreferencesView::SaveSettings()
                     effectsNode.append_attribute("TaaMotionFeedback").set_value(aa.taaMotionFeedback);
                     effectsNode.append_attribute("TaaSharpen").set_value(aa.taaSharpen);
                     effectsNode.append_attribute("TaaFastSettle").set_value(aa.taaFastSettle);
+                    effectsNode.append_attribute("TaaStillClip").set_value(aa.taaStillClip);
+                    effectsNode.append_attribute("TaaStillFeedback").set_value(aa.taaStillFeedback);
+                    effectsNode.append_attribute("TaaStillFloor").set_value(aa.taaStillFloor);
                     effectsNode.append_attribute("GrassMinimumWidth").set_value(aa.grassMinimumWidth);
                     effectsNode.append_attribute("GrassMinimumPixels").set_value(aa.grassMinimumPixels);
                     effectsNode.append_attribute("Bloom").set_value(post.bloom);
