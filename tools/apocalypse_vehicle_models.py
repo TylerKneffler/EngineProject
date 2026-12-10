@@ -346,8 +346,7 @@ def main():
         lod_policy.apply_parts(parts, max(report["size"]))      # levels and distances by the shared rule
         # Every vehicle carries an Impostor (baked by tools/bake_octahedral_impostors.py --all):
         # the road kit draws it past an item's impostor distance.
-        wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, collider(report["size"]) + "
-" +
+        wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, collider(report["size"]) + "\n" +
                         wa.solid_impostor_component(name, "Assets/Apocalypse/Vehicles"))
         size = report["size"]
         print(f"  {size[2]:.2f} long, {size[0]:.2f} wide, {size[1]:.2f} high; "
