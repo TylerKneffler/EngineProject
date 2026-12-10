@@ -54,6 +54,12 @@ struct RoadKitDefinition
         // detail level at every distance (-1: the level drawn there).
         float shadowDistance = 0.f;
         int shadowLod = -1;
+        // "impostor": {"prefab", "distance"}: past `distance` metres the prefab's baked
+        // Impostor (its root's Impostor component, Tools > Bake impostors) is drawn in
+        // place of the parts, as their third level (the parts keep LOD 0 and 1). Resolved
+        // when the kit loads; empty mesh: none (no prefab, no component, not baked, Show off).
+        std::string impostorPrefab, impostorMesh, impostorMaterial;
+        float impostorDistance = 0.f;
     };
     struct JunctionItem
     {

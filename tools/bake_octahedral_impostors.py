@@ -11,7 +11,7 @@ folder and impostor prefab. Two sources:
   --jobs file.json    scene objects, written by the editor: each object's parts
                       (mesh, material, matrix into the object's frame) and its
                       Impostor settings (see bake_job).
-  --all               every prefab under Assets/Prefabs with an Impostor (Bake on).
+  --all               every prefab under Assets with an Impostor (Bake on).
   --list              those prefabs and whether each is baked.
 
 Each impostor: views of the parts' LOD0 in the component's layout (LAYOUTS),
@@ -206,10 +206,12 @@ def prefab_parts(root, include_children: bool):
 
 
 def impostor_prefabs():
-    """Every prefab under Assets/Prefabs whose root has an Impostor."""
+    """Every prefab under Assets whose root has an Impostor."""
     found = []
-    for prefab in sorted((wa.ASSETS / "Prefabs").rglob("*.prefab")):
+    for prefab in sorted(wa.ASSETS.rglob("*.prefab")):
         try:
+            if "components:Impostor" not in prefab.read_text(encoding="utf-8", errors="ignore"):
+                continue
             settings, _ = prefab_impostor(prefab)
         except ET.ParseError:
             continue
@@ -591,7 +593,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("--prefab", action="append", default=[], help="a prefab with an Impostor on its root; repeatable")
     parser.add_argument("--jobs", help="JSON file of scene objects to bake with their own settings (see bake_job)")
-    parser.add_argument("--all", action="store_true", help="every prefab under Assets/Prefabs with an Impostor (Bake on)")
+    parser.add_argument("--all", action="store_true", help="every prefab under Assets with an Impostor (Bake on)")
     parser.add_argument("--list", action="store_true", help="list the prefabs with an Impostor and whether each is baked")
     args = parser.parse_args()
     if args.list:

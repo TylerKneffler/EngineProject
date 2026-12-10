@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Coupe_Pack_Impostor" enabled="true">
+    <components>
+      </components>
+    <children>
+      <item name="Impostor" enabled="true">
+        <transform>
+          <Transform.position>
+            <item>0</item>
+            <item>0</item>
+            <item>0</item>
+          </Transform.position>
+          <Transform.rotation>
+            <item>0</item>
+            <item>0</item>
+            <item>0</item>
+          </Transform.rotation>
+          <Transform.scale>
+            <item>1</item>
+            <item>1</item>
+            <item>1</item>
+          </Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Vehicles/Impostors/Meshes/Coupe_Pack_Impostor.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Vehicles/Impostors/Materials/Coupe_Pack_Impostor.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position>
+        <item>0</item>
+        <item>0</item>
+        <item>0</item>
+      </Transform.position>
+      <Transform.rotation>
+        <item>0</item>
+        <item>0</item>
+        <item>0</item>
+      </Transform.rotation>
+      <Transform.scale>
+        <item>1</item>
+        <item>1</item>
+        <item>1</item>
+      </Transform.scale>
+    </transform>
+  </object>
+</Prefab>

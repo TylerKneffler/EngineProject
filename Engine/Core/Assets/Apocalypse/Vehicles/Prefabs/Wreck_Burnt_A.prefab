@@ -14,6 +14,7 @@
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1.889 1.305 4.5</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="Wreck_Burnt_A" Impostor.outputFolder="Assets/Apocalypse/Vehicles/Impostors" Impostor.prefabOutput="Assets/Apocalypse/Vehicles/Impostors/Prefabs/Wreck_Burnt_A.prefab" />
     </components>
     <children />
     <transform>

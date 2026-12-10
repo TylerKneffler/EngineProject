@@ -13,7 +13,9 @@ Writes Engine/Core/Assets/Apocalypse/Roads/road_kit.json:
     traffic" (avenues), "Sidewalk rubbish", "Wrecks";
   - the base kit's junction rule sets.
 An item made from a prefab carries the prefab's parts: each part's material and the mesh
-of every detail level, and the prefab's level distances.
+of every detail level, and the prefab's level distances; a prefab with an Impostor
+component (vehicles, street lights, traffic signals) adds "impostor" (the prefab and the
+distance its baked impostor takes over from, IMPOSTOR_FROM).
 
 rows(lanes, sidewalks) gives a road's rows for the setting from its lane spec: used by
 tools/build_apocalypse_city.py for the city's roads and tools/apocalypse_test_scene.py.
@@ -36,7 +38,16 @@ KIT_ASSET = "Assets/Apocalypse/Roads/road_kit.json"
 VEHICLES = ASSETS / "Apocalypse" / "Vehicles" / "Prefabs"
 PROPS = ASSETS / "Apocalypse" / "Props" / "Prefabs"
 NS = "{urn:engine-components}"
-VEHICLE_VIEW = 450.0            # metres a vehicle is drawn to
+VEHICLE_VIEW = 1000.0           # metres a vehicle is drawn to (its impostor past IMPOSTOR_FROM)
+# Metres from which an item whose prefab carries a baked Impostor draws it in place of its
+# meshes (RoadKitDefinition::Item impostor): at least IMPOSTOR_FROM and IMPOSTOR_AFTER_LOD1
+# times the prefab's LOD 1 distance (a bus keeps its LOD 1 longer than a hatchback). A car
+# is some 20 px wide there at 1080p; the impostor views are 128 px.
+IMPOSTOR_FROM = 220.0
+IMPOSTOR_AFTER_LOD1 = 1.25
+# Street furniture with an impostor (tools/apocalypse_street_models.py IMPOSTORS): view
+# distance with it.
+IMPOSTOR_VIEW = {"Street light": 1200.0, "Traffic signal": 1000.0}
 # Sun shadows (as the object layers': "Street furniture" 40 m, "Street structures" 120 m):
 # street furniture casts to SHADOW_DISTANCE, vehicles to VEHICLE_SHADOW, both with their
 # LOD 1 at every distance. Beyond, their shadows are a few texels of the outer cascades.
@@ -130,8 +141,15 @@ def prefab_item(path, anchor, offset, yaw, view):
         levels = [mesh.get("Mesh.file")] + [item.text for item in mesh.findall("Mesh.lodMeshes/item") if item.text]
         parts.append({"material": material.get("Material.materialAsset"), "levels": levels})
         distances = [float(mesh.get("Mesh.gpuLod1Distance", 40)), float(mesh.get("Mesh.gpuLod2Distance", 120))]
-    return {"parts": parts, "lodDistances": distances, "anchor": anchor, "offset": offset, "yaw": yaw,
+    item = {"parts": parts, "lodDistances": distances, "anchor": anchor, "offset": offset, "yaw": yaw,
             "spacing": 8.0, "viewDistance": view}
+    # The prefab's Impostor (Impostor.h; baked by tools/bake_octahedral_impostors.py): the
+    # engine draws it past the distance when it is baked, else keeps the meshes.
+    root = ET.parse(path).getroot().find("object/components")
+    if root is not None and root.find(f"{NS}Impostor") is not None:
+        item["impostor"] = {"prefab": "Assets/" + Path(path).resolve().relative_to(ASSETS.resolve()).as_posix(),
+                            "distance": round(max(IMPOSTOR_FROM, IMPOSTOR_AFTER_LOD1 * distances[0]), 1)}
+    return item
 
 
 def write():
@@ -161,6 +179,8 @@ def write():
             base = items[name]
             items[name] = prefab_item(path, base["anchor"], base["offset"], yaw, base["viewDistance"]) | {
                 "spacing": base["spacing"]}
+            if "impostor" in items[name] and name in IMPOSTOR_VIEW:
+                items[name]["viewDistance"] = IMPOSTOR_VIEW[name]
     for barrier in ("RoadBarrier_A", "RoadBarrier_B"):
         items[barrier] = prefab_item(PROPS / f"{barrier}.prefab", "centre", 1.0, 90.0, 250.0)
     kit["groups"] = {}

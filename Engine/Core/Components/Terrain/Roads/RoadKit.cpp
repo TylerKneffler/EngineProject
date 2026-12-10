@@ -1,5 +1,6 @@
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 
+#include "Core/Components/Mesh/Impostor.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Components/Terrain/Volume/TerrainField.h"
@@ -115,6 +116,18 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
         item.viewDistance = Number(entry, "viewDistance", 0.f);
         item.shadowDistance = std::max(Number(entry, "shadowDistance", kit->shadowDistance), 0.f);
         item.shadowLod = static_cast<int>(Number(entry, "shadowLod", float(kit->shadowLod)));
+        if (const auto& impostor = entry["impostor"]; impostor.IsObject())
+        {
+            item.impostorPrefab = Text(impostor, "prefab");
+            item.impostorDistance = std::max(Number(impostor, "distance", 0.f), 0.f);
+            Impostor settings;
+            if (!item.impostorPrefab.empty() && item.impostorDistance > 0.f &&
+                Impostor::ReadPrefabImpostor(item.impostorPrefab, settings) && settings.show && settings.IsBaked())
+            {
+                item.impostorMesh = settings.MeshAsset();
+                item.impostorMaterial = settings.MaterialAsset();
+            }
+        }
         if (!item.parts.empty()) kit->items[items.ObjectKey(i)] = item;
     }
     const auto& groups = json["groups"];
@@ -629,21 +642,34 @@ void RoadKit::FinishBuild(IGraphicsProvider* provider, Build& build)
         for (const auto& [name, transforms] : byItem)
         {
             const auto& item = kit->items.at(name);
-            for (const auto& part : item.parts)
-            {
+            const auto add = [&](const std::string& mesh, const std::string& material, int band, int bands,
+                glm::vec2 distances) {
                 // One block per kit per mesh: merged per cell (thousands of
                 // roads would otherwise be thousands of blocks every pass walks).
+                InstancedPartDraws::Part draw{mesh, material, bands > 1 ? band : -1, bands,
+                    distances, &transforms, item.viewDistance, kit->mergeCell};
+                draw.nearCell = kit->nearCell;
+                draw.nearMargin = kit->nearMargin;
+                draw.shadowDistance = item.shadowDistance;
+                draw.shadowBand = bands > 1 && item.shadowLod >= 0 ? std::min(item.shadowLod, bands - 1) : -1;
+                parts.push_back(std::move(draw));
+            };
+            if (!item.impostorMesh.empty())
+            {
+                // Three levels for the whole item: each part's LOD 0 and 1 (its
+                // only mesh twice), then the impostor in place of every part.
+                const glm::vec2 distances(std::min(item.lodDistances.x, item.impostorDistance), item.impostorDistance);
+                for (const auto& part : item.parts)
+                    for (int band = 0; band < 2; ++band)
+                        add(part.levels[std::min(size_t(band), part.levels.size() - 1)], part.material, band, 3, distances);
+                add(item.impostorMesh, item.impostorMaterial, 2, 3, distances);
+                continue;
+            }
+            for (const auto& part : item.parts)
+            {
                 const int bands = static_cast<int>(part.levels.size());
                 for (int band = 0; band < bands; ++band)
-                {
-                    InstancedPartDraws::Part draw{part.levels[size_t(band)], part.material, bands > 1 ? band : -1, bands,
-                        item.lodDistances, &transforms, item.viewDistance, kit->mergeCell};
-                    draw.nearCell = kit->nearCell;
-                    draw.nearMargin = kit->nearMargin;
-                    draw.shadowDistance = item.shadowDistance;
-                    draw.shadowBand = bands > 1 && item.shadowLod >= 0 ? std::min(item.shadowLod, bands - 1) : -1;
-                    parts.push_back(std::move(draw));
-                }
+                    add(part.levels[size_t(band)], part.material, band, bands, item.lodDistances);
             }
         }
         m_draws.Build(*Owner, provider, parts, shared, "RoadKit");
