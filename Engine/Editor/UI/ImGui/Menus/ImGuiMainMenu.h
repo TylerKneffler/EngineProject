@@ -39,7 +39,7 @@ private:
     mutable std::unique_ptr<MeshCombineWindow> m_meshCombine;
     // Tools > Mesh boolean.
     mutable std::unique_ptr<MeshBooleanWindow> m_meshBoolean;
-    // Tools > Bake tree impostors (runs through m_generators).
+    // Tools > Bake impostors (runs through m_generators).
     mutable std::unique_ptr<ImpostorBakeWindow> m_impostorBake;
     mutable std::deque<AssetGeneratorRunner::Generator> m_generatorQueue;
     mutable bool m_openNewAnimationPopup = false;

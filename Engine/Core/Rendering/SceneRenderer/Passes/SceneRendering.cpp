@@ -1367,6 +1367,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             post.taaMotionFeedback = temporal.taaMotionFeedback;
             post.taaSharpen = temporal.taaSharpen;
             post.taaFastSettle = temporal.taaFastSettle;
+            post.taaStillClip = temporal.taaStillClip;
+            post.taaStillFeedback = temporal.taaStillFeedback;
+            post.taaStillFloor = temporal.taaStillFloor;
             // Pixels run downward while NDC y runs up.
             post.taaJitter[0] = jitterX;
             post.taaJitter[1] = -jitterY;

@@ -51,6 +51,25 @@ struct AntiAliasingSettings
     // leading edge of a turn does not show the raw jittered, dithered frame
     // for the ~10 frames the plain blend takes to settle.
     bool taaFastSettle = true;
+    // How wide the history clamp is for pixels that do not move (camera and surface still), in
+    // the neighbourhood's colour spreads (moving pixels keep 1.25, fast ones 0.8). Detail thinner
+    // than a pixel (window frames, sills, leaves, grass) is in some jitter positions and not in
+    // others: a tight clamp threw the history away each time, so it blinked even on a frozen
+    // scene. Wider keeps it steady; too wide lets animated surfaces seen from a still camera
+    // trail a little. 1.25 is the old behaviour.
+    float taaStillClip = 3.f;
+    // Share of the history a still pixel keeps (taaFeedback for slow motion,
+    // taaMotionFeedback for fast): each frame's jittered sample moves the
+    // result by 1 - this, so a thin line in some jitter positions ripples by
+    // that much; 0.95 halves the ripple of 0.9. Eased to taaFeedback by a
+    // pixel of motion a frame, as the still clamp.
+    float taaStillFeedback = 0.97f;
+    // Smallest history clamp box of a still pixel, as a share of its
+    // brightness: against a flat background (a tower's fin on the sky) the
+    // neighbourhood's spread is near zero in the jitter positions that miss
+    // the detail, so no width of taaStillClip kept its history. Changes
+    // bigger than this (something moving past) are still clamped; 0 is off.
+    float taaStillFloor = 0.1f;
     bool grassMinimumWidth = true;
     // Grass blades never draw narrower than this many pixels.
     float grassMinimumPixels = 1.f;
@@ -64,6 +83,9 @@ struct AntiAliasingSettings
         taaFeedback = std::clamp(taaFeedback, 0.75f, 0.97f);
         taaMotionFeedback = std::clamp(taaMotionFeedback, 0.5f, taaFeedback);
         taaSharpen = std::clamp(taaSharpen, 0.f, 1.f);
+        taaStillClip = std::clamp(taaStillClip, 1.f, 8.f);
+        taaStillFeedback = std::clamp(taaStillFeedback, taaFeedback, 0.98f);
+        taaStillFloor = std::clamp(taaStillFloor, 0.f, 0.5f);
     }
 };
 

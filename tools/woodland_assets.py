@@ -622,6 +622,22 @@ def write_material(path: Path, **fields):
     return path
 
 
+def impostor_component(name: str, family: str, views: int = 8, view_size: int = 128, tint: float = 0.92,
+                       occlusion_floor: float = 0.15, indent: int = 6) -> str:
+    """A tree prefab root's Impostor component (Engine/Core/Components/Mesh/Impostor.h), for
+    write_prefab's extra_root_components: Tools > Bake impostors bakes it (hemisphere, foliage
+    shading) into Models/Woodland/<family>/ and Prefabs/Woodland/<family>/Impostors/<name>.prefab,
+    which terrain far blocks draw past a layer's impostor distance. tint 0.92: the views bake
+    ~8 % brighter than the LOD1 they replace (ForestWall treeline, 2026-11-27); occlusion floor
+    0.15: at 0.42 far crowns came out flat and bright next to LOD1."""
+    from xml.sax.saxutils import quoteattr
+    return (" " * indent + '<components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" '
+            f'Impostor.views="{views}" Impostor.viewSize="{view_size}" Impostor.includeChildren="true" '
+            f'Impostor.foliageShading="true" Impostor.occlusionFloor="{occlusion_floor:g}" Impostor.tint="{tint:g}" '
+            f'Impostor.name={quoteattr(name)} Impostor.outputFolder="Assets/Models/Woodland/{family}" '
+            f'Impostor.prefabOutput="Assets/Prefabs/Woodland/{family}/Impostors/{name}.prefab" />')
+
+
 def write_prefab(path: Path, name: str, parts, extra_root_components=""):
     """parts: list of dicts with
          mesh (asset path), lods (list of asset paths, "" hides),

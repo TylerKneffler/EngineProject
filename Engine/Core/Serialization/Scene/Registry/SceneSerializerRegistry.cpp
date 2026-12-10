@@ -9,6 +9,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshInstanceLayer.h"
 #include "Core/Components/Mesh/MeshLodProfile.h"
+#include "Core/Components/Mesh/Impostor.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/TerrainManager.h"
@@ -199,6 +200,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::Mesh>();
     RegisterComponentType<Engine::Components::MeshInstanceLayer>();
     RegisterComponentType<Engine::Components::MeshLodProfile>();
+    RegisterComponentType<Engine::Components::Impostor>();
     RegisterComponentType<Engine::Components::Terrain>();
     RegisterComponentType<Engine::Components::TerrainObjectLayer>();
     RegisterComponentType<Engine::Components::TerrainManager>();

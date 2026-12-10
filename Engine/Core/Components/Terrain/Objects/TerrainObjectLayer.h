@@ -152,11 +152,11 @@ public:
     // that only matter near (a forest edge's shrubs, under the far trees).
     bool farObjects = true;
     // Far impostors: beyond farImpostorDistance (m from the camera) the far
-    // blocks draw this layer's placements as their hemi-octahedral impostors
-    // (<prefab folder>/Impostors/<Name>.prefab, baked with Tools > Bake tree
-    // impostors) instead of their last detail level, dither-crossfading at
-    // the switch. Placements whose prefab has no impostor keep their last
-    // level. Meant for very far out (3 km and beyond), where an impostor's
+    // blocks draw this layer's placements as their impostors (the impostor
+    // prefab of the Impostor component on each prefab's root, baked with
+    // Tools > Bake impostors; Impostor::PlacementImpostor) instead of their
+    // last detail level, dither-crossfading at the switch. Placements whose
+    // prefab has no Impostor, or no baked one, keep their last level. Meant for very far out (3 km and beyond), where an impostor's
     // change of view as the camera moves is under a pixel; the far blocks
     // must reach that far (TerrainManager::farObjectRadius,
     // farCanopyDistance). Saved only when on.

@@ -35,8 +35,9 @@ struct BuildingFarMeshSettings
     // Levels below this show a building's floors through its clear glass (buildings with an
     // interior); the others merge the glass opaque in glassColour.
     int floorLevels = 2;
-    // The facade shell (.md/building_impostor_plan.md, R4): one more level after `levels`, baked
-    // only when enabled (existing caches keep their keys otherwise). Its bays are the kit's far
+    // The facade shell (.md/building_impostor_plan.md, R4): one more level after `levels` when
+    // enabled. Keyed and stored apart from the levels (BuildingFarShellKey, its own cell file),
+    // so turning it on keeps every baked level file. Its bays are the kit's far
     // cards placed as the modules are (masked, on their own material); its walls the building's
     // outline per tier, exact (no clustering), in the kit's wall colour; behind the cards' window
     // holes a dark inner volume (the shadow proxy moved in by backingInset, in glassColour); the
@@ -45,8 +46,8 @@ struct BuildingFarMeshSettings
     struct Shell
     {
         bool enabled = false;
-        float partsSample = 200.f;   // m: the distance level the non-card parts show
-        float cluster = 1.f;         // m: their clustering cell
+        float partsSample = 1500.f;  // m: the distance level the non-card parts show
+        float cluster = 2.f;         // m: their clustering cell
         float backingInset = .3f;    // m: the dark inner volume behind the window holes
     } shell;
 };
@@ -80,9 +81,16 @@ struct BuildingFarMesh
 bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMeshSettings& settings,
     BuildingFarMesh& result, std::string& error);
 
+// The facade shell alone (BuildingFarMeshSettings::Shell, whether enabled or not), in the building's frame.
+bool BakeBuildingFarShell(const BuildingAssembly& building, const BuildingFarMeshSettings& settings,
+    BuildingFarMeshLevel& shell, std::string& error);
+
 // A hash of what a bake depends on in the building and the settings (its serialized fields,
-// the levels): equal hashes bake equal meshes while the kits and assets are unchanged.
+// the levels): equal hashes bake equal meshes while the kits and assets are unchanged. The
+// shell is not in it.
 uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarMeshSettings& settings);
+// The same for the shell (its own settings and the glass colour).
+uint64_t BuildingFarShellKey(const BuildingAssembly& building, const BuildingFarMeshSettings& settings);
 
 // A cell's buildings' far meshes, stored together (BuildingFarMeshes' cache: one file per set
 // of buildings, named by the hash of their keys). Vertices are stored compact (position,
@@ -98,4 +106,19 @@ uint64_t BuildingFarMeshCellKey(std::vector<uint64_t> buildingKeys);
 std::string BuildingFarMeshCellPath(const std::string& directory, uint64_t cellKey);
 bool WriteBuildingFarMeshCell(const std::string& path, const BuildingFarMeshCell& cell);
 bool ReadBuildingFarMeshCell(const std::string& path, BuildingFarMeshCell& cell);
+
+// A cell's shells, in a file of their own next to its levels': a BuildingFarMeshCell whose
+// buildings each hold one level (the shell, empty when it did not bake), in the level file's
+// order (by BuildingFarMeshKey), `keys` their BuildingFarShellKey in that order; named by
+// BuildingFarMeshCellKey of the shell keys. Read: false unless keys match shellKeys.
+bool ReadBuildingFarShellCell(const std::string& directory, const std::vector<uint64_t>& shellKeys,
+    BuildingFarMeshCell& cell);
+bool WriteBuildingFarShellCell(const std::string& directory, const BuildingFarMeshCell& cell);
+std::string BuildingFarShellCellPath(const std::string& directory, const std::vector<uint64_t>& shellKeys);
+// Adds each building's shell (from a shell cell in the same order) to its levels, after the
+// regular ones; a building without levels or an empty shell gets none. Grows the bounds.
+void AppendBuildingFarShells(BuildingFarMeshCell& cell, const BuildingFarMeshCell& shells);
+// One building of a shell cell: its shell as the only level, with its bounds (empty when it
+// cannot bake).
+BuildingFarMesh BakeBuildingFarShellMesh(const BuildingAssembly& building, const BuildingFarMeshSettings& settings);
 }
