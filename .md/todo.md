@@ -507,6 +507,17 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   2026-12-03) and is not used; kept as a starting point if an own version is wanted later (an own version
   traced from a CC BY model still needs its credit).
 
+### Bridges (plan: `bridges_plan.md`, 2026-12-10)
+
+- [ ] Phase 1, deck spans on a Road (no carve, no paint, no grade crossing; deck mesh, collider, markings);
+  test road over the kit street's channel in `apocalypse_test.scene`; RoadSystemTests cases.
+- [ ] Phase 2, RoadKit on decks (abandoned traffic and wrecks on a test bridge).
+- [ ] Phase 3, approaches: embankment and viaduct ramps, piers.
+- [ ] Phase 4, Manhattan's crossings (`tools/apocalypse_bridges.py`) joining the city to the outskirts roads.
+- [ ] Phase 5, the outskirts' own crossings (parametric girders and trusses).
+- [ ] Phase 6, setting state (damage, roadblocks), far meshes, perf pass.
+- [ ] Outskirts: far canopy for the land beyond the 3 km belt; secondary roads if wanted.
+
 ## Foliage and LOD (2026-12-03)
 
 Far impostors, the impostor bake tool and the LOD priority chain are done (todo_history.md).

@@ -152,7 +152,7 @@
           <components>
             <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
             <components:Road Road.terrainObjectName="Apocalypse test terrain" Road.lanes="W3 P2.4 T3.3&lt; T3.3&gt; P2.4 W3" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.8" Road.sidewalkLayer="0" />
-            <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json" RoadKit.junctions="Signalized">
+            <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json" RoadKit.junctions="Signalized" RoadKit.junctionVehicles="Junction traffic" RoadKit.junctionScenes="Junction scenes" RoadKit.junctionChance="1" RoadKit.junctionDensity="0.7" RoadKit.junctionLockup="1" RoadKit.junctionColumn="1.2" RoadKit.junctionStalled="1" RoadKit.junctionScene="1">
               <RoadKit.rows>
                 <item item="Street light" from="0" to="-1" side="0" spacing="30" offset="-1" />
                 <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.8" jitter="1" across="0.15" yawJitter="4" />
@@ -192,7 +192,7 @@
           <components>
             <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
             <components:Road Road.terrainObjectName="Apocalypse test terrain" Road.lanes="W4 P2.4 T3&gt; T3&gt; T3&gt; T3&gt; P2.4 W4" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.8" Road.sidewalkLayer="0" />
-            <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json" RoadKit.junctions="Signalized">
+            <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json" RoadKit.junctions="Signalized" RoadKit.junctionVehicles="Junction traffic" RoadKit.junctionScenes="Junction scenes" RoadKit.junctionChance="1" RoadKit.junctionDensity="0.7" RoadKit.junctionLockup="1" RoadKit.junctionColumn="1.2" RoadKit.junctionStalled="1" RoadKit.junctionScene="1">
               <RoadKit.rows>
                 <item item="Street light" from="0" to="-1" side="0" spacing="30" offset="-1" />
                 <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.8" jitter="1" across="0.15" yawJitter="4" />
@@ -13249,6 +13249,20 @@
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
               <Camera.target _arrayEncoding="spaceSeparatedNumbers">150 4.5 -60</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Kit junction aerial view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">128 26 -82</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">150 2 -60</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>

@@ -150,6 +150,7 @@ VIEWS = [
     ("Street models mid", (-40, 3.0, 30), (-25, 1.5, 12)),
     ("Street models east", (30, 3.0, 30), (45, 1.5, 12)),
     ("Kit junction", (135, 4, -75), (150, 2.5, -60)),
+    ("Kit junction aerial", (128, 24, -82), (150, 0, -60)),
     ("Ruins overview", (-56, 26, 150), (-56, 0, 100)),
     ("Ruins collapsed corner", (-88, 6, 134), (-98, 5, 114)),
     ("Ruins pancaked", (-76, 5, 130), (-84, 3.5, 114)),
@@ -627,8 +628,10 @@ def main():
     for name, lanes, points in KIT_ROADS:
         road = rt.road_item(name, lanes, "", points, {"wear": "0.8", "sidewalkLayer": str(rt.CONCRETE)})
         road.find(f"components/{{{NS}}}Road").set("Road.terrainObjectName", TERRAIN)
+        # The crossing always filled (chance 1), so its views show a junction fill.
+        fill = {f"RoadKit.{key}": value for key, value in apocalypse_road_kit.junction_fill(True, None, 1.0).items()}
         kit = ET.SubElement(road.find("components"), f"{{{NS}}}RoadKit",
-                            {"RoadKit.kit": apocalypse_road_kit.KIT_ASSET, "RoadKit.junctions": "Signalized"})
+                            {"RoadKit.kit": apocalypse_road_kit.KIT_ASSET, "RoadKit.junctions": "Signalized"} | fill)
         kit_rows = ET.SubElement(kit, "RoadKit.rows")
         ET.SubElement(kit_rows, "item", {"item": "Street light", "from": "0", "to": "-1", "side": "0",
                                          "spacing": "30", "offset": "-1"})
