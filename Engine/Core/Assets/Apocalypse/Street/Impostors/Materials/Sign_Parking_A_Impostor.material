@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "baseColor": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "specularModel": "MetallicRoughness",
+  "metallic": 0,
+  "roughness": 0.8,
+  "castsShadows": true,
+  "alphaEdgeFade": 1.0,
+  "baseColorTexture": "Assets/Apocalypse/Street/Impostors/Textures/Sign_Parking_A_Octa_Color.ktx2",
+  "normalTexture": "Assets/Apocalypse/Street/Impostors/Textures/Sign_Parking_A_Octa_Normal.ktx2",
+  "useVertexColors": false,
+  "alphaMode": "Mask",
+  "alphaCutoff": 0.5,
+  "normalScale": 1.0,
+  "doubleSided": true,
+  "impostorBillboard": true
+}

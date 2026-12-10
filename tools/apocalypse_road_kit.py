@@ -48,6 +48,12 @@ IMPOSTOR_AFTER_LOD1 = 1.25
 # Street furniture with an impostor (tools/apocalypse_street_models.py IMPOSTORS): view
 # distance with it.
 IMPOSTOR_VIEW = {"Street light": 1200.0, "Traffic signal": 1000.0}
+# Props with an impostor (sidewalk rubbish, hydrant, litter basket, signs, barriers;
+# apocalypse_props.py / apocalypse_street_models.py IMPOSTORS, 64 px views): it takes over
+# from PROP_IMPOSTOR_FROM (or IMPOSTOR_AFTER_LOD1 times LOD 1) and they are drawn
+# PROP_IMPOSTOR_VIEW_SCALE times as far as without (a trash bag some 10 px tall there).
+PROP_IMPOSTOR_FROM = 50.0
+PROP_IMPOSTOR_VIEW_SCALE = 2.0
 # Sun shadows (as the object layers': "Street furniture" 40 m, "Street structures" 120 m):
 # street furniture casts to SHADOW_DISTANCE, vehicles to VEHICLE_SHADOW, both with their
 # LOD 1 at every distance. Beyond, their shadows are a few texels of the outer cascades.
@@ -130,7 +136,7 @@ ROWS = {
 AVENUE_LANES = 4
 
 
-def prefab_item(path, anchor, offset, yaw, view):
+def prefab_item(path, anchor, offset, yaw, view, impostor_from=IMPOSTOR_FROM):
     """A kit item from a prefab: its parts' materials and detail levels."""
     parts, distances = [], [40.0, 120.0]
     for element in ET.parse(path).getroot().iter():
@@ -148,7 +154,16 @@ def prefab_item(path, anchor, offset, yaw, view):
     root = ET.parse(path).getroot().find("object/components")
     if root is not None and root.find(f"{NS}Impostor") is not None:
         item["impostor"] = {"prefab": "Assets/" + Path(path).resolve().relative_to(ASSETS.resolve()).as_posix(),
-                            "distance": round(max(IMPOSTOR_FROM, IMPOSTOR_AFTER_LOD1 * distances[0]), 1)}
+                            "distance": round(max(impostor_from, IMPOSTOR_AFTER_LOD1 * distances[0]), 1)}
+    return item
+
+
+def prop_item(path, anchor, offset, yaw, view):
+    """A prop's or street furniture's item: with an impostor from PROP_IMPOSTOR_FROM and drawn
+    PROP_IMPOSTOR_VIEW_SCALE times as far (street lights and signals: IMPOSTOR_VIEW)."""
+    item = prefab_item(path, anchor, offset, yaw, view, PROP_IMPOSTOR_FROM)
+    if "impostor" in item:
+        item["viewDistance"] = round(view * PROP_IMPOSTOR_VIEW_SCALE, 1)
     return item
 
 
@@ -168,7 +183,7 @@ def write():
         items[f"{prefab.stem} lane"] = prefab_item(prefab, "centre", 1.7, yaw, VEHICLE_VIEW) | {
             "shadowDistance": VEHICLE_SHADOW}
     for name, (offset, view) in SIDEWALK.items():
-        items[name] = prefab_item(PROPS / f"{name}.prefab", "curb", offset, 0.0, float(view))
+        items[name] = prop_item(PROPS / f"{name}.prefab", "curb", offset, 0.0, float(view))
     # The base kit's blockout furniture, replaced by the found street models where there is
     # one (tools/apocalypse_street_models.py): the item keeps its name, anchor, offset and
     # spacing, so the roads' rows and junction rules stay as they are. yaw: the models face
@@ -177,12 +192,12 @@ def write():
         path = folder / f"{prefab}.prefab"
         if name in items and path.exists():
             base = items[name]
-            items[name] = prefab_item(path, base["anchor"], base["offset"], yaw, base["viewDistance"]) | {
+            items[name] = prop_item(path, base["anchor"], base["offset"], yaw, base["viewDistance"]) | {
                 "spacing": base["spacing"]}
             if "impostor" in items[name] and name in IMPOSTOR_VIEW:
                 items[name]["viewDistance"] = IMPOSTOR_VIEW[name]
     for barrier in ("RoadBarrier_A", "RoadBarrier_B"):
-        items[barrier] = prefab_item(PROPS / f"{barrier}.prefab", "centre", 1.0, 90.0, 250.0)
+        items[barrier] = prop_item(PROPS / f"{barrier}.prefab", "centre", 1.0, 90.0, 250.0)
     kit["groups"] = {}
     for name, (spacing, members) in GROUPS.items():
         # A member whose prefab is not there (not imported yet) is left out, with a note.

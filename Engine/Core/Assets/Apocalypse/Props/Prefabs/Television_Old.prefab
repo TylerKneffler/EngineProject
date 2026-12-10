@@ -10,6 +10,7 @@
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.6 0.4568 0.4708</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="64" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="Television_Old" Impostor.outputFolder="Assets/Apocalypse/Props/Impostors" Impostor.prefabOutput="Assets/Apocalypse/Props/Impostors/Prefabs/Television_Old.prefab" />
     </components>
     <children />
     <transform>

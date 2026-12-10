@@ -10,6 +10,7 @@
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1.08 3.4 1.081</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="64" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="Sign_StreetName" Impostor.outputFolder="Assets/Apocalypse/Street/Impostors" Impostor.prefabOutput="Assets/Apocalypse/Street/Impostors/Prefabs/Sign_StreetName.prefab" />
     </components>
     <children />
     <transform>

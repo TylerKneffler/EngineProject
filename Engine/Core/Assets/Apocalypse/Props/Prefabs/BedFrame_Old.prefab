@@ -10,6 +10,7 @@
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.9006 1.201 1.995</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="64" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="BedFrame_Old" Impostor.outputFolder="Assets/Apocalypse/Props/Impostors" Impostor.prefabOutput="Assets/Apocalypse/Props/Impostors/Prefabs/BedFrame_Old.prefab" />
     </components>
     <children />
     <transform>
