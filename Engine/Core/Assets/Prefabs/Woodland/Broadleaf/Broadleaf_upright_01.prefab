@@ -2,6 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Broadleaf_upright_01" enabled="true">
     <components>
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="true" Impostor.occlusionFloor="0.15" Impostor.tint="0.92" Impostor.name="Broadleaf_upright_01" Impostor.outputFolder="Assets/Models/Woodland/Broadleaf" Impostor.prefabOutput="Assets/Prefabs/Woodland/Broadleaf/Impostors/Broadleaf_upright_01.prefab" />
     </components>
     <children>
       <item name="Trunk" enabled="true">

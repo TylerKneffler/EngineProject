@@ -221,11 +221,40 @@ float3 TemporalFromYCoCg(float3 c)
 float3 TemporalCompress(float3 c) { return c / (1.0 + dot(c, LuminanceWeights)); }
 float3 TemporalExpand(float3 c) { return c / max(1.0 - dot(c, LuminanceWeights), 1e-4); }
 
-// temporal.y: below 0.5 no usable history (mode * 0.125), else 1 + mode.
+// temporal.y: below 0.5 no usable history (mode * 0.125), else
+// 1 + mode + 4 * (still clamp quarters + 64 * (still weight percent +
+// 100 * still floor percent)) (PostProcess.cpp).
 // Mode bit 1: ENGINE_TAA_HISTORY_DEBUG; bit 2: fast settle off.
-uint TemporalMode()
+uint TemporalPacked()
 {
     return temporal.y < 0.5 ? uint(temporal.y * 8.0 + 0.5) : uint(temporal.y - 1.0 + 0.5);
+}
+uint TemporalMode() { return TemporalPacked() & 3u; }
+// The history clamp's width for a still pixel, in colour spreads
+// (taaStillClip; 1.25, the moving width, without history or when unset).
+float TemporalStillClip()
+{
+    const uint quarters = (TemporalPacked() >> 2) & 63u;
+    return quarters > 0u ? float(quarters) * 0.25 : 1.25;
+}
+// The history weight of a still pixel (taaStillFeedback; the usual weight
+// when unset).
+float TemporalStillFeedback()
+{
+    const uint percent = (TemporalPacked() >> 8) % 100u;
+    return percent > 0u ? float(percent) * 0.01 : frac(temporal.x);
+}
+// The smallest clamp box of a still pixel, as a share of its brightness
+// (taaStillFloor).
+float TemporalStillFloor() { return float((TemporalPacked() >> 8) / 100u) * 0.01; }
+// The history clamp box's half size (YCoCg, compressed): the neighbourhood's
+// spread, widened for still pixels (taaStillClip) and at least
+// taaStillFloor of the brightness there; tighter with fast motion.
+float3 TemporalClipExtent(float3 deviation, float3 mean, float motion, float stillness)
+{
+    const float3 spread = deviation * lerp(lerp(1.25, TemporalStillClip(), stillness), 0.8, motion);
+    const float floorSize = TemporalStillFloor() * stillness * max(mean.x, 0.0);
+    return max(spread, float3(floorSize, floorSize * 0.5, floorSize * 0.5)) + 1e-4;
 }
 
 // ENGINE_TAA_HISTORY_DEBUG=1: red where a pixel has no history (it was off
@@ -276,7 +305,10 @@ float MotionFeedback(float motion)
 bool FastSettle() { return (TemporalMode() & 2u) == 0u; }
 float SettleWeight(float currentWeight, float age)
 {
-    return FastSettle() ? max(currentWeight, 1.0 / (age + 1.0)) : currentWeight;
+    // Only while the history fills: age stops at TemporalAgeLimit, and the
+    // 1 / 16 floor there held every pixel at a history weight of 0.94 at most
+    // (0.95 and 0.97 settled the same).
+    return FastSettle() && age < TemporalAgeLimit ? max(currentWeight, 1.0 / (age + 1.0)) : currentWeight;
 }
 // A pixel's first frames are softened toward the 3x3 neighbourhood mean
 // (YCoCg, compressed), so dithered fades and aliased edges do not show raw:
@@ -387,13 +419,15 @@ float4 TemporalUpscale(VertexOutput input, int2 renderSize, int2 outputSize)
     const float age = HistoryAge(historyUv, float2(outputSize));
     float3 history = TemporalToYCoCg(TemporalCompress(
         SampleHistoryCatmullRom(historyUv, float2(outputSize))));
-    // Fast motion clips the history tighter (less trailing at edges).
-    const float3 extent = deviation * lerp(1.25, 0.8, motion) + 1e-4;
+    // Fast motion clips the history tighter (less trailing at edges); a still
+    // pixel gets the wider still box (taaStillClip, as TemporalResolvePS).
+    const float stillness = 1.0 - smoothstep(0.1, 1.0, length(motionPixels));
+    const float3 extent = TemporalClipExtent(deviation, mean, motion, stillness);
     const float3 offset = history - mean;
     const float3 units = abs(offset / extent);
     const float largest = max(units.x, max(units.y, units.z));
     if (largest > 1.0) history = mean + offset / largest;
-    const float feedback = MotionFeedback(motion);
+    const float feedback = lerp(MotionFeedback(motion), TemporalStillFeedback(), stillness);
     // Confidence: how close the nearest sample fell to this output pixel's
     // centre, in output pixels (1 on it, ~0.6 half a pixel away).
     const float scale = 0.5 * (toRender.x + toRender.y);
@@ -472,14 +506,20 @@ float4 TemporalResolvePS(VertexOutput input) : SV_Target
         ? SampleHistoryCatmullRom(historyUv, float2(width, height))
         : max(bloomColor.SampleLevel(sceneSampler, historyUv, 0.0).rgb, 0.0)));
     // Clip the history toward the neighbourhood mean into its colour box;
-    // tighter with fast motion (less trailing at edges).
-    const float3 extent = deviation * lerp(1.25, 0.8, motion) + 1e-4;
+    // tighter with fast motion (less trailing at edges). A still pixel gets
+    // a wider box (taaStillClip): detail thinner than a pixel is in some
+    // jitter positions and not others, and the moving width threw its history
+    // away every frame it was missing, so it blinked on a frozen scene. Eased
+    // back to the moving width by a pixel of motion a frame.
+    const float stillness = 1.0 - smoothstep(0.1, 1.0, length(motionPixels));
+    const float3 extent = TemporalClipExtent(deviation, mean, motion, stillness);
     const float3 offset = history - mean;
     const float3 units = abs(offset / extent);
     const float largest = max(units.x, max(units.y, units.z));
     if (largest > 1.0) history = mean + offset / largest;
-    // Less history when the pixel moved a lot (taaMotionFeedback).
-    const float feedback = MotionFeedback(motion);
+    // Less history when the pixel moved a lot (taaMotionFeedback), more when
+    // it is still (taaStillFeedback).
+    const float feedback = lerp(MotionFeedback(motion), TemporalStillFeedback(), stillness);
     const float currentWeight = SettleWeight(1.0 - feedback, age);
     const float3 resolved = lerp(history, SettleBlur(TemporalToYCoCg(current), mean, age, motion),
         currentWeight);

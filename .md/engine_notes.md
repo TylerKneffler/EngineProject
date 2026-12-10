@@ -1001,6 +1001,24 @@ Target after 1-3: render thread 4.7 → ~2 ms, recording smaller by the per-draw
   84 a frame. Farthest instead: 648. Cost: surfaces behind a thin detail lose some AO (under a car
   31 vs 27 before, 48 without AO, 8-bit grey). Grass and leaves still change with the wind.
 
+## TAA flicker on still sub-pixel detail (2026-12-09, user: "windows going back and forth in color")
+
+- Measured with `tools/flicker_overlay.py` (max diff within 4-frame still bursts, > 12/255, red overlay):
+  "Times Square street", Vulkan, RTX 4090, 1920x1080, `ENGINE_FREEZE_TIME=10` (clouds, wind, animation
+  stopped). Old TAA: 2.70% of pixels flicker; TAA off: 0.29% (aliased but stable).
+- Cause: thin mullions, sills and grid lines cover a pixel under some of the 8 jitter offsets and not
+  under others. The YCoCg clamp (1.25 sigma) let each new sample pull the history across, the history weight
+  0.9 re-converged within a few frames, and the 0.25 sharpen amplified the swing. Each pixel's colour
+  changes with the jitter phase.
+- Fix (PostProcess.hlsl `TemporalClipExtent`, `TemporalStillFeedback`): pixels whose motion is under ~1
+  pixel use a wider clamp (`taaStillClip` 3 sigma), a higher history weight (`taaStillFeedback` 0.97),
+  and a floor on the clamp extent (`taaStillFloor` 0.1 x luma). Moving pixels keep the old values (blend by
+  motion length 0.1-1 px). Project settings with sliders in Preferences; `ENGINE_TAA_STILL_*` override.
+- Results (frozen): clip 3: 1.96%; + still weight 0.95: 0.81%; 0.97: 0.48%; floor 0/0.1/0.2:
+  0.46/0.45/0.44%; sharpen 0 also: 0.37% (sharpen left at 0.25). Live (wind/clouds on): 4.34% → 1.20%.
+  Turning (look-yaw 6): no visible ghosting or trailing compared with the old TAA.
+- What remains is lines thinner than the jitter pattern itself; those need min-width geometry or cards.
+
 ## Did not work / reverted
 
 - Foliage depth pre-pass off (2026-11-21, to free GPU time): leaves went 1.0 → 4.8 ms on the field walk and

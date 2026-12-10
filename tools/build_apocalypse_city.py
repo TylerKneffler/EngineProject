@@ -131,6 +131,10 @@ ROAD_WITH_KIT = re.compile(
 # (DX12, RTX 4090, 2026-12-08) and a street view changed only in the towers' window detail
 # 100-150 m away.
 FAR_NEAR_DISTANCE = 100.0
+# Building impostors (.md/building_impostor_plan.md, R4): the facade shells drawn past 1.5 km and
+# out to 6 km in place of the stand-in boxes (BuildingFarMeshes defaults for the distances).
+# Baked ahead by BuildingFarMeshBake ... --shell into FAR_MESHES (their own files).
+FAR_SHELLS = True
 
 
 def far_buildings(body):
@@ -141,7 +145,8 @@ def far_buildings(body):
     indent = re.match(r"\n(\s*)", body[components:]).group(1)
     element = (f'<components:BuildingFarMeshes BuildingFarMeshes.enabled="true" '
                f'BuildingFarMeshes.nearDistance="{FAR_NEAR_DISTANCE:g}" '
-               f'BuildingFarMeshes.cacheDirectory="{FAR_MESHES}"/>')
+               f'BuildingFarMeshes.cacheDirectory="{FAR_MESHES}" '
+               f'BuildingFarMeshes.shellLevel="{"true" if FAR_SHELLS else "false"}"/>')
     body = body[:components] + "\n" + indent + element + body[components:]
     layer = body.index('<item name="Buildings">', terrain)
     end = body.index("</item>", layer)
@@ -233,7 +238,7 @@ def main():
     print("ground: " + ground)
     body = far_buildings(body)
     SCENE.write_text(head + body, encoding="utf-8", newline="\n")
-    print(f"far meshes: rerun BuildingFarMeshBake Engine/Core/Assets/Apocalypse/Terrain/Manhattan/world.buildings "
+    print(f"far meshes: rerun BuildingFarMeshBake Engine/Core/Assets/Apocalypse/Terrain/Manhattan/world.buildings --shell "
           f"--cache {FAR_MESHES} (cells it does not hold bake in play, on first sight)")
     print(f"{SCENE.relative_to(ROOT)}: {roads} roads at wear {ROAD_WEAR:g}, {SCENE.stat().st_size // 1_000_000} MB")
 

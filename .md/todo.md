@@ -513,7 +513,8 @@ Far impostors, the impostor bake tool and the LOD priority chain are done (todo_
 
 - [ ] Check far impostors in the landscape demo on the game PC (not the dev PC): trees past 4 km switch to
   their impostor without a pop, shadows and colour match; the far-block path has not run yet.
-- [ ] Check by hand in the editor: Tools > Bake tree impostors (list, bake, rescan); a layer's "Far
+- [ ] Check by hand in the editor: Tools > Bake impostors (list, bake, rescan; Impostor component
+  inspector: presets, layouts, round-trip and undo); a layer's "Far
   impostors" and "Keep LOD detail"; a prefab mesh's "Own LOD distances" winning over its layer.
 
 ## Editor modeling tools (2026-12-01)

@@ -545,7 +545,7 @@ public:
     std::vector<std::string> GetKnownObjectLayerNames() const;
     // Prefabs (base paths, "Assets/...") placed by object layers with far
     // impostors on (TerrainObjectLayer::farImpostors): the loaded cells'
-    // layers and the far cells computed so far. Tools > Bake tree impostors.
+    // layers and the far cells computed so far. Tools > Bake impostors.
     std::set<std::string> GetFarImpostorPrefabs() const;
     // Editor: the layer the inspector's "Object layer settings" section
     // shows (the Scene view's Objects tool sets it). Not saved.

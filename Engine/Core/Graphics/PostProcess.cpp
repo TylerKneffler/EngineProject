@@ -79,8 +79,17 @@ PostProcessConstants MakeTemporalConstants(const PostProcessSettings& settings, 
         return value && value[0] == '0'; }();
     const float mode = (historyDebug ? 1.f : 0.f) + (settleOff || !settings.taaFastSettle ? 2.f : 0.f);
     // The fast-settle mode bits also apply when the history is unusable
-    // (first frame, cut): mode / 8 stays below 0.5.
-    constants.temporal[1] = historyValid && settings.taaHistoryValid ? 1.f + mode : 0.125f * mode;
+    // (first frame, cut): mode / 8 stays below 0.5. With history, the still
+    // clamp width (taaStillClip, in quarters, 4-32), the still history
+    // weight (taaStillFeedback, in whole percent) and the still clamp floor
+    // (taaStillFloor, in whole percent, 0-50) ride above the mode bits:
+    // 1 + mode + 4 * (quarters + 64 * (weight + 100 * floor)), at most about
+    // 1.3 M, exact in a float (the constants have no spare slot).
+    const float stillQuarters = std::round(std::clamp(settings.taaStillClip, 1.f, 8.f) * 4.f);
+    const float stillPercent = std::round(std::clamp(settings.taaStillFeedback, feedback, 0.98f) * 100.f);
+    const float stillFloor = std::round(std::clamp(settings.taaStillFloor, 0.f, 0.5f) * 100.f);
+    constants.temporal[1] = historyValid && settings.taaHistoryValid
+        ? 1.f + mode + 4.f * (stillQuarters + 64.f * (stillPercent + 100.f * stillFloor)) : 0.125f * mode;
     constants.temporal[2] = settings.taaJitter[0];
     constants.temporal[3] = settings.taaJitter[1];
     return constants;

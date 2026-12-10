@@ -1963,6 +1963,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         // ENGINE_GRASS_MIN_WIDTH=0|1 override the project's rendering effects,
         // e.g. for anti-aliasing A/B captures.
         auto effects = settings.renderingEffects;
+        // ENGINE_TAA_FEEDBACK, ENGINE_TAA_SHARPEN, ENGINE_TAA_STILL_CLIP, ENGINE_TAA_STILL_FEEDBACK and ENGINE_TAA_STILL_FLOOR set those for a run (flicker A/B).
         if (const char* value = std::getenv("ENGINE_MSAA"))
             effects.antiAliasing.msaaSamples = static_cast<unsigned>(std::max(1, std::atoi(value)));
         if (const char* value = std::getenv("ENGINE_FXAA"))
@@ -1973,6 +1974,16 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             effects.antiAliasing.taa = std::atoi(value) != 0;
         if (const char* value = std::getenv("ENGINE_TAA_MOTION_FEEDBACK"))
             effects.antiAliasing.taaMotionFeedback = static_cast<float>(std::atof(value));
+        if (const char* value = std::getenv("ENGINE_TAA_FEEDBACK"))
+            effects.antiAliasing.taaFeedback = static_cast<float>(std::atof(value));
+        if (const char* value = std::getenv("ENGINE_TAA_SHARPEN"))
+            effects.antiAliasing.taaSharpen = static_cast<float>(std::atof(value));
+        if (const char* value = std::getenv("ENGINE_TAA_STILL_CLIP"))
+            effects.antiAliasing.taaStillClip = static_cast<float>(std::atof(value));
+        if (const char* value = std::getenv("ENGINE_TAA_STILL_FEEDBACK"))
+            effects.antiAliasing.taaStillFeedback = static_cast<float>(std::atof(value));
+        if (const char* value = std::getenv("ENGINE_TAA_STILL_FLOOR"))
+            effects.antiAliasing.taaStillFloor = static_cast<float>(std::atof(value));
         if (const char* value = std::getenv("ENGINE_AUTO_EXPOSURE"))
             effects.postEffects.autoExposure = std::atoi(value) != 0;
         if (const char* value = std::getenv("ENGINE_AMBIENT_OCCLUSION"))

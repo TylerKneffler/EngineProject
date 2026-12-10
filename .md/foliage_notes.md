@@ -137,11 +137,13 @@ layer name, which win over a cell layer's own). Past that distance a far block d
 placements as their hemi-octahedral impostors instead of their last level, dither-crossfading at the
 switch (each far cell records asset -> distance, the far block layer gets the chain {`Tree.prefab#lodN`,
 `Impostors/Tree.prefab`}). Placements without an impostor prefab keep their last level. Changing the
-setting recomputes the far cells. Impostor prefabs sit in `<prefab folder>/Impostors/` (one part:
-`<Tree>_Impostor.mesh` + `.material` with `impostorBillboard`, `<Tree>_Octa_{Color,Normal}`
-atlases). Bake or rebake them in the editor: **Tools > Bake tree impostors...** lists the prefabs
-the open scene's impostor layers place (runs `tools/bake_octahedral_impostors.py` through the asset
-generator runner; ~40 s a tree at 8 x 8 views of 128 px; any prefab by path too). Rebake after a
+setting recomputes the far cells. Each tree prefab's root carries an Impostor component (since
+2026-12-09; settings and outputs there): its impostor prefab (`Impostor.prefabOutput`, the woodland
+trees' `<prefab folder>/Impostors/<Tree>.prefab`, one part: `<Tree>_Impostor.mesh` + `.material` with
+`impostorBillboard`, `<Tree>_Octa_{Color,Normal}` atlases) is what the far blocks draw. Bake or
+rebake them in the editor: **Tools > Bake impostors...** lists the prefabs the open scene's impostor
+layers place (runs `tools/bake_octahedral_impostors.py` through the asset generator runner; ~40 s a
+tree at 8 x 8 views of 128 px; any prefab with an Impostor by path too). Rebake after a
 tree's LOD0 meshes, leaf textures or colour change, and for new species. Never a level of the tree
 prefab: near and mid trees must not change picture as the camera moves round them. Shader flag:
 1024 + 32 (1024 alone is `vertexAlphaMasksTextures`, opaque only). The landscape demo turns them on

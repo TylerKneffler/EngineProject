@@ -264,6 +264,34 @@ Each stage ends with something to look at in the review scene.
     floors behind, and the shell is the closest to the real building. It cost 15.3 → 17.1 ms on this
     view (blended glass on every level).
 
+- **City rollout, first try (2026-12-09, stage 8 early; Vulkan, RTX 4090, 1920x1080):**
+  - In place (on in the city scene again since the flicker fix below):
+    - The shell is keyed and stored apart from the levels (`BuildingFarShellKey`, its own cell file beside
+      the level file), so turning it on keeps the tracked level cache. `BuildingFarMeshBake --shell` bakes
+      them (58 s for the Manhattan archive, 3,067 files) and prints triangles per material.
+    - Auto draws it by distance: loaded cells past `shellDistance` (1,500 m); archive cells not loaded
+      draw level 2 nearer and the shells from `shellDistance` to `shellMaxDistance` (6,000 m) in place of
+      the boxes. A building without a shell falls back to level 2. Render mode 8 shows shells violet.
+      `ENGINE_BUILDING_SHELLS=0/1` overrides `shellLevel` for A/B runs.
+    - Shell defaults now suit that distance: `shellPartsSample` 1,500 m, `shellCluster` 2 m (were 200 m,
+      1 m): city shell triangles 85.6 M -> ~54 M (level 2: 34.5 M; cards 18 M, clear glass 13 M).
+  - Look: from 450 m over Times Square the far city reads as brick and dark towers like the near
+    buildings, where the boxes were grey-green blocks; past ~4 km the shells go very dark.
+  - Problems:
+    - User report: a lot of flickering that did not settle on a still camera. **Fixed:** the cause was
+      the alpha-tested window cards (`far_cards.material`, Mask): windows a pixel wide or less, and the
+      temporal jitter flipped each pixel between wall and hole every frame. The shells now draw the cards
+      opaque (`shellCardsOpaque`, default on; `ENGINE_BUILDING_SHELL_CARDS_OPAQUE=0/1` for A/B): their
+      glass texels show as dark windows, filtered by the mips. Found with `tools/flicker_overlay.py`
+      (still-camera bursts, changed pixels in red): pixels flickering, 450 m view over Times Square,
+      Vulkan, RTX 4090: masked cards 1.61 %, opaque 1.20 %, no shells 1.06 %. Render mode 8 (flat
+      colours) showed hardly any flicker, which ruled out shells fighting each other or the boxes.
+    - Cost: median 7.1 -> 16.7 ms (raised view) and 9.1 -> 19.2 ms (220 m view). Halving the triangles
+      did not change it: draws 742 -> 4,230 (1,754 shell cells, one draw per card or glass material per
+      cell), mesh components 3.2k -> 10.1k, VRAM 2.6 -> 4.9 GB (TerrainVertex, 48 bytes).
+  - Next: merge shell cells into larger blocks
+    (fewer draws, one card atlas for all kits); stage 4's atlas lookup instead of a quad per card.
+
 Stages 1-2 need no new stand-in code. They show today's levels up close and far, and give the baseline. Stages 3-5
 build R4 one property at a time, each measured.
 

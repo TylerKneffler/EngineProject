@@ -48,14 +48,15 @@ float4 PerformanceHeatColor(ObjectData data, float3 worldPos, float3 normal,
         return float4(TriangleColor(data, worldPos, normal, frontFace), alpha);
     // Buildings mode (SceneRenderMode::Buildings, morphParams.z -160 - category,
     // Mesh::debugCategory), best to worst: own parts blue (1), far mesh level 0
-    // cyan (2), level 1 green (6), distant level yellow (7), stand-in box
-    // orange (3), far skyline box red (4); a blockout box drawn near magenta
-    // (5, a fault); anything else grey.
-    [branch] if (data.morphParams.z > -167.5 && data.morphParams.z < -159.5)
+    // cyan (2), level 1 green (6), distant level yellow (7), facade shell
+    // violet (8), stand-in box orange (3), far skyline box red (4); a blockout
+    // box drawn near magenta (5, a fault); anything else grey.
+    [branch] if (data.morphParams.z > -168.5 && data.morphParams.z < -159.5)
     {
         const int category = (int)round(-160.0 - data.morphParams.z);
         const float3 color = category == 1 ? float3(0.1, 0.2, 1.0) : category == 2 ? float3(0.1, 0.85, 0.95)
             : category == 6 ? float3(0.1, 0.9, 0.2) : category == 7 ? float3(1.0, 0.9, 0.05)
+            : category == 8 ? float3(0.55, 0.3, 1.0)
             : category == 3 ? float3(1.0, 0.5, 0.05) : category == 4 ? float3(0.95, 0.05, 0.05)
             : category == 5 ? float3(0.95, 0.1, 0.9) : float3(0.5, 0.5, 0.5);
         const float3 bn = normalize(frontFace ? normal : -normal);

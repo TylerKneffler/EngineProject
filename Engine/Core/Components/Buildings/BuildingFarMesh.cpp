@@ -242,7 +242,10 @@ size_t BuildingFarMeshLevel::Triangles() const
     return count;
 }
 
-uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarMeshSettings& settings)
+namespace
+{
+// The building's serialized fields, hashed.
+uint64_t RecordHash(const BuildingAssembly& building)
 {
     // Properties added since the bake that only matter while running near the building (they
     // never change its shell) are left out, so adding one keeps every baked key: with
@@ -255,6 +258,13 @@ uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarM
     const std::string text = Engine::Serialization::JsonWriteCompact(record);
     uint64_t hash = 1469598103934665603ull;
     for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
+    return hash;
+}
+}
+
+uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarMeshSettings& settings)
+{
+    uint64_t hash = RecordHash(building);
     // Format revision (2: shell only, glass merged opaque; 3: floors behind clear glass in the
     // levels below floorLevels).
     hash = Mix(hash, 3);
@@ -271,46 +281,75 @@ uint64_t BuildingFarMeshKey(const BuildingAssembly& building, const BuildingFarM
         std::memcpy(&bits[1], &level.cluster, 4);
         hash = Mix(hash, uint64_t(bits[0]) << 32 | bits[1]);
     }
-    // The shell is mixed in only when baked, so caches without it keep their keys.
-    if (settings.shell.enabled)
-    {
-        uint32_t bits[3];
-        std::memcpy(&bits[0], &settings.shell.partsSample, 4);
-        std::memcpy(&bits[1], &settings.shell.cluster, 4);
-        std::memcpy(&bits[2], &settings.shell.backingInset, 4);
-        // Shell revision 2: curtain walls open (glass kept, floors, no cards or prism).
-        hash = Mix(Mix(Mix(Mix(hash, 0x5348454c4cull + 2), bits[0]), bits[1]), bits[2]);
-    }
+    // The shell is not in it: it is baked and stored apart (BuildingFarShellKey).
     return hash;
 }
 
-bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMeshSettings& settings,
-    BuildingFarMesh& result, std::string& error)
+uint64_t BuildingFarShellKey(const BuildingAssembly& building, const BuildingFarMeshSettings& settings)
 {
-    result = {};
-    const auto kit = building.Kit();
+    uint64_t hash = RecordHash(building);
+    uint32_t bits[6];
+    std::memcpy(&bits[0], &settings.shell.partsSample, 4);
+    std::memcpy(&bits[1], &settings.shell.cluster, 4);
+    std::memcpy(&bits[2], &settings.shell.backingInset, 4);
+    std::memcpy(&bits[3], &settings.glassColour, 12);
+    // Shell revision 3: stored apart from the levels (2: curtain walls open: glass kept,
+    // floors, no cards or prism).
+    hash = Mix(hash, 0x5348454c4cull + 3);
+    for (const uint32_t value : bits) hash = Mix(hash, value);
+    return hash;
+}
+
+namespace
+{
+// What the far meshes are made of: the shell parts (facades, corners, roofs, rooftop stair heads)
+// and, when wanted, the floor slabs.
+struct FarSource
+{
+    std::shared_ptr<const BuildingKitDefinition> kit;
+    bool clearGlass = false;
+    std::vector<BuildingModulePlacement> placements, floors;
+    std::vector<BuildingAssembly::DrawPart> shellParts, floorParts;
+};
+
+bool GatherFarSource(const BuildingAssembly& building, const BuildingFarMeshSettings& settings, bool forShell,
+    FarSource& source, std::string& error)
+{
+    source.kit = building.Kit();
+    const auto& kit = source.kit;
     if (!kit) { error = "no kit"; return false; }
     // The shell: what shows from outside past the near distance (facades, corners, roofs,
     // rooftop stair heads). A building with an interior also keeps its floor slabs, seen through
     // its clear glass in the levels below floorLevels (its glass is clear there: DrawParts picks
     // the kit's clear glass for it). Furniture, partitions and stair cores stay out: they only
     // add triangles at these distances.
-    const bool clearGlass = building.BuiltInterior() != InteriorNone && !kit->clearGlassMaterial.empty();
-    const int floorLevels = clearGlass ? std::max(settings.floorLevels, 0) : 0;
-    std::vector<BuildingModulePlacement> placements, floors;
+    source.clearGlass = building.BuiltInterior() != InteriorNone && !kit->clearGlassMaterial.empty();
+    const int floorLevels = source.clearGlass ? std::max(settings.floorLevels, 0) : 0;
     for (auto& placement : building.Assemble())
     {
         const auto& role = placement.role;
         if (role == "interior.floor")
         {
-            if (floorLevels > 0 || (settings.shell.enabled && clearGlass)) floors.push_back(std::move(placement));
+            if (forShell ? source.clearGlass : floorLevels > 0) source.floors.push_back(std::move(placement));
         }
         else if (role.rfind("interior", 0) != 0 && (role.rfind("core", 0) != 0 || role == "core.top"))
-            placements.push_back(std::move(placement));
+            source.placements.push_back(std::move(placement));
     }
-    const auto shellParts = building.DrawParts(*kit, placements, true, false, false, false);
-    const auto floorParts = floors.empty() ? std::vector<BuildingAssembly::DrawPart>{}
-        : building.DrawParts(*kit, floors, true, false, false, false);
+    source.shellParts = building.DrawParts(*kit, source.placements, true, false, false, false);
+    if (!source.floors.empty()) source.floorParts = building.DrawParts(*kit, source.floors, true, false, false, false);
+    return true;
+}
+}
+
+bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMeshSettings& settings,
+    BuildingFarMesh& result, std::string& error)
+{
+    result = {};
+    FarSource gathered;
+    if (!GatherFarSource(building, settings, false, gathered, error)) return false;
+    const auto& shellParts = gathered.shellParts;
+    const auto& floorParts = gathered.floorParts;
+    const int floorLevels = gathered.clearGlass ? std::max(settings.floorLevels, 0) : 0;
     bool first = true;
     for (size_t levelIndex = 0; levelIndex < settings.levels.size(); ++levelIndex)
     {
@@ -373,88 +412,8 @@ bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMesh
     }
     if (settings.shell.enabled)
     {
-        // The facade shell (R4): each bay with a far card is that card where the bay stands (kept,
-        // on the card's material, so its windows stay where the building's are); every other
-        // shell piece (bays without a card, corners, crowns, roofs, rooftop heads) is clustered at
-        // the shell's part distance, without its glass; a prism of the outline in the glass
-        // colour, set in by backingInset, closes the building behind the cards' cut-outs.
-        // A curtain wall over real floors (its clear glass is Fresnel glass) is open instead: no
-        // cards (they paint the glass opaque) and no prism; its bays' panes keep their glass
-        // material and its floor slabs stay behind them, so whoever stands behind the glass is
-        // seen as up close (the kit's far cards hid them).
-        const bool openShell = clearGlass && LoadSurface(kit->clearGlassMaterial)->fresnel;
-        BuildingFarMeshLevel level;
-        std::map<std::string, size_t> surfaceOf;
-        const auto keep = [&](const std::string& material) -> BuildingFarMeshLevel::Surface& {
-            auto [entry, added] = surfaceOf.try_emplace(material, level.surfaces.size());
-            if (added) level.surfaces.push_back({material, {}, {}});
-            return level.surfaces[entry->second];
-        };
-        const auto keepMesh = [&](BuildingFarMeshLevel::Surface& kept, const SourceMesh& source, const glm::mat4& transform) {
-            const glm::mat3 normalMatrix = glm::inverseTranspose(glm::mat3(transform));
-            const uint32_t base = uint32_t(kept.vertices.size());
-            for (const auto& vertex : source.vertices)
-            {
-                Mesh::Vertex out = vertex;
-                const glm::vec3 p(transform * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.f));
-                glm::vec3 n = normalMatrix * glm::vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
-                if (glm::length(n) > 0.f) n = glm::normalize(n);
-                for (int k = 0; k < 3; ++k) { out.pos[k] = p[k]; out.normal[k] = n[k]; }
-                kept.vertices.push_back(out);
-            }
-            for (const uint32_t index : source.indices) kept.indices.push_back(base + index);
-        };
-        std::vector<BuildingModulePlacement> others;
-        for (const auto& placement : placements)
-        {
-            std::string card;
-            if (!openShell && placement.face >= 0 && !placement.overlay)
-                if (const auto chain = kit->lods.find(placement.mesh); chain != kit->lods.end())
-                    for (auto it = chain->second.rbegin(); it != chain->second.rend(); ++it)
-                        if (!it->empty()) { card = *it; break; }
-            const auto material = card.empty() ? kit->lodMaterials.end() : kit->lodMaterials.find(card);
-            if (material == kit->lodMaterials.end()) { others.push_back(placement); continue; }
-            const auto source = LoadSource(card);
-            if (!source->indices.empty()) keepMesh(keep(material->second), *source, placement.Matrix());
-        }
-        Clusterer clusterer(settings.shell.cluster);
-        const auto addTriangle = [&](const glm::vec3 (&p)[3], const glm::vec3& colour) {
-            const glm::vec3 c[3] = {colour, colour, colour};
-            clusterer.Add(p, c);
-        };
-        auto parts = building.DrawParts(*kit, others, true, false, false, false);
-        if (openShell)
-            for (auto& part : floorParts) parts.push_back(part);
-        for (const auto& part : parts)
-        {
-            if (!part.transforms || part.transforms->empty() || !PartShows(part, settings.shell.partsSample)) continue;
-            const auto surface = LoadSurface(part.material);
-            if (surface->glass && !openShell) continue;
-            const auto source = LoadSource(part.mesh);
-            if (source->indices.empty()) continue;
-            for (const auto& transform : *part.transforms)
-            {
-                if (surface->kept || surface->glass) { keepMesh(keep(part.material), *source, transform); continue; }
-                for (size_t i = 0; i + 2 < source->indices.size(); i += 3)
-                {
-                    glm::vec3 p[3], c[3];
-                    for (int k = 0; k < 3; ++k)
-                    {
-                        const auto& vertex = source->vertices[source->indices[i + size_t(k)]];
-                        p[k] = glm::vec3(transform * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.f));
-                        c[k] = surface->Sample({vertex.uv[0], vertex.uv[1]});
-                        if (surface->vertexColours) c[k] *= glm::vec3(vertex.color[0], vertex.color[1], vertex.color[2]);
-                    }
-                    clusterer.Add(p, c);
-                }
-            }
-        }
-        const auto backing = openShell ? std::vector<glm::vec3>{}
-            : BuildingShadowProxyTriangles(*kit, building.Spec(), settings.shell.backingInset);
-        for (size_t i = 0; i + 2 < backing.size(); i += 3)
-            addTriangle({backing[i], backing[i + 1], backing[i + 2]}, settings.glassColour);
-        clusterer.Write(level.vertices, level.indices);
-        result.levels.push_back(std::move(level));
+        BuildingFarMeshLevel shell;
+        if (BakeBuildingFarShell(building, settings, shell, error)) result.levels.push_back(std::move(shell));
     }
     // Bounds over every level's geometry.
     glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
@@ -472,6 +431,99 @@ bool BakeBuildingFarMesh(const BuildingAssembly& building, const BuildingFarMesh
         for (const auto& surface : level.surfaces) grow(surface.vertices);
     }
     if (low.x <= high.x) { result.minimum = low; result.maximum = high; }
+    return true;
+}
+
+bool BakeBuildingFarShell(const BuildingAssembly& building, const BuildingFarMeshSettings& settings,
+    BuildingFarMeshLevel& level, std::string& error)
+{
+    level = {};
+    FarSource gathered;
+    if (!GatherFarSource(building, settings, true, gathered, error)) return false;
+    const auto& kit = gathered.kit;
+    const bool clearGlass = gathered.clearGlass;
+    const auto& placements = gathered.placements;
+    const auto& floorParts = gathered.floorParts;
+    // The facade shell (R4): each bay with a far card is that card where the bay stands (kept,
+    // on the card's material, so its windows stay where the building's are); every other
+    // shell piece (bays without a card, corners, crowns, roofs, rooftop heads) is clustered at
+    // the shell's part distance, without its glass; a prism of the outline in the glass
+    // colour, set in by backingInset, closes the building behind the cards' cut-outs.
+    // A curtain wall over real floors (its clear glass is Fresnel glass) is open instead: no
+    // cards (they paint the glass opaque) and no prism; its bays' panes keep their glass
+    // material and its floor slabs stay behind them, so whoever stands behind the glass is
+    // seen as up close (the kit's far cards hid them).
+    const bool openShell = clearGlass && LoadSurface(kit->clearGlassMaterial)->fresnel;
+    std::map<std::string, size_t> surfaceOf;
+    const auto keep = [&](const std::string& material) -> BuildingFarMeshLevel::Surface& {
+        auto [entry, added] = surfaceOf.try_emplace(material, level.surfaces.size());
+        if (added) level.surfaces.push_back({material, {}, {}});
+        return level.surfaces[entry->second];
+    };
+    const auto keepMesh = [&](BuildingFarMeshLevel::Surface& kept, const SourceMesh& source, const glm::mat4& transform) {
+        const glm::mat3 normalMatrix = glm::inverseTranspose(glm::mat3(transform));
+        const uint32_t base = uint32_t(kept.vertices.size());
+        for (const auto& vertex : source.vertices)
+        {
+            Mesh::Vertex out = vertex;
+            const glm::vec3 p(transform * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.f));
+            glm::vec3 n = normalMatrix * glm::vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
+            if (glm::length(n) > 0.f) n = glm::normalize(n);
+            for (int k = 0; k < 3; ++k) { out.pos[k] = p[k]; out.normal[k] = n[k]; }
+            kept.vertices.push_back(out);
+        }
+        for (const uint32_t index : source.indices) kept.indices.push_back(base + index);
+    };
+    std::vector<BuildingModulePlacement> others;
+    for (const auto& placement : placements)
+    {
+        std::string card;
+        if (!openShell && placement.face >= 0 && !placement.overlay)
+            if (const auto chain = kit->lods.find(placement.mesh); chain != kit->lods.end())
+                for (auto it = chain->second.rbegin(); it != chain->second.rend(); ++it)
+                    if (!it->empty()) { card = *it; break; }
+        const auto material = card.empty() ? kit->lodMaterials.end() : kit->lodMaterials.find(card);
+        if (material == kit->lodMaterials.end()) { others.push_back(placement); continue; }
+        const auto source = LoadSource(card);
+        if (!source->indices.empty()) keepMesh(keep(material->second), *source, placement.Matrix());
+    }
+    Clusterer clusterer(settings.shell.cluster);
+    const auto addTriangle = [&](const glm::vec3 (&p)[3], const glm::vec3& colour) {
+        const glm::vec3 c[3] = {colour, colour, colour};
+        clusterer.Add(p, c);
+    };
+    auto parts = building.DrawParts(*kit, others, true, false, false, false);
+    if (openShell)
+        for (auto& part : floorParts) parts.push_back(part);
+    for (const auto& part : parts)
+    {
+        if (!part.transforms || part.transforms->empty() || !PartShows(part, settings.shell.partsSample)) continue;
+        const auto surface = LoadSurface(part.material);
+        if (surface->glass && !openShell) continue;
+        const auto source = LoadSource(part.mesh);
+        if (source->indices.empty()) continue;
+        for (const auto& transform : *part.transforms)
+        {
+            if (surface->kept || surface->glass) { keepMesh(keep(part.material), *source, transform); continue; }
+            for (size_t i = 0; i + 2 < source->indices.size(); i += 3)
+            {
+                glm::vec3 p[3], c[3];
+                for (int k = 0; k < 3; ++k)
+                {
+                    const auto& vertex = source->vertices[source->indices[i + size_t(k)]];
+                    p[k] = glm::vec3(transform * glm::vec4(vertex.pos[0], vertex.pos[1], vertex.pos[2], 1.f));
+                    c[k] = surface->Sample({vertex.uv[0], vertex.uv[1]});
+                    if (surface->vertexColours) c[k] *= glm::vec3(vertex.color[0], vertex.color[1], vertex.color[2]);
+                }
+                clusterer.Add(p, c);
+            }
+        }
+    }
+    const auto backing = openShell ? std::vector<glm::vec3>{}
+        : BuildingShadowProxyTriangles(*kit, building.Spec(), settings.shell.backingInset);
+    for (size_t i = 0; i + 2 < backing.size(); i += 3)
+        addTriangle({backing[i], backing[i + 1], backing[i + 2]}, settings.glassColour);
+    clusterer.Write(level.vertices, level.indices);
     return true;
 }
 namespace
@@ -759,5 +811,61 @@ bool ReadBuildingFarMeshCell(const std::string& path, BuildingFarMeshCell& cell)
         }
     }
     return r.ok;
+}
+
+std::string BuildingFarShellCellPath(const std::string& directory, const std::vector<uint64_t>& shellKeys)
+{
+    return BuildingFarMeshCellPath(directory, BuildingFarMeshCellKey(shellKeys));
+}
+
+bool ReadBuildingFarShellCell(const std::string& directory, const std::vector<uint64_t>& shellKeys,
+    BuildingFarMeshCell& cell)
+{
+    return ReadBuildingFarMeshCell(BuildingFarShellCellPath(directory, shellKeys), cell) && cell.keys == shellKeys &&
+        cell.buildings.size() == shellKeys.size();
+}
+
+bool WriteBuildingFarShellCell(const std::string& directory, const BuildingFarMeshCell& cell)
+{
+    return WriteBuildingFarMeshCell(BuildingFarShellCellPath(directory, cell.keys), cell);
+}
+
+void AppendBuildingFarShells(BuildingFarMeshCell& cell, const BuildingFarMeshCell& shells)
+{
+    for (size_t i = 0; i < cell.buildings.size() && i < shells.buildings.size(); ++i)
+    {
+        auto& building = cell.buildings[i];
+        const auto& source = shells.buildings[i];
+        if (building.levels.empty() || source.levels.empty() || source.levels[0].Triangles() == 0) continue;
+        building.levels.push_back(source.levels[0]);
+        if (source.minimum.x <= source.maximum.x)
+        {
+            building.minimum = glm::min(building.minimum, source.minimum);
+            building.maximum = glm::max(building.maximum, source.maximum);
+        }
+    }
+}
+
+BuildingFarMesh BakeBuildingFarShellMesh(const BuildingAssembly& building, const BuildingFarMeshSettings& settings)
+{
+    BuildingFarMesh mesh;
+    BuildingFarMeshLevel shell;
+    std::string error;
+    if (!BakeBuildingFarShell(building, settings, shell, error)) return mesh;
+    glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+    const auto grow = [&](const std::vector<Mesh::Vertex>& vertices) {
+        for (const auto& vertex : vertices)
+        {
+            low = glm::min(low, glm::vec3(vertex.pos[0], vertex.pos[1], vertex.pos[2]));
+            high = glm::max(high, glm::vec3(vertex.pos[0], vertex.pos[1], vertex.pos[2]));
+        }
+    };
+    grow(shell.vertices);
+    for (const auto& surface : shell.surfaces) grow(surface.vertices);
+    if (low.x > high.x) return mesh;
+    mesh.minimum = low;
+    mesh.maximum = high;
+    mesh.levels.push_back(std::move(shell));
+    return mesh;
 }
 }

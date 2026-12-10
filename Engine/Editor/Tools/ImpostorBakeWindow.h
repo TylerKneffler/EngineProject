@@ -8,16 +8,17 @@ namespace Engine::Editor
 class EditorState;
 class AssetGeneratorRunner;
 
-// Tools > Bake tree impostors: bakes hemi-octahedral impostors for tree
-// prefabs (tools/bake_octahedral_impostors.py, run through the shared
+// Tools > Bake impostors: bakes the impostors Impostor components ask for
+// (tools/bake_octahedral_impostors.py, run through the shared
 // AssetGeneratorRunner so the Console shows its progress and the written
-// textures, meshes and prefabs reload when it finishes). An impostor is its
-// own prefab, <prefab folder>/Impostors/<Tree>.prefab, which far blocks draw
-// past their layer's impostor distance (object layer settings: Far
-// impostors). Lists the prefabs placed by the open scene's layers with far
-// impostors on, with whether each has an impostor; any other prefab can be
-// named by path. Rebake after a tree's LOD0 meshes, leaf textures or colour
-// change, and for new species (which otherwise keep their last level).
+// textures, meshes and prefabs reload when it finishes), each with its
+// component's own layout, views, size, shading and outputs:
+//  * objects of the open scene with an Impostor (Bake on), passed as a job
+//    file (their parts and settings);
+//  * prefabs the open scene's terrain layers with Far impostors on place,
+//    whose root has an Impostor (passed as --prefab; the script reads the
+//    component from the prefab); far blocks draw the baked impostor prefab
+//    past the layer's impostor distance. Any other prefab can be named.
 class ImpostorBakeWindow
 {
 public:
@@ -29,18 +30,29 @@ private:
     {
         std::string asset;                // "Assets/Prefabs/.../Tree.prefab"
         std::string folder, name;
-        bool hasImpostor = false;
+        bool hasComponent = false;   // its root has an Impostor (Bake on)
+        bool hasImpostor = false;    // that Impostor's prefab is baked
         bool selected = false;
+        int viewCount = 0, viewSize = 0;
+        std::string layoutLabel;
+    };
+    struct Marked
+    {
+        std::string objectName, baseName, problem;
+        int views = 8, viewSize = 128, viewCount = 64;
+        std::string layoutLabel;
+        bool baked = false;
+        bool selected = true;
+        std::string job;   // its --jobs entry (JSON), empty when it cannot be baked
     };
     void Scan(EditorState& state, const std::filesystem::path& assetsRoot);
 
     bool m_open = false;
     bool m_scanned = false;
     std::vector<Tree> m_trees;
+    std::vector<Marked> m_objects;
     std::string m_scanNote;
     char m_otherPrefab[260] = {};
-    int m_grid = 8;
-    int m_frame = 128;
     std::string m_message;
     bool m_wasRunning = false;
 };

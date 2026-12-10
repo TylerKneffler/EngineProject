@@ -410,32 +410,80 @@ void VSMain(
             : objectData.viewPositionAlphaCutoff.xyz - center;
         if (shadowView && dot(toView, axis) < 0.0)
             toView = -toView;
-        float3 local = float3(dot(toView, objectX), max(dot(toView, axis), 0.0),
-            dot(toView, objectZ));
+        // Capture layout (uvChannels3.z, Impostor::layout): 0 hemisphere
+        // (octahedral over the upper half), 1 full sphere (octahedral, all
+        // directions), 2 ring (gridSize views round the vertical axis, level),
+        // 3 billboard (one view turned to face the camera round the axis).
+        // Cross planes (4) are static quads and never reach this branch.
+        const uint captureLayout = (uint)(fullUv3.z + 0.5);
+        float3 local = float3(dot(toView, objectX), dot(toView, axis), dot(toView, objectZ));
+        if (captureLayout != 1u) local.y = max(local.y, 0.0);
         local /= max(abs(local.x) + abs(local.y) + abs(local.z), 1.0e-6);
-        const float2 encoded = float2(local.x + local.z, local.x - local.z) * 0.5 + 0.5;
-        const float2 grid = saturate(encoded) * (gridSize - 1.0);
-        const float2 base = clamp(floor(grid), 0.0, gridSize - 2.0);
-        const float2 f = saturate(grid - base);
+        float atlasCells = gridSize;
         float2 cells[3];
         float weights[3];
-        if (f.x + f.y < 1.0)
+        [branch] if (captureLayout <= 1u)
         {
-            cells[0] = base; cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
-            weights[0] = 1.0 - f.x - f.y; weights[1] = f.x; weights[2] = f.y;
+            float2 encoded;
+            if (captureLayout == 0u)
+                encoded = float2(local.x + local.z, local.x - local.z) * 0.5 + 0.5;
+            else
+            {
+                float2 folded = local.xz;
+                if (local.y < 0.0)
+                    folded = (1.0 - abs(folded.yx)) * float2(folded.x >= 0.0 ? 1.0 : -1.0,
+                        folded.y >= 0.0 ? 1.0 : -1.0);
+                encoded = folded * 0.5 + 0.5;
+            }
+            const float2 grid = saturate(encoded) * (gridSize - 1.0);
+            const float2 base = clamp(floor(grid), 0.0, gridSize - 2.0);
+            const float2 f = saturate(grid - base);
+            if (f.x + f.y < 1.0)
+            {
+                cells[0] = base; cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
+                weights[0] = 1.0 - f.x - f.y; weights[1] = f.x; weights[2] = f.y;
+            }
+            else
+            {
+                cells[0] = base + float2(1, 1); cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
+                weights[0] = f.x + f.y - 1.0; weights[1] = 1.0 - f.y; weights[2] = 1.0 - f.x;
+            }
+        }
+        else if (captureLayout == 2u)
+        {
+            // Views k = 0..N-1 at azimuth 2 pi k / N, laid out row by row in a
+            // ceil(sqrt N) square atlas; the two either side blend.
+            atlasCells = ceil(sqrt(gridSize) - 1.0e-4);
+            const float around = frac(atan2(local.z, local.x) * 0.15915494 + 1.0) * gridSize;
+            const float first = min(floor(around), gridSize - 1.0);
+            const float second = first + 1.0 >= gridSize ? 0.0 : first + 1.0;
+            cells[0] = float2(fmod(first, atlasCells), floor(first / atlasCells));
+            cells[1] = float2(fmod(second, atlasCells), floor(second / atlasCells));
+            cells[2] = cells[0];
+            weights[1] = saturate(around - first);
+            weights[0] = 1.0 - weights[1];
+            weights[2] = 0.0;
         }
         else
         {
-            cells[0] = base + float2(1, 1); cells[1] = base + float2(1, 0); cells[2] = base + float2(0, 1);
-            weights[0] = f.x + f.y - 1.0; weights[1] = 1.0 - f.y; weights[2] = 1.0 - f.x;
+            atlasCells = 1.0;
+            cells[0] = 0.0; cells[1] = 0.0; cells[2] = 0.0;
+            weights[0] = 1.0; weights[1] = 0.0; weights[2] = 0.0;
         }
         // Sharpened (weights^4, renormalized): the nearest view draws the
         // whole tree most of the time and the dither only runs near the
         // boundaries between views. Views under 5 % are dropped, and past
         // 600 m only the nearest view draws: a zero-weight quad collapses to
         // the centre and is not rasterized.
+        // Renormalized before the 5 % cut: the powers of three weights near a
+        // third each are all under 5 % (0.47^4 = 0.049), and cutting first
+        // dropped every view there, so the impostor vanished for those
+        // camera directions (2026-12-09).
         [unroll] for (uint k = 0u; k < 3u; ++k)
             weights[k] = pow(saturate(weights[k]), 4.0);
+        const float powerSum = max(weights[0] + weights[1] + weights[2], 1.0e-6);
+        [unroll] for (uint q = 0u; q < 3u; ++q)
+            weights[q] /= powerSum;
         const bool singleView = length(objectData.viewPositionAlphaCutoff.xyz - center) > 600.0;
         const uint nearest = weights[0] >= weights[1] && weights[0] >= weights[2] ? 0u
             : (weights[1] >= weights[2] ? 1u : 2u);
@@ -447,19 +495,39 @@ void VSMain(
         const float2 cell = quad == 0u ? cells[0] : (quad == 1u ? cells[1] : cells[2]);
         const float weight = quad == 0u ? weights[0] : (quad == 1u ? weights[1] : weights[2]);
         const float start = quad == 0u ? 0.0 : (quad == 1u ? weights[0] : weights[0] + weights[1]);
-        // The view's direction and camera basis (as the baker's).
-        const float2 centered = cell / (gridSize - 1.0) - 0.5;
-        const float px = centered.x + centered.y, pz = centered.x - centered.y;
-        const float3 viewLocal = normalize(float3(px, max(1.0 - abs(px) - abs(pz), 0.0), pz));
+        // The view's direction and camera basis (as the baker's view_basis).
+        float3 viewLocal;
+        if (captureLayout == 0u)
+        {
+            const float2 centered = cell / (gridSize - 1.0) - 0.5;
+            const float px = centered.x + centered.y, pz = centered.x - centered.y;
+            viewLocal = normalize(float3(px, max(1.0 - abs(px) - abs(pz), 0.0), pz));
+        }
+        else if (captureLayout == 1u)
+        {
+            float2 p = cell / (gridSize - 1.0) * 2.0 - 1.0;
+            const float height = 1.0 - abs(p.x) - abs(p.y);
+            if (height < 0.0)
+                p = (1.0 - abs(p.yx)) * float2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+            viewLocal = normalize(float3(p.x, height, p.y));
+        }
+        else if (captureLayout == 2u)
+        {
+            const float angle = (cell.y * atlasCells + cell.x) / gridSize * 6.2831853;
+            viewLocal = float3(cos(angle), 0.0, sin(angle));
+        }
+        else
+            viewLocal = dot(local.xz, local.xz) > 1.0e-8 ? normalize(float3(local.x, 0.0, local.z))
+                : float3(0.0, 0.0, 1.0);
         const float3 forward = normalize(objectX * viewLocal.x + axis * viewLocal.y +
             objectZ * viewLocal.z);
-        const float3 referenceUp = viewLocal.y > 0.999 ? -objectZ : axis;
+        const float3 referenceUp = abs(viewLocal.y) > 0.999 ? -objectZ : axis;
         const float3 right = normalize(cross(referenceUp, forward));
         const float3 up = cross(forward, right);
         const float2 corner = localUv.xy; // 0..1, v down
         worldPosition.xyz = weight > 0.0 ? center + (right * (corner.x * 2.0 - 1.0) +
             up * (1.0 - corner.y * 2.0)) * radius : center;
-        localUv.xy = (cell + corner) / gridSize;
+        localUv.xy = (cell + corner) / atlasCells;
         worldNormal = forward;
         worldTangent = right;
         // Interval mode for ApplyGeometryFade: w = 3 + end, z = start.

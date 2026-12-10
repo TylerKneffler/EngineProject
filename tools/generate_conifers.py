@@ -802,8 +802,8 @@ def main():
             counts.append(trunk.write_native(tp) + needles.write_native(np_))
             areas.append(getattr(needles, "card_area", 0.0))
             lod_paths.append((wa.asset_path(tp), wa.asset_path(np_)))
-        # Prefab: three mesh levels; LOD2 is the far level (geometry, the same
-        # from every side: no impostors).
+        # Prefab: three mesh levels; LOD2 is the far level. Its root's Impostor
+        # component is what Tools > Bake impostors bakes for the far blocks.
         lod1, lod2 = (sp.height * 2.5, sp.height * 9)
         wa.write_prefab(PREFABS / f"{sp.name}.prefab", sp.name, [
             dict(name="Trunk", mesh=lod_paths[0][0],
@@ -813,7 +813,7 @@ def main():
             dict(name="Needles", mesh=lod_paths[0][1], lods=[lod_paths[1][1], lod_paths[2][1]],
                  material=wa.engine_path(needles_material), lod1=lod1, lod2=lod2,
                  wind=TREE_WIND, tree_wind=True),
-        ])
+        ], wa.impostor_component(sp.name, "Conifers"))
         print(f"{sp.name}: {sp.height:.0f} m, {len(tree.branches)} branches; "
               f"triangles LOD0/1/2 = {'/'.join(str(c) for c in counts)}; "
               f"card area LOD1/LOD0 = {areas[1] / max(areas[0], 1e-6):.2f}")

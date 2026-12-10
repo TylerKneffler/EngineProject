@@ -107,14 +107,15 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Union, difference or intersect of the Hierarchy selection (the first selected is the target)");
-    if (ImGui::MenuItem("Bake tree impostors..."))
+    if (ImGui::MenuItem("Bake impostors..."))
     {
         if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
         if (!m_impostorBake) m_impostorBake = std::make_unique<ImpostorBakeWindow>();
         m_impostorBake->Open();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Octahedral impostors for tree prefabs: what far trees draw past the terrain's impostor distance");
+        ImGui::SetTooltip("Octahedral impostors for objects with an Impostor component and for tree prefabs "
+            "(what far trees draw past the terrain's impostor distance)");
     ImGui::Separator();
     if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
     auto* console = state.GetConsole();
