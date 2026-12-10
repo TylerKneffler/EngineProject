@@ -638,6 +638,20 @@ def impostor_component(name: str, family: str, views: int = 8, view_size: int = 
             f'Impostor.prefabOutput="Assets/Prefabs/Woodland/{family}/Impostors/{name}.prefab" />')
 
 
+def solid_impostor_component(name: str, folder: str, views: int = 8, view_size: int = 128, indent: int = 6) -> str:
+    """A solid prop's Impostor component (vehicles, street lights; Impostor.h), for
+    write_prefab's extra_root_components: Tools > Bake impostors bakes it (hemisphere, no
+    foliage shading) into <folder>/Impostors/ (meshes, materials, textures, prefabs), out of
+    the folder's own Prefabs so tools that list them do not pick it up. Road kits draw it
+    past an item's impostor distance (RoadKitDefinition::Item::impostor)."""
+    from xml.sax.saxutils import quoteattr
+    return (" " * indent + '<components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" '
+            f'Impostor.views="{views}" Impostor.viewSize="{view_size}" Impostor.includeChildren="true" '
+            'Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" '
+            f'Impostor.name={quoteattr(name)} Impostor.outputFolder="{folder}/Impostors" '
+            f'Impostor.prefabOutput="{folder}/Impostors/Prefabs/{name}.prefab" />')
+
+
 def write_prefab(path: Path, name: str, parts, extra_root_components=""):
     """parts: list of dicts with
          mesh (asset path), lods (list of asset paths, "" hides),
