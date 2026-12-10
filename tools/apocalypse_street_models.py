@@ -301,6 +301,12 @@ def write_attribution(done):
         sources.write_text(text.rstrip("\n") + "\n" + "\n".join(added) + "\n", encoding="utf-8", newline="\n")
 
 
+# Models seen from far down an avenue: they carry an Impostor (baked by
+# tools/bake_octahedral_impostors.py --all), which the road kit draws past an item's
+# impostor distance.
+IMPOSTORS = {"StreetLight_Cobra", "TrafficSignal_MastArm"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", help="comma-separated prefab names")
@@ -354,7 +360,11 @@ def main():
         else:
             centre, box = [(a + b) / 2 for a, b in zip(low, high)], size
         _, distances = lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
-        wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, collider(centre, box) if any(box) else "")
+        extra = collider(centre, box) if any(box) else ""
+        if name in IMPOSTORS:
+            extra += ("
+" if extra else "") + wa.solid_impostor_component(name, "Assets/Apocalypse/Street")
+        wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, extra)
         report.update(low=low, high=high, collider=list(box), distances=distances)
         (WORK / f"{name}.done.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
         print(f"  {size[0]:.2f} wide, {size[1]:.2f} high, {size[2]:.2f} deep; "

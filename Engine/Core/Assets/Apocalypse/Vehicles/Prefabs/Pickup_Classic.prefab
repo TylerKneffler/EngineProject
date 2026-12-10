@@ -7,6 +7,7 @@
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">2.041 1.743 4.75</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="Pickup_Classic" Impostor.outputFolder="Assets/Apocalypse/Vehicles/Impostors" Impostor.prefabOutput="Assets/Apocalypse/Vehicles/Impostors/Prefabs/Pickup_Classic.prefab" />
     </components>
     <children>
       <item name="Body" enabled="true">
