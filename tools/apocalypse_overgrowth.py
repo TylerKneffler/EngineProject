@@ -106,7 +106,12 @@ def templates():
 
 def roads(text):
     """(lanes, [(x, y, z)]) of each road of a scene's text: the Point children of the
-    road's own object (up to its closing tag, found by its indentation)."""
+    road's own object (up to its closing tag, found by its indentation). The city's roads
+    only: the outskirts' (tools/apocalypse_outskirts.py, its "Outskirts roads" group) grow
+    no street overgrowth."""
+    outskirts = re.search(r'\n(\s*)<item name="Outskirts roads"[^>]*>.*?\n\1</item>', text, re.S)
+    if outskirts:
+        text = text[:outskirts.start()] + text[outskirts.end():]
     out = []
     for match in ROAD.finditer(text):
         item = text.rfind("<item name=", 0, match.start())

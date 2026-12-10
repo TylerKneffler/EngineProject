@@ -7,6 +7,8 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -60,6 +62,33 @@ struct RoadKitDefinition
         // when the kit loads; empty mesh: none (no prefab, no component, not baked, Show off).
         std::string impostorPrefab, impostorMesh, impostorMaterial;
         float impostorDistance = 0.f;
+        // "bounds": {"centre", "size"}: the item's box in its own frame (a vehicle's
+        // collider). With a size, a row's or junction fill's placement whose footprint
+        // overlaps one already laid out on the road is left out (parked cars, single
+        // items, the lane before), and a rolled or pitched placement rests on the box.
+        glm::vec3 boundsCentre{0.f}, boundsSize{0.f};
+        bool HasBounds() const { return boundsSize.x > 0.f && boundsSize.z > 0.f; }
+    };
+    // A scene ("scenes": a crash, a rollover, a roadblock): items laid out together
+    // about one foot, which stands where an item would (anchor, offset); named anywhere
+    // an item is (rows, groups, single items, junction fills). Each member stands at
+    // (x along the road, z across toward the road's side) from the foot, turned yaw
+    // degrees as an item is, then rolled about its length (+z; 180: on its roof, 90: on
+    // its side) and pitched about its width (+x), and rests on its box (lift: metres
+    // instead). Members may touch each other; the scene as a whole keeps clear of others.
+    struct SceneMember
+    {
+        std::string item;
+        glm::vec2 position{0.f};
+        float yaw = 0.f, roll = 0.f, pitch = 0.f;
+        float lift = std::numeric_limits<float>::quiet_NaN();   // NaN: rest on its box
+    };
+    struct Scene
+    {
+        Anchor anchor = Anchor::Centre;
+        float offset = 0.f;
+        float spacing = 12.f;          // a row's default spacing
+        std::vector<SceneMember> members;
     };
     struct JunctionItem
     {
@@ -91,7 +120,8 @@ struct RoadKitDefinition
     float shadowDistance = 0.f;
     int shadowLod = -1;
     std::map<std::string, Item> items;
-    std::map<std::string, Group> groups;
+    std::map<std::string, Scene> scenes;
+    std::map<std::string, Group> groups;   // members: items or scenes
     std::map<std::string, std::vector<JunctionItem>> junctions;
 };
 std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, std::string* error = nullptr,
@@ -114,7 +144,15 @@ std::shared_ptr<const RoadKitDefinition> LoadRoadKit(const std::string& path, st
 //             the road so it lays out the same every time;
 //   items     one item at a distance along the path, on a side;
 //   junctions a rule set of the kit applied where the road meets a junction
-//             (traffic signals on the approaches, name signs at the corners).
+//             (traffic signals on the approaches, name signs at the corners);
+//   junction fill  what stands inside the junctions (abandoned city): a share of
+//             them hold a lockup (both roads' lanes jammed across each other), a
+//             column (one road's lanes running through, one way or the other), a
+//             car or two stalled mid-turn, or a scene (a crash); one road of those
+//             meeting fills each junction (the lowest trail index there).
+// Vehicles with bounds keep clear of each other: a slot whose footprint overlaps
+// one laid out before it (items first, then rows in order, then junction fills)
+// tries again without its jitter, then stays empty.
 // Items stand on the sidewalk by their anchor (the curb or the building
 // line), face the road, and are drawn instanced (InstancedPartDraws). The
 // Scene View road kit tool drags them and the sections' ends along the path.
@@ -166,6 +204,18 @@ public:
     std::vector<Row> rows;
     std::vector<Item> items;
     std::string junctions;   // a rule set of the kit ("": none)
+    // What fills the junctions this road owns (see above): vehicles from a group or
+    // item, scenes from a group of scenes or a scene; chance: the share of junctions
+    // with anything; the weights of each kind of fill; density: the share of lane slots
+    // filled in a lockup or column.
+    struct JunctionFill
+    {
+        std::string vehicles, scenes;
+        float chance = 0.f;
+        float lockup = 1.f, column = 1.f, stalled = 1.f, scene = 1.f;
+        float density = .7f;
+    };
+    JunctionFill junctionFill;
 
     std::shared_ptr<const RoadKitDefinition> Kit() const;
     // The sections as the trail's sidewalk spans (Road::CustomizeTrail).
@@ -176,8 +226,8 @@ public:
     void MixSections(uint64_t& hash) const;
 
     // A placed item: where the layout put it (the manager's space and the
-    // object's), and what placed it (kind: 0 item, 1 row, 2 junction rule;
-    // index into items or rows).
+    // object's), and what placed it (kind: 0 item, 1 row, 2 junction rule,
+    // 3 junction fill; index into items or rows; a scene's members share it).
     struct Placement
     {
         std::string item;
@@ -263,6 +313,10 @@ public:
 
 private:
     TerrainTrailSource* Source() const;
+    // The junction fill (Layout's last step before the junction rules): stand(name, foot,
+    // heading, along, station) places an item or scene unless it overlaps.
+    void LayOutJunctionFill(const Frame& frame, const RoadKitDefinition& kit,
+        const std::function<bool(const std::string&, glm::vec2, glm::vec2, float, int)>& stand) const;
 
     uint64_t QuickSignature(IGraphicsProvider* provider) const;
     uint64_t ContentSignature(const Frame& frame) const;

@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -1501,3 +1502,131 @@ int main()
     std::cout << "RoadSystem passed\n";
     return 0;
 }
+// Abandoned traffic (RoadKit.h, 2026-12-10): vehicles with bounds never overlap (dense
+// lanes with jitter beside parked cars and a single item); a junction is filled once, by
+// the lowest-index road meeting it; a scene stands all its members, a rolled one on its
+// roof resting on its box; the junction fill saves and loads.
+void TestRoadKitTraffic()
+{
+    const auto path = (std::filesystem::temp_directory_path() / "road_kit_traffic_test.json").generic_string();
+    {
+        std::ofstream kit(path);
+        const char* car = R"({"parts": [{"material": "m", "levels": ["car.mesh"]}], "anchor": "%s", "offset": %s,
+            "yaw": 90, "spacing": 8, "bounds": {"centre": [0, 0.75, 0], "size": [2, 1.5, 4.8]}})";
+        char parked[512], lane[512];
+        std::snprintf(parked, sizeof(parked), car, "parking", "0");
+        std::snprintf(lane, sizeof(lane), car, "centre", "1.7");
+        kit << R"({"name": "test", "items": {"Car": )" << parked << R"(, "Car lane": )" << lane << R"(},
+            "scenes": {"Crash": {"members": [{"item": "Car lane", "x": 0, "z": 0, "yaw": 0},
+                                             {"item": "Car lane", "x": 0.4, "z": 3.3, "yaw": 80}]},
+                       "Flipped": {"members": [{"item": "Car lane", "x": 0, "z": 0, "yaw": 0, "roll": 180}]}},
+            "groups": {"Traffic": {"spacing": 6, "items": {"Car lane": 4, "Flipped": 1}}}})";
+    }
+    Engine::Scene::Scene scene;
+    scene.AddObject("Terrain")->AddComponent<TerrainManager>();
+    const auto makeRoad = [&](const char* name, glm::dvec3 a, glm::dvec3 b) {
+        auto* object = scene.AddObject(name);
+        auto* spline = object->AddComponent<SplinePath>();
+        spline->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* point = scene.AddObject(std::string(name) + " point " + std::to_string(i + 1));
+            scene.SetParentLocal(point, object);
+            point->transform.position = i ? b : a;
+        }
+        auto* road = object->AddComponent<Road>();
+        road->lanes = "W4 P2.4 T3.3< T3.3> P2.4 W4";
+        road->sidewalkLayer = 0;
+        auto* kit = object->AddComponent<RoadKit>();
+        kit->kitAsset = path;
+        road->Publish();
+        return kit;
+    };
+    auto* avenue = makeRoad("Avenue", {0.0, 0.0, 0.0}, {0.0, 0.0, 200.0});
+    auto* street = makeRoad("Street", {-100.0, 0.0, 100.0}, {100.0, 0.0, 100.0});
+    Require(avenue->Kit() && avenue->Kit()->scenes.size() == 2);
+    if (!avenue->Kit()) return;
+    // Footprints of the placements (the test's own: yaw from the transform, the item's box).
+    struct Box { glm::vec2 centre, u, v; };
+    const auto boxOf = [](const RoadKit::Placement& placement) {
+        const glm::vec3 nose = glm::vec3(placement.local * glm::vec4(0.f, 0.f, 1.f, 0.f));
+        Box box;
+        box.u = glm::normalize(glm::vec2(nose.x, nose.z));
+        box.v = glm::vec2(-box.u.y, box.u.x);
+        box.centre = glm::vec2(placement.manager.x, placement.manager.z);
+        return box;
+    };
+    const auto overlap = [](const Box& a, const Box& b) {
+        const glm::vec2 half(2.3f, .95f);   // the 4.8 x 2 box less a little
+        for (const glm::vec2 axis : {a.u, a.v, b.u, b.v})
+        {
+            const float ra = half.x * std::abs(glm::dot(a.u, axis)) + half.y * std::abs(glm::dot(a.v, axis));
+            const float rb = half.x * std::abs(glm::dot(b.u, axis)) + half.y * std::abs(glm::dot(b.v, axis));
+            if (std::abs(glm::dot(b.centre - a.centre, axis)) > ra + rb) return false;
+        }
+        return true;
+    };
+    // Dense rows with wild jitter, a parked row and a single parked car at 30 m.
+    avenue->items.push_back({"Car", 30.f, 1, -1.f, 0.f});
+    avenue->rows.push_back({"Car", 0.f, -1.f, 0, 6.f, -1.f, 1.f, 1.5f, .3f, 6.f});
+    for (const int side : {-1, 1})
+        avenue->rows.push_back({"Traffic", 0.f, -1.f, side, 0.f, 1.65f, 1.f, 3.f, .8f, 35.f});
+    avenue->Changed();
+    const auto placements = avenue->Layout();
+    size_t cars = 0, overlaps = 0, rowCars = 0, flipped = 0;
+    for (size_t i = 0; i < placements.size(); ++i)
+    {
+        cars += 1;
+        rowCars += placements[i].kind == 1;
+        flipped += placements[i].local[1].y < -.9f;
+        for (size_t j = i + 1; j < placements.size(); ++j)
+            overlaps += overlap(boxOf(placements[i]), boxOf(placements[j]));
+    }
+    std::printf("Road kit traffic: %zu vehicles (%zu in rows, %zu flipped), %zu overlapping\n", cars, rowCars,
+        flipped, overlaps);
+    Require(overlaps == 0);
+    Require(rowCars > 30);   // still dense: 200 m of three rows a side
+    for (const auto& placement : placements)
+        if (placement.local[1].y < -.9f)   // on its roof: lifted by its 1.5 m box
+            Require(Near(placement.manager.y, 1.5, 1e-3));
+    // Junction fill on both roads: one of them (the lowest trail index) fills the crossing.
+    avenue->rows.clear();
+    avenue->items.clear();
+    for (auto* kit : {avenue, street})
+    {
+        kit->junctionFill.vehicles = "Traffic";
+        kit->junctionFill.scenes = "Crash";
+        kit->junctionFill.chance = 1.f;
+        kit->junctionFill.lockup = 1.f;
+        kit->junctionFill.column = kit->junctionFill.stalled = kit->junctionFill.scene = 0.f;
+        kit->Changed();
+    }
+    const auto avenueFill = avenue->Layout(), streetFill = street->Layout();
+    const auto filled = [](const std::vector<RoadKit::Placement>& list) {
+        return std::count_if(list.begin(), list.end(), [](const RoadKit::Placement& p) { return p.kind == 3; });
+    };
+    std::printf("Junction fill: avenue %zu, street %zu\n", size_t(filled(avenueFill)), size_t(filled(streetFill)));
+    Require((filled(avenueFill) > 0) != (filled(streetFill) > 0));
+    for (const auto& list : {avenueFill, streetFill})
+        for (const auto& placement : list)
+            if (placement.kind == 3)
+                // Inside the crossing (half-widths 9.3 m) and its crosswalks (4.4 m), short of the rows.
+                Require(std::abs(placement.manager.x) < 16.f && std::abs(placement.manager.z - 100.f) < 16.f);
+    // Only scenes: the crash's two members stand together.
+    for (auto* kit : {avenue, street})
+    {
+        kit->junctionFill.lockup = 0.f;
+        kit->junctionFill.scene = 1.f;
+        kit->Changed();
+    }
+    Require(filled(avenue->Layout()) + filled(street->Layout()) == 2);
+    // Saved and loaded.
+    Engine::Scene::Scene other;
+    auto* copy = other.AddObject("Copy")->AddComponent<RoadKit>();
+    copy->Deserialize(avenue->Serialize());
+    Require(copy->junctionFill.vehicles == "Traffic" && copy->junctionFill.scenes == "Crash" &&
+        Near(copy->junctionFill.chance, 1.0) && Near(copy->junctionFill.lockup, 0.0) && Near(copy->junctionFill.scene, 1.0));
+    std::filesystem::remove(path);
+}
+
+    TestRoadKitTraffic();

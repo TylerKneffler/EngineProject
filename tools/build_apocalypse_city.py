@@ -31,6 +31,9 @@ The kit city's scene, changed as text so everything else stays as it is:
     two object layers ("Ruins", "Ruin debris"); two viewpoints look at ruins;
   - its alleys (tools/apocalypse_alleys.py): gates and chain-link fences, some open, across
     their mouths, electrical wires strung between their walls, dumpsters and bags along them.
+  - the land across the rivers (tools/apocalypse_outskirts.py): forest in a belt along the
+    shores, a few open grassy plains, the real main roads (mostly empty), into its own paint
+    and object archive; the bridges to it are .md/bridges_plan.md.
 It still shares the kit city's building records, meshes and textures (read only).
 
 Re-running replaces the scene: changes made to it by hand in the editor are lost, so
@@ -49,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apocalypse_alleys   # noqa: E402
 import apocalypse_buildings   # noqa: E402
 import apocalypse_ground   # noqa: E402
+import apocalypse_outskirts  # noqa: E402
 import apocalypse_overgrowth   # noqa: E402
 import apocalypse_road_kit   # noqa: E402
 import apocalypse_ruin_rule   # noqa: E402
@@ -160,9 +164,16 @@ def road_kits(body):
     def dress(match):
         head, lanes, middle, attributes, indent = match.groups()
         streets = "RoadKit.junctions=" in attributes      # city_road_kits.py: highways have no junction rules
+        # The road's object name seeds its density class (some roads bare, some packed).
+        before = match.string[max(match.start() - 20000, 0):match.start()]
+        names = re.findall(r'<item name="([^"]*)"', before)
+        seed = names[-1] if names else head
         added = "".join(f"{indent}  <item " + " ".join(f'{key}="{value}"' for key, value in row.items()) + " />"
-                        for row in apocalypse_road_kit.rows(lanes, streets))
-        return f"{head}{apocalypse_road_kit.KIT_ASSET}{middle}{added}{indent}</RoadKit.rows>"
+                        for row in apocalypse_road_kit.rows(lanes, streets, seed))
+        fill = "".join(f' RoadKit.{key}="{value}"'
+                       for key, value in apocalypse_road_kit.junction_fill(streets, seed).items())
+        # middle starts with the kit attribute's closing quote: the fill's attributes follow it.
+        return f"{head}{apocalypse_road_kit.KIT_ASSET}\"{fill}{middle[1:]}{added}{indent}</RoadKit.rows>"
     return ROAD_WITH_KIT.subn(dress, body)
 
 
@@ -236,6 +247,10 @@ def main():
     # The setting's own ground: cracked asphalt, stained paving, weathered curbs (tools/apocalypse_ground.py).
     body, ground = apocalypse_ground.apply(body)
     print("ground: " + ground)
+    # The land across the rivers (tools/apocalypse_outskirts.py): forest, plains and the main roads,
+    # mostly empty; last, so the overgrowth and road kit steps above leave the outer roads alone.
+    body, outskirts = apocalypse_outskirts.apply(body, "--refresh" in sys.argv)
+    print("outskirts: " + ", ".join(f"{key} {value}" for key, value in outskirts.items() if key != "plains"))
     body = far_buildings(body)
     SCENE.write_text(head + body, encoding="utf-8", newline="\n")
     print(f"far meshes: rerun BuildingFarMeshBake Engine/Core/Assets/Apocalypse/Terrain/Manhattan/world.buildings --shell "
