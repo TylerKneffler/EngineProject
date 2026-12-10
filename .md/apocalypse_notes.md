@@ -140,23 +140,6 @@ be items.
   estimated): ~90k -> ~297k (parked 72k -> 165k, abandoned 16k -> 46k, jammed 84k, wrecks 1.7k), 20 types.
   Applied to the committed scenes' rows only (the full `build_apocalypse_city.py` run would also re-lay
   the buildings and need a new far mesh bake); the next full run gives the same rows.
-
-### Phase 3: the setting's kits (content, some shader work)
-
-Copies of the facade kits under `Assets/Apocalypse/Kits/<Kit>` with their own materials, so decay never
-shows in the intact city.
-- `tools/building_kit.py` takes an output root and a "ruined" preset: heavier weathering, darker and
-  less saturated walls, soot above openings, boarded and broken window variants, missing cornice pieces,
-  rust on fire escapes, glass materials with interiors dark (no lit rooms) and a share of panes broken
-  (a shader option on the interior glass: needs deciding when reached).
-- Overgrowth pieces as overlay modules: ivy sheets and hanging vines (alpha-tested cards, generated),
-  roof shrubs and saplings from the woodland assets.
-- The setting's object archive (`Apocalypse/Terrain/Manhattan/world.objects`) is rewritten to place the
-  setting's kit modules in place of the city's (`tools/city_kit_test.py` with the new root).
-- Damage states from the building records (collapsed tops, burnt floors) come after, with rubble piles.
-
-### Remodelling in Blender (proposal, 2026-12-03; order to confirm)
-
 - Junctions, wrecks, bare roads, no overlaps (2026-12-10):
   - No overlaps: kit vehicles carry `bounds` (their prefab's box collider); `RoadKit::Layout` keeps a
     footprint grid per road and leaves out a row slot that overlaps one laid out before (single items,
@@ -177,6 +160,23 @@ shows in the intact city.
     parked cars), sparse 30 %, normal 35 %, packed 15 %; they scale the traffic and parked row chances
     and the junction chance (0.5 for normal). Applied to the committed `manhattan_apocalypse.scene` as
     before (rows rewritten, zero-chance rows dropped: 1,555 of them; 2,069 streets with junction fill).
+
+### Phase 3: the setting's kits (content, some shader work)
+
+Copies of the facade kits under `Assets/Apocalypse/Kits/<Kit>` with their own materials, so decay never
+shows in the intact city.
+- `tools/building_kit.py` takes an output root and a "ruined" preset: heavier weathering, darker and
+  less saturated walls, soot above openings, boarded and broken window variants, missing cornice pieces,
+  rust on fire escapes, glass materials with interiors dark (no lit rooms) and a share of panes broken
+  (a shader option on the interior glass: needs deciding when reached).
+- Overgrowth pieces as overlay modules: ivy sheets and hanging vines (alpha-tested cards, generated),
+  roof shrubs and saplings from the woodland assets.
+- The setting's object archive (`Apocalypse/Terrain/Manhattan/world.objects`) is rewritten to place the
+  setting's kit modules in place of the city's (`tools/city_kit_test.py` with the new root).
+- Damage states from the building records (collapsed tops, burnt floors) come after, with rubble piles.
+
+### Remodelling in Blender (proposal, 2026-12-03; order to confirm)
+
 The city's models are blockout quality today (generated, vertex-coloured). Remodel in Blender what the
 player sees up close and what is not parametric; keep generated what is a system. In this order, each
 set starting with one model shown in the test scene for a go-ahead:
@@ -200,23 +200,6 @@ road surfaces and curbs, terrain.
   materials).
 - Street trees overgrown, dead trees and stumps from the census; saplings through paving.
 - Flooded low ground from the DEM (later).
-
-### Phase 5: atmosphere and tuning
-
-Tune `ENVIRONMENT` against the look targets (dust haze, overcast, warm low sun; a second preset for the
-clear overgrown look); performance pass on the 3 km Midtown loop with the setting's content (target 80 fps
-while moving).
-
-## Notes
-
-- **Sets added 2026-12-04:** `Street` (NYC street models, placed from map data), `Ruins` (rubble and broken
-  building pieces, example set pieces) and `Interiors` (furniture and fixtures by building use). Each has
-  its tool (`tools/apocalypse_<set>.py`), a `pieces.json` (sizes, categories, placement) and its own
-  ATTRIBUTION.md beside the assets. All three are shown in the test scene (`SET_ROWS`, `interior_rooms`).
-- **Ruin rule (2026-12-04):** `tools/apocalypse_ruin_rule.py`, settings in
-  `Assets/Apocalypse/Ruins/ruin_rule.json` (each parameter documented in its `_doc`). Only the kit buildings
-  (city_kit_test's non-hero lots) take part; landmarks and kept buildings never. Score = weight x quantile of
-  seeded fractal gradient noise at the lot (districts, `noise.scale` m) + (1 - weight) x hash(seed, BIN);
 - Outskirts (2026-12-10, `tools/apocalypse_outskirts.py`, also run by `build_apocalypse_city.py`): the land
   off the island (not river bed, not `city_parks.island_mask`, 150 m clear of the city's roads: 472 km2)
   gets no buildings. A shore belt (within 3 km of the city, 121.5 km2) is placed forest; beyond it the
@@ -235,6 +218,23 @@ while moving).
     empty 55 %, sparse 35 %, some 10 %). `apocalypse_overgrowth.roads()` skips that group, so the
     overgrowth and the city-road clearance see the 3,037 city roads only.
   - `--refresh` refetches OSM, `--dry` prints the stats only. Bridges into the city: `bridges_plan.md`.
+
+### Phase 5: atmosphere and tuning
+
+Tune `ENVIRONMENT` against the look targets (dust haze, overcast, warm low sun; a second preset for the
+clear overgrown look); performance pass on the 3 km Midtown loop with the setting's content (target 80 fps
+while moving).
+
+## Notes
+
+- **Sets added 2026-12-04:** `Street` (NYC street models, placed from map data), `Ruins` (rubble and broken
+  building pieces, example set pieces) and `Interiors` (furniture and fixtures by building use). Each has
+  its tool (`tools/apocalypse_<set>.py`), a `pieces.json` (sizes, categories, placement) and its own
+  ATTRIBUTION.md beside the assets. All three are shown in the test scene (`SET_ROWS`, `interior_rooms`).
+- **Ruin rule (2026-12-04):** `tools/apocalypse_ruin_rule.py`, settings in
+  `Assets/Apocalypse/Ruins/ruin_rule.json` (each parameter documented in its `_doc`). Only the kit buildings
+  (city_kit_test's non-hero lots) take part; landmarks and kept buildings never. Score = weight x quantile of
+  seeded fractal gradient noise at the lot (districts, `noise.scale` m) + (1 - weight) x hash(seed, BIN);
   the top `shares` become Collapsed / Partly collapsed / Damaged (capped by `max_share`; exclusions on
   floors, glass kits and `keep_intact` viewpoint radii move a building to a lighter state). It runs through
   two optional hooks in `city_kit_test.py` (`FLOORS_HOOK`: fewer floors or 0 to leave a building out;
