@@ -305,6 +305,8 @@ def write_attribution(done):
 # tools/bake_octahedral_impostors.py --all), which the road kit draws past an item's
 # impostor distance.
 IMPOSTORS = {"StreetLight_Cobra", "TrafficSignal_MastArm"}
+# Small kit furniture: 64 px views.
+SMALL_IMPOSTORS = {"LitterBasket_Slatted", "Sign_Stop", "Sign_StreetName", "Sign_Parking_A"}
 
 
 def main():
@@ -361,9 +363,9 @@ def main():
             centre, box = [(a + b) / 2 for a, b in zip(low, high)], size
         _, distances = lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
         extra = collider(centre, box) if any(box) else ""
-        if name in IMPOSTORS:
-            extra += ("
-" if extra else "") + wa.solid_impostor_component(name, "Assets/Apocalypse/Street")
+        if name in IMPOSTORS | SMALL_IMPOSTORS:
+            extra += ("\n" if extra else "") + wa.solid_impostor_component(
+                name, "Assets/Apocalypse/Street", view_size=64 if name in SMALL_IMPOSTORS else 128)
         wa.write_prefab(PREFABS / f"{name}.prefab", name, parts, extra)
         report.update(low=low, high=high, collider=list(box), distances=distances)
         (WORK / f"{name}.done.json").write_text(json.dumps(report, indent=1), encoding="utf-8")

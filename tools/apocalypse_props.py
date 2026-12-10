@@ -335,6 +335,8 @@ def cook(asset, name, size_class, options, list_only):
                       material=wa.engine_path(material), lod1=distances[0], lod2=distances[1])
                  for material, found in cooked if found.get(suffix)]
         lod_policy.apply_parts(parts, max(size))      # levels and distances by the shared rule
+        if prop in IMPOSTORS:
+            extra += "\n" + wa.solid_impostor_component(prop, "Assets/Apocalypse/Props", view_size=64)
         wa.write_prefab(PREFABS / f"{prop}.prefab", prop, parts, extra)
         triangles = [sum(len(wa.read_native_mesh(levels[k])[4]) for levels in all_levels if k < len(levels))
                      for k in range(max(len(levels) for levels in all_levels))]
@@ -369,6 +371,16 @@ def write_attribution(rows, merge=False):
         return base, prop
     lines += [table[prop] for prop in sorted(table, key=rank)]
     (MODELS / "ATTRIBUTION.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+
+# The road kit's props (tools/apocalypse_road_kit.py: sidewalk rubbish, hydrant, barriers) carry
+# an Impostor, 64 px views as they are small (baked by tools/bake_octahedral_impostors.py --all):
+# the road kit draws it past an item's impostor distance.
+IMPOSTORS = {
+    "TrashBag", "CardboardBox", "TrashCan_Rusted", "Tyre_Old", "Can_Rusted", "Crate_Wood", "Barrel_Rusted",
+    "Barrel_Dented", "Sofa_Dumped", "Television_Old", "PlasticChair", "CementBag", "Wheelchair", "BedFrame_Old",
+    "Jerrycan", "WheelRim_Rusted", "Hydrant_Aged", "RoadBarrier_A", "RoadBarrier_B",
+}
 
 
 def main():
