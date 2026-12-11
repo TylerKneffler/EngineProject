@@ -1844,6 +1844,46 @@ void TestBaseCourse()
     }
     Require(Near(lowest, -float(storeys) * kit->floor));
 
+    // No base course (BuildingAssembly.baseCourse off: a building seated in the ground): no
+    // plinth and no basement storeys, however deep the foundation.
+    spec.baseCourse = false;
+    const auto seated = AssembleBuilding(*kit, spec);
+    Require(Count(seated, "plinth") == 0);
+    Require(Count(seated, "basement.window") == 0);
+    spec.baseCourse = true;
+
+    // The ground against the walls (groundLine, a building seated in a slope): 4 m up the rear
+    // wall, nothing at the front. The rear's ground-floor bays (and the floors under 4 - 0.8 m)
+    // are plain wall; the front keeps its windows and door.
+    {
+        BuildingAssemblySpec sunk;
+        sunk.width = 7.6f;
+        sunk.depth = 22.f;
+        sunk.floors = 5;
+        sunk.seed = 1;
+        sunk.baseCourse = false;
+        const auto open = AssembleBuilding(*kit, sunk);
+        size_t bayBlinds = 0;
+        for (const auto& placement : open)
+            if (placement.role == "floor.blind" && placement.column >= 0) ++bayBlinds;
+        Require(bayBlinds == 0);
+        sunk.groundLine = {{0.f, 0.f, 0.f}, {7.6f, 0.f, 0.f}, {7.6f, 4.f, -22.f}, {0.f, 4.f, -22.f}};
+        const auto buried = AssembleBuilding(*kit, sunk);
+        size_t rearBlinds = 0, otherBlinds = 0, rearWindowsLow = 0;
+        for (const auto& placement : buried)
+        {
+            const bool rear = placement.face >= 0 && std::abs(placement.position.z + 22.f) < .5f;
+            if (placement.role == "floor.blind" && placement.column >= 0) (rear ? rearBlinds : otherBlinds) += 1;
+            if (rear && placement.column >= 0 && placement.role == "floor.window" && placement.position.y + .8f <= 4.f)
+                ++rearWindowsLow;
+        }
+        Require(rearBlinds > 0);
+        Require(rearWindowsLow == 0);
+        Require(Count(buried, "ground.entrance") == Count(open, "ground.entrance"));
+        // The side walls rise from 0 to 4 m: their bays near the rear go plain, not the front ones.
+        Require(otherBlinds < rearBlinds * 4);
+    }
+
     // A tall ground floor (5.4 m on 3.2 m floors, the setting's Brownstone): two flights of the
     // core, the upper one without a doorway (core.flight), not one stretched flight.
     if (const auto brownstone = LoadBuildingKit("Assets/Apocalypse/Kits/Brownstone/kit.json"))

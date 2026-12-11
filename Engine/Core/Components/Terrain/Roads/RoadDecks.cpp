@@ -67,6 +67,7 @@ RoadDecks::RoadDecks()
     RegisterField("thickness", thickness, "Decks");
     RegisterField("parapetHeight", parapetHeight, "Decks");
     RegisterField("parapetWidth", parapetWidth, "Decks");
+    RegisterField("parapetLead", parapetLead, "Decks");
     RegisterField("sidewalkRaise", sidewalkRaise, "Decks");
     RegisterField("step", step, "Decks");
     RegisterField("girders", girders, "Decks");
@@ -80,6 +81,8 @@ RoadDecks::RoadDecks()
     RegisterFieldTooltip("thickness", "Metres of slab under the roadbed.");
     RegisterFieldTooltip("parapetHeight", "Metres the parapets stand above the sidewalk (or the roadbed).");
     RegisterFieldTooltip("parapetWidth", "Metres: thickness of the parapet walls.");
+    RegisterFieldTooltip("parapetLead", "Metres from each deck end over which the parapets rise from nothing to their "
+        "height (a deck starting at grade has no wall at its entrance); 0: full height to the ends.");
     RegisterFieldTooltip("sidewalkRaise", "Metres a sidewalk (the road's W lanes) stands above the roadbed.");
     RegisterFieldTooltip("step", "Metres between the deck's cross-sections (also one at each of the road's points).");
     RegisterFieldTooltip("girders", "Beams under the slab, spread evenly across it (0: a plain slab).");
@@ -173,11 +176,15 @@ RoadDecks::Geometry RoadDecks::BuildDeck(const TerrainTrail& trail, float length
         trail.SidewalksAt(s, walkLeft, walkRight);
         const float kRight = walkRight > 0.f ? raise : 0.f, kLeft = walkLeft > 0.f ? raise : 0.f;
         const float outRight = half + walkRight + wall, outLeft = -(half + walkLeft + wall);
+        // Rising from each end over parapetLead (kept a hair tall so the walls' faces stay apart).
+        const float lead = parapetLead > 0.f ?
+            std::clamp(std::min(s - deck.from, deck.to - s) / parapetLead, 0.f, 1.f) : 1.f;
+        const float parapetHere = std::max(parapet * lead, .01f);
         section.left = -half;
         section.rightEdge = half;
         section.outline = {{half, 0.f}, {half, kRight}, {half + walkRight, kRight},
-            {half + walkRight, kRight + parapet}, {outRight, kRight + parapet}, {outRight, -slab},
-            {outLeft, -slab}, {outLeft, kLeft + parapet}, {-(half + walkLeft), kLeft + parapet},
+            {half + walkRight, kRight + parapetHere}, {outRight, kRight + parapetHere}, {outRight, -slab},
+            {outLeft, -slab}, {outLeft, kLeft + parapetHere}, {-(half + walkLeft), kLeft + parapetHere},
             {-(half + walkLeft), kLeft}, {-half, kLeft}, {-half, 0.f}};
         sections.push_back(std::move(section));
     }
@@ -300,7 +307,7 @@ void RoadDecks::PrepareGeometry(IGraphicsProvider* provider)
     const auto network = manager->GetTrails();
     uint64_t settings = 1469598103934665603ull;
     const float fields[] = {thickness, parapetHeight, parapetWidth, sidewalkRaise, step, colliders ? 1.f : 0.f,
-        float(girders), girderDepth, girderWidth, girderMinSpan};
+        float(girders), girderDepth, girderWidth, girderMinSpan, parapetLead};
     Mix(settings, fields, sizeof(fields));
     Mix(settings, surfaceMaterial.data(), surfaceMaterial.size());
     Mix(settings, structureMaterial.data(), structureMaterial.size());

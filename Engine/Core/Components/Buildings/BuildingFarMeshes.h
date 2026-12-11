@@ -51,6 +51,12 @@ public:
     std::string material = "Engine/Core/Assets/Buildings/Materials/far_building.material";
     std::string cacheDirectory = ".local/cache/far_buildings";
     int bakeJobs = 6;                  // cells baked at once (each on its own worker)
+    // When the scene starts (before its first frame): if the TerrainManager's building archive or
+    // these settings changed since the cache was last baked (a stamp file in cacheDirectory), every
+    // archive cell whose far mesh file is missing bakes then, and files no cell names are deleted.
+    // The cache is build output (not in git): a fresh checkout bakes it on its first start.
+    bool rebuildOnStart = true;
+    int rebuildJobs = 0;               // workers for that bake (0: every core but two)
     int switchesPerFrame = 6;          // buildings changing between parts and far mesh a frame
     // Cells of the TerrainManager's building archive not loaded (or not built yet) within this
     // distance (m) draw their buildings' baked far meshes (coarsest level, from cacheDirectory)
@@ -78,6 +84,7 @@ public:
     bool ShellsOn() const;   // shellLevel, or ENGINE_BUILDING_SHELLS for a run
     bool CardsOpaque() const;   // shellCardsOpaque, or ENGINE_BUILDING_SHELL_CARDS_OPAQUE for a run
 
+    void Start() override;
     void Disabled() override;
     void OnDestroy() override;
     bool RequiresUpdate() const override { return false; }
@@ -145,6 +152,7 @@ private:
     void StartMerge(Engine::Scene::Scene& scene, Cell& cell, std::vector<bool> shownFar, int level, uint64_t signature);
     void ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge& merge);
     void ReleaseAll();
+    void RebuildCache(Engine::Scene::Scene& scene);   // Start: the archive's cells baked when it changed
 
     std::map<uint64_t, Cell> m_cells;   // by cell object id
     Statistics m_statistics;

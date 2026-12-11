@@ -20,4 +20,3 @@ Engine/Core/Assets/Apocalypse/**/*.heights filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/Apocalypse/**/*.paint filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/Apocalypse/**/*.objects filter=lfs diff=lfs merge=lfs -text
 Engine/Core/Assets/Apocalypse/**/*.ktx2 filter=lfs diff=lfs merge=lfs -text
-Engine/Core/Assets/Apocalypse/**/*.farmesh filter=lfs diff=lfs merge=lfs -text

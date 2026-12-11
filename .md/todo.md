@@ -87,8 +87,9 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
   the test scene (views "Room ..."). 2026-12-04: every kit building furnished on every floor (floor kits,
   stair core, doors as objects with saved state, clear glass, wrecked ruin floors; the whole city through
-  `tools/apocalypse_interior_rule.py`; apocalypse_notes.md "Interiors in the buildings"). Open: wall and
-  ceiling materials, door texture, core ground floor (terrain under the stair, stretched), floor holes in
+  `tools/apocalypse_interior_rule.py`; apocalypse_notes.md "Interiors in the buildings"). Wall, floor and
+  ceiling materials done 2026-12-11 (`tools/apocalypse_interior_surfaces.py`). Open: door leaf texture
+  (harsh white four-panel leaves), core ground floor (terrain under the stair, stretched), floor holes in
   ruins, undo for door edits, cost of the city's interiors on the target machine.
 - [ ] Street colliders, content choices for the user (apocalypse_notes.md "Prefab parts and scene objects"; the
   engine's compound colliders are built): sidewalk sheds collide as a solid 2.9 x 3.7 x 3.5 m box (you cannot walk
@@ -157,7 +158,21 @@ are done (todo_history.md "Bridges").
   - check by hand in the editor: `profileHeights` and its settings, dragging a tube point (cut and portal
     move), the `RoadTunnels` inspector, gaps and derived decks.
 - [ ] Phase 5, Manhattan's bridges one type at a time (landings joined to the city and the outskirts roads,
-  real deck heights, piers, structure; landmark towers in Blender with the user's go-ahead).
+  real deck heights, piers, structure; landmark towers in Blender with the user's go-ahead). Each type's kit
+  includes its maintenance access as objects and meshes (cable handropes and stanchions, tower ladders and
+  hatches, saddle platforms, under-deck catwalks and travellers, edge walkways, pier ladders; bridges_plan.md
+  "Decisions", 2026-12-11), with walkable colliders but no climbing mechanic.
+  Started 2026-12-11 with Brooklyn: dimensions from the HAER NY-18 sheet and references in
+  `.local/reference-images/bridges/brooklyn/`; `BridgeCable` (one object per cable and span: parabolic main
+  cable with bands, suspenders, diagonal stays, handropes on stanchions; RoadSystemTests `TestBridgeCable`) in
+  `Scenes/Apocalypse/bridge_cable_test.scene` (`tools/bridge_cable_test_scene.py`, placeholder towers, deck and
+  anchorages). Next: the Brooklyn tower in Blender (check the Sketchfab candidates in its `sources.md` first),
+  the anchorages, the stiffening trusses and promenade, then the city's deck at the real landings.
+  2026-12-11: all eighteen water sections laid shore to shore (`tools/apocalypse_bridges.py`, bridges_plan.md
+  "The crossings laid"): profile roads ending at the water's edge and joined to the network at all 36 ends, generic
+  steel towers, trusses, cables, piers, the Brooklyn tower modelled in Blender. Next: the user's go-ahead on the
+  Brooklyn tower before the other landmark towers; the RFK island hub; Jerome Avenue and E 161st Street for Macombs
+  Dam's Bronx end; real deck heights and sags from sources; Brooklyn's promenade.
 - [ ] Phase 6, the outskirts' crossings, far views, setting state, perf pass.
 - [ ] Outskirts: far canopy for the land beyond the 3 km belt; secondary roads if wanted.
 

@@ -254,9 +254,11 @@ uint64_t RecordHash(const BuildingAssembly& building)
     // this list with the next format revision.
     auto record = building.Serialize();
     for (const char* runtimeOnly : {"colliderHeight", "floorsPerBlock", "stampGround", "groundBand", "groundDrop",
-             "groundFill", "disarray"}) record.Erase(runtimeOnly);
+             "groundFill", "groundFollow", "groundDepth", "disarray"}) record.Erase(runtimeOnly);
     // Unset (no limit), it changes nothing: left out so the buildings without it keep their keys.
     if (building.frontRoom <= 0.f) record.Erase("frontRoom");
+    if (building.baseCourse) record.Erase("baseCourse");   // (the default: keys baked before it stay)
+    if (building.groundLine.empty()) record.Erase("groundBlind");   // (no ground line: it changes nothing)
     const std::string text = Engine::Serialization::JsonWriteCompact(record);
     uint64_t hash = 1469598103934665603ull;
     for (const unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;

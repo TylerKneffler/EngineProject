@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="BrooklynTower" enabled="true">
+    <components>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Bridges/Brooklyn/Meshes/BrooklynTower_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="false" />
+      <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.meshPath="Assets/Apocalypse/Bridges/Brooklyn/Meshes/BrooklynTower_LOD0.mesh" MeshObjectCollider.convex="false" />
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Material Material.materialAsset="Assets/Apocalypse/Bridges/Brooklyn/Materials/granite.material" />
+    </components>
+    <children />
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

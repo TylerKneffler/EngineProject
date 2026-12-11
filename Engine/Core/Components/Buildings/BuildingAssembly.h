@@ -51,6 +51,10 @@ public:
     // a building raised onto sloping ground stands on it where the ground falls away (set by
     // tools/apocalypse_ground_rule.py). 0: the kit's depth.
     float foundation = 0.f;
+    // Lay the kit's concrete base course (kit.json "plinth") under the outside walls, down to
+    // the foundation. Off: the walls stand on the ground floor's line, seated in the ground by
+    // the ground stamp (groundFollow, groundDepth), with no base course or basement storeys.
+    bool baseCourse = true;
     // How far below the ground floor the street in front of the entrance lies (m): the entrance
     // gets concrete steps down to it (set by tools/apocalypse_ground_rule.py). 0: none.
     float entranceDrop = 0.f;
@@ -67,6 +71,20 @@ public:
     float groundBand = 2.5f;
     float groundDrop = -1.f;
     bool groundFill = true;
+    // Seated in the ground: the outline is cut into the terrain at the terrain's own height
+    // (never under the ground floor) instead of a level pad ramping out over groundBand, so
+    // the ground meets the walls as it lies (a building sunk into a slope).
+    bool groundFollow = false;
+    // How far under the ground floor the ground is dug out inside the outline (m): walls down
+    // from the outline and a floor in the terrain's collision (the basement's depth, or a
+    // little to seat the building). 0: the fill at the pad.
+    float groundDepth = 0.f;
+    // The ground against its outside walls (BuildingAssemblySpec::groundLine: points along the
+    // ground-floor outline, x and z in its frame, y the ground over the ground floor; set by
+    // tools/apocalypse_ground_rule.py from the terrain): a masonry bay the ground covers by
+    // groundBlind or more over its floor is laid as plain wall instead of its window or door.
+    std::vector<glm::vec3> groundLine;
+    float groundBlind = .8f;
     // Share of a ruined (damaged or partly collapsed) masonry building's upper bays broken out,
     // in clusters; -1: by its ruin.
     float ruinOpenings = -1.f;

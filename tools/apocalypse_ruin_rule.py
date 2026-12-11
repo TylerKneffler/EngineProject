@@ -1600,11 +1600,12 @@ def building_archive(text, states, rule=None, write=True):
                                      if tier.get("from", 0) < building["floors"]] or building.get("tiers", [])[:1]
                 record = dict(record, building=building)
                 lowered += 1
-            # ...on the ground: raised onto it where it rises a little (tools/apocalypse_ground_rule.py)
-            settled = ground_rule.ground_settings(record, cell, header)
+            # ...on the ground (tools/apocalypse_ground_rule.py): seated in it, sunk to the lowest
+            # ground along its outline; a leaning or toppled one raised onto it, on its base course.
+            tilt = b.get("tilt") if b and b["state"] != "Collapsed" else None
+            settled = ground_rule.ground_settings(record, cell, header, seated=not tilt)
             if settled["position"][1] != record["position"][1]:
                 RAISED[name] = settled["position"][1] - record["position"][1]
-            tilt = b.get("tilt") if b and b["state"] != "Collapsed" else None
             if tilt:
                 building = dict(settled["building"])
                 building["foundation"] = round(max(building.get("foundation", 0.0), tilt["lift"] + 1.5), 2)
@@ -1627,24 +1628,24 @@ def building_archive(text, states, rule=None, write=True):
                   "assembled buildings breached": breached, "assembled buildings tilted": tilted}
 
 
-RAISED = {}          # building name -> how far building_archive raised it onto the ground (m)
+RAISED = {}          # building name -> how far building_archive moved it onto the ground (m, up +)
 RAISED_LAYERS = ("Ruins", "Ruin debris", WRECKS)
 
 
-def raise_ruin_pieces(cells, span_x, span_z, shapely, raised=None):
-    """Ruin pieces on a building that building_archive raised onto the ground (its base
-    course, tools/apocalypse_ground_rule.py) move up with it: they were laid out on the
-    city's building heights. Pieces on the street around it stay on the ground."""
+def raise_ruin_pieces(cells, span_x, span_z, shapely, raised=None, layers=RAISED_LAYERS):
+    """Ruin pieces on a building that building_archive moved onto the ground (seated, or raised
+    onto its base course: tools/apocalypse_ground_rule.py) move with it: they were laid out on
+    the city's building heights. Pieces on the street around it stay on the ground."""
     import apocalypse_footprints as footprints
     raised = RAISED if raised is None else raised
-    tiers = [tier for tier in footprints.tiers(span_x, span_z, shapely) if raised.get(tier.name, 0.0) > 0.005]
+    tiers = [tier for tier in footprints.tiers(span_x, span_z, shapely) if abs(raised.get(tier.name, 0.0)) > 0.005]
     if not tiers:
         return {"ruin pieces raised with their building": 0}
     tree = shapely.STRtree([tier.polygon for tier in tiers])
     moved = 0
     for (cx, cz), entries in cells.items():
         for i, (name, placements, exact) in enumerate(entries):
-            if name not in RAISED_LAYERS:
+            if name not in layers:
                 continue
             out = []
             for p in placements:

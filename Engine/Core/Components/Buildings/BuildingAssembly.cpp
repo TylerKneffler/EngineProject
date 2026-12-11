@@ -152,6 +152,10 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("foundation", foundation, "Building");
     RegisterFieldTooltip("foundation", "How far below the ground floor its concrete base course reaches (m), so "
         "a building raised onto sloping ground stands on it where the ground falls away. 0: the kit's depth.");
+    RegisterField("baseCourse", baseCourse, "Building");
+    RegisterFieldTooltip("baseCourse", "Lay the kit's concrete base course under the outside walls (down to the "
+        "foundation). Off: no base course or basement storeys; seat the building in the ground instead (Ground: "
+        "groundFollow, groundDepth).");
     RegisterField("entranceDrop", entranceDrop, "Building");
     RegisterFieldTooltip("entranceDrop", "How far below the ground floor the street in front of the entrance lies "
         "(m): the entrance gets concrete steps down to it. 0: none.");
@@ -170,6 +174,18 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("groundFill", groundFill, "Ground");
     RegisterFieldTooltip("groundFill", "Fill the pad under the building in the terrain's collision (the drawn "
         "ground is always open inside, hidden by the floor). Off: open there too (a basement brings its own floor).");
+    RegisterField("groundFollow", groundFollow, "Ground");
+    RegisterFieldTooltip("groundFollow", "Seat the building in the ground: the terrain is cut along the outline at "
+        "its own height (never under the ground floor) and meets the walls as it lies, instead of a level pad "
+        "ramping out over groundBand. Keep groundBand small (a few decimetres).");
+    RegisterField("groundDepth", groundDepth, "Ground");
+    RegisterFieldTooltip("groundDepth", "How far under the ground floor the ground is dug out inside the outline "
+        "(m): walls down from the outline and a floor in the terrain's collision (a basement's depth, or a little "
+        "to seat the building). 0: the fill at the pad.");
+    RegisterField("groundBlind", groundBlind, "Ground");
+    RegisterFieldTooltip("groundBlind", "Where the ground against an outside wall rises this far over a bay's floor "
+        "(m), the bay is laid as plain wall instead of its window or door (the ground line along the walls is set "
+        "with the building's placement, tools/apocalypse_ground_rule.py).");
     RegisterField("ruinOpenings", ruinOpenings, "Building");
     RegisterFieldTooltip("ruinOpenings", "Share of a damaged or partly collapsed masonry building's upper bays "
         "that are broken out, in clusters (a partly collapsed one also loses part of its top floor). -1: by its "
@@ -231,6 +247,9 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.backDoors = backDoors;
     spec.ruin = ruin;
     spec.foundation = foundation;
+    spec.baseCourse = baseCourse;
+    spec.groundLine = groundLine;
+    spec.groundBlind = groundBlind;
     spec.entranceDrop = entranceDrop;
     spec.frontRoom = frontRoom;
     spec.ruinOpenings = ruinOpenings;
@@ -318,6 +337,12 @@ uint64_t BuildingAssembly::PlacementsKey() const
     // sharing and pose, which placements do not depend on).
     uint64_t hash = Signature(nullptr, false);
     MixValue(hash, foundation);
+    if (!baseCourse) MixValue(hash, 0x62617365ull);   // (on: the hash, and the far mesh, stay as baked)
+    if (!groundLine.empty())
+    {
+        MixValue(hash, groundBlind);
+        for (const auto& point : groundLine) MixValue(hash, point);
+    }
     MixValue(hash, entranceDrop);
     if (frontRoom > 0.f) MixValue(hash, frontRoom);      // (unset: the hash, and the far mesh, stay as baked)
     MixValue(hash, ruinOpenings);
@@ -1467,6 +1492,7 @@ void BuildingAssembly::UpdateGroundStamps(Engine::Scene::Scene& scene)
         mix(uint64_t(uintptr_t(manager)));
         mixFloat(building->groundBand); mixFloat(building->groundDrop); mixFloat(building->entranceDrop);
         mixFloat(building->width); mixFloat(building->depth); mix(building->groundFill ? 1 : 2);
+        mix(building->groundFollow ? 3 : 4); mixFloat(building->groundDepth); mixFloat(building->m_boundsRadius);
         for (const auto& tier : building->tiers)
         {
             mix(uint64_t(tier.fromFloor));
@@ -1479,7 +1505,10 @@ void BuildingAssembly::UpdateGroundStamps(Engine::Scene::Scene& scene)
             if (tier.fromFloor == 0 && tier.outline.size() >= 3) { outline = tier.outline; break; }
         if (outline.empty())
             outline = {{0.f, 0.f}, {building->width, 0.f}, {building->width, -building->depth}, {0.f, -building->depth}};
-        const float padDrop = std::max(0.f, building->groundDrop >= 0.f ? building->groundDrop : building->entranceDrop);
+        // Seated (groundFollow): the outline at the ground floor, the terrain keeping its height above it.
+        const bool follow = building->groundFollow;
+        const float padDrop = follow ? 0.f
+            : std::max(0.f, building->groundDrop >= 0.f ? building->groundDrop : building->entranceDrop);
         const glm::dmat4 toManager = glm::inverse(manager->Owner->transform.GetWorldMatrixD()) *
             building->Owner->transform.GetWorldMatrixD();
         std::vector<glm::vec3> border;
@@ -1493,20 +1522,30 @@ void BuildingAssembly::UpdateGroundStamps(Engine::Scene::Scene& scene)
         if (found != state.stamps.end() && found->second.valid) state.dirty.insert({found->second.manager, found->second.cell});
         const float spanX = float(manager->cellsX) * manager->cellWidth, spanZ = float(manager->cellsY) * manager->cellDepth;
         if (spanX <= 0.f || spanZ <= 0.f ||
-            !MakeTerrainStampCut(std::move(border), std::max(building->groundBand, .05f), false, stamp.cut))
+            !MakeTerrainStampCut(std::move(border), std::max(building->groundBand, .05f), follow, stamp.cut))
         {
             stamp.cut = {};
             state.stamps[building] = std::move(stamp);
             continue;
         }
-        stamp.cut.fill = building->groundFill;
+        stamp.cut.fill = building->groundFill || building->groundDepth > 0.f;
         stamp.cut.fillCollisionOnly = true;   // the floor and base course hide the drawn ground inside
+        stamp.cut.pitDepth = std::max(0.f, building->groundDepth);
         // Ground anywhere from well below the pad up to the ground floor (and the ramp's reach
         // above it) inside the footprint is replaced: the building was raised onto the highest
         // ground inside it (tools/apocalypse_ground_rule.py).
         const float pad = stamp.cut.inner.front().y;
-        stamp.cut.yLow = std::min(stamp.cut.yLow, pad - std::max(building->foundation, 2.f) - 2.f);
+        stamp.cut.yLow = std::min(stamp.cut.yLow, pad - std::max({building->foundation, building->groundDepth, 2.f}) - 2.f);
         stamp.cut.yHigh = std::max(stamp.cut.yHigh, pad + padDrop + std::max(building->groundBand, 2.f) + 2.f);
+        if (follow)
+        {
+            // The ground it is sunk into rises along and inside the outline: anything up to the
+            // building's top goes (its bounding sphere once assembled, else its floors).
+            stamp.cut.flatFloor = pad;
+            const float top = building->m_boundsRadius > 0.f ? building->m_boundsCentre.y + building->m_boundsRadius
+                : float(std::max(building->floors, 1)) * 4.f;
+            stamp.cut.yHigh = std::max(stamp.cut.yHigh, pad + top);
+        }
         stamp.valid = true;
         const glm::vec2 middle = (stamp.cut.low + stamp.cut.high) * .5f;
         stamp.cell = {int(std::floor(middle.x / spanX)), int(std::floor(middle.y / spanZ))};
@@ -2416,6 +2455,13 @@ JsonValue BuildingAssembly::Serialize() const
                 .Set("name", JsonValue(entry.name)));
         out.Set("bayOverlays", std::move(list));
     }
+    if (!groundLine.empty())
+    {
+        // Flat x, z, height triples.
+        JsonValue list = JsonValue::MakeArray(groundLine.size() * 3);
+        for (const auto& point : groundLine) list.Push(JsonValue(point.x)).Push(JsonValue(point.z)).Push(JsonValue(point.y));
+        out.Set("groundLine", std::move(list));
+    }
     if (!tiers.empty())
     {
         // Points as flat x, z lists (cm-exact numbers as written).
@@ -2538,6 +2584,10 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
                 entry["column"].IsNumber() ? entry["column"].AsInt() : 0,
                 entry["floor"].IsNumber() ? entry["floor"].AsInt() : 0, name});
     }
+    groundLine.clear();
+    const auto& line = value["groundLine"];
+    for (size_t k = 0; k + 2 < line.ArraySize(); k += 3)
+        groundLine.emplace_back(line.ArrayAt(k).AsFloat(), line.ArrayAt(k + 2).AsFloat(), line.ArrayAt(k + 1).AsFloat());
     tiers.clear();
     const auto points = [](const JsonValue& list) {
         std::vector<glm::vec2> ring;

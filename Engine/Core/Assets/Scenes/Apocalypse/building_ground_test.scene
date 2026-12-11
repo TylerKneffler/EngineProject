@@ -1,0 +1,707 @@
+<?xml version="1.0"?>
+<Scene xmlns:components="urn:engine-components" version="1">
+  <settings dimension="0" showGrid="false" gridHalfSize="10" gridCellSize="1" gridOpacity="0.40000000596046448" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="Assets/Textures/Skyboxes/editor-default-sky.png" hdriLightingEnabled="true" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" textureLodEnabled="false" textureLodNearDistance="12" textureLodFarDistance="48" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="-0.75" bloomEnabled="true" bloomIntensity="0.06" colorGradingEnabled="true" gradingBalance="0" gradingContrast="1.05" gradingSaturation="0.78" sunDiscEnabled="true" sunDiscAngularDiameter="0.80000001192092896" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="true" prefabBuildBudgetMs="1.5" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" waitForWorldBeforePlay="true" portalDebugVisuals="false" sceneCameraWarpLookThrough="false" portalDebugWireframe="false" portalDebugTintRemoteView="true" portalDebugOverlayAlpha="0.44999998807907104" portalRecursionDepth="2" portalConnectionRepeatLimit="2" portalMaxViewsPerFrame="24">
+    <graphicsQuality preset="0" geometry="-1" vegetation="-1" viewDistance="-1" texture="-1" material="-1" shadows="-1" renderScale="-1" />
+    <gridColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</gridColor>
+    <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
+    <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.12999999523162842 0.15000000596046448</ambientColor>
+    <atmosphereFog enabled="false" density="0.003" heightFalloff="0.0022" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.6" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" lightShafts="true" lightShaftSamples="8" lightShaftStrength="1.2">
+      <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.74 0.66 0.5</inscatterColor>
+    </atmosphereFog>
+    <volumetricClouds enabled="true" coverage="0.8" density="0.04" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" maxDistance="30000">
+      <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.62000000476837158 0.75</ambientColor>
+    </volumetricClouds>
+    <physicalSky enabled="true" groundHeight="-40" rayleighScale="0.55" mieScale="14" mieScaleHeight="2200" mieAnisotropy="0.80000001192092896" ozoneScale="1" skyIntensity="2.4000000953674316" attenuateSun="true" aerialPerspective="false">
+      <groundAlbedo _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.30000001192092896 0.30000001192092896</groundAlbedo>
+    </physicalSky>
+    <autoExposure enabled="true" minEv="-4" maxEv="4" speedUp="3" speedDown="1" lowPercent="0.5" highPercent="0.94999998807907104" groundWeight="1" />
+    <ambientOcclusion enabled="true" radius="1.5" intensity="1" temporalBlend="0.15000000596046448" />
+    <gradingShadowTint _arrayEncoding="spaceSeparatedNumbers">0.94 1.0 1.0</gradingShadowTint>
+    <gradingHighlightTint _arrayEncoding="spaceSeparatedNumbers">1.08 1.0 0.88</gradingHighlightTint>
+  </settings>
+  <objects>
+    <item name="Landscape Explorer" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-100 4.10376671 34</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-100 5 20</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:FirstPersonController FirstPersonController.moveSpeed="25" FirstPersonController.sprintMultiplier="10" FirstPersonController.lookSensitivity="0.0024999999441206455" FirstPersonController.invertY="false" FirstPersonController.lockCursor="true" FirstPersonController.flightMode="true" FirstPersonController.flightResponse="3" FirstPersonController.flightGroundClearance="1.5" FirstPersonController.flightMinimumHeight="-38.799999237060547" />
+        <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Capsule" PrimitiveObjectCollider.radius="0.34999999403953552" PrimitiveObjectCollider.height="1.7999999523162842" PrimitiveObjectCollider.bendGrass="true" PrimitiveObjectCollider.alignToBoneChild="false" PrimitiveObjectCollider.fitToSkinnedMesh="false" PrimitiveObjectCollider.childBone="">
+          <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0 0 0</PrimitiveObjectCollider.center>
+          <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">1 1 1</PrimitiveObjectCollider.size>
+        </components:PrimitiveObjectCollider>
+        <components:RigidBody RigidBody.bodyType="Dynamic" RigidBody.mass="75" RigidBody.useGravity="false" RigidBody.gravityScale="1" RigidBody.linearDamping="0.05000000074505806" RigidBody.angularDamping="0.05000000074505806" RigidBody.friction="0.80000001192092896" RigidBody.restitution="0" RigidBody.isTrigger="false" RigidBody.continuousCollision="true" RigidBody.freezePositionX="false" RigidBody.freezePositionY="false" RigidBody.freezePositionZ="false" RigidBody.freezeRotationX="true" RigidBody.freezeRotationY="true" RigidBody.freezeRotationZ="true" RigidBody.collisionLayer="1" RigidBody.collisionMask="-1" RigidBody.collisionIdentifier="">
+          <RigidBody.gravityDirection _arrayEncoding="spaceSeparatedNumbers">0 -1 0</RigidBody.gravityDirection>
+          <RigidBody.initialLinearVelocity _arrayEncoding="spaceSeparatedNumbers">0 0 0</RigidBody.initialLinearVelocity>
+          <RigidBody.initialAngularVelocity _arrayEncoding="spaceSeparatedNumbers">0 0 0</RigidBody.initialAngularVelocity>
+          <RigidBody.frictionBehaviors _arrayEncoding="spaceSeparatedNumbers" />
+        </components:RigidBody>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Performance overlay" enabled="false">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:PerformanceOverlayView />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Late afternoon sun" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 20 -10</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">1 2.4000000953674316 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Light Light.lightType="1" Light.intensity="3.2000000476837158" Light.range="8" Light.falloff="2" Light.intensityMode="0" Light.innerConeAngle="25" Light.outerConeAngle="35" Light.lightingChannels="-1" Light.cookieTexture="Assets/Textures/Atmosphere/Cloud_Shadow.png" Light.iesProfileTexture="" Light.cookieScale="2400" Light.cookieScrollX="6" Light.cookieScrollY="2" Light.baked="false" Light.castsShadows="true" Light.shadowStrength="1" Light.shadowDepthBias="0.00050000002374872565" Light.shadowNormalBias="0.059999998658895493" Light.shadowResolutionScale="1" Light.shadowFilterScale="1">
+          <Light.color _arrayEncoding="spaceSeparatedNumbers">1 0.95999997854232788 0.89999997615814209</Light.color>
+        </components:Light>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Apocalypse test terrain" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:TerrainManager TerrainManager.cellsX="32" TerrainManager.cellsY="32" TerrainManager.cellWidth="4" TerrainManager.cellDepth="4" TerrainManager.loadedRadius="3" TerrainManager.unloadMarginCells="1" TerrainManager.editorRadius="3" TerrainManager.farRadius="2" TerrainManager.lod2Radius="2" TerrainManager.lod4Radius="3" TerrainManager.maxLodChangesPerUpdate="4" TerrainManager.maxLoadsPerUpdate="6" TerrainManager.maxUnloadsPerUpdate="4" TerrainManager.asyncStreaming="true" TerrainManager.prefetchAdjacentCells="true" TerrainManager.proceduralOakMeadow="false" TerrainManager.maxPreparedCells="4" TerrainManager.maxUploadsPerUpdate="4" TerrainManager.farVolumeDetail="2" TerrainManager.farVolumeStepMetres="32" TerrainManager.farVolumeInstallMilliseconds="1.5" TerrainManager.virtualTexture="false" TerrainManager.distantGrass="true" TerrainManager.virtualTextureLevels="6" TerrainManager.virtualTextureResolution="2048" TerrainManager.virtualTextureTexelMillimetres="4" TerrainManager.farObjectRadius="0" TerrainManager.maxCommitMilliseconds="2" TerrainManager.farObjectBlockCells="8" TerrainManager.farObjectMeshes="false" TerrainManager.nearObjectBlockCells="2" TerrainManager.volumeSampleSpacing="2" TerrainManager.volumeLod1Distance="160" TerrainManager.volumeLod2Distance="320" TerrainManager.volumeLod3Distance="640" TerrainManager.volumeFixedEdges="true" TerrainManager.volumeSteepLayer="4" TerrainManager.farObjectProjectLayer="Trees" TerrainManager.farCanopyDistance="2200" TerrainManager.batchFarCells="true" TerrainManager.fastRuntimeLighting="true" TerrainManager.longRangeShadows="true" TerrainManager.longRangeShadowSoftness="1.5" TerrainManager.stochasticTerrainVariation="true" TerrainManager.terrainMacroColorEnabled="true" TerrainManager.macroColorMap="true" TerrainManager.macroColorNear="256" TerrainManager.macroColorFar="640" TerrainManager.canopyRelief="0.60000002384185791" TerrainManager.paintResolution="0" TerrainManager.reliefMapping="true" TerrainManager.reliefShadows="false" TerrainManager.measurementGrid="false" TerrainManager.generateColliders="true" TerrainManager.streamCollidersByDistance="true" TerrainManager.manageAuthoredCellColliders="false" TerrainManager.streamedPrefabPath="" TerrainManager.reuseStreamedPrefabCells="false" TerrainManager.streamedPrefabCellName="Terrain Cell" TerrainManager.streamedPrefabHalfExtent="0" TerrainManager.streamedPrefabRadius="1" TerrainManager.colliderActivationDistance="1" TerrainManager.cpuBudgetMiB="512" TerrainManager.gpuBudgetMiB="256" TerrainManager.cacheBudgetMiB="1024" TerrainManager.viewerObjectName="Landscape Explorer" TerrainManager.viewerFollowsGameCamera="true" TerrainManager.cellDataDirectory="Engine/Core/Assets/Apocalypse/Terrain/GroundTest" TerrainManager.objectArchive="" TerrainManager.heightArchive="Assets/Apocalypse/Terrain/GroundTest/world.heights" TerrainManager.paintArchive="Assets/Apocalypse/Terrain/GroundTest/world.paint" TerrainManager.cacheDirectory=".local/cache/apocalypse_test" TerrainManager.defaultPaintLayer="3" TerrainManager.layerRepeatMetres="2" TerrainManager.archiveFarTerrain="true" TerrainManager.archiveColorBrightness="0.85000002384185791" TerrainManager.steepMaterial="Assets/TerrainData/Sculpts/cliff_rock.material" TerrainManager.canopyCrownTable="Assets/Prefabs/Woodland/tree_crowns.json" TerrainManager.runtimeBakeDirectory="" TerrainManager.requireRuntimeBake="false" TerrainManager.cellDataGeneration="0" TerrainManager.buildingArchive="">
+          <TerrainManager.objectLayerNames>
+            </TerrainManager.objectLayerNames>
+          <TerrainManager.objectLayerSettings>
+            </TerrainManager.objectLayerSettings>
+          <TerrainManager.foliageFiles _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.objectFiles _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.objectLayerCells _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.terrainLayers>
+            <item material="Assets/City/Manhattan/Materials/terrain_concrete.material" />
+            <item material="Assets/Materials/Terrain/PBR/sand.material" />
+            <item material="Assets/City/Manhattan/Materials/terrain_asphalt.material" />
+            <item material="Assets/Materials/Terrain/PBR/grass.material" />
+            <item material="Assets/Materials/Terrain/PBR/forest_soil.material" />
+          </TerrainManager.terrainLayers>
+          <TerrainManager.cells _arrayEncoding="spaceSeparatedNumbers" />
+          <TerrainManager.proceduralRuns>
+            <item y="-1" start="-1" end="1" />
+            <item y="0" start="-1" end="1" />
+            <item y="1" start="-1" end="1" />
+          </TerrainManager.proceduralRuns>
+          <TerrainManager.editedCells _arrayEncoding="spaceSeparatedNumbers" />
+        </components:TerrainManager>
+        <components:RoadCurbs RoadCurbs.terrainObjectName="" RoadCurbs.cornerRadius="3" RoadCurbs.curbWidth="0.15" RoadCurbs.reveal="0.02" RoadCurbs.bury="0.12" RoadCurbs.colliders="true" RoadCurbs.material="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+        <components:RoadDecks RoadDecks.terrainObjectName="" RoadDecks.thickness="0.35" RoadDecks.parapetHeight="1.05" RoadDecks.parapetWidth="0.4" RoadDecks.sidewalkRaise="0.18" RoadDecks.step="4" RoadDecks.girders="5" RoadDecks.girderDepth="1.3" RoadDecks.girderWidth="0.45" RoadDecks.colliders="true" RoadDecks.surfaceMaterial="Engine/Core/Assets/Roads/Materials/deck_asphalt.material" RoadDecks.structureMaterial="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+        <components:RoadTunnels RoadTunnels.terrainObjectName="" RoadTunnels.clearance="4.8" RoadTunnels.catwalkSide="1" RoadTunnels.catwalkWidth="0.9" RoadTunnels.catwalkHeight="0.8" RoadTunnels.curbWidth="0.3" RoadTunnels.curbHeight="0.25" RoadTunnels.lightHeight="0.15" RoadTunnels.lightDrop="0.35" RoadTunnels.entranceFrame="1.2" RoadTunnels.step="4" RoadTunnels.colliders="true" RoadTunnels.surfaceMaterial="Engine/Core/Assets/Roads/Materials/deck_asphalt.material" RoadTunnels.wallMaterial="Engine/Core/Assets/Roads/Materials/tunnel_tile.material" RoadTunnels.ceilingMaterial="Engine/Core/Assets/Roads/Materials/tunnel_tile.material" RoadTunnels.structureMaterial="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" RoadTunnels.lightMaterial="Engine/Core/Assets/Roads/Materials/tunnel_light.material" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Seated buildings" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Seated Tenement" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 2.07983562 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="5" BuildingAssembly.seed="21" BuildingAssembly.interior="3" BuildingAssembly.baseCourse="false" BuildingAssembly.stampGround="true" BuildingAssembly.groundFollow="true" BuildingAssembly.groundBand="0.25" BuildingAssembly.groundDepth="0.3">
+              <BuildingAssembly.groundLine _arrayEncoding="spaceSeparatedNumbers">0 0 0 3.17 0 0.1 6.33 0 0.2 9.5 0 0.3 9.5 -3.67 0.55 9.5 -7.33 0.95 9.5 -11 1.49 9.5 -14.67 2.09 9.5 -18.33 2.68 9.5 -22 3.18 6.33 -22 2.93 3.17 -22 2.68 0 -22 2.43 0 -18.33 2.01 0 -14.67 1.51 0 -11 1 0 -7.33 0.55 0 -3.67 0.2</BuildingAssembly.groundLine>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Brownstone" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-95.5 2.54256822 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/Brownstone/kit.json" BuildingAssembly.width="6.3" BuildingAssembly.depth="15" BuildingAssembly.floors="4" BuildingAssembly.seed="24" BuildingAssembly.interior="3" BuildingAssembly.baseCourse="false" BuildingAssembly.stampGround="true" BuildingAssembly.groundFollow="true" BuildingAssembly.groundBand="0.25" BuildingAssembly.groundDepth="0.3">
+              <BuildingAssembly.groundLine _arrayEncoding="spaceSeparatedNumbers">0 0 0 3.15 0 0.1 6.3 0 0.2 6.3 -3.75 0.5 6.3 -7.5 1 6.3 -11.25 1.65 6.3 -15 2.39 3.15 -15 2.19 0 -15 2 0 -11.25 1.33 0 -7.5 0.73 0 -3.75 0.27</BuildingAssembly.groundLine>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Cast iron" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-84.2 2.90318053 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/CastIronLoft/kit.json" BuildingAssembly.width="15" BuildingAssembly.depth="30" BuildingAssembly.floors="6" BuildingAssembly.seed="25" BuildingAssembly.interior="3" BuildingAssembly.baseCourse="false" BuildingAssembly.stampGround="true" BuildingAssembly.groundFollow="true" BuildingAssembly.groundBand="0.25" BuildingAssembly.groundDepth="0.3">
+              <BuildingAssembly.groundLine _arrayEncoding="spaceSeparatedNumbers">0 0 0 3.75 0 0.12 7.5 0 0.24 11.25 0 0.36 15 0 0.48 15 -3.75 0.86 15 -7.5 1.49 15 -11.25 2.33 15 -15 3.26 15 -18.75 4.16 15 -22.5 4.9 15 -26.25 5.41 15 -30 5.65 11.25 -30 5.32 7.5 -30 4.99 3.75 -30 4.66 0 -30 4.33 0 -26.25 4.13 0 -22.5 3.71 0 -18.75 3.09 0 -15 2.34 0 -11.25 1.55 0 -7.5 0.85 0 -3.75 0.32</BuildingAssembly.groundLine>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Glass" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-64.2 3.54143239 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/GlassResidential/kit.json" BuildingAssembly.width="22" BuildingAssembly.depth="20" BuildingAssembly.floors="8" BuildingAssembly.seed="26" BuildingAssembly.interior="3" BuildingAssembly.baseCourse="false" BuildingAssembly.stampGround="true" BuildingAssembly.groundFollow="true" BuildingAssembly.groundBand="0.25" BuildingAssembly.groundDepth="0.3">
+              <BuildingAssembly.groundLine _arrayEncoding="spaceSeparatedNumbers">0 0 0 3.67 0 0.12 7.33 0 0.23 11 0 0.35 14.67 0 0.47 18.33 0 0.59 22 0 0.7 22 -4 1.23 22 -8 2.14 22 -12 3.33 22 -16 4.62 22 -20 5.81 18.33 -20 5.53 14.67 -20 5.26 11 -20 4.99 7.33 -20 4.71 3.67 -20 4.44 0 -20 4.17 0 -16 3.2 0 -12 2.15 0 -8 1.18 0 -4 0.43</BuildingAssembly.groundLine>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Tenement steep" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-37.2 4.4030724 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="5" BuildingAssembly.seed="27" BuildingAssembly.interior="3" BuildingAssembly.baseCourse="false" BuildingAssembly.stampGround="true" BuildingAssembly.groundFollow="true" BuildingAssembly.groundBand="0.25" BuildingAssembly.groundDepth="0.3">
+              <BuildingAssembly.groundLine _arrayEncoding="spaceSeparatedNumbers">0 0 0 3.17 0 0.1 6.33 0 0.2 9.5 0 0.3 9.5 -3.67 0.83 9.5 -7.33 1.72 9.5 -11 2.9 9.5 -14.67 4.21 9.5 -18.33 5.5 9.5 -22 6.58 6.33 -22 6.33 3.17 -22 6.08 0 -22 5.84 0 -18.33 4.83 0 -14.67 3.63 0 -11 2.41 0 -7.33 1.32 0 -3.67 0.49</BuildingAssembly.groundLine>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Raised buildings" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Raised Tenement" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">70 5.23888066 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="5" BuildingAssembly.seed="21" BuildingAssembly.interior="3" BuildingAssembly.foundation="3.49" />
+          </components>
+          <children />
+        </item>
+        <item name="Raised Brownstone" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">84.5 4.930067 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/Brownstone/kit.json" BuildingAssembly.width="6.3" BuildingAssembly.depth="15" BuildingAssembly.floors="4" BuildingAssembly.seed="24" BuildingAssembly.interior="3" BuildingAssembly.foundation="2.76" BuildingAssembly.entranceDrop="2.41" BuildingAssembly.stampGround="true" />
+          </components>
+          <children />
+        </item>
+        <item name="Raised Cast iron" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">95.8 8.5683306 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/CastIronLoft/kit.json" BuildingAssembly.width="15" BuildingAssembly.depth="30" BuildingAssembly.floors="6" BuildingAssembly.seed="25" BuildingAssembly.interior="3" BuildingAssembly.foundation="6.04" />
+          </components>
+          <children />
+        </item>
+        <item name="Raised Glass" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">115.8 9.36690625 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/GlassResidential/kit.json" BuildingAssembly.width="22" BuildingAssembly.depth="20" BuildingAssembly.floors="8" BuildingAssembly.seed="26" BuildingAssembly.interior="3" BuildingAssembly.foundation="6.22" />
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement steep" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">142.8 10.96679 20</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/BrickTenement/kit.json" BuildingAssembly.width="9.5" BuildingAssembly.depth="22" BuildingAssembly.floors="5" BuildingAssembly.seed="27" BuildingAssembly.interior="3" BuildingAssembly.foundation="6.97" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Views" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components />
+      <children>
+        <item name="Seated Tenement front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-111.25 5.7 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-105.25 5.07983562 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Tenement side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-98 6.06879653 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-100.5 4.57983562 4.6</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Tenement rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-100.25 9.54551028 -11</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-105.25 5.07983562 -2</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Brownstone front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-98.35 6.05388821 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-92.35 5.54256822 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Brownstone side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-86.7 6.41280822 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-89.2 5.04256822 9.5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Brownstone rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-87.35 10.2494229 -4</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-92.35 5.54256822 5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Cast iron front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-82.7 6.52928311 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-76.7 5.90318053 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Cast iron side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-66.7 7.02167847 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-69.2 5.40318053 -1</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Cast iron rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-71.7 12.0739368 -19</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-76.7 5.90318053 -10</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Glass front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-59.2 7.24313487 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-53.2 6.54143239 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Glass side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-39.7 7.84365332 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-42.2 6.04143239 6</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Glass rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-48.2 14.0386946 -9</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-53.2 6.54143239 0</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Tenement steep front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-38.45 7.87345079 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-32.45 7.4030724 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Tenement steep side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-25.2 8.20897547 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-27.7 6.9030724 4.6</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated Tenement steep rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-27.45 15.9208726 -11</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-32.45 7.4030724 -2</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Seated overview view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-93.85 26 65</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">-68.85 10 10</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">68.75 5.7 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">74.75 8.23888066 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">82 6.06879653 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">79.5 7.73888066 4.6</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">79.75 9.54551028 -11</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">74.75 8.23888066 -2</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Brownstone front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">81.65 6.05388821 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">87.65 7.930067 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Brownstone side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">93.3 6.41280822 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">90.8 7.430067 9.5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Brownstone rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">92.65 10.2494229 -4</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">87.65 7.930067 5</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Cast iron front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">97.3 6.52928311 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">103.3 11.5683306 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Cast iron side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">113.3 7.02167847 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">110.8 11.0683306 -1</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Cast iron rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">108.3 12.0739368 -19</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">103.3 11.5683306 -10</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Glass front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">120.8 7.24313487 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">126.8 12.3669062 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Glass side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">140.3 7.84365332 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">137.8 11.8669062 6</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Glass rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">131.8 14.0386946 -9</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">126.8 12.3669062 0</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement steep front view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">141.55 7.87345079 32</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">147.55 13.96679 20</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement steep side view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">154.8 8.20897547 24</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">152.3 13.46679 4.6</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised Tenement steep rear view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">152.55 15.9208726 -11</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">147.55 13.96679 -2</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Raised overview view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">86.15 26 65</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">111.15 10 10</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+  </objects>
+</Scene>

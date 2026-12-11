@@ -488,6 +488,32 @@ void Put(Placements& out, const std::string& mesh, const std::string& role, glm:
     out.push_back(std::move(placement));
 }
 
+// The highest ground (BuildingAssemblySpec::groundLine, over the ground floor) along a wall's
+// span: from `start` along the unit `direction` for `length` m. Only the line's segments lying on
+// the wall count (both ends within half a metre of it). -1e30: none there.
+float GroundOverSpan(const std::vector<glm::vec3>& line, glm::vec2 start, glm::vec2 direction, float length)
+{
+    constexpr float Near = .5f;
+    float highest = -1e30f;
+    const size_t n = line.size();
+    if (n < 2) return highest;
+    for (size_t i = 0; i < n; ++i)
+    {
+        const glm::vec3& p = line[i], & q = line[(i + 1) % n];
+        const glm::vec2 a(p.x, p.z), b(q.x, q.z);
+        const auto off = [&](glm::vec2 x) { const glm::vec2 d = x - start; return std::abs(d.x * direction.y - d.y * direction.x); };
+        if (off(a) > Near || off(b) > Near) continue;
+        float ta = glm::dot(a - start, direction), tb = glm::dot(b - start, direction);
+        float ha = p.y, hb = q.y;
+        if (tb < ta) { std::swap(ta, tb); std::swap(ha, hb); }
+        const float low = std::max(ta, 0.f), high = std::min(tb, length);
+        if (low > high + 1e-4f) continue;
+        const auto at = [&](float t) { return tb - ta > 1e-6f ? ha + (hb - ha) * (t - ta) / (tb - ta) : std::max(ha, hb); };
+        highest = std::max({highest, at(low), at(high)});
+    }
+    return highest;
+}
+
 int EntranceBay(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, int bays)
 {
     if (spec.entranceColumn >= 0) return std::min(spec.entranceColumn, bays - 1);
@@ -1402,7 +1428,7 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
         serviceSill = found->second.front().position.y;
     // Basement storeys under the ground floor (see the walls): masonry kits with a floor window.
     const int basementStoreys = tower || kit.Module("floor.window").empty() || kit.plinth.mesh.empty() ||
-        spec.foundation <= kit.plinth.depth ? 0
+        !spec.baseCourse || spec.foundation <= kit.plinth.depth ? 0
         : std::max(0, static_cast<int>(std::floor((spec.foundation - kit.plinth.depth) / std::max(F, .5f))));
     for (size_t t = 0; t < tiers.size(); ++t)
     {
@@ -1722,7 +1748,7 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                 // down to the plinth (a hillside building's lower floors), the plinth under them.
                 const int basement = t == 0 && edge.kind != EdgeParty ? basementStoreys : 0;
                 const float low = base - float(basement) * F;
-                if (t == 0 && !kit.plinth.mesh.empty())
+                if (t == 0 && !kit.plinth.mesh.empty() && spec.baseCourse)
                 {
                     const float proud = kit.plinth.proud;
                     const float down = (spec.foundation > 0.f ? spec.foundation : kit.plinth.depth) - (base - low);
@@ -1889,9 +1915,19 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         Put(out, kit.Module("floor.window"), "basement.window", at(x, base - float(k) * F), yaw,
                             {sx, 1.f, 1.f}, edge.face, c, -k, false, {bay, F});
                     const bool service = r == 0 && c == serviceColumn[edgeIndex];
+                    // The ground against this bay (a building seated in a slope): a floor it covers
+                    // by groundBlind or more is plain wall.
+                    const float groundOver = spec.groundLine.empty() || blind.empty() ? -1e30f
+                        : GroundOverSpan(spec.groundLine, edge.a + edge.d * x, edge.d, bay);
                     for (int f = f0; f < f1; ++f)
                     {
-                        if (f > 0) put("floor.window", f, {sx, 1.f, 1.f}, F);
+                        if (groundOver >= level(f) + spec.groundBlind)
+                        {
+                            const float height = f == 0 ? G : F;
+                            Put(out, blind, "floor.blind", at(x, level(f)), yaw, {bay / W, height / F, 1.f}, edge.face, c,
+                                f, false, {bay, height});
+                        }
+                        else if (f > 0) put("floor.window", f, {sx, 1.f, 1.f}, F);
                         else if (service && c != entrance) put("ground.service", 0, {sx, 1.f, 1.f}, G);
                         else if (edge.kind == EdgeStreet) put(c == entrance ? entranceRole : ground, 0, {sx, 1.f, 1.f}, G);
                         else put("floor.window", 0, {sx, G / F, 1.f}, G);
@@ -1903,9 +1939,16 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                                 {bay / 2.f, (f == 0 ? G : F) / 3.f, 1.f}, edge.face, c, f, true);
                 }
                 for (const auto& escape : escapes)
+                {
+                    // Not on floors the ground covers (their bays are plain wall).
+                    const float buried = spec.groundLine.empty() ? -1e30f
+                        : GroundOverSpan(spec.groundLine, edge.a + edge.d * (margin + escape.start * bay), edge.d,
+                            float(escape.span) * bay);
                     for (int f = std::max(1, f0); f < f1; ++f)
-                        Put(out, kit.Module(escape.role), escape.role, at(margin + escape.start * bay, level(f)), yaw,
-                            {sx, 1.f, 1.f}, edge.face, escape.start, f, true);
+                        if (buried < level(f) + spec.groundBlind)
+                            Put(out, kit.Module(escape.role), escape.role, at(margin + escape.start * bay, level(f)), yaw,
+                                {sx, 1.f, 1.f}, edge.face, escape.start, f, true);
+                }
                 // The ground bays' railing out on the sidewalk (a brownstone's areaway) turns back to
                 // the facade at both ends of the front (kit role ground.railingEnd), where the end bay
                 // is the plain ground bay: the stoop's cheek wall closes an entrance bay's side.

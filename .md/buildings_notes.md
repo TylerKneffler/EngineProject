@@ -209,6 +209,35 @@ sources below):
   fillCollisionOnly`: closed in the collision chunks, open in the near leaves, hidden by the floor).
   Walk bench with pads: 11.06 / 14.97 ms median / p95 (DX12, RTX 4090), as without them;
   terrain-format triangles 3.93 M (3.98 M without pads).
+- **Seated buildings (2026-12-11, user: no concrete foundations; the terrain is stamped to the
+  outline and the outline extruded down):** a building sinks to the lowest ground along its outline
+  and the terrain meets its walls as it lies; on a slope, the ground rises against the uphill walls
+  (user's choice over raising the terrain to the floor). New properties:
+  `BuildingAssembly.baseCourse` (Building; off: no kit plinth, no basement storeys),
+  `groundFollow` (Ground; the stamp is a flat cut, `TerrainStampCut::flat`: the ring takes the
+  terrain's height, never under the ground floor, `flatFloor`) and `groundDepth` (Ground; the fill
+  dug that far under the floor, `TerrainStampCut::pitDepth`: walls down from the ring and a floor
+  in the collision chunks, clipped per chunk like the fill). With groundFollow the cut's height range
+  reaches the building's top (the rising ground inside goes). Keep groundBand small (0.25 m):
+  the strip takes the height of the terrain vertex across the band. Tests: MeshStampTests
+  `SeatedPitCase`, BuildingAssemblyTests `TestBaseCourse`. Test scene:
+  `Scenes/Apocalypse/building_ground_test.scene` (`tools/apocalypse_ground_test_scene.py`, its own
+  hillside `Apocalypse/Terrain/GroundTest`; a seated row beside a raised row on the old rule).
+  Captured 2026-12-11 (Vulkan): no gap or concrete where the ground meets the walls, no ground inside
+  the footprints, stoops land on the ground; uphill, the ground covers the lowest windows.
+  Applied to Manhattan the same day (.md/apocalypse_notes.md "Seated instead of raised").
+  Plain wall where the ground covers a bay (2026-12-11, user): `BuildingAssembly.groundLine` (the
+  ground along the ground-floor outline over the ground floor: x, z, height points in the building
+  frame, linear between neighbours; serialized as flat triples, not in the generic inspector) and
+  `groundBlind` (Ground, 0.8 m). The assembler (`GroundOverSpan`) takes the highest ground across
+  each masonry bay's span on its wall (line segments within 0.5 m of the wall count; matched by
+  position, so face numbering does not matter) and lays the kit's `floor.blind` stretched to the bay
+  on every floor it covers by groundBlind or more: no window, door or glass there, and no fire escape
+  on those floors. Glass kits keep their curtain wall (no plain module). `ground_line` in
+  tools/apocalypse_ground_rule.py writes it (corners and at most 4 m apart; only where the ground
+  rises 0.4 m over the floor somewhere). Test: BuildingAssemblyTests `TestBaseCourse` (4 m up the
+  rear wall). Seen in building_ground_test: the frame tops of buried windows no longer poke out of
+  the ground along uphill walls.
 
 Sources: [Kips Bay Towers](https://www.wikiwand.com/en/articles/Kips_Bay_Towers),
 [Kips Bay Towers (SAH Archipedia)](https://sah-archipedia.org/buildings/NY-01-061-0014),

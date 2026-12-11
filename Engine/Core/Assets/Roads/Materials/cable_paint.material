@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.72,
+        0.69,
+        0.62
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 0.62,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": false
+}
