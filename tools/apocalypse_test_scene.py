@@ -143,10 +143,10 @@ def overpass_piers():
 
 # A tunnel (.md/bridges_plan.md "Tunnels", phase 4): a ridge in the scene's south-west
 # corner and a road east along z = TUNNEL_Z through it to the kit avenue, level with the
-# ground. Where the ridge stands RIDGE_COVER or more over the road the road runs in a tunnel
-# (Road.tunnels; RoadTunnels on the terrain lines it); either side of it an open cut down to
-# the road. The bore is volume terrain: the cut and the tube saved as the cells' volume
-# edits (write_bore), as the editor's volume brush saves them.
+# ground. A profile road (Road.profileHeights, .md/bridges_plan.md "Profile roads"): its
+# stretches come from the ridge over it, covered where the ridge stands the road's roofCover
+# over it (RoadTunnels lines it), an open cut either side (the ground cut out to its walls,
+# stitched). No volume bore: write_bore only removes an older one's files.
 RIDGE_X, RIDGE_HEIGHT = 10.0, 16.0
 RIDGE_TOP, RIDGE_FOOT = 14.0, 52.0     # half widths across the ridge (x): its flat top, its foot
 RIDGE_END = (-92.0, -74.0)             # z where it starts to fall off to the north, and where it ends
@@ -185,9 +185,7 @@ def tunnel_item():
     open_west, open_east = entrances(TRENCH_START)
     xs = list(np.arange(TUNNEL_X[0], TUNNEL_X[1] + 1e-6, 10.0))
     road = rt.road_item(name, lanes, "", [(x, TUNNEL_Z) for x in xs],
-                        {"wear": "0.5", "curbs": "false",
-                         "tunnels": f"{open_west - TUNNEL_X[0]:g}-{open_east - TUNNEL_X[0]:g}",
-                         "tunnelRoofs": f"{west - TUNNEL_X[0]:g}-{east - TUNNEL_X[0]:g}"})
+                        {"wear": "0.5", "curbs": "false", "profileHeights": "true"})
     road.find(f"components/{{{NS}}}Road").set("Road.terrainObjectName", TERRAIN)
     for item, x in zip(road.find("children"), xs):
         item.find("transform/Transform.position").text = rt.vec((x, BASE - CARVE, TUNNEL_Z))
@@ -227,13 +225,16 @@ def bore_edits():
                                        clearance=TUNNEL_CLEARANCE, bore_margin=BORE_MARGIN)
 
 
-def write_bore():
+def write_bore(bore=False):
     """The bore as the cells' volume edit files (<cell>.volumeedit beside the archives, cell
     space, each edit in the cell holding the centre of its bounds), as TerrainManager::AddVolumeEdit
-    saves them; the scene lists none, so loading it keeps the files."""
-    cells = road_tunnel_bore.to_cells(bore_edits(), SPAN)
+    saves them; the scene lists none, so loading it keeps the files. The profile road needs none
+    (bore off): an older run's files are removed."""
     for old in DATA.glob("*.volumeedit"):
         old.unlink()
+    if not bore:
+        return 0
+    cells = road_tunnel_bore.to_cells(bore_edits(), SPAN)
     for (cx, cz), edits in cells.items():
         (DATA / f"{cx}_{cz}.volumeedit").write_text(
             "# Volume terrain edits (TerrainVolumeEdit), cell space, applied in order.\n"

@@ -1678,6 +1678,13 @@ private:
     {
         const auto* options = m_benchmarkOptions;
         if (!options) return {};
+        // Shot list: the last held frame of each shot.
+        if (!options->shots.empty() && benchmarkFrame >= options->warmup)
+        {
+            const size_t shot = options->ShotAt(benchmarkFrame);
+            if (benchmarkFrame == options->warmup + uint64_t(shot + 1) * options->shotFrames - 1u)
+                return "shot_" + options->shots[shot].name + ".ppm";
+        }
         if (std::binary_search(options->captureFrames.begin(), options->captureFrames.end(), benchmarkFrame))
         {
             char name[40];
@@ -2057,7 +2064,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     // 2026-11-29). Suspended, not removed: its camera may be the scene's
     // game camera, which the pose then places.
     if (benchmark && (benchmark->cameraPosition || benchmark->cameraTarget ||
-        !benchmark->viewpoint.empty()))
+        !benchmark->viewpoint.empty() || !benchmark->shots.empty()))
         for (const auto& object : scene.GetObjects())
             if (auto* pathCamera = object ? object->GetComponent<PathCamera>() : nullptr)
             {
@@ -2107,6 +2114,22 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             throw std::runtime_error("benchmark route needs a scene game camera");
         camera->useTransformRotation = false;
         camera->SetWorldPose(benchmarkRoute->PoseAt(0.f));
+    }
+    // Shot list: load and warm up at the first pose; the frame loop moves on.
+    const auto shotPose = [benchmark](size_t index) {
+        ::Engine::Components::Camera::Pose pose;
+        const auto& shot = benchmark->shots[index];
+        pose.eye = glm::dvec3(shot.eye[0], shot.eye[1], shot.eye[2]);
+        pose.target = glm::dvec3(shot.target[0], shot.target[1], shot.target[2]);
+        return pose;
+    };
+    if (benchmark && !benchmark->shots.empty())
+    {
+        auto* camera = scene.FindGameCamera();
+        if (!camera || !camera->Owner)
+            throw std::runtime_error("benchmark shots need a scene game camera");
+        camera->useTransformRotation = false;
+        camera->SetWorldPose(shotPose(0));
     }
     // ENGINE_LOD_TRANSITION_SECONDS overrides SceneSettings::lodTransitionSeconds (A/B runs).
     if (const char* seconds = std::getenv("ENGINE_LOD_TRANSITION_SECONDS"))
@@ -2209,6 +2232,11 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     auto benchmarkWaitStart = std::chrono::steady_clock::now();
     double residencyWaitMs = 0;
     uint64_t benchmarkFrame = 0;
+    // Shot list: the pose shown and the window frame it was switched on (the
+    // readiness of the frames still in flight from the old pose is not trusted).
+    size_t shotShown = 0;
+    uint64_t shotSwitchFrame = 0;
+    constexpr uint64_t ShotSwitchFrames = 10;
     std::chrono::steady_clock::time_point renderModeCycleStart = std::chrono::steady_clock::now();
     // Flicker flag button state (window thread).
     const bool flagButton = benchmark ? benchmark->flagButton : [] {
@@ -2382,6 +2410,20 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                     glm::dvec3(c * gaze.x + s * gaze.z, gaze.y, -s * gaze.x + c * gaze.z);
             }
         }
+        if (benchmark && !benchmark->shots.empty())
+        {
+            if (const size_t shot = benchmark->ShotAt(benchmarkFrame); shot != shotShown && benchmarkReady)
+            {
+                // A new pose: wait for its residency as the first one did.
+                shotShown = shot;
+                shotSwitchFrame = gameFrameCounter;
+                benchmarkReady = false;
+                benchmarkWaitStart = std::chrono::steady_clock::now();
+                std::cout << "[shot] " << shot + 1 << "/" << benchmark->shots.size() << " "
+                    << benchmark->shots[shot].name << std::endl;
+            }
+            routePose = shotPose(shotShown);
+        }
         if (benchmark && !benchmarkRoute && benchmarkStarted && benchmarkReady &&
             (benchmark->driveForwardFrames || benchmark->lookYawPixels))
         {
@@ -2436,7 +2478,8 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                     state.render.submittedTriangles &&
                     (!benchmark->requireTerrain || state.terrains) &&
                     (!benchmark->requireStreamedCells || state.loadedCells) &&
-                    state.farObjectsSettled && state.terrainReady;
+                    state.farObjectsSettled && state.terrainReady &&
+                    gameFrameCounter >= shotSwitchFrame + (shotSwitchFrame ? ShotSwitchFrames : 0);
                 if (!benchmarkReady && residencyWaitMs >=
                     1000.0 * benchmark->residencyTimeoutSeconds)
                 {

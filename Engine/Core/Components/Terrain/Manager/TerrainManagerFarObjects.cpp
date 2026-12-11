@@ -1147,6 +1147,18 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             m_farObjectJobs.push_back(std::move(job));
         }
     }
+    // ENGINE_FAR_OBJECT_LOG=1: the cells still being computed (a job that never returns holds
+    // the far objects unsettled), every 300 frames.
+    static const bool pendingLog = std::getenv("ENGINE_FAR_OBJECT_LOG") != nullptr;
+    if (pendingLog && !m_farObjectPending.empty() && scene->GetFrameIndex() % 300 == 0)
+    {
+        std::string line;
+        for (const Cell cell : m_farObjectPending)
+            line += " " + std::to_string(cell.first) + "," + std::to_string(cell.second);
+        std::printf("[FarObjects] f%llu %zu job(s), %zu queued, computing:%s\n",
+            static_cast<unsigned long long>(scene->GetFrameIndex()), m_farObjectJobs.size(),
+            m_farObjectQueue.size() - std::min(m_farObjectQueueNext, m_farObjectQueue.size()), line.c_str());
+    }
 
     // A loaded cell takes over from the far block only once its own object
     // layers have built their instances; until then the far trees stay,

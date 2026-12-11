@@ -1,6 +1,7 @@
 #include "Core/Components/Buildings/BuildingArchive.h"
 
 #include <miniz.h>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
 #include <cstring>
@@ -29,9 +30,21 @@ BuildingArchive::JsonValue BuildingArchive::Record::ToJson() const
     JsonValue at = JsonValue::MakeArray(3);
     at.Push(JsonValue(position.x)).Push(JsonValue(position.y)).Push(JsonValue(position.z));
     JsonValue out = JsonValue::MakeObject();
-    out.Set("name", JsonValue(name)).Set("position", std::move(at)).Set("yaw", JsonValue(yaw))
-        .Set("building", building);
+    out.Set("name", JsonValue(name)).Set("position", std::move(at)).Set("yaw", JsonValue(yaw));
+    if (pitch != 0.f) out.Set("pitch", JsonValue(pitch));
+    if (roll != 0.f) out.Set("roll", JsonValue(roll));
+    out.Set("building", building);
     return out;
+}
+
+glm::mat4 BuildingArchive::Record::Matrix() const
+{
+    // As Transform::ComposeLocalMatrix: translate, then z, y, x.
+    glm::mat4 matrix = glm::translate(glm::mat4(1.f), position);
+    if (roll != 0.f) matrix = glm::rotate(matrix, roll, glm::vec3(0.f, 0.f, 1.f));
+    matrix = glm::rotate(matrix, yaw, glm::vec3(0.f, 1.f, 0.f));
+    if (pitch != 0.f) matrix = glm::rotate(matrix, pitch, glm::vec3(1.f, 0.f, 0.f));
+    return matrix;
 }
 
 bool BuildingArchive::Record::FromJson(const JsonValue& value, Record& record)
@@ -42,9 +55,12 @@ bool BuildingArchive::Record::FromJson(const JsonValue& value, Record& record)
     record.name = value["name"].IsString() ? value["name"].AsString() : std::string("Building");
     record.position = {at.ArrayAt(0).AsFloat(), at.ArrayAt(1).AsFloat(), at.ArrayAt(2).AsFloat()};
     record.yaw = value["yaw"].IsNumber() ? value["yaw"].AsFloat() : 0.f;
+    record.pitch = value["pitch"].IsNumber() ? value["pitch"].AsFloat() : 0.f;
+    record.roll = value["roll"].IsNumber() ? value["roll"].AsFloat() : 0.f;
     record.building = value["building"];
     return std::isfinite(record.position.x) && std::isfinite(record.position.y) &&
-        std::isfinite(record.position.z) && std::isfinite(record.yaw);
+        std::isfinite(record.position.z) && std::isfinite(record.yaw) && std::isfinite(record.pitch) &&
+        std::isfinite(record.roll);
 }
 
 bool BuildingArchive::Write(const std::string& path, const Header& header,

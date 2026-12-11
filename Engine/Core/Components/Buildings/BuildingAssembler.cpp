@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -237,6 +238,7 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     if (pieces["core"].ArraySize() >= 2)
         kit->pieces.core = {std::max(1.f, pieces["core"].ArrayAt(0).AsFloat()), std::max(1.f, pieces["core"].ArrayAt(1).AsFloat())};
     kit->clearGlassMaterial = Text(json, "clearGlassMaterial");
+    kit->innerParts = TextMap(json["innerParts"]);
     const auto& plinth = json["plinth"];
     kit->plinth.mesh = Text(plinth, "mesh");
     kit->plinth.material = Text(plinth, "material");
@@ -246,6 +248,17 @@ std::shared_ptr<const BuildingKitDefinition> LoadBuildingKit(const std::string& 
     if (plinth["stoop"].ArraySize() >= 3)
         kit->plinth.stoop = {plinth["stoop"].ArrayAt(0).AsFloat(), plinth["stoop"].ArrayAt(1).AsFloat(),
             std::max(0.f, plinth["stoop"].ArrayAt(2).AsFloat())};
+    const auto& frontRoom = json["frontRoom"];
+    if (frontRoom["ground"].ArraySize() >= 2)
+    {
+        kit->frontRoom.groundReach = std::max(0.f, frontRoom["ground"].ArrayAt(0).AsFloat());
+        kit->frontRoom.ground = frontRoom["ground"].ArrayAt(1).AsString();
+    }
+    if (frontRoom["entrance"].ArraySize() >= 2)
+    {
+        kit->frontRoom.entranceReach = std::max(0.f, frontRoom["entrance"].ArrayAt(0).AsFloat());
+        kit->frontRoom.entrance = frontRoom["entrance"].ArrayAt(1).AsString();
+    }
     const auto& ruin = json["ruin"];
     kit->ruin.endLeft = Text(ruin, "endLeft");
     kit->ruin.endRight = Text(ruin, "endRight");
@@ -317,6 +330,14 @@ std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std
     kit->door = glm::max(pair(json["door"], kit->door), glm::vec2(.5f, 1.8f));
     kit->partitionMesh = Text(json["modules"], "partition");
     kit->doorMesh = Text(json["modules"], "door");
+    kit->ceilingMesh = Text(json["modules"], "ceiling");
+    const auto& surfaces = json["surfaces"];
+    kit->surfaces.floor = Text(surfaces, "floor");
+    kit->surfaces.wall = Text(surfaces, "wall");
+    kit->surfaces.ceiling = Text(surfaces, "ceiling");
+    kit->surfaces.trim = Text(surfaces, "trim", kit->surfaces.wall);
+    kit->surfaces.core = Text(surfaces, "core");
+    kit->surfaceDistance = std::max(1.f, Number(surfaces, "distance", kit->surfaceDistance));
     // A drawn part: mesh, material, levels, glass (floorkit.json, as tools/apocalypse_interiors.py
     // writes a prop or a group's piece).
     const auto readPart = [&](const JsonValue& entry) {
@@ -367,10 +388,10 @@ std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std
             leaf["hinge"].ArrayAt(2).AsFloat()};
     kit->doorLeaf.swing = Number(leaf, "swing", kit->doorLeaf.swing);
     const auto& damage = json["damage"];
-    for (int level = 0; level < 2; ++level)
+    for (int level = 0; level < 3; ++level)
     {
-        const auto& entry = damage[level == 0 ? "damaged" : "partlyCollapsed"];
-        auto& out = kit->damage[level];
+        const auto& entry = damage[level == 0 ? "damaged" : level == 1 ? "partlyCollapsed" : "abandoned"];
+        auto& out = level < 2 ? kit->damage[level] : kit->abandoned;
         const auto share = [&](const char* key) { return std::clamp(Number(entry, key, 0.f), 0.f, 1.f); };
         out.removed = share("removed");
         out.tipped = share("tipped");
@@ -382,6 +403,8 @@ std::shared_ptr<const BuildingFloorKitDefinition> LoadBuildingFloorKit(const std
     }
     for (size_t k = 0; k < damage["props"].ArraySize(); ++k)
         if (damage["props"].ArrayAt(k).IsString()) kit->debris.push_back(damage["props"].ArrayAt(k).AsString());
+    for (size_t k = 0; k < damage["litter"].ArraySize(); ++k)
+        if (damage["litter"].ArrayAt(k).IsString()) kit->litter.push_back(damage["litter"].ArrayAt(k).AsString());
     const auto& rooms = json["rooms"];
     for (size_t i = 0; i < rooms.ArraySize(); ++i)
     {
@@ -543,6 +566,10 @@ bool QuadFits(const std::array<glm::vec2, 4>& quad, const std::vector<glm::vec2>
     return true;
 }
 
+// A plain wall's lining ("interior.lining"): how thick the partition piece is laid, and how far
+// its middle stands in from the wall's inside face (its back a hair off the wall).
+constexpr float LiningThickness = .024f, LiningOut = .014f;
+
 struct OutlineEdge
 {
     glm::vec2 a{0.f}, d{1.f, 0.f}, n{0.f, 1.f};   // start, direction, outward normal
@@ -695,10 +722,11 @@ void EditFloor(Placements& out, size_t first, const BuildingFloorKitDefinition& 
 // layout and the hand's edits, by seed, props removed, knocked over (face down or on their side)
 // or pushed off their place, partitions broken out, door leaves gone, debris strewn. The pieces
 // keep their numbers (edits still find them in an intact copy of the building).
-void WreckFloor(Placements& out, size_t first, const BuildingFloorKitDefinition& kit, int level, int floor, float y,
+// `strewn`: the props lying about afterwards (the kit's debris, or its litter).
+void WreckFloor(Placements& out, size_t first, const BuildingFloorKitDefinition& kit,
+    const BuildingFloorKitDefinition::Damage& damage, const std::vector<std::string>& strewn, int floor, float y,
     const std::vector<glm::vec2>& inside, const std::vector<std::vector<glm::vec2>>& holes, uint64_t seed)
 {
-    const auto& damage = kit.damage[std::clamp(level, 0, 1)];
     Random random(seed);
     std::vector<size_t> removed;
     // Whether a prop, as placed, stays on the floor: every corner of its box (footprint x centred,
@@ -775,7 +803,7 @@ void WreckFloor(Placements& out, size_t first, const BuildingFloorKitDefinition&
     // Debris over the floor: points drawn in the floor's box, kept inside it and clear of its holes.
     std::vector<const BuildingFloorKitDefinition::Prop*> pieces;
     std::vector<std::string> names;
-    for (const auto& name : kit.debris)
+    for (const auto& name : strewn)
         if (const auto* prop = kit.FindProp(name)) { pieces.push_back(prop); names.push_back(name); }
     if (pieces.empty() || !(damage.debris > 0.f) || inside.size() < 3) return;
     glm::vec2 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
@@ -1276,7 +1304,24 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
     const int floors = std::max(1, spec.floors);
     const auto level = [&](int f) { return f == 0 ? 0.f : G + (f - 1) * F; };
     const float span = tower ? W * float(kit.blockBays) : W;
-    const std::string ground = spec.groundRole.empty() ? kit.groundDefault : spec.groundRole;
+    // Too little room in front for what the kit's ground bays put on the sidewalk (frontRoom):
+    // the plain bay and the entrance are laid as the kit's flush ones.
+    const float clearFront = .3f;        // m kept free between a stoop or railing and the roadbed
+    const auto tight = [&](float reach, const std::string& role) {
+        return spec.frontRoom > 0.f && !role.empty() && reach + clearFront > spec.frontRoom && !kit.Module(role).empty();
+    };
+    const bool tightEntrance = tight(kit.frontRoom.entranceReach, kit.frontRoom.entrance);
+    const std::string entranceRole = tightEntrance ? kit.frontRoom.entrance : std::string("ground.entrance");
+    const std::string ground = !spec.groundRole.empty() ? spec.groundRole
+        : kit.groundDefault != kit.frontRoom.ground && tight(kit.frontRoom.groundReach, kit.frontRoom.ground)
+            ? kit.frontRoom.ground : kit.groundDefault;
+    // The entrance door's foot over the ground floor: the stoop's height, or the flush entrance's sill.
+    float entranceRaise = kit.firstFloorRaise;
+    if (tightEntrance)
+    {
+        const auto found = kit.doors.find(kit.Module(entranceRole));
+        entranceRaise = found != kit.doors.end() && !found->second.empty() ? found->second.front().position.y : 0.f;
+    }
     const std::string& blind = kit.Module("floor.blind");
     const std::string& pier = kit.Module("corner.outer").empty() ? kit.Module("corner") : kit.Module("corner.outer");
 
@@ -1708,6 +1753,44 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         if (edge.kind != EdgeStreet)   // the plain parapet over the windows
                             plain(margin, top, L - 2.f * margin, parapet, f1);
                     }
+                    // The plain walls' inside on each storey's wall material (the floor kit's
+                    // surfaces): a lining over the kit's plain inside face, the storey's partition
+                    // piece laid thin against it from the floor to the ceiling, between the corners
+                    // of the inside ("interior.lining"; the bays' insides are the kit's innerParts).
+                    if (modular && inside.size() >= 3)
+                    {
+                        const auto& before = edges[(edgeIndex + n - 1) % n];
+                        const auto& after = edges[(edgeIndex + 1) % n];
+                        // Where this wall's inside face meets a neighbour's, along the edge from its start.
+                        const auto meets = [&](const OutlineEdge& other, float fallback) {
+                            const float turn = Cross(other.d, edge.d);
+                            if (std::abs(turn) < 1e-3f) return fallback;
+                            const glm::vec2 from = (edge.a - edge.n * wallDepth) - (other.a - other.n * wallDepth);
+                            return -Cross(other.d, from) / turn;
+                        };
+                        const float start = meets(before, 0.f), end = meets(after, L);
+                        const auto lining = [&](float from, float to) {
+                            from = std::max(from, start);
+                            to = std::min(to, end);
+                            if (to - from < .05f) return;
+                            for (int f = f0; f < f1; ++f)
+                            {
+                                const auto& floorKit = floorKits[f == 0 ? 0 : 1];
+                                if (!floorKit || floorKit->surfaces.wall.empty()) continue;
+                                const float y = floorY(f), ceiling = f + 1 < f1 ? level(f + 1) - .25f : roof - .3f;
+                                const glm::vec2 p = edge.a + edge.d * from - edge.n * (wallDepth + LiningOut);
+                                Put(out, floorKit->partitionMesh, "interior.lining", {p.x, y, p.y}, yaw,
+                                    {to - from, ceiling - y, LiningThickness / std::max(floorKit->partition, .02f)},
+                                    edge.face, -1, f);
+                            }
+                        };
+                        if (columns == 0) lining(0.f, L);
+                        else if (margin > .01f)
+                        {
+                            lining(0.f, margin);
+                            lining(L - margin, L);
+                        }
+                    }
                 }
                 const int entrance = entranceOf(edge, columns);
                 if (edge.front)
@@ -1722,21 +1805,43 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                         if (spec.entranceDrop > .05f && !kit.plinth.mesh.empty())
                         {
                             const float scale = bay / std::max(W, .01f);
-                            float x0 = kit.plinth.stoop.x * scale, x1 = kit.plinth.stoop.y * scale;
+                            float x0 = tightEntrance ? 0.f : kit.plinth.stoop.x * scale;
+                            float x1 = tightEntrance ? 0.f : kit.plinth.stoop.y * scale;
                             if (x1 - x0 < .5f) { x0 = .05f * bay; x1 = .95f * bay; }
-                            const float reach = kit.plinth.stoop.z, drop = spec.entranceDrop, run = .28f;
+                            const float reach = tightEntrance ? 0.f : kit.plinth.stoop.z, drop = spec.entranceDrop, run = .28f;
                             const int risers = std::max(1, int(std::ceil(drop / .18f)));
                             const float rise = drop / float(risers), foot = drop + .3f;
                             const float stepYaw = std::atan2(-edge.d.y, edge.d.x);
-                            // A box from `near` to `far` out from the facade, from -foot up to `top`.
-                            const auto block = [&](float nearOut, float farOut, float top) {
-                                const glm::vec2 at = entranceStart + edge.d * x0 + edge.n * farOut;
+                            // A box along the facade from a0 to a1 (from the entrance bay's start), from
+                            // `near` to `far` out from it, from -foot up to `top`.
+                            const auto block = [&](float a0, float a1, float nearOut, float farOut, float top) {
+                                const glm::vec2 at = entranceStart + edge.d * a0 + edge.n * farOut;
                                 Put(out, kit.plinth.mesh, "plinth.steps", {at.x, base - foot, at.y}, stepYaw,
-                                    {x1 - x0, top + foot, farOut - nearOut}, edge.face, entrance, f0);
+                                    {a1 - a0, top + foot, farOut - nearOut}, edge.face, entrance, f0);
                             };
-                            if (reach > .01f) block(0.f, reach, 0.f);
-                            for (int k = 0; k < risers; ++k)
-                                block(reach + float(k) * run, reach + float(k + 1) * run, -float(k + 1) * rise);
+                            if (reach > .01f) block(x0, x1, 0.f, reach, 0.f);
+                            // Straight out where the flight ends short of the roadbed (spec.frontRoom);
+                            // else a landing and the flight turned along the facade, toward the longer
+                            // side of the front; with no room for a landing either the door opens over
+                            // the base.
+                            const float room = spec.frontRoom > 0.f ? spec.frontRoom - clearFront : 1e9f;
+                            const float landingOut = std::min(1.2f, room - reach);
+                            if (reach + float(risers) * run <= room)
+                                for (int k = 0; k < risers; ++k)
+                                    block(x0, x1, reach + float(k) * run, reach + float(k + 1) * run, -float(k + 1) * rise);
+                            else if (landingOut >= .8f)
+                            {
+                                const bool toEnd = columns - 1 - entrance >= entrance;      // more wall after the bay
+                                const float before = margin + float(entrance) * bay;       // wall before the bay's start
+                                const float after = margin + float(columns - entrance) * bay;
+                                const int fit = std::min(risers, std::max(0, int(((toEnd ? after - x1 : before + x0) - .1f) / run)));
+                                block(x0, x1, reach, reach + landingOut, 0.f);
+                                for (int k = 0; k < fit; ++k)
+                                {
+                                    const float a = toEnd ? x1 + float(k) * run : x0 - float(k + 1) * run;
+                                    block(a, a + run, reach, reach + landingOut, -float(k + 1) * drop / float(std::max(fit, 1)));
+                                }
+                            }
                         }
                     }
                 }
@@ -1788,7 +1893,7 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     {
                         if (f > 0) put("floor.window", f, {sx, 1.f, 1.f}, F);
                         else if (service && c != entrance) put("ground.service", 0, {sx, 1.f, 1.f}, G);
-                        else if (edge.kind == EdgeStreet) put(c == entrance ? "ground.entrance" : ground, 0, {sx, 1.f, 1.f}, G);
+                        else if (edge.kind == EdgeStreet) put(c == entrance ? entranceRole : ground, 0, {sx, 1.f, 1.f}, G);
                         else put("floor.window", 0, {sx, G / F, 1.f}, G);
                     }
                     if (edge.kind == EdgeStreet) put("crown.cornice", f1, {sx, 1.f, 1.f}, C);
@@ -1925,8 +2030,8 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
             }
             // A raised entrance (a stoop: the kit's firstFloorRaise) and raised service doors (their
             // sill) get a landing inside the door and steps down to the ground floor.
-            if (f0 == 0 && hasEntrance && !tower && kit.firstFloorRaise > .05f)
-                landing(entranceStart, entranceAlong, entranceIn, entranceWidth - .1f, kit.firstFloorRaise);
+            if (f0 == 0 && hasEntrance && !tower && entranceRaise > .05f)
+                landing(entranceStart, entranceAlong, entranceIn, entranceWidth - .1f, entranceRaise);
             if (serviceSill > .05f)
                 for (const auto& way : serviceWays)
                 {
@@ -1944,9 +2049,29 @@ void AssembleOutline(const BuildingKitDefinition& kit, const BuildingAssemblySpe
                     auto& laid = furnished[size_t(f - f0)];
                     out.insert(out.end(), std::make_move_iterator(laid.begin()), std::make_move_iterator(laid.end()));
                     EditFloor(out, first, *floorKit, floorKits[f == 0 ? 1 : 0].get(), spec, f, y);
-                    if (spec.ruin == RuinDamaged || spec.ruin == RuinPartlyCollapsed)
-                        WreckFloor(out, first, *floorKit, spec.ruin - 1, f, y, inside, holes,
+                    // Wrecked by its ruin, ransacked by its disarray: per share the worse of the two.
+                    const bool ruined = spec.ruin == RuinDamaged || spec.ruin == RuinPartlyCollapsed;
+                    const float disarray = std::clamp(spec.disarray, 0.f, 1.f);
+                    if (ruined || disarray > 0.f)
+                    {
+                        BuildingFloorKitDefinition::Damage damage = ruined ? floorKit->damage[spec.ruin - 1]
+                            : BuildingFloorKitDefinition::Damage{};
+                        const auto& left = floorKit->abandoned;
+                        damage.removed = std::max(damage.removed, left.removed * disarray);
+                        damage.tipped = std::max(damage.tipped, left.tipped * disarray);
+                        damage.shifted = std::max(damage.shifted, left.shifted * disarray);
+                        damage.walls = std::max(damage.walls, left.walls * disarray);
+                        damage.doors = std::max(damage.doors, left.doors * disarray);
+                        damage.debris = std::max(damage.debris, left.debris * disarray);
+                        if (!ruined) damage.shift = left.shift;
+                        // Litter in a standing building; a ruin's own debris plus the litter.
+                        std::vector<std::string> strewn = ruined ? floorKit->debris : floorKit->litter;
+                        if (ruined && disarray > 0.f)
+                            strewn.insert(strewn.end(), floorKit->litter.begin(), floorKit->litter.end());
+                        if (strewn.empty()) strewn = floorKit->debris;
+                        WreckFloor(out, first, *floorKit, damage, strewn, f, y, inside, holes,
                             uint64_t(spec.seed) * 2654435761ull + uint64_t(f) * 40503ull + 99ull);
+                    }
                 }
         }
         if (!topTier || areas.empty()) continue;
@@ -2020,6 +2145,7 @@ BuildingAssemblySpec BuildingOutlineSpec(const BuildingAssemblySpec& spec)
     };
     for (auto& entry : out.overrides) entry.face = face(entry.face);
     for (auto& entry : out.bayOverlays) entry.face = face(entry.face);
+    for (auto& entry : out.breaches) entry.face = face(entry.face);
     return out;
 }
 
@@ -2130,6 +2256,506 @@ void BreakOpenings(const BuildingKitDefinition& kit, const BuildingAssemblySpec&
     out.insert(out.end(), stubs.begin(), stubs.end());
 }
 
+namespace
+{
+using Ring = std::vector<glm::vec2>;
+
+// A convex ring's part on one side of the line a -> b (left: where Cross(b - a, p - a) >= 0).
+Ring ClipHalf(const Ring& ring, glm::vec2 a, glm::vec2 b, bool left)
+{
+    Ring out;
+    const auto side = [&](glm::vec2 p) { const float s = Cross(b - a, p - a); return left ? s : -s; };
+    for (size_t i = 0; i < ring.size(); ++i)
+    {
+        const glm::vec2 p = ring[i], q = ring[(i + 1) % ring.size()];
+        const float sp = side(p), sq = side(q);
+        if (sp >= 0.f) out.push_back(p);
+        if ((sp > 0.f && sq < 0.f) || (sp < 0.f && sq > 0.f)) out.push_back(p + (q - p) * (sp / (sp - sq)));
+    }
+    return out;
+}
+
+// A convex ring inside a convex cut.
+Ring ClipInside(Ring ring, const Ring& cut)
+{
+    const bool left = SignedArea(cut) > 0.f;
+    for (size_t i = 0; i < cut.size() && ring.size() >= 3; ++i)
+        if (glm::length(cut[(i + 1) % cut.size()] - cut[i]) >= 1e-3f)
+            ring = ClipHalf(ring, cut[i], cut[(i + 1) % cut.size()], left);
+    return ring;
+}
+
+// A convex ring less a convex cut, as convex pieces, and the stretches of the cut's edges the
+// pieces end on (the broken edge of a slab).
+void Subtract(const Ring& ring, const Ring& cut, std::vector<Ring>& pieces,
+    std::vector<std::pair<glm::vec2, glm::vec2>>& edges)
+{
+    const bool left = SignedArea(cut) > 0.f;
+    Ring rest = ring;
+    for (size_t i = 0; i < cut.size() && rest.size() >= 3; ++i)
+    {
+        const glm::vec2 a = cut[i], b = cut[(i + 1) % cut.size()];
+        if (glm::length(b - a) < 1e-3f) continue;
+        Ring outside = ClipHalf(rest, a, b, !left);
+        if (outside.size() >= 3 && std::abs(SignedArea(outside)) > 2e-3f)
+        {
+            const glm::vec2 d = b - a;
+            const float length = glm::length(d);
+            float t0 = 2.f, t1 = -1.f;
+            for (const auto& p : outside)
+                if (length > 1e-4f && std::abs(Cross(d, p - a)) < 2e-3f * length)
+                {
+                    const float t = glm::dot(p - a, d) / (length * length);
+                    t0 = std::min(t0, t);
+                    t1 = std::max(t1, t);
+                }
+            t0 = std::max(t0, 0.f);
+            t1 = std::min(t1, 1.f);
+            if ((t1 - t0) * length > .05f) edges.emplace_back(a + d * t0, a + d * t1);
+            pieces.push_back(std::move(outside));
+        }
+        rest = ClipHalf(rest, a, b, left);
+    }
+}
+
+// Breaches (BuildingAssemblySpec::breaches): a section of the building broken away, after the
+// assembly. Per breach the wall bays of its columns and storeys go (with what hangs on them; the
+// crown and the roof behind too when it reaches the top storey), and behind them the floor slabs
+// above its lowest storey are cut back, further with each storey (the top one by `depth`), so the
+// lower floors stand out as ledges with their rooms open. What stood on the lost floor goes:
+// partitions are cut at the edge, doors and furnishings removed; other walls' bays, end strips
+// and corner piers standing in the void go with it. The stair core is never cut (the cut stops
+// short of it), and the lowest storey keeps its floor: a breach at the ground is a way in. Where
+// two cut edges are far enough apart a fallen slab leans from the upper floor's edge down onto
+// the ledge below ("interior.ramp", no steeper than RampSlope): a way between the storeys beside
+// the stairs. Masonry kits get their jagged wall stubs (kit "ruin") beside the opening. Seeded.
+void CutBreaches(const BuildingKitDefinition& kit, const BuildingAssemblySpec& spec, Placements& out)
+{
+    if (spec.breaches.empty()) return;
+    constexpr float RampSlope = 36.f;        // degrees: a fallen slab one can walk up
+    constexpr float Outside = .9f;           // m the cut reaches out past the facade (cornices, sills)
+    constexpr double SagChance = .7;         // of a cut floor's edge sagging where no slab leans
+    const float G = kit.ground, F = std::max(kit.floor, .5f), W = kit.bay;
+    const auto level = [&](int f) { return f <= 0 ? 0.f : G + float(f - 1) * F; };
+    const auto isBay = [](const BuildingModulePlacement& p) {
+        return !p.overlay && !p.hasMatrix && p.face >= 0 && p.column >= 0 && p.size.x > 0.f &&
+            (p.role.rfind("floor.", 0) == 0 || p.role.rfind("ground.", 0) == 0);
+    };
+    const auto storeysOf = [&](const BuildingModulePlacement& p) {
+        return p.floor <= 0 ? 1 : std::max(1, int(std::lround(p.size.y / F)));
+    };
+    const auto alongOf = [](float yaw) { return glm::vec2(std::cos(yaw), -std::sin(yaw)); };
+    const auto outOf = [](float yaw) { return glm::vec2(std::sin(yaw), std::cos(yaw)); };
+    const auto xz = [](const glm::vec3& p) { return glm::vec2(p.x, p.z); };
+    const std::string& slabBox = kit.Prop("roof_slab");
+    const std::string& floorTriangle = kit.Prop("floor_tri");
+
+    for (size_t index = 0; index < spec.breaches.size(); ++index)
+    {
+        const auto& breach = spec.breaches[index];
+        if (breach.columns < 1 || breach.floors < 1) continue;
+        Random random(uint64_t(spec.seed) * 0x9E3779B97F4A7C15ull + uint64_t(index) * 0xD6E8FEB86659FD93ull + 0xB4EAull);
+        // The wall's bays the breach takes, and the wall's extent.
+        std::set<size_t> gone;
+        int faceTop = 0, lastColumn = 0, s0 = 1 << 20, s1 = -1, cmin = 1 << 20, cmax = -1;
+        size_t first = size_t(-1);
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            const auto& p = out[i];
+            if (!isBay(p) || p.face != breach.face) continue;
+            const int from = std::max(p.floor, 0), to = from + storeysOf(p) - 1;
+            faceTop = std::max(faceTop, to);
+            lastColumn = std::max(lastColumn, p.column);
+            if (p.column < breach.column || p.column >= breach.column + breach.columns || to < breach.floor ||
+                from >= breach.floor + breach.floors)
+                continue;
+            gone.insert(i);
+            s0 = std::min(s0, from);
+            s1 = std::max(s1, to);
+            cmin = std::min(cmin, p.column);
+            cmax = std::max(cmax, p.column);
+            if (first == size_t(-1) || p.column < out[first].column) first = i;
+        }
+        if (first == size_t(-1)) continue;
+        const glm::vec2 origin = xz(out[first].position), d = alongOf(out[first].yaw), in = -outOf(out[first].yaw);
+        float a0 = std::numeric_limits<float>::max(), a1 = -a0;
+        for (const size_t i : gone)
+        {
+            const float a = glm::dot(xz(out[i].position) - origin, d);
+            a0 = std::min(a0, a);
+            a1 = std::max(a1, a + out[i].size.x);
+        }
+        // The bays' own stretch: the floor behind them, where a slab can lean.
+        const float b0 = a0, b1 = a1;
+        // To the wall's end where it takes the end bay (the plain strip and the corner go too).
+        if (cmin == 0) a0 -= W + .5f;
+        if (cmax == lastColumn) a1 += W + .5f;
+        const bool open = s1 >= faceTop;
+        const int count = s1 - s0 + 1;
+        const auto point = [&](float along, float depth) { return origin + d * along + in * depth; };
+        // The stair core stays: the cut stops short of it.
+        float depth = std::max(0.f, breach.depth);
+        for (const auto& p : out)
+        {
+            if (p.role != "core.stair" && p.role != "core.top") continue;
+            const glm::vec2 o = xz(p.position), u = alongOf(p.yaw), n = outOf(p.yaw);
+            float lowAlong = 1e9f, highAlong = -1e9f, nearest = 1e9f;
+            for (const glm::vec2 corner : {o, o + u * kit.pieces.core.x, o + u * kit.pieces.core.x - n * kit.pieces.core.y,
+                     o - n * kit.pieces.core.y})
+            {
+                lowAlong = std::min(lowAlong, glm::dot(corner - origin, d));
+                highAlong = std::max(highAlong, glm::dot(corner - origin, d));
+                nearest = std::min(nearest, glm::dot(corner - origin, in));
+            }
+            if (highAlong > a0 - .5f && lowAlong < a1 + .5f) depth = std::min(depth, std::max(0.f, nearest - .7f));
+            break;
+        }
+        // Each storey's cut (the slab at its floor line; none at the lowest), then the roof's: a
+        // convex ring from outside the facade in to the broken edge, ragged at both sides of a
+        // straight middle stretch (where a fallen slab can lean).
+        // `foot`: kept clear on the storey for the slab leaning down onto it; `head`: on the
+        // storey for the slab leaning down from its floor's edge.
+        struct Cut { float depth = 0.f, r0 = 0.f, r1 = 0.f; Ring ring, foot, head; };
+        std::vector<Cut> cuts(size_t(count) + 1);   // per storey s0 .. s1, then the roof
+        for (int k = 1; k <= count; ++k)
+        {
+            auto& cut = cuts[size_t(k)];
+            const bool roofCut = k == count;
+            if (roofCut && !open) break;
+            // The roof is cut as the top storey's floor (a lone storey: by the depth).
+            cut.depth = roofCut ? (count > 1 ? cuts[size_t(k - 1)].depth : depth)
+                : depth * float(k) / float(std::max(1, count - 1));
+            const double left = random.Next(), right = random.Next(), where = random.Next();
+            if (cut.depth < .3f) continue;
+            if (roofCut && count > 1)
+            {
+                cut.ring = cuts[size_t(k - 1)].ring;
+                continue;
+            }
+            const float flat = b1 - b0 > 2.4f ? std::clamp((b1 - b0) * .5f, 1.4f, 3.f) : 0.f;
+            const float middle = b0 + (b1 - b0) * (.35f + .3f * float(where));
+            cut.r0 = std::max(b0 + .35f, middle - flat * .5f);
+            cut.r1 = std::min(b1 - .35f, std::max(cut.r0, middle + flat * .5f));
+            const float dl = cut.depth * (.6f + .35f * float(left)), dr = cut.depth * (.6f + .35f * float(right));
+            cut.ring = {point(a0, -Outside), point(a1, -Outside), point(a1, dr), point(cut.r1, cut.depth)};
+            if (cut.r1 - cut.r0 > .05f) cut.ring.push_back(point(cut.r0, cut.depth));
+            cut.ring.push_back(point(a0, dl));
+        }
+        // Fallen slabs: from a cut edge down to the ledge under it where the ledge is long enough
+        // (a way up); elsewhere, by chance, the floor's edge sags into the void.
+        const float slope = std::tan(glm::radians(RampSlope));
+        Placements added;
+        // A slab from the cut edge of storey s0 + k's floor (its head, along r0 .. r1) down toward
+        // the facade over `run`, dropping `rise`.
+        const auto slab = [&](int k, const char* role, float r0, float r1, float run, float rise) {
+            const float top = cuts[size_t(k)].depth + .08f, y = level(s0 + k) + .01f, thickness = .22f, span = r1 - r0;
+            const glm::vec3 d3(d.x, 0.f, d.y), in3(in.x, 0.f, in.y), up(0.f, 1.f, 0.f);
+            const glm::vec3 down = -in3 * run - up * rise;                       // from its head to its foot
+            const glm::vec3 normal = glm::normalize(-in3 * rise + up * run);     // out of its top face
+            const glm::vec2 head = point(r1, top);
+            const glm::vec3 corner = glm::vec3(head.x, y, head.y) - normal * thickness;
+            // `box`: the slab box (x 0..1, z -1..0), else the unit triangle; mirrored so its
+            // faces stay outward (the triangle by swapping its legs, the box along its x).
+            const auto piece = [&](const std::string& mesh, bool box, glm::vec3 o, glm::vec3 x, glm::vec3 h, glm::vec3 z) {
+                BuildingModulePlacement placement;
+                placement.mesh = mesh;
+                placement.role = role;
+                placement.floor = s0 + k - 1;
+                if (glm::dot(glm::cross(x, h), z) < 0.f)
+                {
+                    if (box) { o += x; x = -x; }
+                    else std::swap(x, z);
+                }
+                placement.position = o;
+                placement.hasMatrix = true;
+                placement.matrix = glm::mat4(glm::vec4(x, 0.f), glm::vec4(h, 0.f), glm::vec4(z, 0.f), glm::vec4(o, 1.f));
+                added.push_back(std::move(placement));
+            };
+            // Its top and underside (two floor triangles), its edges (the slab box a hair under).
+            piece(floorTriangle, false, corner, -d3 * span, normal * thickness, down);
+            piece(floorTriangle, false, corner - d3 * span + down, d3 * span, normal * thickness, -down);
+            piece(slabBox, true, corner, -d3 * span, normal * (thickness - .01f), -down);
+        };
+        for (int k = 1; k < count && !slabBox.empty() && !floorTriangle.empty(); ++k)
+        {
+            auto& cut = cuts[size_t(k)];
+            const double sags = random.Next(), angle = random.Next(), reach = random.Next();
+            if (cut.ring.empty() || cut.r1 - cut.r0 < 1.2f) continue;
+            const float rise = level(s0 + k) - level(s0 + k - 1), run = rise / slope;
+            const float ledge = cut.depth - cuts[size_t(k - 1)].depth;
+            if (ledge >= run + .3f)
+            {
+                // The ledge under it is kept clear (its foot and a step round it), and the floor
+                // at its head (a partition along the edge would wall it off).
+                const float top = cut.depth + .08f;
+                cuts[size_t(k - 1)].foot = {point(cut.r0 - .3f, top - run - .8f), point(cut.r1 + .3f, top - run - .8f),
+                    point(cut.r1 + .3f, top + .1f), point(cut.r0 - .3f, top + .1f)};
+                cut.head = {point(cut.r0 - .2f, cut.depth - .1f), point(cut.r1 + .2f, cut.depth - .1f),
+                    point(cut.r1 + .2f, cut.depth + 1.3f), point(cut.r0 - .2f, cut.depth + 1.3f)};
+                slab(k, "interior.ramp", cut.r0, cut.r1, run, rise);
+                continue;
+            }
+            // Sagging: hinged at the edge, its end no lower than head height over the ledge.
+            const float drop = std::min(1.1f, rise - 2.1f);
+            if (sags > SagChance || drop < .4f) continue;
+            const float tilt = glm::radians(25.f + 35.f * float(angle));
+            float length = std::min(1.1f + .9f * float(reach), drop / std::sin(tilt));
+            length = std::min(length, (cut.depth - .3f) / std::cos(tilt));
+            if (length < .6f) continue;
+            slab(k, "interior.sag", cut.r0, cut.r1, length * std::cos(tilt), length * std::sin(tilt));
+        }
+        // The storey from which a piece standing at a point is in the void: the first whose cut
+        // holds it (the cuts grow upward), to the top. `count`: none.
+        const auto voidFrom = [&](glm::vec2 p) {
+            for (int k = 1; k < count; ++k)
+                if (!cuts[size_t(k)].ring.empty() && InRing(p, cuts[size_t(k)].ring)) return k;
+            return count;
+        };
+        const auto inWall = [&](glm::vec2 p) {
+            const float along = glm::dot(p - origin, d), across = glm::dot(p - origin, in);
+            return along > a0 && along < a1 && std::abs(across) < .7f;
+        };
+        // Other walls' bays standing in the void.
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            const auto& p = out[i];
+            if (!isBay(p) || p.face == breach.face) continue;
+            const glm::vec2 middle = xz(p.position) + alongOf(p.yaw) * (p.size.x * .5f) - outOf(p.yaw) * .35f;
+            const int from = std::max(p.floor, 0), to = from + storeysOf(p) - 1;
+            const int k = voidFrom(middle);
+            if (k < count && to >= s0 + k && from <= s1) gone.insert(i);
+        }
+        std::set<std::tuple<int, int, int>> bays, broken;   // face, column, floor
+        for (size_t i = 0; i < out.size(); ++i)
+            if (isBay(out[i]))
+            {
+                bays.insert({out[i].face, out[i].column, out[i].floor});
+                if (gone.count(i)) broken.insert({out[i].face, out[i].column, out[i].floor});
+            }
+        // Jagged stubs against the intact bays beside the opening.
+        if (!kit.ruin.endLeft.empty() && !kit.ruin.endRight.empty() && !kit.IsTower())
+            for (const size_t i : gone)
+            {
+                const auto& p = out[i];
+                const glm::vec2 along = alongOf(p.yaw);
+                const float stub = p.size.x * kit.ruin.share;
+                const glm::vec3 scale(stub / kit.ruin.size.x, p.size.y / kit.ruin.size.y, kit.pieces.wall / .35f);
+                const auto intact = [&](int column) {
+                    const std::tuple<int, int, int> next{p.face, column, p.floor};
+                    return bays.count(next) && !broken.count(next);
+                };
+                if (intact(p.column - 1))
+                    Put(added, kit.ruin.endRight, "ruin.edge", p.position, p.yaw, scale, p.face, p.column, p.floor);
+                if (intact(p.column + 1))
+                    Put(added, kit.ruin.endLeft, "ruin.edge",
+                        p.position + glm::vec3(along.x, 0.f, along.y) * (p.size.x - stub), p.yaw, scale, p.face,
+                        p.column, p.floor);
+            }
+        const Ring& roofRing = cuts[size_t(count)].ring;
+        const float roofLine = level(s1 + 1);
+        // A piece standing from its foot up, less the heights lo .. hi (hi < 0: to its top).
+        const auto standing = [&](const BuildingModulePlacement& p, float unit, float lo, float hi, Placements& kept) {
+            const float y0 = p.position.y, y1 = y0 + p.scale.y * unit;
+            if (lo - y0 > .2f)
+            {
+                kept.push_back(p);
+                kept.back().scale.y = (lo - y0) / unit;
+            }
+            if (hi >= 0.f && y1 - hi > .2f)
+            {
+                kept.push_back(p);
+                kept.back().position.y = hi;
+                kept.back().scale.y = (y1 - hi) / unit;
+            }
+        };
+        // A piece along a line less the stretches `lost` says are gone (sampled every 0.2 m).
+        const auto trimmed = [&](const BuildingModulePlacement& p, float unit, const std::function<bool(glm::vec2)>& lost,
+            Placements& kept) {
+            const glm::vec2 start = xz(p.position), dir = alongOf(p.yaw);
+            const float length = p.scale.x * unit;
+            const int samples = std::max(1, int(std::ceil(length / .2f)));
+            std::vector<char> hit(size_t(samples) + 1);
+            bool any = false;
+            for (int k = 0; k <= samples; ++k)
+            {
+                hit[size_t(k)] = lost(start + dir * (length * float(k) / float(samples)));
+                any = any || hit[size_t(k)];
+            }
+            if (!any) { kept.push_back(p); return; }
+            for (int k = 0; k <= samples;)
+            {
+                if (hit[size_t(k)]) { ++k; continue; }
+                int end = k;
+                while (end < samples && !hit[size_t(end + 1)]) ++end;
+                const float from = length * float(k) / float(samples), to = length * float(end) / float(samples);
+                if (to - from >= .3f)
+                {
+                    kept.push_back(p);
+                    kept.back().position += glm::vec3(dir.x, 0.f, dir.y) * from;
+                    kept.back().scale.x = (to - from) / unit;
+                }
+                k = end + 1;
+            }
+        };
+        Placements kept;
+        kept.reserve(out.size() + added.size());
+        for (size_t i = 0; i < out.size(); ++i)
+        {
+            auto& p = out[i];
+            const std::string role = p.role;
+            if (gone.count(i)) continue;
+            // What hangs on the lost bays, and their crown.
+            if (p.face >= 0 && p.column >= 0 && (p.overlay || role.rfind("prop.", 0) == 0) &&
+                broken.count({p.face, p.column, p.floor}))
+                continue;
+            if (open && role.rfind("crown.", 0) == 0)
+            {
+                if (p.face >= 0 && !p.hasMatrix && broken.count({p.face, p.column, s1})) continue;
+                if (p.face >= 0 && !p.hasMatrix && p.face == breach.face && p.column >= cmin && p.column <= cmax) continue;
+                const glm::vec2 at = p.hasMatrix ? glm::vec2(p.matrix[3].x, p.matrix[3].z) : xz(p.position);
+                if (p.face < 0 && (inWall(at) || (!roofRing.empty() && InRing(at, roofRing)))) continue;
+            }
+            // Slabs: the floors above the lowest storey, and the roof.
+            const bool slab = role == "interior.floor" && p.hasMatrix, roofSlab = role == "prop.roof_tri" && p.hasMatrix;
+            if (slab || roofSlab)
+            {
+                const float thickness = p.matrix[1].y, top = p.matrix[3].y + thickness;
+                const Ring* cut = nullptr;
+                if (slab)
+                    for (int k = 1; k < count; ++k)
+                        if (std::abs(top - level(s0 + k)) < .2f) cut = &cuts[size_t(k)].ring;
+                if (roofSlab && open && top > roofLine - .1f && top < roofLine + kit.crown + 1.5f) cut = &roofRing;
+                const glm::vec2 a(p.matrix[3].x, p.matrix[3].z), x(p.matrix[0].x, p.matrix[0].z), z(p.matrix[2].x, p.matrix[2].z);
+                const Ring triangle{a, a + x, a + z};
+                if (!cut || cut->empty() || std::abs(SignedArea(ClipInside(triangle, *cut))) < 2e-3f)
+                {
+                    kept.push_back(std::move(p));
+                    continue;
+                }
+                std::vector<Ring> pieces;
+                std::vector<std::pair<glm::vec2, glm::vec2>> edges;
+                Subtract(triangle, *cut, pieces, edges);
+                const float turn = Cross(x, z);
+                for (const auto& ring : pieces)
+                    for (size_t k = 1; k + 1 < ring.size(); ++k)
+                    {
+                        glm::vec2 u = ring[k] - ring[0], v = ring[k + 1] - ring[0];
+                        if (std::abs(Cross(u, v)) < 4e-3f) continue;
+                        if ((Cross(u, v) > 0.f) != (turn > 0.f)) std::swap(u, v);
+                        kept.push_back(p);
+                        auto& part = kept.back();
+                        part.position = {ring[0].x, p.matrix[3].y, ring[0].y};
+                        part.matrix = glm::mat4(glm::vec4(u.x, 0.f, u.y, 0.f), p.matrix[1], glm::vec4(v.x, 0.f, v.y, 0.f),
+                            glm::vec4(part.position, 1.f));
+                    }
+                // The broken edge: a dark face along it (the slabs have no sides of their own).
+                glm::vec2 centre(0.f);
+                for (const auto& q : *cut) centre += q / float(cut->size());
+                for (auto [e0, e1] : edges)
+                {
+                    glm::vec2 dir = glm::normalize(e1 - e0);
+                    // The box runs back from its line (its local -z): away from the void.
+                    if (glm::dot(centre - e0, glm::vec2(-dir.y, dir.x)) < 0.f) { std::swap(e0, e1); dir = -dir; }
+                    Put(added, slabBox, "interior.floor.edge", {e0.x, p.matrix[3].y, e0.y}, std::atan2(-dir.y, dir.x),
+                        {glm::length(e1 - e0), thickness, .06f}, FaceNone, 0, p.floor);
+                }
+                continue;
+            }
+            if (p.hasMatrix)
+            {
+                // Tipped furnishings, sheared corner pieces: by where they stand.
+                const glm::vec2 at(p.matrix[3].x, p.matrix[3].z);
+                const bool furnishing = role.rfind("interior.prop.", 0) == 0 || role.rfind("interior.debris.", 0) == 0;
+                const int storey = p.floor - s0;
+                if (furnishing && storey >= 0 && storey < count)
+                {
+                    const auto& cut = cuts[size_t(storey)];
+                    if ((!cut.ring.empty() && InRing(at, cut.ring)) || (!cut.foot.empty() && InRing(at, cut.foot)) ||
+                        (!cut.head.empty() && InRing(at, cut.head)))
+                        continue;
+                }
+                kept.push_back(std::move(p));
+                continue;
+            }
+            // A plain wall's lining goes where its wall does (the plain walls below): with an end
+            // strip's storeys standing in the void; a long party wall stands, and keeps it.
+            if (role == "interior.lining")
+            {
+                const glm::vec2 dir = alongOf(p.yaw), inward = -outOf(p.yaw);
+                const float length = p.scale.x;
+                // On the wall's outside face, as its strip is placed.
+                const glm::vec2 face = xz(p.position) + dir * (length * .5f) - inward * (kit.pieces.wall + LiningOut);
+                const glm::vec2 middle = face + inward * .3f;
+                const int k = p.face == breach.face && inWall(middle - inward * .15f) ? 0 : voidFrom(middle);
+                if (k < count && length <= 1.6f * W + 1.f && p.floor >= s0 + k && (open || p.floor <= s1)) continue;
+                kept.push_back(std::move(p));
+                continue;
+            }
+            // The floors' pieces on the breach's storeys: gone where the floor is, or a slab leans.
+            if (role.rfind("interior.", 0) == 0 && role != "interior.landing")
+            {
+                const int storey = p.floor - s0;
+                if (storey < 0 || storey >= count) { kept.push_back(std::move(p)); continue; }
+                const auto& cut = cuts[size_t(storey)];
+                const auto lost = [&](glm::vec2 q) {
+                    return (!cut.ring.empty() && InRing(q, cut.ring)) || (!cut.foot.empty() && InRing(q, cut.foot)) ||
+                        (!cut.head.empty() && InRing(q, cut.head));
+                };
+                if (role == "interior.partition") trimmed(p, 1.f, lost, kept);
+                else
+                {
+                    // A door frame's middle; a prop's footprint (its back's middle and its centre).
+                    const glm::vec2 at = xz(p.position);
+                    const glm::vec2 other = role == "interior.door" ? at + alongOf(p.yaw) * .5f
+                        : at + outOf(p.yaw) * (p.size.y * .5f);
+                    if (!lost(at) && !lost(other)) kept.push_back(std::move(p));
+                }
+                continue;
+            }
+            // Roof props over the cut roof.
+            if (open && p.face < 0 && role.rfind("prop.", 0) == 0 && p.position.y > roofLine - .2f && !roofRing.empty() &&
+                InRing(xz(p.position), roofRing))
+                continue;
+            // Plain wall: the end strips standing in the void lose its storeys; the parapet over a
+            // lost top storey its stretch.
+            if (role == "floor.blind" && p.face >= 0 && p.column < 0)
+            {
+                const glm::vec2 dir = alongOf(p.yaw), inward = -outOf(p.yaw);
+                const float length = p.scale.x * W;
+                if (std::abs(p.position.y - roofLine) < .1f && p.scale.y * F < kit.crown + .5f)
+                {
+                    if (!open) { kept.push_back(std::move(p)); continue; }
+                    trimmed(p, W, [&](glm::vec2 q) {
+                        return inWall(q + inward * .15f) || (!roofRing.empty() && InRing(q + inward * .3f, roofRing));
+                    }, kept);
+                    continue;
+                }
+                const glm::vec2 middle = xz(p.position) + dir * (length * .5f) + inward * .3f;
+                const int k = p.face == breach.face && inWall(middle - inward * .15f) ? 0 : voidFrom(middle);
+                if (k >= count || length > 1.6f * W + 1.f) { kept.push_back(std::move(p)); continue; }
+                standing(p, F, level(s0 + k), open ? -1.f : level(s1 + 1), kept);
+                continue;
+            }
+            if (role == "corner.outer")
+            {
+                const glm::vec2 at = xz(p.position);
+                glm::vec2 centre(0.f);
+                const Ring& widest = cuts[size_t(std::max(1, count - 1))].ring;
+                for (const auto& q : widest) centre += q / float(std::max<size_t>(1, widest.size()));
+                const glm::vec2 nudged = widest.empty() ? at : at + glm::normalize(centre - at) * .45f;
+                const int k = inWall(at) ? 0 : voidFrom(nudged);
+                if (k >= count) { kept.push_back(std::move(p)); continue; }
+                standing(p, 1.f, level(s0 + k), open ? -1.f : level(s1 + 1), kept);
+                continue;
+            }
+            kept.push_back(std::move(p));
+        }
+        kept.insert(kept.end(), std::make_move_iterator(added.begin()), std::make_move_iterator(added.end()));
+        out = std::move(kept);
+    }
+}
+}
+
 std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinition& kit,
     const BuildingAssemblySpec& given)
 {
@@ -2150,6 +2776,7 @@ std::vector<BuildingModulePlacement> AssembleBuilding(const BuildingKitDefinitio
             return false;
         }), out.end());
     }
+    CutBreaches(kit, spec, out);
     if (spec.ruin == RuinDamaged || spec.ruin == RuinPartlyCollapsed) BreakOpenings(kit, spec, out);
     // Options: every placement of a role's base module shows the chosen one.
     for (const auto& [role, options] : kit.options)

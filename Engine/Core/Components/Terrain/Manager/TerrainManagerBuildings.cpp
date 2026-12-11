@@ -129,6 +129,8 @@ TerrainManager::JsonValue TerrainManager::CollectCellBuildings(const Engine::Cor
         record.name = child->name;
         record.position = glm::vec3(child->transform.position);
         record.yaw = child->transform.rotation.y;
+        record.pitch = child->transform.rotation.x;
+        record.roll = child->transform.rotation.z;
         record.building = building->Serialize();
         records.Push(record.ToJson());
     }
@@ -150,7 +152,7 @@ void TerrainManager::RestoreCellBuildings(Cell cell, Engine::Core::Object& cellO
             child->runtimeOnly = true;
             scene->SetParentLocal(child, &cellObject);
             child->transform.position = glm::dvec3(record.position);
-            child->transform.rotation = {0.f, record.yaw, 0.f};
+            child->transform.rotation = {record.pitch, record.yaw, record.roll};
             auto* building = child->AddComponent<BuildingAssembly>();
             building->Deserialize(record.building);
             building->OnAfterDeserialize(scene->GetGraphicsProvider());

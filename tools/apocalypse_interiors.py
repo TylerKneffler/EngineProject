@@ -56,6 +56,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lod_policy  # noqa: E402
 import woodland_assets as wa  # noqa: E402
+import apocalypse_interior_surfaces as interior_surfaces  # noqa: E402
 
 ROOT = wa.ROOT
 POLYHAVEN = ROOT / ".local" / "polyhaven"
@@ -902,6 +903,59 @@ def level_distances(size):
     return (round(min(max(5.0 * largest, 6.0), 14.0)), round(min(max(14.0 * largest, 16.0), 40.0)))
 
 
+# The power is off: screens and lit panels painted into a model's baked colour (a desktop on a
+# monitor, an ATM's welcome screen, a vending machine's lit front, a fan's LEDs) are made dark,
+# dusty glass. name -> boxes [x0, y0, x1, y1] of its colour map (0..1 from the top left); inside a
+# box every bright or coloured pixel is the screen. Every built prop's colour map was looked at
+# (2026-12-11, 221 props); these are the ones that showed light.
+SCREENS = {
+    "Computer_Flat": [[0.33, 0.46, 0.67, 1.0]],
+    "Computer_Tower_Set": [[0.48, 0.22, 0.655, 0.495]],
+    "Computer_Tower": [[0.725, 0.04, 0.81, 0.13]],
+    "ATM_Black": [[0.905, 0.875, 0.985, 1.0]],
+    "ATM_Grey": [[0.86, 0.2, 0.935, 0.385]],
+    "Vending_Dark": [[0.57, 0.12, 0.745, 0.445], [0.89, 0.11, 0.925, 0.24]],
+    "Checkout_Double": [[0.25, 0.12, 0.31, 0.2], [0.82, 0.24, 0.87, 0.32]],
+}
+
+
+def screens_off(name, maps):
+    """Paints the screens of SCREENS out of a prop's baked maps (colour: near black under dust;
+    roughness: glass under dust; metal: none), in place; a map already done has nothing bright
+    left in its boxes and is left alone. True when a map changed."""
+    boxes = SCREENS.get(name)
+    if not boxes:
+        return False
+    from PIL import Image
+    colour = np.asarray(Image.open(maps["color"]).convert("RGB"), dtype=np.float64) / 255.0
+    height, width = colour.shape[:2]
+    mask = np.zeros((height, width), dtype=bool)
+    for x0, y0, x1, y1 in boxes:
+        box = np.zeros_like(mask)
+        box[int(y0 * height):int(np.ceil(y1 * height)), int(x0 * width):int(np.ceil(x1 * width))] = True
+        lit = (colour.max(axis=2) - colour.min(axis=2) > 0.1) | (colour.max(axis=2) > 0.5)
+        mask |= box & lit
+    if mask.mean() < 1e-5:
+        return False
+    # Grown by a pixel or two, so no lit rim is left round the glass.
+    grown = mask.copy()
+    for shift in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        grown |= np.roll(np.roll(mask, shift[0], axis=0), shift[1], axis=1)
+    dust = interior_surfaces.noise(max(height, width), 1.3, 11)[:height, :width]
+    dust = dust * dust
+    glass = np.array([0.022, 0.024, 0.028]) + dust[..., None] * np.array([0.1, 0.095, 0.085])
+    colour[grown] = glass[grown]
+    Image.fromarray(np.clip(colour * 255.0 + 0.5, 0, 255).astype(np.uint8)).save(maps["color"])
+    for key, value in (("rough", 0.3 + 0.6 * dust), ("metal", np.zeros_like(dust))):
+        image = Image.open(maps[key])
+        pixels = np.asarray(image.convert("L"), dtype=np.float64) / 255.0
+        if pixels.shape != dust.shape:
+            continue
+        pixels[grown] = value[grown]
+        Image.fromarray(np.clip(pixels * 255.0 + 0.5, 0, 255).astype(np.uint8)).convert(image.mode).save(maps[key])
+    return True
+
+
 def build(asset, force, glass_material):
     """One asset through import, cook, material and prefab; returns its pieces.json entry."""
     name = asset["name"]
@@ -909,11 +963,13 @@ def build(asset, force, glass_material):
     for folder in (meshes, materials, prefabs):
         folder.mkdir(parents=True, exist_ok=True)
     report = import_model(asset, force)
+    screens_off(name, report["maps"])
     cooked = cook(asset, report["maps"], textures)
     material = wa.write_material(
         materials / f"{name}.material", baseColor=[1.0, 1.0, 1.0], baseColorTexture=cooked["Color"],
         normalTexture=cooked["Normal"], metallicRoughnessTexture=cooked["ORM"], occlusionTexture=cooked["ORM"],
         occlusionStrength=0.6, metallic=1.0, roughness=1.0, normalScale=1.0, useVertexColors=False, doubleSided=True,
+        **interior_surfaces.LIGHT,
         **(dict(alphaMode="Mask", alphaCutoff=0.5) if "alpha" in report["maps"] else {}))
     size = report["size"]
     distances = level_distances(size)
@@ -977,7 +1033,41 @@ def write_pieces(done):
 
 DOORS = INTERIORS / "Doors"
 DOOR_SCRIPT = ROOT / "tools" / "blender" / "kit_doors.py"
-DOOR_TRIM = "Engine/Core/Assets/Apocalypse/Kits/Doors/Materials/door_trim.material"   # the kits' trim sheet
+KIT_DOOR_TRIM = "Engine/Core/Assets/Apocalypse/Kits/Doors/Materials/door_trim.material"   # the kits' trim sheet
+# The interior leaves' own copy of it: the same sheet, lit as a room is (write_lighting).
+DOOR_TRIM = "Engine/Core/Assets/Apocalypse/Interiors/Doors/Materials/door_trim_interior.material"
+GLASS = {"baseColor": [0.2, 0.22, 0.2], "metallic": 0.0, "roughness": 0.2, "baseColorAlpha": 0.35,
+         "alphaMode": "Blend", "doubleSided": True, "useVertexColors": False, "castsShadows": False,
+         **dict(interior_surfaces.LIGHT, reflectionStrength=0.15)}
+
+
+def write_lighting(done):
+    """The power is off: every furnishing material is lit as the rooms' surfaces are
+    (apocalypse_interior_surfaces.LIGHT: little of the sky's light, no ambient of its own, hardly
+    a reflection), so a prop does not glow in a dark room. Patches the built props' materials in
+    place (build writes the same fields), the props' dusty glass, and writes the interior door
+    leaves' copy of the kits' trim material, to which their prefabs are pointed."""
+    light = interior_surfaces.LIGHT
+    changed = 0
+    for entry in done.values():
+        path = wa.ASSETS.parent / entry["material"]
+        material = json.loads(path.read_text(encoding="utf-8"))
+        if any(material.get(key) != value for key, value in light.items()):
+            material.update(light)
+            path.write_text(json.dumps(material, indent=4) + "\n", encoding="utf-8", newline="\n")
+            changed += 1
+    wa.write_material(INTERIORS / "Materials" / "interior_glass_dusty.material", **GLASS)
+    trim = json.loads((ROOT / KIT_DOOR_TRIM).read_text(encoding="utf-8"))
+    trim.update(light)
+    target = ROOT / DOOR_TRIM
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(trim, indent=4) + "\n", encoding="utf-8", newline="\n")
+    for prefab in sorted(DOORS.glob("*.prefab")):
+        text = prefab.read_bytes().decode("utf-8")
+        if KIT_DOOR_TRIM in text:
+            prefab.write_bytes(text.replace(KIT_DOOR_TRIM, DOOR_TRIM).encode("utf-8"))
+            changed += 1
+    return changed
 # Interior door leaves (tools/blender/kit_doors.py types), modelled to fit the floor kits' frame
 # (1.0 x 2.1 m outside, 0.05 m posts): name, type, width, height, hinge.
 INTERIOR_DOORS = [("PanelInteriorCream_89x204_L", "PanelInteriorCream", 0.89, 2.04, "left"),
@@ -998,11 +1088,22 @@ FRAME = "Assets/Apocalypse/Interiors/Pieces/door_frame.mesh"
 DAMAGE = {"damaged": {"removed": 0.15, "tipped": 0.2, "shifted": 0.35, "walls": 0.04, "doors": 0.2, "debris": 0.6,
                       "shift": 0.6},
           "partlyCollapsed": {"removed": 0.3, "tipped": 0.3, "shifted": 0.3, "walls": 0.2, "doors": 0.45,
-                              "debris": 1.6, "shift": 0.9}}
+                              "debris": 1.6, "shift": 0.9},
+          # A standing building left to itself and gone through (BuildingAssembly.disarray scales
+          # these, 1: as written): no walls broken; "debris" is litter here (LITTER).
+          "abandoned": {"removed": 0.2, "tipped": 0.3, "shifted": 0.4, "walls": 0.0, "doors": 0.25,
+                        "debris": 1.3, "shift": 0.8}}
 # Debris strewn over a wrecked floor: the ruin set's small pieces and interior clutter.
 DEBRIS_RUINS = ["Bricks_Loose_A", "Bricks_Loose_B", "Chunk_Concrete_S_A", "Chunk_Concrete_S_B", "Chunk_Concrete_S_C",
                 "Glass_Shards_A", "Glass_Shards_B", "CinderBlock_A"]
 DEBRIS_CLUTTER = ["PaperCardboard_Pile", "CardboardBox_Open", "Books_Encyclopedia", "Pillows", "Suitcase_Vintage"]
+# What lies about an abandoned floor (damage "litter"): papers, boxes, bedding, tins, crates, a
+# few shards under the windows and fallen plaster (names of the interior set, then the ruin set's;
+# those repeated lie about more often).
+LITTER = ["PaperCardboard_Pile", "PaperCardboard_Pile", "PaperCardboard_Pile", "CardboardBox_Open", "CardboardBox_Open",
+          "Books_Encyclopedia", "Books_Encyclopedia", "Pillows", "Suitcase_Vintage", "FoodCans", "FoodCans",
+          "FoodTins_LongLife", "Crate_Plastic_A", "Crate_Wood_Worn", "Medicines", "Bin_Pedal", "Stool_Wood",
+          "Glass_Shards_A", "Glass_Shards_B", "Chunk_Concrete_S_A"]
 
 
 def write_interior_doors():
@@ -1108,6 +1209,12 @@ def write_floor_kits(done):
     for folder, spec in FLOOR_KITS.items():
         kit = {key: value for key, value in spec.items() if key not in ("rooms", "items")}
         kit.update({"partition": 0.12, "door": [1.0, 2.1], "modules": dict(pieces, door=FRAME)})
+        # Its own floor, wall and ceiling materials (tools/apocalypse_interior_surfaces.py); the
+        # ceiling is a face drawn under each slab.
+        surfaces = interior_surfaces.kit_surfaces(folder)
+        if surfaces:
+            kit["modules"]["ceiling"] = interior_surfaces.CEILING
+            kit["surfaces"] = surfaces
         leaf = DOOR_BY_USE.get(spec.get("use"), DOOR_DEFAULT)
         kit["doorLeaf"] = {"prefab": f"Assets/Apocalypse/Interiors/Doors/{leaf}.prefab",
                            "parts": prefab_parts(f"Assets/Apocalypse/Interiors/Doors/{leaf}.prefab"),
@@ -1182,15 +1289,16 @@ def write_floor_kits(done):
             kit["props"][name] = {"mesh": parts[0]["mesh"], "size": [round(piece["width"], 2), round(piece["depth"], 2)],
                                   "height": round(piece["height"], 2), "prefab": piece["prefab"], "parts": parts}
             debris.append(name)
-        for name in DEBRIS_CLUTTER:
+        for name in dict.fromkeys(DEBRIS_CLUTTER + LITTER):
             if name in done and name not in GROUPS:
                 if name not in kit["props"]:
                     entry = done[name]
                     kit["props"][name] = {"mesh": entry["mesh"],
                                           "size": [round(entry["size"][0] + 0.04, 2), round(entry["size"][2] + 0.02, 2)],
                                           **{key: value for key, value in describe(entry).items() if key != "mesh"}}
-                debris.append(name)
-        kit["damage"] = dict(DAMAGE, props=debris)
+                if name in DEBRIS_CLUTTER:
+                    debris.append(name)
+        kit["damage"] = dict(DAMAGE, props=debris, litter=[name for name in LITTER if name in kit["props"]])
         if missing:
             print(f"  floor kit {folder}: not built, left out: {', '.join(sorted(missing))}")
         out = INTERIORS / "FloorKits" / folder / "floorkit.json"
@@ -1244,6 +1352,10 @@ def write_attribution(done):
                     f"https://sketchfab.com/3d-models/{uid} |")
             if f"glb/int_{stem}.glb" not in listed and line not in added:
                 added.append(line)
+    lines += ["", "## Surface textures", "",
+              "Floor, wall and ceiling materials (`tools/apocalypse_interior_surfaces.py`).", "",
+              "| Textures (materials) | Title | Author | Licence | Page | Changes |", "|---|---|---|---|---|---|"]
+    lines += interior_surfaces.write_attribution_rows()
     (INTERIORS / "ATTRIBUTION.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     if added:
         sources_md.write_text(listed.rstrip("\n") + "\n" + "\n".join(added) + "\n", encoding="utf-8", newline="\n")
@@ -1430,8 +1542,9 @@ def main():
         return
     if args.floor_kits:
         write_elevator_doors()
+        changed = write_lighting(catalogue_entries())
         kits = write_floor_kits(catalogue_entries())
-        print(f"floor kits: {', '.join(kits)}")
+        print(f"floor kits: {', '.join(kits)}; lighting written to {changed} materials and prefabs")
         return
     names = [asset["name"] for asset in ASSETS]
     if len(set(names)) != len(names):
@@ -1445,10 +1558,7 @@ def main():
         sets = set(args.sets.split(",")) if args.sets else None
         todo = [asset for asset in ASSETS
                 if (not wanted or asset["name"] in wanted) and (not sets or asset["set"] in sets)]
-        glass = wa.write_material(INTERIORS / "Materials" / "interior_glass_dusty.material",
-                                  baseColor=[0.2, 0.22, 0.2], metallic=0.0, roughness=0.2, baseColorAlpha=0.35,
-                                  alphaMode="Blend", doubleSided=True, useVertexColors=False, castsShadows=False,
-                                  reflectionStrength=0.5)
+        glass = wa.write_material(INTERIORS / "Materials" / "interior_glass_dusty.material", **GLASS)
 
         def one(asset):
             try:
@@ -1463,6 +1573,7 @@ def main():
     done = done_entries()
     write_pieces(done)
     write_elevator_doors()
+    write_lighting(done)
     kits = write_floor_kits(done)
     write_attribution(done)
     print(f"{len(done)} of {len(ASSETS)} prefabs; floor kits: {', '.join(kits) or 'none'}; "

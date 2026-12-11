@@ -5,6 +5,7 @@
 #include "Core/Components/Physics/MeshObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Editing/TerrainMeshStamp.h"
 #include "Core/Components/Terrain/Volume/TerrainField.h"
 #include "Core/Components/Terrain/Volume/TerrainVolumeBuild.h"
 #include "Core/Graphics/IGraphicsProvider.h"
@@ -16,9 +17,12 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <map>
+#include <optional>
 
 namespace Engine::Components
 {
@@ -129,6 +133,11 @@ RoadTunnels::RoadTunnels()
     RegisterField("colliders", colliders, "Tunnels");
     RegisterField("trenchWall", trenchWall, "Tunnels");
     RegisterField("trenchParapet", trenchParapet, "Tunnels");
+    RegisterField("crossingHeadroom", crossingHeadroom, "Tunnels");
+    RegisterField("crossingSlab", crossingSlab, "Tunnels");
+    RegisterFieldTooltip("crossingHeadroom", "Metres of clearance a road crossing an open cut must leave under "
+        "its deck to bridge it (else it ends at the cut, behind its walls).");
+    RegisterFieldTooltip("crossingSlab", "Metres: thickness of the deck a crossing road gets over an open cut.");
     RegisterField("boreMargin", boreMargin, "Bore");
     RegisterField("boxSection", boxSection, "Bore");
     RegisterField("roundBore", roundBore, "Bore");
@@ -195,9 +204,17 @@ void RoadTunnels::Clear()
     m_tunnelCount = 0;
 }
 
+void RoadTunnels::ClearCuts()
+{
+    if (m_cutManager) m_cutManager->ClearNearStitchCuts(TerrainManager::NearCutSource::Tunnels);
+    m_cutManager = nullptr;
+    m_cutHashes.clear();
+}
+
 void RoadTunnels::OnDestroy()
 {
     Clear();
+    ClearCuts();
 }
 
 glm::vec2 RoadTunnels::InsideHalfWidths(float roadHalfWidth) const
@@ -211,15 +228,33 @@ glm::vec2 RoadTunnels::InsideHalfWidths(float roadHalfWidth) const
 TerrainTrail::DeckSpan RoadTunnels::RoofOf(const TerrainTrail& trail, const TerrainTrail::DeckSpan& span,
     float length)
 {
+    const auto roofs = RoofsOf(trail, span, length);
+    if (!roofs.empty()) return roofs.front();
+    const float from = std::clamp(span.from, 0.f, length);
+    return {from, from};
+}
+
+std::vector<TerrainTrail::DeckSpan> RoadTunnels::RoofsOf(const TerrainTrail& trail, const TerrainTrail::DeckSpan& span,
+    float length)
+{
     const float from = std::clamp(span.from, 0.f, length), to = std::clamp(span.to, 0.f, length);
+    std::vector<TerrainTrail::DeckSpan> roofs;
     for (const auto& roof : trail.tunnelRoofs)
-        if (roof.to > from && roof.from < to)
-            return {std::max(roof.from, from), std::min(roof.to, to)};
-    return {from, to};
+        if (roof.to > from && roof.from < to && roof.to - roof.from > 1.e-3f)
+            roofs.push_back({std::max(roof.from, from), std::min(roof.to, to)});
+    std::sort(roofs.begin(), roofs.end(), [](const auto& a, const auto& b) { return a.from < b.from; });
+    // Overlapping roofs as one.
+    std::vector<TerrainTrail::DeckSpan> merged;
+    for (const auto& roof : roofs)
+        if (!merged.empty() && roof.from <= merged.back().to) merged.back().to = std::max(merged.back().to, roof.to);
+        else merged.push_back(roof);
+    // An authored stretch without roofs is roofed all through.
+    if (merged.empty() && !trail.roofsGiven) merged.push_back({from, to});
+    return merged;
 }
 
 RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float length,
-    const TerrainTrail::DeckSpan& span) const
+    const TerrainTrail::DeckSpan& span, const GroundQuery& groundAt, const GroundQuery& capAt) const
 {
     Geometry geometry;
     if (!trail.road || trail.points.size() < 2 || trail.heights.size() != trail.points.size()) return geometry;
@@ -227,12 +262,25 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
     if (to - from < .1f) return geometry;
     const auto& road = *trail.road;
 
-    // The roofed part [roofFrom, roofTo]; an open trench either side of it.
-    const TerrainTrail::DeckSpan roof = RoofOf(trail, span, length);
-    const float roofFrom = roof.from, roofTo = roof.to;
+    // The roofed parts; open cuts between them and at the ends.
+    const std::vector<TerrainTrail::DeckSpan> roofs = RoofsOf(trail, span, length);
+    struct Open { float a, b; bool roofBefore, roofAfter; };
+    std::vector<Open> opens;
+    {
+        float cursor = from;
+        bool afterRoof = false;
+        for (const auto& roof : roofs)
+        {
+            if (roof.from - cursor > .1f) opens.push_back({cursor, roof.from, afterRoof, true});
+            cursor = std::max(cursor, roof.to);
+            afterRoof = true;
+        }
+        if (to - cursor > .1f) opens.push_back({cursor, to, afterRoof, false});
+    }
     // Cross-sections: every `step` metres, at the road's points, at both ends
-    // and at the roof's.
-    std::vector<float> stations{from, to, roofFrom, roofTo};
+    // and at every roof's ends.
+    std::vector<float> stations{from, to};
+    for (const auto& roof : roofs) { stations.push_back(roof.from); stations.push_back(roof.to); }
     const float spacing = std::max(step, .5f);
     for (float s = from + spacing; s < to - .25f * spacing; s += spacing) stations.push_back(s);
     float arc = 0.f;
@@ -251,8 +299,7 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
         float s = 0.f, y = 0.f, half = 0.f;
         glm::vec2 inside{0.f};   // to the left wall, to the right wall
     };
-    std::vector<Section> sections;
-    for (const float s : stations)
+    const auto sectionAtS = [&](float s)
     {
         Section section;
         glm::vec2 direction;
@@ -267,8 +314,10 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
         section.y = trail.HeightAt(s);
         section.half = glm::mix(road.halfWidth0, road.halfWidth1, length > 0.f ? s / length : 0.f);
         section.inside = InsideHalfWidths(section.half);
-        sections.push_back(section);
-    }
+        return section;
+    };
+    std::vector<Section> sections;
+    for (const float s : stations) sections.push_back(sectionAtS(s));
     const auto place = [](const Section& section, glm::vec2 q)
     {
         return glm::vec3(section.p.x + section.right.x * q.x, section.y + q.y, section.p.y + section.right.y * q.x);
@@ -279,13 +328,13 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
     const float rise = std::max(crownRise, 0.f);
     const float lightTop = ceiling - std::clamp(lightDrop, 0.f, ceiling);
     const float lightBottom = std::max(lightTop - std::max(lightHeight, 0.f), std::max(leftFoot, rightFoot));
-    // A profile piece: from p0 to p1 in the section plane (x across, y up from
-    // the roadbed) of each section, facing n (in that plane).
     using Profile = std::array<glm::vec2, 2>;
-    // Which pieces a sweep covers: all, only the roofed or only the open.
     enum class Part { All, Roofed, Open };
     const auto roofed = [&](const Section& a, const Section& b) {
-        return a.s >= roofFrom - .01f && b.s <= roofTo + .01f; };
+        for (const auto& roof : roofs)
+            if (a.s >= roof.from - .01f && b.s <= roof.to + .01f) return true;
+        return false;
+    };
     const auto sweep = [&](std::vector<glm::vec3>& out, const auto& piece, glm::vec2 n, Part part = Part::All)
     {
         for (size_t i = 0; i + 1 < sections.size(); ++i)
@@ -385,32 +434,94 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
                 {0.f, 1.f, 0.f});
         }
     }
-    // Entrance frames: the opening's surround at each end, facing out of the
-    // tube, from under the roadbed to above the ceiling: at least as far
-    // round as the bore reaches (boreMargin and a box's rounding), so its
-    // edge never shows round the frame.
+    // The entrance frames reach at least as far round as an authored bore
+    // (boreMargin and a box's rounding), so its edge never shows.
     const float frame = std::max(entranceFrame, 0.f);
     const float cover = std::max(frame, std::max(boreMargin, 0.f) + .4f);
-    const auto sectionAt = [&](float s) -> const Section& {
-        size_t best = 0;
-        for (size_t i = 1; i < sections.size(); ++i)
-            if (std::abs(sections[i].s - s) < std::abs(sections[best].s - s)) best = i;
-        return sections[best];
-    };
-    // The open trench: concrete retaining walls (trenchWall thick) from
-    // under the roadbed to a top rising from the parapet at the trench's
-    // open end to the frame's head at the roof, capped, and closed at the
-    // open end.
     const float head = ceiling + rise + cover;
     const float thick = std::max(trenchWall, .05f);
     const float parapet = std::clamp(trenchParapet, std::max(leftFoot, rightFoot) + .05f, head);
-    const auto wallTop = [&](const Section& c)
+    // The ground over the roadbed (metres) beside a section's walls (the
+    // higher side): none without groundAt or where it is unknown.
+    const auto groundOver = [&](const Section& c, float reach) -> std::optional<float>
     {
-        if (c.s < roofFrom && roofFrom - from > 1.e-3f) return glm::mix(parapet, head, (c.s - from) / (roofFrom - from));
-        if (c.s > roofTo && to - roofTo > 1.e-3f) return glm::mix(parapet, head, (to - c.s) / (to - roofTo));
-        return head;
+        if (!groundAt) return std::nullopt;
+        std::optional<float> best;
+        for (const float across : {-c.inside.x - reach, c.inside.y + reach})
+        {
+            const glm::vec2 q = c.p + c.right * across;
+            if (const auto ground = groundAt(q.x, q.y))
+                best = std::max(best.value_or(-std::numeric_limits<float>::infinity()), *ground - c.y);
+        }
+        return best;
     };
+    // A portal's headwall top over the roadbed: the frame's head, or the
+    // ground over the entrance (a few metres in, across the tube) plus the
+    // parapet where that is higher. inward: +1 the roof runs on past s.
+    // Per column: the ground just behind the portal's face at `across` (metres
+    // right of the road's middle), so the headwall's top follows the bank it
+    // stands in instead of standing over it where the ground falls away
+    // (2026-12-10: flat headwalls stood as slabs in front of sloped banks).
+    const float headReach = std::max(cover, thick);
+    const auto headTopAcross = [&](float s, float inward, float across)
+    {
+        if (!groundAt) return head;
+        const Section c = sectionAtS(std::clamp(s + .5f * inward, from, to));
+        const glm::vec2 q = c.p + c.right * across;
+        const auto ground = groundAt(q.x, q.y);
+        return ground ? std::clamp(*ground - c.y + parapet, head, head + 40.f) : head;
+    };
+    const auto headTopAt = [&](float s, float inward)
+    {
+        const Section c = sectionAtS(std::clamp(s, from, to));
+        float lowest = std::numeric_limits<float>::infinity();
+        for (const float across : {-c.inside.x - headReach, -c.inside.x, 0.f, c.inside.y, c.inside.y + headReach})
+            lowest = std::min(lowest, headTopAcross(s, inward, across));
+        return lowest;
+    };
+    // The retaining walls' tops in an open part: holding back the ground
+    // beside them, a parapet over it, no higher than the portal's headwall
+    // next to them; without the ground, rising from the parapet at an open
+    // end to the frame's head at a roof.
+    const auto openOf = [&](float s) -> const Open* {
+        for (const Open& open : opens)
+            if (s >= open.a - .01f && s <= open.b + .01f) return &open;
+        return nullptr;
+    };
+    // Under a deck over the cut the walls stop at its underside (both walls' lines).
+    const auto capOver = [&](const Section& c) {
+        float limit = std::numeric_limits<float>::infinity();
+        if (!capAt) return limit;
+        for (const float across : {-c.inside.x - thick * .5f, c.inside.y + thick * .5f})
+        {
+            const glm::vec2 q = c.p + c.right * across;
+            if (const auto cap = capAt(q.x, q.y)) limit = std::min(limit, *cap - c.y);
+        }
+        return limit;
+    };
+    const auto wallTopFree = [&](const Section& c)
+    {
+        const Open* open = openOf(c.s);
+        if (!open) return head;
+        float limit = head + 40.f;
+        if (open->roofBefore) limit = std::min(limit, headTopAt(open->a, -1.f));
+        if (open->roofAfter) limit = std::min(limit, headTopAt(open->b, 1.f));
+        if (const auto ground = groundOver(c, thick + 1.5f)) return std::clamp(*ground + parapet, parapet, limit);
+        const float lowEnd = open->roofBefore ? head : parapet, highEnd = open->roofAfter ? head : parapet;
+        const float t = open->b - open->a > 1.e-3f ? (c.s - open->a) / (open->b - open->a) : 0.f;
+        return glm::mix(lowEnd, highEnd, t);
+    };
+    const auto wallTop = [&](const Section& c) { return std::max(std::min(wallTopFree(c), capOver(c)), .05f); };
     const float base = -.3f;   // the walls' foot, under the roadbed
+    // The roofed liner's outside (top slab and outer sides, out to the ground cuts'
+    // edges): where the ground over a tube dips below its top or is cut away (a
+    // portal at a bank's foot) the tube shows as a closed box, not open from above.
+    sweep(geometry.structure, [&](const Section& c) {
+        return Profile{{{-c.inside.x - thick, head}, {c.inside.y + thick, head}}}; }, {0.f, 1.f}, Part::Roofed);
+    sweep(geometry.structure, [&](const Section& c) {
+        return Profile{{{-c.inside.x - thick, head}, {-c.inside.x - thick, base}}}; }, {-1.f, 0.f}, Part::Roofed);
+    sweep(geometry.structure, [&](const Section& c) {
+        return Profile{{{c.inside.y + thick, base}, {c.inside.y + thick, head}}}; }, {1.f, 0.f}, Part::Roofed);
     sweep(geometry.structure, [&](const Section& c) {
         return Profile{{{-c.inside.x, leftFoot}, {-c.inside.x, wallTop(c)}}}; }, {1.f, 0.f}, Part::Open);
     sweep(geometry.structure, [&](const Section& c) {
@@ -423,6 +534,7 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
         return Profile{{{-c.inside.x - thick, wallTop(c)}, {-c.inside.x, wallTop(c)}}}; }, {0.f, 1.f}, Part::Open);
     sweep(geometry.structure, [&](const Section& c) {
         return Profile{{{c.inside.y, wallTop(c)}, {c.inside.y + thick, wallTop(c)}}}; }, {0.f, 1.f}, Part::Open);
+    // The open ends of the stretch: the walls' ends closed.
     const auto endFace = [&](const Section& section, bool last, glm::vec2 low, glm::vec2 high)
     {
         if (high.x - low.x < 1.e-4f || high.y - low.y < 1.e-4f) return;
@@ -431,18 +543,30 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
         Quad(geometry.structure, place(section, low), place(section, {high.x, low.y}),
             place(section, {low.x, high.y}), place(section, high), outward);
     };
-    for (const bool last : {false, true})
-    {
-        if (last ? to - roofTo < .1f : roofFrom - from < .1f) continue;
-        const Section& section = last ? sections.back() : sections.front();
-        const float top = wallTop(section);
-        endFace(section, last, {-section.inside.x - thick, base}, {-section.inside.x, top});
-        endFace(section, last, {section.inside.y, base}, {section.inside.y + thick, top});
-    }
-    if (frame > 0.f)
+    for (const Open& open : opens)
         for (const bool last : {false, true})
         {
-            const Section& section = sectionAt(last ? roofTo : roofFrom);
+            if (last ? open.roofAfter : open.roofBefore) continue;   // a portal there
+            const Section& section = last ? sections.back() : sections.front();
+            const float top = wallTop(section);
+            endFace(section, last, {-section.inside.x - thick, base}, {-section.inside.x, top});
+            endFace(section, last, {section.inside.y, base}, {section.inside.y + thick, top});
+        }
+    // Portals: the frame round the opening at each roof end, facing out of
+    // the tube, and the headwall over it up to the ground (so the ground
+    // never shows over the frame), capped, its ends closed.
+    const auto sectionAt = [&](float s) -> const Section& {
+        size_t best = 0;
+        for (size_t i = 1; i < sections.size(); ++i)
+            if (std::abs(sections[i].s - s) < std::abs(sections[best].s - s)) best = i;
+        return sections[best];
+    };
+    for (const auto& roof : roofs)
+        for (const bool last : {false, true})
+        {
+            if (frame <= 0.f) break;
+            const float at = last ? roof.to : roof.from;
+            const Section& section = sectionAt(at);
             const glm::vec2 forward(-section.right.y, section.right.x);
             const glm::vec3 outward = last ? glm::vec3(forward.x, 0.f, forward.y) : glm::vec3(-forward.x, 0.f, -forward.y);
             const auto rectangle = [&](glm::vec2 low, glm::vec2 high)
@@ -464,7 +588,105 @@ RoadTunnels::Geometry RoadTunnels::BuildTunnel(const TerrainTrail& trail, float 
             rectangle({left, 0.f}, {-section.half, leftFoot});
             rectangle({section.half, foot}, {right, 0.f});
             rectangle({section.half, 0.f}, {right, rightFoot});
+            // The headwall over the frame, in columns that follow the bank behind it.
+            const float inward = last ? -1.f : 1.f;
+            const float l = left - headReach, r = right + headReach;
+            constexpr int Columns = 8;
+            std::array<float, Columns + 1> xs{}, tops{};
+            // Level, at the lowest ground along its face (the bank shows over it,
+            // the wall never stands clear of it), never under the frame's head.
+            float lowest = std::numeric_limits<float>::infinity();
+            for (int k = 0; k <= Columns; ++k)
+            {
+                xs[k] = l + (r - l) * float(k) / float(Columns);
+                lowest = std::min(lowest, headTopAcross(at, inward, xs[k]));
+            }
+            tops.fill(lowest);
+            const float highest = lowest;
+            if (highest > head + .05f)
+            {
+                const glm::vec2 back = inward * forward;
+                const float depth = .6f;
+                const auto at3 = [&](glm::vec2 q, float in) {
+                    return place(section, q) + glm::vec3(back.x, 0.f, back.y) * in; };
+                for (int k = 0; k < Columns; ++k)
+                {
+                    if (tops[k] <= head + .05f && tops[k + 1] <= head + .05f) continue;
+                    Quad(geometry.structure, place(section, {xs[k], head}), place(section, {xs[k + 1], head}),
+                        place(section, {xs[k], tops[k]}), place(section, {xs[k + 1], tops[k + 1]}), outward);
+                    Quad(geometry.structure, at3({xs[k], tops[k]}, 0.f), at3({xs[k + 1], tops[k + 1]}, 0.f),
+                        at3({xs[k], tops[k]}, depth), at3({xs[k + 1], tops[k + 1]}, depth), {0.f, 1.f, 0.f});
+                }
+                for (const int k : {0, Columns})
+                    if (tops[k] > head + .05f)
+                        Quad(geometry.structure, at3({xs[k], head}, 0.f), at3({xs[k], tops[k]}, 0.f),
+                            at3({xs[k], head}, depth), at3({xs[k], tops[k]}, depth),
+                            k == 0 ? glm::vec3(-section.right.x, 0.f, -section.right.y)
+                                   : glm::vec3(section.right.x, 0.f, section.right.y));
+            }
         }
+    // The ground each open part takes (TerrainManager::SetNearStitchCuts):
+    // out to the retaining walls' outer faces, in pieces of at most 40 m (a
+    // cut belongs to one cell and reaches only its neighbours). Its border
+    // runs at the ground beside the walls, so the street meets their outer
+    // faces; inside, the terrain draws nothing and the liner is the floor.
+    for (const Open& open : opens)
+    {
+        std::vector<const Section*> run;
+        for (const Section& c : sections)
+            if (c.s >= open.a - .01f && c.s <= open.b + .01f) run.push_back(&c);
+        // A short open part (under a section step, e.g. a portal at a bank's toe)
+        // still cuts its ground: its two ends.
+        std::array<Section, 2> ends;
+        if (run.size() < 2)
+        {
+            if (open.b - open.a < .2f) continue;
+            ends = {sectionAtS(open.a), sectionAtS(open.b)};
+            run = {&ends[0], &ends[1]};
+        }
+        const auto groundAtSection = [&](const Section& c) {
+            const auto ground = groundOver(c, thick + 1.5f);
+            return c.y + (ground ? std::max(*ground, 0.f) : std::max(wallTop(c) - parapet, 0.f));
+        };
+        size_t first = 0;
+        while (first + 1 < run.size())
+        {
+            size_t last = first + 1;
+            while (last + 1 < run.size() && run[last + 1]->s - run[first]->s <= 40.f) ++last;
+            // Overlapping the next piece a little, so no sliver of ground stays between them.
+            const float back = first > 0 ? -.5f : 0.f, ahead = last + 1 < run.size() ? .5f : 0.f;
+            const auto lift = [&](const Section& c, float across, float push, bool road = false) {
+                const glm::vec2 forward(-c.right.y, c.right.x);
+                const glm::vec2 q = c.p + c.right * across + forward * push;
+                return glm::vec3(q.x, road ? c.y : groundAtSection(c), q.y);
+            };
+            // At an open end (the road comes in at grade) the border crosses the road at
+            // its own height between the walls, so the ground meets the roadbed there
+            // instead of rising to the walls' tops across it (a step at a bank's toe).
+            const bool openStart = first == 0 && !open.roofBefore;
+            const bool openEnd = last + 1 == run.size() && !open.roofAfter;
+            std::vector<glm::vec3> border;
+            for (size_t k = first; k <= last; ++k)
+                border.push_back(lift(*run[k], -run[k]->inside.x - thick, k == first ? back : k == last ? ahead : 0.f));
+            if (openEnd)
+            {
+                border.push_back(lift(*run[last], -run[last]->inside.x, ahead, true));
+                border.push_back(lift(*run[last], run[last]->inside.y, ahead, true));
+            }
+            for (size_t k = last + 1; k-- > first;)
+                border.push_back(lift(*run[k], run[k]->inside.y + thick, k == first ? back : k == last ? ahead : 0.f));
+            if (openStart)
+            {
+                border.push_back(lift(*run[first], run[first]->inside.y, back, true));
+                border.push_back(lift(*run[first], -run[first]->inside.x, back, true));
+            }
+            float low = std::numeric_limits<float>::infinity();
+            for (size_t k = first; k <= last; ++k) low = std::min(low, run[k]->y);
+            geometry.groundCuts.push_back(std::move(border));
+            geometry.groundCutFloors.push_back(low);
+            first = last;
+        }
+    }
     return geometry;
 }
 
@@ -474,6 +696,13 @@ void RoadTunnels::PrepareGeometry(IGraphicsProvider* provider)
     if (!manager || !Owner || !Owner->GetScene() || !provider) return;
     auto* scene = Owner->GetScene();
     if (scene->IsIncrementalRestoreActive()) return;   // the editor restoring: wait for all roads
+    {
+        TerrainTrailNetwork::CutCrossing crossing;
+        crossing.headroom = std::max(crossingHeadroom, 0.f);
+        crossing.slab = std::max(crossingSlab, 0.f);
+        crossing.wallReach = std::max(std::max(catwalkWidth, curbWidth), 0.f) + std::max(trenchWall, .05f);
+        manager->SetCutCrossing(crossing);
+    }
     const auto network = manager->GetTrails();
     uint64_t settings = 1469598103934665603ull;
     const float fields[] = {clearance, float(catwalkSide), catwalkWidth, catwalkHeight, curbWidth, curbHeight,
@@ -485,14 +714,25 @@ void RoadTunnels::PrepareGeometry(IGraphicsProvider* provider)
         Mix(settings, material->data(), material->size());
         Mix(settings, "|", 1);
     }
+    // The ground shapes the walls, headwalls and cuts: build again once it is there.
+    const float hasField = manager->PeekTerrainField() ? 1.f : 0.f;
+    Mix(settings, &hasField, sizeof(hasField));
     const uint64_t signature = network ? network->Signature() : 0;
     if (signature == m_networkSignature && settings == m_settingsSignature) return;
+    const auto buildStart = std::chrono::steady_clock::now();
     Clear();
     m_networkSignature = signature;
     m_settingsSignature = settings;
-    if (!network || !Owner->IsEnabledInHierarchy()) return;
+    if (!network || !Owner->IsEnabledInHierarchy()) { ClearCuts(); return; }
 
     using Vertex = Mesh::Vertex;
+    GroundQuery ground;
+    if (const auto field = manager->PeekTerrainField())
+        ground = [field](float x, float z) -> std::optional<float>
+        {
+            const auto surface = field->SurfaceAt(x, z);
+            return surface ? std::optional<float>(surface->height) : std::nullopt;
+        };
     const auto& trails = network->Trails();
     const auto& lengths = network->TrailLengths();
     const std::vector<uint32_t> records = network->RecordTexels();
@@ -553,10 +793,51 @@ void RoadTunnels::PrepareGeometry(IGraphicsProvider* provider)
         }
         m_objects.push_back(scene->GetObjectId(object));
     };
+    // The undersides of other roads' decks over a cut (derived crossings): the cut's
+    // walls stop under them.
+    const auto deckCap = [&](uint32_t own) -> GroundQuery {
+        struct DeckPiece { glm::vec2 a, b; float ya, yb, reach; };
+        std::vector<DeckPiece> pieces;
+        for (uint32_t index = 0; index < trails.size(); ++index)
+        {
+            const auto& other = trails[index];
+            if (index == own || other.decks.empty() || other.heights.size() != other.points.size()) continue;
+            const float reach = (other.road ? std::max(other.road->halfWidth0, other.road->halfWidth1) : other.core) + 1.f;
+            float arc = 0.f;
+            for (size_t i = 1; i < other.points.size(); ++i)
+            {
+                const float length = glm::length(other.points[i] - other.points[i - 1]);
+                const float middle = arc + .5f * length;
+                if (other.OnDeck(middle))
+                    pieces.push_back({other.points[i - 1], other.points[i], other.heights[i - 1], other.heights[i], reach});
+                arc += length;
+            }
+        }
+        if (pieces.empty()) return {};
+        const float slab = std::max(crossingSlab, 0.f);
+        return [pieces, slab](float x, float z) -> std::optional<float> {
+            std::optional<float> lowest;
+            const glm::vec2 p(x, z);
+            for (const auto& piece : pieces)
+            {
+                const glm::vec2 d = piece.b - piece.a;
+                const float t = std::clamp(glm::dot(p - piece.a, d) / std::max(glm::dot(d, d), 1.e-6f), 0.f, 1.f);
+                if (glm::length(p - (piece.a + d * t)) > piece.reach) continue;
+                const float under = glm::mix(piece.ya, piece.yb, t) - slab;
+                lowest = std::min(lowest.value_or(under), under);
+            }
+            return lowest;
+        };
+    };
+    // The open parts' ground cuts, by the cell holding each one's middle.
+    std::map<TerrainManager::Cell, std::vector<TerrainStampCut>> cuts;
+    const float cellSpanX = float(manager->cellsX) * manager->cellWidth;
+    const float cellSpanZ = float(manager->cellsY) * manager->cellDepth;
     for (uint32_t index = 0; index < trails.size(); ++index)
         for (size_t k = 0; k < trails[index].tunnels.size(); ++k)
         {
-            const Geometry geometry = BuildTunnel(trails[index], lengths[index], trails[index].tunnels[k]);
+            const Geometry geometry = BuildTunnel(trails[index], lengths[index], trails[index].tunnels[k], ground,
+                deckCap(index));
             if (geometry.surface.empty()) continue;
             const std::string name = "Tunnel " + std::to_string(index) + "." + std::to_string(k);
             addObject(name + " roadbed", geometry.surface, surfaceMaterial, true, &geometry.surfaceRoad,
@@ -567,7 +848,46 @@ void RoadTunnels::PrepareGeometry(IGraphicsProvider* provider)
             addObject(name + " lights", geometry.lights, lightMaterial, false);
             addObject(name + " water", geometry.water, waterMaterial, false);
             ++m_tunnelCount;
+            for (size_t c = 0; c < geometry.groundCuts.size() && cellSpanX > 0.f && cellSpanZ > 0.f; ++c)
+            {
+                TerrainStampCut cut;
+                if (!MakeTerrainStampCut(geometry.groundCuts[c], .3f, false, cut)) continue;
+                // Down past the roadbed, up past the street beside it.
+                cut.yLow = std::min(cut.yLow, geometry.groundCutFloors[c] - 3.f);
+                cut.yHigh += 2.f;
+                const glm::vec2 middle = .5f * (cut.low + cut.high);
+                cuts[{int(std::floor(middle.x / cellSpanX)), int(std::floor(middle.y / cellSpanZ))}].push_back(
+                    std::move(cut));
+            }
         }
+    // Hand over only the cells whose cuts changed (by content), and clear the ones that have none now.
+    if (m_cutManager && m_cutManager != manager) ClearCuts();
+    std::map<std::pair<int, int>, uint64_t> hashes;
+    for (const auto& [cell, list] : cuts)
+    {
+        uint64_t hash = 1469598103934665603ull;
+        for (const auto& cut : list)
+        {
+            Mix(hash, cut.inner.data(), cut.inner.size() * sizeof(glm::vec3));
+            Mix(hash, &cut.yLow, sizeof(cut.yLow));
+            Mix(hash, &cut.yHigh, sizeof(cut.yHigh));
+        }
+        hashes[cell] = hash;
+    }
+    for (const auto& [cell, hash] : m_cutHashes)
+        if (!hashes.count(cell)) manager->SetNearStitchCuts(cell, nullptr, TerrainManager::NearCutSource::Tunnels);
+    for (auto& [cell, list] : cuts)
+    {
+        const auto previous = m_cutHashes.find(cell);
+        if (previous != m_cutHashes.end() && previous->second == hashes[cell]) continue;
+        manager->SetNearStitchCuts(cell, std::make_shared<const std::vector<TerrainStampCut>>(std::move(list)),
+            TerrainManager::NearCutSource::Tunnels);
+    }
+    m_cutHashes = std::move(hashes);
+    m_cutManager = m_cutHashes.empty() ? nullptr : manager;
+    std::printf("[RoadTunnels] built %zu tunnel(s), %zu cut cell(s), ground %s, %.0f ms\n", m_tunnelCount,
+        m_cutHashes.size(), ground ? "yes" : "no", std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - buildStart).count());
 }
 
 std::vector<TerrainVolumeEdit> RoadTunnels::BoreEdits(const TerrainTrail& trail, float length,

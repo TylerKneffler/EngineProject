@@ -1000,7 +1000,7 @@
           </transform>
           <components>
             <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
-            <components:Road Road.terrainObjectName="Apocalypse test terrain" Road.lanes="S0.6 T3.5&lt; T3.5&gt; S0.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.5" Road.curbs="false" Road.tunnels="85.85-174.15" Road.tunnelRoofs="96.4-163.6" />
+            <components:Road Road.terrainObjectName="Apocalypse test terrain" Road.lanes="S0.6 T3.5&lt; T3.5&gt; S0.6" Road.endLanes="" Road.softEdge="0.6" Road.strength="1" Road.carveDepth="0.15" Road.layer="2" Road.crossableLayers="29" Road.sampleSpacing="1" Road.simplifyTolerance="0.03" Road.wear="0.5" Road.curbs="false" Road.profileHeights="true" />
             <components:RoadKit RoadKit.kit="Assets/Apocalypse/Roads/road_kit.json">
               <RoadKit.rows>
                 <item item="Parked cars" from="0" to="-1" side="0" spacing="0" offset="-1" chance="0.92" jitter="1" across="0.15" yawJitter="4" />

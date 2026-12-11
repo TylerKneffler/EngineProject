@@ -3,6 +3,9 @@
 #include "Core/Scene/Object.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Roads/RoadProfile.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -10,6 +13,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <map>
+#include <mutex>
 #include <memory>
 #include <sstream>
 
@@ -194,6 +200,29 @@ Road::Road()
     RegisterField("tunnelFlood", tunnelFlood, "Bridge");
     RegisterFieldTooltip("tunnelFlood", "Metres of standing water over each tunnel's lowest roadbed point (a flooded "
         "tube: it pools where the road dips under the river). 0: dry.");
+    RegisterField("profileHeights", profileHeights, "Profile");
+    RegisterFieldTooltip("profileHeights", "Profile road: it runs at its control points' own heights (Shift-drag a "
+        "point to raise or lower it), and its stretches come from the ground under it: at grade, an open cut (walls, "
+        "the ground cut out), covered (a tunnel) or a deck (a bridge). Moving a point reshapes them. Decks, Tunnels "
+        "and Tunnel Roofs are then ignored.");
+    RegisterField("cutBelow", cutBelow, "Profile");
+    RegisterFieldTooltip("cutBelow", "Profile road: metres under the ground (at its centre) where it leaves grade into "
+        "an open cut.");
+    RegisterField("roofCover", roofCover, "Profile");
+    RegisterFieldTooltip("roofCover", "Profile road: metres of ground over it, across its whole width, where it is "
+        "covered (a tunnel; a portal where the cover begins). Keep it over the tunnel's height and frame.");
+    RegisterField("deckAbove", deckAbove, "Profile");
+    RegisterFieldTooltip("deckAbove", "Profile road: metres over the ground where it runs on a deck.");
+    RegisterField("minCovered", minCovered, "Profile");
+    RegisterFieldTooltip("minCovered", "Profile road: covered parts shorter than this stay open cut.");
+    RegisterField("minOpen", minOpen, "Profile");
+    RegisterFieldTooltip("minOpen", "Profile road: open parts shorter than this between two covered ones stay "
+        "covered (a dip in the ground over a tunnel makes no pair of portals inside it).");
+    RegisterField("profileMargin", profileMargin, "Profile");
+    RegisterFieldTooltip("profileMargin", "Profile road: metres past the road's edges where the ground is read too "
+        "(the cut's walls and catwalk stand there).");
+    RegisterField("profileStep", profileStep, "Profile");
+    RegisterFieldTooltip("profileStep", "Profile road: metres between the ground samples along it.");
     RegisterField("crosswalks", crosswalks, "Markings");
     RegisterField("stopLines", stopLines, "Markings");
     RegisterField("lineWidth", lineWidth, "Markings");
@@ -241,9 +270,12 @@ void Road::MixSettings(uint64_t& hash) const
     Mix(hash, decks.data(), decks.size());
     Mix(hash, &separator, 1);
     Mix(hash, tunnels.data(), tunnels.size());
+    Mix(hash, &separator, 1);
+    Mix(hash, tunnelRoofs.data(), tunnelRoofs.size());
     const float fields[] = {softEdge, crosswalks ? 1.f : 0.f, stopLines ? 1.f : 0.f, lineWidth, dashLength,
         gapLength, wear, curbs ? 1.f : 0.f, float(sidewalkLayer), gradeLength, gores ? 1.f : 0.f, goreAngle,
-        chevronSpacing, chevronWidth, goreLineWidth, tunnelFlood};
+        chevronSpacing, chevronWidth, goreLineWidth, tunnelFlood, profileHeights ? 1.f : 0.f, cutBelow, roofCover,
+        deckAbove, minCovered, profileMargin, profileStep, minOpen};
     Mix(hash, fields, sizeof(fields));
     // The road kit's sections change the sidewalks along it, its parking the paint.
     if (Owner)
@@ -282,8 +314,190 @@ bool Road::ParseDecks(const std::string& spec, float length,
 
 bool Road::KeepsHeights() const
 {
-    return decks.find_first_not_of(" \t") != std::string::npos ||
+    return profileHeights || decks.find_first_not_of(" \t") != std::string::npos ||
         tunnels.find_first_not_of(" \t") != std::string::npos;
+}
+
+void Road::ClassifyProfile(Engine::Components::TerrainTrail& trail, const GroundAt& groundAt,
+    const ProfileSettings& settings)
+{
+    using Span = Engine::Components::TerrainTrail::DeckSpan;
+    trail.decks.clear();
+    trail.tunnels.clear();
+    trail.tunnelRoofs.clear();
+    if (trail.points.size() < 2 || trail.heights.size() != trail.points.size() || !groundAt) return;
+    float length = 0.f;
+    for (size_t i = 1; i < trail.points.size(); ++i) length += glm::length(trail.points[i] - trail.points[i - 1]);
+    if (length < 1.e-3f) return;
+    const auto* road = trail.road.get();
+    const float step = std::max(settings.step, .25f);
+    enum State : uint8_t { Grade, Cut, Covered, Deck };
+    std::vector<float> at;
+    for (float s = 0.f; s < length; s += step) at.push_back(s);
+    at.push_back(length);
+    std::vector<State> state(at.size(), Grade);
+    for (size_t k = 0; k < at.size(); ++k)
+    {
+        const float s = at[k];
+        // Point and direction at s.
+        glm::vec2 p = trail.points.back(), direction{1.f, 0.f};
+        float arc = 0.f;
+        for (size_t i = 1; i < trail.points.size(); ++i)
+        {
+            const float piece = glm::length(trail.points[i] - trail.points[i - 1]);
+            if (s <= arc + piece || i + 1 == trail.points.size())
+            {
+                const float t = piece > 0.f ? std::clamp((s - arc) / piece, 0.f, 1.f) : 0.f;
+                p = glm::mix(trail.points[i - 1], trail.points[i], t);
+                if (piece > 0.f) direction = (trail.points[i] - trail.points[i - 1]) / piece;
+                break;
+            }
+            arc += piece;
+        }
+        const glm::vec2 right(direction.y, -direction.x);
+        const float half = (road ? glm::mix(road->halfWidth0, road->halfWidth1, s / length) : trail.core) +
+            std::max(settings.margin, 0.f);
+        const float y = trail.HeightAt(s);
+        const auto centre = groundAt(p.x, p.y);
+        if (!centre || !std::isfinite(y)) continue;
+        float lowest = *centre;
+        for (const float f : {-1.f, -.5f, .5f, 1.f})
+        {
+            const glm::vec2 q = p + right * (half * f);
+            if (const auto ground = groundAt(q.x, q.y)) lowest = std::min(lowest, *ground);
+        }
+        if (y >= *centre + settings.deckAbove) state[k] = Deck;
+        else if (lowest - y >= settings.roofCover) state[k] = Covered;
+        else if (*centre - y >= settings.cutBelow) state[k] = Cut;
+    }
+    // Runs of one state: [first, last] sample indices.
+    struct Run { State state; size_t first, last; };
+    const auto runsOf = [&]() {
+        std::vector<Run> runs;
+        for (size_t k = 0; k < state.size(); ++k)
+            if (runs.empty() || runs.back().state != state[k]) runs.push_back({state[k], k, k});
+            else runs.back().last = k;
+        return runs;
+    };
+    const auto extent = [&](const Run& run) { return at[run.last] - at[run.first] + step; };
+    // Short covered parts stay open cut; a single grade sample between two
+    // sunk parts is part of them (no flicker of the ground road in a cut);
+    // a deck a few metres long is at grade.
+    for (const Run& run : runsOf())
+        if (run.state == Covered && extent(run) < settings.minCovered)
+            for (size_t k = run.first; k <= run.last; ++k) state[k] = Cut;
+    {
+        const auto runs = runsOf();
+        for (size_t r = 1; r + 1 < runs.size(); ++r)
+            if (runs[r].state == Grade && extent(runs[r]) <= 2.f * step && runs[r - 1].state != Deck &&
+                runs[r + 1].state != Deck && runs[r - 1].state != Grade && runs[r + 1].state != Grade)
+                for (size_t k = runs[r].first; k <= runs[r].last; ++k) state[k] = Cut;
+    }
+    // A short open part between two covered ones: covered (no portals inside a tunnel).
+    {
+        const auto runs = runsOf();
+        for (size_t r = 1; r + 1 < runs.size(); ++r)
+            if (runs[r].state != Covered && runs[r].state != Deck && runs[r - 1].state == Covered &&
+                runs[r + 1].state == Covered && extent(runs[r]) < settings.minOpen)
+                for (size_t k = runs[r].first; k <= runs[r].last; ++k) state[k] = Covered;
+    }
+    for (const Run& run : runsOf())
+        if (run.state == Deck && extent(run) < 4.f)
+            for (size_t k = run.first; k <= run.last; ++k) state[k] = Grade;
+    // Spans: a run's samples and half the step either side (clamped).
+    const auto spanOf = [&](size_t first, size_t last) {
+        const float from = first ? .5f * (at[first - 1] + at[first]) : 0.f;
+        const float to = last + 1 < at.size() ? .5f * (at[last] + at[last + 1]) : length;
+        return Span{from, to};
+    };
+    const auto runs = runsOf();
+    for (size_t r = 0; r < runs.size(); ++r)
+    {
+        const Run& run = runs[r];
+        if (run.state == Deck) trail.decks.push_back(spanOf(run.first, run.last));
+        if (run.state == Covered) trail.tunnelRoofs.push_back(spanOf(run.first, run.last));
+        if (run.state == Cut || run.state == Covered)
+        {
+            // One tunnel stretch over consecutive cut and covered runs.
+            if (r > 0 && (runs[r - 1].state == Cut || runs[r - 1].state == Covered) && !trail.tunnels.empty())
+                trail.tunnels.back().to = spanOf(run.first, run.last).to;
+            else trail.tunnels.push_back(spanOf(run.first, run.last));
+        }
+    }
+    // The roofs are the whole truth: a stretch none of them reaches is an
+    // open cut all through (not roofed, as an authored stretch without roofs).
+    trail.roofsGiven = true;
+}
+
+void Road::ClassifyTrail(Engine::Components::TerrainTrail& trail, Engine::Components::TerrainManager& manager) const
+{
+    if (!profileHeights || !m_profileError.empty()) return;
+    // The field as it stands; made here only when there is none yet (a static road
+    // publishes once: classified now or never). GetTerrainField flushes trail carving,
+    // so it is not called on every publish.
+    auto field = manager.PeekTerrainField();
+    if (!field) field = manager.GetTerrainField();
+    if (!field) return;
+    // The seed ground (the height archive, or the cells' edited heights): what
+    // streets stand on, untouched by the cuts the road itself makes.
+    std::map<std::pair<int, int>, std::vector<float>> seeds;
+    const auto& layout = field->Layout();
+    const GroundAt ground = [&](float x, float z) -> std::optional<float> {
+        const auto cell = field->CellAt(x, z);
+        auto found = seeds.find(cell);
+        if (found == seeds.end())
+        {
+            std::vector<float> heights;
+            if (!field->ReadSeedHeights(cell, heights)) heights.clear();
+            found = seeds.emplace(cell, std::move(heights)).first;
+        }
+        float height = 0.f;
+        if (found->second.empty() || !Engine::Components::SampleTerrainSurface(found->second, layout.cellsX,
+                layout.cellsY, layout.cellWidth, layout.cellDepth, x - cell.first * layout.SpanX(),
+                z - cell.second * layout.SpanZ(), height))
+            return std::nullopt;
+        return height;
+    };
+    ProfileSettings settings{cutBelow, roofCover, deckAbove, minCovered, profileMargin, profileStep};
+    settings.minOpen = minOpen;
+    ClassifyProfile(trail, ground, settings);
+    if (trail.tunnels.empty()) trail.tunnelFlood = 0.f;
+    else trail.tunnelFlood = std::max(tunnelFlood, 0.f);
+    if (trail.decks.empty() && trail.tunnels.empty()) trail.heights.clear();
+    // ENGINE_PROFILE_BAKE=<file>: each classification appended as
+    // "name<TAB>decks<TAB>tunnels<TAB>tunnelRoofs" (the authored forms), for a
+    // one-off bake of profile roads into plain stretches (.md/bridges_plan.md).
+    if (const char* bake = std::getenv("ENGINE_PROFILE_BAKE"); bake && *bake && Owner)
+    {
+        const auto spans = [](const std::vector<Engine::Components::TerrainTrail::DeckSpan>& list) {
+            std::string text;
+            char span[48];
+            for (const auto& s : list)
+            {
+                std::snprintf(span, sizeof(span), "%s%.2f-%.2f", text.empty() ? "" : " ", s.from, s.to);
+                text += span;
+            }
+            return text;
+        };
+        std::string roofs = spans(trail.tunnelRoofs);
+        if (roofs.empty() && !trail.tunnels.empty()) roofs = "none";
+        static std::mutex mutex;
+        std::lock_guard lock(mutex);
+        std::ofstream(bake, std::ios::app) << Owner->name << '\t' << spans(trail.decks) << '\t'
+            << spans(trail.tunnels) << '\t' << roofs << '\n';
+    }
+}
+
+void Road::MixManagerState(uint64_t& hash, const Engine::Components::TerrainManager& manager) const
+{
+    // The stretches are classified against the seed ground when the road is
+    // published (its points or settings changed). The field's revision is not
+    // mixed in: it changes as every cell streams in, and each change rebuilt
+    // the whole road network (kits, curbs, liners) over and over while a city
+    // loaded. A terrain edit under the road classifies it again on its next edit.
+    // Once the field is there (it is made as the terrain starts): classified then.
+    const bool field = profileHeights && manager.PeekTerrainField() != nullptr;
+    Mix(hash, &field, sizeof(field));
 }
 
 void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
@@ -296,10 +510,17 @@ void Road::CustomizeTrail(Engine::Components::TerrainTrail& trail) const
         if (!ParseDecks(decks, length, trail.decks, &error)) m_profileError = error;
         if (!ParseDecks(tunnels, length, trail.tunnels, &error))
             m_profileError = error.replace(0, 6, "tunnels:");   // "decks:" in ParseDecks' message
-        if (!ParseDecks(tunnelRoofs, length, trail.tunnelRoofs, &error))
+        // Empty: roofed all through. Otherwise the spans are the only roofed parts
+        // ("none": open cut all through).
+        const bool roofsGiven = tunnelRoofs.find_first_not_of(" \t") != std::string::npos;
+        if (tunnelRoofs.find("none") != std::string::npos) trail.tunnelRoofs.clear();
+        else if (!ParseDecks(tunnelRoofs, length, trail.tunnelRoofs, &error))
             m_profileError = error.replace(0, 6, "tunnelRoofs:");
+        trail.roofsGiven = roofsGiven;
         if (trail.tunnels.empty()) trail.tunnelRoofs.clear();
-        if (trail.decks.empty() && trail.tunnels.empty()) trail.heights.clear();
+        // A profile road keeps its heights for ClassifyTrail (its stretches come from the ground).
+        if (profileHeights) { trail.decks.clear(); trail.tunnels.clear(); trail.tunnelRoofs.clear(); }
+        else if (trail.decks.empty() && trail.tunnels.empty()) trail.heights.clear();
         trail.tunnelFlood = trail.tunnels.empty() ? 0.f : std::max(tunnelFlood, 0.f);
     }
     RoadProfile start, end;

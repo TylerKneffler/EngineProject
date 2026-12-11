@@ -39,6 +39,8 @@ public:
     int girders = 5;               // beams under the slab, spread across it (0: none)
     float girderDepth = 1.3f;      // below the slab
     float girderWidth = .45f;
+    // Decks shorter than this are slabs without girders (a street over a cut).
+    float girderMinSpan = 25.f;
     bool colliders = true;
 
     // Called each frame before drawing (SceneFramePreparation).

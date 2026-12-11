@@ -84,7 +84,6 @@
           <TerrainManager.foliageFiles _arrayEncoding="spaceSeparatedNumbers" />
           <TerrainManager.objectFiles _arrayEncoding="spaceSeparatedNumbers" />
           <TerrainManager.objectLayerCells _arrayEncoding="spaceSeparatedNumbers" />
-          <TerrainManager.volumeEdits _arrayEncoding="spaceSeparatedNumbers" />
           <TerrainManager.terrainLayers>
             <item material="Assets/City/Manhattan/Materials/terrain_concrete.material" />
             <item material="Assets/Materials/Terrain/PBR/sand.material" />
@@ -101,6 +100,8 @@
           <TerrainManager.editedCells _arrayEncoding="spaceSeparatedNumbers" />
         </components:TerrainManager>
         <components:RoadCurbs RoadCurbs.terrainObjectName="" RoadCurbs.cornerRadius="3" RoadCurbs.curbWidth="0.15" RoadCurbs.reveal="0.02" RoadCurbs.bury="0.12" RoadCurbs.colliders="true" RoadCurbs.material="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+        <components:RoadDecks RoadDecks.terrainObjectName="" RoadDecks.thickness="0.35" RoadDecks.parapetHeight="1.05" RoadDecks.parapetWidth="0.4" RoadDecks.sidewalkRaise="0.18" RoadDecks.step="4" RoadDecks.girders="5" RoadDecks.girderDepth="1.3" RoadDecks.girderWidth="0.45" RoadDecks.colliders="true" RoadDecks.surfaceMaterial="Engine/Core/Assets/Roads/Materials/deck_asphalt.material" RoadDecks.structureMaterial="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+        <components:RoadTunnels RoadTunnels.terrainObjectName="" RoadTunnels.clearance="4.8" RoadTunnels.catwalkSide="1" RoadTunnels.catwalkWidth="0.9" RoadTunnels.catwalkHeight="0.8" RoadTunnels.curbWidth="0.3" RoadTunnels.curbHeight="0.25" RoadTunnels.lightHeight="0.15" RoadTunnels.lightDrop="0.35" RoadTunnels.entranceFrame="1.2" RoadTunnels.step="4" RoadTunnels.colliders="true" RoadTunnels.surfaceMaterial="Engine/Core/Assets/Roads/Materials/deck_asphalt.material" RoadTunnels.wallMaterial="Engine/Core/Assets/Roads/Materials/tunnel_tile.material" RoadTunnels.ceilingMaterial="Engine/Core/Assets/Roads/Materials/tunnel_tile.material" RoadTunnels.structureMaterial="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" RoadTunnels.lightMaterial="Engine/Core/Assets/Roads/Materials/tunnel_light.material" />
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers" />
     </item>
@@ -197,6 +198,69 @@
           </transform>
           <components>
             <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/GlassTowerContemporary/kit.json" BuildingAssembly.width="24" BuildingAssembly.depth="24" BuildingAssembly.floors="10" BuildingAssembly.seed="28" BuildingAssembly.ruin="0" BuildingAssembly.interior="3" BuildingAssembly.floorKit="Assets/Apocalypse/Interiors/FloorKits/Clinic/floorkit.json" />
+          </components>
+          <children />
+        </item>
+        <item name="Tenement breached" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">215.8 2 40</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/BrickTenement/kit.json" BuildingAssembly.width="15.2" BuildingAssembly.depth="22" BuildingAssembly.floors="6" BuildingAssembly.seed="7" BuildingAssembly.ruin="1" BuildingAssembly.interior="3" BuildingAssembly.disarray="0.7">
+              <BuildingAssembly.breaches>
+                <item face="0" column="0" floor="0" columns="3" floors="2" depth="8" />
+                <item face="0" column="4" floor="2" columns="3" floors="4" depth="7" />
+              </BuildingAssembly.breaches>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Loft breached" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">243 2 40</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/CastIronLoft/kit.json" BuildingAssembly.width="19" BuildingAssembly.depth="30" BuildingAssembly.floors="6" BuildingAssembly.seed="25" BuildingAssembly.ruin="0" BuildingAssembly.interior="3" BuildingAssembly.disarray="0.8">
+              <BuildingAssembly.breaches>
+                <item face="0" column="1" floor="1" columns="3" floors="4" depth="10" />
+              </BuildingAssembly.breaches>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Concrete breached" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">274 2 40</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/ConcreteFrameMidrise/kit.json" BuildingAssembly.width="24" BuildingAssembly.depth="24" BuildingAssembly.floors="8" BuildingAssembly.seed="31" BuildingAssembly.ruin="1" BuildingAssembly.interior="3" BuildingAssembly.disarray="0.6">
+              <BuildingAssembly.breaches>
+                <item face="0" column="3" floor="3" columns="3" floors="5" depth="10" />
+                <item face="0" column="0" floor="0" columns="2" floors="3" depth="12" />
+              </BuildingAssembly.breaches>
+            </components:BuildingAssembly>
+          </components>
+          <children />
+        </item>
+        <item name="Tower breached" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">310 2 40</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:BuildingAssembly BuildingAssembly.kit="Assets/Apocalypse/Kits/GlassTowerModernist/kit.json" BuildingAssembly.width="24" BuildingAssembly.depth="24" BuildingAssembly.floors="12" BuildingAssembly.seed="27" BuildingAssembly.ruin="0" BuildingAssembly.interior="3" BuildingAssembly.disarray="0.6">
+              <BuildingAssembly.breaches>
+                <item face="0" column="1" floor="0" columns="2" floors="2" depth="9" />
+                <item face="0" column="2" floor="4" columns="2" floors="6" depth="8" />
+              </BuildingAssembly.breaches>
+            </components:BuildingAssembly>
           </components>
           <children />
         </item>
@@ -770,15 +834,239 @@
           </components>
           <children />
         </item>
-        <item name="Row view" enabled="true">
+        <item name="Tenement breached breach view" enabled="true">
           <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">107.9 27 110</Transform.position>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">216.4 3.7 60</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>
           <components>
             <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
-              <Camera.target _arrayEncoding="spaceSeparatedNumbers">107.9 10 40</Camera.target>
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">223.4 10 40</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tenement breached way in view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">222.3 3.7 47</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">217.3 4.2 35</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tenement breached slab head view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">218 7.3 28.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">217.8 2.5 39</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tenement breached high view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">233.4 18.6 56</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">223.4 14.6 37</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Loft breached breach view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">245.5 3.7 60</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">252.5 10 40</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Loft breached way in view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">249.5 3.7 47</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">244.5 4.2 35</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Loft breached slab head view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">245.2 8.3 28.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">245 2.5 39</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Loft breached high view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">262.5 23.2 56</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">252.5 19.2 37</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Concrete breached breach view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">279 3.7 60</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">286 10 40</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Concrete breached way in view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">280.5 3.7 47</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">275.5 4.2 35</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Concrete breached slab head view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">276.2 8.7 28.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">276 2.5 39</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Concrete breached high view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">296 21.98 56</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">286 17.98 37</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tower breached breach view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">315 3.7 60</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">322 10 40</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tower breached way in view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">316.5 3.7 47</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">311.5 4.2 35</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tower breached slab head view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">312.2 10.7 28.5</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">312 2.5 39</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Tower breached high view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">332 24.43 56</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">322 20.43 37</Camera.target>
+              <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+            </components:Camera>
+          </components>
+          <children />
+        </item>
+        <item name="Row view" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">173 27 110</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.06" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
+              <Camera.target _arrayEncoding="spaceSeparatedNumbers">173 10 40</Camera.target>
               <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
             </components:Camera>
           </components>

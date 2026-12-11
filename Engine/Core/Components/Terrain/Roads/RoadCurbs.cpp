@@ -668,7 +668,7 @@ RoadCurbParts BuildRoadCurbParts(const TerrainTrailNetwork& network, float corne
     // Decks (bridges) and tunnels carry no curbs: the deck's parapets and the
     // tunnel's liner edge them (RoadDecks, RoadTunnels).
     for (uint32_t trail = 0; trail < trails.size(); ++trail)
-        for (const auto* spans : {&trails[trail].decks, &trails[trail].tunnels})
+        for (const auto* spans : {&trails[trail].decks, &trails[trail].tunnels, &trails[trail].gaps})
             for (const auto& deck : *spans)
                 for (int side = 0; side < 2; ++side) cuts[trail][side].push_back({deck.from, deck.to});
 

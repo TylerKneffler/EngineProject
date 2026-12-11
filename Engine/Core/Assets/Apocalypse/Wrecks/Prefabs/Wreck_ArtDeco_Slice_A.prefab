@@ -1,0 +1,118 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Wreck_ArtDeco_Slice_A" enabled="true">
+    <components>
+      <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.meshPath="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Collision.mesh" MeshObjectCollider.convex="false" />
+      <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+    </components>
+    <children>
+      <item name="Wall" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Wall_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="160" Mesh.gpuLod2Distance="520">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Wall_LOD0.mesh</item>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Wall_LOD0.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/ArtDecoTower/Materials/wall.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Glass" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Glass_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="160" Mesh.gpuLod2Distance="520">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Glass_LOD0.mesh</item>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Glass_LOD0.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/ArtDecoTower/Materials/glass_window.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Trim" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Trim_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="160" Mesh.gpuLod2Distance="520">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Trim_LOD0.mesh</item>
+              <item _valueType="string" />
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/ArtDecoTower/Materials/trim_sheet.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Concrete" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Concrete_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="160" Mesh.gpuLod2Distance="520">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Concrete_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Concrete_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_concrete.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Break" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Break_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="160" Mesh.gpuLod2Distance="520">
+            <Mesh.lodMeshes>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Break_LOD1.mesh</item>
+              <item>Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Break_LOD2.mesh</item>
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_break.material" />
+        </components>
+        <children />
+      </item>
+      <item name="Rebar" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Apocalypse/Wrecks/Meshes/Wreck_ArtDeco_Slice_A_Rebar_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="160" Mesh.gpuLod2Distance="520">
+            <Mesh.lodMeshes>
+              <item _valueType="string" />
+              <item _valueType="string" />
+            </Mesh.lodMeshes>
+          </components:Mesh>
+          <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Ruins/Materials/ruin_rebar.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

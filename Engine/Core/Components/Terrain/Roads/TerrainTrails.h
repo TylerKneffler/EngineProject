@@ -3,6 +3,8 @@
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -133,6 +135,14 @@ struct TerrainTrail
     // them overlaps is roofed all through). The rest of a stretch is an open
     // trench between retaining walls, down from grade to the roof.
     std::vector<DeckSpan> tunnelRoofs;
+    // The roofs are complete (a profile road's): a tunnel stretch none of them
+    // overlaps is open all through. Off: such a stretch is roofed all through
+    // (an authored stretch without Tunnel Roofs).
+    bool roofsGiven = false;
+    // Gaps: stretches not drawn at all (no shading, carve, curbs or kit): where
+    // this road meets another road's open cut too shallow to bridge, it ends at
+    // the cut's walls (TerrainTrailNetwork::DeriveCutCrossings; derived, not saved).
+    std::vector<DeckSpan> gaps;
     // Metres of standing water over each tunnel's lowest roadbed point (the
     // setting's flooded tubes; RoadTunnels draws it). 0: dry.
     float tunnelFlood = 0.f;
@@ -149,8 +159,14 @@ struct TerrainTrail
             if (along > tunnel.from && along < tunnel.to) return true;
         return false;
     }
-    // On a deck or in a tunnel: the road keeps its own heights there.
-    bool OffGround(float along) const { return OnDeck(along) || InTunnel(along); }
+    bool InGap(float along) const
+    {
+        for (const auto& gap : gaps)
+            if (along > gap.from && along < gap.to) return true;
+        return false;
+    }
+    // On a deck, in a tunnel or in a gap: not on the ground there.
+    bool OffGround(float along) const { return OnDeck(along) || InTunnel(along) || InGap(along); }
     // The height at a distance along the trail, from heights (NaN without them).
     float HeightAt(float along) const
     {
@@ -235,6 +251,18 @@ public:
     // cornerRadius); the roadbed fills each corner out to it. 0: no fills.
     static std::shared_ptr<const TerrainTrailNetwork> Build(std::vector<TerrainTrail> trails,
         float junctionRadius = 0.f);
+    // Roads crossing another road's open cut (the open parts of its tunnel
+    // stretches: outside its roofs): bridged by a short deck at the ground's
+    // height (the road's heights set there, points added at the deck's ends)
+    // where the cut is headroom + slab or more deep under it, else given a gap
+    // (the road ends at the cut's walls). wallReach: metres past the cut
+    // road's edges its walls reach. groundAt: the ground's height at x, z.
+    struct CutCrossing
+    {
+        float headroom = 4.3f, slab = 1.2f, wallReach = 1.6f;
+    };
+    static void DeriveCutCrossings(std::vector<TerrainTrail>& trails,
+        const std::function<std::optional<float>(float x, float z)>& groundAt, const CutCrossing& settings);
     float JunctionRadius() const { return m_junctionRadius; }
     // The junction geometry the build computed for its fills (null without
     // a junction radius); RoadCurbs chains its curb pieces (RoadCurbs.h).

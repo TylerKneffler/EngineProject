@@ -356,10 +356,39 @@ bool DecodePackedPlacements(const std::string& text,
     return true;
 }
 }
+void TerrainObjectLayer::SetHiddenAreas(std::shared_ptr<const std::vector<std::vector<glm::vec2>>> areas)
+{
+    if (areas && areas->empty()) areas.reset();
+    if (!areas && !m_hiddenAreas) return;
+    if (areas && m_hiddenAreas && *areas == *m_hiddenAreas) return;
+    m_hiddenAreas = std::move(areas);
+    ++m_hiddenRevision;
+    MarkConfigurationDirty();
+}
+
+bool TerrainObjectLayer::IsPlacementHidden(const Placement& placement) const
+{
+    if (!m_hiddenAreas) return false;
+    const glm::vec2 p(placement.position.x, placement.position.z);
+    for (const auto& area : *m_hiddenAreas)
+    {
+        // Even-odd test against the footprint's edges.
+        bool inside = false;
+        for (size_t i = 0, j = area.size() - 1; i < area.size(); j = i++)
+            if ((area[i].y > p.y) != (area[j].y > p.y) &&
+                p.x < (area[j].x - area[i].x) * (p.y - area[i].y) / (area[j].y - area[i].y) + area[i].x)
+                inside = !inside;
+        if (inside) return true;
+    }
+    return false;
+}
+
 uint64_t TerrainObjectLayer::GetPlacementSignature() const
 {
     uint64_t signature=1469598103934665603ull; std::unordered_set<uint64_t> used;
     PlacementHash(signature, &conformToGround, sizeof(conformToGround));
+    // Hidden areas change what is drawn (only when there are any: baked data stays valid).
+    if (m_hiddenAreas) PlacementHash(signature, &m_hiddenRevision, sizeof(m_hiddenRevision));
     for(uint32_t index=0;index<placements.size();++index)
     {
         const auto& p=placements[index];

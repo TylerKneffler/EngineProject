@@ -83,6 +83,9 @@ RoadDecks::RoadDecks()
     RegisterFieldTooltip("sidewalkRaise", "Metres a sidewalk (the road's W lanes) stands above the roadbed.");
     RegisterFieldTooltip("step", "Metres between the deck's cross-sections (also one at each of the road's points).");
     RegisterFieldTooltip("girders", "Beams under the slab, spread evenly across it (0: a plain slab).");
+    RegisterField("girderMinSpan", girderMinSpan, "Decks");
+    RegisterFieldTooltip("girderMinSpan", "Metres: decks shorter than this are plain slabs, without girders (a street "
+        "over a road's cut).");
     RegisterFieldTooltip("girderDepth", "Metres the girders reach below the slab.");
     RegisterFieldTooltip("girderWidth", "Metres: width of each girder.");
 }
@@ -229,7 +232,7 @@ RoadDecks::Geometry RoadDecks::BuildDeck(const TerrainTrail& trail, float length
     }
     // Girders: boxes under the slab, spread across it (their sides and bottom
     // swept; their ends with the deck's ends below).
-    const int beams = std::max(girders, 0);
+    const int beams = deck.to - deck.from < girderMinSpan ? 0 : std::max(girders, 0);
     const float beamDepth = std::max(girderDepth, 0.f), beamWidth = std::max(girderWidth, .05f);
     const auto beamCentre = [&](const Section& section, int k)
     {
@@ -297,7 +300,7 @@ void RoadDecks::PrepareGeometry(IGraphicsProvider* provider)
     const auto network = manager->GetTrails();
     uint64_t settings = 1469598103934665603ull;
     const float fields[] = {thickness, parapetHeight, parapetWidth, sidewalkRaise, step, colliders ? 1.f : 0.f,
-        float(girders), girderDepth, girderWidth};
+        float(girders), girderDepth, girderWidth, girderMinSpan};
     Mix(settings, fields, sizeof(fields));
     Mix(settings, surfaceMaterial.data(), surfaceMaterial.size());
     Mix(settings, structureMaterial.data(), structureMaterial.size());

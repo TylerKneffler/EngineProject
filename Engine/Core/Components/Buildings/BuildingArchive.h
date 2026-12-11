@@ -20,6 +20,7 @@
 //   -extent): u64 offset, u32 stored bytes, u32 raw bytes (0: no buildings), then the cell
 //   blocks: zlib of compact JSON text, an array of records
 //     {"name", "position": [x, y, z] (cell-local), "yaw" (radians, about +y),
+//      "pitch", "roll" (radians, about x and z; optional: a leaning building),
 //      "building": {BuildingAssembly's serialized fields}}.
 // TerrainManager::buildingArchive names one; a cell's own .buildings file (an editor edit,
 // in the cell data directory) wins over its archive block.
@@ -40,6 +41,12 @@ public:
         std::string name;
         glm::vec3 position{0.f};   // cell-local
         float yaw = 0.f;           // radians
+        // A building off the vertical (leaning, toppled onto another): its object's rotation
+        // about x and z (radians; Transform: Rz Ry Rx, so `pitch` tips it about its own front
+        // edge, +: out over the street in front). Written only when not 0.
+        float pitch = 0.f, roll = 0.f;
+        // The record's frame in its cell (the object's local matrix without scale).
+        glm::mat4 Matrix() const;
         JsonValue building;        // BuildingAssembly::Serialize()
         JsonValue ToJson() const;
         static bool FromJson(const JsonValue& value, Record& record);

@@ -1,0 +1,29 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.78,
+        0.8,
+        0.88
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0.0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": false,
+    "baseColorTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/Fabric028_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/Fabric028_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/Fabric028_ORM.ktx2",
+    "occlusionTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/Fabric028_ORM.ktx2",
+    "occlusionStrength": 0.8,
+    "triplanarScale": 1.3,
+    "weathering": 0.9,
+    "environmentDiffuseStrength": 0.22,
+    "ambientColor": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "reflectionStrength": 0.05
+}

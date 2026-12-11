@@ -101,6 +101,16 @@ struct BuildingKitDefinition
         float height = .05f, depth = 1.5f, proud = .06f;
         glm::vec3 stoop{0.f};
     } plinth;
+    // Room the ground bays need out on the sidewalk (kit.json "frontRoom": {"ground": [reach,
+    // role], "entrance": [reach, role]}): how far the kit's plain ground bay (a brownstone's
+    // areaway railing) and its entrance (its stoop) stand out from the facade (m), and the
+    // role laid instead where the building has less room in front
+    // (BuildingAssemblySpec::frontRoom): a flush bay, a door at street level. "": none.
+    struct FrontRoom
+    {
+        float groundReach = 0.f, entranceReach = 0.f;
+        std::string ground, entrance;
+    } frontRoom;
     // Broken walls (kit.json "ruin"): stubs of wall with a jagged end, drawn on the kit's wall
     // material, set against the intact bays beside a ruined facade's openings
     // (BuildingAssemblySpec::ruinOpenings). endLeft is broken at its left end (it stands at an
@@ -115,6 +125,12 @@ struct BuildingKitDefinition
     } ruin;
     // The glass parts' material with an interior (clear: the real floors show).
     std::string clearGlassMaterial;
+    // The inside face of a wall module (kit.json "innerParts": module mesh -> a mesh of its
+    // room-side faces, a hair into the room; tools/apocalypse_interiors.py --surfaces cuts them
+    // from the modules): drawn over the module's own plain inside on the wall material of the
+    // floor kit furnishing that storey (BuildingFloorKitDefinition::Surfaces), near the camera
+    // only. A module without one, or a floor kit without a wall material, shows the kit's.
+    std::map<std::string, std::string> innerParts;
     // The floor kits of its land use (kit.json "floorKits"): the ground floor's and the
     // floors' above (the Modular interior).
     std::string groundFloorKit, upperFloorKit;
@@ -197,6 +213,11 @@ struct BuildingFloorKitDefinition
     };
     Damage damage[2];               // ruin 1, ruin 2
     std::vector<std::string> debris; // prop names (in props) strewn over a wrecked floor
+    // An intact building left to itself (BuildingAssemblySpec::disarray; the kit's damage
+    // "abandoned"): the same shares at disarray 1, scaled by it, and what lies about its floors
+    // (damage "litter": papers, boxes, clothes; the debris props when empty).
+    Damage abandoned;
+    std::vector<std::string> litter;
     // A prop in a room: against the room's back (far from the door), front (the
     // door's wall), left or right wall (seen from the door), or in its centre;
     // `along` places it along that wall as a share of its length.
@@ -222,6 +243,20 @@ struct BuildingFloorKitDefinition
     float partition = .12f;     // wall thickness
     glm::vec2 door{1.f, 2.1f};
     std::string partitionMesh, doorMesh;
+    // What the storey's surfaces are made of (floorkit.json "surfaces": material assets; "": the
+    // facade kit's material, plain): `floor` the slab the storey stands on, `wall` its
+    // partitions and the inside of its outside walls (the kit's innerParts over the bay
+    // modules, "interior.lining" pieces laid on plain walls), `ceiling` a face hung under the
+    // slab or roof above it (`ceilingMesh`, floorkit.json modules "ceiling": the slab's unit
+    // triangle facing down, drawn with the slab's own placements), `trim` the door frames
+    // (else `wall`), `core` the stair core's flight on that storey. Surface materials tile by
+    // the world (Material::triplanarScale), the pieces being unit meshes stretched to size.
+    struct Surfaces { std::string floor, wall, ceiling, trim, core; } surfaces;
+    std::string ceilingMesh;
+    // How far the faces laid over the structure show (m; floorkit.json "surfaces" "distance"):
+    // the ceilings and the inside faces of outside walls. Beyond it the slab's underside and
+    // the kit's plain inside show, as without them (and the far meshes never hold them).
+    float surfaceDistance = 150.f;
     std::map<std::string, Prop> props;
     std::vector<RoomType> rooms;
     std::vector<Item> items;
@@ -303,9 +338,34 @@ struct BuildingAssemblySpec
     float foundation = 0.f;
     // How far below the ground floor the ground in front of the entrance lies (m): steps down to it.
     float entranceDrop = 0.f;
+    // Clear ground in front of its street walls, out to the roadbed (m; 0: not limited). With
+    // less than the kit's ground bays need (BuildingKitDefinition::FrontRoom) they are laid
+    // flush, and the entrance steps stop short of it: turned along the facade, or left out.
+    float frontRoom = 0.f;
     // Share of a ruined masonry building's upper bays that are broken out (-1: by its ruin, 0.06
     // damaged, 0.14 partly collapsed, which also loses part of its top floor).
     float ruinOpenings = -1.f;
+    // How ransacked the furnished floors of a standing building are, 0..1 (the floor kit's
+    // damage "abandoned" scaled by it: furniture gone, knocked over or shoved about, doors off,
+    // litter over the floors). A damaged or partly collapsed building is wrecked by its ruin
+    // instead, whichever is worse per share.
+    float disarray = 0.f;
+    // A section of the building broken away: on wall `face` (0 front, 1 right, 2 back, 3 left; a
+    // tier's: tier * 100 + edge) from bay `column` and storey `floor` (0: the ground floor),
+    // `columns` bays wide and `floors` storeys high (a tower's bays are its blocks). The wall goes
+    // there, and behind it the floors above the lowest storey are cut back: the top storey's by
+    // `depth` m, less with each storey down, so the rooms stand open on ledges (0: the wall
+    // only). The roof goes too when it reaches the top storey. The stair core always stays, and
+    // the lowest storey keeps its floor: a breach at the ground is a way in, and where the
+    // ledges are long enough a fallen slab leans between them ("interior.ramp"), a way up beside
+    // the stairs; other cut floors' edges sag ("interior.sag").
+    struct Breach
+    {
+        int face = 0, column = 0, floor = 1;
+        int columns = 2, floors = 2;
+        float depth = 5.f;
+    };
+    std::vector<Breach> breaches;
     // Option per role (index into the kit's options; -1: picked by seed).
     std::map<std::string, int> choices;
     // An outline building (todo.md "Buildings: pieces, outlines and hollow

@@ -1,13 +1,13 @@
 {
     "version": 1,
     "baseColor": [
-        0.62,
-        0.62,
-        0.64
+        1.0,
+        1.0,
+        1.0
     ],
     "specularModel": "MetallicRoughness",
     "metallic": 0,
-    "roughness": 0.9,
+    "roughness": 1.0,
     "castsShadows": true,
     "doubleSided": false,
     "normalScale": 1,
@@ -16,7 +16,11 @@
     "normalTexture": "Assets/Apocalypse/Textures/Terrain/Asphalt021/Asphalt021_Normal.ktx2",
     "metallicRoughnessTexture": "Assets/Apocalypse/Textures/Terrain/Asphalt021/Asphalt021_ORM.ktx2",
     "occlusionTexture": "Assets/Apocalypse/Textures/Terrain/Asphalt021/Asphalt021_ORM.ktx2",
-    "triplanarScale": 2.0,
-    "weathering": 0.6,
-    "roadMarkings": true
+    "triplanarScale": 1.75,
+    "roadMarkings": true,
+    "baseColorTextureTint": [
+        0.94,
+        0.93,
+        0.9
+    ]
 }

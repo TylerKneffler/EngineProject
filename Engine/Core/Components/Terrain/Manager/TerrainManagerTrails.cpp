@@ -1,4 +1,6 @@
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
+#include "Core/Components/Terrain/Volume/TerrainField.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Graphics/IGraphicsTexture.h"
 #include "Core/Scene/Object.h"
@@ -67,6 +69,7 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainManager::TrailState::Live()
                 }
                 std::fclose(file);
             }
+        TerrainTrailNetwork::DeriveCutCrossings(trails, groundAt, crossing);
         live = TerrainTrailNetwork::Build(std::move(trails), junctionRadius);
         dirty = false;
     }
@@ -109,6 +112,34 @@ void TerrainManager::SetTrail(uint64_t key, TerrainTrail trail)
         m_trailState->sources[key] = std::move(trail);
     }
     TrailsChanged();
+}
+
+void TerrainManager::SetCutCrossing(const TerrainTrailNetwork::CutCrossing& settings)
+{
+    // The seed ground (what the streets stand on), read through the field as it stands.
+    const auto field = PeekTerrainField();
+    bool changed;
+    {
+        std::lock_guard lock(m_trailState->mutex);
+        auto& current = m_trailState->crossing;
+        changed = current.headroom != settings.headroom || current.slab != settings.slab ||
+            current.wallReach != settings.wallReach || (field && !m_trailState->groundAt);
+        current = settings;
+        if (field && !m_trailState->groundAt)
+            m_trailState->groundAt = [field](float x, float z) -> std::optional<float> {
+                const auto cell = field->CellAt(x, z);
+                std::vector<float> heights;
+                const auto& layout = field->Layout();
+                float height = 0.f;
+                if (!field->ReadSeedHeights(cell, heights) || !SampleTerrainSurface(heights, layout.cellsX,
+                        layout.cellsY, layout.cellWidth, layout.cellDepth, x - cell.first * layout.SpanX(),
+                        z - cell.second * layout.SpanZ(), height))
+                    return std::nullopt;
+                return height;
+            };
+        changed = changed && !m_trailState->sources.empty();
+    }
+    if (changed) TrailsChanged();
 }
 
 void TerrainManager::SetTrailWatcher(uint64_t key, std::function<void()> watcher)
