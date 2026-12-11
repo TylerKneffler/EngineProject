@@ -16,5 +16,12 @@
     "metallicRoughnessTexture": "Assets/Apocalypse/Interiors/Business/Textures/Washer_TopLoad_80s_ORM.ktx2",
     "occlusionTexture": "Assets/Apocalypse/Interiors/Business/Textures/Washer_TopLoad_80s_ORM.ktx2",
     "occlusionStrength": 0.6,
-    "useVertexColors": false
+    "useVertexColors": false,
+    "environmentDiffuseStrength": 0.22,
+    "ambientColor": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "reflectionStrength": 0.05
 }

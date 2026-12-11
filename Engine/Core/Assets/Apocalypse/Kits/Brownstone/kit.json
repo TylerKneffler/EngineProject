@@ -427,5 +427,28 @@
     "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__door_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__gate_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/Brownstone/Materials/far_cards.material"
+  },
+  "frontRoom": {
+    "ground": [
+      1.77,
+      "ground.shop"
+    ],
+    "entrance": [
+      3.18,
+      "ground.service"
+    ]
+  },
+  "innerParts": {
+    "Assets/Apocalypse/Kits/Brownstone/Modules/floor_window.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/floor_blind.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/floor_blind_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_window.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_window_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_entrance.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_entrance_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_service.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_service_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/floor_window__plain_lintel.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/floor_window__white_sash.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__door.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__gate.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/Brownstone/Modules/ground_shop__red_sign.mesh": "Assets/Apocalypse/Interiors/Linings/Brownstone/ground_shop_inner.mesh"
   }
 }

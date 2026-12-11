@@ -228,3 +228,21 @@ under `Engine/Core/Assets/Apocalypse/Interiors/`.
 | `Business/Prefabs/Stretcher.prefab` | Hospital Stretcher | gunnarcorrea (Sketchfab) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/a74239ec0dfe454a906c339071855d87 | scaled to real size; reduced; materials re-baked into one texture atlas; detail levels by decimation |
 | `Business/Prefabs/ExamTable.prefab` | Medical Exam Table | thekaisanofficial (Sketchfab) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/e3544806eddf4c83867d0a32fd7090e3 | scaled to real size; reduced; materials re-baked into one texture atlas; detail levels by decimation |
 | `Business/Prefabs/Medicines.prefab` | Pharmacy medicines | AntonStepanov (Sketchfab) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/1c9c9d66258a4ee9a0ec0cb2f4a164fa | scaled to real size; reduced; materials re-baked into one texture atlas; detail levels by decimation |
+
+## Surface textures
+
+Floor, wall and ceiling materials (`tools/apocalypse_interior_surfaces.py`).
+
+| Textures (materials) | Title | Author | Licence | Page | Changes |
+|---|---|---|---|---|---|
+| `Surfaces/Textures/Planks037A_*.ktx2` (floor_wood, trim_wood) | Planks 037 A | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Planks037A | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/Fabric028_*.ktx2` (floor_carpet) | Fabric 028 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Fabric028 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/Tiles012_*.ktx2` (floor_checker) | Tiles 012 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Tiles012 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/Tiles133D_*.ktx2` (floor_tile) | Tiles 133 D | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Tiles133D | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/Terrazzo011_*.ktx2` (floor_terrazzo) | Terrazzo 011 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Terrazzo011 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/Concrete047A_*.ktx2` (core_concrete, floor_concrete) | Concrete 047 A | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Concrete047A | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/PaintedPlaster017_*.ktx2` (wall_plaster_green, wall_plaster_rose, wall_plaster_white) | Painted Plaster 017 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/PaintedPlaster017 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/PaintedPlaster018_*.ktx2` (wall_plaster_yellow) | Painted Plaster 018 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/PaintedPlaster018 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/PaintedPlaster015_*.ktx2` (wall_plaster_grey) | Painted Plaster 015 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/PaintedPlaster015 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/Plaster007_*.ktx2` (ceiling_plaster) | Plaster 007 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/Plaster007 | dust film painted in; reduced to 1024 px; cooked to KTX2 |
+| `Surfaces/Textures/OfficeCeiling001_*.ktx2` (ceiling_grid) | Office Ceiling 001 | ambientCG | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://ambientcg.com/a/OfficeCeiling001 | laid 12 x 12, tiles removed, water stains painted in; reduced to 2048 px; cooked to KTX2 |

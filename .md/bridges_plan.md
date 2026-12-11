@@ -147,6 +147,77 @@ so the water stays above them.
 Markings on decks and in tunnels are the same work: the road paint as a function of road space
 (`TerrainRoadPaint` with a road record, not a terrain position), drawn by the liner's and the deck's material.
 
+### Profile roads (decided 2026-12-10, replaces authored tunnel stretches and the bore)
+
+The first city tunnels (authored `tunnels`/`tunnelRoofs` stretches from `tools/apocalypse_tunnels.py`, a
+volume bore, then patches for trenches, streets and objects) kept failing at the seams: the bore's soft
+boxes and the near terrain leaves (2 m samples at best) left sandy ramps over the roadbeds, the box
+sections opened holes in the streets above shallow roofs, streets and objects stood over open trenches,
+and the roofs ran so shallow that the ground passed through the tubes. User decision: tunnels become
+part of the road system. A road only has a height profile; the system works the rest out from the
+terrain, live, so moving a point in the editor reshapes the cut, moves the portal and re-cuts the ground.
+
+1. **Classification.** A Road with `profile` on runs at its points' heights. At publish it samples its
+   path against the terrain's seed ground (across its whole width) and splits it: at grade (carved and
+   painted as any road), open cut (the road `cutBelow` or more under the ground: walls, the ground cut),
+   covered (`roofCover` or more of ground over it all across: the liner, nothing done to the ground),
+   on a deck (`deckAbove` or more over the ground). These fill the trail's decks, tunnels and roofs; the
+   authored strings stay for roads without `profile`. Portals and headwalls stand where cover begins.
+2. **The ground follows the road.** RoadTunnels cuts each open part's ground exactly along the retaining
+   walls' outer faces (stitched cuts on the near terrain leaves and the collision chunks); the walls'
+   tops follow the ground beside them; a headwall over each portal reaches the ground. No volume bore
+   (terrain is drawn only where its surface is: a liner through solid ground shows only the liner). The
+   bore stays as an inspector action for rock tunnels.
+3. **Crossing roads.** A road over another's open cut gets a derived deck there when the cut leaves
+   headroom under it, else it ends at the walls with a barricade; derived by the network, not saved.
+4. **Nothing stands in a cut.** Kit items and placed objects (and their distant stand-ins) inside a
+   cut's ground are not drawn; moving the road brings them back. Nothing is deleted.
+5. **Tools.** `tools/apocalypse_tunnels.py` only sets the tubes' point heights (steeper approaches, up to
+   10 %) and turns `profile` on.
+
+Order: 1-2 (test scene tunnel), 4, 3, then the city tubes. Steps 1-5 are in (2026-12-10, todo.md "Phase 4");
+open: detail stamps (finer terrain near the camera where roads, portals and walkways ask for it: cells with a
+stamp drawing their own detail chunks instead of the quadtree's 2 m leaves), and the Brooklyn-Battery Manhattan
+portal under its ventilation building.
+
+Hand-authored and baked (2026-12-10). The city's tubes are now hand-edited, not regenerated
+(`tools/apocalypse_tunnels.py` refuses without `--regenerate`). The edits were made with `.local/tunnels/author.py`:
+- Queens-Midtown tube 2 re-routed into Borden Avenue;
+- Brooklyn-Battery Manhattan ends ramped at 15 % (portals 40 m from the ends);
+- Lincoln New Jersey tubes 1 and 3 moved to the foot of the terrace step, so they enter its face instead of
+  climbing it, with the approach roads' ends moved with them;
+- duplicate control points removed (every tube had each point two or three times).
+
+Then the profile was baked: each tube's classified stretches were written into `Road.tunnels` and
+`Road.tunnelRoofs` and `profileHeights` turned off. `tools/bake_profile_roads.py` does the bake from one load
+with `ENGINE_PROFILE_BAKE=<file>`. To reshape a tube later, turn `profileHeights` back on, move points, and bake
+again. `tunnelRoofs` semantics: empty means roofed all through; otherwise the spans are the only roofed parts;
+`none` means open cut all through. One spurious 6 m end deck on Lincoln tube 2 was dropped in the bake.
+
+Portals at a bank's foot (Lincoln New Jersey, 2026-12-10) needed three engine fixes in `RoadTunnels`:
+- headwalls are level at the lowest ground along the portal face (they stood as slabs over sloped banks);
+- short open parts still cut their ground;
+- an open cut's ground border crosses the road at road height at its open end (the border followed the
+  wall tops, so the ground rose across the road into a step).
+
+A portal must sit where the ground covers the frame (about 7 m over the road), with an open cut in front.
+Putting it at the very foot leaves the bank's slope crossing the mouth. A cut-only "skirt" inside the tube
+was tried and failed: the stitched border makes a terrain curtain. The roofed liner now has an outer shell,
+so a tube whose ground dips below its top shows as a closed box.
+
+Captures: `GameBackendCapture --shots <file>` visits many poses in one load. `.local/tunnels/make_shots.py`
+writes angled entrance views for every tube end; it lifts the camera when buildings block the view.
+
+Lessons from the first attempt (for anything else that changes the ground):
+- Near the camera the ground is drawn by the distant quadtree's near leaves (2 m samples at best, coarser where
+  their error estimate allows) and the cells' own volume chunks only collide; a volume edit's detail (1 m) is
+  not honoured there, and its soft edge loses about a metre: volume boxes make sandy ramps, not cuts. Exact
+  ground changes go through stitched cuts (`TerrainManager::SetNearStitchCuts`).
+- `TerrainManager::GetTerrainField()` flushes pending trail carving (reloading carved cells): never call it per
+  publish or per frame; `PeekTerrainField()` reads the field as it stands.
+- Nothing that republishes roads may follow the field's revision: it changes as every cell streams in, and a
+  republish rebuilds the whole network (kits, curbs, liners) and the cuts' terrain.
+
 ## Phases
 
 Done (2026-12-10): deck stretches on a Road, `RoadDecks`, the kit standing on decks, phase 1 (the flat test

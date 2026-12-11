@@ -505,5 +505,20 @@
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material",
     "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service_card.mesh": "Engine/Core/Assets/Apocalypse/Kits/BrickTenement/Materials/far_cards.material"
+  },
+  "innerParts": {
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_blind.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/floor_blind_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_entrance.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_entrance_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_window.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_window_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_service.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_service_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__six_over_six.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__two_over_two.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/floor_window__white_sash.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/floor_window_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__blue_sign.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__door.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__gate.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_shop_inner.mesh",
+    "Assets/Apocalypse/Kits/BrickTenement/Modules/ground_shop__red_sign.mesh": "Assets/Apocalypse/Interiors/Linings/BrickTenement/ground_shop_inner.mesh"
   }
 }
