@@ -153,6 +153,10 @@ private:
     void ShowMerge(Engine::Scene::Scene& scene, Cell& cell, Merge& merge);
     void ReleaseAll();
     void RebuildCache(Engine::Scene::Scene& scene);   // Start: the archive's cells baked when it changed
+    // cacheDirectory on disk (resolved once per value): an Assets/ path lands in the checkout's
+    // assets even before the directory exists, not under the working directory.
+    const std::string& CacheDirectory();
+    std::string m_cachePath, m_cachePathOf;
 
     std::map<uint64_t, Cell> m_cells;   // by cell object id
     Statistics m_statistics;

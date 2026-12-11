@@ -319,6 +319,7 @@ private:
         const std::function<bool(const std::string&, glm::vec2, glm::vec2, float, int)>& stand) const;
 
     uint64_t QuickSignature(IGraphicsProvider* provider) const;
+    bool SharedParts() const;   // its draws are shared prefab parts (playing, or editorSharedRoadKits)
     uint64_t ContentSignature(const Frame& frame) const;
 
     InstancedPartDraws m_draws;

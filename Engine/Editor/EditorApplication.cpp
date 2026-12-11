@@ -511,6 +511,9 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     const bool autoProfileKeepOpen=EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_KEEP_OPEN").has_value();
     const auto warmupFrames=EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_WARMUP_FRAMES");
     const uint32_t autoProfileWarmup=warmupFrames ? uint32_t(std::clamp(std::atoi(warmupFrames->c_str()),0,1200)):0;
+    // Editor updates in Edit mode before Play is pressed (30; more to profile Edit mode itself).
+    const auto playTick=EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_PLAY_TICK");
+    const uint32_t autoProfilePlayTick=playTick ? uint32_t(std::clamp(std::atoi(playTick->c_str()),1,100000)):30u;
     const auto stopFrames=EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_STOP_FRAMES");
     const uint32_t autoProfileStopFrames=stopFrames ? uint32_t(std::clamp(std::atoi(stopFrames->c_str()),0,1200)):0;
     const auto profileStep=EnvironmentVariable("ENGINE_EDITOR_AUTO_PROFILE_STEP_SECONDS");
@@ -609,7 +612,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         const bool wasBuilding = gameBuildManager->IsBuilding();
         const bool wasHotReloadBusy = hotReload->IsBusy();
         Engine::Editor::PostBuildAction postBuildAction;
-        if (autoProfilePlay && autoProfileTick == 30u)
+        if (autoProfilePlay && autoProfileTick == autoProfilePlayTick)
             gameBuildManager->PlayInEditor();
         gameBuildManager->Update(playState, postBuildAction);
         hotReload->Update(window->IsFocused());

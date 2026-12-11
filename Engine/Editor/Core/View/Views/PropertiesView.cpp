@@ -589,6 +589,9 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.DragFloat("Door Spawn Budget (ms)", &m_scene->settings.doorSpawnBudgetMs, .1f, .1f, 50.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Main-thread time per frame for spawning assembled buildings' door objects (colliders and door state; the building draws the leaves, so a later door is not seen). Lower spreads them over more frames.");
+            if (ui.Checkbox("Shared Road Kits In Editor", &m_scene->settings.editorSharedRoadKits) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("Road kits (street furniture along roads) draw as shared parts in Edit mode too, as while playing: one object per distinct part instead of one per part per kit. Off: each kit keeps its own objects (clicking a lamp selects that kit's part); slow with thousands of kits.");
             if (ui.DragFloat("LOD Transition (s)", &m_scene->settings.lodTransitionSeconds, .01f, 0.f, 2.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");
