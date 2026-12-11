@@ -166,16 +166,27 @@ public:
     // and the eight around it that reach it; a cell whose cuts change builds
     // the leaves near it again. Null or empty clears the cell.
     // Each source (NearCutSource) keeps its own cuts per cell; all are stitched together.
-    // A colliding source's cuts (buildings' ground pads) also cut the cells' collision
-    // chunks (VolumeTerrain::SetExternalCuts), so walking follows the stitched ground;
-    // curbs have colliders of their own.
-    enum class NearCutSource : uint32_t { Curbs = 0, Buildings = 1 };
+    // A colliding source's cuts (buildings' ground pads, open road cuts) also cut the
+    // cells' collision chunks (VolumeTerrain::SetExternalCuts), so walking follows the
+    // stitched ground; curbs have colliders of their own. Tunnels: the open parts of the
+    // roads' tunnel stretches, out to their walls' outer faces (RoadTunnels; its liner
+    // is the floor there).
+    enum class NearCutSource : uint32_t { Curbs = 0, Buildings = 1, Tunnels = 2 };
+    static bool CutsCollision(NearCutSource source)
+    {
+        return source == NearCutSource::Buildings || source == NearCutSource::Tunnels;
+    }
     void SetNearStitchCuts(Cell cell, std::shared_ptr<const std::vector<TerrainStampCut>> cuts,
         NearCutSource source = NearCutSource::Curbs);
     void ClearNearStitchCuts(NearCutSource source = NearCutSource::Curbs);
     // The loaded cells' collision chunks given the colliding sources' cuts reaching them
     // (in each cell's space); each frame, only cells whose cuts changed (Update).
     void SyncCollisionCuts();
+    // The loaded cells' object layers given the open road cuts reaching them
+    // (NearCutSource::Tunnels, in each layer's space): their placements there
+    // are not drawn (TerrainObjectLayer::SetHiddenAreas). Each frame, only
+    // when the cuts or the loaded cells changed.
+    void SyncHiddenObjects();
     size_t GetNearStitchCutCount() const;
     // Cells that own a .volumeedit file (cellDataDirectory, scanned once;
     // AddVolumeEdit adds to it).
@@ -222,6 +233,10 @@ public:
     // thread; a new one is made when the grid, archive or data directory
     // changes. Edits through RecordEditedCells and AddVolumeEdit update it.
     std::shared_ptr<const TerrainField> GetTerrainField();
+    // The field as it stands, without GetTerrainField's work (it flushes pending
+    // trail carving and seeds authored cells first): null until one is made.
+    // For callers that run often (each road publish, each frame).
+    std::shared_ptr<const TerrainField> PeekTerrainField() const { return m_terrainField; }
     // Changes whenever the field (or any of its cells) changes.
     uint64_t GetTerrainFieldRevision() const { return m_terrainFieldRevision; }
     // The same over a manager-space XZ box: changes only when the whole field
@@ -775,6 +790,9 @@ public:
     // roadbed out to it (TerrainTrailNetwork::Build). Set by the RoadCurbs
     // drawing this manager's curbs (its cornerRadius); 3 m without one.
     void SetRoadJunctionRadius(float radius);
+    // How roads crossing another road's open cut are resolved (RoadTunnels sets it;
+    // TerrainTrailNetwork::DeriveCutCrossings): bridged or ended at the cut.
+    void SetCutCrossing(const TerrainTrailNetwork::CutCrossing& settings);
     float GetRoadJunctionRadius() const { return m_roadJunctionRadius; }
     // The current network (never null); safe to call and keep on any thread.
     // Loops should take it once rather than call TrailShare per sample.
@@ -1028,6 +1046,9 @@ private:
         std::map<uint64_t, TerrainTrail> sources;
         float junctionRadius = 3.f;
         bool dirty = false;
+        // Crossings of open cuts derived before each build (the seed ground's height).
+        TerrainTrailNetwork::CutCrossing crossing;
+        std::function<std::optional<float>(float x, float z)> groundAt;
         // Under mutex: the live network, built from sources if dirty.
         std::shared_ptr<const TerrainTrailNetwork> Live();
         // Each source key's trail index in `live` (built with it).
@@ -1504,6 +1525,7 @@ private:
     std::shared_ptr<FieldSource> m_fieldSource;
     std::shared_ptr<TerrainField> m_terrainField;
     uint64_t m_terrainFieldKey = 0;
+    uint64_t m_hiddenCutRevision = 1, m_hiddenSyncedCuts = 0, m_hiddenSyncedLoaded = 0;
     uint64_t m_terrainFieldRevision = 1;
     // Since the field was last replaced: the revision each changed cell got.
     uint64_t m_terrainFieldBaseRevision = 1;

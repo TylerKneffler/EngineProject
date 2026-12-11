@@ -25,6 +25,7 @@
 #include "Core/Components/Terrain/Roads/BridgePier.h"
 #include "Core/Components/Terrain/Roads/RoadDecks.h"
 #include "Core/Components/Terrain/Roads/RoadTunnels.h"
+#include "Core/Components/Terrain/Roads/RoadDebugLines.h"
 #include "Core/Components/Terrain/Water/WaterBody.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Buildings/BuildingFarMeshes.h"
@@ -598,6 +599,25 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* pier:m_scene.GetComponents<Engine::Components::BridgePier>()) pier->PrepareGeometry(m_graphicsProvider);
     // Road tunnels' liners (RoadTunnels).
     for (auto* tunnels:m_scene.GetComponents<Engine::Components::RoadTunnels>()) tunnels->PrepareGeometry(m_graphicsProvider);
+    // Road paths as coloured ribbons (debugging, ENGINE_DEBUG_ROADS=1): one per terrain manager.
+    if (Engine::Components::RoadDebugLines::Enabled())
+        for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
+        {
+            if (!manager->Owner) continue;
+            Engine::Components::RoadDebugLines* lines = nullptr;
+            for (auto* child : manager->Owner->Children)
+                if (child && child->runtimeOnly)
+                    if ((lines = child->GetComponent<Engine::Components::RoadDebugLines>())) break;
+            if (!lines)
+            {
+                // A runtime object: never saved with the scene.
+                auto* holder = m_scene.AddObject("Road debug");
+                holder->runtimeOnly = true;
+                m_scene.SetParentLocal(holder, manager->Owner);
+                lines = holder->AddComponent<Engine::Components::RoadDebugLines>();
+            }
+            lines->PrepareGeometry(m_graphicsProvider, *manager);
+        }
     // Water cut to the shore (WaterBody).
     for (auto* water:m_scene.GetComponents<Engine::Components::WaterBody>()) water->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.

@@ -1,5 +1,6 @@
 #include "Core/Components/Terrain/TerrainEvents.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Components/Materials/Material.h"
@@ -305,7 +306,7 @@ std::shared_ptr<TerrainManager::FarVolumeMesh> TerrainManager::BuildFarVolumeNod
         const char* value = std::getenv("ENGINE_NEAR_STITCH");
         if (!value || !value[0]) return 2;
         return value[0] == '0' ? 0 : (value[0] == 'n' ? 1 : 2); }();
-    if (in.nearShaded && !in.stitch.empty() && !indices.empty() && stitchMode > 0)
+    if (!in.stitch.empty() && !indices.empty() && stitchMode > 0)
     {
         std::vector<uint32_t> touched;
         StitchTerrainStamps(surface, indices, in.stitch, &touched);
@@ -1218,6 +1219,36 @@ void TerrainManager::UpdateFarTerrain(int centerX, int centerY,
                         }
                 }
         }
+        else
+        {
+            // A distant node: the tunnels' open cuts too (not the curbs' fine
+            // ones), from every cell it covers and those around it, so a cut
+            // is open before its cells load and from far away (2026-12-10:
+            // cut walls stood in uncut ground at range and while loading).
+            const glm::vec2 origin(float(double(key.x) * spanX / FarUnitsPerCell),
+                float(double(key.z) * spanZ / FarUnitsPerCell));
+            const glm::vec2 low = origin - glm::vec2(1.f),
+                high = origin + glm::vec2(key.size * spanX / FarUnitsPerCell + 1.f);
+            for (const auto& [cutCell, sources] : m_nearStitchCuts)
+            {
+                if (cutCell.first < key.FirstCellX() - 1 || cutCell.first > key.LastCellX() + 1 ||
+                    cutCell.second < key.FirstCellZ() - 1 || cutCell.second > key.LastCellZ() + 1) continue;
+                const auto tunnels = sources.find(NearCutSource::Tunnels);
+                if (tunnels == sources.end() || !tunnels->second) continue;
+                for (const auto& cut : *tunnels->second)
+                {
+                    if (cut.high.x < low.x || cut.low.x > high.x || cut.high.y < low.y || cut.low.y > high.y)
+                        continue;
+                    TerrainStampCut shifted = cut;
+                    const glm::vec3 shift(origin.x, 0.f, origin.y);
+                    for (auto& p : shifted.inner) p -= shift;
+                    for (auto& p : shifted.outer) p -= origin;
+                    shifted.low -= origin;
+                    shifted.high -= origin;
+                    input->stitch.push_back(std::move(shifted));
+                }
+            }
+        }
         // Edits of the cells within a cell of the node, in the node's space.
         for (const Cell owner : VolumeEditOwners())
         {
@@ -1460,13 +1491,14 @@ void TerrainManager::SetNearStitchCuts(Cell cell, std::shared_ptr<const std::vec
         const auto entry = found->second.find(source);
         return entry == found->second.end() ? std::shared_ptr<const std::vector<TerrainStampCut>>() : entry->second; }();
     if (previous == cuts) return;
+    if (source == NearCutSource::Tunnels) ++m_hiddenCutRevision;
     if (cuts) m_nearStitchCuts[cell][source] = std::move(cuts);
     else
     {
         found->second.erase(source);
         if (found->second.empty()) m_nearStitchCuts.erase(found);
     }
-    if (source == NearCutSource::Buildings) ++m_collisionCutRevision;
+    if (CutsCollision(source)) ++m_collisionCutRevision;
     // Its leaves and its neighbours' (a cut reaches over the cell's faces).
     MarkFarVolumeDirty(cell);
 }
@@ -1475,10 +1507,14 @@ void TerrainManager::ClearNearStitchCuts(NearCutSource source)
 {
     for (auto it = m_nearStitchCuts.begin(); it != m_nearStitchCuts.end();)
     {
-        if (it->second.erase(source)) MarkFarVolumeDirty(it->first);
+        if (it->second.erase(source))
+        {
+            MarkFarVolumeDirty(it->first);
+            if (source == NearCutSource::Tunnels) ++m_hiddenCutRevision;
+        }
         it = it->second.empty() ? m_nearStitchCuts.erase(it) : std::next(it);
     }
-    if (source == NearCutSource::Buildings) ++m_collisionCutRevision;
+    if (CutsCollision(source)) ++m_collisionCutRevision;
 }
 
 size_t TerrainManager::GetNearStitchCutCount() const
@@ -1489,6 +1525,55 @@ size_t TerrainManager::GetNearStitchCutCount() const
     return count;
 }
 
+void TerrainManager::SyncHiddenObjects()
+{
+    if (m_hiddenSyncedCuts == m_hiddenCutRevision && m_hiddenSyncedLoaded == m_loadedRevision) return;
+    m_hiddenSyncedCuts = m_hiddenCutRevision;
+    m_hiddenSyncedLoaded = m_loadedRevision;
+    const float spanX = float(cellsX) * cellWidth, spanZ = float(cellsY) * cellDepth;
+    if (spanX <= 0.f || spanZ <= 0.f) return;
+    for (const auto& [cell, terrain] : m_loaded)
+    {
+        if (!terrain || !terrain->Owner) continue;
+        // The open cuts of this cell and the eight around it that reach it (manager space).
+        const glm::vec2 origin(float(cell.first) * spanX, float(cell.second) * spanZ);
+        const glm::vec2 low = origin - glm::vec2(1.f), high = origin + glm::vec2(spanX, spanZ) + glm::vec2(1.f);
+        std::vector<const TerrainStampCut*> reaching;
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx)
+            {
+                const auto found = m_nearStitchCuts.find({cell.first + dx, cell.second + dz});
+                if (found == m_nearStitchCuts.end()) continue;
+                const auto entry = found->second.find(NearCutSource::Tunnels);
+                if (entry == found->second.end() || !entry->second) continue;
+                for (const auto& cut : *entry->second)
+                    if (!(cut.high.x < low.x || cut.low.x > high.x || cut.high.y < low.y || cut.low.y > high.y))
+                        reaching.push_back(&cut);
+            }
+        for (auto* child : terrain->Owner->Children)
+        {
+            auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+            if (!layer) continue;
+            if (reaching.empty()) { layer->SetHiddenAreas(nullptr); continue; }
+            // Manager space to the layer's: the cell's origin, then the layer's own transform.
+            const glm::mat4 toLayer = glm::inverse(child->transform.GetLocalMatrix());
+            auto areas = std::make_shared<std::vector<std::vector<glm::vec2>>>();
+            for (const auto* cut : reaching)
+            {
+                std::vector<glm::vec2> area;
+                area.reserve(cut->outer.size());
+                for (const auto& p : cut->outer)
+                {
+                    const glm::vec4 local = toLayer * glm::vec4(p.x - origin.x, 0.f, p.y - origin.y, 1.f);
+                    area.emplace_back(local.x, local.z);
+                }
+                areas->push_back(std::move(area));
+            }
+            layer->SetHiddenAreas(std::move(areas));
+        }
+    }
+}
+
 void TerrainManager::SyncCollisionCuts()
 {
     const float spanX = float(cellsX) * cellWidth, spanZ = float(cellsY) * cellDepth;
@@ -1497,7 +1582,8 @@ void TerrainManager::SyncCollisionCuts()
     {
         auto* volume = terrain && terrain->Owner ? terrain->Owner->GetComponent<VolumeTerrain>() : nullptr;
         if (!volume || volume->ExternalCutRevision() == m_collisionCutRevision) continue;
-        // The building cuts of this cell and the eight around it that reach it, in its space.
+        // The colliding cuts (buildings' pads, open road cuts) of this cell and the eight around it
+        // that reach it, in its space.
         const glm::vec2 origin(float(cell.first) * spanX, float(cell.second) * spanZ);
         const glm::vec2 low = origin - glm::vec2(1.f), high = origin + glm::vec2(spanX, spanZ) + glm::vec2(1.f);
         auto cuts = std::make_shared<std::vector<TerrainStampCut>>();
@@ -1506,9 +1592,10 @@ void TerrainManager::SyncCollisionCuts()
             {
                 const auto found = m_nearStitchCuts.find({cell.first + dx, cell.second + dz});
                 if (found == m_nearStitchCuts.end()) continue;
-                const auto entry = found->second.find(NearCutSource::Buildings);
-                if (entry == found->second.end() || !entry->second) continue;
-                for (const auto& cut : *entry->second)
+                for (const auto& [source, sourceCuts] : found->second)
+                {
+                if (!CutsCollision(source) || !sourceCuts) continue;
+                for (const auto& cut : *sourceCuts)
                 {
                     if (cut.high.x < low.x || cut.low.x > high.x || cut.high.y < low.y || cut.low.y > high.y) continue;
                     TerrainStampCut shifted = cut;
@@ -1517,6 +1604,7 @@ void TerrainManager::SyncCollisionCuts()
                     shifted.low -= origin;
                     shifted.high -= origin;
                     cuts->push_back(std::move(shifted));
+                }
                 }
             }
         volume->SetExternalCuts(cuts->empty() ? nullptr : std::move(cuts), m_collisionCutRevision);

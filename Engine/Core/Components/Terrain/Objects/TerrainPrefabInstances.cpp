@@ -901,7 +901,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
             const auto base=bases.find(key(placement.asset));
             group->second=base==bases.end() ? placement.asset:base->second;
         }
-        if (!group->second.empty()) groups[group->second].push_back(&placement);
+        if (!group->second.empty() && !IsPlacementHidden(placement)) groups[group->second].push_back(&placement);
     }
     }
     const bool resume = m_prefabInstances && m_prefabInstances->building &&
@@ -1917,6 +1917,7 @@ void TerrainObjectLayer::Update()
         {
             const auto& placement = placements[i];
             if (m_colliderTemplates.find(placement.asset) == m_colliderTemplates.end()) continue;
+            if (IsPlacementHidden(placement)) continue;   // in an open road cut
             m_colliderIndex[{int(std::floor(placement.position.x / size)),
                 int(std::floor(placement.position.z / size))}].push_back(i);
         }

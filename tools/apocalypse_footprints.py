@@ -54,6 +54,8 @@ def tiers(span_x, span_z, shapely, path=SETTING_BUILDINGS):
             b = record["building"]
             if int(b.get("ruin", 0)) >= 3:      # collapsed: nothing assembled stands there
                 continue
+            if abs(float(record.get("pitch", 0.0))) > 0.02:   # toppled or leaning: no level roof, no plumb walls
+                continue
             kit_path = b.get("kit", "")
             if kit_path not in kits:
                 file = ASSETS / kit_path.removeprefix("Assets/")

@@ -1,0 +1,29 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.7,
+        0.46,
+        0.4
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0.0,
+    "roughness": 1.0,
+    "castsShadows": true,
+    "doubleSided": false,
+    "normalScale": 1,
+    "useVertexColors": false,
+    "baseColorTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/PaintedPlaster017_Color.ktx2",
+    "normalTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/PaintedPlaster017_Normal.ktx2",
+    "metallicRoughnessTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/PaintedPlaster017_ORM.ktx2",
+    "occlusionTexture": "Assets/Apocalypse/Interiors/Surfaces/Textures/PaintedPlaster017_ORM.ktx2",
+    "occlusionStrength": 0.8,
+    "triplanarScale": 2.4,
+    "weathering": 1.3,
+    "environmentDiffuseStrength": 0.22,
+    "ambientColor": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "reflectionStrength": 0.05
+}

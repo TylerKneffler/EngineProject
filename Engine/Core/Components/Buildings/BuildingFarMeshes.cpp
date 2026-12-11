@@ -867,7 +867,17 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
                             distant.objects.push_back(id);
                 }
                 distant.shell = merge->shell;
-                manager->SetFarStandInsCovered(cell, true);
+                // No building of the cell baked to a mesh (all of them rubble, say): the cell keeps
+                // its boxes and is not asked for again. It used to stay pending and be merged again
+                // every frame, so the world never settled (captures timed out).
+                if (distant.objects.empty())
+                {
+                    distant.missing = true;
+                    manager->SetFarStandInsCovered(cell, false);
+                    static const bool log = [] { const char* v = std::getenv("ENGINE_FAR_BUILDINGS_LOG"); return v && v[0] == '1'; }();
+                    if (log) std::fprintf(stderr, "[FarBuildings] distant cell %d,%d: no far mesh in its buildings\n", cell.first, cell.second);
+                }
+                else manager->SetFarStandInsCovered(cell, true);
             }
         }
         if (distant.missing) { ++m_statistics.distantMissing; continue; }
@@ -943,7 +953,7 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
                 auto& group = merge->groups.back();
                 auto& surfaces = groupSurfaces.back();
                 const auto& record = records[order[i].second];
-                const glm::mat4 matrix = glm::rotate(glm::translate(glm::mat4(1.f), record.position), record.yaw, glm::vec3(0.f, 1.f, 0.f));
+                const glm::mat4 matrix = record.Matrix();
                 const auto& farLevel = mesh.levels[std::min(mesh.levels.size() - 1, levelIndex)];
                 Append(group.opaque, farLevel.vertices, farLevel.indices, matrix);
                 for (const auto& surface : farLevel.surfaces)
