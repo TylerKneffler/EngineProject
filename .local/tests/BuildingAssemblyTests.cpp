@@ -1922,6 +1922,211 @@ void TestRuinOpenings()
     Require(Count(AssembleBuilding(*kit, spec), "ruin.edge") == 0);
 }
 
+// Breaches (BuildingAssemblySpec::breaches): a section broken out of a building. The wall's bays
+// in its columns and storeys go, the floors above its lowest storey are cut back (more with each
+// storey up), the floor of its lowest storey and the stair core stay, what stood on the lost
+// floor goes with it. A breach to the top storey takes the crown and the roof behind it. A deep
+// breach over two storeys gets a fallen slab from the upper floor down to the lower (a way up,
+// no steeper than 36 degrees); at the ground floor it is a way in. Saved with the component.
+void TestBreaches()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/BrickTenement/kit.json");
+    Require(kit != nullptr);
+    if (!kit) return;
+    BuildingAssemblySpec spec;
+    spec.width = 15.2f;
+    spec.depth = 22.f;
+    spec.floors = 6;
+    spec.seed = 7;
+    spec.interior = InteriorModular;
+    const float G = kit->ground, F = kit->floor;
+    const auto level = [&](int f) { return f == 0 ? 0.f : G + float(f - 1) * F; };
+    // The area of the slabs of a role whose top is at a height.
+    const auto slabs = [](const std::vector<BuildingModulePlacement>& placements, const char* role, float top) {
+        double area = 0.0;
+        for (const auto& p : placements)
+            if (p.role == role && p.hasMatrix && std::abs(p.matrix[3].y + p.matrix[1].y - top) < .1f)
+                area += std::abs(p.matrix[0].x * p.matrix[2].z - p.matrix[0].z * p.matrix[2].x) * .5;
+        return float(area);
+    };
+    // A wall bay (the jagged stubs beside an opening stand in the lost bays' places).
+    const auto bay = [](const std::vector<BuildingModulePlacement>& placements, int face, int column, int floor) {
+        const BuildingModulePlacement* found = nullptr;
+        for (const auto& p : placements)
+            if (!p.overlay && p.face == face && p.column == column && p.floor == floor && p.size.x > 0.f) found = &p;
+        return found;
+    };
+    const auto whole = AssembleBuilding(*kit, spec);
+    const auto* first = bay(whole, FaceFront, 1, 2);
+    const auto* second = bay(whole, FaceFront, 2, 2);
+    Require(first && second && Count(whole, "interior.ramp") == 0 && Count(whole, "interior.floor.edge") == 0);
+    if (!first || !second) return;
+    const float x0 = first->position.x, x1 = second->position.x + second->size.x;
+    Require(x1 - x0 > 2.f);
+
+    // Storeys 2-4, two bays, 6 m deep: a stepped hole, the storey above and below whole.
+    spec.breaches.push_back({FaceFront, 1, 2, 2, 3, 6.f});
+    const auto stepped = AssembleBuilding(*kit, spec);
+    for (int floor = 2; floor <= 4; ++floor)
+        for (int column = 1; column <= 2; ++column) Require(bay(stepped, FaceFront, column, floor) == nullptr);
+    Require(bay(stepped, FaceFront, 0, 2) && bay(stepped, FaceFront, 3, 3) && bay(stepped, FaceFront, 1, 1) &&
+        bay(stepped, FaceFront, 2, 5) && bay(stepped, FaceFront, 1, 0));
+    Require(Count(stepped, "core.stair") == Count(whole, "core.stair") && Count(stepped, "core.stair") > 0);
+    Require(Count(stepped, "crown.cornice") == Count(whole, "crown.cornice"));
+    const float floorArea = slabs(whole, "interior.floor", level(3));
+    Require(floorArea > 100.f);
+    Require(Near(slabs(stepped, "interior.floor", level(2)), slabs(whole, "interior.floor", level(2)), .05f));
+    Require(Near(slabs(stepped, "interior.floor", level(5)), slabs(whole, "interior.floor", level(5)), .05f));
+    const float lost3 = floorArea - slabs(stepped, "interior.floor", level(3));
+    const float lost4 = floorArea - slabs(stepped, "interior.floor", level(4));
+    // Half the depth at storey 3, the whole at 4; ragged sides take at least 0.6 of it.
+    const float wide = x1 - x0;
+    Require(lost3 > wide * 3.f * .5f && lost3 < wide * 3.f + 1.f);
+    Require(lost4 > lost3 * 1.6f && lost4 < wide * 6.f + 1.f);
+    Require(Near(slabs(stepped, "prop.roof_tri", level(6) + kit->crown * .6f),
+        slabs(whole, "prop.roof_tri", level(6) + kit->crown * .6f), .05f));
+    Require(Count(stepped, "interior.floor.edge") >= 6);
+    Require(Count(stepped, "ruin.edge") >= 6);
+    // Nothing stands on the lost floor: no furnishing, door or partition start well inside the cut.
+    for (const auto& p : stepped)
+    {
+        if (p.role.rfind("interior.", 0) != 0 || p.role == "interior.floor" || p.role == "interior.floor.edge") continue;
+        const glm::vec3 at = p.hasMatrix ? glm::vec3(p.matrix[3]) : p.position;
+        const bool inside = at.x > x0 + .3f && at.x < x1 - .3f && p.floor == 4 && -at.z < 6.f * .55f;
+        Require(!inside);
+    }
+    // The same building twice: the same pieces.
+    Require(AssembleBuilding(*kit, spec).size() == stepped.size());
+
+    // A way in and up: the ground floor and the one above, 8 m deep. The ground bays are gone,
+    // the ground floor is whole, and a slab leans from the first floor's edge down to it.
+    spec.breaches = {{FaceFront, 0, 0, 3, 2, 8.f}};
+    const auto entered = AssembleBuilding(*kit, spec);
+    Require(bay(entered, FaceFront, 0, 0) == nullptr && bay(entered, FaceFront, 2, 1) == nullptr &&
+        bay(entered, FaceFront, 1, 2) != nullptr);
+    Require(Near(slabs(entered, "interior.floor", .02f), slabs(whole, "interior.floor", .02f), .05f));
+    Require(slabs(entered, "interior.floor", level(1)) < floorArea - wide * 8.f * .5f);
+    Require(Near(slabs(entered, "interior.floor", level(2)), floorArea, .05f));
+    Require(Count(entered, "interior.ramp") == 3);
+    for (const auto& p : entered)
+    {
+        if (p.role != "interior.ramp") continue;
+        Require(p.hasMatrix && glm::determinant(glm::mat3(p.matrix)) > 0.f && p.floor == 0);
+        // One of its axes runs down the slope: it drops the storey over at least its run at 36 degrees.
+        bool sloped = false;
+        for (int axis = 0; axis < 3; axis += 2)
+        {
+            const glm::vec3 v(p.matrix[axis]);
+            if (std::abs(v.y) < .5f) continue;
+            sloped = true;
+            Require(Near(std::abs(v.y), G, .02f));
+            Require(std::abs(v.y) / glm::length(glm::vec2(v.x, v.z)) <= std::tan(glm::radians(36.f)) + .01f);
+        }
+        Require(sloped);
+    }
+    // The slab stays inside the walls (a breach at the wall's end reaches past the corner).
+    for (const auto& p : entered)
+        if (p.role == "interior.ramp")
+            for (const float u : {0.f, 1.f})
+                for (const float w : {0.f, 1.f})
+                {
+                    const glm::vec4 q = p.matrix * glm::vec4(u, 0.f, p.mesh == kit->Prop("roof_slab") ? -w : w * (1.f - u), 1.f);
+                    Require(q.x > .2f && q.x < spec.width - .2f && q.z < .1f && q.z > -spec.depth);
+                }
+    // Too shallow for a slab to lean: none.
+    spec.breaches = {{FaceFront, 1, 0, 2, 2, 3.f}};
+    Require(Count(AssembleBuilding(*kit, spec), "interior.ramp") == 0);
+    // The wall only.
+    spec.breaches = {{FaceFront, 1, 2, 2, 2, 0.f}};
+    const auto wall = AssembleBuilding(*kit, spec);
+    Require(bay(wall, FaceFront, 1, 2) == nullptr && bay(wall, FaceFront, 2, 3) == nullptr);
+    Require(Near(slabs(wall, "interior.floor", level(3)), floorArea, .05f));
+
+    // To the top storey: the crown over it and the roof behind go too.
+    spec.breaches = {{FaceFront, 1, 4, 2, 2, 5.f}};
+    const auto open = AssembleBuilding(*kit, spec);
+    Require(Count(open, "crown.cornice") == Count(whole, "crown.cornice") - 2);
+    const float roofTop = level(6) + kit->crown * .6f;
+    Require(slabs(whole, "prop.roof_tri", roofTop) > 100.f);
+    Require(slabs(open, "prop.roof_tri", roofTop) < slabs(whole, "prop.roof_tri", roofTop) - wide * 5.f * .5f);
+    Require(slabs(open, "interior.floor", level(5)) < floorArea - wide * 5.f * .5f);
+    Require(Near(slabs(open, "interior.floor", level(4)), floorArea, .05f));
+
+    // At the wall's end the plain strip and the corner pier go with it (cut, not removed whole).
+    spec.breaches = {{FaceFront, 0, 2, 1, 2, 4.f}};
+    const auto corner = AssembleBuilding(*kit, spec);
+    Require(bay(corner, FaceFront, 0, 2) == nullptr && bay(corner, FaceFront, 0, 3) == nullptr);
+    float pierLow = 0.f, pierHigh = 0.f;
+    for (const auto& p : corner)
+        if (p.role == "corner.outer" && glm::length(glm::vec2(p.position.x, p.position.z)) < .1f)
+        {
+            if (p.position.y < 1.f) pierLow = p.position.y + p.scale.y;
+            else pierHigh = p.position.y;
+        }
+    Require(Near(pierLow, level(2), .05f) && Near(pierHigh, level(4), .05f));
+
+    // The stair core is never cut: a breach over it stops short of it on every storey.
+    const BuildingModulePlacement* core = nullptr;
+    for (const auto& p : whole) if (p.role == "core.stair" && !core) core = &p;
+    Require(core != nullptr);
+    if (core)
+    {
+        spec.breaches = {{FaceFront, 0, 1, 16, 5, 40.f}};
+        const auto gutted = AssembleBuilding(*kit, spec);
+        Require(Count(gutted, "core.stair") == Count(whole, "core.stair"));
+        // Floor is left around the core at the top storey's floor.
+        Require(slabs(gutted, "interior.floor", level(5)) > kit->pieces.core.x * kit->pieces.core.y);
+        Require(slabs(gutted, "interior.floor", level(5)) < floorArea * .9f);
+    }
+
+    // A tower: its blocks go the same way (no stubs: curtain wall), the core stays.
+    if (const auto tower = LoadBuildingKit("Assets/Apocalypse/Kits/GlassTowerModernist/kit.json"))
+    {
+        BuildingAssemblySpec high;
+        high.width = 30.f;
+        high.depth = 30.f;
+        high.floors = 14;
+        high.seed = 3;
+        high.interior = InteriorModular;
+        const auto intact = AssembleBuilding(*tower, high);
+        high.breaches = {{FaceFront, 1, 5, 2, 4, 7.f}};
+        const auto holed = AssembleBuilding(*tower, high);
+        size_t before = 0, after = 0;
+        for (const auto& p : intact) before += p.role.rfind("floor.block", 0) == 0;
+        for (const auto& p : holed) after += p.role.rfind("floor.block", 0) == 0;
+        Require(after < before && Count(holed, "ruin.edge") == 0);
+        Require(Count(holed, "core.stair") == Count(intact, "core.stair"));
+        Require(Count(holed, "interior.floor") != Count(intact, "interior.floor"));
+    }
+    else Require(false);
+
+    // Saved with the component, part of its signature; none: no list written.
+    Engine::Scene::Scene scene;
+    auto* building = scene.AddObject("Breached")->AddComponent<BuildingAssembly>();
+    building->kitAsset = "Assets/Apocalypse/Kits/BrickTenement/kit.json";
+    building->width = 15.2f;
+    building->depth = 22.f;
+    building->floors = 6;
+    building->seed = 7;
+    building->disarray = .5f;
+    Require(!building->Serialize().Has("breaches"));
+    const size_t pieces = building->Assemble().size();
+    building->breaches.push_back({FaceFront, 1, 2, 2, 3, 6.f});
+    Require(building->Assemble().size() != pieces);
+    const std::string saved = Engine::Serialization::SceneSerializer::SaveToString(scene);
+    Engine::Scene::Scene loaded;
+    Require(Engine::Serialization::SceneSerializer::LoadFromString(loaded, saved));
+    BuildingAssembly* copy = nullptr;
+    for (auto* candidate : loaded.GetComponents<BuildingAssembly>()) copy = candidate;
+    Require(copy && copy->breaches.size() == 1 && Near(copy->disarray, .5f));
+    if (copy && copy->breaches.size() == 1)
+    {
+        const auto& b = copy->breaches[0];
+        Require(b.face == FaceFront && b.column == 1 && b.floor == 2 && b.columns == 2 && b.floors == 3 && Near(b.depth, 6.f));
+        Require(copy->Assemble().size() == building->Assemble().size());
+    }
+}
+
 // Shared prefab parts apply changes incrementally (a part with thousands of blocks costs its
 // changes per frame, not its size): the mesh's block list after attach, activate and release,
 // small blocks merged per cell, a cell's merged block kept while its members stay the same.
@@ -2420,6 +2625,50 @@ void TestRailingEnds()
     Require(Count(AssembleBuilding(*kit, spec), "ground.railingEnd") == 0);
 }
 
+// A building with too little room in front (BuildingAssemblySpec::frontRoom) keeps its stoop,
+// railing and entrance steps out of the road.
+void TestFrontRoom()
+{
+    const auto kit = LoadBuildingKit("Assets/Apocalypse/Kits/Brownstone/kit.json");
+    Require(kit != nullptr);
+    if (!kit) return;
+    Require(kit->frontRoom.ground == "ground.shop" && kit->frontRoom.entrance == "ground.service");
+    BuildingAssemblySpec spec;
+    spec.width = 8.4f;
+    spec.depth = 14.f;
+    spec.floors = 4;
+    spec.seed = 3;
+    spec.backDoors = 0;
+    spec.entranceDrop = 1.5f;
+    // How far out from the front (z = 0) the entrance steps reach.
+    const auto stepsReach = [](const std::vector<BuildingModulePlacement>& placements) {
+        float reach = 0.f;
+        for (const auto& placement : placements)
+            if (placement.role == "plinth.steps") reach = std::max(reach, placement.position.z);
+        return reach;
+    };
+    const auto open = AssembleBuilding(*kit, spec);
+    Require(Count(open, "ground.entrance") == 1 && Count(open, "ground.window") > 0 && Count(open, "ground.railingEnd") > 0);
+    Require(stepsReach(open) > 5.f);                 // the stoop's 3.2 m and nine treads
+    // Room for the stoop, not for the flight beyond it: a landing and the flight along the facade.
+    spec.frontRoom = 4.6f;
+    const auto turned = AssembleBuilding(*kit, spec);
+    Require(Count(turned, "ground.entrance") == 1 && Count(turned, "ground.window") > 0);
+    Require(Count(turned, "plinth.steps") > 3 && stepsReach(turned) <= 4.31f);
+    // No room for the stoop: the door at street level, the areaway railing still fits.
+    spec.frontRoom = 2.5f;
+    const auto flush = AssembleBuilding(*kit, spec);
+    Require(Count(flush, "ground.entrance") == 0 && Count(flush, "ground.service") >= 1 && Count(flush, "ground.window") > 0);
+    Require(Count(flush, "plinth.steps") > 3 && stepsReach(flush) <= 2.21f);
+    // The front on the roadbed: flush bays, no railing, no steps.
+    spec.frontRoom = 1.f;
+    const auto tight = AssembleBuilding(*kit, spec);
+    Require(Count(tight, "ground.entrance") == 0 && Count(tight, "ground.window") == 0 && Count(tight, "ground.railingEnd") == 0);
+    Require(Count(tight, "ground.shop") > 0 && Count(tight, "ground.service") >= 1 && Count(tight, "plinth.steps") == 0);
+    std::cout << "front room: steps reach " << stepsReach(open) << " m open, " << stepsReach(turned) << " m at 4.6, "
+              << stepsReach(flush) << " m at 2.5\n";
+}
+
 int main()
 {
     Engine::Serialization::SceneSerializer::EnsureBuiltinsRegistered();
@@ -2442,12 +2691,14 @@ int main()
     TestRectangleAsOutline();
     TestBaseCourse();
     TestRuinOpenings();
+    TestBreaches();
     TestSharedPartsIncremental();
     TestFarMeshCellRoundTrip();
     TestFarMeshFloors();
     TestAlleysAndBackDoors();
     TestServiceDoorsFromInterior();
     TestRailingEnds();
+    TestFrontRoom();
     ReportHlodBudget();
     if (g_failures)
     {

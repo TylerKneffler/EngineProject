@@ -10,6 +10,7 @@
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/Roads/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/Water/WaterBody.h"
 #include "Core/Components/Terrain/Roads/TerrainTrails.h"
 #include "Core/Scene/Object.h"
@@ -1841,6 +1842,123 @@ void TestRoadDecks()
 
 // Tunnels (.md/bridges_plan.md "Tunnels"): a stretch off the ground network as
 // a deck is, lined by RoadTunnels at the road's own heights.
+// Profile roads (.md/bridges_plan.md "Profile roads"): a road's stretches from
+// its heights against the ground, and a tunnel stretch with an open cut
+// between two roofs lined as two tubes with portals and three cuts' ground.
+void TestProfileRoads()
+{
+    // Flat ground at 10 m; east along z = 0 over 600 m. The road: at grade to
+    // 100, down to 2 m by 200 (cover 8: covered), back up to 7 m at 300 (an
+    // open cut, 3 m under), down to 2 m at 400, up to grade at 500.
+    TrailData trail = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {200.f, 0.f}, {300.f, 0.f}, {400.f, 0.f},
+        {500.f, 0.f}, {600.f, 0.f}}, "S0.5 T3.5< T3.5> S0.5");
+    trail.heights = {10.f, 10.f, 2.f, 7.f, 2.f, 10.f, 10.f};
+    Road::ProfileSettings settings;
+    const auto flat = [](float, float) -> std::optional<float> { return 10.f; };
+    Road::ClassifyProfile(trail, flat, settings);
+    Require(trail.roofsGiven && trail.decks.empty() && trail.tunnels.size() == 1);
+    if (trail.tunnels.size() == 1)
+    {
+        // Under the ground from just past 100 to just before 500.
+        Require(trail.tunnels[0].from > 100.f && trail.tunnels[0].from < 106.f);
+        Require(trail.tunnels[0].to > 494.f && trail.tunnels[0].to < 500.f);
+    }
+    // Covered where 6 m or more stands over it: y <= 4, two roofs round 200
+    // and 400, the cut between them open.
+    Require(trail.tunnelRoofs.size() == 2);
+    if (trail.tunnelRoofs.size() == 2)
+    {
+        Require(Near(trail.tunnelRoofs[0].from, 175.0, 2.5) && Near(trail.tunnelRoofs[0].to, 240.0, 2.5));
+        Require(Near(trail.tunnelRoofs[1].from, 360.0, 2.5) && Near(trail.tunnelRoofs[1].to, 425.0, 2.5));
+    }
+    // Ground that is high only across the road's edges still counts: cover
+    // is the lowest ground across.
+    {
+        TrailData narrow = trail;
+        const auto ditch = [](float, float z) -> std::optional<float> { return std::abs(z) < 1.f ? 10.f : 5.f; };
+        Road::ClassifyProfile(narrow, ditch, settings);
+        Require(narrow.tunnelRoofs.empty() && narrow.tunnels.size() == 1);
+    }
+    // Over the ground: a deck where the road is a metre or more above it.
+    {
+        TrailData bridge = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {200.f, 0.f}}, "T3.5< T3.5>");
+        bridge.heights = {10.f, 20.f, 10.f};
+        Road::ClassifyProfile(bridge, flat, settings);
+        Require(bridge.tunnels.empty() && bridge.decks.size() == 1);
+        if (bridge.decks.size() == 1) Require(Near(bridge.decks[0].from, 10.0, 2.5) && Near(bridge.decks[0].to, 190.0, 2.5));
+    }
+
+    // The liner over that stretch: walls and ceiling only under the roofs,
+    // a portal frame at each of the four roof ends, the open parts' ground
+    // (three: before, between, after) cut out to the walls' outer faces.
+    const auto network = TerrainTrailNetwork::Build({trail}, 3.f);
+    const auto& published = network->Trails()[0];
+    RoadTunnels tunnels;
+    const auto geometry = tunnels.BuildTunnel(published, network->TrailLengths()[0], published.tunnels[0], flat);
+    const auto underRoof = [&](float x) {
+        for (const auto& roof : published.tunnelRoofs) if (x > roof.from - .1f && x < roof.to + .1f) return true;
+        return false;
+    };
+    for (const auto& p : geometry.ceiling) Require(underRoof(p.x));
+    for (const auto& p : geometry.walls) Require(underRoof(p.x));
+    Require(!geometry.ceiling.empty() && geometry.groundCuts.size() >= 3);
+    for (const auto& border : geometry.groundCuts)
+        for (const auto& p : border) Require(!(p.x > published.tunnelRoofs[0].from + .6f && p.x < published.tunnelRoofs[0].to - .6f));
+    // The open parts' walls stand on the ground: their tops a parapet over
+    // the 10 m ground (or the portal's headwall), never under it.
+    for (size_t i = 0; i + 2 < geometry.structure.size(); i += 3)
+        for (int k = 0; k < 3; ++k)
+            Require(geometry.structure[i + k].y < 10.f + tunnels.trenchParapet + 30.f);
+}
+
+// Roads crossing another road's open cut: bridged where it is deep enough
+// for headroom under a slab, else a gap (the road ends at the cut).
+void TestCutCrossings()
+{
+    // The cut road east along z = 0, open (no roof) over 100..300, at 2 m
+    // under ground at 10 m near x = 150 and 8 m under near x = 250.
+    TrailData cut = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {150.f, 0.f}, {250.f, 0.f}, {300.f, 0.f}, {400.f, 0.f}},
+        "T3.5< T3.5>");
+    cut.heights = {10.f, 10.f, 8.f, 2.f, 10.f, 10.f};
+    cut.tunnels = {{100.f, 300.f}};
+    cut.roofsGiven = true;
+    // Streets north across it at x = 150 (2 m deep: a gap) and x = 250 (8 m: a deck).
+    TrailData shallow = RoadTrail({{150.f, -50.f}, {150.f, 50.f}}, "T3< T3>");
+    TrailData deep = RoadTrail({{250.f, -50.f}, {250.f, 50.f}}, "T3< T3>");
+    std::vector<TrailData> trails{cut, shallow, deep};
+    const auto flat = [](float, float) -> std::optional<float> { return 10.f; };
+    TerrainTrailNetwork::DeriveCutCrossings(trails, flat, {});
+    Require(trails[1].decks.empty() && trails[1].gaps.size() == 1);
+    if (trails[1].gaps.size() == 1) Require(trails[1].gaps[0].from < 50.f && trails[1].gaps[0].to > 50.f);
+    Require(trails[2].gaps.empty() && trails[2].decks.size() == 1);
+    if (trails[2].decks.size() == 1)
+    {
+        Require(trails[2].decks[0].from < 50.f && trails[2].decks[0].to > 50.f);
+        Require(trails[2].heights.size() == trails[2].points.size());
+        Require(Near(trails[2].HeightAt(50.f), 10.0, 1e-3));   // the deck at the ground's level
+    }
+    // The network leaves the gap undrawn; the deck goes to RoadDecks.
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    Require(network->Evaluate(150.f, 0.f).trail != 1 && network->Evaluate(150.f, 30.f).trail == 1);
+}
+
+// Placed objects in an open road cut are hidden, not removed.
+void TestHiddenObjects()
+{
+    Engine::Components::TerrainObjectLayer layer;
+    layer.placements.push_back({0, "Assets/a.prefab", {5.f, 0.f, 5.f}});
+    layer.placements.push_back({0, "Assets/a.prefab", {50.f, 0.f, 5.f}});
+    Require(!layer.IsPlacementHidden(layer.placements[0]));
+    const auto before = layer.GetPlacementSignature();
+    auto areas = std::make_shared<std::vector<std::vector<glm::vec2>>>();
+    areas->push_back({{0.f, 0.f}, {10.f, 0.f}, {10.f, 10.f}, {0.f, 10.f}});
+    layer.SetHiddenAreas(areas);
+    Require(layer.IsPlacementHidden(layer.placements[0]) && !layer.IsPlacementHidden(layer.placements[1]));
+    Require(layer.placements.size() == 2 && layer.GetPlacementSignature() != before);
+    layer.SetHiddenAreas(nullptr);
+    Require(!layer.IsPlacementHidden(layer.placements[0]));
+}
+
 void TestRoadTunnels()
 {
     // East along z = 0 at 2 m, a tunnel over s 100..300 under a hill.
@@ -2116,6 +2234,9 @@ int main()
     TestRoadKit();
     TestRoadKitTraffic();
     TestRoadDecks();
+    TestProfileRoads();
+    TestHiddenObjects();
+    TestCutCrossings();
     TestRoadTunnels();
     TestJoinRoads();
     TimeCityGrid();

@@ -1,5 +1,0 @@
-# Volume terrain edits (TerrainVolumeEdit), cell space, applied in order.
-# The river tunnels' bore (tools/apocalypse_tunnels.py).
-subtract box 20.9739 5.07963 0.335721 2.74993 4.65 4.3 147.897 0.3 0.5 detail 2
-subtract box 25.2092 3.20569 2.99285 2.74993 2.27606 6 147.897 0.3 0.5 detail 2
-subtract box 22.8374 3.19369 1.50485 0.55 2.28806 6 147.897 0.3 0.5 detail 2

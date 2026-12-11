@@ -8,7 +8,7 @@
           <item>Assets/Apocalypse/Interiors/Doors/Meshes/FlushInteriorOak_89x204_L_trim.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
-      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Kits/Doors/Materials/door_trim.material" />
+      <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Doors/Materials/door_trim_interior.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.445 1.02 -0.0225</PrimitiveObjectCollider.center>
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.89 2.04 0.045</PrimitiveObjectCollider.size>

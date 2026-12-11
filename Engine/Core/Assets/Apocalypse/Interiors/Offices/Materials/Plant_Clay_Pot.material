@@ -18,5 +18,12 @@
     "occlusionStrength": 0.6,
     "useVertexColors": false,
     "alphaMode": "Mask",
-    "alphaCutoff": 0.5
+    "alphaCutoff": 0.5,
+    "environmentDiffuseStrength": 0.22,
+    "ambientColor": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "reflectionStrength": 0.05
 }

@@ -68,6 +68,21 @@ Plan, decisions and where the assets live: apocalypse_notes.md. Everything of th
   to add later; the stubs reuse the ruin set's brick wall ends), a ruin brush (user: not needed yet), ivy
   hung across an opening (the ivy tool does not know which bays are gone), and the near prefab layers (ruins, ivy, furniture) not drawing within a normal capture warmup
   at `nearObjectBlockCells="2"` (some ruin LOD0 meshes were 30 MB; being remade).
+- [ ] Wrecked towers (user, 2026-12-11: toppled buildings must bend, be gutted and lose chunks, not tip
+  rigidly; go-ahead on the style the same day; apocalypse_notes.md "Wrecked towers"): six wrecks
+  (`tools/blender/wreck.py`, `tools/apocalypse_wrecks.py`, `Assets/Apocalypse/Wrecks`, their rubble piles
+  prefabs of their own, `Scenes/Apocalypse/wrecks_test.scene`) and 90 of them placed in the city by the ruin
+  rule's "wrecks" (35 lying on a neighbour); the rigid topple is off. Open: more variants (one model each
+  repeats 9-25 times; 820 of 1,418 candidate lots fit none: wider and narrower footprints, an L), vegetation
+  on wrecks (look targets 11-13), a clean stair core where a tower is torn open, the supporter crushed where
+  a wreck meets its wall (only roof edges are), walking the collision, mesh size (832 MB for the set at 264
+  bytes a vertex: commit or regenerate?).
+- [ ] Front room (2026-12-11, apocalypse_notes.md "Front room": stoops, railings and entrance steps kept out
+  of the roadbed through `BuildingAssembly.frontRoom`): open are a flush entrance for the tenement and loft
+  kits (140 entrances within 1 m of a roadbed) and parked cars checked against what stands on the sidewalk.
+- [ ] Ruin pass look (captures 2026-12-11; apocalypse_notes.md "City-wide ruin pass"): bigger piles in the
+  lot's material on collapsed lots, wall ends by material family, dark interiors (no power), rubble
+  under breaches, fog and haze toward look targets 10 and 11.
 - [ ] Interiors (`tools/apocalypse_interiors.py`, `tools/blender/interiors.py`, `Assets/Apocalypse/Interiors`):
   221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
   the test scene (views "Room ..."). 2026-12-04: every kit building furnished on every floor (floor kits,
@@ -115,27 +130,32 @@ are done (todo_history.md "Bridges").
   1.1 s on a worker for Manhattan's 197 x 197 cells); smoother shore edge than `sampleStride` 2 if it shows.
 - [ ] Check by hand in the editor: Road `decks` field, Shift-drag of road points, `BridgePier`, `RoadDecks` and
   `WaterBody` inspectors (edits apply, undo, save round-trip).
-- [ ] Phase 4, tunnels: stretches, the liner and a test tunnel are done (todo_history.md "Tunnels"). Open:
-  - the bore step is done ("Bore tunnels" on `RoadTunnels`); `tools/road_tunnel_bore.py` mirrors
-    `RoadTunnels::BoreEdits` (test scene and city): change both together. Open trench approaches done
-    (todo_history.md "Tunnel trench approaches"); the cut still leaves a rock face over each entrance frame.
-  - a round tube visible inside where the setting drops ceiling panels (the ring shell over the flat ceiling);
-    `crownRise` arches the ceiling meanwhile (0 for the NY tubes).
-  - fixtures as kit rows (exit signs, fire cabinets and phones every ~100 m, louvres); cross passages and
-    vent-building stairs (escape path beyond the catwalk);
-  - setting state: dark and blocked entrance as properties (flooding done, todo_history.md "Flooded tunnels");
-  - the four river tunnels are in `manhattan_apocalypse.scene` (`tools/apocalypse_tunnels.py`, todo_history.md
-    "River tunnels"). Open: the Manhattan entrances are not checked by eye (every street-level capture over
-    Manhattan runs out of GPU memory on the RTX A2000 Laptop, with or without the tunnels: `vkAllocateMemory`
-    -2 at 991 MB of the capped type); join each entrance's road to the street or outskirts road it meets
-    (today the ends only touch); the Brooklyn-Battery entrance in Brooklyn lies in a dry basin painted as
-    river bed (sand), once a pond.
-  - engine bug: a scene read from disk never restores its `TerrainManager` lists (`volumeEdits`, `objectFiles`,
-    `foliageFiles`, paint layout): `cellDataGeneration="0"` reads back as a number and `AsString()` gives "",
-    so `sameGeneration` is false (TerrainManagerSerialization.cpp). The cell files are what loads. Fixing it
-    turns on restores and file removals for every scene: check those first.
-  - check by hand in the editor: Road `tunnels`, the `RoadTunnels` inspector (edits, undo, save), "Bore tunnels"
-    (edits added once, undo takes them back, saved with the cells).
+- [ ] Phase 4, tunnels: profile roads (bridges_plan.md "Profile roads", 2026-12-10) replace the authored
+  stretches and the bore. Done: `Road.profileHeights` classifies a road's stretches from its heights against
+  the seed ground (deck, open cut, covered) at publish; `RoadTunnels` lines several roofs per stretch, walls
+  following the ground, headwalls to the ground, and cuts the open parts' ground exactly (stitched, drawn and
+  collided; `NearCutSource::Tunnels`); placed objects in a cut are hidden (`TerrainObjectLayer::SetHiddenAreas`),
+  kit items of other roads stay out, a tunnel's own kit only has traffic; roads crossing an open cut get a
+  derived slab deck (headroom 4.3 m) or a gap (`TerrainTrailNetwork::DeriveCutCrossings`); `--debug-roads`
+  (GameBackendCapture) / `ENGINE_DEBUG_ROADS=1` draws the paths coloured by stretch; the test tunnel and the
+  city tubes are profile roads with no bore (`tools/apocalypse_tunnels.py`: joined approaches, up to 10 %,
+  deeper under buildings' foundations). RoadSystemTests `TestProfileRoads`, `TestCutCrossings`,
+  `TestHiddenObjects`. Open:
+  - check every city entrance and a drive through each tube (captures, RTX 4090);
+  - Brooklyn-Battery's Manhattan portal: its ventilation building stands too near the street end for the
+    tube to pass under its foundation (5-7 m short; the tool reports it); and the dry basins painted as river
+    bed at both its ends;
+  - detail stamps: roads, portals and walkways asking the terrain for finer ground near the camera (cells with
+    a stamp drawing their own detail chunks instead of the 2 m quadtree leaves; seams with the leaves round);
+  - a terrain height edit under a profile road reclassifies it only on its next edit (the field's revision
+    is not in its signature: it changes as cells stream and rebuilt the whole network while the city loaded);
+  - a round tube visible inside where the setting drops ceiling panels; fixtures (exit signs, fire cabinets,
+    phones, louvres); cross passages and vent-building stairs; dark and blocked entrances as properties;
+  - engine bug: a scene read from disk never restores its `TerrainManager` lists (`cellDataGeneration="0"`
+    reads back as a number); a fix and test exist in `.local/tunnels/session_files` (restores only cells this
+    process wrote), not applied;
+  - check by hand in the editor: `profileHeights` and its settings, dragging a tube point (cut and portal
+    move), the `RoadTunnels` inspector, gaps and derived decks.
 - [ ] Phase 5, Manhattan's bridges one type at a time (landings joined to the city and the outskirts roads,
   real deck heights, piers, structure; landmark towers in Blender with the user's go-ahead).
 - [ ] Phase 6, the outskirts' crossings, far views, setting state, perf pass.

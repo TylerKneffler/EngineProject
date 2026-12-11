@@ -26,6 +26,9 @@ paths:
   at warmup + 5 frames: the warmup must outlast the scene's script start (`[Play] world ready ... scripts
   start` in the log), or the camera never turns (`--warmup 600` works on the check scenes).
 - Always pass `--scene`: without it the tool loads landscape_demo.
+- Several views of one scene: one run with `--shots <file>` (a `name x,y,z x,y,z` eye and target per
+  line), not one run per view. The scene loads once; each pose waits for residency, holds `--shot-frames`
+  (60) frames and writes `shot_<name>.ppm`.
 - Run long captures in the background under a time limit, and look at the images before reporting. The
   tool writes `capture.ppm`; `python tools/capture_view.py <dir> [<dir2>]` turns it into a PNG and, for
   two runs, writes side-by-side and difference images with numbers. Full procedure:
