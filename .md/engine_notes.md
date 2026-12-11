@@ -375,9 +375,15 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
     benchmark's residency wait counts those bakes as unsettled far objects.
   - `ENGINE_FAR_BUILDINGS=0` leaves every building on its parts (A/B); `ENGINE_FAR_BUILDINGS_LOG=1` prints
     cells, bakes and far/near counts.
-  - Stored with the scene: `Assets/Apocalypse/Terrain/Manhattan/FarBuildings/` (2,597 cells, 37,641
-    buildings, 7.8 GB, Git LFS `*.farmesh`; baked in 8.5 min here). `tools/build_apocalypse_city.py`
-    adds the component; rerun the bake after it (the buildings are laid out afresh, so keys change).
+  - Kept beside the scene: `Assets/Apocalypse/Terrain/Manhattan/FarBuildings/` (2,597 cells, 37,641
+    buildings, 7.8 GB; baked in 8.5 min here). Not in git since 2026-12-11 (`*.farmesh` ignored, LFS rule
+    dropped): build output, rebuilt on start. `BuildingFarMeshes::Start` (`rebuildOnStart`, default on)
+    compares `bake.stamp` in the cache (the archive's path, size and write time; the far settings) and, when
+    it differs, bakes every archive cell whose file is missing before the first frame
+    (`BakeBuildingFarMeshArchive`, shared with `BuildingFarMeshBake`; `rebuildJobs` workers), deletes the
+    files no cell names, then writes the stamp. A fresh checkout bakes it all on its first start (~8.5 min);
+    `tools/build_apocalypse_city.py` rewriting the archive triggers it too. `ENGINE_FAR_BUILDINGS_REBUILD=0`
+    skips the check for a run, `=force` bakes every cell again.
 - Sun shadows in the city (2026-12-05, Midtown loop): cascade 0 is redrawn on ~245 of 300 frames
   (moving camera; `shadow_cascades_refreshed` is the bit mask), and that redraw was 11.3 ms of GPU.
   Bisected by skipping casters by object name (a temporary filter, removed): road kits (cars, props;

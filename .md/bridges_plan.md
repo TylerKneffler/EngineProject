@@ -100,7 +100,95 @@ wear and paint come from the trail network's road records). A bridge needs a roa
 | Vertical lift | Broadway, Roosevelt Island | lift span between two towers |
 | Girder viaduct | approaches, outskirts crossings | parametric girders on parametric piers (generated: truly parametric) |
 
+- **Sources for dimensions and looks** (user, 2026-12-11): before modelling a bridge, take its dimensions from
+  measured or original drawings where they exist, photos for the look. Checked 2026-12-11 on Wikimedia Commons
+  (which mirrors the Library of Congress HABS/HAER sets; loc.gov refuses scripted requests):
+  - HAER measured drawings: only Brooklyn (NY-18, one sheet: plan, elevation, Manhattan tower detail with
+    dimensions). None found for Queensboro (NY-19), Manhattan (NY-127), George Washington, Williamsburg,
+    Triborough or the Harlem bridges.
+  - Copies of original drawings: Macombs Dam (HAER NY,31-NEYO,175: bridge elevation, lattice girders, piers).
+  - HAER photo sets (public domain, many detail views): Brooklyn ~100, George Washington ~90, Macombs Dam ~73,
+    University Heights ~30, Triborough ~27, Manhattan ~14, Queensboro ~12.
+  - Original design drawings for the East River bridges are at the NYC Municipal Archives ("Brooklyn Bridge
+    drawings and plans"; "New York City bridge plans and work records circa 1895 to 1970"); not online.
+  - Otherwise: published dimensions (Wikipedia and its sources, engineering histories) and photos, stated as such.
+  References go in `.local/reference-images/bridges/<bridge>/` with `sources.md`.
 - **Tunnels** (Lincoln, Holland, Queens-Midtown, Brooklyn-Battery): open, through the volume terrain; see below.
+
+### Brooklyn Bridge dimensions (HAER NY-18 sheet, 1985; Wikipedia, 2026-12-11)
+
+Main span 1,595 ft 6 in (486.3 m); land (side) spans 930 ft (283.5 m) each; anchorages 129 ft (39.3 m) long;
+approaches 1,562 ft 6 in (Manhattan, 476.3 m) and 971 ft (Brooklyn, 296 m). Bridge floor 85 ft (25.9 m) wide.
+Mid-span clearance 135 ft (41.1 m) over mean high water (Wikipedia: 127 ft navigational); 110 ft (33.5 m) at
+the towers. Towers 276 ft 6 in (84.3 m) over the waterline, 140 ft (42.7 m) across the bridge by 59 ft (18 m)
+along it at the waterline; two pointed roadway arches 33 ft 9 in (10.3 m) wide, 117 ft (35.7 m) to the vault,
+the pointed head 36 ft high on a 46 ft radius. Four main cables 15.75 in (0.40 m), two outside the roadways and
+two in the median, over cast-iron saddles in the tower tops; suspenders every ~7.5 ft (from memory: check);
+about 400 diagonal stays fanning from the tower tops; stiffening trusses 33 ft (10 m) deep; the promenade 18 ft
+(5.5 m) over the roadways. Maintenance: two handropes over each main cable on stanchions (HAER photo NY-18-38).
+- **Maintenance access, as objects and meshes only** (user, 2026-12-11): each type's kit includes the access
+  parts real bridges carry; they have walkable colliders, but no climbing mechanic is planned. Built with the type,
+  generated where parametric (handropes, stanchions, ladders, grating, rails). From memory, check each against
+  references before building:
+  - suspension: handropes about 1 m above each main cable on stanchions every few metres, deck to tower
+    top (GWB cables ~0.9 m thick, Brooklyn ~0.4 m); ladders or stairs inside steel towers with hatches
+    to the top, exterior ladder runs on Brooklyn's stone towers; saddle platforms on the tower tops;
+    doors and stairs into the anchorages' cable chambers;
+  - under the deck: grated catwalks along the stiffening trusses and the inspection travellers on their rails;
+  - deck level: service walkways at the edges, access doors in the parapets, ladders down to pier tops;
+  - trusses and movable spans: catwalks through the truss, ladders to the swing bridges' control houses and
+    up the lift bridges' towers.
+
+### The crossings laid (2026-12-11, `tools/apocalypse_bridges.py`)
+
+**Shore to shore** (user, 2026-12-11): each bridge ends at the water's edge (15 m onto the land, short of any
+building) and does not run long approaches into the city; the real approach viaducts are left out. Where the bank rises to the deck's design height within 200 m of the water (a gorge: the Washington and Alexander Hamilton bridges' bluffs), the bridge runs on to its top, where the real deck lands; the GWB reaches 450 m, to the Palisades' top and to the Manhattan bank's top before the buildings. Joints never run over ground steeper than 60 % over 10 m (a terrace edge: 145th Street's Manhattan end first dropped 6 m in 5 m onto the Harlem River Drive). The deck leaves
+each shore at the ground and climbs at 8 % at most towards its design height, so most decks peak lower than the
+real ones (Brooklyn 27 m, Manhattan and Williamsburg 28 m, the Hell Gate span 19 m). The structure is fitted
+between the shore ends: suspension anchorages at the ends with the towers inside (the real main span where it
+leaves 50 m to each anchorage), cantilever and arch spans scaled down together where they do not fit; spans are
+pitched up the deck; the Brooklyn tower is set with its roadway arches at the deck (sunk below the water where the
+deck runs lower).
+
+Eighteen water sections, each a group under "Bridges" in `manhattan_apocalypse.scene`: a profile Road along the OSM
+centre line (a smooth quadratic offset off the water's principal axis: binned medians zigzagged between twin
+carriageways); ends joined to the network by the tunnels' joint, else the shortest way along the OSM roads, else a
+merging curve, none crossing a building's footprint nor passing back within a road's width + 8 m of its own bridge past 40 m from the end (all 36 ends join; Williamsburg's Brooklyn end runs about 700 m along the OSM streets to Borinquen Place, the nearest outskirts road); towers, trusses, cables (real sags where
+known, a cable's low point 6 m over the deck at least), anchorage blocks with cable housings, River piers where the
+deck stands 5 m up outside the spans; `RoadDecks` on the terrain. Ends run flush into the ground: the profile
+starts on the ground under the road's middle (what `Road` classifies against; the highest ground across the road
+only from 20 m in), `deckAbove` 0.3 so a deck starts nearly at grade (it was 1.5: a 1.5 m step and an open slab
+end), and an approach fill (solid blocks, tops 0.55 m under the road, down into the lowest ground across it) under
+the deck from each shore end until it stands 5 m up, where the piers take over. Anchorages are the same kind of
+block under the deck, wholly inside the shore end (40 m), with low cable housings (2 m over the deck) beside the
+lanes or inside the median, never on them: they first stood 8 m wider than the road, 10 m past its end, with
+housings 5 m tall running 24 m onto the approach, walls at every suspension bridge's entrance. Ends too far
+apart in height for 8 % (the Washington Bridge: a 47 m bluff to a 2.7 m bank over 300 m) take the gentlest grade
+joining them (17 % there) instead of meeting halfway with an 11 m cliff at the low end. Joints bridge a dip (ground
+higher on both sides, at most 150 m: University Heights' Bronx joint dived 7 m into the expressway cutting) at 8 %
+from its rims, as a short overpass with fill under its ends. The decks' parapets rise over their first and last
+10 m (`RoadDecks.parapetLead`), so a deck starting at grade has no wall at its entrance.
+
+Joint grading (`--grade`, a one-off authoring step baked into `world.heights`; the heights before it are kept in
+`.local/bridges/world.heights.before` and every rerun grades afresh from them): the ground under each road's
+on-grade stretches is cut and filled to at most 8 % between the points that keep their heights (deck ends 2 m or
+more up; the junctions with streets move at most 1.5 m), with 2:1 side slopes out to the ground (20 m at most),
+nothing within 4 m of a building; placed objects move with it. The roads are then laid again on the graded ground
+along the same routes. 3,294 vertices, cut 4.8 m and fill 4.0 m at most; 666 placements moved. Steepest on-grade
+stretch per road before / after: 145th Street's Manhattan end climbed an 8 m ridge at about 75 %, now 13 %
+(on the 4 m height grid); University Heights 69 → 22 % and Third Avenue 74 → 27 % (both short of room between an
+overpass or deck end and the junction); Madison Avenue 65 → 11 %, Manhattan Bridge 71 → 13 %, the rest 8-13 %;
+the Washington Bridge's 18 % is its own descent from the bluff. The Queensboro crosses Roosevelt Island over a
+building with about 7 m to spare (as the real one). Outskirts forest and undergrowth were cleared from the archive
+along the roads where they run under 25 m over the ground (one-off; a rerun clears nothing new).
+
+Approximate, from memory (check against sources before refining each): every deck height but Brooklyn's, the spans
+and tower heights of the steel bridges, their main-cable sags (Manhattan 45 m, Williamsburg 54, GWB 99.7, RFK 42),
+the swing and lift spans' lengths. The steel towers are the generic `BridgeTower` styles, not the landmarks' own
+shapes; only Brooklyn's tower is modelled (Blender, `tools/blender/bridge_tower_brooklyn.py`, granite = ambientCG
+Bricks008 tinted buff). The RFK legs are separate roads; no Randalls Island hub joins them. Macombs Dam's Bronx end
+joins the Major Deegan service road: Jerome Avenue and E 161st Street, where the real bridge lands, are not among
+the outskirts' roads.
 
 ## Tunnels
 

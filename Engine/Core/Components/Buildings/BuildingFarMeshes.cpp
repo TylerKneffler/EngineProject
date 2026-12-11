@@ -2,6 +2,7 @@
 
 #include "Core/Components/Buildings/BuildingArchive.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
+#include "Core/Components/Buildings/BuildingFarMeshArchiveBake.h"
 #include "Core/Components/Buildings/BuildingStandIn.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Materials/Material.h"
@@ -21,6 +22,8 @@
 #include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
 #include <limits>
+#include <string>
+#include <thread>
 
 namespace Engine::Components
 {
@@ -202,6 +205,12 @@ BuildingFarMeshes::BuildingFarMeshes()
     RegisterFieldTooltip("cacheDirectory", "Where baked far meshes are kept (one file per cell's buildings; an Assets/ "
         "path for meshes baked with the scene by BuildingFarMeshBake). Cells missing there bake on first sight.");
     RegisterField("bakeJobs", bakeJobs, "Far buildings");
+    RegisterField("rebuildOnStart", rebuildOnStart, "Far buildings");
+    RegisterFieldTooltip("rebuildOnStart", "When the scene starts, before its first frame: if the building archive or "
+        "these settings changed since cacheDirectory was baked (its bake.stamp), bake every cell missing there and "
+        "delete the files no cell names. A fresh checkout (the cache is not in git) bakes it all on its first start.");
+    RegisterField("rebuildJobs", rebuildJobs, "Far buildings");
+    RegisterFieldTooltip("rebuildJobs", "Worker threads for the start bake (0: every core but two).");
     RegisterField("switchesPerFrame", switchesPerFrame, "Far buildings");
     RegisterField("distantDistance", distantDistance, "Far buildings");
     RegisterFieldTooltip("distantDistance", "Building cells not loaded within this distance (m) draw their baked far "
@@ -261,6 +270,84 @@ BuildingFarMeshSettings BuildingFarMeshes::Settings() const
     settings.shell.cluster = shellCluster;
     settings.shell.backingInset = shellBackingInset;
     return settings;
+}
+
+void BuildingFarMeshes::Start()
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene || !enabled) return;
+    static const bool off = [] { const char* v = std::getenv("ENGINE_FAR_BUILDINGS"); return v && v[0] == '0'; }();
+    if (off) return;
+    RebuildCache(*scene);
+}
+
+// The cache's stamp: what it was last baked from (the archive file as it stood, the settings). A
+// changed archive (the city rebuilt, cells saved) or setting no longer matches, and the start bakes.
+// ENGINE_FAR_BUILDINGS_REBUILD=0 skips the check for a run, =force bakes every cell again.
+void BuildingFarMeshes::RebuildCache(Engine::Scene::Scene& scene)
+{
+    const char* env = std::getenv("ENGINE_FAR_BUILDINGS_REBUILD");
+    const bool force = env && std::string(env) == "force";
+    if (env && env[0] == '0') return;
+    if (!rebuildOnStart && !force) return;
+    auto* manager = FindDistantManager(scene, 0);
+    const auto archive = manager ? manager->GetBuildingArchive() : nullptr;
+    if (!archive) return;
+    const std::string archivePath = Mesh::ResolveFilePath(manager->buildingArchive);
+    const std::string directory = Mesh::ResolveFilePath(cacheDirectory);
+    std::error_code error;
+    const auto size = std::filesystem::file_size(archivePath, error);
+    const auto written = std::filesystem::last_write_time(archivePath, error).time_since_epoch().count();
+    const auto settings = Settings();
+    const bool shells = ShellsOn();
+    char text[512];
+    std::snprintf(text, sizeof(text), "archive %s %llu %lld\nlevels", archivePath.c_str(),
+        static_cast<unsigned long long>(size), static_cast<long long>(written));
+    std::string stamp = text;
+    for (const auto& level : settings.levels)
+    {
+        std::snprintf(text, sizeof(text), " %g/%g", level.sampleDistance, level.cluster);
+        stamp += text;
+    }
+    std::snprintf(text, sizeof(text), "\nglass %g %g %g floors %d\nshell %d %g %g %g\n", settings.glassColour.x,
+        settings.glassColour.y, settings.glassColour.z, settings.floorLevels, shells ? 1 : 0, settings.shell.partsSample,
+        settings.shell.cluster, settings.shell.backingInset);
+    stamp += text;
+    const auto stampPath = std::filesystem::path(directory) / "bake.stamp";
+    std::string previous;
+    if (std::FILE* file = std::fopen(stampPath.string().c_str(), "rb"))
+    {
+        char buffer[1024];
+        for (size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) > 0;) previous.append(buffer, n);
+        std::fclose(file);
+    }
+    if (!force && previous == stamp) return;
+    std::printf("[FarBuildings] %s: baking the far meshes into %s before the first frame\n",
+        previous.empty() ? "no baked cache" : force ? "rebuild forced" : "building archive or settings changed",
+        directory.c_str());
+    std::fflush(stdout);
+    BuildingFarMeshArchiveBakeOptions options;
+    options.cache = directory;
+    const unsigned cores = std::thread::hardware_concurrency();
+    options.jobs = rebuildJobs > 0 ? unsigned(rebuildJobs) : std::max(1u, cores > 2 ? cores - 2 : 1u);
+    options.force = force;
+    options.shell = shells;
+    options.checkContents = false;   // a cell's file name is the hash of its buildings' keys
+    options.pruneStale = true;
+    options.progress = [](size_t finished, size_t total, size_t baked, size_t skipped) {
+        std::printf("[FarBuildings] %zu/%zu cells (%zu baked, %zu already there)\n", finished, total, baked, skipped);
+        std::fflush(stdout);
+    };
+    const auto result = BakeBuildingFarMeshArchive(*archive, settings, options);
+    std::printf("[FarBuildings] baked %zu cells (%zu buildings, %.1f MB), %zu already there, %zu failed, %zu stale files "
+        "deleted, %.0f s\n", result.baked, result.buildings, double(result.bytes) / 1048576.0, result.skipped,
+        result.failed, result.failed ? size_t(0) : result.staleFiles, result.seconds);
+    if (result.failed) return;   // no stamp: the next start tries again
+    if (std::FILE* file = std::fopen(stampPath.string().c_str(), "wb"))
+    {
+        std::fwrite(stamp.data(), 1, stamp.size(), file);
+        std::fclose(file);
+    }
 }
 
 void BuildingFarMeshes::Disabled()
