@@ -1,4 +1,5 @@
 #include "Core/Components/Terrain/Roads/RoadKit.h"
+#include "Core/Components/Terrain/Roads/RoadTunnels.h"
 
 #include "Core/Components/Mesh/Impostor.h"
 #include "Core/Components/Mesh/Mesh.h"
@@ -636,9 +637,13 @@ std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
         struct Stood { std::string name; glm::mat4 manager; };
         std::vector<Stood> stood;
         std::vector<Footprint> footprints;
+        // In this road's own tunnel only traffic stands (no street lights, signs or
+        // hydrants down in the tube or its cut).
+        const bool inOwnTunnel = trail && !trail->tunnels.empty() && trail->InTunnel(along);
         for (const Member* member = begin; member != end; ++member)
         {
             const auto& item = *member->item;
+            if (inOwnTunnel && !item.HasBounds()) continue;
             glm::mat4 manager;
             if (!member->scene)
                 manager = glm::rotate(basis, glm::radians(item.yaw + yaw), glm::vec3(0.f, 1.f, 0.f));
@@ -678,6 +683,7 @@ std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
             }
             stood.push_back({*member->name, manager});
         }
+        if (stood.empty()) return false;
         for (const auto& footprint : footprints) taken.Add(footprint);
         for (auto& member : stood)
         {
@@ -826,6 +832,59 @@ std::vector<RoadKit::Placement> RoadKit::Layout(const Frame& frame) const
                     for (const int side : {-1, 1})
                         if (rule.corner || side == -1) place(rule.item, after, side, -1.f, 0.f, 2, -1);
             }
+    // Nothing of this road stands over another road's open cut (RoadTunnels cuts its
+    // ground out to the walls' outer faces, so an item there would float); its own
+    // items on a deck over one stay.
+    if (frame.network && !out.empty())
+    {
+        struct Piece { glm::vec2 a, b; float reach; };
+        std::vector<Piece> pieces;
+        const auto& trails = frame.network->Trails();
+        const auto& lengths = frame.network->TrailLengths();
+        for (size_t index = 0; index < trails.size(); ++index)
+        {
+            const auto& other = trails[index];
+            if (int(index) == frame.trailIndex || other.tunnels.empty() || !other.road) continue;
+            // Road, catwalk or curb and the wall (RoadTunnels' defaults), and a margin.
+            const float reach = std::max(other.road->halfWidth0, other.road->halfWidth1) + 2.f;
+            for (const auto& span : other.tunnels)
+            {
+                // The open parts: the stretch less its roofs.
+                std::vector<std::pair<float, float>> open;
+                float cursor = span.from;
+                for (const auto& roof : RoadTunnels::RoofsOf(other, span, lengths[index]))
+                {
+                    if (roof.from > cursor) open.push_back({cursor, roof.from});
+                    cursor = std::max(cursor, roof.to);
+                }
+                if (span.to > cursor) open.push_back({cursor, span.to});
+                for (const auto& [from, to] : open)
+                {
+                    float arc = 0.f;
+                    for (size_t i = 1; i < other.points.size(); ++i)
+                    {
+                        const float length = glm::length(other.points[i] - other.points[i - 1]);
+                        const float a = std::max(from, arc), b = std::min(to, arc + length);
+                        if (b > a && length > 0.f)
+                            pieces.push_back({glm::mix(other.points[i - 1], other.points[i], (a - arc) / length),
+                                glm::mix(other.points[i - 1], other.points[i], (b - arc) / length), reach});
+                        arc += length;
+                    }
+                }
+            }
+        }
+        if (!pieces.empty())
+            out.erase(std::remove_if(out.begin(), out.end(), [&](const Placement& placement) {
+                if (trail && trail->OnDeck(placement.along)) return false;
+                const glm::vec2 p(placement.manager.x, placement.manager.z);
+                for (const auto& piece : pieces)
+                {
+                    const glm::vec2 d = piece.b - piece.a;
+                    const float t = std::clamp(glm::dot(p - piece.a, d) / std::max(glm::dot(d, d), 1.e-6f), 0.f, 1.f);
+                    if (glm::length(p - (piece.a + d * t)) < piece.reach) return true;
+                }
+                return false; }), out.end());
+    }
     return out;
 }
 

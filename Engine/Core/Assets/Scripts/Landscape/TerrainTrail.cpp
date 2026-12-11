@@ -149,6 +149,7 @@ uint64_t TerrainTrail::Signature(const SplinePath& path, const TerrainManager& m
     Mix(hash, &managerWorld, sizeof(managerWorld));
     Mix(hash, &m_managerObjectId, sizeof(m_managerObjectId));
     MixSettings(hash);
+    MixManagerState(hash, manager);
     return hash | 1ull;
 }
 
@@ -215,6 +216,7 @@ void TerrainTrail::Publish()
     trail.farColor = farColor;
     trail.heights = m_heights;
     CustomizeTrail(trail);
+    ClassifyTrail(trail, *manager);
     manager->SetTrail(reinterpret_cast<uintptr_t>(this), std::move(trail));
 }
 

@@ -54,6 +54,10 @@ public:
     // How far below the ground floor the street in front of the entrance lies (m): the entrance
     // gets concrete steps down to it (set by tools/apocalypse_ground_rule.py). 0: none.
     float entranceDrop = 0.f;
+    // Clear ground in front of its street walls, out to the roadbed (m; 0: not limited): where
+    // the kit's stoop or areaway railing would stand in the road, the ground bays are laid flush
+    // and the entrance steps turn along the facade (BuildingAssemblySpec::frontRoom).
+    float frontRoom = 0.f;
     // The ground meeting the building (TerrainManager near stitch cuts, source Buildings): the
     // volume terrain is cut exactly along its ground-floor outline and laid as a level pad
     // `groundDrop` below the ground floor (-1: entranceDrop, so the entrance steps land on it),
@@ -66,6 +70,10 @@ public:
     // Share of a ruined (damaged or partly collapsed) masonry building's upper bays broken out,
     // in clusters; -1: by its ruin.
     float ruinOpenings = -1.f;
+    // How ransacked its furnished floors are, 0..1 (BuildingAssemblySpec::disarray).
+    float disarray = 0.f;
+    // Sections broken out of it (BuildingAssemblySpec::Breach): walls, floors and rooms gone.
+    std::vector<BuildingAssemblySpec::Breach> breaches;
     // Option per role (-1 or missing: by seed).
     std::map<std::string, int> choices;
     std::vector<BuildingAssemblySpec::BayOverride> overrides;
@@ -222,9 +230,13 @@ public:
     // The shell's parts (the placed modules, not the furnishings or door leaves), from the kit
     // and placements alone: made on the placements' job, beside them (a tower's ~1,200 parts
     // from ~50,000 placements were 5-16 ms of the scene thread when it came near, 2026-12-08).
-    // clearGlass: with an interior (the glass shows the real floors).
+    // clearGlass: with an interior (the glass shows the real floors). groundKit, upperKit: the
+    // Modular interior's floor kits (null: none), whose surfaces the storeys' structure draws on
+    // (BuildingFloorKitDefinition::Surfaces: floors, partitions, linings, door frames and the
+    // core on their materials; ceilings and the bay modules' insides as faces over them).
     static std::vector<DrawPart> ShellParts(const BuildingKitDefinition& kit,
-        const std::vector<BuildingModulePlacement>& placements, bool clearGlass, int floorsPerBlock);
+        const std::vector<BuildingModulePlacement>& placements, bool clearGlass, int floorsPerBlock,
+        const BuildingFloorKitDefinition* groundKit = nullptr, const BuildingFloorKitDefinition* upperKit = nullptr);
     uint64_t ShellPartsKey(uint64_t placementsKey) const;
     // A bay's override (adds or replaces it); an empty module removes the bay.
     void SetBayOverride(int face, int column, int floor, const std::string& module);

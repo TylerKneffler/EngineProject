@@ -582,6 +582,7 @@ void TerrainManager::Update()
         UpdateColliderStreamingAtPosition(viewer->transform.GetWorldPositionD());
     else UpdateStreamingAtPosition(viewer->transform.GetWorldPositionD());
     SyncCollisionCuts();   // building pads into the loaded cells' collision chunks
+    SyncHiddenObjects();   // placed objects in open road cuts not drawn
     // Distant cover (G1): the first loaded cell with a published cover.
     {
         DistantCover cover;

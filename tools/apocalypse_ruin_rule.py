@@ -53,14 +53,38 @@ on a collapsed lot are removed. city_kit_test's "Kit buildings" layer follows th
 through its hooks. Two camera viewpoints looking at ruins are added to the scene ("Ruins collapsed
 view", "Ruins partly collapsed view"; replaced on every run).
 
+The rule runs over every assembled building of the city's archive (city_states; the district
+noise's distribution is measured at the buildings, so the shares hold city-wide). On top of
+the states:
+
+  Breaches   sections broken out of damaged and partly collapsed buildings (plan_breaches):
+             BuildingAssembly.breaches in the archive record, cut by the engine's assembler
+             (walls, the floors behind, the rooms on them). A share start at the ground (ways
+             in off the street) and are deep enough for a fallen slab to lean up to the first
+             floor; the rubble under each is laid here, the way in kept clear.
+  Materials  rubble follows the building's kit (rule "materials": brick, stone and cast iron,
+             concrete, glass and steel): heaps, loose pieces, wall ends and panels.
+  Wrecks     whole destroyed buildings (place_wrecks): a wreck of Assets/Apocalypse/Wrecks
+             (tools/apocalypse_wrecks.py: gutted, sliced, bent over or fallen) in place of an
+             assembled building it fits, stretched to its lot; one that is bent over or fallen
+             only where its front face comes to lie on a building across its street. The
+             building's record is collapsed (nothing assembled), the wreck is a placement of
+             the "Wrecks" object layer, its rubble piles placements of "Ruins".
+  Toppled    (rule "toppled", off: a rigid tower tipped from its base reads wrong) and
+  Leaning    buildings tipped a few degrees (tilt_buildings): the record's `pitch`. What hung
+             on or stood under a wall that moved or went is removed (clear_ruined_walls).
+  Disarray   every furnished building's BuildingAssembly.disarray (rule "disarray").
+
 Called by tools/build_apocalypse_city.py: install() before the kit city is laid out (it sets
-city_kit_test's hooks), apply(scene text) after the street furniture. Standalone, it lays the
-pieces out again on the built scene from the states the last build recorded
-(.local/apocalypse/ruin_rule/states.json): python tools/apocalypse_ruin_rule.py
+city_kit_test's hooks for the kit test's layer), apply(scene text) after the street furniture.
+Standalone, it runs the rule again on the built scene; buildings an earlier run collapsed stay
+collapsed (.local/apocalypse/ruin_rule/states.json):
+  python tools/apocalypse_ruin_rule.py [--dry]      (--dry: the counts only, nothing written)
 """
 
 import bisect
 import json
+from functools import lru_cache
 import math
 import random
 import re
@@ -87,14 +111,26 @@ BOX_SINK = 0.3            # a blockout box reaches this far below its building's
 RUINS, DEBRIS = "Ruins", "Ruin debris"
 ROOF_LAYERS = ("Roof furniture", "Roof units")
 STATE_ORDER = ["Intact", "Damaged", "Partly collapsed", "Collapsed"]
-BIG = ("rubble_large", "rubble_medium", "corner", "wall_end", "wall_hole", "slab_edge", "panel", "example")
+BIG = ("rubble_large", "rubble_medium", "corner", "wall_end", "wall_hole", "slab_edge", "panel", "example",
+       "wreck_pile")
+WRECKS = "Wrecks"         # the object layer of the wrecked buildings (seen from across the city)
+WRECK_INDEX = ASSETS / "Apocalypse" / "Wrecks" / "wrecks.json"     # tools/apocalypse_wrecks.py
 MODULE_BAY = 1.9          # the ruin wall pieces' bay (the kit module frame)
 MODULE_FLOOR = 3.3        # ...and floor height
 GLASS_KITS = ("glass", "GlassTowerModernist", "GlassTowerContemporary", "GlassResidential")   # city_kit_test.TOWERS
 VIEW_ALONG, VIEW_EYE = 8.0, 3.0      # m along the street from the ruin, eye height over the roadbed
-VIEWS = ("Ruins collapsed view", "Ruins partly collapsed view")
+VIEWS = ("Ruins collapsed view", "Ruins partly collapsed view", "Ruins wreck view", "Ruins breach view")
+OLD_VIEWS = ("Ruins toppled view",)
+# Layers hung on or strung between walls (tools/apocalypse_overgrowth.py, apocalypse_alleys.py):
+# what a wall that is gone, lower or leaning carried goes with it. name -> metres round the lot.
+WALL_LAYERS = {"Overgrowth ivy": 1.2, "Alley wires": 6.0}
+TREE_LAYERS = ("Street trees", "Overgrowth trees", "Overgrowth bushes")
+TREE_HEIGHT = 14.0        # m: a tree under a toppled building's face lower than this goes
+FURNITURE_LAYERS = ("Street furniture", "Street structures")
+FURNITURE_HEIGHT = 9.0    # ...and a lamp post or a shed
 
 STATE = {}                # bin -> the building's state and frame (filled by the hooks during a build)
+BUILDING = {}             # bin -> its archive record's settings, city position and yaw (city_states)
 
 
 def templates():
@@ -105,6 +141,9 @@ def templates():
                          "shadowDistance": 200.0, "shadowFadeWidth": 40.0},
         DEBRIS: common | {"layerName": DEBRIS, "viewDistance": 160.0, "lod1Distance": 15.0, "lod2Distance": 50.0,
                           "shadowDistance": 50.0, "shadowFadeWidth": 15.0},
+        # A wreck is a building: drawn as far as the standing ones (its last level in the far cells).
+        WRECKS: common | {"layerName": WRECKS, "viewDistance": 30000.0, "lod1Distance": 160.0, "lod2Distance": 520.0,
+                          "shadowDistance": 600.0, "shadowFadeWidth": 80.0, "farObjects": True},
     }
 
 
@@ -277,6 +316,90 @@ def install(rule=None):
     return the_rule
 
 
+@lru_cache(maxsize=None)
+def kit_grid(kit):
+    """A kit.json's grid (bay, ground, floor, crown, firstFloorRaise), by its asset path."""
+    return json.loads((ASSETS / kit.removeprefix("Assets/")).read_text(encoding="utf-8"))
+
+
+def storeys_top(kit, floors):
+    """Height above the building's base of the roof slab over `floors` floors (as
+    apocalypse_footprints.floor_top stacks them)."""
+    if floors <= 1:
+        return kit["ground"]
+    return kit["ground"] + kit.get("firstFloorRaise", 0.0) + (floors - 1) * kit["floor"]
+
+
+def city_states(layout, rule=None):
+    """The rule over every assembled building of the city's archive (CITY_BUILDINGS; read
+    only): bin -> its state and frame, as the hooks record them for the kit test's box. The
+    district noise's distribution is measured at the buildings themselves, so the shares hold
+    city-wide. A building collapsed by the last run stays collapsed (its stand-in box and
+    what stood on it are gone from the object archive)."""
+    import building_archive as ba
+    the_rule = Rule(rule)
+    header, cells = ba.read(ASSETS / CITY_BUILDINGS.removeprefix("Assets/"))
+    span_x, span_z = header["cells_x"] * header["cell_width"], header["cells_y"] * header["cell_depth"]
+    previous = json.loads(STATES.read_text(encoding="utf-8")) if STATES.exists() else {}
+    landmarks = {str(r.get("bin", "")) for r in layout.buildings.records if r.get("landmark")}
+    found = []
+    BUILDING.clear()
+    for (cx, cz), records in cells.items():
+        for record in records:
+            name = record.get("name", "")
+            if not name.startswith("Building "):
+                continue
+            b = record["building"]
+            yaw = float(record.get("yaw", 0.0))
+            e = (math.cos(yaw), -math.sin(yaw))
+            tiers = sorted(b.get("tiers") or [], key=lambda tier: tier.get("from", 0))
+            flat = tiers[0]["outline"] if tiers else [0.0, 0.0, b.get("width", 0.0), 0.0, b.get("width", 0.0),
+                                                     -b.get("depth", 0.0), 0.0, -b.get("depth", 0.0)]
+            xs, zs = flat[0::2], flat[1::2]
+            if len(xs) < 3:
+                continue
+            ox, oz = cx * span_x + record["position"][0], cz * span_z + record["position"][2]
+            # The frame the pieces are laid in: the outline's box, its front along z = 0.
+            origin = (ox + e[0] * min(xs), oz + e[1] * min(xs))
+            width, depth = max(xs) - min(xs), max(-min(zs), 1.0)
+            found.append((name.removeprefix("Building "), b, origin, e, width, depth, float(record["position"][1])))
+            BUILDING[found[-1][0]] = {"building": b, "position": (ox, float(record["position"][1]), oz), "yaw": yaw,
+                                      "x0": min(xs)}
+    the_rule.noise_samples = sorted(the_rule.raw(o[0] + e[0] * w / 2, o[1] + e[1] * w / 2)
+                                    for _, _, o, e, w, _, _ in found)
+    states = {}
+    for bin_, b, origin, e, width, depth, y0 in found:
+        kit = kit_grid(b["kit"])
+        folder = Path(b["kit"]).parent.name
+        floors = int(b.get("floors", 1))
+        mx, mz = origin[0] + e[0] * width / 2, origin[1] + e[1] * width / 2
+        record = {"bin": bin_, "landmark": bin_ in landmarks}
+        state, reason = the_rule.state(record, folder, mx, mz, floors)
+        was_wreck = bool(previous.get(bin_, {}).get("wreck"))
+        if previous.get(bin_, {}).get("state") == "Collapsed" and state != "Collapsed" and not was_wreck:
+            state, reason = "Collapsed", "collapsed by an earlier run"
+        kept = floors
+        if state == "Partly collapsed":
+            low, high = the_rule.rule["partial"]["keep_floors"]
+            share = seeded(the_rule.seed, "keep", bin_).uniform(low, high)
+            kept = min(max(int(round(floors * share)), 1), floors - 1)
+        elif state == "Collapsed":
+            kept = 0
+        entry = {"state": state, "reason": reason, "folder": folder, "origin": [origin[0], origin[1]],
+                 "e": [e[0], e[1]], "width": width, "depth": depth, "y0": y0, "floors_before": floors,
+                 "floors": kept, "landmark": bin_ in landmarks, "score": the_rule.score(mx, mz, bin_),
+                 "x0": BUILDING[bin_]["x0"]}
+        if was_wreck:
+            entry["was_wreck"] = True
+        if kept > 0:
+            top = storeys_top(kit, kept)
+            entry |= {"bay": kit["bay"], "ground": kit["ground"], "floor": kit["floor"], "crown": kit["crown"],
+                      "top": top, "roof": top + kit["crown"] * (1.0 if folder in GLASS_KITS else 0.6),
+                      "bays": max(1, round(width / kit["bay"]))}
+        states[bin_] = entry
+    return states
+
+
 def uninstall():
     import city_kit_test
     city_kit_test.FLOORS_HOOK = city_kit_test.MODULES_HOOK = None
@@ -299,15 +422,17 @@ class Ruin:
         self.rng = seeded(layout.seed, "ruin", bin_)
         self.yaw_b = math.degrees(math.atan2(-self.e[1], self.e[0]))
         self.gap = layout.front_gap(self, b["width"] / 2)
+        self.family = family_of(layout.rule, b.get("folder", ""))
 
     def city(self, px, pz):
         o = self.b["origin"]
         return o[0] + self.e[0] * px + self.n[0] * pz, o[1] + self.e[1] * px + self.n[1] * pz
 
-    def place(self, name, px, py, pz, yaw=0.0, stretch=(1.0, 1.0, 1.0), centred=True, road=False, ground=True):
+    def place(self, name, px, py, pz, yaw=0.0, stretch=(1.0, 1.0, 1.0), centred=True, road=False, ground=True,
+              inside=False):
         """A piece at (px, py, pz) of the building frame (py from the building's base), turned
         yaw degrees. centred: (px, pz) is its outline's middle, else its own origin. Returns
-        whether it went down (off the roadbed unless road, out of other buildings)."""
+        whether it went down (off the roadbed unless road, out of other buildings unless inside)."""
         piece = self.layout.pieces[name]
         lo, hi = piece["min"], piece["max"]
         sx, sy, sz = stretch
@@ -324,7 +449,7 @@ class Ruin:
         if not road and any(self.layout.streets.on_roadbed(x, z, self.layout.margin) for x, z in points):
             self.layout.drop(piece["category"], "on a roadbed")
             return False
-        if any(self.layout.other_building(x, z, self.bin) for x, z in points):
+        if not inside and any(self.layout.other_building(x, z, self.bin) for x, z in points):
             self.layout.drop(piece["category"], "in another building")
             return False
         x, z = self.city(px, pz)
@@ -332,6 +457,9 @@ class Ruin:
         if ground and pz > 0.0:
             y = min(y, self.layout.sidewalk_y(x, z, y))
         layer = RUINS if piece["category"] in BIG else DEBRIS
+        if road and piece["category"] == "wreck_pile" and any(
+                self.layout.streets.on_roadbed(x, z, 0.0) for x, z in points):
+            self.layout.blockages += 1
         self.layout.add(layer, piece, (x, y, z), self.yaw_b + yaw, (sx, sy, sz))
         return True
 
@@ -340,6 +468,60 @@ class Ruin:
                    if (names and k in names) or (not names and p["category"] in categories
                                                  and (place is None or p["place"] == place))]
         return self.rng.choice(sorted(options)) if options else None
+
+    def of(self, key, *categories):
+        """A piece of the building's own material (rule materials.<family>.<key>); the kit has
+        none: of the categories."""
+        names = [name for name in self.family.get(key, ()) if name in self.layout.pieces]
+        if names:
+            return self.rng.choice(names)
+        return self.pick(*categories) if categories else None
+
+    def wall_point(self, spot, along, out):
+        """(px, pz) in the building frame of a point `along` a breached wall from the breach's
+        middle and `out` from the wall (plan_breaches' spot, in the record's frame)."""
+        return (spot["x"] - self.b.get("x0", 0.0) + spot["dx"] * along + spot["nx"] * out,
+                spot["z"] + spot["dz"] * along + spot["nz"] * out)
+
+    def breach(self, rule, spot):
+        """What fell out of a breach, on the ground under it in the building's own material:
+        heaps against the wall's foot, loose pieces out from it (further for a higher, taller
+        breach). A breach at the ground is a way in: the heaps bank against the wall at both
+        sides of the opening and its middle stays clear to walk through."""
+        rng = self.rng
+        turn = math.degrees(math.atan2(spot["nx"], spot["nz"]))       # a piece's +z out of this wall
+        half = spot["width"] / 2
+        reach = 1.5 + 1.1 * spot["storeys"] + 0.25 * spot["floor"]
+        if spot["nz"] > 0.9:
+            reach = min(reach, (self.gap - self.layout.margin) if self.gap else reach)
+        else:
+            reach = min(reach, 4.0)
+        if reach < 0.8:
+            return
+        clear = min(half * 0.6, 2.0) if spot["ground"] else 0.0
+        for _ in range(rng.randint(*rule["heaps"])):
+            small = spot["ground"] or reach < 2.5
+            name = self.of("small", "rubble_small") if small else self.of("heaps", "rubble_medium")
+            if not name:
+                continue
+            piece = self.layout.pieces[name]
+            st = min(1.0, max(0.5, (reach - 0.2) / max(piece["depth"], 0.1)))
+            if spot["ground"]:
+                along = rng.choice((-1.0, 1.0)) * rng.uniform(max(clear, half * 0.75), half + 0.6)
+                out = rng.uniform(0.3, min(reach, 1.4))
+            else:
+                along = rng.uniform(-half * 0.6, half * 0.6)
+                out = piece["depth"] * st / 2 + rng.uniform(0.0, 0.5)
+            px, pz = self.wall_point(spot, along, out)
+            self.place(name, px, -0.05, pz, turn + rng.choice((0.0, 180.0)), (st, st * rng.uniform(0.7, 1.1), st))
+        for _ in range(rng.randint(*rule["debris"]) + spot["storeys"]):
+            name = self.of("loose", "bricks", "chunk", "rubble_small")
+            along = rng.uniform(-half - 1.5, half + 1.5)
+            if abs(along) < clear:
+                along = math.copysign(rng.uniform(clear, half + 1.5), along or 1.0)
+            px, pz = self.wall_point(spot, along, rng.uniform(0.4, reach))
+            if name:
+                self.place(name, px, 0.0, pz, rng.uniform(0, 360))
 
     def fit(self, size, target):
         low, high = self.layout.fit
@@ -350,7 +532,7 @@ class Ruin:
         """Loose pieces in front of the building, up to reach metres out (or the curb)."""
         out = min(reach, (self.gap - self.layout.margin) if self.gap else reach)
         for _ in range(self.rng.randint(*count)):
-            name = self.pick("bricks", "chunk", "beam", "steel", "pipe", "rebar", "sheet", "rubble_small")
+            name = self.of("loose", "bricks", "chunk", "beam", "steel", "pipe", "rebar", "sheet", "rubble_small")
             if name and out > 0.6:
                 self.place(name, self.rng.uniform(0.5, self.b["width"] - 0.5), 0.0, self.rng.uniform(0.4, out),
                            self.rng.uniform(0, 360))
@@ -387,8 +569,12 @@ class Ruin:
             if reach > 1.2:
                 self.place(self.pick("glass"), rng.uniform(1.0, b["width"] - 1.0), 0.0, rng.uniform(1.0, reach),
                            rng.uniform(0, 360))
-        if rng.random() < rule["leaning_panel_chance"] and b["width"] > 4.5:
-            self.place("Panel_Leaning_Brick_A", rng.uniform(0, b["width"] - 3.9), 0.0, 0.0, centred=False)
+        panel = self.family.get("panel", "")
+        if rng.random() < rule["leaning_panel_chance"] and b["width"] > 4.5 and panel in self.layout.pieces:
+            if "Leaning" in panel:
+                self.place(panel, rng.uniform(0, b["width"] - 3.9), 0.0, 0.0, centred=False)
+            elif reach > 1.5:          # a fallen one lies in front
+                self.place(panel, rng.uniform(1.0, b["width"] - 1.0), 0.0, rng.uniform(1.0, reach), rng.uniform(0, 360))
         self.debris(rule["debris"], 3.0)
 
     def partial(self, rule):
@@ -400,7 +586,7 @@ class Ruin:
         # Broken wall ends on the front above the new roof line, in runs.
         standing = [rng.random() < rule["wall_end_chance"] for _ in range(bays)]
         for k in range(bays):
-            if not standing[k]:
+            if not standing[k] or not self.family.get("wall_ends"):
                 continue
             tall = rng.random() < rule["tall_wall_end_share"]
             side = rng.choice("LR")
@@ -416,7 +602,7 @@ class Ruin:
                 self.place(name, rng.uniform(0, b["width"] - piece["width"]), b["roof"], 0.0, 0.0, centred=False,
                            ground=False)
         for _ in range(rng.randint(*rule["roof_rubble"])):
-            name = self.pick("rubble_medium", place="ground")
+            name = self.of("heaps") or self.pick("rubble_medium", place="ground")
             piece = self.layout.pieces[name]
             room_x, room_z = b["width"] - 2.0, b["depth"] - 2.0
             if room_x > 2 and room_z > 2:
@@ -431,7 +617,8 @@ class Ruin:
 
     def corners(self, chance, y, sy, front_only=False):
         b = self.b
-        if "Corner_Stub_Brick_A" not in self.layout.pieces or min(b["width"], b["depth"]) < 8.0:
+        if ("Corner_Stub_Brick_A" not in self.layout.pieces or min(b["width"], b["depth"]) < 8.0
+                or not self.family.get("wall_ends")):
             return
         spots = [((0.0, 0.0), 0.0), ((b["width"], 0.0), 90.0)]
         if not front_only:
@@ -449,9 +636,12 @@ class Ruin:
         sy = min(max(b["floors_before"] * rule["pile_height_per_floor"], low), high)
         heaps = [k for k, p in self.layout.pieces.items() if p["category"] in ("rubble_large", "rubble_medium")
                  and p["place"] == "ground" and p["width"] > 4.0] + ["Example_Pancaked_LowRise"] * 2
-        heaps = sorted(k for k in heaps if k in self.layout.pieces)
+        own = [k for k in self.family.get("heaps", []) if k in self.layout.pieces]
+        heaps = sorted([k for k in heaps if k in self.layout.pieces]
+                       + [k for k in own if self.layout.pieces[k]["width"] > 4.0] * 2)
         smaller = sorted(k for k, p in self.layout.pieces.items()
                          if p["category"] in ("rubble_medium", "rubble_small") and p["place"] == "ground")
+        smaller = (own + [k for k in self.family.get("small", []) if k in self.layout.pieces]) or smaller
         for i in range(nx):
             for j in range(nz):
                 # The tile's heap; a smaller one where it would reach into a neighbour or the street.
@@ -479,6 +669,68 @@ class Ruin:
         self.debris(rule["debris"], 6.0)
 
 
+    def wreck(self, rule, fit):
+        """The wreck that stands for this building (its fit, place_wrecks): the wreck on the
+        lot, front to front; each of its rubble piles where the wreck has it, smaller where
+        that would reach into another building (rule "pile_scale"), else against its front;
+        and what lies under a wreck that came down on a neighbour (toppled)."""
+        layout, b, rng = self.layout, self.b, self.rng
+        wreck = layout.wrecks[fit["name"]]
+        sx, sy, sz = fit["stretch"]
+        x, z = self.city(fit["px"], 0.0)
+        layout.add(WRECKS, layout.pieces[fit["name"]], (x, b["y0"], z), self.yaw_b, (sx, sy, sz))
+        for k, pile in enumerate(wreck.get("piles", ())):
+            name = f'{fit["name"]}_Pile{k}'
+            piece = layout.pieces[name]
+            half = (piece["max"][2] - piece["min"][2]) / 2
+            spots = [(fit["px"] + pile["x"] * sx, pile["z"] * sz, pile["yaw"]),
+                     (fit["px"] + rng.uniform(0.2, 0.8) * wreck["width"] * sx, None,
+                      rng.choice((0.0, 180.0)) + rng.uniform(-12.0, 12.0))]
+            for px, pz, yaw in spots:
+                if any(self.place(name, px, 0.0, half * scale * 0.6 if pz is None else pz, yaw, (scale,) * 3,
+                                  centred=False, road=True) for scale in rule["pile_scale"]):
+                    layout.wreck_piles += 1
+                    break
+        if fit.get("contact"):
+            self.toppled(rule, fit)
+        else:
+            self.debris(rule["debris"], 8.0)
+
+    def toppled(self, rule, tilt):
+        """A building fallen forward onto another (its tilt, tilt_buildings): rubble banked along
+        the foot it turned on, heaps and loose pieces on the street under it (allowed on the
+        roadbed), rubble on the roof it rests on. Heights are the settled buildings'."""
+        b, rng = self.b, self.rng
+        width = b["width"]
+        reach = tilt["contact"][0]
+        for share in (0.2, 0.8):
+            name = self.of("heaps") or self.pick("rubble_medium", place="ground")
+            if name:
+                self.place(name, width * share + rng.uniform(-1.5, 1.5), -0.1, rng.uniform(0.8, 2.2), rng.uniform(0, 360))
+        self.front_pile(0.9)
+        heaps = ([k for k in self.family.get("heaps", ()) if k in self.layout.pieces]
+                 or sorted(k for k, p in self.layout.pieces.items()
+                           if p["category"] in ("rubble_medium", "rubble_large") and p["place"] == "ground"))
+        for _ in range(rng.randint(*rule["street_rubble"])):
+            if heaps and reach > 4.0:
+                self.place(rng.choice(heaps), rng.uniform(2.0, max(width - 2.0, 2.5)), -0.1,
+                           rng.uniform(2.0, reach - 1.0), rng.uniform(0, 360), (1.0, rng.uniform(0.6, 1.0), 1.0),
+                           road=True)
+        for _ in range(rng.randint(*rule["debris"])):
+            name = self.of("loose", "bricks", "chunk", "beam", "steel", "pipe", "rebar", "sheet", "rubble_small",
+                           "glass", "slab", "column")
+            if name:
+                self.place(name, rng.uniform(0.5, max(width - 0.5, 1.0)), 0.0, rng.uniform(0.5, max(reach, 1.0)),
+                           rng.uniform(0, 360), road=True)
+        # On the roof it lies on: rubble along the edge it broke, a little way in.
+        top = tilt["contact"][1] - b["y0"]
+        for _ in range(rng.randint(*rule["roof_rubble"]) if tilt.get("how") == "roof" else 0):
+            name = self.of("heaps") or self.pick("rubble_medium", place="ground")
+            if name:
+                self.place(name, rng.uniform(1.5, max(width - 1.5, 2.0)), top - 0.05, reach + rng.uniform(1.5, 4.0),
+                           rng.uniform(0, 360), (0.8, 0.8, 0.8), ground=False, road=True, inside=True)
+
+
 class Layout:
     def __init__(self, text, rule):
         import apocalypse_street_furniture as furniture
@@ -490,6 +742,16 @@ class Layout:
         self.fit = rule["fit"]["stretch"]
         self.reach = rule["fit"]["street_reach"]
         self.pieces = json.loads(PIECES.read_text(encoding="utf-8"))
+        self.wrecks = json.loads(WRECK_INDEX.read_text(encoding="utf-8")) if WRECK_INDEX.exists() else {}
+        self.wreck_piles = 0
+        for name, wreck in self.wrecks.items():
+            models = [(name, wreck, "wreck")] + [(f"{name}_Pile{k}", pile, "wreck_pile")
+                                                 for k, pile in enumerate(wreck.get("piles", ()))]
+            for key, model, category in models:
+                self.pieces[key] = {"prefab": model["prefab"], "category": category, "place": "wreck",
+                                    "min": model["min"], "max": model["max"],
+                                    "width": model["max"][0] - model["min"][0],
+                                    "depth": model["max"][2] - model["min"][2]}
         self.streets = furniture.Streets(overgrowth.roads(text))
         self.buildings = furniture.Buildings()
         self.placements = []        # (layer, (asset, (x, y, z), yaw, scale, stretch))
@@ -528,8 +790,8 @@ class Layout:
         return y + (overgrowth.SIDEWALK_RAISE if best[0] > self.streets.roads[best[1]]["half"] else 0.0)
 
 
-def lay_out(text, states, rule):
-    layout = Layout(text, rule)
+def lay_out(text, states, rule, layout=None):
+    layout = layout or Layout(text, rule)
     ruins = {}
     for bin_, b in sorted(states.items()):
         if b["state"] == "Intact":
@@ -539,11 +801,632 @@ def lay_out(text, states, rule):
         elif "top" not in b:
             continue
         ruin = Ruin(layout, bin_, b)
-        {"Damaged": lambda: ruin.damaged(rule["damaged"]),
-         "Partly collapsed": lambda: ruin.partial(rule["partial"]),
-         "Collapsed": lambda: ruin.collapsed(rule["collapsed"])}[b["state"]]()
+        tilt = b.get("tilt") if b["state"] != "Collapsed" else None
+        if b.get("wreck"):
+            ruin.wreck(rule["wrecks"], b["wreck"])
+        elif tilt:
+            ruin.damaged(rule["damaged"])       # nothing laid on a roof that is no longer level
+        else:
+            {"Damaged": lambda: ruin.damaged(rule["damaged"]),
+             "Partly collapsed": lambda: ruin.partial(rule["partial"]),
+             "Collapsed": lambda: ruin.collapsed(rule["collapsed"])}[b["state"]]()
+        for spot in b.get("breach_spots", ()):
+            ruin.breach(rule["breaches"], spot)
+        if tilt and tilt["kind"] == "toppled":
+            ruin.toppled(rule["toppled"], tilt)
         ruins[bin_] = ruin
     return layout, ruins
+
+
+# --- breaches -----------------------------------------------------------------------
+
+EDGE_STREET, EDGE_REAR, EDGE_PARTY, EDGE_ALLEY = 0, 1, 2, 3     # BuildingEdgeKind (BuildingAssembler.h)
+SLAB_SLOPE = math.tan(math.radians(36.0))                        # CutBreaches' RampSlope (BuildingAssembler.cpp)
+
+
+def family_of(rule, folder):
+    """The material family (ruin_rule.json "materials") a kit's rubble comes from."""
+    families = rule.get("materials", {})
+    for family in families.values():
+        if folder in family.get("kits", ()):
+            return family
+    return families.get("brick", {})
+
+
+def edge_bays(kit, length, kind):
+    """(columns, bay width, margin at both ends) the assembler lays on a wall of this length
+    (BuildingAssembler.cpp baysOf): a tower's bays are its blocks, a party wall has none."""
+    bay = kit["bay"]
+    if kit.get("blockBays"):
+        span = bay * kit["blockBays"]
+        columns = max(1, round(length / span))
+        return columns, length / columns, 0.0
+    if kind == EDGE_PARTY:
+        return 0, 0.0, length / 2
+    columns = round(length / bay)
+    while columns > 0 and length / (columns * bay) < 0.85:
+        columns -= 1
+    if columns <= 0:
+        return 0, 0.0, length / 2
+    stretch = min(length / (columns * bay), 1.15)
+    return columns, bay * stretch, (length - columns * bay * stretch) / 2
+
+
+def building_walls(building):
+    """The first tier's walls of an archive record's building, in its frame: [(face, kind,
+    (x, z) start, (dx, dz) along, (nx, nz) outward, length)], the outline, and the floor the
+    next tier starts on (None: the tier goes to the top). None for an outline that runs the
+    other way round (the assembler turns it, so its faces are numbered differently)."""
+    tiers = sorted(building.get("tiers") or [], key=lambda tier: tier.get("from", 0))
+    if not tiers:
+        return None
+    flat, kinds = tiers[0].get("outline") or [], tiers[0].get("edges") or []
+    ring = [(flat[k], flat[k + 1]) for k in range(0, len(flat) - 1, 2)]
+    if len(ring) < 3 or sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) >= 0:
+        return None
+    walls = []
+    for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
+        length = math.dist(a, b)
+        if length < 0.5:
+            continue
+        dx, dz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        walls.append((i, kinds[i] if i < len(kinds) else EDGE_REAR, a, (dx, dz), (-dz, dx), length))
+    return walls, ring, int(tiers[1].get("from", 0)) if len(tiers) > 1 else None
+
+
+def storey_level(kit, floor):
+    """Height above the building's base of a storey's floor (0: the ground floor), as the assembler stacks them."""
+    return 0.0 if floor <= 0 else kit["ground"] + (floor - 1) * kit["floor"]
+
+
+def plan_breaches(states, rule):
+    """Sections broken out of the ruined buildings (BuildingAssembly.breaches, cut by the
+    engine's assembler: walls, the floors behind, the rooms on them; shown and editable in the
+    inspector). Per building by its seed: which wall (street fronts mostly), how wide, from
+    which storey and how deep. Laid out as routes: a share start at the ground (a way in off
+    the street), and a share of those are cut deep enough for a fallen slab to lean from the
+    first floor down to the ground (a way up beside the stairs; the assembler adds it where
+    the ledge is long enough); breaches above are stepped ledges, open to the roof on a partly
+    collapsed building. The building a toppled one rests on is broken where it lies.
+    Each state entry gets `breaches` (the settings) and `breach_spots` (where each is, for the
+    rubble under it)."""
+    import shapely
+    br = rule.get("breaches")
+    counts = {"breached buildings": 0, "breaches": 0, "ways in": 0, "walk-up slabs": 0, "crushed edges": 0}
+    for b in states.values():
+        b.pop("breaches", None)
+        b.pop("breach_spots", None)
+    if not br:
+        return counts
+    weights = {EDGE_STREET: br["faces"]["street"], EDGE_ALLEY: br["faces"]["alley"], EDGE_REAR: br["faces"]["rear"]}
+    for bin_, b in sorted(states.items()):
+        if b["state"] not in ("Damaged", "Partly collapsed") or bin_ not in BUILDING:
+            continue
+        record = BUILDING[bin_]
+        building = record["building"]
+        found = building_walls(building)
+        if not found:
+            continue
+        walls, ring, above = found
+        kit = kit_grid(building["kit"])
+        tower = bool(kit.get("blockBays"))
+        floors = min(b["floors"], above) if above else b["floors"]
+        if floors < 2:
+            continue
+        rng = seeded(rule["seed"], "breach", bin_)
+        heavy = b["state"] == "Partly collapsed" or b.get("tilt", {}).get("kind") == "toppled"
+        wanted = ["crush"] if b.get("crush") else []
+        if rng.random() < (br["partial_chance"] if heavy else br["damaged_chance"]):
+            wanted.append("any")
+            if rng.random() < br["second_chance"]:
+                wanted.append("any")
+        if not wanted:
+            continue
+        outline = shapely.Polygon(ring)
+        if not outline.is_valid:
+            continue
+        open_walls = [(wall, edge_bays(kit, wall[5], wall[1])) for wall in walls if weights.get(wall[1], 0.0) > 0.0]
+        open_walls = [(wall, bays) for wall, bays in open_walls if bays[0] >= (1 if tower else 2)]
+        if not open_walls:
+            continue
+        taken, breaches, spots = [], [], []
+        for want in wanted:
+            crushed = want == "crush"
+            if crushed:
+                # The wall the toppled building lies on: the one facing it, at the contact.
+                crush = b["crush"]
+                ox, _, oz = record["position"]
+                c, s = math.cos(record["yaw"]), math.sin(record["yaw"])
+                px, pz = (crush["x"] - ox) * c - (crush["z"] - oz) * s, (crush["x"] - ox) * s + (crush["z"] - oz) * c
+                tx, tz = crush["n"][0] * c - crush["n"][1] * s, crush["n"][0] * s + crush["n"][1] * c
+                if abs(b["y0"] + storeys_top(kit, floors) - crush["top"]) > 2.0:
+                    continue
+                choice = None
+                for wall, bays in open_walls:
+                    _, _, start, d, n, length = wall
+                    across = (px - start[0]) * n[0] + (pz - start[1]) * n[1]
+                    along = (px - start[0]) * d[0] + (pz - start[1]) * d[1]
+                    if n[0] * tx + n[1] * tz < -0.6 and abs(across) < 3.0 and -1.0 < along < length + 1.0:
+                        choice = (wall, bays, along)
+                if not choice:
+                    continue
+                wall, (cols, bay, margin), along = choice
+                c0 = min(max(math.floor((along - crush["width"] / 2 - margin) / bay), 0), cols - 1)
+                n_cols = min(max(math.ceil((along + crush["width"] / 2 - margin) / bay) - c0, 1), cols - c0)
+            else:
+                wall, (cols, bay, margin) = rng.choices(open_walls, weights=[weights[w[1]] * w[5] for w, _ in open_walls])[0]
+                low, high = br["tower_width" if tower else "width"]
+                n_cols = min(max(round(rng.uniform(low, high) / bay), 1 if tower else 2), cols)
+                c0 = rng.randint(0, cols - n_cols)
+            face, kind, start, d, n, length = wall
+            along = margin + (c0 + n_cols / 2) * bay
+            mx, mz = start[0] + d[0] * along, start[1] + d[1] * along
+            # How far the building goes on behind the wall there.
+            inner = shapely.Point(mx - n[0] * 0.6, mz - n[1] * 0.6)
+            far = shapely.LineString([inner, (mx - n[0] * 400.0, mz - n[1] * 400.0)]).intersection(outline.exterior)
+            room = 0.6 + (inner.distance(far) if not far.is_empty else 0.0)
+            ground = not crushed and kind in (EDGE_STREET, EDGE_ALLEY) and rng.random() < br["ground_share"]
+            walk_up = False
+            if ground:
+                first, storeys = 0, 2
+                need = kit["ground"] / SLAB_SLOPE + 0.8          # the slab's run and its landing
+                walk_up = rng.random() < br["walk_up_share"] and room * 0.6 >= need
+                depth = (need + rng.uniform(0.0, 1.2) if walk_up
+                         else rng.uniform(br["depth"][0], max(br["depth"][0], min(br["depth"][1], need - 0.8))))
+                depth = min(depth, room * 0.6)
+            else:
+                storeys = 2 if crushed else rng.randint(*br["storeys"])
+                storeys = min(storeys * (2 if tower else 1), floors - 1)
+                if storeys < 1:
+                    continue
+                top = heavy or crushed or rng.random() < br["top_share"]
+                first = floors - storeys if top else rng.randint(1, floors - storeys)
+                depth = min(rng.uniform(*br["tower_depth" if tower else "depth"]), room * 0.45)
+            depth = round(depth, 2) if depth >= 1.0 else 0.0
+            if any(f == face and c0 < c1 + 1 and c0 + n_cols > c - 1 and first < s1 and first + storeys > s
+                   for f, c, c1, s, s1 in taken):
+                continue
+            taken.append((face, c0, c0 + n_cols, first, first + storeys))
+            breaches.append({"face": face, "column": c0, "floor": first, "columns": n_cols, "floors": storeys,
+                             "depth": depth})
+            spots.append({"x": mx, "z": mz, "dx": d[0], "dz": d[1], "nx": n[0], "nz": n[1], "width": n_cols * bay,
+                          "floor": first, "storeys": storeys, "depth": depth, "kind": kind, "ground": ground,
+                          "low": storey_level(kit, first), "high": storey_level(kit, first + storeys)})
+            counts["breaches"] += 1
+            counts["ways in"] += ground
+            counts["walk-up slabs"] += walk_up
+            counts["crushed edges"] += crushed
+        if breaches:
+            b["breaches"], b["breach_spots"] = breaches, spots
+            counts["breached buildings"] += 1
+    return counts
+
+
+# --- toppled and leaning buildings --------------------------------------------------
+
+def record_tiers(bin_, floors, shapely):
+    """A building's tiers standing with `floors` floors: [(city polygon, roof above its base)]."""
+    record = BUILDING[bin_]
+    b = record["building"]
+    kit = kit_grid(b["kit"])
+    ox, _, oz = record["position"]
+    c, s = math.cos(record["yaw"]), math.sin(record["yaw"])
+    spec = sorted(b.get("tiers") or [], key=lambda tier: tier.get("from", 0))
+    out = []
+    for i, tier in enumerate(spec):
+        first = int(tier.get("from", 0))
+        if first >= floors:
+            break
+        last = min(int(spec[i + 1].get("from", floors)) if i + 1 < len(spec) else floors, floors)
+        flat = tier.get("outline") or []
+        ring = [(ox + c * flat[k] + s * flat[k + 1], oz - s * flat[k] + c * flat[k + 1])
+                for k in range(0, len(flat) - 1, 2)]
+        if len(ring) < 3:
+            continue
+        polygon = shapely.Polygon(ring)
+        if not polygon.is_valid:
+            polygon = polygon.buffer(0)
+        if polygon.is_empty or polygon.area < 1.0:
+            continue
+        out.append((polygon, storeys_top(kit, last)))
+    return out
+
+
+def face_low(face, z0, z1):
+    """The lowest a bent front face (its middle line as (z out of the front, y) points, bottom
+    to top) comes between z0 and z1 out from the front; None where it does not reach."""
+    low = None
+    for (za, ya), (zb, yb) in zip(face, face[1:]):
+        if max(za, zb) < z0 or min(za, zb) > z1:
+            continue
+        for z in (min(max(za, z0), z1), min(max(zb, z0), z1)):
+            y = ya if abs(zb - za) < 1e-6 else ya + (yb - ya) * (z - za) / (zb - za)
+            low = y if low is None else min(low, y)
+    return low
+
+
+def collapse(b, reason):
+    b["state"], b["reason"], b["floors"] = "Collapsed", reason, 0
+    for key in ("top", "roof"):
+        b.pop(key, None)
+
+
+def place_wrecks(states, layout, rule):
+    """Wrecked buildings in place of assembled ones (rule "wrecks").
+
+    A candidate (by its seed: "share" of the towers of at least min_floors floors,
+    "masonry_share" of the masonry buildings of masonry_floors; for a wreck that lies on a
+    neighbour "lying_share" of those towers, as such places are few; with a street in front
+    and a footprint that is nearly its box) takes a
+    wreck of its kind (a tower kit's wreck for a tower, the same kit's first) that fits its
+    lot: stretched along x and z to the lot (within "stretch", covering at least "cover" of
+    it) and in height to near what stood there ("height"). A wreck that is bent over its
+    street or fallen (wrecks.json "support") must fit what stands across it: its front face,
+    scaled, passes over every building in its way and comes to lie on one (within "touch" m
+    above its roof edge or "dig" m into it, or its top against a taller one's wall); the
+    height stretch is searched for that. No two of one wreck stand within "spacing" m.
+    The building becomes Collapsed with `wreck` (name, stretch, what it lies on); what holds
+    it is at least Damaged, keeps its place (`holds`) and gets its roof edge crushed.
+    A wreck of the last run that no longer fits collapses (its stand-in box is gone)."""
+    import shapely
+    wr = rule.get("wrecks")
+    for b in states.values():
+        b.pop("wreck", None)
+        b.pop("holds", None)
+    counts = {"candidates": 0, "no wreck fits the lot": 0, "nothing to lie on": 0, "too near the same wreck": 0}
+    placed = {}
+    if wr and layout.wrecks:
+        shapes, tops, owners = [], [], []
+        for bin_, b in states.items():
+            if b["state"] == "Collapsed" or bin_ not in BUILDING:
+                continue
+            for polygon, top in record_tiers(bin_, b["floors"], shapely):
+                shapes.append(polygon)
+                tops.append(b["y0"] + top)
+                owners.append(bin_)
+        tree = shapely.STRtree(shapes)
+        low, high = wr["stretch"]
+        tower_wreck = {name: bool(kit_grid(f"Assets/Apocalypse/Kits/{w['kit']}/kit.json").get("blockBays"))
+                       for name, w in layout.wrecks.items()}
+
+        def meet(bin_, b, px, width, face):
+            """What the face meets out from the front: False (it would pass through a building),
+            None (nothing) or the contact (gap, reach, roof height, owner, "roof" | "wall")."""
+            reach = max(z for z, _ in face)
+            if reach < 1.0:
+                return None
+            e, o = b["e"], b["origin"]
+            n = (-e[1], e[0])
+            city = lambda x, z: (o[0] + e[0] * x + n[0] * z, o[1] + e[1] * x + n[1] * z)
+            corridor = shapely.Polygon([city(px + 0.5, 0.3), city(px + width - 0.5, 0.3), city(px + width - 0.5, reach),
+                                        city(px + 0.5, reach)])
+            best = None
+            for k in tree.query(corridor, predicate="intersects"):
+                k = int(k)
+                if owners[k] == bin_:
+                    continue
+                part = shapes[k].intersection(corridor)
+                if part.is_empty:
+                    continue
+                out = [(x - o[0]) * n[0] + (z - o[1]) * n[1] for x, z in shapely.get_coordinates(part)]
+                near, far = min(out), max(out)
+                rise = tops[k] - b["y0"]
+                if rise < 2.0 or near >= reach:
+                    continue
+                other = states[owners[k]]
+                gap = face_low(face, near, min(far, reach)) - rise
+                if gap > wr["touch"]:
+                    continue
+                if other.get("wreck") or other.get("holds") or other.get("landmark"):
+                    return False
+                if gap >= -wr["dig"]:
+                    contact = (abs(gap), near, tops[k], owners[k], "roof")
+                elif reach - near <= wr["dig"]:
+                    contact = (reach - near, near, tops[k], owners[k], "wall")
+                else:
+                    return False
+                if best is None or contact[0] < best[0]:
+                    best = contact
+            return best
+
+        for bin_, b in sorted(states.items()):
+            if (b["state"] == "Collapsed" or bin_ not in BUILDING or "top" not in b or b.get("holds")
+                    or b.get("landmark") or b.get("reason") in ("landmark", "near a viewpoint")):
+                continue
+            kit = kit_grid(BUILDING[bin_]["building"]["kit"])
+            tower = bool(kit.get("blockBays"))
+            floors = b["floors_before"]
+            # Standing wrecks by their share; one that lies on a neighbour wherever it fits
+            # (lying_share of the towers: such places are few).
+            chance = unit_hash(rule["seed"], "wreck", bin_)
+            if tower:
+                standing = floors >= wr["min_floors"] and chance < wr["share"]
+                lying = floors >= wr["min_floors"] and unit_hash(rule["seed"], "wreck lying", bin_) < wr["lying_share"]
+            else:
+                standing = wr["masonry_floors"][0] <= floors <= wr["masonry_floors"][1] and chance < wr["masonry_share"]
+                lying = False
+            if not standing and not lying:
+                continue
+            tiers = record_tiers(bin_, floors, shapely)
+            if not tiers or tiers[0][0].area < 0.88 * b["width"] * b["depth"] or Ruin(layout, bin_, b).gap is None:
+                continue
+            counts["candidates"] += 1
+            height = storeys_top(kit, floors) + kit["crown"]
+            rng = seeded(rule["seed"], "wreck", bin_)
+            options, unsupported = [], False
+            for name, w in layout.wrecks.items():
+                support = w.get("support", "none")
+                if tower_wreck[name] != tower or (support == "none" and not standing):
+                    continue
+                sx, sz = (min(max(size / own, low), high) for size, own in ((b["width"], w["width"]),
+                                                                           (b["depth"], w["depth"])))
+                if not (wr["cover"] * b["width"] <= sx * w["width"] <= b["width"] + 0.5
+                        and wr["cover"] * b["depth"] <= sz * w["depth"] <= b["depth"] + 0.5):
+                    continue
+                natural = height / w["height"]
+                heights = [low + (high - low) * i / 26 for i in range(27)] + [min(max(natural, low), high)]
+                heights = sorted((sy for sy in heights if wr["height"][0] <= sy / natural <= wr["height"][1]),
+                                 key=lambda sy: abs(sy - natural))
+                px = (b["width"] - sx * w["width"]) / 2
+                found = None
+                for sy in heights if support != "none" else heights[:1]:
+                    face = [(z * sz, y * sy) for _, y, z in w["face"]]
+                    contact = meet(bin_, b, px, sx * w["width"], face)
+                    if contact is False or (contact is None and (support == "required" or not standing)):
+                        continue
+                    if contact or found is None:
+                        found = (sy, contact)
+                    if contact:
+                        break
+                if found is None:
+                    unsupported = unsupported or support != "none"
+                    continue
+                sy, contact = found
+                same_kit = Path(BUILDING[bin_]["building"]["kit"]).parent.name == w["kit"]
+                options.append(((contact is None, not same_kit, rng.random()), name, (sx, sy, sz), px, contact))
+            if not options:
+                counts["nothing to lie on" if unsupported else "no wreck fits the lot"] += 1
+                continue
+            mx, mz = b["origin"][0] + b["e"][0] * b["width"] / 2, b["origin"][1] + b["e"][1] * b["width"] / 2
+            options = [option for option in sorted(options) if all(
+                math.hypot(mx - x, mz - z) >= wr["spacing"] for x, z in placed.get(option[1], ()))]
+            if not options:
+                counts["too near the same wreck"] += 1
+                continue
+            _, name, stretch, px, contact = options[0]
+            placed.setdefault(name, []).append((mx, mz))
+            fit = {"name": name, "stretch": [round(v, 4) for v in stretch], "px": round(px, 3)}
+            if contact:
+                _, reach, top, owner, how = contact
+                fit |= {"contact": [reach, top], "on": owner, "how": how}
+                supporter = states[owner]
+                supporter["holds"] = bin_
+                if supporter["state"] == "Intact":
+                    supporter["state"], supporter["reason"] = "Damaged", "holds a wreck"
+                if how == "roof":
+                    e, o = b["e"], b["origin"]
+                    n = (-e[1], e[0])
+                    supporter["crush"] = {"x": o[0] + e[0] * b["width"] / 2 + n[0] * reach,
+                                          "z": o[1] + e[1] * b["width"] / 2 + n[1] * reach,
+                                          "n": [n[0], n[1]], "width": stretch[0] * layout.wrecks[name]["width"],
+                                          "top": top}
+            b["wreck"] = fit
+            collapse(b, "wreck")
+    stale = 0
+    for b in states.values():
+        if b.pop("was_wreck", None) and not b.get("wreck") and b["state"] != "Collapsed":
+            collapse(b, "collapsed by an earlier run")
+            stale += 1
+    counts |= {name: len(spots) for name, spots in sorted(placed.items())}
+    counts |= {"lying on a neighbour": sum(1 for b in states.values() if b.get("wreck", {}).get("on")),
+               "wrecks of the last run collapsed": stale}
+    return counts
+
+
+def tilt_buildings(states, layout, rule):
+    """Buildings fallen forward onto what stands across their street, and buildings leaning.
+
+    A toppled building (rule "toppled": tall and slender, fronting a street, by its seed) turns
+    about its front's base edge until its front face first meets a building in its way: the
+    roof edge of a lower one (it lies on that roof) or the wall of a taller one (its top leans
+    against it). The angle is the smallest any building in its path allows, so it rests on the
+    first thing it touches and passes over what is lower; angles outside the rule's range (too
+    little to show, or nearly flat with nothing to rest on) leave it standing. The edge it
+    turned on sinks into the ground. What it rests on is at least Damaged and never tilts.
+    A leaning building (rule "leaning") tips a few degrees the same way without touching.
+    Both are the record's `pitch` in the building archive (BuildingArchive::Record, the
+    object's rotation in the editor). Each state entry gets `tilt`; returns the counts."""
+    import shapely
+    top_rule, lean_rule = rule.get("toppled"), rule.get("leaning")
+    for b in states.values():
+        b.pop("tilt", None)
+        if not b.get("holds"):
+            b.pop("crush", None)
+    counts = {"toppled": 0, "leaning": 0}
+    if not top_rule and not lean_rule:
+        return counts
+    shapes, tops, owners = [], [], []
+    for bin_, b in states.items():
+        if b["state"] == "Collapsed" or bin_ not in BUILDING:
+            continue
+        for polygon, top in record_tiers(bin_, b["floors"], shapely):
+            shapes.append(polygon)
+            tops.append(b["y0"] + top)
+            owners.append(bin_)
+    tree = shapely.STRtree(shapes)
+    held = set()
+
+    def first_contact(bin_, b, height):
+        """(angle, reach, roof height, owner, "roof" | "wall") of what the building meets first
+        falling forward; None: nothing in reach; False: something stands right in front."""
+        e, o = b["e"], b["origin"]
+        n = (-e[1], e[0])
+        city = lambda px, pz: (o[0] + e[0] * px + n[0] * pz, o[1] + e[1] * px + n[1] * pz)
+        w = b["width"]
+        corridor = shapely.Polygon([city(0.5, 0.3), city(w - 0.5, 0.3), city(w - 0.5, height), city(0.5, height)])
+        best = None
+        for k in tree.query(corridor, predicate="intersects"):
+            k = int(k)
+            if owners[k] == bin_:
+                continue
+            part = shapes[k].intersection(corridor)
+            if part.is_empty:
+                continue
+            reach = min((x - o[0]) * n[0] + (z - o[1]) * n[1] for x, z in shapely.get_coordinates(part))
+            rise = tops[k] - b["y0"]
+            if rise < 2.0:
+                continue
+            if reach < 3.0:
+                return False
+            if math.hypot(reach, rise) <= height:
+                angle, how = math.atan2(reach, rise), "roof"
+            elif reach < height:
+                angle, how = math.asin(reach / height), "wall"
+            else:
+                continue
+            if best is None or angle < best[0]:
+                best = (angle, reach, tops[k], owners[k], how)
+        return best
+
+    for bin_, b in sorted(states.items()):
+        if (b["state"] == "Collapsed" or bin_ not in BUILDING or bin_ in held or "top" not in b or b.get("holds")
+                or b.get("landmark") or b.get("reason") in ("landmark", "near a viewpoint")):
+            continue
+        height, kind = b["top"], None
+        if (top_rule and b["floors"] >= top_rule["min_floors"] and height / max(b["depth"], 1.0) >= top_rule["slender"]
+                and unit_hash(rule["seed"], "topple", bin_) < top_rule["share"]):
+            kind = "toppled"
+        elif (lean_rule and b["floors"] >= lean_rule["min_floors"] and b["state"] != "Intact"
+              and unit_hash(rule["seed"], "lean", bin_) < lean_rule["share"]):
+            kind = "leaning"
+        if not kind:
+            continue
+        if Ruin(layout, bin_, b).gap is None:       # no street in front: it would fall unseen into its block
+            continue
+        contact = first_contact(bin_, b, height)
+        if contact is False:
+            continue
+        if kind == "toppled":
+            if contact is None:
+                continue
+            angle, reach, top, owner, how = contact
+            low, high = (math.radians(v) for v in top_rule["tilt"])
+            if not low <= angle <= high or "tilt" in states[owner]:
+                continue
+            held.add(owner)
+            supporter = states[owner]
+            if supporter["state"] == "Intact":
+                supporter["state"], supporter["reason"] = "Damaged", "holds a toppled building"
+            if how == "roof":
+                e, o = b["e"], b["origin"]
+                n = (-e[1], e[0])
+                supporter["crush"] = {"x": o[0] + e[0] * b["width"] / 2 + n[0] * reach,
+                                      "z": o[1] + e[1] * b["width"] / 2 + n[1] * reach,
+                                      "n": [n[0], n[1]], "width": b["width"], "top": top}
+            if b["state"] == "Intact":
+                b["state"], b["reason"] = "Damaged", "toppled"
+            tilt = {"kind": kind, "pitch": angle, "contact": [reach, top], "on": owner, "how": how}
+            settings = top_rule
+        else:
+            angle = math.radians(seeded(rule["seed"], "lean", bin_).uniform(*lean_rule["tilt"]))
+            if contact is not None and angle > contact[0] - math.radians(3.0):
+                continue
+            tilt = {"kind": kind, "pitch": angle}
+            settings = lean_rule
+        # The back of its base lifts as it turns; the edge it turns on sinks part of that.
+        tilt["lift"] = round(b["depth"] * math.sin(angle), 2)
+        tilt["sink"] = round(min(settings["sink_share"] * tilt["lift"], settings["max_sink"]), 2)
+        b["tilt"] = tilt
+        counts[kind] += 1
+    return counts
+
+
+# --- what stood on the ruined walls -------------------------------------------------
+
+def drop_in(cells, span_x, span_z, layers, regions, shapely):
+    """Removes the layers' placements that stand in a region: [(polygon, lowest y, highest y)]."""
+    if not regions:
+        return 0
+    tree = shapely.STRtree([region[0] for region in regions])
+    dropped = 0
+    for (cx, cz), entries in cells.items():
+        for i, (name, placements, exact) in enumerate(entries):
+            if name not in layers or not placements:
+                continue
+            points = shapely.points([cx * span_x + p[1][0] for p in placements],
+                                    [cz * span_z + p[1][2] for p in placements])
+            pairs = tree.query(points, predicate="intersects")
+            hit = {int(a) for a, r in zip(pairs[0], pairs[1])
+                   if regions[int(r)][1] <= placements[int(a)][1][1] <= regions[int(r)][2]}
+            if hit:
+                entries[i] = (name, [p for k, p in enumerate(placements) if k not in hit], exact)
+                dropped += len(hit)
+    return dropped
+
+
+def clear_ruined_walls(cells, span_x, span_z, states, ruins, shapely):
+    """What hung on, stood on or grew against walls that are gone, lower, broken out or
+    leaning goes with them (the other tools placed it for the whole city): ivy and alley
+    wires round a collapsed or tilted lot and above a partly collapsed one's new roof, ivy
+    over a breach, the roof items of a tilted building, the stand-in boxes of a toppled one
+    (its far mesh is turned with its record; a box cannot lie against a roof), and the trees
+    and street furniture its face comes down through."""
+    everything = (-1e9, 1e9)
+    report = {}
+    for layer, margin in WALL_LAYERS.items():
+        regions = []
+        for bin_, ruin in ruins.items():
+            b = states[bin_]
+            w, d = b["width"], b["depth"]
+            lot = shapely.Polygon([ruin.city(0, 0), ruin.city(w, 0), ruin.city(w, -d), ruin.city(0, -d)]).buffer(margin)
+            if b["state"] == "Collapsed" or b.get("tilt"):
+                regions.append((lot, *everything))
+            elif b["state"] == "Partly collapsed":
+                regions.append((lot, b["y0"] + b["roof"] - 1.0, 1e9))
+            if layer == "Overgrowth ivy":
+                for spot in b.get("breach_spots", ()):
+                    half = spot["width"] / 2 + 0.4
+                    corners = [ruin.wall_point(spot, a, o) for a, o in ((-half, -1.0), (half, -1.0), (half, 1.2), (-half, 1.2))]
+                    regions.append((shapely.Polygon([ruin.city(px, pz) for px, pz in corners]),
+                                    b["y0"] + spot["low"] - 4.0, b["y0"] + spot["high"] + 1.0))
+        report[f"{layer.lower()} removed from ruined walls"] = drop_in(cells, span_x, span_z, (layer,), regions, shapely)
+    lots, toppled, under_trees, under_furniture = [], [], [], []
+    for bin_, ruin in ruins.items():
+        b = states[bin_]
+        tilt = b.get("tilt")
+        if not tilt:
+            continue
+        w, d = b["width"], b["depth"]
+        lot = shapely.Polygon([ruin.city(0, 0), ruin.city(w, 0), ruin.city(w, -d), ruin.city(0, -d)])
+        lots.append((lot, *everything))
+        if tilt["kind"] == "toppled":
+            toppled.append((lot.buffer(-0.3), *everything))
+        slope = math.tan(tilt["pitch"])
+        for regions, height in ((under_trees, TREE_HEIGHT), (under_furniture, FURNITURE_HEIGHT)):
+            out = height * slope + 0.8
+            regions.append((shapely.Polygon([ruin.city(-0.5, 0), ruin.city(w + 0.5, 0), ruin.city(w + 0.5, out),
+                                             ruin.city(-0.5, out)]), *everything))
+    for bin_, ruin in ruins.items():
+        fit = states[bin_].get("wreck")
+        if not fit:
+            continue
+        w = ruin.layout.wrecks[fit["name"]]
+        sx, sy, sz = fit["stretch"]
+        face = [(z * sz, y * sy) for _, y, z in w["face"]]
+        reach = max(z for z, _ in face)
+        for regions, height in ((under_trees, TREE_HEIGHT), (under_furniture, FURNITURE_HEIGHT)):
+            out = max((z for z in (0.5 * k for k in range(1, int(reach * 2) + 1))
+                       if (face_low(face, z - 0.5, z) or 1e9) < height), default=0.0)
+            if out > 0.0:
+                regions.append((shapely.Polygon([ruin.city(fit["px"], 0), ruin.city(fit["px"] + sx * w["width"], 0),
+                                                 ruin.city(fit["px"] + sx * w["width"], out + 0.8),
+                                                 ruin.city(fit["px"], out + 0.8)]), *everything))
+    report["roof items removed from tilted buildings"] = drop_in(cells, span_x, span_z, ROOF_LAYERS, lots, shapely)
+    report["stand-in boxes of toppled buildings removed"] = drop_in(cells, span_x, span_z, BOX_LAYERS, toppled, shapely)
+    report["trees removed under tilted buildings"] = drop_in(cells, span_x, span_z, TREE_LAYERS, under_trees, shapely)
+    report["street furniture removed under tilted buildings"] = drop_in(cells, span_x, span_z, FURNITURE_LAYERS,
+                                                                       under_furniture, shapely)
+    return report
 
 
 # --- viewpoints ---------------------------------------------------------------------
@@ -570,16 +1453,17 @@ def camera_item(name, position, target, indent):
             f'{i}</item>\n')
 
 
-def view_of(layout, ruins, states, state):
-    """A street-level camera looking at the ruin of this state with the most ruins around it."""
+def view_of(layout, ruins, states, want, heavy, step=VIEW_ALONG, look=4.0):
+    """A street-level camera looking at the ruin `want` picks with the most heavy ruins around
+    it (`heavy`: an STRtree of their fronts' middles), `step` m along its street, at a point
+    `look` m up its front."""
     best = None
     for bin_, ruin in ruins.items():
         b = states[bin_]
-        if b["state"] != state or ruin.gap is None or b["width"] < 10:
+        if not want(b) or ruin.gap is None or b["width"] < 10:
             continue
         mx, mz = ruin.city(b["width"] / 2, 0.0)
-        around = sum(1 for other, o in ruins.items() if other != bin_ and states[other]["state"] != "Damaged"
-                     and math.dist((mx, mz), o.city(states[other]["width"] / 2, 0.0)) < 90)
+        around = len(heavy.query(layout.shapely.Point(mx, mz).buffer(90.0), predicate="intersects"))
         key = (around, b["width"], bin_)
         if best is None or key > best[0]:
             best = (key, ruin, mx, mz)
@@ -593,22 +1477,33 @@ def view_of(layout, ruins, states, state):
     _, road, s, side = hits[0]
     r = layout.streets.roads[road]
     # From the far side of the street, a little along it, at a raised eye height (standing on a heap).
-    for along in (VIEW_ALONG, -VIEW_ALONG, VIEW_ALONG / 2, -VIEW_ALONG / 2):
+    for along in (step, -step, step / 2, -step / 2):
         if 0 <= s + along <= r["total"]:
             (x, y, z), _ = layout.streets.at(road, s + along, -side * r["half"] * 0.8)
-            return (x, y + VIEW_EYE, z), (mx, b["y0"] + 4.0, mz)
+            return (x, y + VIEW_EYE, z), (mx, b["y0"] + look, mz)
     return None
 
 
 def add_views(text, layout, ruins, states):
-    for name in VIEWS:
+    for name in VIEWS + OLD_VIEWS:
         text = re.sub(rf'\n[ ]*<item name="{re.escape(name)}" .*?\n[ ]*</item>(?=\n)', "", text, count=1, flags=re.S)
     anchor = text.index('<item name="Times Square street"')
     indent = text[text.rfind("\n", 0, anchor) + 1:anchor]
     end = text.index(f"\n{indent}</item>", anchor) + len(f"\n{indent}</item>") + 1
     added = ""
-    for name, state in zip(VIEWS, ("Collapsed", "Partly collapsed")):
-        view = view_of(layout, ruins, states, state)
+    middles = [layout.shapely.Point(*ruin.city(states[k]["width"] / 2, 0.0)) for k, ruin in ruins.items()
+               if states[k]["state"] != "Damaged" or states[k].get("tilt")]
+    if not any(b.get("wreck", {}).get("on") for b in states.values()):
+        wanted_wreck = lambda b: bool(b.get("wreck"))
+    else:
+        wanted_wreck = lambda b: bool(b.get("wreck", {}).get("on"))
+    heavy = layout.shapely.STRtree(middles)
+    wanted = (lambda b: b["state"] == "Collapsed" and not b.get("wreck"), VIEW_ALONG, 4.0), \
+             (lambda b: b["state"] == "Partly collapsed" and not b.get("tilt"), VIEW_ALONG, 4.0), \
+             (wanted_wreck, 45.0, 22.0), \
+             (lambda b: any(s["ground"] and s["nz"] > 0.9 and s["depth"] > 4.0 for s in b.get("breach_spots", ())), 10.0, 4.0)
+    for name, (want, step, look) in zip(VIEWS, wanted):
+        view = view_of(layout, ruins, states, want, heavy, step, look)
         if view:
             added += camera_item(name, *view, indent)
     return text[:end] + added + text[end:]
@@ -630,7 +1525,8 @@ def layer_settings(text):
             f'lod1Distance="{t["lod1Distance"]:g}" lod2Distance="{t["lod2Distance"]:g}" lodHysteresis="0.75" '
             f'lodReferenceHeight="0" screenLodSelection="false" screenLod1Pixels="300" screenLod2Pixels="80" '
             f'shadowDistance="{t["shadowDistance"]:g}" farShadowDistance="0" '
-            f'shadowFadeWidth="{t["shadowFadeWidth"]:g}" shadowLod="{t["shadowLod"]}" farObjects="false" '
+            f'shadowFadeWidth="{t["shadowFadeWidth"]:g}" shadowLod="{t["shadowLod"]}" '
+            f'farObjects="{str(t["farObjects"]).lower()}" '
             f'farImpostors="false" farImpostorDistance="4000" keepLodDetail="false" snapToGround="0" '
             f'conformToGround="0" detailLayer="Props">\n'
             f'{indent}    <components _arrayEncoding="spaceSeparatedNumbers"></components>\n'
@@ -649,12 +1545,15 @@ MODELLED_KITS = {f"Assets/Buildings/Kits/{kit.parent.name}/kit.json": f"Assets/A
 RUIN_SETTING = {"Damaged": 1, "Partly collapsed": 2, "Collapsed": 3}
 
 
-def building_archive(text, states):
+def building_archive(text, states, rule=None, write=True):
     """The setting's copy of the assembled buildings (TerrainManager.buildingArchive: what the
     loaded cells draw): the city's archive with each ruined building's state in its `ruin`
     setting (BuildingAssembly.ruin, shown and editable in the inspector: 1 damaged, 2 partly
     collapsed: no crown or roof props, 3 collapsed: nothing assembled) and the partly collapsed
     ones lower. A collapsed building keeps its floors, so setting it back to 0 restores it.
+    A breached building gets its `breaches`, a furnished one its `disarray` (rule "disarray",
+    by its name's hash), a toppled or leaning one its `pitch` (the record's; its base sunk, its
+    foundation carried down under the lifted back, no ground pad or entrance steps).
     Always made from the city's archive, so a rerun gives the same.
     Returns the scene text pointed at the copy and the counts."""
     import building_archive as ba
@@ -667,7 +1566,9 @@ def building_archive(text, states):
     if source == BUILDINGS_ASSET:
         source = CITY_BUILDINGS
     header, cells = ba.read(ASSETS / source.removeprefix("Assets/"))
-    removed = lowered = 0
+    removed = lowered = tilted = breached = 0
+    rule = rule or load_rule()
+    disarray = rule.get("disarray")
     out = {}
     RAISED.clear()
     for cell, records in cells.items():
@@ -680,8 +1581,14 @@ def building_archive(text, states):
                 record = dict(record, building=dict(record["building"], kit=MODELLED_KITS[kit]))
                 # ...furnished: every floor from the setting's floor kits (tools/apocalypse_interior_rule.py)
                 record = dict(record, building=interior_rule.interior_settings(record["building"]))
+                if disarray:
+                    share = unit_hash(rule["seed"], "disarray", name)
+                    record["building"]["disarray"] = round(disarray[0] + (disarray[1] - disarray[0]) * share, 2)
             if b and b["state"] in RUIN_SETTING:
                 record = dict(record, building=dict(record["building"], ruin=RUIN_SETTING[b["state"]]))
+            if b and b.get("breaches") and b["state"] != "Collapsed":
+                record = dict(record, building=dict(record["building"], breaches=b["breaches"]))
+                breached += 1
             if b and b["state"] == "Collapsed":
                 removed += 1
             if b and b["state"] == "Partly collapsed":
@@ -697,17 +1604,31 @@ def building_archive(text, states):
             settled = ground_rule.ground_settings(record, cell, header)
             if settled["position"][1] != record["position"][1]:
                 RAISED[name] = settled["position"][1] - record["position"][1]
+            tilt = b.get("tilt") if b and b["state"] != "Collapsed" else None
+            if tilt:
+                building = dict(settled["building"])
+                building["foundation"] = round(max(building.get("foundation", 0.0), tilt["lift"] + 1.5), 2)
+                building.pop("stampGround", None)
+                building.pop("entranceDrop", None)
+                if tilt["kind"] == "toppled":
+                    building["ruin"] = max(int(building.get("ruin", 0)), 2)
+                position = list(settled["position"])
+                position[1] = round(position[1] - tilt["sink"], 3)
+                settled = dict(settled, position=position, pitch=round(tilt["pitch"], 5), building=building)
+                tilted += 1
             kept.append(settled)
         if kept:
             out[cell] = kept
-    ba.write(TERRAIN / "world.buildings", header["extent"], header["cells_x"], header["cells_y"],
-             header["cell_width"], header["cell_depth"], out)
+    if write:
+        ba.write(TERRAIN / "world.buildings", header["extent"], header["cells_x"], header["cells_y"],
+                 header["cell_width"], header["cell_depth"], out)
     text = text.replace(match.group(0), f'TerrainManager.buildingArchive="{BUILDINGS_ASSET}"', 1)
-    return text, {"assembled buildings left out": removed, "assembled buildings lowered": lowered}
+    return text, {"assembled buildings left out": removed, "assembled buildings lowered": lowered,
+                  "assembled buildings breached": breached, "assembled buildings tilted": tilted}
 
 
 RAISED = {}          # building name -> how far building_archive raised it onto the ground (m)
-RAISED_LAYERS = ("Ruins", "Ruin debris")
+RAISED_LAYERS = ("Ruins", "Ruin debris", WRECKS)
 
 
 def raise_ruin_pieces(cells, span_x, span_z, shapely, raised=None):
@@ -873,13 +1794,20 @@ def fit_stand_ins(cells, span_x, span_z, shapely):
     return {"stand-in boxes fitted to their building's roof": fitted}
 
 
-def apply(text, states=None, rule=None):
-    """Lays the ruin pieces into the archive for the states the hooks recorded (or the given
-    ones); returns the scene text (layer settings, ruin viewpoints) and a summary."""
+def apply(text, states=None, rule=None, write=True):
+    """Runs the rule over the city's assembled buildings (or lays out the given states): the
+    states, the toppled and leaning buildings, the breaches, the ruin pieces into the object
+    archive and the setting's building archive. Returns the scene text (layer settings, ruin
+    viewpoints) and a summary. write False: nothing is written (the counts of a dry run)."""
     import shapely
     rule = rule or load_rule()
-    states = states if states is not None else (STATE or json.loads(STATES.read_text(encoding="utf-8")))
-    layout, ruins = lay_out(text, states, rule)
+    layout = Layout(text, rule)
+    if states is None:
+        states = city_states(layout, rule)
+    wrecked = place_wrecks(states, layout, rule)
+    tilted = tilt_buildings(states, layout, rule)
+    breached = plan_breaches(states, rule)
+    layout, ruins = lay_out(text, states, rule, layout)
     header, existing, cells = toa.read(ARCHIVE)
     span_x, span_z = header["cells_x"] * header["cell_width"], header["cells_y"] * header["cell_depth"]
     ours = set(templates())
@@ -903,6 +1831,7 @@ def apply(text, states=None, rule=None):
             out.append((name, placements, exact))
         kept[(cx, cz)] = out
     boxes = ruin_boxes(kept, span_x, span_z, ruins, states, shapely)
+    cleared = clear_ruined_walls(kept, span_x, span_z, states, ruins, shapely)
     per_cell = {}
     for layer, (asset, (x, y, z), yaw, scale, stretch) in layout.placements:
         cx, cz = math.floor(x / span_x), math.floor(z / span_z)
@@ -921,12 +1850,16 @@ def apply(text, states=None, rule=None):
         kit_dropped = 0
     # The setting's buildings first: the roof furniture sits on their roofs (partly collapsed
     # ones lowered), not on the boxes it was placed for.
-    text, assembled = building_archive(text, states)
+    text, assembled = building_archive(text, states, rule, write)
     seated = seat_roof_items(kept, span_x, span_z, shapely) if source and source.group(1) else {}
     seated |= raise_ruin_pieces(kept, span_x, span_z, shapely) if source and source.group(1) else {}
     seated |= fit_stand_ins(kept, span_x, span_z, shapely) if source and source.group(1) else {}
-    toa.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
-              header["cell_depth"], layer_templates, kept)
+    if write:
+        toa.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
+                  header["cell_depth"], layer_templates, kept)
+        # What the next run keeps collapsed (and what a person can look a building up in).
+        STATES.parent.mkdir(parents=True, exist_ok=True)
+        STATES.write_text(json.dumps({k: b for k, b in states.items() if b["state"] != "Intact"}), encoding="utf-8")
     text = add_views(layer_settings(text), layout, ruins, states)
     per_state = {s: sum(1 for b in states.values() if b["state"] == s) for s in STATE_ORDER}
     reasons = {}
@@ -937,7 +1870,7 @@ def apply(text, states=None, rule=None):
                   "placements": len(layout.placements), "street blockages": layout.blockages,
                   "roof items removed": removed, "blockout boxes changed": boxes, **assembled,
                   "kit test modules dropped (assembled lots)": kit_dropped, **seated,
-                  "dropped": layout.dropped}
+                  "wrecks": wrecked | {"piles": layout.wreck_piles}, "tilted": tilted, "breaches": breached, "cleared": cleared, "dropped": layout.dropped}
 
 
 def summary(report):
@@ -946,11 +1879,17 @@ def summary(report):
     return (f"{states}; {report['placements']} pieces ({pieces}); {report['street blockages']} street blockages; "
             f"{report['roof items removed']} roof items removed, {report['blockout boxes changed']} blockout boxes "
             f"changed; assembled buildings: {report.get('assembled buildings left out', 0)} collapsed (ruin 3), "
-            f"{report.get('assembled buildings lowered', 0)} lowered (ruin 2)")
+            f"{report.get('assembled buildings lowered', 0)} lowered (ruin 2), "
+            f"{report.get('assembled buildings breached', 0)} breached, "
+            f"{report.get('assembled buildings tilted', 0)} tilted")
 
 
 if __name__ == "__main__":
-    scene_text, report = apply(SCENE.read_text(encoding="utf-8"))
-    SCENE.write_text(scene_text, encoding="utf-8", newline="\n")
+    dry = "--dry" in sys.argv
+    raw = SCENE.read_bytes().decode("utf-8")
+    crlf = "\r\n" in raw                    # the scene keeps the line endings it has
+    scene_text, report = apply(raw.replace("\r\n", "\n"), write=not dry)
+    if not dry:
+        SCENE.write_bytes((scene_text.replace("\n", "\r\n") if crlf else scene_text).encode("utf-8"))
     print(summary(report))
-    print(json.dumps({k: report[k] for k in ("lighter by exclusion", "dropped")}, indent=1))
+    print(json.dumps({k: report[k] for k in ("lighter by exclusion", "wrecks", "tilted", "breaches", "cleared", "dropped")}, indent=1))

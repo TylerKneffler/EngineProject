@@ -82,6 +82,11 @@ protected:
     // Whether the published trail carries its points' heights (a road with
     // decks: TerrainTrail::heights); the spline is then simplified in 3D.
     virtual bool KeepsHeights() const { return false; }
+    // After CustomizeTrail, with the manager: a subclass may shape the trail
+    // from the terrain (a profile road's decks and tunnels, Road), and add
+    // the terrain state that shaping reads to the change signature.
+    virtual void ClassifyTrail(Engine::Components::TerrainTrail&, Engine::Components::TerrainManager&) const {}
+    virtual void MixManagerState(uint64_t&, const Engine::Components::TerrainManager&) const {}
 
 private:
     Engine::Components::TerrainManager* ResolveManager();

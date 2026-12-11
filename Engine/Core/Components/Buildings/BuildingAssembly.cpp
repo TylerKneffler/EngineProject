@@ -30,6 +30,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -154,6 +155,10 @@ BuildingAssembly::BuildingAssembly()
     RegisterField("entranceDrop", entranceDrop, "Building");
     RegisterFieldTooltip("entranceDrop", "How far below the ground floor the street in front of the entrance lies "
         "(m): the entrance gets concrete steps down to it. 0: none.");
+    RegisterField("frontRoom", frontRoom, "Building");
+    RegisterFieldTooltip("frontRoom", "Clear ground in front of its street walls, out to the roadbed (m). With less "
+        "than the kit's stoop or areaway railing needs, the ground bays are laid flush and the entrance steps turn "
+        "along the facade or are left out. 0: not limited.");
     RegisterField("stampGround", stampGround, "Ground");
     RegisterFieldTooltip("stampGround", "Cut the terrain exactly along the ground-floor outline and lay it as a "
         "level pad under the building, ramping to the ground round it (drawn and collided).");
@@ -169,6 +174,10 @@ BuildingAssembly::BuildingAssembly()
     RegisterFieldTooltip("ruinOpenings", "Share of a damaged or partly collapsed masonry building's upper bays "
         "that are broken out, in clusters (a partly collapsed one also loses part of its top floor). -1: by its "
         "ruin (0.06 damaged, 0.14 partly collapsed); 0: none.");
+    RegisterField("disarray", disarray, "Interior");
+    RegisterFieldTooltip("disarray", "How ransacked its furnished floors are, 0 (as furnished) to 1: the floor "
+        "kit's \"abandoned\" damage scaled by it (furniture gone, knocked over or shoved about, door leaves off, "
+        "litter over the floors). A damaged or partly collapsed building takes the worse of this and its ruin.");
     RegisterField("interior", interior, "Interior");
     RegisterFieldTooltip("interior", "-1 the kit's default (kit.json \"interior\": modular for every kit), 0 the "
         "shell only (fake rooms behind the glass), 1 floor slabs at every floor, 2 floors and a stair core, 3 modular: "
@@ -223,7 +232,10 @@ BuildingAssemblySpec BuildingAssembly::Spec() const
     spec.ruin = ruin;
     spec.foundation = foundation;
     spec.entranceDrop = entranceDrop;
+    spec.frontRoom = frontRoom;
     spec.ruinOpenings = ruinOpenings;
+    spec.disarray = disarray;
+    spec.breaches = breaches;
     spec.choices = choices;
     spec.overrides = overrides;
     spec.bayOverlays = bayOverlays;
@@ -307,6 +319,7 @@ uint64_t BuildingAssembly::PlacementsKey() const
     uint64_t hash = Signature(nullptr, false);
     MixValue(hash, foundation);
     MixValue(hash, entranceDrop);
+    if (frontRoom > 0.f) MixValue(hash, frontRoom);      // (unset: the hash, and the far mesh, stay as baked)
     MixValue(hash, ruinOpenings);
     return hash | 1;   // never 0 (0: none kept)
 }
@@ -340,7 +353,12 @@ bool BuildingAssembly::PlacementsReady()
         [kit, spec = Spec(), clearGlass = BuiltInterior() != InteriorNone, perBlock = floorsPerBlock] {
             Assembled assembled;
             assembled.placements = AssembleBuilding(*kit, spec);
-            assembled.shellParts = ShellParts(*kit, assembled.placements, clearGlass, perBlock);
+            // The floor kits' surfaces (kept by the cache; a reload makes new definitions and a new key).
+            const bool modular = spec.interior == InteriorModular;
+            const auto groundKit = modular ? BuildingGroundFloorKit(*kit, spec) : nullptr;
+            const auto upperKit = modular ? BuildingUpperFloorKit(*kit, spec) : nullptr;
+            assembled.shellParts = ShellParts(*kit, assembled.placements, clearGlass, perBlock, groundKit.get(),
+                upperKit.get());
             return assembled;
         });
     return false;
@@ -491,6 +509,7 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
     MixValue(hash, sideWindows);
     MixValue(hash, backDoors);
     MixValue(hash, ruin);
+    MixValue(hash, disarray);
     MixValue(hash, interior);
     MixText(hash, groundFloorKit);
     MixText(hash, floorKit);
@@ -517,6 +536,15 @@ uint64_t BuildingAssembly::Signature(IGraphicsProvider* provider, bool shared) c
         MixValue(hash, entry.column);
         MixValue(hash, entry.floor);
         MixText(hash, entry.module);
+    }
+    for (const auto& breach : breaches)
+    {
+        MixValue(hash, breach.face);
+        MixValue(hash, breach.column);
+        MixValue(hash, breach.floor);
+        MixValue(hash, breach.columns);
+        MixValue(hash, breach.floors);
+        MixValue(hash, breach.depth);
     }
     for (const auto& entry : bayOverlays)
     {
@@ -761,12 +789,19 @@ void BuildingAssembly::PrepareGraphicsResources(IGraphicsProvider* provider)
 }
 
 std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const BuildingKitDefinition& kitDefinition,
-    const std::vector<BuildingModulePlacement>& placements, bool clearGlass, int floorsPerBlock)
+    const std::vector<BuildingModulePlacement>& placements, bool clearGlass, int floorsPerBlock,
+    const BuildingFloorKitDefinition* groundKit, const BuildingFloorKitDefinition* upperKit)
 {
     // Reads nothing of the component: it runs on the placements' job.
     const BuildingKitDefinition* const kit = &kitDefinition;
-    // The parts' transforms, kept as long as any part refers to them.
-    const auto holder = std::make_shared<std::map<std::pair<std::string, int>, std::vector<glm::mat4>>>();
+    // The parts' transforms (by mesh, surface and block; the faces over them by mesh, material
+    // and block), kept as long as any part refers to them.
+    struct Holder
+    {
+        std::map<std::tuple<std::string, int, int>, std::vector<glm::mat4>> byMesh;
+        std::map<std::tuple<std::string, std::string, int>, std::pair<float, std::vector<glm::mat4>>> over;
+    };
+    const auto holder = std::make_shared<Holder>();
     const auto Share = [&](const std::vector<glm::mat4>& transforms) {
         return std::shared_ptr<const std::vector<glm::mat4>>(holder, &transforms);
     };
@@ -779,10 +814,92 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const Build
     std::unordered_map<std::string_view, uint32_t> meshIds;
     std::vector<MeshGroup> groups;
     std::vector<uint32_t> groupOf(placements.size(), 0);
+    // The interior's surfaces (the floor kits' "surfaces"): the material a structure piece draws
+    // on in place of the kit's (the slab of a storey's floor, its partitions, wall linings and
+    // door frames, its flight of the core), and a face drawn over it near the camera on a
+    // material of its own: the ceiling of the storey below under a slab or the roof (the floor
+    // kit's ceiling mesh, at the slab's placements), the inside of a bay module (the kit's
+    // innerParts) on its storey's wall material. 0: the kit's material, nothing over it.
+    struct Surface
+    {
+        const std::string* material = nullptr;
+        const std::string* overMesh = nullptr;       // null with `inner`: the mesh's inner part
+        const std::string* overMaterial = nullptr;
+        float overDistance = 0.f;
+        bool inner = false;
+        bool operator==(const Surface& other) const
+        {
+            // By their text: the ground and upper floor kits may name the same material.
+            const auto same = [](const std::string* a, const std::string* b) { return a == b || (a && b && *a == *b); };
+            return same(material, other.material) && same(overMesh, other.overMesh) &&
+                same(overMaterial, other.overMaterial) && overDistance == other.overDistance && inner == other.inner;
+        }
+    };
+    std::vector<Surface> surfaces{Surface{}};
+    std::vector<uint8_t> surfaceOf(placements.size(), 0);
+    const bool surfaced = groundKit || upperKit;
+    const auto floorKitOf = [&](int floor) { return floor == 0 ? groundKit : upperKit; };
+    // The storey a height in the building's frame is on (the ground floor 0).
+    const auto storeyOf = [&](float y) {
+        return y < kit->ground - .1f ? 0 : 1 + static_cast<int>(std::floor((y + .1f - kit->ground) /
+            std::max(kit->floor, .5f)));
+    };
+    const auto named = [](const std::string& text) { return text.empty() ? nullptr : &text; };
+    const auto surfaceFor = [&](const BuildingModulePlacement& placement) -> uint8_t {
+        const auto& role = placement.role;
+        if (role == "basement.window") return 0;
+        Surface surface;
+        const bool slab = role == "interior.floor", roof = role == "prop.roof_tri";
+        if (slab || roof)
+        {
+            // A slab is the floor of the storey its top is on and carries the ceiling of the
+            // storey its underside is over (by their heights: slabs carry no floor number). Not
+            // under a tier's first floor, a thin finish laid on the roof below it, nor under
+            // the ground floor's.
+            if (!placement.hasMatrix) return 0;
+            const float bottom = placement.matrix[3].y, thickness = placement.matrix[1].y;
+            const auto* own = slab ? floorKitOf(storeyOf(bottom + thickness)) : nullptr;
+            if (own) surface.material = named(own->surfaces.floor);
+            const auto* below = thickness >= .1f && bottom > .5f ? floorKitOf(storeyOf(bottom - .5f)) : nullptr;
+            if (below && !below->ceilingMesh.empty() && !below->surfaces.ceiling.empty())
+            {
+                surface.overMesh = &below->ceilingMesh;
+                surface.overMaterial = &below->surfaces.ceiling;
+                surface.overDistance = below->surfaceDistance;
+            }
+        }
+        else if (role.rfind("core.", 0) == 0)
+        {
+            if (const auto* own = floorKitOf(storeyOf(placement.position.y + .3f))) surface.material = named(own->surfaces.core);
+        }
+        else if (const auto* own = placement.floor < 0 ? nullptr : floorKitOf(placement.floor); !own) return 0;
+        else if (role == "interior.partition" || role == "interior.lining") surface.material = named(own->surfaces.wall);
+        else if (role == "interior.door") surface.material = named(own->surfaces.trim);
+        else if (role == "interior.landing") surface.material = named(own->surfaces.floor);
+        else if (role == "interior.ramp" || role == "interior.sag")
+        {
+            // A fallen slab lies on the storey under the one whose floor it was.
+            if (const auto* above = floorKitOf(placement.floor + 1)) surface.material = named(above->surfaces.floor);
+        }
+        else if (placement.face >= 0 && !placement.overlay && !own->surfaces.wall.empty() &&
+            kit->innerParts.count(placement.mesh))
+        {
+            surface.inner = true;
+            surface.overMaterial = &own->surfaces.wall;
+            surface.overDistance = own->surfaceDistance;
+        }
+        if (surface == Surface{}) return 0;
+        for (size_t k = 1; k < surfaces.size(); ++k)
+            if (surfaces[k] == surface) return uint8_t(k);
+        if (surfaces.size() >= 255) return 0;
+        surfaces.push_back(surface);
+        return uint8_t(surfaces.size() - 1);
+    };
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
         if (IsFurnishing(placement)) continue;   // drawn with the streamed parts
+        if (surfaced) surfaceOf[i] = surfaceFor(placement);
         const bool interiorPiece = placement.role.rfind("interior.", 0) == 0 || placement.role.rfind("core.", 0) == 0;
         // Furnishings (props, debris, door leaves) cast no sun shadows; the structure inside
         // (floors, partitions, landings, the stair core) does, so sun through a window lands
@@ -811,8 +928,8 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const Build
         return y < kit->ground - .1f ? 0 : 1 + static_cast<int>(std::floor((y + .1f - kit->ground) /
             std::max(kit->floor, .5f)));
     };
-    auto& byMesh = *holder;
-    std::unordered_map<uint64_t, std::vector<glm::mat4>> blocks;   // (mesh number, block)
+    auto& byMesh = holder->byMesh;
+    std::unordered_map<uint64_t, std::vector<glm::mat4>> blocks;   // (mesh number, surface, block)
     for (size_t i = 0; i < placements.size(); ++i)
     {
         const auto& placement = placements[i];
@@ -822,11 +939,11 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const Build
         // Basement windows (below the ground floor, nothing behind them): their own block, so
         // their glass keeps the kit's fake rooms when the floors above show real ones.
         const int block = placement.role == "basement.window" ? -2 : split ? floorOf(placement.position.y) / perBlock : -1;
-        blocks[uint64_t(groupOf[i]) << 32 | uint32_t(block)].push_back(placement.Matrix());
+        blocks[uint64_t(groupOf[i]) << 40 | uint64_t(surfaceOf[i]) << 32 | uint32_t(block)].push_back(placement.Matrix());
     }
-    // In the order the parts have always come in (by mesh path, then block).
+    // In the order the parts have always come in (by mesh path, then surface and block).
     for (auto& [key, transforms] : blocks)
-        byMesh[{*groups[size_t(key >> 32)].mesh, int(int32_t(uint32_t(key)))}] = std::move(transforms);
+        byMesh[{*groups[size_t(key >> 40)].mesh, int(uint8_t(key >> 32)), int(int32_t(uint32_t(key)))}] = std::move(transforms);
     // Each mesh's draws: its distance levels on the kit material, its glass on the glass material.
     const glm::vec2 distances(kit->lodDistances.size() > 0 ? kit->lodDistances[0] : 35.f,
         kit->lodDistances.size() > 1 ? kit->lodDistances[1] : 1.e20f);
@@ -849,18 +966,38 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const Build
     };
     for (const auto& [key, transforms] : byMesh)
     {
-        const std::string& mesh = key.first;
+        const std::string& mesh = std::get<0>(key);
+        const Surface& surface = surfaces[size_t(std::get<1>(key))];
+        const int block = std::get<2>(key);
         const bool trimOnly = kit->trimOnly.count(mesh) && !kit->trimMaterial.empty();
         const bool shadows = !furnishing[mesh];
         // The base course on its own material (kit "plinth").
         const bool plinth = mesh == kit->plinth.mesh && !kit->plinth.material.empty();
-        addLevels(mesh, plinth ? kit->plinth.material : trimOnly ? kit->trimMaterial : kit->material, transforms,
-            shadows);
+        addLevels(mesh, surface.material ? *surface.material : plinth ? kit->plinth.material
+            : trimOnly ? kit->trimMaterial : kit->material, transforms, shadows);
+        // The face over it (a ceiling, a wall's inside): near the camera only, no shadows of
+        // its own (the piece behind it casts them).
+        if (surface.overMaterial)
+        {
+            const std::string* over = surface.overMesh;
+            if (surface.inner)
+            {
+                const auto inner = kit->innerParts.find(mesh);
+                over = inner != kit->innerParts.end() ? &inner->second : nullptr;
+            }
+            // Meshes with the same face over them (a window in three sash styles) share its part.
+            if (over)
+            {
+                auto& [distance, all] = holder->over[{*over, *surface.overMaterial, block}];
+                distance = std::max(distance, surface.overDistance);
+                all.insert(all.end(), transforms.begin(), transforms.end());
+            }
+        }
         if (const auto trim = kit->trimParts.find(mesh); trim != kit->trimParts.end())
             addLevels(trim->second, kit->trimMaterial.empty() ? kit->material : kit->trimMaterial, transforms,
                 shadows);
         // With an interior the glass is clear (the real floors show), else its fake rooms.
-        const std::string& glassMaterial = key.second != -2 && clearGlass &&
+        const std::string& glassMaterial = block != -2 && clearGlass &&
             !kit->clearGlassMaterial.empty() ? kit->clearGlassMaterial : kit->glassMaterial;
         // A broken wall stub's inside face on its own material (kit "ruin").
         if (const auto inner = kit->ruin.inner.find(mesh); inner != kit->ruin.inner.end())
@@ -870,6 +1007,9 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::ShellParts(const Build
             parts.push_back({glass->second, glassMaterial.empty() ? kit->material : glassMaterial, -1, 1,
                 distances, Share(transforms), shadows});
     }
+    for (const auto& [key, over] : holder->over)
+        parts.push_back({std::get<0>(key), std::get<1>(key), 0, 2, glm::vec2(over.first, 1.e20f), Share(over.second),
+            false});
     return parts;
 }
 
@@ -989,7 +1129,9 @@ std::vector<BuildingAssembly::DrawPart> BuildingAssembly::DrawParts(const Buildi
         }
     };
     // The shell's parts first: made with the placements on their job (m_shellParts), or here.
-    if (shell) parts = listedShell ? *listedShell : ShellParts(*kit, placements, BuiltInterior() != InteriorNone, floorsPerBlock);
+    if (shell)
+        parts = listedShell ? *listedShell : ShellParts(*kit, placements, BuiltInterior() != InteriorNone, floorsPerBlock,
+            floorKits[0].get(), floorKits[1].get());
     // From here on the streamed draws (StreamSignature): furnishings and drawn door leaves.
     const size_t shellParts = parts.size();
     for (const auto& [mesh, transforms] : streamByMesh) addLevels(mesh, kit->material, transforms, false);
@@ -1092,7 +1234,8 @@ void BuildingAssembly::Build(IGraphicsProvider* provider, bool shared, bool shel
     // whole build: meshes arriving, a setting changed).
     if (shell && (m_shellPartsKey == 0 || m_shellPartsKey != ShellPartsKey(m_placementsKey)))
     {
-        m_shellParts = ShellParts(*kit, AllPlacements(), BuiltInterior() != InteriorNone, floorsPerBlock);
+        m_shellParts = ShellParts(*kit, AllPlacements(), BuiltInterior() != InteriorNone, floorsPerBlock,
+            floorKits[0].get(), floorKits[1].get());
         m_shellPartsKey = ShellPartsKey(m_placementsKey);
     }
     const auto parts = DrawParts(*kit, placements, shell, FurnishingsBuilt(),
@@ -2140,6 +2283,7 @@ void BuildingAssembly::BuildColliders(const BuildingKitDefinition& kit,
     for (const auto& placement : placements)
     {
         if (placement.overlay || placement.role.rfind("interior.debris.", 0) == 0) continue;   // debris: walked over
+        if (placement.role == "interior.lining") continue;   // a wall's lining: the wall behind it collides
         // Only the floors within the collider distance, the walls too: a tower's walls whole were
         // up to 1M triangles a collider, made on the scene thread (2026-12-08).
         if (m_colliderFloors != AllFloors() &&
@@ -2253,6 +2397,16 @@ JsonValue BuildingAssembly::Serialize() const
                 .Set("module", JsonValue(entry.module)));
         out.Set("overrides", std::move(list));
     }
+    if (!breaches.empty())
+    {
+        JsonValue list = JsonValue::MakeArray(breaches.size());
+        for (const auto& breach : breaches)
+            list.Push(JsonValue::MakeObject().Set("face", JsonValue(breach.face))
+                .Set("column", JsonValue(breach.column)).Set("floor", JsonValue(breach.floor))
+                .Set("columns", JsonValue(breach.columns)).Set("floors", JsonValue(breach.floors))
+                .Set("depth", JsonValue(breach.depth)));
+        out.Set("breaches", std::move(list));
+    }
     if (!bayOverlays.empty())
     {
         JsonValue list = JsonValue::MakeArray(bayOverlays.size());
@@ -2359,6 +2513,20 @@ void BuildingAssembly::Deserialize(const JsonValue& value)
         overrides.push_back({entry["face"].IsNumber() ? entry["face"].AsInt() : 0,
             entry["column"].IsNumber() ? entry["column"].AsInt() : 0,
             entry["floor"].IsNumber() ? entry["floor"].AsInt() : 0, Text(entry, "module")});
+    }
+    breaches.clear();
+    const auto& broken = value["breaches"];
+    for (size_t i = 0; i < broken.ArraySize(); ++i)
+    {
+        const auto& entry = broken.ArrayAt(i);
+        BuildingAssemblySpec::Breach breach;
+        if (entry["face"].IsNumber()) breach.face = entry["face"].AsInt();
+        if (entry["column"].IsNumber()) breach.column = entry["column"].AsInt();
+        if (entry["floor"].IsNumber()) breach.floor = entry["floor"].AsInt();
+        if (entry["columns"].IsNumber()) breach.columns = entry["columns"].AsInt();
+        if (entry["floors"].IsNumber()) breach.floors = entry["floors"].AsInt();
+        if (entry["depth"].IsNumber()) breach.depth = entry["depth"].AsFloat();
+        breaches.push_back(breach);
     }
     bayOverlays.clear();
     const auto& laid = value["bayOverlays"];
@@ -2642,6 +2810,38 @@ bool BuildingAssembly::DrawProperties(Engine::Core::IInspectorUi& ui)
         if (ui.Button("Add bay override"))
         {
             overrides.push_back({FaceFront, 0, 1, kit->Module("floor.window")});
+            changed = true;
+        }
+    }
+    // Breaches: sections broken out of the building (walls, the floors behind, the rooms on them).
+    if (ui.CollapsingHeader("Breaches", false))
+    {
+        ui.DisabledLabel("A section broken away: the wall's bays from Column and Floor (0: the ground floor, a "
+            "way in), and behind them the floors cut back by Depth at the top storey, less below. The stairs "
+            "stay; fallen slabs lean between ledges that are long enough.");
+        int remove = -1;
+        for (size_t i = 0; i < breaches.size(); ++i)
+        {
+            auto& breach = breaches[i];
+            ui.PushId(static_cast<const void*>(&breach));
+            ui.Separator();
+            changed |= ui.SliderInt("Face", &breach.face, 0, kit->IsTower() ? 7 : 3);
+            changed |= ui.SliderInt("Column", &breach.column, 0, 64);
+            changed |= ui.SliderInt("Floor", &breach.floor, 0, std::max(1, floors - 1));
+            changed |= ui.SliderInt("Bays wide", &breach.columns, 1, 16);
+            changed |= ui.SliderInt("Storeys high", &breach.floors, 1, std::max(1, floors));
+            changed |= ui.SliderFloat("Depth (m)", &breach.depth, 0.f, 20.f);
+            if (ui.Button("Remove breach")) remove = static_cast<int>(i);
+            ui.PopId();
+        }
+        if (remove >= 0)
+        {
+            breaches.erase(breaches.begin() + remove);
+            changed = true;
+        }
+        if (ui.Button("Add breach"))
+        {
+            breaches.push_back({});
             changed = true;
         }
     }

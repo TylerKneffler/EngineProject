@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -60,6 +61,11 @@ public:
     bool colliders = true;
     float trenchWall = .6f;        // thickness of the open trench's retaining walls
     float trenchParapet = 1.1f;    // their top over the roadbed where the trench meets grade
+    // Roads crossing an open cut (TerrainTrailNetwork::DeriveCutCrossings): a
+    // deck over it where the cut leaves crossingHeadroom under a crossingSlab
+    // thick deck, else the road ends at the cut.
+    float crossingHeadroom = 4.3f;
+    float crossingSlab = 1.2f;
     // The bore (BoreEdits): rock cleared round the liner (a volume edit's
     // soft edge leaves about a metre of rock inside its shape), a box
     // section at each entrance (cut-and-cover, where the cover is thin) and
@@ -90,13 +96,31 @@ public:
         // Per surface vertex: its road-space position (metres along the road,
         // metres across it, + right looking along): the roadbed's markings.
         std::vector<glm::vec2> surfaceRoad;
+        // The open parts' ground: border loops (manager space, at the ground
+        // beside the walls) the terrain is cut along (stitched), and each
+        // one's lowest roadbed height (the cut reaches down past it).
+        std::vector<std::vector<glm::vec3>> groundCuts;
+        std::vector<float> groundCutFloors;
     };
-    // The roofed part of a tunnel stretch: the first of the trail's
-    // tunnelRoofs that overlaps it, within it; the whole stretch without one.
+    // The roofed parts of a tunnel stretch (the trail's tunnelRoofs within it,
+    // overlapping ones merged, in order); the whole stretch when the trail
+    // gives none (authored, TerrainTrail::roofsGiven off). The rest is open cut.
+    static std::vector<TerrainTrail::DeckSpan> RoofsOf(const TerrainTrail& trail, const TerrainTrail::DeckSpan& span,
+        float length);
+    // The first of them (the bore's tube); empty at the stretch's start with none.
     static TerrainTrail::DeckSpan RoofOf(const TerrainTrail& trail, const TerrainTrail::DeckSpan& span, float length);
+    // The top surface's height at (x, z) (none where unknown).
+    using GroundQuery = std::function<std::optional<float>(float x, float z)>;
     // The liner over [span.from, span.to] of a road (a trail with a road
-    // surface and heights); empty when it has neither.
-    Geometry BuildTunnel(const TerrainTrail& trail, float length, const TerrainTrail::DeckSpan& span) const;
+    // surface and heights); empty when it has neither. Roofed parts are lined
+    // as a tube with a portal at each end; open parts are cuts between
+    // retaining walls. With groundAt the walls' tops follow the ground beside
+    // them and a headwall over each portal reaches the ground; without it they
+    // rise from a parapet at an open end to the frame's head at a roof.
+    // capAt: the highest the open cut's walls may reach at x, z (under a deck
+    // crossing over the cut: its underside); none where nothing is over them.
+    Geometry BuildTunnel(const TerrainTrail& trail, float length, const TerrainTrail::DeckSpan& span,
+        const GroundQuery& groundAt = {}, const GroundQuery& capAt = {}) const;
     // Half widths of the tube's inside at a road half width: to the left wall
     // and to the right wall (metres from the centre, both positive).
     glm::vec2 InsideHalfWidths(float roadHalfWidth) const;
@@ -105,7 +129,6 @@ public:
     // the box that puts the rock back under its roadbed (same bounds, so the
     // same owning cell). groundAt: the top surface's height at (x, z), for
     // the open cuts (none without it, or at an end where the road starts).
-    using GroundQuery = std::function<std::optional<float>(float x, float z)>;
     std::vector<TerrainVolumeEdit> BoreEdits(const TerrainTrail& trail, float length,
         const TerrainTrail::DeckSpan& span, const GroundQuery& groundAt = {}) const;
     // Adds every tunnel's bore to the terrain's volume edits (saved with its
@@ -117,11 +140,16 @@ public:
 private:
     TerrainManager* ResolveManager() const;
     void Clear();
+    void ClearCuts();
 
     uint64_t m_networkSignature = 0;
     uint64_t m_settingsSignature = 0;
     std::vector<uint64_t> m_objects;
     size_t m_tunnelCount = 0;
+    TerrainManager* m_cutManager = nullptr;   // where the open parts' ground cuts went
+    // Each cell's cuts as last handed over, by content (only changed cells are
+    // handed over again: each hand-over rebuilds that cell's terrain leaves).
+    std::map<std::pair<int, int>, uint64_t> m_cutHashes;
     std::string m_boreStatus;   // the inspector's last "Bore tunnels" result
 };
 }

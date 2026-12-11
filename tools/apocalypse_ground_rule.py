@@ -106,6 +106,10 @@ def heights():
     return Heights()
 
 
+TIGHT_GAIN = 0.5      # m: a flatter ground bay must stand out this much less to replace the kit's
+FRONT_SEARCH = 9.0    # m: a roadbed is looked for this far out from the front (the longest steps: 7.8 m)
+SIDE_SEARCH = 4.0     # m: and this far out from the other walls (a stoop: 3.2 m)
+FRONT_STEP = 0.25     # m: in steps of this
 MAX_STEPS = 3.0   # m: entrance steps reach at most this far down (waterfront drops run to 27 m)
 OUTSIDE = 1.0     # m: the base course reaches the lowest ground this far out from the walls too
 
@@ -226,6 +230,14 @@ def ground_settings(record, cell, header):
         building["entranceDrop"] = drop
     else:
         building.pop("entranceDrop", None)
+    # Room in front, to the roadbed (user, 2026-12-11: stoops and areaway railings stood in the
+    # road among the parked cars where a lot fronts the roadbed): the assembler lays flush
+    # ground bays and turns or leaves out the entrance steps where they would not fit.
+    room = front_room(record, cell, header)
+    if room is not None:
+        building["frontRoom"] = room
+    else:
+        building.pop("frontRoom", None)
     # The ground cut to the outline and laid as a level pad at the street in front (user,
     # 2026-12-08: entrance steps floated over the terrain): the steps land on it, the base
     # course covers the wall down to it, the terrain ramps to it over groundBand. Deeper than
@@ -293,11 +305,90 @@ def plinth_for(kit):
     return plinth
 
 
+def front_room_for(kit):
+    """kit.json "frontRoom" (BuildingKitDefinition::FrontRoom) of a masonry kit: how far its
+    plain ground bay and its entrance stand out from the facade (a brownstone's areaway railing
+    1.8 m, its stoop 3.2 m), and the ground role laid instead where a building has less room
+    in front: the role that stands out least, if that wins TIGHT_GAIN; for the entrance one
+    with a door. None: nothing of the kit stands out, or it has no flatter bay."""
+    import woodland_assets as wa
+    modules = kit.get("modules") or {}
+    if kit.get("blockBays") or "ground.entrance" not in modules:
+        return None
+
+    def reach(role):
+        out = 0.0
+        mesh = modules[role]
+        for part in (mesh, (kit.get("trimParts") or {}).get(mesh), (kit.get("glassParts") or {}).get(mesh)):
+            if part and (ASSETS / part.removeprefix("Assets/")).exists():
+                data = wa.read_native_mesh(ASSETS / part.removeprefix("Assets/"))
+                points = np.asarray(data[0] if isinstance(data, tuple) else data["positions"])[:, :3]
+                out = max(out, float(points[:, 2].max()))
+        return round(out, 2)
+
+    others = {role: reach(role) for role in modules
+              if role.startswith("ground.") and role not in ("ground.entrance", "ground.railingEnd")}
+    out = {}
+    default = kit.get("groundDefault")
+    if default in others:
+        role = min(others, key=others.get)
+        out["ground"] = [others[default], role if others[default] - others[role] >= TIGHT_GAIN else ""]
+    doors = kit.get("doors") or {}
+    with_door = {role: r for role, r in others.items() if doors.get(modules[role])}
+    entrance = reach("ground.entrance")
+    role = min(with_door, key=with_door.get) if with_door else ""
+    out["entrance"] = [entrance, role if role and entrance - with_door[role] >= TIGHT_GAIN else ""]
+    return out if any(value[1] for value in out.values()) else None
+
+
+@lru_cache(maxsize=None)
+def streets():
+    import apocalypse_overgrowth as overgrowth
+    import apocalypse_street_furniture as furniture
+    return furniture.Streets(overgrowth.roads(overgrowth.SCENE.read_text(encoding="utf-8")))
+
+
+def front_room(record, cell, header):
+    """Clear ground in front of the building's walls, out to the nearest roadbed (m; None: no
+    roadbed within FRONT_SEARCH of its front or SIDE_SEARCH of another wall). The least over its
+    walls: a corner lot's side wall has ground bays too."""
+    span_x = header["cells_x"] * header["cell_width"]
+    ring = ground_outline(record["building"])
+    ox, oz = cell[0] * span_x + record["position"][0], cell[1] * span_x + record["position"][2]
+    yaw = float(record.get("yaw", 0.0))
+    c, s = math.cos(yaw), math.sin(yaw)
+    roads = streets()
+    least = None
+    for k in range(len(ring)):
+        (ax, az), (bx, bz) = ring[k], ring[(k + 1) % len(ring)]
+        length = math.hypot(bx - ax, bz - az)
+        if length < 1.5:
+            continue
+        dx, dz = (bx - ax) / length, (bz - az) / length
+        nx, nz = -dz, dx
+        search = FRONT_SEARCH if k == 0 else SIDE_SEARCH
+        for share in (0.2, 0.5, 0.8):
+            out = FRONT_STEP
+            while out <= (search if least is None else min(search, least)):
+                lx, lz = ax + dx * length * share + nx * out, az + dz * length * share + nz * out
+                if roads.on_roadbed(ox + c * lx + s * lz, oz - s * lx + c * lz, 0.0):
+                    least = out if least is None else min(least, out)
+                    break
+                out += FRONT_STEP
+    return None if least is None else round(max(least - FRONT_STEP, 0.1), 2)
+
+
 def add_plinth_to_kits():
     names = []
     for path in sorted(KITS.glob("*/kit.json")):
         kit = json.loads(path.read_text(encoding="utf-8"))
         plinth = plinth_for(kit)
+        room = front_room_for(kit)
+        if kit.get("frontRoom") != room:
+            kit.pop("frontRoom", None)
+            if room:
+                kit["frontRoom"] = room
+            path.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         if kit.get("plinth") != plinth:
             kit["plinth"] = plinth
             path.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -311,19 +402,29 @@ def main():
     print(f"plinth: {PLINTH_MESH.relative_to(ROOT)}, {PLINTH_MATERIAL.relative_to(ROOT)}")
     print("kits with the plinth:", ", ".join(add_plinth_to_kits()))
     header, cells = ba.read(ARCHIVE)
-    raised = deep = steps = pads = 0
+    raised = deep = steps = pads = tight = 0
     for cell, records in cells.items():
         for i, record in enumerate(records):
             before = record["position"][1]
-            records[i] = ground_settings(record, cell, header)
+            if record.get("pitch") or record.get("roll"):
+                # A tilted building (apocalypse_ruin_rule.tilt_buildings) was seated, then sunk and
+                # turned: only its front room is measured again.
+                room = front_room(record, cell, header)
+                building = {k: v for k, v in record["building"].items() if k != "frontRoom"}
+                if room is not None:
+                    building["frontRoom"] = room
+                records[i] = dict(record, building=building)
+            else:
+                records[i] = ground_settings(record, cell, header)
             raised += records[i]["position"][1] != before
             deep += "foundation" in records[i]["building"]
             steps += "entranceDrop" in records[i]["building"]
             pads += bool(records[i]["building"].get("stampGround"))
+            tight += records[i]["building"].get("frontRoom", 99.0) < 3.5
     size = ba.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"],
                     header["cell_width"], header["cell_depth"], cells)
     print(f"{ARCHIVE.relative_to(ROOT)}: {raised} buildings raised onto the ground, {deep} on a deeper foundation, "
-          f"{steps} with entrance steps, {pads} on a ground pad, {size} bytes")
+          f"{steps} with entrance steps, {pads} on a ground pad, {tight} with less than 3.5 m in front, {size} bytes")
 
 
 if __name__ == "__main__":
