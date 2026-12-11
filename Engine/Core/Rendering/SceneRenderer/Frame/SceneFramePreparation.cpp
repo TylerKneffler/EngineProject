@@ -653,6 +653,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         // check (RoadKit::Pending, ~5 % of the simulation thread, 2026-12-05).
         mix(m_scene.GetComponentRevision<Engine::Components::RoadKit>());
         mix(uint64_t(m_scene.HasStarted()));
+        mix(uint64_t(m_scene.settings.editorSharedRoadKits));   // shared parts in Edit mode (RoadKit::SharedParts)
         mix(uint64_t(uintptr_t(m_graphicsProvider)));
         for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
         {

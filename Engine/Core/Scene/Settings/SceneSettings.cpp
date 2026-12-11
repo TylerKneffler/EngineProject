@@ -228,6 +228,8 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.runtimeBuildBudgetMs));
     value.Set("doorSpawnBudgetMs",
         Engine::Serialization::JsonValue(settings.doorSpawnBudgetMs));
+    value.Set("editorSharedRoadKits",
+        Engine::Serialization::JsonValue(settings.editorSharedRoadKits));
     value.Set("lodTransitionSeconds",
         Engine::Serialization::JsonValue(settings.lodTransitionSeconds));
     value.Set("lodTransitionFraction",
@@ -548,6 +550,8 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.runtimeBuildBudgetMs = std::clamp(runtimeBudget->AsFloat(), 0.5f, 50.f);
     if (const auto* doorBudget = FindField(value, "doorSpawnBudgetMs"))
         settings.doorSpawnBudgetMs = std::clamp(doorBudget->AsFloat(), 0.1f, 50.f);
+    if (const auto* sharedRoadKits = FindField(value, "editorSharedRoadKits"))
+        settings.editorSharedRoadKits = sharedRoadKits->AsBool();
     if (const auto* lodTransition = FindField(value, "lodTransitionSeconds"))
         settings.lodTransitionSeconds = std::clamp(lodTransition->AsFloat(), 0.f, 2.f);
     if (const auto* lodFraction = FindField(value, "lodTransitionFraction"))

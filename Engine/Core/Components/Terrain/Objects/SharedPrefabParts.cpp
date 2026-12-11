@@ -420,10 +420,16 @@ void SharedPrefabParts::Apply(Engine::Scene::Scene& scene)
             logStart = now;
         }
     }
-    // Near listing follows the game camera (none: every near cell listed).
+    // Near listing follows the game camera (none: every near cell listed); in Edit mode the
+    // scene view camera (road kits share parts there too, SceneSettings::editorSharedRoadKits).
     glm::vec3 eyeValue(0.f);
     const glm::vec3* eye = nullptr;
-    if (auto* camera = scene.FindGameCamera(); camera && camera->Owner)
+    if (!scene.HasStarted())
+    {
+        eyeValue = glm::vec3(scene.editorCamera.transform.GetWorldPositionD());
+        eye = &eyeValue;
+    }
+    else if (auto* camera = scene.FindGameCamera(); camera && camera->Owner)
     {
         eyeValue = glm::vec3(camera->GetWorldPose().eye);
         eye = &eyeValue;
