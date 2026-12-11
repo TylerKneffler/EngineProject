@@ -46,6 +46,24 @@ public:
     // water surface). Very low values disable it.
     PROPERTY(Inspector, EditAnywhere, Category = "Flight")
     float flightMinimumHeight = -1.e9f;
+    // Flight collides with the world (pushed by colliders, kept above the terrain); off: no
+    // collision at all (the body's collision is suspended while flying).
+    PROPERTY(Inspector, EditAnywhere, Category = "Flight")
+    bool flightCollides = true;
+    // Virtual-key code toggling between walking (gravity, colliders) and flight while playing
+    // (0: no key). 'V' = 86.
+    PROPERTY(Inspector, EditAnywhere, Category = "Flight")
+    int toggleFlightKey = 0;
+
+    // Walking (flight off) speeds in m/s: walkSpeed (0: moveSpeed), runSpeed with Shift held
+    // (0: walkSpeed x sprintMultiplier); flight keeps moveSpeed and sprintMultiplier.
+    PROPERTY(Inspector, EditAnywhere, Category = "Walking", ClampMin = "0")
+    float walkSpeed = 0.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Walking", ClampMin = "0")
+    float runSpeed = 0.f;
+    // Upward speed (m/s) of a jump with Space while standing on something; 0: no jumping.
+    PROPERTY(Inspector, EditAnywhere, Category = "Walking", ClampMin = "0")
+    float jumpSpeed = 0.f;
 
     void Start() override;
     void Update() override;
@@ -85,4 +103,10 @@ private:
     glm::mat3 m_lastBodyBasis { 1.f };
     glm::vec3 m_flightVelocity { 0.f };
     void UpdateFlight(float deltaTime);
+    // Flight on or off (the toggle key): gravity and collision set for the mode.
+    void ApplyMode(bool flying);
+    bool m_modeApplied = false, m_appliedFlying = false;
+    bool m_gravityBeforeFlight = true;
+    bool m_toggleWasDown = false;
+    bool m_jumpWasDown = false;
 };
