@@ -336,6 +336,15 @@ struct BuildingAssemblySpec
     int ruin = RuinNone;      // BuildingRuin
     // How far below the ground floor its base course reaches (m; 0: the kit's plinth depth).
     float foundation = 0.f;
+    // The kit's base course (plinth) under the outside walls; off: none, and no basement storeys.
+    bool baseCourse = true;
+    // The ground against the outside walls (a building seated in a slope): points along the
+    // lowest tier's outline, in its order (x, z in the building frame; y the ground's height over
+    // the ground floor), linear between neighbours. A masonry bay with the ground over its floor by
+    // groundBlind or more is laid as the kit's plain wall (floor.blind: no window, door or
+    // overlay). Empty: none.
+    std::vector<glm::vec3> groundLine;
+    float groundBlind = .8f;
     // How far below the ground floor the ground in front of the entrance lies (m): steps down to it.
     float entranceDrop = 0.f;
     // Clear ground in front of its street walls, out to the roadbed (m; 0: not limited). With

@@ -291,8 +291,13 @@ while moving).
   - Test scene: `tools/apocalypse_interior_scene.py` -> `Scenes/Apocalypse/interiors_test.scene` (one
     building per kit plus the tenement damaged and partly collapsed; views "<name> street/hall/floor
     2/window/room").
-  Open: interior walls and ceilings are plain grey (no plaster/wallpaper materials); the four-panel doors'
-  trim texture is harsh up close; the stair core is stretched on tall ground floors (the terrain under
+  - Surfaces (2026-12-11): `tools/apocalypse_interior_surfaces.py` (run before `apocalypse_interiors.py`)
+    makes aged ambientCG floor, wall, ceiling, trim and core materials (`Interiors/Surfaces`, world-tiled,
+    dim: the power is off), a ceiling piece (`Pieces/ceiling_tri.mesh`) and room-side wall linings for the
+    masonry kits (`Interiors/Linings/<Kit>`, kit.json `innerParts`); each floor kit names its set in
+    floorkit.json `surfaces`. Checked in `interiors_test.scene` (Tenement room, Brownstone hall, Glass
+    modernist floor 2; RTX A2000 Laptop dev PC). Interior door frames use `door_trim_interior.material`.
+  Open: the four-panel door leaves are a harsh high-contrast white up close (the frame is fixed); the stair core is stretched on tall ground floors (the terrain under
   it is gone since the buildings stand on their base course, 2026-12-05); no floor holes for ruins (debris only); Door edits on a spawned door
   do not go through the editor's undo; no reference photos were collected for the interior doors.
   Streaming (user, 2026-12-04): rooms, partitions, landings, stairs and doors are always built; only the
@@ -358,6 +363,29 @@ while moving).
   (`basement.window`: its floor windows, floors -1, -2 ..., fake-room glass since nothing is behind
   them), the plinth under them; the glass kits keep the plain base. The cliffside tenements read as
   hillside buildings now. BuildingAssemblyTests `TestBaseCourse`.
+- **Seated instead of raised (2026-12-11, user: remove the foundations; stamp the outline into the
+  terrain and extrude it down):** `ground_settings` now seats every standing building
+  (.md/buildings_notes.md "Seated buildings"): sunk to the lowest ground along its outline, no base
+  course (`baseCourse` false, so no basement storeys either), the terrain cut along the outline at
+  its own height (`groundFollow`, `groundBand` 0.25) and dug out 0.3 m under the ground floor
+  (`groundDepth`); entrance steps only where the street in front still lies lower (844). Leaning
+  and toppled buildings keep the raised rule (`ground_settings(..., seated=False)`, 641). Tried
+  first on `Scenes/Apocalypse/building_ground_test.scene`. Applied in place on 2026-12-11
+  (`python tools/apocalypse_ground_rule.py`, then the alleys again): 42,463 buildings moved down,
+  median 1.36 m, up to 27.2 m at the waterfront; `settle_objects` moved 25,368 roof items onto the
+  lower roofs, 222,756 ruin pieces and ivy sheets with their buildings, and fitted 72,197 stand-in
+  boxes; then `ivy_on_ground` put the 70,620 ground ivy sheets (pieces.json attach "ground") on the
+  terrain at their wall (the lowest ground across the sheet: following the building left them
+  mid-wall on the uphill side or underground). Far meshes rebaked (BuildingFarMeshBake --shell, 3,067
+  cells; stale cell files removed). Captured (Vulkan, RTX A2000 Laptop 4 GB, 1280x720, with
+  ENGINE_FAR_BUILDINGS_DISTANT=0: the full run hit the known out-of-memory, engine_notes "Video
+  memory"): median, 4 m and waterfront buildings meet the ground with no gap or concrete; ivy starts
+  at the ground. The uphill walls now carry the ground: over 4 m on 1,729 buildings, over 10 m on 119
+  (waterfront lots, where the raised rule had a retaining wall). Not rerun through the ruin rule:
+  its states file (.local/apocalypse/ruin_rule/states.json) was gone, and a rerun would have
+  recomputed which buildings are collapsed. Later that day (user): bays the ground covers are plain
+  wall (`groundLine`, `groundBlind`; .md/buildings_notes.md "Seated buildings"): 36,562 buildings
+  got a ground line (world.buildings 5.7 -> 11.6 MB), far meshes rebaked.
 - **Ruined facades and tall ground floors (2026-12-05):** a damaged or partly collapsed masonry
   building loses clusters of upper bays (`BreakOpenings` in BuildingAssembler.cpp, after the assembly;
   the module, its overlays and props on that bay go; `BuildingAssembly.ruinOpenings`, -1: 0.06 damaged,

@@ -22,7 +22,10 @@
 #include "Core/Components/Path/SplineGeometry.h"
 #include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
+#include "Core/Components/Terrain/Roads/BridgeCable.h"
 #include "Core/Components/Terrain/Roads/BridgePier.h"
+#include "Core/Components/Terrain/Roads/BridgeTower.h"
+#include "Core/Components/Terrain/Roads/BridgeTruss.h"
 #include "Core/Components/Terrain/Roads/RoadDecks.h"
 #include "Core/Components/Terrain/Roads/RoadTunnels.h"
 #include "Core/Components/Terrain/Roads/RoadDebugLines.h"
@@ -597,6 +600,9 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // Bridge decks (RoadDecks): the roads' stretches off the ground.
     for (auto* decks:m_scene.GetComponents<Engine::Components::RoadDecks>()) decks->PrepareGeometry(m_graphicsProvider);
     for (auto* pier:m_scene.GetComponents<Engine::Components::BridgePier>()) pier->PrepareGeometry(m_graphicsProvider);
+    for (auto* cable:m_scene.GetComponents<Engine::Components::BridgeCable>()) cable->PrepareGeometry(m_graphicsProvider);
+    for (auto* tower:m_scene.GetComponents<Engine::Components::BridgeTower>()) tower->PrepareGeometry(m_graphicsProvider);
+    for (auto* truss:m_scene.GetComponents<Engine::Components::BridgeTruss>()) truss->PrepareGeometry(m_graphicsProvider);
     // Road tunnels' liners (RoadTunnels).
     for (auto* tunnels:m_scene.GetComponents<Engine::Components::RoadTunnels>()) tunnels->PrepareGeometry(m_graphicsProvider);
     // Road paths as coloured ribbons (debugging, ENGINE_DEBUG_ROADS=1): one per terrain manager.

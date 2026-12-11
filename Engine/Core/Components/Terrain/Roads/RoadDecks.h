@@ -34,6 +34,9 @@ public:
     float thickness = 1.2f;        // slab under the roadbed, metres
     float parapetHeight = 1.05f;   // above the sidewalk (or the roadbed without one)
     float parapetWidth = .4f;
+    // Metres from each deck end over which the parapets rise from nothing to parapetHeight (a deck
+    // starting at grade: no wall at the road's entrance); 0: full height to the ends.
+    float parapetLead = 0.f;
     float sidewalkRaise = .18f;    // a sidewalk's top above the roadbed
     float step = 4.f;              // metres between cross-sections (and at the road's points)
     int girders = 5;               // beams under the slab, spread across it (0: none)

@@ -3,7 +3,10 @@
 // road space (the CPU twin of Object.hlsl TerrainTrailRoadPaint), the GPU
 // packing, and the Road script publishing through a TerrainManager.
 #include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/Roads/BridgeCable.h"
 #include "Core/Components/Terrain/Roads/BridgePier.h"
+#include "Core/Components/Terrain/Roads/BridgeTower.h"
+#include "Core/Components/Terrain/Roads/BridgeTruss.h"
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
 #include "Core/Components/Terrain/Roads/RoadDecks.h"
 #include "Core/Components/Terrain/Roads/RoadTunnels.h"
@@ -2210,6 +2213,131 @@ void TestJoinRoads()
     Require(refused.other == nullptr && reason.find("lanes differ") != std::string::npos);
 }
 
+// A main cable over a span (Brooklyn's numbers): the curve meets both ends and
+// sags `sag` under the chord at mid-span; bands and suspenders every spacing
+// where the cable clears the deck; stays fan from the ends down to the deck;
+// handropes run over the cable's top; every triangle faces outward.
+void TestBridgeCable()
+{
+    BridgeCable cable;
+    cable.span = 486.3f;
+    cable.rise = 0.f;
+    cable.sag = 38.f;
+    cable.deckHeight = 40.f;
+    cable.startStays = 20;
+    cable.endStays = 20;
+    Require(Near(cable.CableHeightAt(0.f), 0.0) && Near(cable.CableHeightAt(cable.span), 0.0));
+    Require(Near(cable.CableHeightAt(.5f * cable.span), -38.0, 1e-3));
+    const auto geometry = cable.BuildGeometry();
+    Require(geometry.cable.Triangles() > 0 && geometry.rigging.Triangles() > 0);
+    Require(geometry.cable.positions.size() == geometry.cable.normals.size());
+    // Mid-span the cable is 2 m over the deck: every suspender there clears 0.5 m.
+    const size_t spaces = size_t(std::floor((cable.span - .5f * cable.suspenderSpacing) / cable.suspenderSpacing));
+    Require(geometry.suspenders > 0 && geometry.suspenders <= spaces);
+    Require(geometry.stays == 40);
+    {   // stays leave a tower's face: none starts inside the first 9 m
+        BridgeCable faced = cable;
+        faced.stayOffset = 9.f;
+        faced.handropes = false;
+        faced.suspenderSpacing = 0.f;
+        const auto rig = faced.BuildGeometry().rigging.positions;
+        float nearest = 1e9f;
+        for (const auto& p : rig) nearest = std::min(nearest, std::min(p.z, faced.span - p.z));
+        Require(nearest > 9.f - .1f);
+    }
+    Require(geometry.stanchions == size_t(std::round(cable.span / cable.stanchionSpacing)) + 1);
+    glm::vec3 low(1e9f), high(-1e9f);
+    for (const auto& p : geometry.cable.positions) { low = glm::min(low, p); high = glm::max(high, p); }
+    Require(Near(low.z, 0.0, .5) && Near(high.z, cable.span, .5));
+    Require(high.y <= .5f * cable.diameter * 1.13f + 1e-3f && low.y >= -38.f - .5f * cable.diameter * 1.13f - .05f);
+    glm::vec3 rigLow(1e9f), rigHigh(-1e9f);
+    for (const auto& p : geometry.rigging.positions) { rigLow = glm::min(rigLow, p); rigHigh = glm::max(rigHigh, p); }
+    Require(Near(rigLow.y, -cable.deckHeight, .05));   // suspenders and stays reach the deck
+    Require(rigHigh.y > cable.handropeHeight);          // handropes over the cable at the ends
+    Require(Near(rigHigh.x, cable.handropeSpread + .03 + .02, .02));
+    // Outward-facing: the cable's triangles turn away from its centre line.
+    size_t inward = 0;
+    for (size_t t = 0; t + 2 < geometry.cable.positions.size(); t += 3)
+    {
+        const glm::vec3 a = geometry.cable.positions[t], b = geometry.cable.positions[t + 1],
+                        c = geometry.cable.positions[t + 2];
+        const glm::vec3 n = glm::cross(b - a, c - a);
+        if (glm::length(n) < 1e-9f) continue;
+        const glm::vec3 average = geometry.cable.normals[t] + geometry.cable.normals[t + 1] + geometry.cable.normals[t + 2];
+        if (glm::dot(n, average) < 0.f) ++inward;
+    }
+    Require(inward == 0);
+    // A low deck under the whole span: no suspender, and none without a span.
+    cable.deckHeight = 0.f;
+    Require(cable.BuildGeometry().suspenders == 0);
+    cable.span = 0.f;
+    Require(cable.BuildGeometry().cable.positions.empty());
+    std::cout << "bridge cable: " << geometry.cable.Triangles() << " + " << geometry.rigging.Triangles()
+              << " triangles, " << geometry.suspenders << " suspenders\n";
+}
+
+// Generated bridge steel: every triangle faces out of its member; towers keep
+// the roadway's clearance open between the legs; trusses span their length at
+// their profile's depth, arches spring under the deck and meet it mid-span.
+void TestBridgeSteel()
+{
+    const auto bounds = [](const BridgeParts::Part& part, glm::vec3& low, glm::vec3& high)
+    {
+        low = glm::vec3(1e9f);
+        high = glm::vec3(-1e9f);
+        for (const auto& p : part.positions) { low = glm::min(low, p); high = glm::max(high, p); }
+    };
+    for (const char* style : {"Portal", "Lattice", "Lift"})
+    {
+        BridgeTower tower;
+        tower.style = style;
+        tower.height = 100.f;
+        tower.width = 30.f;
+        tower.deckHeight = 40.f;
+        const auto part = tower.BuildGeometry();
+        Require(part.Triangles() > 0 && part.positions.size() == part.normals.size());
+        glm::vec3 low, high;
+        bounds(part, low, high);
+        if (!(low.y > -.6f && low.y <= 1e-3f && high.y >= 103.f - 1e-3f && high.y <= 107.6f))
+            std::cout << style << " tower bounds y " << low.y << " to " << high.y << "\n";
+        Require(low.y > -.6f && low.y <= 1e-3f && high.y >= 103.f - 1e-3f && high.y <= 107.6f);
+        Require(high.x >= 15.f + .5f * tower.legWidth * (1.f - tower.taper) && Near(low.x, -high.x, 1e-3));
+        // Nothing between the legs over the roadway (40 m to 47 m), well inside them.
+        const float inside = 15.f - .5f * tower.legWidth - .5f;
+        for (const auto& p : part.positions)
+            Require(!(p.y > 40.5f && p.y < 46.5f && std::abs(p.x) < inside));
+    }
+    for (const char* profile : {"Flat", "Camelback", "Cantilever"})
+    {
+        BridgeTruss truss;
+        truss.profile = profile;
+        truss.span = 96.f;
+        truss.height = 12.f;
+        const auto part = truss.BuildGeometry();
+        Require(part.Triangles() > 0);
+        glm::vec3 low, high;
+        bounds(part, low, high);
+        Require(Near(low.z, 0.0, .6) && Near(high.z, 96.0, .6));
+        Require(high.y > truss.DepthAt(.5f) - truss.deckDepth - .1f);
+        Require(Near(high.x, .5 * truss.width, .6));
+    }
+    Require(BridgeTruss().DepthAt(0.f) == BridgeTruss().DepthAt(.5f));
+    {
+        BridgeTruss cantilever;
+        cantilever.profile = "Cantilever";
+        Require(cantilever.DepthAt(0.f) > 2.5f * cantilever.DepthAt(.5f));
+        BridgeTruss arch;
+        arch.placement = "Deck";
+        arch.profile = "Arch";
+        arch.span = 150.f;
+        arch.height = 30.f;
+        glm::vec3 low, high;
+        bounds(arch.BuildGeometry(), low, high);
+        Require(high.y < -arch.deckDepth + .01f && low.y < -arch.deckDepth - 30.f + .01f && low.y > -arch.deckDepth - 32.f);
+    }
+    std::cout << "bridge steel: towers, trusses and an arch built\n";
+}
+
 int main()
 {
     TimeCityRoads();
@@ -2234,6 +2362,8 @@ int main()
     TestRoadKit();
     TestRoadKitTraffic();
     TestRoadDecks();
+    TestBridgeCable();
+    TestBridgeSteel();
     TestProfileRoads();
     TestHiddenObjects();
     TestCutCrossings();

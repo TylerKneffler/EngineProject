@@ -52,6 +52,13 @@ struct TerrainStampCut
     std::vector<glm::vec2> outer;
     // Closed stamps: the strip's inner edge takes the terrain's height.
     bool flat = false;
+    // Flat stamps: the strip's inner edge never lies lower than this (a building seated in a
+    // slope: the ground meets its walls at its own height, never under the ground floor).
+    float flatFloor = -1e30f;
+    // With `fill`: the fill is dug this far under the border's lowest point (a building's
+    // basement, or a little to seat it in the ground): walls from the border down and a
+    // floor there, in place of the fill at the border (.md/buildings_notes.md "Seated").
+    float pitDepth = 0.f;
     glm::vec2 low{0.f}, high{0.f};   // the footprint's bounds (x, z)
     // Terrain triangles are cut only where their centre lies in this height
     // range (the stamp's own, grown by the band and a margin), so ground far

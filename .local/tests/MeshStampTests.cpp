@@ -351,6 +351,76 @@ void CurbStripCase()
     Check(wrong == 0, "one layer everywhere (no hole under the curb, no overlap)");
 }
 
+// A building seated in the ground (BuildingAssembly groundFollow, groundDepth): a flat cut
+// whose ring keeps the terrain's height but never drops under the ground floor, and its fill
+// dug out pitDepth under the floor with walls down from the ring. Two chunks share it.
+void SeatedPitCase()
+{
+    std::printf("-- seated building: ring on the ground, pit under the floor\n");
+    const float floorY = -.6f, depth = .3f;   // under the lowest ground round the outline
+    TerrainStampCut cut;
+    Check(MakeTerrainStampCut({{5.f, floorY, 4.f}, {11.f, floorY, 4.f}, {11.f, floorY, 12.f}, {5.f, floorY, 12.f}},
+        .25f, true, cut), "seated cut made");
+    cut.flatFloor = floorY;
+    cut.fill = true;
+    cut.fillCollisionOnly = true;
+    cut.pitDepth = depth;
+    cut.yHigh += 20.f;
+    float ringLow = 1e30f, ringHigh = -1e30f, wallArea = 0.f, floorArea = 0.f, inside = 0.f;
+    float lowestFill = 1e30f, highestFill = -1e30f;
+    bool wallsInward = true;
+    for (const auto& [x0, x1] : {std::make_pair(0.f, 8.f), std::make_pair(8.f, 16.f)})
+    {
+        std::vector<Vertex> vertices;
+        std::vector<uint32_t> indices, touched;
+        Sheet(x0, x1, vertices, indices);
+        StitchTerrainStamps(vertices, indices, {cut}, &touched);
+        const size_t before = indices.size();
+        const glm::vec2 low(x0, 0.f), high(x1, 16.f);
+        FillTerrainStampInteriors(vertices, indices, {cut}, &touched, &low, &high);
+        for (size_t t = 0; t + 2 < before; t += 3)
+            for (int k = 0; k < 3; ++k)
+            {
+                const auto& v = vertices[indices[t + k]];
+                const bool onRing = (std::abs(v.pos[0] - 5.f) < 1e-3f || std::abs(v.pos[0] - 11.f) < 1e-3f) &&
+                    v.pos[2] > 4.f - 1e-3f && v.pos[2] < 12.f + 1e-3f;
+                if (onRing) { ringLow = std::min(ringLow, v.pos[1]); ringHigh = std::max(ringHigh, v.pos[1]); }
+            }
+        for (size_t t = 0; t + 2 < before; t += 3)
+        {
+            glm::vec3 c(0.f);
+            for (int k = 0; k < 3; ++k) c += glm::vec3(vertices[indices[t + k]].pos[0], 0.f, vertices[indices[t + k]].pos[2]);
+            c /= 3.f;
+            if (c.x > 5.01f && c.x < 10.99f && c.z > 4.01f && c.z < 11.99f) inside += 1.f;
+        }
+        for (size_t t = before; t + 2 < indices.size(); t += 3)
+        {
+            const glm::vec3 a(vertices[indices[t]].pos[0], vertices[indices[t]].pos[1], vertices[indices[t]].pos[2]);
+            const glm::vec3 b(vertices[indices[t + 1]].pos[0], vertices[indices[t + 1]].pos[1], vertices[indices[t + 1]].pos[2]);
+            const glm::vec3 c(vertices[indices[t + 2]].pos[0], vertices[indices[t + 2]].pos[1], vertices[indices[t + 2]].pos[2]);
+            const glm::vec3 n = glm::cross(b - a, c - a);
+            for (const auto& p : {a, b, c}) { lowestFill = std::min(lowestFill, p.y); highestFill = std::max(highestFill, p.y); }
+            if (std::abs(n.y) > .5f * glm::length(n)) floorArea += .5f * std::abs(n.y);
+            else
+            {
+                wallArea += .5f * glm::length(n);
+                // Inward: towards the outline's middle (8, 8), as the sheet's faces point up.
+                const glm::vec3 middle = (a + b + c) / 3.f;
+                wallsInward = wallsInward && glm::dot(n, glm::vec3(8.f - middle.x, 0.f, 8.f - middle.z)) > 0.f;
+            }
+        }
+    }
+    Check(ringLow >= floorY - 1e-4f, "ring never under the ground floor");
+    Check(ringHigh > floorY + .3f, "ring keeps the terrain's height where it lies above the floor");
+    Check(inside == 0.f, "no ground left inside the outline");
+    Check(std::abs(lowestFill - (floorY - depth)) < 1e-4f, "pit floor pitDepth under the ground floor");
+    Check(std::abs(floorArea - 48.f) < .05f, "pit floor covers the outline once over both chunks");
+    Check(wallArea > 28.f * depth, "walls run from the ring down to the pit floor");
+    Check(wallsInward, "walls face into the pit");
+    std::printf("  ring %.3f..%.3f, fill %.3f..%.3f, floor %.2f m2, walls %.2f m2\n", ringLow, ringHigh, lowestFill,
+        highestFill, floorArea, wallArea);
+}
+
 int main(int argc, char** argv)
 {
     if (argc == 3 && std::string(argv[1]) == "--write-road")
@@ -514,6 +584,7 @@ int main(int argc, char** argv)
         std::remove(path);
     }
     CurbStripCase();
+    SeatedPitCase();
     std::printf(g_failures ? "%d FAILED\n" : "all passed\n", g_failures);
     return g_failures ? 1 : 0;
 }
