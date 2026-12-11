@@ -16,5 +16,12 @@
     "metallicRoughnessTexture": "Assets/Apocalypse/Interiors/Offices/Textures/MeetingTable_Oval_ORM.ktx2",
     "occlusionTexture": "Assets/Apocalypse/Interiors/Offices/Textures/MeetingTable_Oval_ORM.ktx2",
     "occlusionStrength": 0.6,
-    "useVertexColors": false
+    "useVertexColors": false,
+    "environmentDiffuseStrength": 0.22,
+    "ambientColor": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "reflectionStrength": 0.05
 }

@@ -3675,14 +3675,11 @@
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_Flat.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD0.mesh",
-   "lods": [
-    "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Flat_Body_LOD2.mesh"
-   ],
+   "lods": [],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Flat.material",
    "lodDistances": [
-    6,
-    16
+    40.0,
+    120.0
    ],
    "source": "sf:computer_desktop:561abc2fc95941609fc7bc6f232895c2"
   },
@@ -3704,12 +3701,12 @@
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD0.mesh",
    "lods": [
     "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD2.mesh"
+    "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Set_Body_LOD1.mesh"
    ],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Tower_Set.material",
    "lodDistances": [
-    6,
-    16
+    40.0,
+    120.0
    ],
    "source": "sf:computer_set25:072e7111ef104bc4a62bd66dc9edf42d"
   },
@@ -3756,14 +3753,11 @@
    ],
    "prefab": "Assets/Apocalypse/Interiors/Offices/Prefabs/Computer_Tower.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Body_LOD0.mesh",
-   "lods": [
-    "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Offices/Meshes/Computer_Tower_Body_LOD2.mesh"
-   ],
+   "lods": [],
    "material": "Assets/Apocalypse/Interiors/Offices/Materials/Computer_Tower.material",
    "lodDistances": [
-    6,
-    16
+    40.0,
+    120.0
    ],
    "source": "sf:pc_office_tower:69188a48a0b04b18aa015719b0551eaa"
   },
@@ -4538,14 +4532,11 @@
    ],
    "prefab": "Assets/Apocalypse/Interiors/Grocery/Prefabs/Checkout_Double.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD0.mesh",
-   "lods": [
-    "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD2.mesh"
-   ],
+   "lods": [],
    "material": "Assets/Apocalypse/Interiors/Grocery/Materials/Checkout_Double.material",
    "lodDistances": [
-    14,
-    40
+    117.1,
+    351.3
    ],
    "source": "sf:checkout_supermarket:e750d80c13be46dca46d1eb8412770b3"
   },
@@ -5390,12 +5381,12 @@
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD0.mesh",
    "lods": [
     "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD2.mesh"
+    "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Grey_Body_LOD1.mesh"
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/ATM_Grey.material",
    "lodDistances": [
-    8,
-    22
+    40.0,
+    120.0
    ],
    "source": "sf:atm_1:22ca75eb5e0d4ee0a02c5b5100a55006"
   },
@@ -5417,12 +5408,12 @@
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD0.mesh",
    "lods": [
     "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD2.mesh"
+    "Assets/Apocalypse/Interiors/Business/Meshes/ATM_Black_Body_LOD1.mesh"
    ],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/ATM_Black.material",
    "lodDistances": [
-    8,
-    22
+    40.0,
+    120.0
    ],
    "source": "sf:atm_6:b90a744d75e54dc194c592200a8d56f6"
   },
@@ -5496,14 +5487,11 @@
    ],
    "prefab": "Assets/Apocalypse/Interiors/Business/Prefabs/Vending_Dark.prefab",
    "mesh": "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Dark_Body_LOD0.mesh",
-   "lods": [
-    "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Dark_Body_LOD1.mesh",
-    "Assets/Apocalypse/Interiors/Business/Meshes/Vending_Dark_Body_LOD2.mesh"
-   ],
+   "lods": [],
    "material": "Assets/Apocalypse/Interiors/Business/Materials/Vending_Dark.material",
    "lodDistances": [
-    9,
-    26
+    45.8,
+    137.3
    ],
    "source": "sf:vending_dark:fb0516c9c6954e5dbeb420aaa48059c0"
   },

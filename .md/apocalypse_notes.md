@@ -371,6 +371,105 @@ while moving).
   flights (Brownstone 2 x 2.7 m, glass towers 2 x 3.5 m) instead of one stretched flight; the upper ones
   are `core.flight`, the core without its doorway (`apocalypse_kit_tenement.closed_core`, written beside
   each kit's core_stair.mesh). BuildingAssemblyTests `TestRuinOpenings`, `TestBaseCourse`.
+- **Breaches, disarray and tilted buildings (2026-12-10):** toward the reference images (open floors
+  behind broken facades, a tower fallen onto another, ransacked rooms), built as routes for players and
+  NPCs. All of it is saved building data the editor shows and edits.
+  - `BuildingAssembly.breaches` (inspector "Breaches": Face, Column, Floor, Bays wide, Storeys high,
+    Depth; `BuildingAssemblySpec::Breach`): `CutBreaches` in BuildingAssembler.cpp, a pass over the
+    assembled pieces before `BreakOpenings`. The wall's bays in the range go with what hangs on them;
+    behind them the floor slabs above the breach's lowest storey are cut back with a ragged convex ring
+    (the top storey's by Depth, less per storey down: stepped ledges with their rooms open), partitions
+    are trimmed at the edge, doors and furnishings on the lost floor removed, other walls' bays, end
+    strips and corner piers standing in the void cut; reaching the top storey it takes the crown and the
+    roof behind. Never cut: the stair core (the cut stops 0.7 m short of it) and the lowest storey's
+    floor, so a breach from Floor 0 is a way in off the street. Where a ledge is at least the storey's
+    rise / tan 36 deg + 0.3 m long, a fallen slab leans from the upper floor's edge down to the ledge
+    (`interior.ramp`: walkable, in the collider; its foot and its head are kept clear of partitions and
+    furniture), a second way between storeys; a two-storey ground breach needs Depth >= ground height /
+    0.727 + 0.3 (tenement 5.3 m). Other cut edges sag by chance (`interior.sag`). Masonry kits get their
+    jagged stubs (`ruin.edge`) beside the opening, slabs a dark edge strip (`interior.floor.edge`). A
+    tower's bays are its blocks (4 storeys), so its breaches are at least a block high. Far meshes follow
+    (the record hash includes the breaches); a far shell shows a breach as a recess onto its backing prism.
+    BuildingAssemblyTests `TestBreaches`.
+  - `BuildingAssembly.disarray` (0..1, "Interior"): scales the floor kit's new damage level
+    `damage.abandoned` (furniture gone, tipped or shoved, doors off) and strews `damage.litter` (paper,
+    boxes, cans, suitcases; `tools/apocalypse_interiors.py` `DAMAGE`, `LITTER`); a ruined building takes
+    the worse of that and its ruin's level per share. Not part of the far mesh hash.
+  - A building archive record has optional `pitch` and `roll` (`BuildingArchive::Record::Matrix`; the
+    building object's rotation x and z in the editor, kept by Collect/RestoreCellBuildings and the far
+    meshes): a building tipped about its front's base edge.
+- **City-wide ruin pass (2026-12-11):** `tools/apocalypse_ruin_rule.py` now plans breaches
+  (`plan_breaches`, rule "breaches"), picks heaps and loose debris by the kit's material family (rule
+  "materials"), tilts buildings (`tilt_buildings`, rules "toppled" and "leaning": the record's `pitch`)
+  and clears what stood on ruined walls (`clear_ruined_walls`). Run over the city: 10,115 breached
+  buildings (12,277 breaches, 5,017 ways in off the street, 2,734 walk-up slabs), 150 toppled and 652
+  leaning. Far meshes rebaked (3,067 cells, 221 s, `--force --shell`). Times Square street view 18.4 ms
+  median, p95 21.0 ms (RTX 4090, Vulkan, 1280x720; 18.2 ms before the pass). The data before the pass
+  is in `.local/apocalypse/backup/2026-12-11_before_ruin_pass/`.
+  - Seen in the captures, open: a collapsed lot reads as a small grey heap beside a blank party wall
+    (bigger piles in the lot's material, a broken party wall); brownstone wall ends are red brick
+    (wall end by family); rooms behind windows and breaches are bright (interiors are to be dark: no
+    power); a breach's opening is clean, with little rubble under it.
+  - **Rejected (user, 2026-12-11):** a whole building tipped rigidly from its base does not look real
+    ("there should be bending, stretching and large chunks taken out"). The 150 toppled records are to
+    be replaced by wrecked towers (next item); small leans may stay if they pass a look.
+  - Engine fix found by this pass: `BuildingFarMeshes::RunDistant` kept a distant cell pending for ever
+    when none of its buildings baked to a mesh (a cell of collapsed lots), merging it again every frame,
+    so "far objects settled" never came and captures timed out waiting for residency. Such a cell is
+    now marked missing and keeps its boxes. `ENGINE_FAR_OBJECT_LOG=1` also prints the terrain's pending
+    far-object cells every 300 frames.
+- **Front room (2026-12-11; user: "fences in cars, stairs going out into the road"):** where a lot
+  fronts the roadbed, a brownstone's stoop (3.2 m out) and areaway railing (1.8 m) stood in the road
+  among the parked cars, and the entrance steps of a raised building ran up to 7.8 m out. Measured
+  city-wide: 2,082 of 39,077 street-fronting buildings had steps past the curb, 689 of them the kit's
+  own stoop; the street of the "Ruins partly collapsed view" has 0.25-1 m between facade and roadbed.
+  - `BuildingAssembly.frontRoom` (inspector "Building"; `BuildingAssemblySpec::frontRoom`): clear ground
+    in front of its street walls out to the roadbed (m; 0: not limited). The assembler keeps 0.3 m
+    free: with less than the kit's ground bays need (kit.json `frontRoom`: `{"ground": [reach, role],
+    "entrance": [reach, role]}`, `BuildingKitDefinition::FrontRoom`) the plain bay and the entrance
+    are laid as the kit's flush ones (Brownstone: `ground.shop` for the areaway bays, `ground.service`,
+    a door at street level, for the stoop; its inside landing follows that door's sill). The
+    entrance steps (`entranceDrop`) go straight out only where the flight ends short of the roadbed;
+    else a landing and the flight turned along the facade toward the longer side of the front; with
+    under 0.8 m for a landing the door opens over the base. BuildingAssemblyTests `TestFrontRoom`.
+  - `tools/apocalypse_ground_rule.py` measures it (`front_room`: the nearest roadbed within 9 m of the
+    front, 4 m of the other walls) for every record and writes the kits' `frontRoom` from their
+    modules' bounds (`front_room_for`; only the Brownstone has flatter bays to fall back on). Run
+    standalone it now leaves tilted records seated (it re-raised the 802 on its first run; restored).
+    4,697 buildings have less than 3.5 m in front. Far meshes rebaked (4 min; the far-mesh key
+    leaves an unset `frontRoom` out, so adding the property did not invalidate the cache by itself).
+  - Open: tenement and loft entrances (0.9 m and 1.2 m out) have no flush fallback: 140 of them stand
+    within 1 m of a roadbed. Parked cars are not checked against what stands on the sidewalk.
+- **Wrecked towers (2026-12-11, first model, waiting for the user's go-ahead on the set):** whole
+  destroyed buildings modelled in Blender, for what the kit assembler cannot do (look targets 6-13 in
+  `.local/reference-images/apocalypse/README.md`: towers gutted to slabs and columns, slices torn out
+  with slabs hanging off the break, a tower kinked over onto its neighbour). The kit breaches stay the
+  city-wide walk-in routes.
+  - `tools/blender/wreck.py` builds one from a recipe: the facade from the kit's own bay modules (so
+    it matches the standing buildings beside it), each panel kept, kept without glass or gone; a slab
+    per storey with ragged breaks where the damage field took it, columns (stumps under lost floors),
+    the kit's stair core on every storey; broken slab panels hanging off the breaks by their bars;
+    then everything bent about a spine (a lean and kinks spread over a few storeys); piles at the
+    foot made of broken floor panels, some stacked, over a bed of smaller pieces. Damage field:
+    ellipsoid chunks with a noisy surface, a ragged top, facade stripping by noise. Detail levels are
+    built again with less, not decimated. A collision mesh (slabs, columns, stairs, standing facade,
+    piles) makes floors and stairs walkable.
+  - `tools/apocalypse_wrecks.py` holds the recipes (`WRECKS`), runs Blender, installs meshes and
+    prefab under `Assets/Apocalypse/Wrecks` and writes `wrecks.json` (size, triangles, where the bend
+    puts the roof and the front face: for fitting a wreck against a neighbour); `--render` renders
+    each into `.local/apocalypse/wrecks/renders`. The `.blend` of level 0 is kept in
+    `.local/apocalypse/wrecks`. `tools/apocalypse_wreck_scene.py` writes
+    `Scenes/Apocalypse/wrecks_test.scene`: each wreck with a standing tower of its kit across a 24 m
+    street, as tall as the wreck's bent face is high there, and nine views per wreck.
+  - `Wreck_Precast_Kinked_A` (PrecastFinTower, 40 x 30 m, 30 storeys, kinked 22 degrees at storey 11):
+    427,754 / 187,104 / 77,766 triangles, levels at 160 m and 520 m, collision 27,510 triangles, 229 MB
+    of meshes (a vertex is 264 bytes; corners that differed only in paint are merged, bars are shaded
+    smooth: it was 329 MB). Test scene on the RTX 4090, Vulkan, 1280x720: 2.8 ms median.
+  - Open: the set (gutted standing towers, glass and masonry kits; a wreck is tower kits with
+    `blockBays` and a rectangle only), vegetation on wrecks (look targets 11-13), placing them in the
+    city (by footprint and height within a stretch, a kinked one where its bent face meets a roof
+    across the street; the building record removed; a layer drawn far enough for a tower), mesh size
+    (keep the set small and reuse it), the clean stair core where the tower is torn open.
 - **Fit of the distant boxes (2026-12-05):** about 70 % of the box buildings ended in a part storey
   (windows cut by the roof): the box facades now fit whole storeys to the box height
   (`BoxFacadeMapping`). The assembled buildings' stand-in boxes are fitted to their building's roof

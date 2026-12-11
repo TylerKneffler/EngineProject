@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -58,6 +59,30 @@ float Metres(const char* text, const char* name)
     if (end == text || *end || !std::isfinite(value) || value <= 0.0 || value > 1000.0)
         throw std::runtime_error(std::string("invalid ") + name);
     return static_cast<float>(value);
+}
+
+// --shots <file>: one shot per line, "name ex,ey,ez tx,ty,tz" ('#' starts a comment).
+void ReadShots(const char* path, std::vector<Engine::Game::GameBenchmarkOptions::Shot>& shots)
+{
+    std::ifstream file(path);
+    if (!file) throw std::runtime_error(std::string("shots file not found: ") + path);
+    std::string line;
+    while (std::getline(file, line))
+    {
+        if (const auto hash = line.find('#'); hash != std::string::npos) line.erase(hash);
+        for (char& c : line) if (c == '\r' || c == '\t') c = ' ';
+        std::istringstream words(line);
+        std::string name, eye, target;
+        if (!(words >> name)) continue;
+        if (!(words >> eye >> target))
+            throw std::runtime_error("shot '" + name + "' needs eye and target (x,y,z x,y,z)");
+        Engine::Game::GameBenchmarkOptions::Shot shot;
+        shot.name = name;
+        shot.eye = Vector3(eye.c_str(), "shot eye");
+        shot.target = Vector3(target.c_str(), "shot target");
+        shots.push_back(shot);
+    }
+    if (shots.empty()) throw std::runtime_error(std::string("no shots in ") + path);
 }
 
 // --cpu-sample: in-process sampling profile of the measured frames, written
@@ -150,7 +175,10 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         else if (key == "--disable-clustered-lighting") options.disableClusteredLighting = true;
         else if (key == "--camera-position") options.cameraPosition = Vector3(value(), "camera position");
         else if (key == "--camera-target") options.cameraTarget = Vector3(value(), "camera target");
+        else if (key == "--debug-roads") _putenv_s("ENGINE_DEBUG_ROADS", "1");   // road paths as coloured ribbons
         else if (key == "--viewpoint") options.viewpoint = value();
+        else if (key == "--shots") ReadShots(value(), options.shots);
+        else if (key == "--shot-frames") options.shotFrames = Number(value(), "shot frames", 100000);
         else if (key == "--route") options.route = value();
         else if (key == "--route-speed") options.routeSpeed = Metres(value(), "route speed");
         else if (key == "--route-look-ahead") options.routeLookAhead = Metres(value(), "route look-ahead");
@@ -169,7 +197,8 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
                 "[--warmup 120 --frames 300 --out .local/performance-logs] "
                 "[--require-terrain] [--require-streamed-cells] [--wait-for-residency <seconds>] "
                 "[--drive-forward <frames>] [--look-yaw <pixels/frame>] [--require-movement] [--max-fps <fps>] [--profile <video profile>] "
-                "[--disable-clustered-lighting] [--viewpoint <camera object>] [--camera-position x,y,z] [--camera-target x,y,z] "
+                "[--disable-clustered-lighting] [--debug-roads] [--viewpoint <camera object>] [--camera-position x,y,z] [--camera-target x,y,z] "
+                "[--shots <file: name x,y,z x,y,z per line> [--shot-frames <frames held per shot, default 60>]] "
                 "[--route <SplinePath object> [--route-speed <m/s, default 6>] [--route-look-ahead <m, default 12>]] "
                 "[--cpu-sample] [--foreground]\n"
                 "--prefab frames one prefab in a stage scene (--scene, default Basics/default.scene) "
@@ -219,6 +248,16 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
                 throw std::runtime_error("--route needs more than eight measured frames");
             options.driveForwardFrames = options.frames - 8u;
         }
+    }
+    if (!options.shots.empty())
+    {
+        if (!options.route.empty() || options.cameraPosition || options.cameraTarget ||
+            !options.viewpoint.empty() || options.driveForwardFrames || options.lookYawPixels)
+            throw std::runtime_error("--shots places the camera itself: no --route, --viewpoint, "
+                "--camera-position, --camera-target, --drive-forward or --look-yaw with it");
+        // Loaded once, each shot after the residency wait of its pose.
+        options.frames = uint32_t(options.shots.size()) * options.shotFrames;
+        if (!options.residencyTimeoutSeconds) options.residencyTimeoutSeconds = 120;
     }
     if (options.driveForwardFrames && options.frames < options.driveForwardFrames + 8u)
         throw std::runtime_error("--frames must include the forward input and eight setup frames");
