@@ -113,6 +113,29 @@ constexpr int ShellLevel = 3;
 
 uint8_t FarCategory(int level, bool distant, bool shell) { return shell ? 8 : distant ? 7 : level >= 1 ? 6 : 2; }
 
+// A cache directory on disk. One that does not exist yet (a fresh checkout: the cache is not in
+// git) gives Mesh::ResolveFilePath nothing to find, and came back as written, relative to the
+// working directory: the start bake of "Assets/.../FarBuildings" then filled a second Assets/
+// tree at the repository root, which later runs read in place of the scene's (2026-12-11). Its
+// nearest existing ancestor is resolved instead (Assets/... to the checkout's assets, as
+// BuildingFarMeshBake does) and the rest appended.
+std::string ResolveCacheDirectory(const std::string& path)
+{
+    std::error_code error;
+    const std::string resolved = Mesh::ResolveFilePath(path);
+    if (std::filesystem::exists(resolved, error)) return resolved;
+    std::filesystem::path parent = std::filesystem::path(path).lexically_normal(), tail;
+    while (parent.has_parent_path() && parent.parent_path() != parent)
+    {
+        tail = tail.empty() ? parent.filename() : parent.filename() / tail;
+        parent = parent.parent_path();
+        const std::string ancestor = Mesh::ResolveFilePath(parent.generic_string());
+        if (std::filesystem::exists(ancestor, error))
+            return (std::filesystem::path(ancestor) / tail).lexically_normal().generic_string();
+    }
+    return resolved;
+}
+
 // A runtime far mesh object under parent: one material's merged geometry. Its id, or 0.
 uint64_t AddFarObject(Engine::Scene::Scene& scene, Engine::Core::Object& parent, Mesh::PreparedTerrainGeometry& data,
     FarBuffers buffers, const std::string& materialPath, const std::string& name, bool castShadows,
@@ -272,6 +295,16 @@ BuildingFarMeshSettings BuildingFarMeshes::Settings() const
     return settings;
 }
 
+const std::string& BuildingFarMeshes::CacheDirectory()
+{
+    if (m_cachePath.empty() || m_cachePathOf != cacheDirectory)
+    {
+        m_cachePathOf = cacheDirectory;
+        m_cachePath = ResolveCacheDirectory(cacheDirectory);
+    }
+    return m_cachePath;
+}
+
 void BuildingFarMeshes::Start()
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
@@ -294,7 +327,7 @@ void BuildingFarMeshes::RebuildCache(Engine::Scene::Scene& scene)
     const auto archive = manager ? manager->GetBuildingArchive() : nullptr;
     if (!archive) return;
     const std::string archivePath = Mesh::ResolveFilePath(manager->buildingArchive);
-    const std::string directory = Mesh::ResolveFilePath(cacheDirectory);
+    const std::string directory = CacheDirectory();
     std::error_code error;
     const auto size = std::filesystem::file_size(archivePath, error);
     const auto written = std::filesystem::last_write_time(archivePath, error).time_since_epoch().count();
@@ -625,7 +658,7 @@ void BuildingFarMeshes::Run(Engine::Scene::Scene& scene)
                 sources.push_back(assembly ? assembly->Serialize() : Engine::Serialization::JsonValue());
                 if (settings.shell.enabled) shellKeys.push_back(assembly ? BuildingFarShellKey(*assembly, settings) : 0);
             }
-            const std::string directory = Mesh::ResolveFilePath(cacheDirectory);
+            const std::string directory = CacheDirectory();
             const std::string path = BuildingFarMeshCellPath(directory, cell.key);
             cell.job = std::async(std::launch::async, [path, directory, sources = std::move(sources), keys = std::move(keys),
                                                           shellKeys = std::move(shellKeys), settings]() {
@@ -923,7 +956,7 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
     std::sort(wanted.begin(), wanted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     size_t running = 0;
     for (const auto& [cell, distant] : m_distant) running += distant.job.valid();
-    const std::string directory = Mesh::ResolveFilePath(cacheDirectory);
+    const std::string directory = CacheDirectory();
     const auto settings = Settings();
     auto* parent = root;
     for (const auto& [distance, cell] : wanted)

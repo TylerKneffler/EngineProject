@@ -1118,6 +1118,14 @@ double Seconds()
 }
 }
 
+// Shared prefab parts: while playing, and in Edit mode unless the scene keeps per-kit
+// objects there (SceneSettings::editorSharedRoadKits).
+bool RoadKit::SharedParts() const
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    return SharedPrefabParts::Enabled() && scene && (scene->HasStarted() || scene->settings.editorSharedRoadKits);
+}
+
 uint64_t RoadKit::QuickSignature(IGraphicsProvider* provider) const
 {
     auto* source = Source();
@@ -1134,8 +1142,7 @@ uint64_t RoadKit::QuickSignature(IGraphicsProvider* provider) const
     }
     MixValue(signature, Owner ? Owner->transform.GetWorldMatrix() : glm::mat4(1.f));
     MixValue(signature, Owner && Owner->IsEnabledInHierarchy());
-    auto* scene = Owner ? Owner->GetScene() : nullptr;
-    MixValue(signature, SharedPrefabParts::Enabled() && scene && scene->HasStarted());
+    MixValue(signature, SharedParts());
     MixValue(signature, provider);
     return signature;
 }
@@ -1203,8 +1210,7 @@ uint64_t RoadKit::ContentSignature(const Frame& frame) const
             }
         }
     }
-    auto* scene = Owner ? Owner->GetScene() : nullptr;
-    MixValue(hash, SharedPrefabParts::Enabled() && scene && scene->HasStarted());
+    MixValue(hash, SharedParts());
     return hash;
 }
 
@@ -1272,7 +1278,7 @@ void RoadKit::FinishBuild(IGraphicsProvider* provider, Build& build)
     }
     if (!build.needed) return;
     auto* scene = Owner->GetScene();
-    const bool shared = SharedPrefabParts::Enabled() && scene->HasStarted();
+    const bool shared = SharedParts();
     m_built = build.signature;
     try
     {
