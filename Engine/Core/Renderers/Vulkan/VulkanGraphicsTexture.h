@@ -5,6 +5,7 @@
 #include "VulkanCommon.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -53,6 +54,7 @@ public:
     // Another graphics set was bound on this thread's command buffer outside Bind (post-process).
     static void ForgetBoundSet();
     VkDescriptorSetLayout GetDescriptorSetLayout() const { return m_layout; }
+    VkSampler GetSampler() const { return m_sampler; }
     // Set 1 of the graphics pipeline layout: the per-draw storage buffers (see the constructor).
     static constexpr uint32_t DrawBufferCount = 4;
     static constexpr uint32_t DrawBufferBindings[DrawBufferCount] = { 11, 12, 46, 47 };
@@ -147,6 +149,28 @@ private:
     mutable std::recursive_mutex m_uploadMutex;
 };
 
+// Editor UI images of engine textures (IGraphicsTexture::GetUiHandle): an ImGui descriptor per
+// texture, made on first use through the hooks VulkanEditorRenderer installs (none in the game,
+// where GetUiHandle is null). A texture an image drew stays alive until that frame's submission
+// completes, and descriptors are freed on the editor's frame thread, which owns ImGui's pool.
+class VulkanUiTextures
+{
+public:
+    using RegisterHook = std::function<void*(VkSampler, VkImageView, VkImageLayout)>;
+    using UnregisterHook = std::function<void(void*)>;
+    // Empty hooks (UI shut down) drop every registration: the pool they came from is gone.
+    static void SetHooks(RegisterHook registerTexture, UnregisterHook unregisterTexture);
+    // UI thread, while drawing a frame. `handle`/`generation` are the texture's cache.
+    static void* Acquire(const VulkanGraphicsTexture& texture, VkSampler sampler,
+        void*& handle, uint64_t& generation);
+    // Any thread: the texture is being destroyed.
+    static void Release(void* handle, uint64_t generation);
+    // Editor frame thread: the frame that drew the acquired images was submitted as `token`.
+    static void FrameSubmitted(uint64_t token);
+    // Editor frame thread, before the UI draws: release finished frames, free descriptors.
+    static void Collect(const std::function<bool(uint64_t)>& complete);
+};
+
 class VulkanGraphicsTexture final : public Engine::Graphics::IGraphicsTexture
 {
 public:
@@ -158,6 +182,7 @@ public:
     {
         return reinterpret_cast<void*>(m_image.image);
     }
+    void* GetUiHandle() const override;
     VkImageView GetView() const { return m_image.view; }
     uint64_t GetIdentity() const { return m_identity; }
     // Dedicated image allocation size (excludes staging and descriptors).
@@ -192,6 +217,9 @@ private:
     VkFramebuffer m_framebuffer = VK_NULL_HANDLE;
     uint32_t m_width = 0;
     uint32_t m_height = 0;
+    bool m_arrayView = false;
+    mutable void* m_uiHandle = nullptr;
+    mutable uint64_t m_uiGeneration = 0;
 };
 
 class VulkanTextureFactory final : public Engine::Graphics::IGraphicsTextureFactory

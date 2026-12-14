@@ -36,6 +36,17 @@ GPU (~15 ms). frames.jsonl carries `prepare_content_geometry_ms`, `prepare_build
 - [ ] Bridge and tunnel meshes have no detail levels (1.27M triangles in view on the loop).
 - [ ] Foliage LOD0 share, terrain-hidden checks (10x since Dec 7) and VRAM (4.2 -> 10 GB since Dec 7): look
   at why each grew.
+  - VRAM at "Times Square street" (Vulkan 1080p, RTX A2000 Laptop 4 GB, 2026-12-14): device geometry arena
+    2,560 MB with shells, 1,600 MB with `ENGINE_BUILDING_SHELLS=0` (textures 894 / 1,233 MB). Vulkan failed the
+    frame when video memory ran out (DX12 pages out: 119 ms median). Now static buffers and images fall back to
+    system memory, and the project's geometry memory budget (`DetailBudgetSettings::geometryBudgetEnabled`)
+    pulls the shells' reach in (6,000 -> 1,500 m there; 43 ms median). Headroom stays ~-1.2 GB even at 1,500 m:
+    the rest of the near content does not fit 4 GB less the 512 MB reserve.
+- [ ] **Vulkan editor: memory grows to 18 GB in Play on the apocalypse scene** (2026-12-14, RTX A2000 Laptop
+  4 GB): `Editor.exe --editor-renderer Vulkan`, auto profile of `Apocalypse/manhattan_apocalypse.scene`, private
+  bytes 7.2 GB in edit mode -> 19.5 GB after 150 Play frames, frames 2-11 s (scene prepare and simulation, i.e.
+  paging; GPU timing invalid). `Basics/default.scene` peaks at 1.1 GB. No `[Vulkan] video memory full` line was
+  printed, so the system-memory geometry fallback is not the obvious cause. Compare with a DX12 editor run.
 
 ### Later: the setting (destruction and post-apocalyptic theming)
 

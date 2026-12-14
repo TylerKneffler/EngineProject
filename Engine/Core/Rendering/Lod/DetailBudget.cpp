@@ -10,6 +10,8 @@ namespace Engine::Rendering
 namespace
 {
 struct VideoMemory { uint64_t budget = 0, usage = 0; };
+// Video memory kept free for spikes by the texture and geometry budgets.
+uint64_t VideoMemoryReserve(uint64_t budget) { return std::max<uint64_t>(uint64_t(512) << 20, budget / 10); }
 
 // Local video memory the OS grants this process, and what it uses now, on
 // the high-performance adapter (the one the renderers pick). Works for every
@@ -78,6 +80,7 @@ void DetailBudget::Configure(const std::vector<Engine::Model::ProjectLayer>& lay
         m_settings.textureBudgetMiB = std::clamp(m_settings.textureBudgetMiB, 64.f, 65536.f);
         m_settings.extendedTextureBudget = std::clamp(m_settings.extendedTextureBudget, 0.f, 1.f);
         m_lastTextureSample = {};
+        m_lastHeadroomSample = {};
         m_costBudget = 0.0;
         m_smoothedDrawnCost = 0.0;
         m_lowerUrgency = 0.f;
@@ -305,7 +308,7 @@ uint64_t DetailBudget::UpdateTextureBudget(uint64_t textureBytes)
     // (buffers, render targets, terrain, staging) and a reserve for spikes.
     // Textures are excluded from the usage, so the pool does not shrink just
     // because it filled up.
-    const uint64_t reserve = std::max<uint64_t>(512 * MiB, memory.budget / 10);
+    const uint64_t reserve = VideoMemoryReserve(memory.budget);
     const uint64_t others = memory.usage > textureBytes ? memory.usage - textureBytes : 0;
     const uint64_t spare = memory.budget > others + reserve ? memory.budget - others - reserve : 0;
     uint64_t extended = spare > base
@@ -327,6 +330,42 @@ DetailBudget::TextureBudgetStatus DetailBudget::GetTextureBudgetStatus() const
 {
     std::lock_guard lock(m_mutex);
     return m_texture;
+}
+
+bool DetailBudget::GeometryBudgetEnabled() const
+{
+    std::lock_guard lock(m_mutex);
+    return m_settings.geometryBudgetEnabled;
+}
+
+int64_t DetailBudget::VideoMemoryHeadroom()
+{
+    std::lock_guard lock(m_mutex);
+    if (!m_settings.geometryBudgetEnabled) return 0;
+    const auto now = std::chrono::steady_clock::now();
+    if (m_headroom.sampled && m_lastHeadroomSample != std::chrono::steady_clock::time_point{} &&
+        now - m_lastHeadroomSample < std::chrono::seconds(1))
+        return m_headroom.headroomBytes;
+    m_lastHeadroomSample = now;
+    const VideoMemory memory = QueryVideoMemory();
+    if (!memory.budget)
+    {
+        m_headroom = {};
+        return 0;
+    }
+    m_headroom.sampled = true;
+    m_headroom.vramBudgetBytes = memory.budget;
+    m_headroom.vramUsageBytes = memory.usage;
+    m_headroom.reserveBytes = VideoMemoryReserve(memory.budget);
+    m_headroom.headroomBytes = static_cast<int64_t>(memory.budget) - static_cast<int64_t>(memory.usage) -
+        static_cast<int64_t>(m_headroom.reserveBytes);
+    return m_headroom.headroomBytes;
+}
+
+DetailBudget::VideoMemoryHeadroomStatus DetailBudget::GetVideoMemoryHeadroomStatus() const
+{
+    std::lock_guard lock(m_mutex);
+    return m_headroom;
 }
 
 void DetailBudget::PublishScales(double seconds)

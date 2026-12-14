@@ -888,6 +888,38 @@ void BuildingFarMeshes::RemoveBlocks(Engine::Scene::Scene& scene)
     for (auto& [cell, distant] : m_distant) distant.inBlock = false;
 }
 
+float BuildingFarMeshes::ShellReach()
+{
+    // Never in past the level-2 cells' own reach.
+    const float lowest = std::min(shellMaxDistance, std::max(shellDistance, distantDistance));
+    if (m_shellReach < 0.f || m_shellReach > shellMaxDistance) m_shellReach = shellMaxDistance;
+    m_shellReach = std::max(m_shellReach, lowest);
+    auto& budget = Engine::Rendering::DetailBudget::Get();
+    if (!budget.GeometryBudgetEnabled()) return m_shellReach = shellMaxDistance;
+    // Controller timing (engine-internal): released shells take a few seconds to leave video
+    // memory, and a step out right after a step in would bring the shortage straight back.
+    const auto now = std::chrono::steady_clock::now();
+    const auto wait = m_shellReachShrunk ? std::chrono::seconds(30) : std::chrono::seconds(3);
+    const int64_t headroom = budget.VideoMemoryHeadroom();
+    const bool shortNow = headroom < 0;
+    if (!shortNow && now - m_shellReachChanged < wait) return m_shellReach;
+    if (shortNow && now - m_shellReachChanged < std::chrono::seconds(3)) return m_shellReach;
+    // Eight steps between the two distances, 250 m at least; out again only with room to spare
+    // (a step out adds a ring of shells; 512 MiB is about half of what 6 km of them held).
+    const float step = std::max(250.f, (shellMaxDistance - lowest) / 8.f);
+    constexpr int64_t RoomToGrow = int64_t(512) << 20;
+    float next = m_shellReach;
+    if (shortNow) next = std::max(lowest, m_shellReach - step);
+    else if (headroom > RoomToGrow) next = std::min(shellMaxDistance, m_shellReach + step);
+    if (next == m_shellReach) return m_shellReach;
+    std::printf("[FarBuildings] video memory %s: shell reach %.0f -> %.0f m (headroom %lld MiB)\n",
+        shortNow ? "short" : "free", m_shellReach, next, static_cast<long long>(headroom >> 20));
+    m_shellReachShrunk = next < m_shellReach;
+    m_shellReach = next;
+    m_shellReachChanged = now;
+    return m_shellReach;
+}
+
 // Archive cells beyond the loaded ones: each cell's buildings' baked far meshes (coarsest level
 // within shellDistance, the facade shells beyond it out to shellMaxDistance) merged on a worker
 // into one mesh per material, under the TerrainManager at the cell's origin.
@@ -904,7 +936,8 @@ void BuildingFarMeshes::RunDistant(Engine::Scene::Scene& scene, const glm::vec3&
     // With the shells, cells reach out to shellMaxDistance (ENGINE_FAR_BUILDINGS_DISTANT=0 keeps
     // every box still).
     const bool shells = ShellsOn() && overrideDistance != 0.f;
-    const float distantDistance = std::max(levelReach, shells ? shellMaxDistance : 0.f);
+    const float distantDistance = std::max(levelReach, shells ? ShellReach() : 0.f);
+    m_statistics.shellReach = shells ? std::max(levelReach, m_shellReach) : 0.f;
     auto* manager = distantDistance > 0.f ? FindDistantManager(scene, 0) : nullptr;
     const uint64_t managerId = manager ? scene.GetObjectId(manager->Owner) : 0;
     const auto archive = manager && distantDistance > 0.f ? manager->GetBuildingArchive() : nullptr;

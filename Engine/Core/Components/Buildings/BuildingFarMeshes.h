@@ -5,6 +5,7 @@
 
 #include <glm/glm.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <future>
 #include <array>
@@ -97,7 +98,8 @@ public:
 
     // pending: cells still loading or baking (queued ones too).
     struct Statistics { size_t cells = 0, ready = 0, baking = 0, pending = 0, merged = 0, farBuildings = 0, nearBuildings = 0, objects = 0;
-        size_t distantCells = 0, distantMissing = 0, distantShells = 0, distantBlocks = 0; };
+        size_t distantCells = 0, distantMissing = 0, distantShells = 0, distantBlocks = 0;
+        float shellReach = 0.f; };   // m: how far shells draw now (ShellReach)
     const Statistics& GetStatistics() const { return m_statistics; }
 
 private:
@@ -162,6 +164,13 @@ private:
     };
     static TerrainManager* FindDistantManager(Engine::Scene::Scene& scene, uint64_t objectId);
     void RunDistant(Engine::Scene::Scene& scene, const glm::vec3& eye);
+    // How far the shells draw: shellMaxDistance, stepped in toward shellDistance while video
+    // memory is short and back out once it frees up (the project's geometry memory budget,
+    // DetailBudgetSettings::geometryBudgetEnabled).
+    float ShellReach();
+    float m_shellReach = -1.f;                   // -1: not set yet (shellMaxDistance)
+    std::chrono::steady_clock::time_point m_shellReachChanged{};
+    bool m_shellReachShrunk = false;             // the last step was in
     void RunShellBlocks(Engine::Scene::Scene& scene, TerrainManager& manager, Engine::Core::Object& parent,
         double spanX, double spanZ);
     void RemoveDistant(Engine::Scene::Scene& scene, GridCell cell, DistantCell& distant);
