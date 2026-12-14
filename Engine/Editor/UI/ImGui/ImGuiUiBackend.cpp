@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <cstdio>
 #include "pch.h"
 #include "ImGuiUiBackend.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
@@ -21,6 +22,7 @@
 #include "Engine/Editor/GameBuildManager.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanEditorRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanQueueMutex.h"
 #endif
 
 extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -357,6 +359,17 @@ void ImGuiUiBackend::BeginFrame()
 #endif
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    // ImGui outlines items sharing an ID in red with an error box at the mouse; its recoverable
+    // errors already go to stdout (ImGuiDebugLogFlags_OutputToTTY). The conflict goes there too,
+    // once, with the window the mouse is over, to find the code.
+    const ImGuiContext& context = *ImGui::GetCurrentContext();
+    if (context.DebugDrawIdConflictsId && context.DebugDrawIdConflictsId != m_loggedIdConflict)
+    {
+        m_loggedIdConflict = context.DebugDrawIdConflictsId;
+        std::printf("[ImGui] %d items share ID 0x%08X (window \"%s\")\n", context.HoveredIdPreviousFrameItemCount,
+            context.DebugDrawIdConflictsId, context.HoveredWindow ? context.HoveredWindow->Name : "");
+        std::fflush(stdout);
+    }
 }
 
 bool ImGuiUiBackend::NeedsContinuousRendering() const
@@ -445,8 +458,21 @@ void ImGuiUiBackend::RenderDrawData(::ImDrawData* drawData, void* commandBuffer)
     }
 #if defined(ENGINE_VULKAN_ENABLED)
     else if (m_graphicsApi == GraphicsApi::Vulkan)
+    {
+        // ImGui uploads its font atlas (new glyphs, e.g. after a resize) with its own
+        // vkQueueSubmit and vkQueueWaitIdle on the engine's queue. Vulkan queues need external
+        // synchronization and engine threads submit uploads to the same queue: do the uploads
+        // here under the queue mutex, so RenderDrawData finds every texture ready.
+        if (drawData->Textures)
+            for (ImTextureData* texture : *drawData->Textures)
+                if (texture->Status != ImTextureStatus_OK)
+                {
+                    std::lock_guard queueLock(::Engine::Renderers::VulkanQueueMutex());
+                    ImGui_ImplVulkan_UpdateTexture(texture);
+                }
         ImGui_ImplVulkan_RenderDrawData(drawData,
             reinterpret_cast<VkCommandBuffer>(commandBuffer));
+    }
 #endif
 }
 
@@ -456,6 +482,15 @@ void ImGuiUiBackend::EndFrame()
     if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
     {
         ImGui::UpdatePlatformWindows();
+#if defined(ENGINE_VULKAN_ENABLED)
+        // Floating panel windows submit and present on the engine's queue (see RenderDrawData).
+        if (m_graphicsApi == GraphicsApi::Vulkan)
+        {
+            std::lock_guard queueLock(::Engine::Renderers::VulkanQueueMutex());
+            ImGui::RenderPlatformWindowsDefault();
+            return;
+        }
+#endif
         ImGui::RenderPlatformWindowsDefault();
     }
 }

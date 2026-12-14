@@ -1,3 +1,4 @@
+#include "Engine/Editor/Startup/EditorStartupSettings.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -226,7 +227,7 @@ bool EditorState::Init()
     // Initialize renderer
     OutputDebugStringA("[EditorState] Creating renderer...\n");
     // Before the renderer: its samplers read the profile's texture filtering.
-    Engine::Model::ApplyGraphicsProfile(m_projectSettings.graphicsProfile);
+    Engine::Model::ApplyGraphicsProfile(EffectiveGraphicsProfile(m_projectSettings));
     try
     {
         m_renderer = ::Engine::Renderers::RendererFactory::CreateEditorRenderer(m_projectSettings);
@@ -287,7 +288,7 @@ bool EditorState::Init()
         Engine::Rendering::RenderSystem::For(*m_scene).SetRealtimeShadowSettings(m_projectSettings.realtimeShadows);
         Engine::Rendering::RenderSystem::For(*m_scene).SetDistanceLightingSettings(m_projectSettings.distanceLighting);
         Engine::Rendering::DetailBudget::Get().Configure(
-            m_projectSettings.layers, m_projectSettings.detailBudget);
+            m_projectSettings.layers, EffectiveDetailBudget(m_projectSettings));
         Engine::Rendering::MaterialCachePolicy::Get().SetProjectSettings(
             m_projectSettings.materialCache);
         Engine::Rendering::RenderingEffects::Get().Configure(

@@ -553,6 +553,20 @@ std::shared_ptr<VulkanUploadBatcher> VulkanBufferFactory::Batcher()
     return batcher;
 }
 
+uint32_t VulkanBufferFactory::SystemMemoryType(uint32_t typeBits) const
+{
+    VkPhysicalDeviceMemoryProperties properties{};
+    vkGetPhysicalDeviceMemoryProperties(m_physicalDevice, &properties);
+    for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+    {
+        const VkMemoryPropertyFlags flags = properties.memoryTypes[i].propertyFlags;
+        if ((typeBits & (1u << i)) && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) &&
+            !(flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+            return i;
+    }
+    return UINT32_MAX;
+}
+
 std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateDeviceLocalBuffer(
     VkBufferUsageFlags vkUsage, Engine::Graphics::IGraphicsBuffer::Usage usage, uint64_t sizeBytes,
     const void* initialData, uint32_t elementStride)
@@ -573,17 +587,44 @@ std::unique_ptr<Engine::Graphics::IGraphicsBuffer> VulkanBufferFactory::CreateDe
         VkMemoryRequirements requirements{}; vkGetBufferMemoryRequirements(m_device,buffer,&requirements);
         const uint32_t memoryType=VulkanFindMemoryType(m_physicalDevice,requirements.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         arenaRange=m_arena->Allocate(memoryType,requirements.size,requirements.alignment,range);
-        if(arenaRange)
-            VkCheck(vkBindBufferMemory(m_device,buffer,range.memory,range.offset),"vkBindBufferMemory(static geometry)");
-        else
+        if(!arenaRange)
         {
             VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
             allocation.allocationSize=requirements.size;
             allocation.memoryTypeIndex=memoryType;
-            VulkanMemoryTag tag("buffers: static geometry (own)");
-            VkCheck(vkAllocateMemory(m_device,&allocation,nullptr,&memory),"vkAllocateMemory(static geometry)");
-            VkCheck(vkBindBufferMemory(m_device,buffer,memory,0),"vkBindBufferMemory(static geometry)");
+            VkResult allocated;
+            {
+                VulkanMemoryTag tag("buffers: static geometry (own)");
+                allocated=vkAllocateMemory(m_device,&allocation,nullptr,&memory);
+            }
+            // Video memory full: system memory. Vulkan does not page video memory out as WDDM
+            // does for DX12; the frame failed instead (2026-12-14, Times Square, 4 GB laptop GPU).
+            const uint32_t systemType=allocated==VK_ERROR_OUT_OF_DEVICE_MEMORY
+                ? SystemMemoryType(requirements.memoryTypeBits) : UINT32_MAX;
+            if(systemType!=UINT32_MAX)
+            {
+                memory=VK_NULL_HANDLE;
+                // Reported on the first fallback and at every further 256 MB.
+                const uint64_t before=m_systemFallbackBytes.fetch_add(requirements.size);
+                const uint64_t after=before+requirements.size;
+                if(before==0 || (before>>28)!=(after>>28))
+                    std::fprintf(stderr,"[Vulkan] video memory full: static geometry in system memory (%llu MB so far)\n",
+                        static_cast<unsigned long long>(after>>20));
+                arenaRange=m_arena->Allocate(systemType,requirements.size,requirements.alignment,range);
+                if(arenaRange) allocated=VK_SUCCESS;
+                else
+                {
+                    allocation.memoryTypeIndex=systemType;
+                    VulkanMemoryTag tag("buffers: static geometry (system)");
+                    allocated=vkAllocateMemory(m_device,&allocation,nullptr,&memory);
+                }
+            }
+            VkCheck(allocated,"vkAllocateMemory(static geometry)");
         }
+        if(arenaRange)
+            VkCheck(vkBindBufferMemory(m_device,buffer,range.memory,range.offset),"vkBindBufferMemory(static geometry)");
+        else
+            VkCheck(vkBindBufferMemory(m_device,buffer,memory,0),"vkBindBufferMemory(static geometry)");
     } catch(...) {
         vkDestroyBuffer(m_device,buffer,nullptr);
         if(memory) vkFreeMemory(m_device,memory,nullptr);
