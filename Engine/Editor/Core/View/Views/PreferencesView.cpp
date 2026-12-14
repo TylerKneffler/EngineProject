@@ -1902,6 +1902,24 @@ void PreferencesView::DrawLayersSection(IEditorUi& ui)
     else
         snprintf(status, sizeof(status), "Live: off, every texture stays fully resident");
     ui.DisabledLabel(status);
+
+    ui.Separator();
+    ui.Label("Geometry Memory Budget");
+    ui.DisabledLabel("While video memory is short, content streamed in by distance (the far");
+    ui.DisabledLabel("building shells) draws less far out, and takes its reach back once");
+    ui.DisabledLabel("memory frees up. Off keeps every distance as set.");
+    if (ui.Checkbox("Enable Geometry Memory Budget", &budget.geometryBudgetEnabled))
+        NotifyChanged();
+    const auto headroom = Engine::Rendering::DetailBudget::Get().GetVideoMemoryHeadroomStatus();
+    if (!budget.geometryBudgetEnabled)
+        snprintf(status, sizeof(status), "Live: off");
+    else if (headroom.sampled)
+        snprintf(status, sizeof(status), "Live: %.0f MiB headroom (VRAM %.0f / %.0f MiB, %.0f MiB reserve)",
+            headroom.headroomBytes / 1048576.0, headroom.vramUsageBytes / 1048576.0,
+            headroom.vramBudgetBytes / 1048576.0, headroom.reserveBytes / 1048576.0);
+    else
+        snprintf(status, sizeof(status), "Live: video memory not sampled yet");
+    ui.DisabledLabel(status);
 }
 
 void PreferencesView::DrawAspectRatioSection(IEditorUi& ui)
@@ -2260,6 +2278,8 @@ bool PreferencesView::SaveSettings()
                     m_settings.detailBudget.textureBudgetMiB);
                 budgetNode.append_attribute("ExtendedTextureBudget").set_value(
                     m_settings.detailBudget.extendedTextureBudget);
+                budgetNode.append_attribute("GeometryMemoryBudgetEnabled").set_value(
+                    m_settings.detailBudget.geometryBudgetEnabled);
 
                 if (auto oldProfiles = prop.child("VideoProfiles"))
                     prop.remove_child(oldProfiles);

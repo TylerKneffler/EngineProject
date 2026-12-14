@@ -1679,3 +1679,20 @@ open items below were folded into it). Kept here as written.
   (`.local/apocalypse/models/`: glb, `sources.md`, renders in `preview/`): a Crown Victoria taxi game prop
   with interior (34k triangles), a town bus with seats, burned-out car scans (3.4k), wrecked and abandoned
   car, van and truck scans. Waiting on the user: use these with author credits?
+
+## 2026-12-14: core fixes carried over from main
+
+- [x] Editor on Vulkan crashed in the NVIDIA driver once the window took its full size: Vulkan textures had no
+  `GetUiHandle`, so ImGui bound a raw `VkImage` as a descriptor set (the skybox preview in Properties; asset
+  previews and inspectors use the same call). `VulkanGraphicsTexture::GetUiHandle` registers an ImGui
+  descriptor on first use (`VulkanUiTextures`); ImGui's font uploads and floating windows hold
+  `VulkanQueueMutex`.
+- [x] Vulkan out of video memory: static geometry buffers and images fall back to system memory instead of
+  failing the frame; `DetailBudget` reports video-memory headroom and a `GeometryMemoryBudgetEnabled` project
+  setting (Preferences) lets components shrink their geometry while it is negative.
+- [x] Editor applies the active video profile's quality preset and texture budget, as the game does; an ImGui
+  error each frame from viewport overlays restoring the cursor is gone (`ImGui::Dummy` after them).
+- [x] FirstPersonController: walk/run/jump speeds, a walk/flight toggle key, no-collision flight; the mode
+  (gravity, collision) applies before the input gates; landing raycasts for the floor under the eye. Physics
+  holds still while scripts hold the world loading (`Game.cpp`).
+

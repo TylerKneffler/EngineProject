@@ -36,5 +36,6 @@ private:
     std::unique_ptr<EditorUI> m_presentation;
     EditorState* m_editorState = nullptr;
     GameBuildManager* m_buildManager = nullptr;
+    unsigned int m_loggedIdConflict = 0;   // the last ImGui ID conflict written to the log
 };
 }
